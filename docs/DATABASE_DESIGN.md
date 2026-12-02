@@ -27,6 +27,28 @@ Phase 1. Flyway records applied migrations in its own `flyway_schema_history`
 table. A separate `schema_meta` table is not used because Flyway already provides
 migration tracking.
 
+## Time Handling
+
+- Audit timestamps (`created_at`, `updated_at`, `deleted_at`) use `TIMESTAMPTZ`
+  and remain timezone-aware.
+- Application code uses `OffsetDateTime` or `Instant` for these values, never
+  `LocalDateTime`.
+- The JVM default timezone is not changed.
+- Jackson renders timestamps in `Asia/Kolkata` through
+  `spring.jackson.time-zone`.
+- Hibernate binds JDBC timestamps in `Asia/Kolkata` through
+  `hibernate.jdbc.time_zone`.
+- The PostgreSQL session timezone is set per connection with the JDBC URL
+  option:
+  `jdbc:postgresql://localhost:5432/vrevium_hris?stringtype=unspecified&options=-c%20TimeZone%3DAsia%2FKolkata`
+- PostgreSQL 17 rejects the legacy `Asia/Calcutta` alias. The pgjdbc driver
+  sends the JVM default timezone as a startup parameter before URL options are
+  applied, so a Windows host whose JVM reports `Asia/Calcutta` must start the
+  backend with the launch flag `-Duser.timezone=Asia/Kolkata`. This is a host
+  launch workaround for the driver, not an application-level default; Linux
+  hosts (CI and production) use `UTC` as the JVM default and rely on the URL
+  option alone.
+
 ## Naming Conventions
 
 ### Schemas

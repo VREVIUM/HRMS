@@ -175,7 +175,7 @@ Local development, from the repository root:
 2. Configure the backend from `backend/.env.example`:
 
    ```text
-   DB_URL=jdbc:postgresql://localhost:5432/vrevium_hris?stringtype=unspecified
+   DB_URL=jdbc:postgresql://localhost:5432/vrevium_hris?stringtype=unspecified&options=-c%20TimeZone%3DAsia%2FKolkata
    DB_USERNAME=vrevium_app
    DB_PASSWORD=change-me
    CORS_ALLOWED_ORIGINS=http://localhost:5173
@@ -191,6 +191,13 @@ Local development, from the repository root:
    # Export the variables above or load backend/.env into the shell
    mvn spring-boot:run
    ```
+
+   Windows note: if the JVM reports the legacy `Asia/Calcutta` alias, the
+   PostgreSQL JDBC driver sends it as a startup parameter before the URL
+   `options` apply, and PostgreSQL 17 rejects it. In that case start the
+   backend with `-Duser.timezone=Asia/Kolkata` (for example
+   `mvn spring-boot:run -Dspring-boot.run.jvmArguments="-Duser.timezone=Asia/Kolkata"`).
+   The application itself does not mutate the JVM default timezone.
 
 3. Start the frontend:
 
@@ -227,7 +234,11 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
    explicitly configured.
 8. **No business modules in Phase 1.** Only the foundation, health endpoint, and
    System Health screen are present.
-9. **Application timezone is `Asia/Kolkata`.** The entry point sets the JVM
-   default timezone before Spring starts. This matches the India market
+9. **Application timezone is `Asia/Kolkata`, set per layer.** The JVM default
+   timezone is never mutated. Jackson uses `spring.jackson.time-zone`,
+   Hibernate uses `hibernate.jdbc.time_zone`, and the JDBC session timezone is
+   set with the connection URL option
+   `options=-c%20TimeZone%3DAsia%2FKolkata`. This matches the India market
    requirement and avoids the legacy `Asia/Calcutta` alias, which PostgreSQL 17
-   rejects.
+   rejects. Audit timestamps are `TIMESTAMPTZ`; `LocalDateTime` is not used for
+   them.
