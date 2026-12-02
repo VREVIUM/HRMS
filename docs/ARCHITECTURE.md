@@ -242,3 +242,12 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
    requirement and avoids the legacy `Asia/Calcutta` alias, which PostgreSQL 17
    rejects. Audit timestamps are `TIMESTAMPTZ`; `LocalDateTime` is not used for
    them.
+
+10. **Windows-only JVM timezone workaround.** Windows JVMs report the legacy
+    `Asia/Calcutta` timezone alias, which the PostgreSQL JDBC driver sends as a
+    startup parameter before URL options apply, causing PostgreSQL 17 to reject
+    the connection. The workaround is `-Duser.timezone=Asia/Kolkata`, provided
+    automatically by the `spring-boot-maven-plugin` configuration and the
+    `windows-timezone` Maven profile (activated on Windows OS). The pgjdbc URL
+    property `TimeZone=Asia/Kolkata` is still set for production correctness.
+    Linux hosts (CI, production) use UTC and require no flag.

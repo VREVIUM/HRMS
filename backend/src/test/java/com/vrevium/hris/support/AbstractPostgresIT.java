@@ -41,8 +41,9 @@ public abstract class AbstractPostgresIT {
      */
     protected static void databaseProperties(DynamicPropertyRegistry registry, PostgreSQLContainer<?> postgres) {
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
-        registry.add("spring.datasource.username", postgres::getUsername);
-        registry.add("spring.datasource.password", postgres::getPassword);
+        // Do NOT override spring.datasource.username/password here.
+        // The application.yml uses ${APP_DB_RUNTIME_USERNAME} and ${APP_DB_RUNTIME_PASSWORD}
+        // which are set below. Surefire also provides them as system properties.
         registry.add("DB_URL", postgres::getJdbcUrl);
         registry.add("DB_USERNAME", postgres::getUsername);
         registry.add("DB_PASSWORD", postgres::getPassword);

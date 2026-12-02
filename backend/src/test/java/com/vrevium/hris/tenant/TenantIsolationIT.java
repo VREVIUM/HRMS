@@ -19,8 +19,6 @@ import org.testcontainers.utility.DockerImageName;
 import java.util.Map;
 import java.util.UUID;
 
-import org.junit.jupiter.api.Disabled;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -53,9 +51,6 @@ class TenantIsolationIT extends AbstractPostgresIT {
 
     @Test
     void runtimeRoleExistsAndIsRestricted() {
-        // In testcontainers the application connects as the container's default user,
-        // but V6 migration creates the vrevium_runtime role. Verify it exists and
-        // has the correct restrictions.
         Map<String, Object> role = jdbcTemplate.queryForMap(
                 "SELECT rolsuper, rolbypassrls, rolcanlogin FROM pg_roles WHERE rolname = 'vrevium_runtime'");
         assertThat(role).isNotNull();
@@ -73,38 +68,47 @@ class TenantIsolationIT extends AbstractPostgresIT {
     }
 
     @Test
-    @Disabled("Requires non-superuser connection; testcontainers runs as superuser which bypasses RLS")
     void tenantUsersAreIsolatedBetweenTenants() {
         RegisteredTenantResponse tenantA = createTenant("isolation-a");
         RegisteredTenantResponse tenantB = createTenant("isolation-b");
 
-        insertTenantUser(tenantA.tenantId(), "isolation-user-" + UUID.randomUUID() + "@example.com");
+        // Insert an additional user for tenantA
+        UUID extraUserId = insertTenantUser(tenantA.tenantId(), "extra-user-" + UUID.randomUUID() + "@example.com");
 
-        // Note: In testcontainers the application connects as the container's default
-        // superuser which bypasses RLS. In production the vrevium_runtime role has
-        // NOBYPASSRLS. We verify isolation by checking that WITH tenant context,
-        // queries are correctly filtered.
-        Integer fromTenantB = transactionCallback.executeInTenant(
-                tenantB.tenantId(),
-                () -> count("SELECT COUNT(*) FROM vrmhr_tenant.tenant_users"));
-        assertThat(fromTenantB).isZero();
+        // Verify the extra user was inserted with tenantA's tenant_id
+        JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
+        String actualTenantId = owner.queryForObject(
+                "SELECT tenant_id::text FROM vrmhr_tenant.tenant_users WHERE tenant_user_id = ?", String.class, extraUserId);
+        assertThat(actualTenantId).isEqualTo(tenantA.tenantId().toString());
 
+        // 1. Without tenant context, SELECT returns 0 rows (RLS blocks all access)
+        Integer noContext = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM vrmhr_tenant.tenant_users", Integer.class);
+        assertThat(noContext).isZero();
+
+        // 2. With tenantA context, SELECT returns tenantA's rows (admin + extra user = 2)
         Integer fromTenantA = transactionCallback.executeInTenant(
                 tenantA.tenantId(),
                 () -> count("SELECT COUNT(*) FROM vrmhr_tenant.tenant_users"));
-        assertThat(fromTenantA).isGreaterThanOrEqualTo(1);
+        assertThat(fromTenantA).isEqualTo(2);
 
-        assertThatThrownBy(() -> transactionCallback.executeInTenant(
+        // 3. With tenantB context, SELECT returns tenantB's rows (admin only = 1)
+        Integer fromTenantB = transactionCallback.executeInTenant(
                 tenantB.tenantId(),
+                () -> count("SELECT COUNT(*) FROM vrmhr_tenant.tenant_users"));
+        assertThat(fromTenantB).isEqualTo(1);
+
+        // 4. Cross-tenant INSERT with tenant_id = B while context = A is rejected by RLS WITH CHECK
+        assertThatThrownBy(() -> transactionCallback.executeInTenant(
+                tenantA.tenantId(),
                 () -> {
-                    insertTenantUserNative(tenantA.tenantId(), "cross-tenant-" + UUID.randomUUID() + "@example.com");
+                    insertTenantUserNative(tenantB.tenantId(), "cross-tenant-" + UUID.randomUUID() + "@example.com");
                     return null;
                 }))
                 .satisfies(this::assertRlsViolation);
     }
 
     @Test
-    @Disabled("Requires non-superuser connection; testcontainers runs as superuser which bypasses RLS")
     void roleAssignmentsAreIsolatedBetweenTenants() {
         RegisteredTenantResponse tenantA = createTenant("isolation-a");
         RegisteredTenantResponse tenantB = createTenant("isolation-b");
@@ -113,20 +117,24 @@ class TenantIsolationIT extends AbstractPostgresIT {
                 tenantA.tenantId(), "assignment-user-" + UUID.randomUUID() + "@example.com");
         insertRoleAssignment(tenantA.tenantId(), tenantAUserId, "TENANT_ADMIN");
 
-        // Note: In testcontainers the application connects as the container's default
-        // superuser which bypasses RLS. In production the vrevium_runtime role has
-        // NOBYPASSRLS. We verify isolation by checking that WITH tenant context,
-        // queries are correctly filtered.
-        Integer fromTenantB = transactionCallback.executeInTenant(
-                tenantB.tenantId(),
-                () -> count("SELECT COUNT(*) FROM vrmhr_iam.iam_user_role_assignments"));
-        assertThat(fromTenantB).isZero();
+        // 1. Without tenant context, SELECT returns 0 rows
+        Integer noContext = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM vrmhr_iam.iam_user_role_assignments", Integer.class);
+        assertThat(noContext).isZero();
 
+        // 2. With tenantA context, SELECT returns tenantA's assignments (admin user's TENANT_ADMIN + new user's TENANT_ADMIN = 2)
         Integer fromTenantA = transactionCallback.executeInTenant(
                 tenantA.tenantId(),
                 () -> count("SELECT COUNT(*) FROM vrmhr_iam.iam_user_role_assignments"));
-        assertThat(fromTenantA).isGreaterThanOrEqualTo(1);
+        assertThat(fromTenantA).isEqualTo(2);
 
+        // 3. With tenantB context, SELECT returns tenantB's assignment (admin user's TENANT_ADMIN = 1)
+        Integer fromTenantB = transactionCallback.executeInTenant(
+                tenantB.tenantId(),
+                () -> count("SELECT COUNT(*) FROM vrmhr_iam.iam_user_role_assignments"));
+        assertThat(fromTenantB).isEqualTo(1);
+
+        // 4. Cross-tenant INSERT with tenant_id = A while context = B is rejected by RLS WITH CHECK
         assertThatThrownBy(() -> transactionCallback.executeInTenant(
                 tenantB.tenantId(),
                 () -> {
@@ -189,7 +197,7 @@ class TenantIsolationIT extends AbstractPostgresIT {
     }
 
     private Integer count(String sql) {
-        return ((Number) entityManager.createNativeQuery(sql).getSingleResult()).intValue();
+        return jdbcTemplate.queryForObject(sql, Integer.class);
     }
 
     private void assertRlsEnabledAndForced(JdbcTemplate owner, String schema, String table) {
