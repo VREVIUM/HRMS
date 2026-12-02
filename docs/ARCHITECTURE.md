@@ -158,6 +158,52 @@ Phase 2, when the first tenant-owned tables are introduced:
 - JSON over HTTP; HTTPS is required in production.
 - India defaults: INR, `Asia/Kolkata`, `DD-MM-YYYY`, Monday week start, English.
 
+## Commands to Reproduce
+
+Local development, from the repository root:
+
+1. Start PostgreSQL 17:
+
+   ```powershell
+   cd database
+   Copy-Item .env.example .env
+   # Set DB_PASSWORD in database/.env
+   docker compose up -d
+   docker compose ps
+   ```
+
+2. Configure the backend from `backend/.env.example`:
+
+   ```text
+   DB_URL=jdbc:postgresql://localhost:5432/vrevium_hris?stringtype=unspecified
+   DB_USERNAME=vrevium_app
+   DB_PASSWORD=change-me
+   CORS_ALLOWED_ORIGINS=http://localhost:5173
+   SPRING_PROFILES_ACTIVE=dev
+   ```
+
+   `DB_PASSWORD` must match the value in `database/.env`. The backend fails
+   fast at startup with a message listing any missing `DB_URL`, `DB_USERNAME`,
+   or `DB_PASSWORD`; there are no credential fallbacks.
+
+   ```powershell
+   cd backend
+   # Export the variables above or load backend/.env into the shell
+   mvn spring-boot:run
+   ```
+
+3. Start the frontend:
+
+   ```powershell
+   cd frontend
+   Copy-Item .env.example .env
+   npm install
+   npm run dev
+   ```
+
+The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
+`SPRING_PROFILES_ACTIVE=prod` explicitly for production packaging and runs.
+
 ## Decisions
 
 1. **PostgreSQL 17 is locked.** The image is `postgres:17`. The previous
