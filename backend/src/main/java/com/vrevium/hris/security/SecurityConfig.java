@@ -60,6 +60,9 @@ public class SecurityConfig {
 
         http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                // CSRF is intentionally disabled because authentication will be
+                // bearer-token (JWT) only and sessions are stateless. Revisit if
+                // cookie-based refresh tokens are introduced in Phase 3.
                 .csrf(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)

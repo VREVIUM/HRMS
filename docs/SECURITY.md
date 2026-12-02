@@ -15,6 +15,12 @@ them.
 - Password hashes are never logged or returned by an API.
 - Password policy and reset flows are part of Phase 3.
 
+## CSRF
+
+CSRF protection is intentionally disabled because authentication will be
+bearer-token (JWT) only and sessions are stateless; revisit if cookie-based
+refresh tokens are introduced in Phase 3.
+
 ## JWT Authentication (Planned)
 
 - Short-lived JWT access tokens and rotating refresh tokens are planned for
@@ -61,8 +67,22 @@ them.
 - Production origins must be set through `CORS_ALLOWED_ORIGINS`; wildcard
   origins are not acceptable for production.
 
+## Actuator and API Documentation Exposure
+
+- The `dev` profile exposes `/actuator/health`, `/actuator/info`,
+  `/v3/api-docs`, and `/swagger-ui` for local development.
+- The `prod` profile exposes only `/actuator/health`. Springdoc API docs and
+  Swagger UI are disabled, and their paths are denied by Spring Security.
+- `/actuator/health` returns only `{"status":"UP"}` in both profiles; health
+  details are not exposed publicly.
+- `app.security.public-api-docs` drives the Spring Security allowlist so the
+  same configuration class is safe in both profiles.
+
 ## Secrets
 
+- `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` are required backend environment
+  variables. Startup fails fast with a message listing any missing variable;
+  there are no credential fallbacks.
 - Database passwords and future JWT secrets are supplied through environment
   variables or local `.env` files.
 - `.env` files are ignored by Git.

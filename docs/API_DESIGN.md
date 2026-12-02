@@ -30,7 +30,8 @@ Response `200 OK`:
 
 **GET** `/actuator/health`
 
-Spring Boot Actuator health endpoint. Database health is included.
+Spring Boot Actuator health endpoint. Database health is included. This is the
+only Actuator endpoint exposed in production.
 
 Response `200 OK`:
 
@@ -40,15 +41,25 @@ Response `200 OK`:
 }
 ```
 
+### Actuator Info
+
+**GET** `/actuator/info`
+
+Exposed in the `dev` profile only. The `prod` profile exposes only
+`/actuator/health`.
+
 ### OpenAPI
 
 **GET** `/v3/api-docs`
 
-Returns the OpenAPI JSON document.
+Returns the OpenAPI JSON document in the `dev` profile.
 
 **GET** `/swagger-ui/index.html`
 
-Serves the Swagger UI.
+Serves the Swagger UI in the `dev` profile.
+
+The `prod` profile disables springdoc and Swagger UI. Requests to these paths
+return `401` or `404`, never `200`.
 
 ## Error Response
 
