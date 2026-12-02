@@ -1,20 +1,23 @@
 # API Design
 
-## Base Path
+## Base URL
 
+```text
+http://localhost:8080
 ```
-/api/v1
-```
+
+Business endpoints are versioned under `/api/v1`. Actuator and OpenAPI remain at
+their standard root paths.
 
 ## Phase 1 Endpoints
 
-### Health Check
+### System Health
 
-**GET** `/health`
+**GET** `/api/v1/health`
 
-Returns system health status.
+Returns the application health status.
 
-#### Response
+Response `200 OK`:
 
 ```json
 {
@@ -23,16 +26,13 @@ Returns system health status.
 }
 ```
 
-- **200 OK**: Service is healthy
-- **500 Internal Server Error**: Service is unhealthy
-
 ### Actuator Health
 
 **GET** `/actuator/health`
 
-Spring Boot Actuator health endpoint.
+Spring Boot Actuator health endpoint. Database health is included.
 
-#### Response
+Response `200 OK`:
 
 ```json
 {
@@ -40,103 +40,33 @@ Spring Boot Actuator health endpoint.
 }
 ```
 
-### OpenAPI Documentation
+### OpenAPI
 
 **GET** `/v3/api-docs`
 
-Returns OpenAPI 3.1 specification in JSON format.
+Returns the OpenAPI JSON document.
 
 **GET** `/swagger-ui/index.html`
 
-Swagger UI for interactive API documentation.
+Serves the Swagger UI.
 
-## Error Response Format
+## Error Response
 
-All error responses follow a consistent structure:
+Errors handled by the backend use this shape:
 
 ```json
 {
   "code": "ERROR_CODE",
   "message": "Human-readable error message",
-  "correlationId": "unique-request-id",
-  "timestamp": "2026-12-02T11:22:05.198554Z"
+  "correlationId": "unique-request-id"
 }
 ```
 
-### Common Error Codes
+Common codes include `VALIDATION_ERROR`, `MALFORMED_REQUEST`,
+`DATA_INTEGRITY_VIOLATION`, and `INTERNAL_ERROR`.
 
-| Code | HTTP Status | Description |
-|------|-------------|-------------|
-| VALIDATION_ERROR | 400 | Request validation failed |
-| CONSTRAINT_VIOLATION | 400 | Database constraint violated |
-| DATA_INTEGRITY_VIOLATION | 409 | Data integrity constraint violated |
-| MALFORMED_REQUEST | 400 | Request body is malformed |
-| MISSING_PARAMETER | 400 | Required parameter missing |
-| TYPE_MISMATCH | 400 | Parameter type mismatch |
-| INTERNAL_ERROR | 500 | Unexpected server error |
+## Phase 1 Scope
 
-## Future Endpoints (Planned)
-
-### Authentication
-- `POST /auth/register` - Tenant registration
-- `POST /auth/login` - User login
-- `POST /auth/refresh` - Refresh access token
-- `POST /auth/logout` - Logout
-- `POST /auth/verify-email` - Email verification
-- `POST /auth/forgot-password` - Password reset request
-- `POST /auth/reset-password` - Password reset
-
-### Tenant
-- `GET /tenant/profile` - Get tenant profile
-- `PUT /tenant/profile` - Update tenant profile
-- `GET /tenant/settings` - Get tenant settings
-- `PUT /tenant/settings` - Update tenant settings
-
-### Organization
-- `GET /departments` - List departments
-- `POST /departments` - Create department
-- `GET /designations` - List designations
-- `POST /designations` - Create designation
-- `GET /branches` - List branches
-- `POST /branches` - Create branch
-
-### Employees
-- `GET /employees` - List employees (paginated, filtered)
-- `POST /employees` - Create employee
-- `GET /employees/{id}` - Get employee details
-- `PUT /employees/{id}` - Update employee
-- `PATCH /employees/{id}/status` - Update employee status
-
-### Attendance
-- `POST /attendance/check-in` - Employee check-in
-- `POST /attendance/check-out` - Employee check-out
-- `GET /attendance/me` - My attendance
-- `GET /attendance` - Attendance records (HR)
-- `POST /attendance/regularization` - Attendance regularization
-- `GET /attendance/summary` - Monthly summary
-
-### Leave
-- `GET /leave/types` - Leave types
-- `POST /leave/requests` - Apply for leave
-- `GET /leave/requests` - Leave requests
-- `GET /leave/balances` - Leave balances
-- `POST /leave/requests/{id}/approve` - Approve leave
-- `POST /leave/requests/{id}/reject` - Reject leave
-- `POST /leave/requests/{id}/cancel` - Cancel leave
-
-### Shifts
-- `GET /shifts` - List shifts
-- `POST /shifts` - Create shift
-- `PUT /shifts/{id}` - Update shift
-- `POST /shifts/assignments` - Assign shift
-- `GET /shifts/assignments` - Shift assignments
-
-## Design Principles
-
-- **RESTful**: Standard HTTP methods and status codes
-- **JSON**: Request/response bodies in JSON
-- **Pagination**: Cursor-based for collections
-- **Filtering/Sorting**: Query parameters for collections
-- **Versioning**: URL-based (`/api/v1/`)
-- **Security**: JWT-based authentication (Phase 3+)
-- **Tenant Isolation**: All tenant data scoped by authenticated tenant
+No authentication, tenant, employee, attendance, leave, shift, or other business
+endpoints exist in Phase 1. Future endpoints are defined by the product
+specification and are added only in their respective phases.

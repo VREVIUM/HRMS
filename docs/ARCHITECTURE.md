@@ -1,65 +1,187 @@
-# Architecture Documentation
+# Architecture
 
-## Overview
+## System Shape
 
-Vrevium HRIS is a **Modular Monolith** built with:
-- **Frontend**: React 18+, TypeScript (strict), Vite, Tailwind CSS, React Router, TanStack Query, React Hook Form, Zod, Axios
-- **Backend**: Java 21, Spring Boot 3.x, Spring Web, Spring Security, Spring Data JPA, Hibernate, Jakarta Validation, Spring Boot Actuator, Springdoc OpenAPI, Flyway, Maven
-- **Database**: PostgreSQL (running in Docker Compose)
+Vrevium HRIS is a **Modular Monolith**:
 
-## Package Layout
+- One Spring Boot backend (Java 21) exposing a versioned REST API.
+- One React + TypeScript frontend built with Vite.
+- One PostgreSQL 17 database running in Docker Compose.
+- Backend and frontend run on the host during development.
 
+Business modules will be added inside the single backend deployment. They must not
+be split into microservices. Each module owns its controllers, services, repositories,
+entities, DTOs, and validation.
+
+## Repository Layout
+
+```text
+backend/                 Spring Boot application (Maven)
+database/                PostgreSQL 17 Docker Compose configuration
+docs/                    Implementation documentation
+frontend/                React application (Vite)
 ```
-backend/
-  src/main/java/com/vrevium/hris/
-    VreviumHRISApplication.java
-    config/          # Configuration classes (OpenAPI, etc.)
-    common/          # Shared utilities
-    exception/       # Global exception handling
-    security/        # Security configuration (scaffold)
-    platform/        # Platform-level endpoints (health)
-    auth/            # Authentication module (Phase 3)
-    tenant/          # Tenant management (Phase 2)
-    organization/    # Organization module (Phase 4)
-    corehr/          # Core HR module (Phase 4)
-    attendance/      # Attendance module (Phase 6)
-    leave/           # Leave module (Phase 7)
-    shift/           # Shift module (Phase 5)
-    audit/           # Audit logging (Phase 9)
 
-frontend/
-  src/
-    app/             # App providers, routing
-    assets/          # Static assets
-    components/      # Reusable UI components
-    layouts/         # Layout components (AuthLayout, DashboardLayout)
-    routes/          # Route definitions
-    services/        # API client (axios)
-    hooks/           # Custom React hooks
-    utils/           # Utility functions
-    types/           # TypeScript types
-    modules/         # Feature modules (auth, dashboard, employees, etc.)
-    styles/          # Global styles
+## Backend Package Layout
+
+Package root: `com.vrevium.hris`
+
+Phase 1 creates only the foundation packages:
+
+```text
+com.vrevium.hris
+  VreviumHRISApplication.java
+  config/       OpenAPI configuration
+  common/       Shared code (reserved for cross-module helpers)
+  exception/    Global exception handling and error responses
+  security/     Spring Security and CORS scaffold
+  platform/     Platform-level endpoints (health)
 ```
+
+Future business modules are not scaffolded in Phase 1 and will be introduced only
+when their phase begins: `auth/`, `tenant/`, `organization/`, `corehr/`,
+`attendance/`, `leave/`, `shift/`, and `audit/`.
+
+A module will use a consistent internal structure when it is introduced:
+
+```text
+module/
+  controller/
+  service/
+  repository/
+  entity/
+  dto/
+  mapper/
+  validation/
+```
+
+Controllers stay thin; business logic belongs in services; JPA entities are never
+returned directly from APIs.
+
+## Frontend Layout
+
+```text
+frontend/src/
+  hooks/        TanStack Query hooks
+  layouts/      AuthLayout and DashboardLayout
+  modules/      Feature screens (Phase 1: health only)
+  routes/       React Router route definitions
+  services/     Axios API client
+  types/        Shared TypeScript types
+```
+
+Only the System Health screen exists in Phase 1.
 
 ## Tenant Strategy
 
-**Shared PostgreSQL Database + Shared Schema + tenant_id Isolation**
+**Shared PostgreSQL database + shared schema + `tenant_id` isolation.**
 
-- Every tenant-owned business table contains a `tenant_id` column
-- Tenant identity is established from authenticated server-side identity (never trusted from client)
-- Every query is scoped to the authenticated tenant
-- Composite database constraints and indexes involving `tenant_id` where appropriate
-- PostgreSQL Row-Level Security considered as additional defense-in-depth
+- A tenant is an independent organization using the same application and database.
+- Every tenant-owned business table includes a non-null `tenant_id`.
+- `tenant_id` is derived only from authenticated server-side identity. A
+  client-supplied tenant identifier is never trusted.
+- Every tenant-owned query is scoped to the authenticated tenant.
+- Unique business keys are tenant-scoped (`tenant_id` is part of the index).
+- Composite foreign keys include `tenant_id` when the reference stays inside the
+  same ownership boundary.
+- PostgreSQL Row-Level Security (RLS) is applied as defense in depth, in addition
+  to application-level filtering.
 
-## Environments
+Phase 1 has no tenant-owned tables, so no tenant context or RLS policies are
+active yet. The first tenant tables and the tenant context mechanism arrive in
+Phase 2.
 
-- **Development**: `application-dev.yml`, `.env` files (not committed)
-- **Production**: Environment variables, HTTPS, restricted CORS
+## Schema per Module
+
+PostgreSQL schemas organize tables by module inside the shared database. This is
+**not** schema-per-tenant isolation; tenants share the same schemas and are
+separated by `tenant_id`.
+
+- Logical schema name: `VRMHR_<MODULE>` (stored lowercase by PostgreSQL).
+- Table name: `<MODULE>_<ENTITY_PLURAL>`.
+- Primary key: `<ENTITY_SINGULAR>_ID`.
+- Schema ownership follows the module, not the tenant.
+
+Examples:
+
+| Module | Schema | Table | Primary key |
+| --- | --- | --- | --- |
+| Platform | `VRMHR_SYS` | `SYS_APP_SETTINGS` | `SETTING_ID` |
+| Tenant | `VRMHR_TENANT` | `TENANT_USERS` | `TENANT_USER_ID` |
+| Auth | `VRMHR_AUTH` | `AUTH_REFRESH_TOKENS` | `TOKEN_ID` |
+| Attendance | `VRMHR_ATT` | `ATT_RECORDS` | `ATTENDANCE_ID` |
+
+See [DATABASE_DESIGN.md](DATABASE_DESIGN.md) for the mandatory common columns and
+constraint rules.
+
+## Database Migrations
+
+**PostgreSQL 17 is locked. Flyway is required.**
+
+- Compose runs `postgres:17`; no downgrade to 14, 15, or 16 is allowed.
+- Flyway owns every schema change. Migrations live in
+  `backend/src/main/resources/db/migration/` and are named
+  `V{version}__{description}.sql`.
+- PostgreSQL 17 support is provided by the
+  `org.flywaydb:flyway-database-postgresql` runtime dependency. If Flyway reports
+  an unsupported PostgreSQL 17 database, the dependency is fixed — never the
+  database version.
+- No `DatabaseInitializer`, manual DDL bootstrap, or ad-hoc schema creation exists.
+- Hibernate schema generation is not used (`ddl-auto` is not configured), so the
+  database schema comes only from Flyway.
+- Phase 1 migration `V1__create_foundation_schema.sql` creates the module schemas
+  and no business tables. Flyway's `flyway_schema_history` table is the migration
+  record; no custom `schema_meta` table is needed.
+
+## Row-Level Security Approach
+
+Phase 2, when the first tenant-owned tables are introduced:
+
+1. Enable RLS and `FORCE ROW LEVEL SECURITY` on every tenant-owned table.
+2. Add a tenant policy using
+   `tenant_id = current_setting('app.tenant_id', true)::uuid`.
+3. Set the tenant context per transaction with
+   `set_config('app.tenant_id', ?, true)` (transaction-local), never a
+   session-global `SET`.
+4. Connect the application with a role that is `NOSUPERUSER` and `NOBYPASSRLS`.
+   The Docker bootstrap user is a local development administrator only; Phase 2
+   introduces the restricted runtime role.
+5. Add automated tests that prove cross-tenant reads and writes fail for every
+   module before that module is considered complete.
+
+## API Conventions
+
+- Base path: `/api/v1`.
+- The servlet context path is not changed, so operational endpoints remain at
+  `/actuator/health` and documentation at `/v3/api-docs` and `/swagger-ui`.
+- Errors use a stable JSON shape: `code`, `message`, `correlationId`.
+- JSON over HTTP; HTTPS is required in production.
+- India defaults: INR, `Asia/Kolkata`, `DD-MM-YYYY`, Monday week start, English.
 
 ## Decisions
 
-1. **PostgreSQL Version**: Phase 1 uses PostgreSQL 14 (via Docker) due to Flyway/Spring Boot compatibility. PostgreSQL 17 will be adopted when Flyway versions align.
-2. **Flyway**: Disabled auto-configuration due to PostgreSQL version compatibility; using manual `DatabaseInitializer` for Phase 1 schema_meta table creation.
-3. **Spring Boot Version**: 3.4.2 (stable) with Springdoc OpenAPI 2.8.0 for OpenAPI compatibility.
-4. **No Flyway Migration**: Phase 1 uses programmatic initialization instead of Flyway migrations to avoid PostgreSQL version compatibility issues.
+1. **PostgreSQL 17 is locked.** The image is `postgres:17`. The previous
+   PostgreSQL 14 workaround is removed. Flyway compatibility is handled with
+   `flyway-database-postgresql`; a database downgrade is explicitly forbidden.
+2. **Flyway is the only migration mechanism.** The manual `DatabaseInitializer`
+   was deleted, Flyway auto-configuration is enabled, and `ddl-auto` is not used.
+   No manual initializer is allowed.
+3. **Schema-per-module, tenant-per-row.** Module schemas provide physical
+   organization; tenant isolation remains `tenant_id` based inside the shared
+   database.
+4. **Shared schema over schema-per-tenant.** This matches the product requirement
+   for a shared PostgreSQL database and keeps cross-tenant migrations and
+   operations simple.
+5. **RLS is mandatory for tenant tables, deferred only because Phase 1 has none.**
+   The tenant policy and restricted database role are part of the Phase 2 gate.
+6. **No servlet context path.** Mapping the health controller under `/api/v1`
+   keeps Actuator and OpenAPI at the root paths required by the specification.
+7. **CORS is restricted.** The development origin is `http://localhost:5173`,
+   configurable through `CORS_ALLOWED_ORIGINS`; production origins must be
+   explicitly configured.
+8. **No business modules in Phase 1.** Only the foundation, health endpoint, and
+   System Health screen are present.
+9. **Application timezone is `Asia/Kolkata`.** The entry point sets the JVM
+   default timezone before Spring starts. This matches the India market
+   requirement and avoids the legacy `Asia/Calcutta` alias, which PostgreSQL 17
+   rejects.
