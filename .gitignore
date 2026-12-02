@@ -1,0 +1,42 @@
+# Build outputs
+/target/
+/frontend/dist/
+/frontend/node_modules/
+/frontend/.vite/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+/database/.env
+
+# IDE
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+/logs/
+
+# Maven
+/backend/target/
+/backend/.mvn/
+
+# Docker
+/docker-compose.override.yml
+
+# Test coverage
+/coverage/
+/frontend/coverage/
+
+# Misc
+*.tmp
+*.temp
+.cache/
