@@ -2,6 +2,7 @@ import { createBrowserRouter } from 'react-router-dom'
 import { AuthLayout } from '../layouts/AuthLayout'
 import { DashboardLayout } from '../layouts/DashboardLayout'
 import { HealthPage } from '../modules/dashboard/HealthPage'
+import { RegistrationPage } from '../modules/auth/RegistrationPage'
 
 export const router = createBrowserRouter([
   {
@@ -15,6 +16,10 @@ export const router = createBrowserRouter([
       {
         path: 'login',
         element: <div className="text-center py-8">Login page (not implemented in Phase 1)</div>,
+      },
+      {
+        path: 'register',
+        element: <RegistrationPage />,
       },
     ],
   },

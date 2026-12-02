@@ -4,9 +4,11 @@ spring:
   profiles:
     default: dev
   datasource:
+    # Application runtime connection. This is intentionally separate from the
+    # Flyway owner credentials below.
     url: ${DB_URL}
-    username: ${DB_USERNAME}
-    password: ${DB_PASSWORD}
+    username: ${APP_DB_RUNTIME_USERNAME}
+    password: ${APP_DB_RUNTIME_PASSWORD}
     hikari:
       maximum-pool-size: 20
       minimum-idle: 5
@@ -27,6 +29,13 @@ spring:
     enabled: true
     locations: classpath:db/migration
     validate-on-migrate: true
+    # Flyway must use the owner credentials (vrevium_app locally), not the
+    # restricted runtime credentials used by the application datasource.
+    url: ${DB_URL}
+    user: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    placeholders:
+      runtimePassword: ${APP_DB_RUNTIME_PASSWORD}
 
 server:
   port: 8080
@@ -48,6 +57,10 @@ app:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
   security:
     public-api-docs: false
+  tenant:
+    # Test-only tenant header. Never enabled in prod.
+    test-header:
+      enabled: false
 
 logging:
   level:

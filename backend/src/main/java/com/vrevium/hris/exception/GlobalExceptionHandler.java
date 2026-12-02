@@ -27,7 +27,7 @@ public class GlobalExceptionHandler {
         String correlationId = UUID.randomUUID().toString();
         log.warn("Business error [{}]: {} - {}", correlationId, ex.getCode(), ex.getMessage());
         return ResponseEntity
-                .status(HttpStatus.BAD_REQUEST)
+                .status(ex.getStatus())
                 .body(ErrorResponse.of(ex.getCode(), ex.getMessage(), correlationId));
     }
 
@@ -61,7 +61,7 @@ public class GlobalExceptionHandler {
         log.error("Data integrity violation [{}]: {}", correlationId, ex.getMostSpecificCause().getMessage());
         return ResponseEntity
                 .status(HttpStatus.CONFLICT)
-                .body(ErrorResponse.of("DATA_INTEGRITY_VIOLATION", "A data integrity constraint was violated", correlationId));
+                .body(ErrorResponse.of("CONSTRAINT_VIOLATION", "A data constraint was violated", correlationId));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

@@ -1,0 +1,150 @@
+package com.vrevium.hris.tenant.service;
+
+import com.vrevium.hris.exception.BusinessException;
+import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
+import com.vrevium.hris.tenant.dto.RegisteredTenantResponse;
+import com.vrevium.hris.tenant.dto.RegistrationRequest;
+import com.vrevium.hris.tenant.entity.Tenant;
+import com.vrevium.hris.tenant.entity.TenantStatusHistory;
+import com.vrevium.hris.tenant.entity.TenantUser;
+import com.vrevium.hris.tenant.repository.TenantRepository;
+import com.vrevium.hris.tenant.repository.TenantStatusHistoryRepository;
+import com.vrevium.hris.tenant.repository.TenantUserRepository;
+import jakarta.persistence.EntityManager;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+
+import java.util.Locale;
+import java.util.UUID;
+
+@Service
+public class TenantService {
+
+    private static final String TENANT_ADMIN_ROLE_CODE = "TENANT_ADMIN";
+
+    private final TenantRepository tenantRepository;
+    private final TenantUserRepository tenantUserRepository;
+    private final TenantStatusHistoryRepository tenantStatusHistoryRepository;
+    private final TenantAwareTransactionCallback transactionCallback;
+    private final PasswordEncoder passwordEncoder;
+    private final EntityManager entityManager;
+
+    public TenantService(
+            TenantRepository tenantRepository,
+            TenantUserRepository tenantUserRepository,
+            TenantStatusHistoryRepository tenantStatusHistoryRepository,
+            TenantAwareTransactionCallback transactionCallback,
+            PasswordEncoder passwordEncoder,
+            EntityManager entityManager) {
+        this.tenantRepository = tenantRepository;
+        this.tenantUserRepository = tenantUserRepository;
+        this.tenantStatusHistoryRepository = tenantStatusHistoryRepository;
+        this.transactionCallback = transactionCallback;
+        this.passwordEncoder = passwordEncoder;
+        this.entityManager = entityManager;
+    }
+
+    /**
+     * Provisions a tenant, its initial tenant administrator, the initial status
+     * history row, and the TENANT_ADMIN role assignment in one transaction.
+     */
+    public RegisteredTenantResponse registerTenant(RegistrationRequest request) {
+        String slug = request.slug().trim().toLowerCase(Locale.ROOT);
+        String adminEmail = request.adminEmail().trim().toLowerCase(Locale.ROOT);
+
+        if (tenantRepository.existsBySlugIgnoreCase(slug)) {
+            throw tenantSlugTaken();
+        }
+
+        UUID tenantId = UUID.randomUUID();
+        UUID tenantUserId = UUID.randomUUID();
+
+        if (tenantUserRepository.existsByTenantIdAndEmailIgnoreCase(tenantId, adminEmail)) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "CONSTRAINT_VIOLATION",
+                    "A tenant administrator with this email already exists");
+        }
+
+        try {
+            return transactionCallback.executeInTenant(tenantId, () -> {
+                UUID actorId = tenantUserId;
+
+                Tenant tenant = new Tenant(
+                        tenantId,
+                        slug,
+                        request.organizationName().trim(),
+                        request.organizationName().trim(),
+                        request.businessEmail().trim().toLowerCase(Locale.ROOT),
+                        request.contactPerson().trim(),
+                        request.contactNumber().trim(),
+                        actorId);
+                tenantRepository.saveAndFlush(tenant);
+
+                tenantStatusHistoryRepository.save(new TenantStatusHistory(
+                        tenantId,
+                        null,
+                        Tenant.STATUS_ACTIVE,
+                        "Tenant registered",
+                        actorId));
+
+                TenantUser tenantUser = new TenantUser(
+                        tenantUserId,
+                        tenantId,
+                        adminEmail,
+                        passwordEncoder.encode(request.adminPassword()),
+                        request.adminFullName().trim(),
+                        true,
+                        actorId);
+                tenantUserRepository.saveAndFlush(tenantUser);
+
+                UUID tenantAdminRoleId = findGlobalRoleId(TENANT_ADMIN_ROLE_CODE);
+                insertRoleAssignment(tenantId, tenantUserId, tenantAdminRoleId, actorId);
+
+                return new RegisteredTenantResponse(tenantId, tenantUserId, slug, adminEmail);
+            });
+        } catch (DataIntegrityViolationException ex) {
+            String cause = ex.getMostSpecificCause().getMessage();
+            if (cause != null && cause.contains("uq_tenant_tenants_slug")) {
+                throw tenantSlugTaken();
+            }
+            throw ex;
+        }
+    }
+
+    private UUID findGlobalRoleId(String code) {
+        Object result = entityManager
+                .createNativeQuery("""
+                        SELECT role_id
+                        FROM vrmhr_iam.iam_roles
+                        WHERE code = ?1 AND tenant_id IS NULL AND is_deleted = FALSE
+                        """)
+                .setParameter(1, code)
+                .getSingleResult();
+        return UUID.fromString(result.toString());
+    }
+
+    private void insertRoleAssignment(UUID tenantId, UUID tenantUserId, UUID roleId, UUID actorId) {
+        entityManager
+                .createNativeQuery("""
+                        INSERT INTO vrmhr_iam.iam_user_role_assignments
+                            (user_role_assignment_id, tenant_id, tenant_user_id, role_id, created_by, updated_by)
+                        VALUES (?1, ?2, ?3, ?4, ?5, ?5)
+                        """)
+                .setParameter(1, UUID.randomUUID())
+                .setParameter(2, tenantId)
+                .setParameter(3, tenantUserId)
+                .setParameter(4, roleId)
+                .setParameter(5, actorId)
+                .executeUpdate();
+    }
+
+    private BusinessException tenantSlugTaken() {
+        return new BusinessException(
+                HttpStatus.CONFLICT,
+                "TENANT_SLUG_TAKEN",
+                "Tenant slug is already taken");
+    }
+}

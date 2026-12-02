@@ -125,6 +125,11 @@
                             <artifactId>lombok</artifactId>
                         </exclude>
                     </excludes>
+                    <!-- Windows dev-only: pgjdbc sends JVM default zone as startup TimeZone
+                         before URL options apply. Windows JVM reports legacy Asia/Calcutta
+                         which PostgreSQL 17 rejects. This flag is NOT needed on Linux CI/prod
+                         (they use UTC). Keep the URL TimeZone property too. -->
+                    <jvmArguments>-Duser.timezone=Asia/Kolkata</jvmArguments>
                 </configuration>
                 <executions>
                     <execution>
@@ -154,20 +159,26 @@
                         <include>**/*Tests.java</include>
                         <include>**/*IT.java</include>
                     </includes>
+                    <systemPropertyVariables>
+                        <!-- Runtime role credentials for test containers. V6 creates
+                             the role with this password, and the test application
+                             datasource connects with it. -->
+                        <APP_DB_RUNTIME_USERNAME>vrevium_runtime</APP_DB_RUNTIME_USERNAME>
+                        <APP_DB_RUNTIME_PASSWORD>change-me</APP_DB_RUNTIME_PASSWORD>
+                    </systemPropertyVariables>
                 </configuration>
             </plugin>
         </plugins>
     </build>
 
     <profiles>
-        <!--
-          pgjdbc sends the JVM default timezone as a startup parameter before
-          URL options apply. Windows JVMs report the legacy Asia/Calcutta alias,
-          which PostgreSQL 17 rejects. This affects only the test JVM; the
-          application never mutates the JVM default timezone.
-        -->
+        <!-- Windows dev-only timezone workaround.
+             pgjdbc sends the JVM default zone as the startup "TimeZone" parameter
+             before URL options apply. Windows JVMs report the legacy Asia/Calcutta
+             alias which PostgreSQL 17 rejects. Linux CI/prod use UTC and need no flag.
+             The pgjdbc URL TimeZone property is kept for completeness. -->
         <profile>
-            <id>windows-test-timezone</id>
+            <id>windows-timezone</id>
             <activation>
                 <os>
                     <family>windows</family>
