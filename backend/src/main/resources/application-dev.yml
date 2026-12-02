@@ -19,6 +19,9 @@ management:
 app:
   security:
     public-api-docs: true
+  tenant:
+    test-header:
+      enabled: true
 
 logging:
   level:

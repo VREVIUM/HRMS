@@ -154,6 +154,13 @@
                         <include>**/*Tests.java</include>
                         <include>**/*IT.java</include>
                     </includes>
+                    <systemPropertyVariables>
+                        <!-- Runtime role credentials for test containers. V6 creates
+                             the role with this password, and the test application
+                             datasource connects with it. -->
+                        <APP_DB_RUNTIME_USERNAME>vrevium_runtime</APP_DB_RUNTIME_USERNAME>
+                        <APP_DB_RUNTIME_PASSWORD>change-me</APP_DB_RUNTIME_PASSWORD>
+                    </systemPropertyVariables>
                 </configuration>
             </plugin>
         </plugins>

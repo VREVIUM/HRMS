@@ -19,7 +19,9 @@ public class DatabaseConfig {
     private static final List<String> REQUIRED_VARIABLES = List.of(
             "DB_URL",
             "DB_USERNAME",
-            "DB_PASSWORD"
+            "DB_PASSWORD",
+            "APP_DB_RUNTIME_USERNAME",
+            "APP_DB_RUNTIME_PASSWORD"
     );
 
     @Bean
