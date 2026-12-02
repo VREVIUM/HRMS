@@ -1,11 +1,11 @@
-# HRMS
-Vrevium HRMS is a modern, secure, multi-tenant SaaS HR platform for Indian businesses. Built on React, Java Spring Boot and PostgreSQL, it centralizes employee records, org structures, attendance, leave and shifts—with isolated tenants, role-based access and configurable policies for simple, scalable HR operations.
+# HRIS
+Vrevium HRIS is a modern, secure, multi-tenant SaaS HR platform for Indian businesses. Built on React, Java Spring Boot and PostgreSQL, it centralizes employee records, org structures, attendance, leave and shifts—with isolated tenants, role-based access and configurable policies for simple, scalable HR operations.
 
 
-# VREVIUM HRMS
+# VREVIUM HRIS
 ## Product Requirements, Technical Architecture & Development Guide
 
-**Project:** Vrevium HRMS  
+**Project:** Vrevium HRIS  
 **Organization:** Vrevium  
 **Product Type:** Multi-Tenant SaaS HR Management Platform  
 **Target Market:** India  
@@ -19,7 +19,7 @@ Vrevium HRMS is a modern, secure, multi-tenant SaaS HR platform for Indian busin
 
 ## 1.1 Introduction
 
-Vrevium HRMS is a multi-tenant SaaS Human Resource Management System designed for Indian businesses.
+Vrevium HRIS is a multi-tenant SaaS Human Resource Management System designed for Indian businesses.
 
 The platform will provide essential HR management capabilities through a centralized web application.
 
@@ -31,7 +31,7 @@ The initial product will focus on:
 4. Leave Management
 5. Shift Management
 
-The objective is to build a stable, secure, maintainable and easy-to-use HRMS without introducing unnecessary enterprise features.
+The objective is to build a stable, secure, maintainable and easy-to-use HRIS without introducing unnecessary enterprise features.
 
 ## 1.2 Product Principles
 
@@ -202,7 +202,7 @@ Avoid circular dependencies between modules.
 
 This is the most important part of the platform.
 
-Vrevium HRMS must support multiple independent organizations using the same application.
+Vrevium HRIS must support multiple independent organizations using the same application.
 
 Each organization is called a Tenant.
 
@@ -773,7 +773,7 @@ All dashboard statistics must be tenant-scoped and permission-aware.
 
 # 12. INDIAN MARKET REQUIREMENTS
 
-Vrevium HRMS is intended for the Indian market.
+Vrevium HRIS is intended for the Indian market.
 
 Indian compliance must be considered from the initial database and policy architecture.
 
@@ -964,8 +964,8 @@ backend/
       java/
         com/
           vrevium/
-            hrms/
-              VreviumHrmsApplication.java
+            HRIS/
+              VreviumHRISApplication.java
 
               config/
               common/
@@ -992,7 +992,7 @@ backend/
       java/
         com/
           vrevium/
-            hrms/
+            HRIS/
 
   pom.xml
 
@@ -1250,10 +1250,10 @@ Example docker-compose.yml:
 services:
   postgres:
     image: postgres:17
-    container_name: vrevium-hrms-postgres
+    container_name: vrevium-HRIS-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: vrevium_hrms
+      POSTGRES_DB: vrevium_HRIS
       POSTGRES_USER: vrevium_app
       POSTGRES_PASSWORD: ${DB_PASSWORD}
     ports:
@@ -1261,7 +1261,7 @@ services:
     volumes:
       - vrevium_postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U vrevium_app -d vrevium_hrms"]
+      test: ["CMD-SHELL", "pg_isready -U vrevium_app -d vrevium_HRIS"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -1289,7 +1289,7 @@ Example application-dev.yml configuration:
 
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5432/vrevium_hrms
+    url: jdbc:postgresql://localhost:5432/vrevium_HRIS
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
 
@@ -1600,7 +1600,7 @@ Critical user journeys:
 
 # 23. INITIAL REPOSITORY STRUCTURE
 
-vrevium-hrms/
+vrevium-HRIS/
 │
 ├── frontend/
 │   ├── src/
@@ -1670,7 +1670,7 @@ Every development task must follow these rules.
 
 # 25. INITIAL RELEASE DEFINITION
 
-The first production-ready version of Vrevium HRMS will be considered complete when the following capabilities work together:
+The first production-ready version of Vrevium HRIS will be considered complete when the following capabilities work together:
 
 ### Platform
 
@@ -1726,7 +1726,7 @@ The first production-ready version of Vrevium HRMS will be considered complete w
 
 # 26. FINAL ARCHITECTURAL DECISION
 
-Vrevium HRMS will follow the following fixed initial architecture:
+Vrevium HRIS will follow the following fixed initial architecture:
 
 | Layer | Technology |
 |---|---|
@@ -1745,9 +1745,9 @@ Vrevium HRMS will follow the following fixed initial architecture:
 | Architecture | Modular Monolith |
 | Tenant Strategy | Shared Database / Shared Schema |
 | Market | India |
-| Product | Multi-Tenant SaaS HRMS |
+| Product | Multi-Tenant SaaS HRIS |
 
-**Product identity: Vrevium HRMS**
+**Product identity: Vrevium HRIS**
 
 **Primary objective: Build a simple, secure, reliable and scalable HR management platform for Indian businesses.**
 
