@@ -4,6 +4,22 @@ spring:
   flyway:
     enabled: true
 
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+app:
+  security:
+    public-api-docs: true
+
 logging:
   level:
     com.vrevium.hris: DEBUG

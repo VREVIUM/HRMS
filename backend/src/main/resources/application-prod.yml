@@ -1,0 +1,20 @@
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+app:
+  security:
+    public-api-docs: false
+
+logging:
+  level:
+    com.vrevium.hris: INFO
+    org.springframework.web: INFO
