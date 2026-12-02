@@ -1,17 +1,18 @@
 # Security
 
-## Phase 1 Status
+## Phase 2 Status
 
-Phase 1 is a foundation release with a public health endpoint and no business
-data or authentication flow. All other request paths are denied by default until
-authentication is implemented in Phase 3. Security controls that depend on tenant
-tables or user accounts are defined here and enforced in the phase that introduces
-them.
+Phase 2 introduces tenant registration (`POST /api/v1/auth/register`),
+BCrypt(12) password hashing on tenant-admin creation, the `vrevium_runtime`
+NOBYPASSRLS role, and RLS on every tenant-owned table. Login, JWT, refresh
+tokens, and email verification are Phase 3.
 
 ## Password Hashing
 
 - User passwords are never stored in plaintext.
-- Phase 3 will use BCrypt (Spring Security `PasswordEncoder`) or Argon2.
+- BCrypt(12) is wired in Phase 2 for record creation (tenant admin password
+  during registration via `PasswordEncoder.encode`). Validation flow
+  (`PasswordEncoder.matches`) is Phase 3.
 - Password hashes are never logged or returned by an API.
 - Password policy and reset flows are part of Phase 3.
 
@@ -36,16 +37,61 @@ refresh tokens are introduced in Phase 3.
   never trusted without authorization checks.
 - Every tenant-owned query is scoped to the authenticated tenant.
 - Tenant-scoped unique keys and composite foreign keys include `tenant_id`.
-- PostgreSQL Row-Level Security is mandatory for tenant-owned tables:
-  - `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY`.
+- PostgreSQL Row-Level Security is active on all tenant-owned tables (Phase 2):
+  - `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY` on
+    `tenant_users`, `tenant_status_history`, `iam_user_role_assignments`.
   - Policy based on `current_setting('app.tenant_id', true)`.
   - Tenant context set with transaction-local
-    `set_config('app.tenant_id', ?, true)`.
-  - The runtime application role is `NOSUPERUSER` and `NOBYPASSRLS`.
+    `set_config('app.tenant_id', ?, true)` per transaction.
+  - The runtime application role `vrevium_runtime` is `NOSUPERUSER` and
+    `NOBYPASSRLS`.
 - Cross-tenant isolation tests are required for every module before it is
   considered complete.
-- Phase 1 has no tenant tables; these controls become active with the first
-  tenant table in Phase 2.
+
+## Database Roles
+
+Phase 2 enforces a strict credential split between two PostgreSQL roles:
+
+- **`vrevium_app`** — Flyway migration owner. Creates schemas, tables, roles,
+  grants privileges. Used only at startup for migrations. Has full DDL rights.
+- **`vrevium_runtime`** — Application runtime role. `NOSUPERUSER NOBYPASSRLS
+  NOCREATEDB NOCREATEROLE`. Used by the Spring Boot application for all
+  runtime queries. **Cannot bypass RLS.**
+
+**Why the split exists:** If the application connected as `vrevium_app` (a
+superuser-equivalent role), RLS policies would be silently bypassed because
+`BYPASSRLS` is the default for superusers and role owners. By forcing the
+runtime connection through `vrevium_runtime` with `NOBYPASSRLS`, RLS is
+guaranteed to apply to every query. The migration role is never used for
+application traffic.
+
+Five environment variables are required (validated at startup):
+
+| Variable | Role | Purpose |
+|----------|------|---------|
+| `DB_URL` | both | JDBC connection URL |
+| `DB_USERNAME` | `vrevium_app` | Migration owner username |
+| `DB_PASSWORD` | `vrevium_app` | Migration owner password |
+| `APP_DB_RUNTIME_USERNAME` | `vrevium_runtime` | Runtime role username |
+| `APP_DB_RUNTIME_PASSWORD` | `vrevium_runtime` | Runtime role password |
+
+## Platform Admin Seed Guard
+
+On `prod` profile, `PlatformAdminSeedGuard` runs at startup and **refuses to
+start the application** if the seeded platform admin (inserted by migration V4)
+still has `password_hash = 'CHANGE_ME_AT_RUNTIME'`. This ensures the default
+platform admin password is rotated before any production deployment. The guard
+is a `CommandLineRunner` that checks `sys_platform_users` and throws an
+`IllegalStateException` if the placeholder hash is detected.
+
+## Dev/Test-Only Tenant Header
+
+`TenantContextFilter` accepts an `X-Tenant-ID` header **only when**
+`app.tenant.test-header.enabled=true` (active in `dev` and `test` profiles
+only). This allows manual testing of tenant-scoped endpoints without a full
+authentication flow. The header is **rejected in `prod`** — the filter throws
+`401` if the header is present when the flag is false. Production tenant
+context is derived exclusively from authenticated identity (Phase 3).
 
 ## Input Validation and Error Handling
 
@@ -80,9 +126,10 @@ refresh tokens are introduced in Phase 3.
 
 ## Secrets
 
-- `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` are required backend environment
-  variables. Startup fails fast with a message listing any missing variable;
-  there are no credential fallbacks.
+- Five variables are required backend environment variables:
+  `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `APP_DB_RUNTIME_USERNAME`,
+  `APP_DB_RUNTIME_PASSWORD`. Startup fails fast with a message listing every
+  missing variable; there are no credential fallbacks.
 - Database passwords and future JWT secrets are supplied through environment
   variables or local `.env` files.
 - `.env` files are ignored by Git.
