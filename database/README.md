@@ -1,10 +1,11 @@
 # Database Setup
 
-## PostgreSQL via Docker Compose
+## PostgreSQL 17 via Docker Compose
 
-This directory contains the Docker Compose configuration for running PostgreSQL 14.
-
-**Note:** The spec targets PostgreSQL 17, but Phase 1 uses PostgreSQL 14 due to Flyway version compatibility issues with Spring Boot 3.4.x. PostgreSQL 17 support will be addressed in a later phase when Flyway/Spring Boot versions align.
+This directory contains the Docker Compose configuration for running PostgreSQL 17.
+PostgreSQL 17 is the locked database version for Vrevium HRIS. Do not downgrade the
+database image to work around Flyway or driver issues; update the compatible
+dependencies instead.
 
 ### Prerequisites
 
@@ -12,13 +13,15 @@ This directory contains the Docker Compose configuration for running PostgreSQL 
 
 ### Environment Variables
 
-Create a `.env` file in this directory (or in the repo root) with the following variables:
+Copy the example environment file and set a local password:
 
-```env
-DB_PASSWORD=your_secure_password_here
-DB_USERNAME=vrevium_app
-DB_URL=jdbc:postgresql://localhost:5432/vrevium_hris
+```bash
+cd database
+cp .env.example .env
+# Edit .env with your DB_PASSWORD
 ```
+
+The Compose file reads `DB_PASSWORD` from `database/.env`. The file is ignored by Git.
 
 ### Starting the Database
 
@@ -31,26 +34,39 @@ docker compose up -d
 
 ```bash
 docker compose ps
+docker exec vrevium-hris-postgres psql -U vrevium_app -d vrevium_hris -c "select version();"
 ```
 
-The container should show `healthy` status.
+The container should show `healthy` status and report PostgreSQL 17.
+
+### Schema Migrations
+
+Flyway is the only schema migration mechanism. Migrations live in
+`backend/src/main/resources/db/migration/` and run automatically when the backend
+starts. There is no manual `DatabaseInitializer` and Hibernate does not manage the
+schema.
+
+Phase 1 creates the module schemas only; it does not create HR business tables.
 
 ### Stopping the Database
 
 ```bash
+cd database
 docker compose down
 ```
 
 ### Data Persistence
 
-Database data is persisted in the named volume `vrevium_postgres_data`. Data survives container restarts and `docker compose down`.
+Database data is persisted in the named volume `vrevium_postgres_data`. Data
+survives container restarts and `docker compose down`. Use `docker compose down -v`
+only when you intentionally want to delete the local development database.
 
 ### Connecting to the Database
 
 ```bash
-# Using psql
+# Using psql inside the container
 docker exec -it vrevium-hris-postgres psql -U vrevium_app -d vrevium_hris
 
-# Or from host (if port 5432 is exposed)
+# Or from the host (if port 5432 is exposed)
 psql -h localhost -U vrevium_app -d vrevium_hris
 ```

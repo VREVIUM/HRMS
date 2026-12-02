@@ -1,94 +1,114 @@
-# Security Documentation
+# Security
 
-## Overview
+## Phase 1 Status
 
-Security is mandatory from the first development phase. This document outlines the security measures implemented and planned for Vrevium HRIS.
+Phase 1 is a foundation release with a public health endpoint and no business
+data or authentication flow. All other request paths are denied by default until
+authentication is implemented in Phase 3. Security controls that depend on tenant
+tables or user accounts are defined here and enforced in the phase that introduces
+them.
 
-## Implemented (Phase 1)
+## Password Hashing
 
-### Password Hashing
-- **Planned**: Argon2 or BCrypt for password hashing (Phase 3)
-- Never store plaintext passwords
+- User passwords are never stored in plaintext.
+- Phase 3 will use BCrypt (Spring Security `PasswordEncoder`) or Argon2.
+- Password hashes are never logged or returned by an API.
+- Password policy and reset flows are part of Phase 3.
 
-### JWT Tokens
-- **Planned**: JWT access tokens with short expiry (Phase 3)
-- **Planned**: Refresh token rotation with revocation (Phase 3)
-- Never log tokens or refresh tokens
+## CSRF
 
-### Tenant Isolation
-- **Implemented**: `tenant_id` derived from authenticated server-side identity only
-- Never trust `tenant_id`, `role_id`, `user_id`, or `employee_id` from client
-- Every query scoped to authenticated tenant
-- Composite database constraints with `tenant_id`
+CSRF protection is intentionally disabled because authentication will be
+bearer-token (JWT) only and sessions are stateless; revisit if cookie-based
+refresh tokens are introduced in Phase 3.
 
-### Input Validation
-- **Implemented**: Jakarta Validation on backend DTOs
-- **Implemented**: Zod validation on frontend forms
-- Global exception handler for consistent error responses
+## JWT Authentication (Planned)
 
-### SQL Injection Protection
-- **Implemented**: Spring Data JPA / Hibernate parameterized queries
-- No raw SQL with string concatenation
+- Short-lived JWT access tokens and rotating refresh tokens are planned for
+  Phase 3.
+- Refresh tokens are stored hashed and can be revoked.
+- Tokens and secrets are never logged.
+- JWT signing keys come from environment/secret storage, never source control.
 
-### CORS Configuration
-- **Planned**: Restricted to known frontend origins (Phase 3+)
-- Development allows localhost
+## Tenant Identity and Isolation
 
-### Secrets Management
-- **Implemented**: `.env` files for local development (not committed)
-- **Implemented**: Environment variables for production
-- Database passwords, JWT secrets never in source control
+- `tenant_id` is derived only from authenticated server-side identity.
+- Client-supplied `tenant_id`, `user_id`, `role_id`, or `employee_id` values are
+  never trusted without authorization checks.
+- Every tenant-owned query is scoped to the authenticated tenant.
+- Tenant-scoped unique keys and composite foreign keys include `tenant_id`.
+- PostgreSQL Row-Level Security is mandatory for tenant-owned tables:
+  - `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY`.
+  - Policy based on `current_setting('app.tenant_id', true)`.
+  - Tenant context set with transaction-local
+    `set_config('app.tenant_id', ?, true)`.
+  - The runtime application role is `NOSUPERUSER` and `NOBYPASSRLS`.
+- Cross-tenant isolation tests are required for every module before it is
+  considered complete.
+- Phase 1 has no tenant tables; these controls become active with the first
+  tenant table in Phase 2.
 
-### HTTPS
-- **Planned**: HTTPS enforced in production (Phase 9)
-- Development uses HTTP
+## Input Validation and Error Handling
 
-### Audit Logging
-- **Planned**: Comprehensive audit trail (Phase 2+)
-- Important actions recorded: tenant created, user created, employee created, etc.
-- Audit fields: id, tenant_id (nullable), actor_user_id, action, entity_type, entity_id, timestamp, correlation_id, safe_metadata
-- Audit history not editable through tenant interfaces
+- Backend request DTOs use Jakarta Validation.
+- Frontend forms use React Hook Form with Zod.
+- Errors are returned as `code`, `message`, and `correlationId` without stack
+  traces or sensitive values.
+- Correlation IDs support diagnosis without exposing internals.
 
-### Error Handling
-- **Implemented**: Structured error responses without sensitive data
-- No stack traces in production responses
-- Correlation IDs for debugging
+## SQL Injection
 
-## Planned (Future Phases)
+- Spring Data JPA / Hibernate parameterized queries are used.
+- Raw SQL with string concatenation is prohibited.
 
-### Phase 3: Authentication & Authorization
-- Email/password login with BCrypt/Argon2
-- JWT access tokens (15-30 min expiry)
-- Refresh token rotation with secure storage
-- Role-based access control (RBAC)
-- Permission checks on all backend endpoints
-- Email verification flow
-- Password reset flow
-- Login failure handling (rate limiting, account lockout)
+## CORS
 
-### Phase 9: Production Hardening
-- Security testing (OWASP Top 10)
-- Penetration testing
-- Dependency scanning
-- Rate limiting on auth endpoints
-- Secure headers (CSP, HSTS, etc.)
-- Database least-privilege access
-- Encryption at rest and in transit
-- Secure production HTTPS configuration
+- CORS is restricted to explicitly configured origins.
+- Local development allows `http://localhost:5173` only.
+- Production origins must be set through `CORS_ALLOWED_ORIGINS`; wildcard
+  origins are not acceptable for production.
 
-## Security Rules (Enforced)
+## Actuator and API Documentation Exposure
 
-1. **Never** trust client-supplied identifiers (`tenant_id`, `user_id`, etc.)
-2. **Never** log passwords, tokens, or PII
-3. **Never** commit `.env` files or secrets
-4. **Always** use parameterized queries
-5. **Always** validate input on both frontend and backend
-6. **Always** scope queries to authenticated tenant
-7. **Always** use DTOs for API requests/responses (never expose entities)
-8. **Always** handle errors consistently without information leakage
+- The `dev` profile exposes `/actuator/health`, `/actuator/info`,
+  `/v3/api-docs`, and `/swagger-ui` for local development.
+- The `prod` profile exposes only `/actuator/health`. Springdoc API docs and
+  Swagger UI are disabled, and their paths are denied by Spring Security.
+- `/actuator/health` returns only `{"status":"UP"}` in both profiles; health
+  details are not exposed publicly.
+- `app.security.public-api-docs` drives the Spring Security allowlist so the
+  same configuration class is safe in both profiles.
 
-## Compliance Considerations
+## Secrets
 
-- **Indian Labour Codes**: Configurable rules (Phase 4+)
-- **DPDP Act 2023**: Purpose-based data collection, access restrictions, data retention, audit trails, data export, secure deletion (Phase 2+)
-- **GDPR**: Data subject rights (if applicable)
+- `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` are required backend environment
+  variables. Startup fails fast with a message listing any missing variable;
+  there are no credential fallbacks.
+- Database passwords and future JWT secrets are supplied through environment
+  variables or local `.env` files.
+- `.env` files are ignored by Git.
+- Secrets are never committed, logged, or exposed to the frontend. Frontend
+  environment variables must not contain database or JWT secrets.
+
+## Transport and Production Hardening
+
+- Development uses HTTP on localhost.
+- Production requires HTTPS.
+- Phase 9 covers secure headers, rate limiting, dependency scanning, least
+  privilege, encryption at rest/in transit, and production security testing.
+
+## Audit Logging (Planned)
+
+- Security-relevant actions will be recorded in `VRMHR_AUDIT`.
+- Audit records are append-only and not editable through tenant interfaces.
+- Audit metadata must not contain unnecessary sensitive data.
+
+## Security Rules
+
+1. Never trust client-supplied tenant or identity identifiers.
+2. Never log passwords, tokens, or unnecessary personal data.
+3. Never commit secrets or `.env` files.
+4. Always use parameterized queries.
+5. Always validate input on the backend.
+6. Always scope tenant data to the authenticated tenant.
+7. Always use DTOs rather than exposing JPA entities.
+8. Always return errors without leaking internal details.
