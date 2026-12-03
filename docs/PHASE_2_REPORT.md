@@ -215,3 +215,13 @@ mvn spring-boot:run
 ## Phase 3 Next Steps
 
 Implement authentication & authorization: JWT access/refresh tokens, login endpoint, Spring Security filter chain, role-based access control (platform admin vs tenant admin vs user), email verification flow, and password reset. Add platform-admin tenant management APIs (list, suspend, activate, delete). Extend test suite with authentication integration tests and secure the registration endpoint behind platform-admin scope where appropriate.
+
+## Decisions Recorded During Phase 2
+
+The following architecture decisions were formalized during Phase 2 and are cross-referenced in [MASTER_ROADMAP.md](MASTER_ROADMAP.md#decisions-log):
+
+- **D-05** RLS mandatory for tenant tables — delivered in Phase 2 (ENABLE + FORCE on all tenant-owned tables, `vrevium_runtime` NOBYPASSRLS, transaction-local `set_config`)
+- **D-11** Credential split (`vrevium_app` vs `vrevium_runtime`) — 5 required env vars validated at startup
+- **D-12** Tenant context per transaction via `set_config('app.tenant_id', ?, true)` — never leaks across connections
+- **D-13** PlatformAdminSeedGuard blocks prod with placeholder password (`CHANGE_ME_AT_RUNTIME`)
+- **D-14** Phase 2 auth surface limited to `POST /api/v1/auth/register` — all other `/api/v1/**` return 401

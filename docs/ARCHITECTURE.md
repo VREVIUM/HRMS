@@ -38,9 +38,33 @@ com.vrevium.hris
   platform/     Platform-level endpoints (health)
 ```
 
-Future business modules are not scaffolded in Phase 1 and will be introduced only
-when their phase begins: `auth/`, `tenant/`, `organization/`, `corehr/`,
-`attendance/`, `leave/`, `shift/`, and `audit/`.
+Phase 2 introduces the following modules and configuration classes:
+
+```text
+com.vrevium.hris
+  auth/
+    controller/   TenantRegistrationController
+    dto/          Registration request/response DTOs
+    validation/   Password strength, slug format validators
+  tenant/
+    entity/       Tenant, TenantUser, TenantStatusHistory
+    repository/   Spring Data repositories
+    service/      TenantService (registration + provisioning), TenantContext
+    context/      TenantContext (thread-local), TenantContextFilter (dev/test header)
+    transaction/  TenantAwareTransactionCallback (set_config per transaction)
+  iam/
+    entity/       Role, Permission, RolePermission, UserRoleAssignment
+    repository/   Spring Data repositories
+    service/      Role/Permission seeding, assignment logic
+  platform/
+    service/      PlatformTenantService, PlatformAdminSeedGuard
+  config/
+    DatabaseConfig                 # DataSource, Flyway, Hibernate config
+    DatabaseStartupDiagnostics     # Fail-fast validation of all 5 required env vars
+```
+
+Future business modules will be introduced when their phase begins:
+`organization/`, `corehr/`, `attendance/`, `leave/`, `shift/`, and `audit/`.
 
 A module will use a consistent internal structure when it is introduced:
 
@@ -87,9 +111,17 @@ Only the System Health screen exists in Phase 1.
 - PostgreSQL Row-Level Security (RLS) is applied as defense in depth, in addition
   to application-level filtering.
 
-Phase 1 has no tenant-owned tables, so no tenant context or RLS policies are
-active yet. The first tenant tables and the tenant context mechanism arrive in
-Phase 2.
+**Current state (Phase 2 delivered):**
+- **Tenant-owned tables (RLS-protected):** `tenant_tenants`, `tenant_users`,
+  `tenant_status_history`, `iam_user_role_assignments`
+- **Global tables (no RLS, shared across tenants):** `iam_roles`,
+  `iam_permissions`, `iam_role_permissions`
+- **Platform-scoped tables (no RLS, platform service only):** `sys_platform_users`,
+  `sys_app_settings`
+
+The `tenant_tenants` table is a registry table accessed only by platform services
+and is not RLS-protected. All other tenant-scoped tables have RLS ENABLE + FORCE
+with policies based on `current_setting('app.tenant_id', true)::uuid`.
 
 ## Schema per Module
 
@@ -135,19 +167,55 @@ constraint rules.
 
 ## Row-Level Security Approach
 
-Phase 2, when the first tenant-owned tables are introduced:
+Phase 2 delivered RLS on all tenant-owned tables:
 
-1. Enable RLS and `FORCE ROW LEVEL SECURITY` on every tenant-owned table.
-2. Add a tenant policy using
-   `tenant_id = current_setting('app.tenant_id', true)::uuid`.
-3. Set the tenant context per transaction with
-   `set_config('app.tenant_id', ?, true)` (transaction-local), never a
-   session-global `SET`.
-4. Connect the application with a role that is `NOSUPERUSER` and `NOBYPASSRLS`.
-   The Docker bootstrap user is a local development administrator only; Phase 2
-   introduces the restricted runtime role.
-5. Add automated tests that prove cross-tenant reads and writes fail for every
-   module before that module is considered complete.
+1. `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY` on every tenant-owned table.
+2. Tenant policy uses `tenant_id = current_setting('app.tenant_id', true)::uuid`.
+3. Tenant context set per transaction with `set_config('app.tenant_id', ?, true)` (transaction-local), never a session-global `SET`.
+4. Application connects as `vrevium_runtime` role: `NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`. The Docker bootstrap user (`vrevium_app`) is a local development administrator only; Phase 2 introduced the restricted runtime role.
+5. Automated tests prove cross-tenant reads and writes fail for every module before that module is considered complete.
+
+## Credential Split
+
+Phase 2 introduces a strict credential split between database roles:
+
+- **`vrevium_app`** — Flyway migration owner. Owns schemas, runs all DDL, creates
+  roles, grants privileges. Used only for migrations at startup.
+- **`vrevium_runtime`** — Application runtime role. `NOSUPERUSER NOBYPASSRLS
+  NOCREATEDB NOCREATEROLE`. Used by the Spring Boot application for all
+  runtime queries. Cannot bypass RLS.
+
+**Five required environment variables** (validated at startup by
+`DatabaseStartupDiagnostics`; fail-fast names every missing one):
+
+| Variable | Role | Purpose |
+|----------|------|---------|
+| `DB_URL` | both | JDBC connection URL |
+| `DB_USERNAME` | `vrevium_app` | Migration/user owner credentials |
+| `DB_PASSWORD` | `vrevium_app` | Migration/user owner credentials |
+| `APP_DB_RUNTIME_USERNAME` | `vrevium_runtime` | Runtime role username |
+| `APP_DB_RUNTIME_PASSWORD` | `vrevium_runtime` | Runtime role password |
+
+The backend fails fast at startup if any of the five variables is missing or
+empty; there are no credential fallbacks.
+
+## Tenant Context Propagation
+
+Three components manage tenant context end-to-end:
+
+1. **`TenantContext`** — `InheritableThreadLocal<UUID>` holder for the current
+   `tenant_id`. Provides `get()`, `set(UUID)`, `clear()`. Used by services and
+   repositories to scope queries programmatically.
+2. **`TenantContextFilter`** — `OncePerRequestFilter` that runs early in the
+   Spring Security chain. Opens a tenant context from a trusted identity source.
+   In `dev`/`test` profiles only, it also accepts the `X-Tenant-ID` header
+   (guarded by `app.tenant.test-header.enabled=true`) for manual testing. The
+   header is **rejected in `prod`**.
+3. **`TenantAwareTransactionCallback`** — Executes a callback inside a
+   transaction where `set_config('app.tenant_id', ?, true)` is called with the
+   tenant ID from `TenantContext`. This sets the RLS context **transaction-locally**
+   (the `true` flag means `is_local = true`), so it never leaks across
+   transactions or connections.
 
 ## API Conventions
 
@@ -175,16 +243,20 @@ Local development, from the repository root:
 2. Configure the backend from `backend/.env.example`:
 
    ```text
-   DB_URL=jdbc:postgresql://localhost:5432/vrevium_hris?stringtype=unspecified&options=-c%20TimeZone%3DAsia%2FKolkata
+   DB_URL=jdbc:postgresql://localhost:5432/vrevium_hris?stringtype=unspecified&TimeZone=Asia%2FKolkata
    DB_USERNAME=vrevium_app
    DB_PASSWORD=change-me
+   APP_DB_RUNTIME_USERNAME=vrevium_runtime
+   APP_DB_RUNTIME_PASSWORD=change-me-runtime
    CORS_ALLOWED_ORIGINS=http://localhost:5173
    SPRING_PROFILES_ACTIVE=dev
    ```
 
+   All five variables (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`,
+   `APP_DB_RUNTIME_USERNAME`, `APP_DB_RUNTIME_PASSWORD`) are required.
    `DB_PASSWORD` must match the value in `database/.env`. The backend fails
-   fast at startup with a message listing any missing `DB_URL`, `DB_USERNAME`,
-   or `DB_PASSWORD`; there are no credential fallbacks.
+   fast at startup with a message listing every missing variable; there are no
+   credential fallbacks.
 
    ```powershell
    cd backend
@@ -192,12 +264,11 @@ Local development, from the repository root:
    mvn spring-boot:run
    ```
 
-   Windows note: if the JVM reports the legacy `Asia/Calcutta` alias, the
-   PostgreSQL JDBC driver sends it as a startup parameter before the URL
-   `options` apply, and PostgreSQL 17 rejects it. In that case start the
-   backend with `-Duser.timezone=Asia/Kolkata` (for example
-   `mvn spring-boot:run -Dspring-boot.run.jvmArguments="-Duser.timezone=Asia/Kolkata"`).
-   The application itself does not mutate the JVM default timezone.
+   Windows note: the `windows-timezone` Maven profile (activated automatically
+   on Windows) configures `spring-boot-maven-plugin` with
+   `-Duser.timezone=Asia/Kolkata`. The pgjdbc URL retains `TimeZone=Asia/Kolkata`
+   for production correctness on Linux hosts (CI, prod), which use UTC as the
+   JVM default and require no flag.
 
 3. Start the frontend:
 
@@ -225,8 +296,9 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
 4. **Shared schema over schema-per-tenant.** This matches the product requirement
    for a shared PostgreSQL database and keeps cross-tenant migrations and
    operations simple.
-5. **RLS is mandatory for tenant tables, deferred only because Phase 1 has none.**
-   The tenant policy and restricted database role are part of the Phase 2 gate.
+5. **RLS is mandatory for tenant tables.** Delivered in Phase 2: ENABLE + FORCE
+   on all tenant-owned tables, `vrevium_runtime` role with NOBYPASSRLS, and
+   transaction-local `set_config`.
 6. **No servlet context path.** Mapping the health controller under `/api/v1`
    keeps Actuator and OpenAPI at the root paths required by the specification.
 7. **CORS is restricted.** The development origin is `http://localhost:5173`,
@@ -237,11 +309,10 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
 9. **Application timezone is `Asia/Kolkata`, set per layer.** The JVM default
    timezone is never mutated. Jackson uses `spring.jackson.time-zone`,
    Hibernate uses `hibernate.jdbc.time_zone`, and the JDBC session timezone is
-   set with the connection URL option
-   `options=-c%20TimeZone%3DAsia%2FKolkata`. This matches the India market
-   requirement and avoids the legacy `Asia/Calcutta` alias, which PostgreSQL 17
-   rejects. Audit timestamps are `TIMESTAMPTZ`; `LocalDateTime` is not used for
-   them.
+   set with the connection URL option `TimeZone=Asia/Kolkata` (pgjdbc property).
+   This matches the India market requirement and avoids the legacy `Asia/Calcutta`
+   alias, which PostgreSQL 17 rejects. Audit timestamps are `TIMESTAMPTZ`;
+   `LocalDateTime` is not used for them.
 
 10. **Windows-only JVM timezone workaround.** Windows JVMs report the legacy
     `Asia/Calcutta` timezone alias, which the PostgreSQL JDBC driver sends as a
@@ -251,3 +322,17 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
     `windows-timezone` Maven profile (activated on Windows OS). The pgjdbc URL
     property `TimeZone=Asia/Kolkata` is still set for production correctness.
     Linux hosts (CI, production) use UTC and require no flag.
+
+11. **Credential split (`vrevium_app` vs `vrevium_runtime`).** `vrevium_app` owns
+    migrations and schema objects; `vrevium_runtime` (NOSUPERUSER NOBYPASSRLS
+    NOCREATEDB NOCREATEROLE) serves all application queries. Five required env
+    vars validated at startup.
+12. **Tenant context per transaction via `set_config`.** `TenantAwareTransactionCallback`
+    calls `set_config('app.tenant_id', ?, true)` per transaction; context never
+    leaks across connections.
+13. **PlatformAdminSeedGuard blocks prod with placeholder password.** On `prod`
+    profile, startup fails if the seeded platform admin still has
+    `password_hash='CHANGE_ME_AT_RUNTIME'`.
+14. **Phase 2 auth surface limited to `POST /api/v1/auth/register`.** All other
+    `/api/v1/**` paths return 401; login, JWT, refresh tokens, email verification
+    are Phase 3.

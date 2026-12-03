@@ -40,7 +40,7 @@ migration tracking.
   `hibernate.jdbc.time_zone`.
 - The PostgreSQL session timezone is set per connection with the JDBC URL
   option:
-  `jdbc:postgresql://localhost:5432/vrevium_hris?stringtype=unspecified&options=-c%20TimeZone%3DAsia%2FKolkata`
+  `jdbc:postgresql://localhost:5432/vrevium_hris?stringtype=unspecified&TimeZone=Asia%2FKolkata`
 - PostgreSQL 17 rejects the legacy `Asia/Calcutta` alias. The pgjdbc driver
   sends the JVM default timezone as a startup parameter before URL options are
   applied, so a Windows host whose JVM reports `Asia/Calcutta` must start the
@@ -48,6 +48,8 @@ migration tracking.
   launch workaround for the driver, not an application-level default; Linux
   hosts (CI and production) use `UTC` as the JVM default and rely on the URL
   option alone.
+- **Windows dev hosts require `-Duser.timezone=Asia/Kolkata` via the pom
+  `windows-timezone` profile; Linux hosts need no flag.**
 
 ## Naming Conventions
 
@@ -154,14 +156,114 @@ tenant-owned table introduced from Phase 2 onward must have:
 5. An application role with `NOSUPERUSER` and `NOBYPASSRLS`.
 6. Cross-tenant isolation tests before the module is considered complete.
 
-## Phase 2: SaaS Multi-Tenant Foundation
+## Phase 2: SaaS Multi-Tenant Foundation (Delivered)
 
-Phase 2 introduces the tenant and platform tables, including:
+Phase 2 delivers the complete multi-tenant foundation via migrations V2–V6.
 
-- `VRMHR_TENANT.TENANT_USERS` with primary key `TENANT_USER_ID`
-- Platform tables in `VRMHR_SYS`, starting with settings such as
-  `VRMHR_SYS.SYS_APP_SETTINGS` with primary key `SETTING_ID`
-- Tenant records and tenant-scoped roles/permissions
+### Full Table Inventory (Phase 2)
 
-Those tables must follow the naming, common-column, tenant-safe constraint, and
-RLS rules above.
+| Schema | Table | Primary Key |
+|--------|-------|-------------|
+| `vrmhr_tenant` | `tenant_tenants` | `tenant_id` |
+| `vrmhr_tenant` | `tenant_users` | `tenant_user_id` |
+| `vrmhr_tenant` | `tenant_status_history` | `status_change_id` |
+| `vrmhr_iam` | `iam_roles` | `role_id` |
+| `vrmhr_iam` | `iam_permissions` | `permission_id` |
+| `vrmhr_iam` | `iam_role_permissions` | `role_permission_id` |
+| `vrmhr_iam` | `iam_user_role_assignments` | `user_role_assignment_id` |
+| `vrmhr_sys` | `sys_platform_users` | `platform_user_id` |
+| `vrmhr_sys` | `sys_app_settings` | `setting_id` |
+
+All tenant-owned tables include the mandatory common columns (see **Mandatory Common Columns** above). Global and platform tables omit `tenant_id`.
+
+### RLS Classification
+
+| Table | Classification | RLS | Notes |
+|-------|----------------|-----|-------|
+| `tenant_tenants` | registry | no | Platform-service-scoped; accessed only by platform services |
+| `tenant_users` | tenant-owned | ENABLE + FORCE | Policy: `tenant_id = current_setting('app.tenant_id', true)::uuid` |
+| `tenant_status_history` | tenant-owned | ENABLE + FORCE | Append-only; trigger prevents UPDATE/DELETE |
+| `iam_user_role_assignments` | tenant-owned | ENABLE + FORCE | Policy: `tenant_id = current_setting('app.tenant_id', true)::uuid` |
+| `iam_roles` | global | no | Seeded reference data, `tenant_id` is NULL |
+| `iam_permissions` | global | no | Seeded reference data, `tenant_id` is NULL |
+| `iam_role_permissions` | global | no | Seeded reference data, `tenant_id` is NULL |
+| `sys_platform_users` | platform | no | Platform admin accounts only |
+| `sys_app_settings` | platform | no | Global application settings |
+
+### Append-Only Trigger on `tenant_status_history`
+
+```sql
+CREATE OR REPLACE FUNCTION vrmhr_tenant.prevent_status_history_mutation()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP IN ('UPDATE', 'DELETE') THEN
+    RAISE EXCEPTION 'tenant_status_history is append-only; % not allowed', TG_OP;
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE TRIGGER trg_tenant_status_history_append_only
+BEFORE UPDATE OR DELETE ON vrmhr_tenant.tenant_status_history
+FOR EACH ROW EXECUTE FUNCTION vrmhr_tenant.prevent_status_history_mutation();
+```
+
+**Rationale:** Tenant status changes are an immutable audit trail. Once recorded, a status change must never be modified or deleted, ensuring a complete history for compliance and debugging.
+
+### Seeded Data (Migration V3 + V4)
+
+**Global roles** (`iam_roles`, `tenant_id` = NULL):
+1. `PLATFORM_ADMIN` — platform administration
+2. `TENANT_ADMIN` — tenant administration
+3. `HR_ADMIN` — HR module administration
+4. `MANAGER` — team management
+5. `EMPLOYEE` — self-service access
+
+**Permission catalog** (`iam_permissions`) covers the four tenant roles (TENANT_ADMIN, HR_ADMIN, MANAGER, EMPLOYEE) with granular permissions per module. `iam_role_permissions` links each role to its permissions.
+
+**Platform admin** (`sys_platform_users`):
+- One placeholder record: `email='platform-admin@vrevium.local'`, `password_hash='CHANGE_ME_AT_RUNTIME'`
+- `PlatformAdminSeedGuard` (see ARCHITECTURE.md Decision 13) refuses to start on `prod` profile if this hash is unchanged.
+
+### Runtime Role: `vrevium_runtime`
+
+Created by migration V6 (`create_runtime_role.sql`):
+
+```sql
+CREATE ROLE vrevium_runtime WITH
+  NOSUPERUSER
+  NOBYPASSRLS
+  NOCREATEDB
+  NOCREATEROLE
+  LOGIN;
+
+GRANT USAGE ON SCHEMA vrmhr_tenant, vrmhr_iam, vrmhr_sys TO vrevium_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA vrmhr_tenant, vrmhr_iam, vrmhr_sys TO vrevium_runtime;
+ALTER DEFAULT PRIVILEGES IN SCHEMA vrmhr_tenant, vrmhr_iam, vrmhr_sys
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO vrevium_runtime;
+```
+
+The role cannot bypass RLS, create databases, create roles, or become superuser. All application runtime queries execute as this role.
+
+### Time Handling
+
+- Audit timestamps (`created_at`, `updated_at`, `deleted_at`) use `TIMESTAMPTZ`
+  and remain timezone-aware.
+- Application code uses `OffsetDateTime` or `Instant` for these values, never
+  `LocalDateTime`.
+- The JVM default timezone is not changed.
+- Jackson renders timestamps in `Asia/Kolkata` through
+  `spring.jackson.time-zone`.
+- Hibernate binds JDBC timestamps in `Asia/Kolkata` through
+  `hibernate.jdbc.time_zone`.
+- The PostgreSQL session timezone is set per connection with the JDBC URL
+  option:
+  `jdbc:postgresql://localhost:5432/vrevium_hris?stringtype=unspecified&TimeZone=Asia%2FKolkata`
+- PostgreSQL 17 rejects the legacy `Asia/Calcutta` alias. The pgjdbc driver
+  sends the JVM default timezone as a startup parameter before URL options are
+  applied, so a Windows host whose JVM reports `Asia/Calcutta` must start the
+  backend with the launch flag `-Duser.timezone=Asia/Kolkata`. This is a host
+  launch workaround for the driver, not an application-level default; Linux
+  hosts (CI and production) use `UTC` as the JVM default and rely on the URL
+  option alone.
+- **Windows dev hosts require `-Duser.timezone=Asia/Kolkata` via the pom
+  `windows-timezone` profile; Linux hosts need no flag.**
