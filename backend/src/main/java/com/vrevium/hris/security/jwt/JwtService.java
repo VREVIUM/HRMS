@@ -1,0 +1,101 @@
+package com.vrevium.hris.security.jwt;
+
+import com.vrevium.hris.config.JwtProperties;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
+import org.springframework.stereotype.Service;
+
+import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Base64;
+import java.util.Date;
+import java.util.List;
+import java.util.UUID;
+
+@Service
+public class JwtService {
+
+    private static final int MIN_SECRET_BYTES = 32;
+    private static final int REFRESH_TOKEN_BYTES = 48;
+
+    private final SecretKey signingKey;
+    private final long accessTtlMinutes;
+    private final long refreshTtlDays;
+    private final String issuer;
+    private final SecureRandom secureRandom = new SecureRandom();
+
+    public JwtService(JwtProperties properties) {
+        byte[] secret = properties.getSecret() == null
+                ? new byte[0]
+                : properties.getSecret().getBytes(StandardCharsets.UTF_8);
+        if (secret.length < MIN_SECRET_BYTES) {
+            throw new IllegalStateException(
+                    "JWT_SECRET must be at least " + MIN_SECRET_BYTES + " bytes long");
+        }
+        this.signingKey = Keys.hmacShaKeyFor(secret);
+        this.accessTtlMinutes = properties.getAccessTtlMinutes();
+        this.refreshTtlDays = properties.getRefreshTtlDays();
+        this.issuer = properties.getIssuer();
+    }
+
+    public String issueAccessToken(
+            UUID userId,
+            UUID tenantId,
+            String email,
+            List<String> roles,
+            List<String> permissions) {
+        Instant now = Instant.now();
+        var builder = Jwts.builder()
+                .issuer(issuer)
+                .subject(userId.toString())
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plus(accessTtlMinutes, ChronoUnit.MINUTES)))
+                .claim("email", email)
+                .claim("roles", roles)
+                .claim("permissions", permissions);
+        if (tenantId != null) {
+            builder.claim("tenant_id", tenantId.toString());
+        }
+        return builder.signWith(signingKey).compact();
+    }
+
+    /**
+     * Returns a fresh high-entropy opaque refresh token. The caller is
+     * responsible for hashing and persisting it.
+     */
+    public String issueRefreshTokenRaw() {
+        byte[] bytes = new byte[REFRESH_TOKEN_BYTES];
+        secureRandom.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    public Claims parseAndValidate(String token) {
+        try {
+            return Jwts.parser()
+                    .verifyWith(signingKey)
+                    .requireIssuer(issuer)
+                    .build()
+                    .parseSignedClaims(token)
+                    .getPayload();
+        } catch (JwtException | IllegalArgumentException ex) {
+            throw new JwtValidationException("Invalid or expired access token", ex);
+        }
+    }
+
+    public long getAccessTtlSeconds() {
+        return accessTtlMinutes * 60;
+    }
+
+    public long getRefreshTtlDays() {
+        return refreshTtlDays;
+    }
+
+    public String getIssuer() {
+        return issuer;
+    }
+}

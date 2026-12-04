@@ -22,6 +22,11 @@ app:
   tenant:
     test-header:
       enabled: true
+  email:
+    provider: logging
+    capture-enabled: true
+  auth:
+    refresh-cookie-secure: false
 
 logging:
   level:
