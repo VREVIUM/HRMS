@@ -1,0 +1,139 @@
+package com.vrevium.hris.emp.mapper;
+
+import com.vrevium.hris.emp.dto.EmployeeAddressResponse;
+import com.vrevium.hris.emp.dto.EmployeeContactResponse;
+import com.vrevium.hris.emp.dto.EmployeeDetailResponse;
+import com.vrevium.hris.emp.dto.EmployeeDocumentResponse;
+import com.vrevium.hris.emp.dto.EmployeeSummaryResponse;
+import com.vrevium.hris.emp.entity.Employee;
+import com.vrevium.hris.emp.entity.EmployeeAddress;
+import com.vrevium.hris.emp.entity.EmployeeContact;
+import com.vrevium.hris.emp.entity.EmployeeDocument;
+
+import java.util.UUID;
+
+public final class EmpMapper {
+
+    private EmpMapper() {
+    }
+
+    public record LookupNames(
+            UUID departmentId,
+            String departmentName,
+            UUID designationId,
+            String designationName,
+            UUID reportingManagerId,
+            String reportingManagerName,
+            UUID employmentTypeId,
+            String employmentTypeName,
+            UUID workLocationId,
+            String workLocationName,
+            UUID branchId,
+            String branchName
+    ) {
+        public static LookupNames empty() {
+            return new LookupNames(
+                    null, null, null, null, null, null, null, null, null, null, null, null);
+        }
+    }
+
+    public static EmployeeSummaryResponse toSummary(Employee employee, LookupNames names) {
+        return new EmployeeSummaryResponse(
+                employee.getEmployeeId(),
+                employee.getEmployeeCode(),
+                employee.getFirstName(),
+                employee.getMiddleName(),
+                employee.getLastName(),
+                employee.getOfficialEmail(),
+                employee.getDateOfJoining(),
+                employee.getDepartmentId(),
+                names.departmentName(),
+                employee.getDesignationId(),
+                names.designationName(),
+                employee.getWorkLocationId(),
+                names.workLocationName(),
+                names.branchId(),
+                names.branchName(),
+                employee.getReportingManagerId(),
+                names.reportingManagerName(),
+                employee.getEmploymentStatus(),
+                employee.getProfilePhotoUrl(),
+                employee.isActive(),
+                employee.getCreatedAt(),
+                employee.getUpdatedAt());
+    }
+
+    public static EmployeeDetailResponse toDetail(Employee employee, LookupNames names) {
+        return new EmployeeDetailResponse(
+                employee.getEmployeeId(),
+                employee.getEmployeeCode(),
+                employee.getFirstName(),
+                employee.getMiddleName(),
+                employee.getLastName(),
+                employee.getDateOfBirth(),
+                employee.getGender(),
+                employee.getPersonalEmail(),
+                employee.getOfficialEmail(),
+                employee.getContactNumber(),
+                employee.getDateOfJoining(),
+                employee.getDepartmentId(),
+                names.departmentName(),
+                employee.getDesignationId(),
+                names.designationName(),
+                employee.getReportingManagerId(),
+                names.reportingManagerName(),
+                employee.getEmploymentTypeId(),
+                names.employmentTypeName(),
+                employee.getWorkLocationId(),
+                names.workLocationName(),
+                names.branchId(),
+                names.branchName(),
+                employee.getEmploymentStatus(),
+                employee.getQualification(),
+                employee.getWorkExperienceYears(),
+                employee.getProfilePhotoUrl(),
+                employee.isActive(),
+                employee.getCreatedAt(),
+                employee.getUpdatedAt());
+    }
+
+    public static EmployeeAddressResponse toResponse(EmployeeAddress address) {
+        return new EmployeeAddressResponse(
+                address.getEmployeeAddressId(),
+                address.getEmployeeId(),
+                address.getAddressType(),
+                address.getAddressLine1(),
+                address.getAddressLine2(),
+                address.getCity(),
+                address.getState(),
+                address.getPinCode(),
+                address.getCountry(),
+                address.getCreatedAt(),
+                address.getUpdatedAt());
+    }
+
+    public static EmployeeContactResponse toResponse(EmployeeContact contact) {
+        return new EmployeeContactResponse(
+                contact.getEmployeeContactId(),
+                contact.getEmployeeId(),
+                contact.getContactType(),
+                contact.getContactValue(),
+                contact.getContactName(),
+                contact.getRelationship(),
+                contact.getCreatedAt(),
+                contact.getUpdatedAt());
+    }
+
+    public static EmployeeDocumentResponse toResponse(EmployeeDocument document) {
+        return new EmployeeDocumentResponse(
+                document.getEmployeeDocumentId(),
+                document.getEmployeeId(),
+                document.getDocumentType(),
+                document.getDocumentName(),
+                document.getDocumentUrl(),
+                document.getIssuedDate(),
+                document.getExpiryDate(),
+                document.getCreatedAt(),
+                document.getUpdatedAt());
+    }
+}

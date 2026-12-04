@@ -1,0 +1,255 @@
+package com.vrevium.hris.emp.entity;
+
+import com.vrevium.hris.common.persistence.BaseTenantEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.UUID;
+
+@Entity
+@Table(name = "emp_employees", schema = "vrmhr_emp")
+public class Employee extends BaseTenantEntity {
+
+    public static final String STATUS_ACTIVE = "ACTIVE";
+    public static final String STATUS_INACTIVE = "INACTIVE";
+    public static final String STATUS_ON_NOTICE = "ON_NOTICE";
+    public static final String STATUS_TERMINATED = "TERMINATED";
+
+    @Id
+    @Column(name = "employee_id", nullable = false, updatable = false)
+    private UUID employeeId;
+
+    @Column(name = "employee_code", nullable = false, length = 40)
+    private String employeeCode;
+
+    @Column(name = "first_name", nullable = false, length = 100)
+    private String firstName;
+
+    @Column(name = "middle_name", length = 100)
+    private String middleName;
+
+    @Column(name = "last_name", nullable = false, length = 100)
+    private String lastName;
+
+    @Column(name = "date_of_birth")
+    private LocalDate dateOfBirth;
+
+    @Column(name = "gender", length = 20)
+    private String gender;
+
+    @Column(name = "personal_email", length = 255)
+    private String personalEmail;
+
+    @Column(name = "official_email", nullable = false, length = 255)
+    private String officialEmail;
+
+    @Column(name = "contact_number", length = 30)
+    private String contactNumber;
+
+    @Column(name = "date_of_joining", nullable = false)
+    private LocalDate dateOfJoining;
+
+    @Column(name = "department_id")
+    private UUID departmentId;
+
+    @Column(name = "designation_id")
+    private UUID designationId;
+
+    @Column(name = "reporting_manager_id")
+    private UUID reportingManagerId;
+
+    @Column(name = "employment_type_id")
+    private UUID employmentTypeId;
+
+    @Column(name = "work_location_id")
+    private UUID workLocationId;
+
+    @Column(name = "employment_status", nullable = false, length = 20)
+    private String employmentStatus;
+
+    @Column(name = "qualification", length = 200)
+    private String qualification;
+
+    @Column(name = "work_experience_years", precision = 4, scale = 1)
+    private BigDecimal workExperienceYears;
+
+    @Column(name = "profile_photo_url", length = 500)
+    private String profilePhotoUrl;
+
+    protected Employee() {
+    }
+
+    public Employee(
+            UUID tenantId,
+            String employeeCode,
+            String firstName,
+            String middleName,
+            String lastName,
+            LocalDate dateOfBirth,
+            String gender,
+            String personalEmail,
+            String officialEmail,
+            String contactNumber,
+            LocalDate dateOfJoining,
+            UUID departmentId,
+            UUID designationId,
+            UUID reportingManagerId,
+            UUID employmentTypeId,
+            UUID workLocationId,
+            String qualification,
+            BigDecimal workExperienceYears,
+            String profilePhotoUrl,
+            UUID actorId) {
+        this.employeeId = UUID.randomUUID();
+        initializeCommon(tenantId, actorId);
+        this.employeeCode = employeeCode;
+        this.firstName = firstName;
+        this.middleName = middleName;
+        this.lastName = lastName;
+        this.dateOfBirth = dateOfBirth;
+        this.gender = gender;
+        this.personalEmail = personalEmail;
+        this.officialEmail = officialEmail;
+        this.contactNumber = contactNumber;
+        this.dateOfJoining = dateOfJoining;
+        this.departmentId = departmentId;
+        this.designationId = designationId;
+        this.reportingManagerId = reportingManagerId;
+        this.employmentTypeId = employmentTypeId;
+        this.workLocationId = workLocationId;
+        this.employmentStatus = STATUS_ACTIVE;
+        this.qualification = qualification;
+        this.workExperienceYears = workExperienceYears;
+        this.profilePhotoUrl = profilePhotoUrl;
+    }
+
+    public void update(
+            String employeeCode,
+            String firstName,
+            String middleName,
+            String lastName,
+            LocalDate dateOfBirth,
+            String gender,
+            String personalEmail,
+            String officialEmail,
+            String contactNumber,
+            LocalDate dateOfJoining,
+            UUID departmentId,
+            UUID designationId,
+            UUID reportingManagerId,
+            UUID employmentTypeId,
+            UUID workLocationId,
+            String qualification,
+            BigDecimal workExperienceYears,
+            String profilePhotoUrl,
+            UUID actorId) {
+        this.employeeCode = employeeCode;
+        this.firstName = firstName;
+        this.middleName = middleName;
+        this.lastName = lastName;
+        this.dateOfBirth = dateOfBirth;
+        this.gender = gender;
+        this.personalEmail = personalEmail;
+        this.officialEmail = officialEmail;
+        this.contactNumber = contactNumber;
+        this.dateOfJoining = dateOfJoining;
+        this.departmentId = departmentId;
+        this.designationId = designationId;
+        this.reportingManagerId = reportingManagerId;
+        this.employmentTypeId = employmentTypeId;
+        this.workLocationId = workLocationId;
+        this.qualification = qualification;
+        this.workExperienceYears = workExperienceYears;
+        this.profilePhotoUrl = profilePhotoUrl;
+        touch(actorId);
+    }
+
+    public void changeEmploymentStatus(String employmentStatus, UUID actorId) {
+        this.employmentStatus = employmentStatus;
+        touch(actorId);
+    }
+
+    public UUID getEmployeeId() {
+        return employeeId;
+    }
+
+    public String getEmployeeCode() {
+        return employeeCode;
+    }
+
+    public String getFirstName() {
+        return firstName;
+    }
+
+    public String getMiddleName() {
+        return middleName;
+    }
+
+    public String getLastName() {
+        return lastName;
+    }
+
+    public LocalDate getDateOfBirth() {
+        return dateOfBirth;
+    }
+
+    public String getGender() {
+        return gender;
+    }
+
+    public String getPersonalEmail() {
+        return personalEmail;
+    }
+
+    public String getOfficialEmail() {
+        return officialEmail;
+    }
+
+    public String getContactNumber() {
+        return contactNumber;
+    }
+
+    public LocalDate getDateOfJoining() {
+        return dateOfJoining;
+    }
+
+    public UUID getDepartmentId() {
+        return departmentId;
+    }
+
+    public UUID getDesignationId() {
+        return designationId;
+    }
+
+    public UUID getReportingManagerId() {
+        return reportingManagerId;
+    }
+
+    public UUID getEmploymentTypeId() {
+        return employmentTypeId;
+    }
+
+    public UUID getWorkLocationId() {
+        return workLocationId;
+    }
+
+    public String getEmploymentStatus() {
+        return employmentStatus;
+    }
+
+    public String getQualification() {
+        return qualification;
+    }
+
+    public BigDecimal getWorkExperienceYears() {
+        return workExperienceYears;
+    }
+
+    public String getProfilePhotoUrl() {
+        return profilePhotoUrl;
+    }
+}

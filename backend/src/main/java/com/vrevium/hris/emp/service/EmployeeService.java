@@ -1,0 +1,345 @@
+package com.vrevium.hris.emp.service;
+
+import com.vrevium.hris.common.audit.AuditActor;
+import com.vrevium.hris.common.dto.PageResponse;
+import com.vrevium.hris.emp.dto.EmployeeDetailResponse;
+import com.vrevium.hris.emp.dto.EmployeeRequest;
+import com.vrevium.hris.emp.dto.EmployeeStatusUpdateRequest;
+import com.vrevium.hris.emp.dto.EmployeeSummaryResponse;
+import com.vrevium.hris.emp.entity.Employee;
+import com.vrevium.hris.emp.repository.EmployeeRepository;
+import com.vrevium.hris.emp.validation.EmpValidation;
+import com.vrevium.hris.exception.BusinessException;
+import com.vrevium.hris.org.repository.DepartmentRepository;
+import com.vrevium.hris.org.repository.DesignationRepository;
+import com.vrevium.hris.org.repository.EmploymentTypeRepository;
+import com.vrevium.hris.org.repository.WorkLocationRepository;
+import com.vrevium.hris.org.validation.OrgValidation;
+import com.vrevium.hris.security.AuthenticatedUser;
+import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+@Service
+public class EmployeeService {
+
+    private static final int MAX_MANAGER_CHAIN_DEPTH = 50;
+
+    private final EmployeeRepository employeeRepository;
+    private final DepartmentRepository departmentRepository;
+    private final DesignationRepository designationRepository;
+    private final EmploymentTypeRepository employmentTypeRepository;
+    private final WorkLocationRepository workLocationRepository;
+    private final EmployeeCodeGenerator employeeCodeGenerator;
+    private final EmployeeViewAssembler assembler;
+    private final EmployeeAccessGuard accessGuard;
+    private final TenantAwareTransactionCallback transactionCallback;
+    private final AuditActor auditActor;
+    private final int joiningLookaheadDays;
+
+    public EmployeeService(
+            EmployeeRepository employeeRepository,
+            DepartmentRepository departmentRepository,
+            DesignationRepository designationRepository,
+            EmploymentTypeRepository employmentTypeRepository,
+            WorkLocationRepository workLocationRepository,
+            EmployeeCodeGenerator employeeCodeGenerator,
+            EmployeeViewAssembler assembler,
+            EmployeeAccessGuard accessGuard,
+            TenantAwareTransactionCallback transactionCallback,
+            AuditActor auditActor,
+            @Value("${app.employee.date-of-joining-lookahead-days:30}") int joiningLookaheadDays) {
+        this.employeeRepository = employeeRepository;
+        this.departmentRepository = departmentRepository;
+        this.designationRepository = designationRepository;
+        this.employmentTypeRepository = employmentTypeRepository;
+        this.workLocationRepository = workLocationRepository;
+        this.employeeCodeGenerator = employeeCodeGenerator;
+        this.assembler = assembler;
+        this.accessGuard = accessGuard;
+        this.transactionCallback = transactionCallback;
+        this.auditActor = auditActor;
+        this.joiningLookaheadDays = joiningLookaheadDays;
+    }
+
+    public PageResponse<EmployeeSummaryResponse> list(
+            AuthenticatedUser principal,
+            String q,
+            UUID departmentId,
+            UUID designationId,
+            UUID branchId,
+            String employmentStatus,
+            UUID reportingManagerId,
+            Pageable pageable) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        String status = normalizeStatusFilter(employmentStatus);
+        String pattern = searchPattern(q);
+
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Page<Employee> page = employeeRepository.search(
+                    pattern,
+                    departmentId,
+                    designationId,
+                    branchId,
+                    status,
+                    reportingManagerId,
+                    pageable);
+            return PageResponse.of(page, assembler.toSummaries(page.getContent()));
+        });
+    }
+
+    public EmployeeDetailResponse get(UUID employeeId, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Employee employee = loadActive(employeeId);
+            accessGuard.requireReadable(employee, principal);
+            return assembler.toDetail(employee);
+        });
+    }
+
+    public EmployeeDetailResponse me(AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Employee employee = accessGuard.requireSelf(principal);
+            return assembler.toDetail(employee);
+        });
+    }
+
+    public List<EmployeeSummaryResponse> myTeam(AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Employee manager = accessGuard.requireSelf(principal);
+            return assembler.toSummaries(employeeRepository.findDirectReports(manager.getEmployeeId()));
+        });
+    }
+
+    public EmployeeDetailResponse create(EmployeeRequest request, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        EmpValidation.validateJoiningDate(request.dateOfJoining(), joiningLookaheadDays);
+
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            String officialEmail = EmpValidation.normalizeEmail(request.officialEmail());
+            if (officialEmail == null) {
+                throw OrgValidation.validationError("Official email is required");
+            }
+            if (employeeRepository.existsActiveOfficialEmail(officialEmail)) {
+                throw emailAlreadyExists();
+            }
+
+            validateReferences(tenantId, request, null);
+
+            String requestedCode = normalizeCodeOrNull(request.employeeCode());
+            String employeeCode;
+            if (requestedCode == null) {
+                employeeCode = employeeCodeGenerator.nextCode(tenantId, actorId);
+            } else {
+                OrgValidation.requireAvailableCode(
+                        employeeRepository.existsActiveCode(requestedCode), "Employee");
+                employeeCode = requestedCode;
+            }
+
+            Employee employee = new Employee(
+                    tenantId,
+                    employeeCode,
+                    EmpValidation.normalizeName(request.firstName()),
+                    EmpValidation.normalizeOptional(request.middleName()),
+                    EmpValidation.normalizeName(request.lastName()),
+                    request.dateOfBirth(),
+                    EmpValidation.normalizeGender(request.gender()),
+                    EmpValidation.normalizeEmail(request.personalEmail()),
+                    officialEmail,
+                    EmpValidation.normalizeOptional(request.contactNumber()),
+                    request.dateOfJoining(),
+                    request.departmentId(),
+                    request.designationId(),
+                    request.reportingManagerId(),
+                    request.employmentTypeId(),
+                    request.workLocationId(),
+                    EmpValidation.normalizeOptional(request.qualification()),
+                    request.workExperienceYears(),
+                    EmpValidation.normalizeOptional(request.profilePhotoUrl()),
+                    actorId);
+
+            employeeRepository.saveAndFlush(employee);
+            return assembler.toDetail(employee);
+        });
+    }
+
+    public EmployeeDetailResponse update(
+            UUID employeeId, EmployeeRequest request, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        EmpValidation.validateJoiningDate(request.dateOfJoining(), joiningLookaheadDays);
+
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Employee employee = loadActive(employeeId);
+            String officialEmail = EmpValidation.normalizeEmail(request.officialEmail());
+            if (officialEmail == null) {
+                throw OrgValidation.validationError("Official email is required");
+            }
+            if (employeeRepository.existsActiveOfficialEmailExcluding(officialEmail, employeeId)) {
+                throw emailAlreadyExists();
+            }
+
+            String requestedCode = normalizeCodeOrNull(request.employeeCode());
+            if (requestedCode != null && employeeRepository.existsActiveCodeExcluding(
+                    requestedCode, employeeId)) {
+                OrgValidation.requireAvailableCode(true, "Employee");
+            }
+            validateReferences(tenantId, request, employeeId);
+
+            employee.update(
+                    requestedCode == null ? employee.getEmployeeCode() : requestedCode,
+                    EmpValidation.normalizeName(request.firstName()),
+                    EmpValidation.normalizeOptional(request.middleName()),
+                    EmpValidation.normalizeName(request.lastName()),
+                    request.dateOfBirth(),
+                    EmpValidation.normalizeGender(request.gender()),
+                    EmpValidation.normalizeEmail(request.personalEmail()),
+                    officialEmail,
+                    EmpValidation.normalizeOptional(request.contactNumber()),
+                    request.dateOfJoining(),
+                    request.departmentId(),
+                    request.designationId(),
+                    request.reportingManagerId(),
+                    request.employmentTypeId(),
+                    request.workLocationId(),
+                    EmpValidation.normalizeOptional(request.qualification()),
+                    request.workExperienceYears(),
+                    EmpValidation.normalizeOptional(request.profilePhotoUrl()),
+                    actorId);
+
+            employeeRepository.saveAndFlush(employee);
+            return assembler.toDetail(employee);
+        });
+    }
+
+    public EmployeeDetailResponse updateStatus(
+            UUID employeeId,
+            EmployeeStatusUpdateRequest request,
+            AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        String requestedStatus = request.employmentStatus().trim().toUpperCase(Locale.ROOT);
+
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Employee employee = loadActive(employeeId);
+            EmpValidation.validateStatusTransition(
+                    employee.getEmploymentStatus(), requestedStatus);
+            employee.changeEmploymentStatus(requestedStatus, actorId);
+            employeeRepository.saveAndFlush(employee);
+            return assembler.toDetail(employee);
+        });
+    }
+
+    public void delete(UUID employeeId, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+
+        transactionCallback.executeInTenant(tenantId, () -> {
+            Employee employee = loadActive(employeeId);
+            employee.softDelete(actorId);
+            employeeRepository.saveAndFlush(employee);
+            return null;
+        });
+    }
+
+    private void validateReferences(
+            UUID tenantId, EmployeeRequest request, UUID employeeId) {
+        if (request.departmentId() != null && departmentRepository
+                .findActiveById(request.departmentId()).isEmpty()) {
+            throw OrgValidation.validationError("Department does not exist in this tenant");
+        }
+        if (request.designationId() != null && designationRepository
+                .findActiveById(request.designationId()).isEmpty()) {
+            throw OrgValidation.validationError("Designation does not exist in this tenant");
+        }
+        if (request.employmentTypeId() != null && employmentTypeRepository
+                .findActiveById(request.employmentTypeId()).isEmpty()) {
+            throw OrgValidation.validationError("Employment type does not exist in this tenant");
+        }
+        if (request.workLocationId() != null && workLocationRepository
+                .findActiveById(request.workLocationId()).isEmpty()) {
+            throw OrgValidation.validationError("Work location does not exist in this tenant");
+        }
+        if (request.reportingManagerId() != null) {
+            if (request.reportingManagerId().equals(employeeId)) {
+                throw OrgValidation.validationError("An employee cannot report to themselves");
+            }
+            Employee manager = employeeRepository.findActiveById(request.reportingManagerId())
+                    .orElseThrow(() -> OrgValidation.validationError(
+                            "Reporting manager does not exist in this tenant"));
+            validateManagerChain(employeeId, manager);
+        }
+    }
+
+    private void validateManagerChain(UUID employeeId, Employee manager) {
+        if (employeeId == null) {
+            return;
+        }
+        Employee cursor = manager;
+        int depth = 0;
+        while (cursor != null) {
+            if (++depth > MAX_MANAGER_CHAIN_DEPTH) {
+                throw OrgValidation.validationError(
+                        "Reporting hierarchy exceeds the maximum supported depth");
+            }
+            if (cursor.getEmployeeId().equals(employeeId)) {
+                throw OrgValidation.validationError(
+                        "Reporting hierarchy cannot contain a cycle");
+            }
+            UUID next = cursor.getReportingManagerId();
+            cursor = next == null
+                    ? null
+                    : employeeRepository.findActiveById(next).orElse(null);
+        }
+    }
+
+    private Employee loadActive(UUID employeeId) {
+        return employeeRepository.findActiveById(employeeId)
+                .orElseThrow(() -> OrgValidation.notFound("Employee"));
+    }
+
+    private String normalizeCodeOrNull(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return EmpValidation.normalizeCode(value);
+    }
+
+    private String normalizeStatusFilter(String value) {
+        String normalized = EmpValidation.normalizeOptional(value);
+        if (normalized == null) {
+            return null;
+        }
+        String status = normalized.toUpperCase(Locale.ROOT);
+        if (!List.of(
+                Employee.STATUS_ACTIVE,
+                Employee.STATUS_INACTIVE,
+                Employee.STATUS_ON_NOTICE,
+                Employee.STATUS_TERMINATED).contains(status)) {
+            throw OrgValidation.validationError("Unknown employment status filter");
+        }
+        return status;
+    }
+
+    private String searchPattern(String q) {
+        String normalized = EmpValidation.normalizeOptional(q);
+        return normalized == null ? null : "%" + normalized.toLowerCase(Locale.ROOT) + "%";
+    }
+
+    private BusinessException emailAlreadyExists() {
+        return new BusinessException(
+                HttpStatus.CONFLICT,
+                "EMAIL_ALREADY_EXISTS",
+                "Official email already belongs to an employee in this tenant");
+    }
+}

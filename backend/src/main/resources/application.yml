@@ -73,6 +73,10 @@ app:
   email:
     provider: ${EMAIL_PROVIDER:logging}
     capture-enabled: false
+  employee:
+    # Employee creation rejects a date of joining further in the future than
+    # this many days. Configurable per environment.
+    date-of-joining-lookahead-days: ${EMPLOYEE_JOINING_LOOKAHEAD_DAYS:30}
 
 logging:
   level:
