@@ -111,12 +111,12 @@ function Load-EnvFile {
         Write-Log $Component "Aborting: fill in secrets in $EnvPath then re-run" 'ERROR'
         exit 3
     }
-    # Load into process environment - parse each line safely
+    # Load into process environment - parse each line safely without pipeline
     try {
-        Get-Content -LiteralPath $EnvPath | ForEach-Object {
-            $line = $_
+        $lines = Get-Content -LiteralPath $EnvPath
+        foreach ($line in $lines) {
             # Skip comments and empty lines
-            if ($line -match '^\s*#' -or $line -match '^\s*$') { return }
+            if ($line -match '^\s*#' -or $line -match '^\s*$') { continue }
             # Parse KEY=VALUE (handle values with = and &)
             if ($line -match '^\s*([^#=\s]+)\s*=\s*(.*)$') {
                 $name = $matches[1].Trim()
@@ -166,7 +166,9 @@ Load-EnvFile -EnvPath $BeEnv -ExamplePath $BeEnvExample -Component 'api'
 # Frontend .env is optional (VITE_API_BASE_URL has a default in code)
 $FeEnvExample = Join-Path $FrontendDir '.env.example'
 $FeEnv = Join-Path $FrontendDir '.env'
-if (Test-Path -LiteralPath $FeEnvExample -and -not (Test-Path -LiteralPath $FeEnv)) {
+$feExampleExists = Test-Path -LiteralPath $FeEnvExample
+$feEnvExists = Test-Path -LiteralPath $FeEnv
+if ($feExampleExists -and (-not $feEnvExists)) {
     Copy-Item -LiteralPath $FeEnvExample -Destination $FeEnv -Force
     Write-Log 'web' "Created frontend/.env from example"
 }
@@ -179,24 +181,48 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
     Write-Log 'init' 'Docker not found in PATH' 'ERROR'
     exit 4
 }
-if (-not (docker info > $null 2>&1)) {
+try {
+    $dockerInfo = docker info 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Log 'init' 'Docker daemon not running' 'ERROR'
+        exit 4
+    }
+} catch {
     Write-Log 'init' 'Docker daemon not running' 'ERROR'
     exit 4
 }
 Write-Log 'init' 'Docker OK'
 
 # Java 21
+$javaVersionRaw = $null
 try {
-    $javaVersion = java -version 2>&1 | Select-String 'version'
-    if (-not $javaVersion -or $javaVersion -notmatch '21\.') {
-        Write-Log 'init' "Java 21 required, found: $($javaVersion.ToString().Trim())" 'ERROR'
-        exit 4
-    }
-    Write-Log 'init' "Java OK: $($javaVersion.ToString().Trim())"
+    # Temporarily lower error action to avoid terminating on stderr from native commands
+    $oldEAP = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $javaVersionRaw = java -version 2>&1
+    $ErrorActionPreference = $oldEAP
 } catch {
     Write-Log 'init' "Java check failed: $($_.Exception.Message)" 'ERROR'
     exit 4
 }
+
+if (-not $javaVersionRaw) {
+    Write-Log 'init' 'Java not found or version check failed' 'ERROR'
+    exit 4
+}
+
+# Strip ANSI escape codes - the escape char is char 27 (0x1B)
+$javaVersionClean = $javaVersionRaw -replace '[\x1b\x9b]\[[0-9;]*m', ''
+
+# Check for version "21.x (multi-line output, so check any line)
+if (-not ($javaVersionClean -match 'version "21\.')) {
+    Write-Log 'init' "Java 21 required, found: $javaVersionClean" 'ERROR'
+    exit 4
+}
+
+# Log just the first matching line
+$firstLine = ($javaVersionClean -split "`r?`n") | Where-Object { $_ -match 'version "21\.' } | Select-Object -First 1
+Write-Log 'init' "Java OK: $firstLine"
 
 # Maven
 if (-not (Get-Command mvn -ErrorAction SilentlyContinue)) {
@@ -257,12 +283,18 @@ if ($dbUser -eq $rtUser) {
 }
 Write-Log 'init' "Credential split OK: migration owner=$dbUser, runtime role=$rtUser"
 
-# Port checks
+# Port checks (use .NET API for compatibility)
 $backendPort = 8080
 $frontendPort = 5173
 $occupied = @()
-if (Get-NetTCPListener -LocalPort $backendPort -ErrorAction SilentlyContinue) { $occupied += "backend:$backendPort" }
-if (Get-NetTCPListener -LocalPort $frontendPort -ErrorAction SilentlyContinue) { $occupied += "frontend:$frontendPort" }
+try {
+    $ipProps = [System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties()
+    $tcpListeners = $ipProps.GetActiveTcpListeners()
+    if ($tcpListeners.Port -contains $backendPort) { $occupied += "backend:$backendPort" }
+    if ($tcpListeners.Port -contains $frontendPort) { $occupied += "frontend:$frontendPort" }
+} catch {
+    Write-Log 'init' "Could not check port availability, continuing..." 'WARN'
+}
 if ($occupied.Count -gt 0) {
     Write-Log 'init' "Ports in use: $($occupied -join ', ')" 'ERROR'
     exit 6
@@ -295,49 +327,103 @@ try {
 
 # Start Backend (mvn spring-boot:run with dev profile)
 Write-Log 'api' "Starting Spring Boot backend (dev profile) in $BackendDir"
-$backendLog = Join-Path $env:TEMP 'vrevium-hris-backend.log'
-$backendPidFile = Join-Path $env:TEMP 'vrevium-hris-backend.pid'
+$timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$backendLog = Join-Path $env:TEMP "vrevium-hris-backend-$timestamp.log"
+$backendErrLog = Join-Path $env:TEMP "vrevium-hris-backend-$timestamp.err.log"
+$backendPidFile = Join-Path $env:TEMP "vrevium-hris-backend-$timestamp.pid"
 
-# Use spring-boot:run which picks up the windows-timezone profile automatically
+# Build the JAR first (or use existing), then run with java -jar for reliable config
+Write-Log 'api' "Building backend JAR..."
+Push-Location $BackendDir
+try {
+    mvn -DskipTests clean package 2>&1 | Out-File -FilePath $backendLog -Encoding UTF8
+    Get-Content -Path $backendLog -Tail 20 | Write-Log 'api'
+} catch {
+    Write-Log 'api' "Build failed: $($_.Exception.Message)" 'ERROR'
+    exit 1
+} finally {
+    Pop-Location
+}
+
+# Find the built JAR
+$jarPath = Get-ChildItem -Path (Join-Path $BackendDir 'target') -Filter 'vrevium-hris-*.jar' `
+    | Where-Object { $_.Name -notmatch 'sources|javadoc' } | Select-Object -First 1
+if (-not $jarPath) {
+    Write-Log 'api' 'JAR not found in target/' 'ERROR'
+    exit 1
+}
+Write-Log 'api' "Using JAR: $($jarPath.FullName)"
+
+# Read config from process env for java -jar command
+$dbUrl = [Environment]::GetEnvironmentVariable('DB_URL', 'Process')
+$rtUser = [Environment]::GetEnvironmentVariable('APP_DB_RUNTIME_USERNAME', 'Process')
+$rtPass = [Environment]::GetEnvironmentVariable('APP_DB_RUNTIME_PASSWORD', 'Process')
+$migUser = [Environment]::GetEnvironmentVariable('DB_USERNAME', 'Process')
+$migPass = [Environment]::GetEnvironmentVariable('DB_PASSWORD', 'Process')
+$jwtSecret = [Environment]::GetEnvironmentVariable('JWT_SECRET', 'Process')
+$corsOrigins = [Environment]::GetEnvironmentVariable('CORS_ALLOWED_ORIGINS', 'Process')
+$frontendBase = [Environment]::GetEnvironmentVariable('FRONTEND_BASE_URL', 'Process')
+$platformAdminPass = [Environment]::GetEnvironmentVariable('APP_PLATFORM_ADMIN_PASSWORD', 'Process')
+
+# DEBUG
+Write-Log 'api' "DEBUG: DB_URL = $dbUrl" 'DEBUG'
+
+# Run with java -jar, passing all config as system properties (reliable)
+# Add HikariCP initialization-fail-timeout=0 to allow startup before Flyway creates runtime role
 $backendArgs = @(
-    'spring-boot:run'
     '-Dspring.profiles.active=dev'
+    '-Dspring.datasource.hikari.initialization-fail-timeout=0'
+    "-Dspring.datasource.url=$dbUrl"
+    "-Dspring.datasource.username=$rtUser"
+    "-Dspring.datasource.password=$rtPass"
+    "-Dspring.flyway.url=$dbUrl"
+    "-Dspring.flyway.user=$migUser"
+    "-Dspring.flyway.password=$migPass"
+    "-Dapp.jwt.secret=$jwtSecret"
+    "-Dapp.cors.allowed-origins=$corsOrigins"
+    "-Dapp.auth.frontend-base-url=$frontendBase"
+    "-Dapp.platform-admin.password=$platformAdminPass"
+    '-jar', $jarPath.FullName
 )
 
-$procInfo = Start-Process -FilePath 'mvn' -ArgumentList $backendArgs -WorkingDirectory $BackendDir `
-    -RedirectStandardOutput $backendLog -RedirectStandardError $backendLog -PassThru -WindowStyle Hidden
+$procInfo = Start-Process -FilePath 'java' -ArgumentList $backendArgs -WorkingDirectory $BackendDir `
+    -RedirectStandardOutput $backendLog -RedirectStandardError $backendErrLog -PassThru -WindowStyle Hidden
 $backendPid = $procInfo.Id
 $backendPid | Out-File -LiteralPath $backendPidFile -Encoding ASCII
-Write-Log 'api' "Backend PID: $backendPid (logs: $backendLog)"
+Write-Log 'api' "Backend PID: $backendPid (logs: $backendLog, err: $backendErrLog)"
 
-# Wait for backend health
-Write-Log 'api' 'Waiting for /api/v1/health and /actuator/health...'
+# Wait for backend health - primary check is /api/v1/health (always exposed)
+# Use Invoke-RestMethod which auto-parses JSON and handles responses better
+Write-Log 'api' 'Waiting for /api/v1/health...'
 $backendReady = $false
-for ($i = 0; $i -lt 45; $i++) {  # ~90s
+for ($i = 0; $i -lt 60; $i++) {  # ~120s
     try {
-        $h1 = Invoke-WebRequest -Uri "http://localhost:8080/api/v1/health" -Method GET -TimeoutSec 3 -ErrorAction Stop
-        $h2 = Invoke-WebRequest -Uri "http://localhost:8080/actuator/health" -Method GET -TimeoutSec 3 -ErrorAction Stop
-        if ($h1.StatusCode -eq 200 -and $h2.StatusCode -eq 200) {
-            $body1 = $h1.Content | ConvertFrom-Json
-            $body2 = $h2.Content | ConvertFrom-Json
-            if ($body1.status -eq 'UP' -and $body1.service -eq 'vrevium-hris' -and $body2.status -eq 'UP') {
-                $backendReady = $true
-                break
-            }
+        Write-Log 'api' "Health check attempt $($i+1)/60..." 'DEBUG'
+        $response = Invoke-RestMethod -Uri "http://localhost:8080/api/v1/health" -Method Get -TimeoutSec 10 -ErrorAction Stop
+        Write-Log 'api' "Health check response type: $($response.GetType().Name)" 'DEBUG'
+        # Invoke-RestMethod auto-parses JSON; response is array [{status, service}]
+        $first = if ($response -is [array]) { $response[0] } else { $response }
+        if ($first -and $first.status -eq 'UP' -and $first.service -eq 'vrevium-hris') {
+            $backendReady = $true
+            break
         }
-    } catch { }
+    } catch {
+        Write-Log 'api' "Health check attempt $($i+1) error: $($_.Exception.Message)" 'DEBUG'
+    }
     # Check if process died
     $proc = Get-Process -Id $backendPid -ErrorAction SilentlyContinue
     if (-not $proc) {
         Write-Log 'api' 'Backend process exited unexpectedly' 'ERROR'
         Get-Content -LiteralPath $backendLog -Tail 50
+        Get-Content -LiteralPath $backendErrLog -Tail 50
         exit 1
     }
     Start-Sleep -Seconds 2
 }
 if (-not $backendReady) {
-    Write-Log 'api' 'Backend health check timeout (90s)' 'ERROR'
+    Write-Log 'api' 'Backend health check timeout (120s)' 'ERROR'
     Get-Content -LiteralPath $backendLog -Tail 80
+    Get-Content -LiteralPath $backendErrLog -Tail 80
     exit 5
 }
 Write-Log 'api' 'Backend is healthy'
@@ -346,15 +432,17 @@ Write-Log 'api' 'Backend is healthy'
 $frontendPid = $null
 if (-not $NoFrontend) {
     Write-Log 'web' "Starting Vite frontend dev server in $FrontendDir"
-    $frontendLog = Join-Path $env:TEMP 'vrevium-hris-frontend.log'
-    $frontendPidFile = Join-Path $env:TEMP 'vrevium-hris-frontend.pid'
+    $frontendLog = Join-Path $env:TEMP "vrevium-hris-frontend-$timestamp.log"
+    $frontendErrLog = Join-Path $env:TEMP "vrevium-hris-frontend-$timestamp.err.log"
+    $frontendPidFile = Join-Path $env:TEMP "vrevium-hris-frontend-$timestamp.pid"
 
-    # npm install only if node_modules missing
+    # npm install only if node_modules missing (npm is .cmd on Windows, use cmd /c)
     if (-not (Test-Path -LiteralPath (Join-Path $FrontendDir 'node_modules'))) {
         Write-Log 'web' 'node_modules missing, running npm install...'
         Push-Location $FrontendDir
         try {
-            npm install 2>&1 | Tee-Object -FilePath $frontendLog -Append | Write-Log 'web'
+            cmd /c npm install 2>&1 | Out-File -FilePath $frontendLog -Encoding UTF8
+            Get-Content -Path $frontendLog -Tail 20 | Write-Log 'web'
         } catch {
             Write-Log 'web' "npm install failed: $($_.Exception.Message)" 'ERROR'
             exit 1
@@ -363,24 +451,30 @@ if (-not $NoFrontend) {
         }
     }
 
-    $procInfo = Start-Process -FilePath 'npm' -ArgumentList 'run dev' -WorkingDirectory $FrontendDir `
-        -RedirectStandardOutput $frontendLog -RedirectStandardError $frontendLog -PassThru -WindowStyle Hidden
+    $procInfo = Start-Process -FilePath 'cmd' -ArgumentList "/c npm run dev" -WorkingDirectory $FrontendDir `
+        -RedirectStandardOutput $frontendLog -RedirectStandardError $frontendErrLog -PassThru -WindowStyle Hidden
     $frontendPid = $procInfo.Id
     $frontendPid | Out-File -LiteralPath $frontendPidFile -Encoding ASCII
-    Write-Log 'web' "Frontend PID: $frontendPid (logs: $frontendLog)"
+    Write-Log 'web' "Frontend PID: $frontendPid (logs: $frontendLog, err: $frontendErrLog)"
 
     # Wait for frontend dev server
     Write-Log 'web' "Waiting for frontend on http://localhost:$frontendPort ..."
     $frontendReady = $false
     for ($i = 0; $i -lt 30; $i++) {  # ~60s
         try {
-            $resp = Invoke-WebRequest -Uri "http://localhost:$frontendPort" -Method GET -TimeoutSec 3 -ErrorAction Stop
-            if ($resp.StatusCode -eq 200) { $frontendReady = $true; break }
-        } catch { }
+            Write-Log 'web' "Frontend health check attempt $($i+1)/30..." 'DEBUG'
+            $resp = Invoke-RestMethod -Uri "http://localhost:$frontendPort" -Method Get -TimeoutSec 5 -ErrorAction Stop
+            Write-Log 'web' "Frontend health check: Response received" 'DEBUG'
+            $frontendReady = $true
+            break
+        } catch {
+            Write-Log 'web' "Frontend health check attempt $($i+1) error: $($_.Exception.Message)" 'DEBUG'
+        }
         $proc = Get-Process -Id $frontendPid -ErrorAction SilentlyContinue
         if (-not $proc) {
             Write-Log 'web' 'Frontend process exited unexpectedly' 'ERROR'
             Get-Content -LiteralPath $frontendLog -Tail 50
+            Get-Content -LiteralPath $frontendErrLog -Tail 50
             exit 1
         }
         Start-Sleep -Seconds 2
@@ -388,6 +482,7 @@ if (-not $NoFrontend) {
     if (-not $frontendReady) {
         Write-Log 'web' 'Frontend health check timeout (60s)' 'ERROR'
         Get-Content -LiteralPath $frontendLog -Tail 80
+        Get-Content -LiteralPath $frontendErrLog -Tail 80
         exit 5
     }
     Write-Log 'web' 'Frontend is ready'
@@ -434,14 +529,20 @@ function Stop-Children {
         Pop-Location
     }
     Remove-Item -LiteralPath $backendPidFile -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $backendErrLog -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $frontendPidFile -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $frontendErrLog -ErrorAction SilentlyContinue
     Write-Log 'init' 'Shutdown complete'
     exit 0
 }
 
-# Trap Ctrl+C and exit
+# Trap Ctrl+C and exit (only in interactive console)
 $global:cleanupAction = { Stop-Children }
-Register-ObjectEvent -InputIdentifier ([System.Console]::CancelKeyPress) -Action $global:cleanupAction -SourceIdentifier 'CtrlC' | Out-Null
+try {
+    Register-ObjectEvent -InputIdentifier ([System.Console]::CancelKeyPress) -Action $global:cleanupAction -SourceIdentifier 'CtrlC' | Out-Null
+} catch {
+    Write-Log 'init' 'Ctrl+C handler not available in this context' 'DEBUG'
+}
 
 # Keep script alive while children run
 try {
