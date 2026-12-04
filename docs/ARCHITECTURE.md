@@ -483,3 +483,12 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
     tenant users in Phase 4, so `/employees/me` and self object access resolve
     the employee row by the authenticated email. Tenant-user provisioning for
     employees is deferred.
+26. **Employee history is append-only and transactional (D-26).** `PUT
+    /employees/{id}` and `PATCH /employees/{id}/status` write one
+    `emp_employee_history` row per changed employment field inside the same
+    transaction as the employee update. Each row stores JSONB old/new snapshots
+    with display names, `effective_from`, `changed_by`, and an optional reason.
+    A database trigger rejects `UPDATE` and `DELETE`, RLS is ENABLE + FORCE, and
+    `GET /employees/{id}/history` uses the same read authorities and
+    self/team object check as employee detail. This closes the Phase 4
+    "employee history is retained" acceptance gap without changing V1–V12.

@@ -1,5 +1,24 @@
 export type EmploymentStatus = 'ACTIVE' | 'INACTIVE' | 'ON_NOTICE' | 'TERMINATED'
 
+export type EmployeeHistoryChangeType =
+  | 'EMPLOYMENT_STATUS'
+  | 'DEPARTMENT'
+  | 'DESIGNATION'
+  | 'REPORTING_MANAGER'
+  | 'WORK_LOCATION'
+  | 'EMPLOYMENT_TYPE'
+
+export interface EmployeeHistoryEntry {
+  employeeHistoryId: string
+  employeeId: string
+  changeType: EmployeeHistoryChangeType
+  oldValue: Record<string, unknown> | null
+  newValue: Record<string, unknown> | null
+  effectiveFrom: string
+  changedBy: string
+  changeReason: string | null
+}
+
 export interface EmployeeSummary {
   employeeId: string
   employeeCode: string

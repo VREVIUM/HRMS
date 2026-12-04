@@ -6,6 +6,7 @@ import { useAuth } from '../../auth/AuthContext'
 import { RequireAnyPermission } from '../../components/RequirePermission'
 import type { EmploymentStatus } from '../../types/employee'
 import { deleteEmployee, fetchEmployee, updateEmployeeStatus } from './api'
+import { EmployeeHistoryTimeline } from './EmployeeHistoryTimeline'
 import { EmployeeProfileCard } from './EmployeeProfileCard'
 import { EmployeeSubresources } from './EmployeeSubresources'
 
@@ -30,6 +31,7 @@ export function EmployeeDetailPage() {
   const canWrite = user?.permissions.includes('EMPLOYEE_WRITE') ?? false
   const canChangeStatus = user?.permissions.includes('EMPLOYEE_STATUS_WRITE') ?? false
 
+  const [activeTab, setActiveTab] = useState<'overview' | 'history'>('overview')
   const [nextStatus, setNextStatus] = useState('')
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -165,8 +167,65 @@ export function EmployeeDetailPage() {
               </div>
             )}
 
-            <EmployeeProfileCard employee={employeeQuery.data} />
-            <EmployeeSubresources employeeId={employeeQuery.data.employeeId} canWrite={canWrite} />
+            <div
+              role="tablist"
+              aria-label="Employee sections"
+              className="flex gap-1 border-b border-gray-200"
+            >
+              <button
+                type="button"
+                role="tab"
+                id="employee-overview-tab"
+                aria-selected={activeTab === 'overview'}
+                aria-controls="employee-overview-panel"
+                onClick={() => setActiveTab('overview')}
+                className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px ${
+                  activeTab === 'overview'
+                    ? 'border-primary-600 text-primary-700'
+                    : 'border-transparent text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                Overview
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id="employee-history-tab"
+                aria-selected={activeTab === 'history'}
+                aria-controls="employee-history-panel"
+                onClick={() => setActiveTab('history')}
+                className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px ${
+                  activeTab === 'history'
+                    ? 'border-primary-600 text-primary-700'
+                    : 'border-transparent text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                History
+              </button>
+            </div>
+
+            {activeTab === 'overview' ? (
+              <div
+                role="tabpanel"
+                id="employee-overview-panel"
+                aria-labelledby="employee-overview-tab"
+                className="space-y-4"
+              >
+                <EmployeeProfileCard employee={employeeQuery.data} />
+                <EmployeeSubresources
+                  employeeId={employeeQuery.data.employeeId}
+                  canWrite={canWrite}
+                />
+              </div>
+            ) : (
+              <div
+                role="tabpanel"
+                id="employee-history-panel"
+                aria-labelledby="employee-history-tab"
+              >
+                <EmployeeHistoryTimeline employeeId={employeeQuery.data.employeeId} />
+              </div>
+            )}
           </>
         )}
       </div>

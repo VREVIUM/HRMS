@@ -218,13 +218,22 @@ Backups stored in `backups/` directory (auto-created):
 netstat -ano | findstr ":8080\|:5173\|:5432"
 ```
 
+Before starting a service, the scripts check ports `8080` (backend) and `5173` (frontend):
+- If the service is already running and tracked, `start` is a safe no-op.
+- If an **untracked** process holds the port, the script stops with exit code `6` and prints its PID.
+- `stop-all` also terminates any process still holding those ports, so a stale PID file cannot leave the stack half-running.
+
 ### Docker Not Running
 ```bash
 # Start Docker Desktop (Windows) or docker service (Linux)
 ```
 
-### Frontend PID Tracking (Windows Limitation)
-On Windows, the frontend PID tracked is the `cmd.exe` parent process. After launching Vite, the parent `cmd.exe` exits while the Node.js/Vite child continues running. The health check still works, but `frontend-status` may show "Not running" after the parent exits.
+### Frontend PID Tracking
+The scripts store the **actual listener PID** after startup:
+- Windows: the Node.js process behind `npm.cmd` (not the transient `cmd.exe` parent).
+- Linux: the `npm`/Node process bound to `5173`.
+
+`frontend-status` and `stop-frontend` therefore remain accurate even though `npm` spawns child processes.
 
 ---
 

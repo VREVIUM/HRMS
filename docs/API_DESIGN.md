@@ -441,6 +441,7 @@ in use when an active employee references a work location under the branch.
 | `GET /api/v1/employees/me` | `EMPLOYEE_READ_SELF` | Self record by JWT email |
 | `GET /api/v1/employees/me/team` | `EMPLOYEE_READ_TEAM` | Direct reports only |
 | `GET /api/v1/employees/{id}` | `EMPLOYEE_READ`, `EMPLOYEE_READ_SELF`, or `EMPLOYEE_READ_TEAM` | Object-level self/team check |
+| `GET /api/v1/employees/{id}/history` | `EMPLOYEE_READ`, `EMPLOYEE_READ_SELF`, or `EMPLOYEE_READ_TEAM` | Read-only timeline; object-level self/team check |
 | `POST /api/v1/employees` | `EMPLOYEE_WRITE` | `201 Created` |
 | `PUT /api/v1/employees/{id}` | `EMPLOYEE_WRITE` | Full update |
 | `PATCH /api/v1/employees/{id}/status` | `EMPLOYEE_STATUS_WRITE` | Employment status |
@@ -485,8 +486,11 @@ Create/update payload:
 `<PREFIX>-0001` from the organization-profile counter under a row lock (D-21).
 Official email is unique per tenant (`409 EMAIL_ALREADY_EXISTS`). Joining dates
 may be at most 30 days in the future by default
-(`EMPLOYEE_JOINING_LOOKAHEAD_DAYS`). Referenced masters must exist in the same
-tenant. Reporting-manager cycles and self-reporting are rejected.
+(`EMPLOYEE_JOINING_LOOKAHEAD_DAYS`). `contactNumber`, when present, must be an
+Indian mobile number: optional `+91`, `0091`, or `0` prefix, then ten digits
+starting with 6–9, with at most one space or hyphen after the prefix and between
+the five-digit groups. Referenced masters must exist in the same tenant.
+Reporting-manager cycles and self-reporting are rejected.
 
 Status transitions:
 
@@ -496,6 +500,44 @@ Status transitions:
 - `TERMINATED` → none
 
 Any other transition returns `400 INVALID_STATUS_TRANSITION`.
+
+### Employee History
+
+**GET** `/api/v1/employees/{id}/history`
+
+Returns the employee's append-only change timeline in ascending
+`effectiveFrom` order. The endpoint uses the same read authorities and
+object-level self/team check as employee detail, so cross-tenant or unreadable
+employee IDs return `404 NOT_FOUND` / `403 FORBIDDEN` consistently.
+
+```json
+[
+  {
+    "employeeHistoryId": "uuid",
+    "employeeId": "uuid",
+    "changeType": "DEPARTMENT",
+    "oldValue": {
+      "departmentId": "uuid",
+      "departmentName": "Engineering"
+    },
+    "newValue": {
+      "departmentId": "uuid",
+      "departmentName": "Product"
+    },
+    "effectiveFrom": "2026-02-01T10:00:00Z",
+    "changedBy": "uuid",
+    "changeReason": null
+  }
+]
+```
+
+`changeType` is one of `EMPLOYMENT_STATUS`, `DEPARTMENT`, `DESIGNATION`,
+`REPORTING_MANAGER`, `WORK_LOCATION`, or `EMPLOYMENT_TYPE`. One row is written
+per changed field inside the same transaction as `PUT /employees/{id}` or
+`PATCH /employees/{id}/status`. `oldValue` and `newValue` are JSONB snapshots
+that include the display name at the time of the change, so later master-data
+renames do not rewrite history. History rows are append-only: the database
+rejects `UPDATE` and `DELETE` (D-26).
 
 ### Employee Subresources
 

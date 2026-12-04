@@ -17,7 +17,7 @@ else
 fi
 
 log() {
-    local comp="$1" level="$2" msg="$3" ts
+    local comp="$1" msg="$2" level="${3:-INFO}" ts
     ts=$(date '+%H:%M:%S')
     local color="$C_RESET"
     case "$level" in
@@ -66,13 +66,58 @@ stop_by_pid() {
     if [[ -n "$pid" ]] && is_running "$pid"; then
         kill -TERM "$pid" 2>/dev/null
         local t=0
-        while is_running "$pid" && [[ $t -lt 10 ]]; do sleep 1; ((t++)); done
+        while is_running "$pid" && [[ $t -lt 10 ]]; do sleep 1; t=$((t+1)); done
         is_running "$pid" && kill -KILL "$pid" 2>/dev/null
         log "$name" "Stopped (PID $pid)"
         return 0
     fi
     log "$name" "Not running" "WARN"
-    return 1
+    return 0
+}
+
+port_owner() {
+    local port="$1" pid=""
+    if command -v ss >/dev/null 2>&1; then
+        pid=$(ss -ltnpH "sport = :$port" 2>/dev/null | sed -n 's/.*pid=\([0-9]\+\).*/\1/p' | head -1 || true)
+    fi
+    if [[ -z "$pid" ]] && command -v lsof >/dev/null 2>&1; then
+        pid=$(lsof -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null | head -1 || true)
+    fi
+    if [[ -z "$pid" ]] && command -v fuser >/dev/null 2>&1; then
+        pid=$(fuser -n tcp "$port" 2>/dev/null | tr -dc '0-9' || true)
+    fi
+    echo "$pid"
+}
+
+assert_port_free() {
+    local port="$1" name="$2" owner tracked
+    owner=$(port_owner "$port")
+    [[ -z "$owner" ]] && return 0
+    tracked=$(load_pid "$name")
+    if [[ -n "$tracked" ]] && is_running "$tracked"; then
+        if [[ "$owner" != "$tracked" ]]; then save_pid "$name" "$owner"; fi
+        log "$name" "Already running (PID $owner) on port $port"
+        return 1
+    fi
+    log "$name" "Port $port is already in use by PID $owner (untracked). Run 'Stop All' or stop that process first." "ERROR"
+    exit 6
+}
+
+stop_port_owner() {
+    local port="$1" name="$2" owner t=0
+    owner=$(port_owner "$port")
+    [[ -z "$owner" ]] && return 0
+    is_running "$owner" || return 0
+    kill -TERM "$owner" 2>/dev/null || true
+    while is_running "$owner" && [[ $t -lt 5 ]]; do sleep 1; t=$((t+1)); done
+    if is_running "$owner"; then
+        kill -KILL "$owner" 2>/dev/null || true
+    fi
+    if is_running "$owner"; then
+        log "$name" "Could not stop process PID $owner on port $port" "WARN"
+    else
+        log "$name" "Stopped process holding port $port (PID $owner)"
+    fi
 }
 
 # ─── Environment Loading ─────────────────────────────────────────────────────
@@ -167,12 +212,15 @@ build_backend() {
 }
 
 start_backend() {
-    [[ -f "$BACKEND_DIR/target/vrevium-hris-*.jar" ]] || build_backend >/dev/null
+    assert_port_free 8080 backend || return 0
+    if ! find "$BACKEND_DIR/target" -maxdepth 1 -name 'vrevium-hris-*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' 2>/dev/null | grep -q .; then
+        build_backend >/dev/null
+    fi
     local jar; jar=$(find "$BACKEND_DIR/target" -maxdepth 1 -name 'vrevium-hris-*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' | head -1)
 
     local dbUrl="$DB_URL" rtUser="$APP_DB_RUNTIME_USERNAME" rtPass="$APP_DB_RUNTIME_PASSWORD"
     local migUser="$DB_USERNAME" migPass="$DB_PASSWORD" jwt="$JWT_SECRET"
-    local cors="$CORS_ALLOWED_ORIGINS" feBase="$FRONTEND_BASE_URL" platPass="$APP_PLATFORM_ADMIN_PASSWORD"
+    local cors="${CORS_ALLOWED_ORIGINS:-}" feBase="${FRONTEND_BASE_URL:-}" platPass="${APP_PLATFORM_ADMIN_PASSWORD:-}"
 
     local args=(
         "-Dspring.profiles.active=dev"
@@ -197,22 +245,24 @@ start_backend() {
     log "api" "Started (PID $pid) - Log: $logf"
 
     for i in {1..60}; do
+        kill -0 "$(load_pid backend)" 2>/dev/null || { log "api" "Process died" "ERROR"; tail -50 "$(log_file backend)"; exit 1; }
         if curl -fsS "http://localhost:8080/api/v1/health" >/dev/null 2>&1; then
             local h1; h1=$(curl -fsS "http://localhost:8080/api/v1/health" 2>/dev/null || echo '{}')
             if echo "$h1" | grep -q '"status":"UP"' && echo "$h1" | grep -q '"service":"vrevium-hris"'; then
+                local owner; owner=$(port_owner 8080)
+                if [[ -n "$owner" ]]; then save_pid backend "$owner"; fi
                 log "api" "Health check passed"; return
             fi
         fi
-        kill -0 "$(load_pid backend)" 2>/dev/null || { log "api" "Process died" "ERROR"; tail -50 "$(log_file backend)"; exit 1; }
         sleep 2
     done
     log "api" "Health check timeout" "ERROR"; tail -80 "$(log_file backend)"; exit 5
 }
 
-stop_backend() { stop_by_pid backend && remove_pid backend; }
+stop_backend() { stop_by_pid backend; remove_pid backend; stop_port_owner 8080 backend; }
 
 backend_status() {
-    local pid; pid=$(load_pid backend)
+    local pid owner; pid=$(load_pid backend)
     if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
         if curl -fsS "http://localhost:8080/api/v1/health" | grep -q '"status":"UP"'; then
             log "api" "Running (PID $pid) - Healthy"
@@ -220,7 +270,16 @@ backend_status() {
             log "api" "Running (PID $pid) - Health check failed" "WARN"
         fi
     else
-        log "api" "Not running" "WARN"
+        owner=$(port_owner 8080)
+        if [[ -n "$owner" ]]; then
+            if curl -fsS "http://localhost:8080/api/v1/health" | grep -q '"status":"UP"'; then
+                log "api" "Running (PID $owner, untracked) - Healthy"
+            else
+                log "api" "Port 8080 held by PID $owner (untracked) - health check failed" "WARN"
+            fi
+        else
+            log "api" "Not running" "WARN"
+        fi
     fi
 }
 
@@ -229,6 +288,7 @@ follow_backend_error_logs() { tail -f "$(log_file backend-error)"; }
 
 # ─── Frontend ───────────────────────────────────────────────────────────────
 start_frontend() {
+    assert_port_free 5173 frontend || return 0
     [[ -d "$FRONTEND_DIR/node_modules" ]] || { log "web" "Installing npm deps..."; cd "$FRONTEND_DIR"; npm install 2>&1 | tee "$(log_file frontend-install)" | tail -10; }
     local logf=$(log_file frontend) errf=$(log_file frontend-error)
     cd "$FRONTEND_DIR"
@@ -238,15 +298,37 @@ start_frontend() {
     log "web" "Started (PID $pid) - Log: $logf"
 
     for i in {1..30}; do
-        if curl -fsS "http://localhost:5173" >/dev/null 2>&1; then log "web" "Ready"; return; fi
-        kill -0 "$(load_pid frontend)" 2>/dev/null || { log "web" "Process died" "ERROR"; tail -50 "$(log_file frontend)"; exit 1; }
+        local tracked owner
+        tracked=$(load_pid frontend)
+        owner=$(port_owner 5173)
+        if ! is_running "$tracked" && [[ -z "$owner" ]]; then
+            log "web" "Process died" "ERROR"; tail -50 "$(log_file frontend)"; tail -20 "$(log_file frontend-error)"; exit 1
+        fi
+        if curl -fsS "http://localhost:5173" >/dev/null 2>&1; then
+            owner=$(port_owner 5173)
+            if [[ -n "$owner" ]]; then save_pid frontend "$owner"; fi
+            log "web" "Ready"; return
+        fi
         sleep 2
     done
     log "web" "Health timeout" "ERROR"; tail -80 "$(log_file frontend)"; exit 5
 }
 
-stop_frontend() { stop_by_pid frontend && remove_pid frontend; }
-frontend_status() { local pid; pid=$(load_pid frontend); [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null && log "web" "Running (PID $pid)" || log "web" "Not running" "WARN"; }
+stop_frontend() { stop_by_pid frontend; remove_pid frontend; stop_port_owner 5173 frontend; }
+
+frontend_status() {
+    local pid owner; pid=$(load_pid frontend)
+    if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+        log "web" "Running (PID $pid)"
+    else
+        owner=$(port_owner 5173)
+        if [[ -n "$owner" ]]; then
+            log "web" "Running (PID $owner, untracked)"
+        else
+            log "web" "Not running" "WARN"
+        fi
+    fi
+}
 follow_frontend_logs() { tail -f "$(log_file frontend)"; }
 
 # ─── Full Stack ─────────────────────────────────────────────────────────────
@@ -255,20 +337,23 @@ stop_all() { log "init" "Stopping all..."; stop_frontend; stop_backend; stop_dat
 restart_all() { stop_all; sleep 3; start_all; }
 
 show_summary() {
-    log "init" "════════════════════════════════════════════════════════════"
-    log "init" "VREVIUM HRIS - Stack Ready"
-    log "init" "═══════════════════════════════════════════════════════════"
+    echo ""
+    echo -e "${C_CYAN}============================================================${C_RESET}"
+    echo -e "${C_CYAN}  VREVIUM HRIS - Stack Ready${C_RESET}"
+    echo -e "${C_CYAN}============================================================${C_RESET}"
     log "init" "Backend API:      http://localhost:8080/api/v1"
     log "init" "Swagger UI:       http://localhost:8080/swagger-ui.html"
     log "init" "Actuator Health:  http://localhost:8080/actuator/health"
     log "init" "API Health:       http://localhost:8080/api/v1/health"
     log "init" "Frontend:         http://localhost:5173"
     log "init" "Database:         localhost:5432 (container: vrevium-hris-postgres)"
-    local b; b=$(load_pid backend); [[ -n "$b" ]] && log "init" "Backend PID:      $b"
-    local f; f=$(load_pid frontend); [[ -n "$f" ]] && log "init" "Frontend PID:     $f"
-    log "init" "────────────────────────────────────────────────────────────"
+    local b; b=$(port_owner 8080); [[ -z "$b" ]] && b=$(load_pid backend)
+    local f; f=$(port_owner 5173); [[ -z "$f" ]] && f=$(load_pid frontend)
+    [[ -n "$b" ]] && log "init" "Backend PID:      $b"
+    [[ -n "$f" ]] && log "init" "Frontend PID:     $f"
+    echo -e "${C_GRAY}------------------------------------------------------------${C_RESET}"
     log "init" "Press Ctrl+C to stop all"
-    log "init" "═══════════════════════════════════════════════════════════"
+    echo -e "${C_CYAN}============================================================${C_RESET}"
 }
 
 show_full_status() { database_status; backend_status; frontend_status; }
@@ -306,50 +391,53 @@ restore_database() {
 
 # ─── Menu System ────────────────────────────────────────────────────────────
 show_banner() {
-    clear
-    echo -e "${C_CYAN}${C_BOLD}"
-    cat <<'EOF'
-╔═════════════════════════════════════════════════════════════════════╗
-║                    VREVIUM HRIS LAUNCHER v1.0.0                     ║
-║              Multi-tenant SaaS HR Platform for India               ║
-╚════════════════════════════════════════════════════════════════════╝
-EOF
-    echo -e "${C_RESET}"
+    if [[ -t 1 ]]; then clear; fi
+    echo -e "${C_CYAN}================================================================${C_RESET}"
+    echo -e "${C_CYAN}  VREVIUM HRIS LAUNCHER  v1.0.0${C_RESET}"
+    echo -e "${C_CYAN}  Multi-tenant SaaS HR Platform for India${C_RESET}"
+    echo -e "${C_CYAN}================================================================${C_RESET}"
+}
+
+section() {
+    echo ""
+    echo -e "${C_YELLOW}  ${1^^}${C_RESET}"
+    echo -e "${C_GRAY}  ----------------------------------------------------${C_RESET}"
 }
 
 show_menu() {
     show_banner
-    echo -e "${C_YELLOW}Database:${C_RESET}"
-    echo "  1. Start Database"
-    echo "  2. Stop Database"
-    echo "  3. Remove Database + Volumes"
-    echo "  4. Database Status"
+    section "Database"
+    echo "    1. Start Database"
+    echo "    2. Stop Database"
+    echo "    3. Remove Database + Volumes"
+    echo "    4. Database Status"
+
+    section "Backend"
+    echo "    5. Start Backend"
+    echo "    6. Stop Backend"
+    echo "    7. Backend Status"
+    echo "    8. Follow Backend Logs"
+    echo "    9. Follow Backend Error Logs"
+
+    section "Frontend"
+    echo "   10. Start Frontend"
+    echo "   11. Stop Frontend"
+    echo "   12. Frontend Status"
+    echo "   13. Follow Frontend Logs"
+
+    section "Full Stack"
+    echo "   14. Start All (Database + Backend + Frontend)"
+    echo "   15. Stop All"
+    echo "   16. Restart All"
+    echo "   17. Show Full Status"
+
+    section "Database Management"
+    echo "   18. Backup Database"
+    echo "   19. List Backups"
+    echo "   20. Restore Database"
+
     echo ""
-    echo -e "${C_YELLOW}Backend:${C_RESET}"
-    echo "  5. Start Backend"
-    echo "  6. Stop Backend"
-    echo "  7. Backend Status"
-    echo "  8. Follow Backend Logs"
-    echo "  9. Follow Backend Error Logs"
-    echo ""
-    echo -e "${C_YELLOW}Frontend:${C_RESET}"
-    echo " 10. Start Frontend"
-    echo " 11. Stop Frontend"
-    echo " 12. Frontend Status"
-    echo " 13. Follow Frontend Logs"
-    echo ""
-    echo -e "${C_YELLOW}Full Stack:${C_RESET}"
-    echo " 14. Start All (Database + Backend + Frontend)"
-    echo " 15. Stop All"
-    echo " 16. Restart All"
-    echo " 17. Show Full Status"
-    echo ""
-    echo -e "${C_YELLOW}Database Management:${C_RESET}"
-    echo " 18. Backup Database"
-    echo " 19. List Backups"
-    echo " 20. Restore Database"
-    echo ""
-    echo -e "${C_RED}  0. Exit${C_RESET}"
+    echo -e "${C_RED}    0. Exit${C_RESET}"
     echo ""
 }
 

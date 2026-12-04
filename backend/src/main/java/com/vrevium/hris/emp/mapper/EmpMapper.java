@@ -4,11 +4,13 @@ import com.vrevium.hris.emp.dto.EmployeeAddressResponse;
 import com.vrevium.hris.emp.dto.EmployeeContactResponse;
 import com.vrevium.hris.emp.dto.EmployeeDetailResponse;
 import com.vrevium.hris.emp.dto.EmployeeDocumentResponse;
+import com.vrevium.hris.emp.dto.EmployeeHistoryResponse;
 import com.vrevium.hris.emp.dto.EmployeeSummaryResponse;
 import com.vrevium.hris.emp.entity.Employee;
 import com.vrevium.hris.emp.entity.EmployeeAddress;
 import com.vrevium.hris.emp.entity.EmployeeContact;
 import com.vrevium.hris.emp.entity.EmployeeDocument;
+import com.vrevium.hris.emp.entity.EmployeeHistory;
 
 import java.util.UUID;
 
@@ -135,5 +137,17 @@ public final class EmpMapper {
                 document.getExpiryDate(),
                 document.getCreatedAt(),
                 document.getUpdatedAt());
+    }
+
+    public static EmployeeHistoryResponse toResponse(EmployeeHistory history) {
+        return new EmployeeHistoryResponse(
+                history.getEmployeeHistoryId(),
+                history.getEmployeeId(),
+                history.getChangeType(),
+                history.getOldValue(),
+                history.getNewValue(),
+                history.getEffectiveFrom(),
+                history.getChangedBy(),
+                history.getChangeReason());
     }
 }

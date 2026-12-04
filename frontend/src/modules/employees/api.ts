@@ -8,6 +8,7 @@ import type {
   EmployeeDetail,
   EmployeeDocument,
   EmployeeDocumentRequest,
+  EmployeeHistoryEntry,
   EmployeeListParams,
   EmployeeRequest,
   EmployeeSummary,
@@ -61,6 +62,13 @@ export async function updateEmployeeStatus(
 
 export async function deleteEmployee(employeeId: string): Promise<void> {
   await api.delete(`/employees/${employeeId}`)
+}
+
+export async function fetchEmployeeHistory(
+  employeeId: string
+): Promise<EmployeeHistoryEntry[]> {
+  const response = await api.get<EmployeeHistoryEntry[]>(`/employees/${employeeId}/history`)
+  return response.data
 }
 
 export async function fetchAddresses(employeeId: string): Promise<Address[]> {

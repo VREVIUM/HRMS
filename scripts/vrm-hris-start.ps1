@@ -24,30 +24,34 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 # ─── Colors & Logging ───────────────────────────────────────────────────────
-$isTTY = [System.Console]::IsOutputRedirected -eq $false
-$Colors = @{
-    RESET  = if ($isTTY) { "`033[0m" } else { "" }
-    RED    = if ($isTTY) { "`033[31m" } else { "" }
-    GREEN  = if ($isTTY) { "`033[32m" } else { "" }
-    YELLOW = if ($isTTY) { "`033[33m" } else { "" }
-    BLUE   = if ($isTTY) { "`033[34m" } else { "" }
-    CYAN   = if ($isTTY) { "`033[36m" } else { "" }
-    GRAY   = if ($isTTY) { "`033[90m" } else { "" }
-    BOLD   = if ($isTTY) { "`033[1m" } else { "" }
+try { $isTTY = -not [System.Console]::IsOutputRedirected } catch { $isTTY = $false }
+
+# ConsoleColor names understood by Write-Host -ForegroundColor.
+# Using the native enum avoids raw ANSI escapes (which PowerShell 5.1
+# renders literally as "33[36m") and keeps output readable everywhere.
+$Color = @{
+    RESET  = 'White'
+    RED    = 'Red'
+    GREEN  = 'Green'
+    YELLOW = 'Yellow'
+    BLUE   = 'Blue'
+    CYAN   = 'Cyan'
+    GRAY   = 'DarkGray'
+    WHITE  = 'White'
 }
 
 function Log {
     param([string]$Component, [string]$Message, [string]$Level = 'INFO')
     $ts = Get-Date -Format 'HH:mm:ss'
     $prefix = "[vrm][$Component]"
-    $color = switch ($Level) {
-        'ERROR' { $Colors.RED }
-        'WARN'  { $Colors.YELLOW }
-        'DEBUG' { $Colors.GRAY }
-        default { $Colors.GREEN }
+    $consoleColor = switch ($Level) {
+        'ERROR' { $Color.RED }
+        'WARN'  { $Color.YELLOW }
+        'DEBUG' { $Color.GRAY }
+        default { $Color.GREEN }
     }
     if ($isTTY) {
-        Write-Host "$ts $prefix $Message" -ForegroundColor $color
+        Write-Host "$ts $prefix $Message" -ForegroundColor $consoleColor
     } else {
         Write-Host "$ts $prefix [$Level] $Message"
     }
@@ -60,13 +64,21 @@ function Mask {
 }
 
 function Show-Banner {
-    Clear-Host
-    Write-Host "$($Colors.CYAN)$($Colors.BOLD)"
-    Write-Host "╔════════════════════════════════════════════════════════════════════╗"
-    Write-Host "║                    VREVIUM HRIS LAUNCHER v1.0.0                     ║"
-    Write-Host "║              Multi-tenant SaaS HR Platform for India               ║"
-    Write-Host "╚════════════════════════════════════════════════════════════════════╝"
-    Write-Host "$($Colors.RESET)"
+    if ($isTTY) {
+        try { Clear-Host } catch { }
+    }
+    $rule = '=' * 64
+    Write-Host $rule -ForegroundColor $Color.CYAN
+    Write-Host '  VREVIUM HRIS LAUNCHER  v1.0.0' -ForegroundColor $Color.CYAN
+    Write-Host '  Multi-tenant SaaS HR Platform for India' -ForegroundColor $Color.CYAN
+    Write-Host $rule -ForegroundColor $Color.CYAN
+}
+
+function Write-Section {
+    param([string]$Title)
+    Write-Host ''
+    Write-Host ("  " + $Title.ToUpper()) -ForegroundColor $Color.YELLOW
+    Write-Host ("  " + ('-' * 52)) -ForegroundColor $Color.GRAY
 }
 
 # ─── Paths ──────────────────────────────────────────────────────────────────
@@ -116,6 +128,53 @@ function Stop-ProcessByPid {
     }
     Log $name "Not running" 'WARN'
     return $false
+}
+
+function Get-PortOwnerPid {
+    param([int]$Port)
+    # Preferred: Get-NetTCPConnection (Windows 8+/Server 2012+)
+    try {
+        $conn = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction Stop | Select-Object -First 1
+        if ($conn) { return [int]$conn.OwningProcess }
+    } catch { }
+    # Fallback: parse netstat
+    try {
+        $lines = netstat -ano 2>$null | Select-String -Pattern '^\s*TCP\s'
+        foreach ($line in $lines) {
+            $parts = $line.Line.Trim() -split '\s+'
+            if ($parts.Count -ge 5 -and $parts[1] -match ":$Port$") {
+                return [int]$parts[4]
+            }
+        }
+    } catch { }
+    return $null
+}
+
+function Assert-PortAvailable {
+    param([int]$Port, [string]$Name)
+    $owner = Get-PortOwnerPid $Port
+    if (-not $owner) { return $true }
+    $tracked = Load-Pid $Name
+    if ($tracked -and (Is-ProcessRunning $tracked)) {
+        if ($owner -ne $tracked) { Save-Pid $Name $owner }
+        Log $Name "Already running (PID $owner) on port $Port"
+        return $false
+    }
+    Log $Name "Port $Port is already in use by PID $owner (untracked). Run 'Stop All' or stop that process first." 'ERROR'
+    exit 6
+}
+
+function Stop-PortOwner {
+    param([int]$Port, [string]$Name)
+    $owner = Get-PortOwnerPid $Port
+    if (-not $owner) { return }
+    try {
+        Stop-Process -Id $owner -Force -ErrorAction Stop
+        Log $Name "Stopped process holding port $Port (PID $owner)"
+    } catch {
+        if (-not (Is-ProcessRunning $owner)) { return }
+        Log $Name "Could not stop process PID $owner on port $Port" 'WARN'
+    }
 }
 
 # ─── Environment Loading ────────────────────────────────────────────────────
@@ -290,6 +349,7 @@ function Build-Backend {
 }
 
 function Start-Backend {
+    if (-not (Assert-PortAvailable 8080 'backend')) { return }
     if (-not (Test-Path (Join-Path $BackendDir 'target\vrevium-hris-*.jar'))) { Build-Backend | Out-Null }
     $jar = Get-ChildItem -Path (Join-Path $BackendDir 'target') -Filter 'vrevium-hris-*.jar' | Where-Object { $_.Name -notmatch 'sources|javadoc' } | Select-Object -First 1
 
@@ -328,15 +388,17 @@ function Start-Backend {
 
     # Wait for health
     for ($i=0; $i -lt 60; $i++) {
+        if (-not (Is-ProcessRunning (Load-Pid 'backend'))) { Log 'api' 'Process died' 'ERROR'; Get-Content (Get-LogFile 'backend') -Tail 50; exit 1 }
         try {
             $r = Invoke-RestMethod -Uri 'http://localhost:8080/api/v1/health' -Method Get -TimeoutSec 5 -ErrorAction Stop
             $first = if ($r -is [array]) { $r[0] } else { $r }
             if ($first.status -eq 'UP' -and $first.service -eq 'vrevium-hris') {
+                $owner = Get-PortOwnerPid 8080
+                if ($owner) { Save-Pid 'backend' $owner }
                 Log 'api' 'Health check passed'
                 return
             }
         } catch { }
-        if (-not (Is-ProcessRunning (Load-Pid 'backend'))) { Log 'api' 'Process died' 'ERROR'; Get-Content (Get-LogFile 'backend') -Tail 50; exit 1 }
         Start-Sleep 2
     }
     Log 'api' 'Health check timeout' 'ERROR'
@@ -345,9 +407,9 @@ function Start-Backend {
 }
 
 function Stop-Backend {
-    if (Stop-ProcessByPid 'backend') {
-        Remove-Pid 'backend'
-    }
+    Stop-ProcessByPid 'backend' | Out-Null
+    Remove-Pid 'backend'
+    Stop-PortOwner 8080 'backend'
 }
 
 function Backend-Status {
@@ -359,7 +421,17 @@ function Backend-Status {
         } catch {
             Log 'api' "Running (PID $processId) - Health check failed" 'WARN'
         }
-    } else { Log 'api' 'Not running' 'WARN' }
+    } else {
+        $owner = Get-PortOwnerPid 8080
+        if ($owner) {
+            try {
+                $r = Invoke-RestMethod -Uri 'http://localhost:8080/api/v1/health' -Method Get -TimeoutSec 3 -ErrorAction Stop
+                Log 'api' "Running (PID $owner, untracked) - Healthy"
+            } catch {
+                Log 'api' "Port 8080 held by PID $owner (untracked) - health check failed" 'WARN'
+            }
+        } else { Log 'api' 'Not running' 'WARN' }
+    }
 }
 
 function Follow-BackendLogs { Get-Content (Get-LogFile 'backend') -Wait -Tail 50 }
@@ -367,6 +439,7 @@ function Follow-BackendErrorLogs { Get-Content (Get-LogFile 'backend-error') -Wa
 
 # ─── Frontend ───────────────────────────────────────────────────────────────
 function Start-Frontend {
+    if (-not (Assert-PortAvailable 5173 'frontend')) { return }
     if (-not (Test-Path (Join-Path $FrontendDir 'node_modules'))) {
         Log 'web' 'Installing npm dependencies...'
         Push-Location $FrontendDir
@@ -390,12 +463,16 @@ function Start-Frontend {
     Log 'web' "Started (PID $($proc.Id)) - Log: $log, Err: $err"
 
     for ($i=0; $i -lt 30; $i++) {
+        $tracked = Load-Pid 'frontend'
+        $owner = Get-PortOwnerPid 5173
+        if (-not (Is-ProcessRunning $tracked) -and -not $owner) { Log 'web' 'Process died' 'ERROR'; Get-Content (Get-LogFile 'frontend') -Tail 50; Get-Content (Get-LogFile 'frontend-error') -Tail 50; exit 1 }
         try {
             $r = Invoke-RestMethod -Uri 'http://localhost:5173' -Method Get -TimeoutSec 5 -ErrorAction Stop
+            $liveOwner = Get-PortOwnerPid 5173
+            if ($liveOwner) { Save-Pid 'frontend' $liveOwner }
             Log 'web' 'Ready'
             return
         } catch { }
-        if (-not (Is-ProcessRunning (Load-Pid 'frontend'))) { Log 'web' 'Process died' 'ERROR'; Get-Content (Get-LogFile 'frontend') -Tail 50; Get-Content (Get-LogFile 'frontend-error') -Tail 50; exit 1 }
         Start-Sleep 2
     }
     Log 'web' 'Health timeout' 'ERROR'
@@ -405,12 +482,19 @@ function Start-Frontend {
 }
 
 function Stop-Frontend {
-    if (Stop-ProcessByPid 'frontend') { Remove-Pid 'frontend' }
+    Stop-ProcessByPid 'frontend' | Out-Null
+    Remove-Pid 'frontend'
+    Stop-PortOwner 5173 'frontend'
 }
 
 function Frontend-Status {
     $processId = Load-Pid 'frontend'
-    if ($processId -and (Is-ProcessRunning $processId)) { Log 'web' "Running (PID $processId)" } else { Log 'web' 'Not running' 'WARN' }
+    if ($processId -and (Is-ProcessRunning $processId)) { Log 'web' "Running (PID $processId)" }
+    else {
+        $owner = Get-PortOwnerPid 5173
+        if ($owner) { Log 'web' "Running (PID $owner, untracked)" }
+        else { Log 'web' 'Not running' 'WARN' }
+    }
 }
 
 function Follow-FrontendLogs { Get-Content (Get-LogFile 'frontend') -Wait -Tail 50 }
@@ -439,20 +523,24 @@ function Restart-All {
 }
 
 function Show-Summary {
-    Log 'init' '════════════════════════════════════════════════════════════'
-    Log 'init' 'VREVIUM HRIS - Stack Ready'
-    Log 'init' '═══════════════════════════════════════════════════════════'
+    $rule = '=' * 60
+    Write-Host ''
+    Write-Host $rule -ForegroundColor $Color.CYAN
+    Write-Host '  VREVIUM HRIS - Stack Ready' -ForegroundColor $Color.CYAN
+    Write-Host $rule -ForegroundColor $Color.CYAN
     Log 'init' 'Backend API:      http://localhost:8080/api/v1'
     Log 'init' 'Swagger UI:       http://localhost:8080/swagger-ui.html'
     Log 'init' 'Actuator Health:  http://localhost:8080/actuator/health'
     Log 'init' 'API Health:       http://localhost:8080/api/v1/health'
     Log 'init' 'Frontend:         http://localhost:5173'
     Log 'init' 'Database:         localhost:5432 (container: vrevium-hris-postgres)'
-    $b = Load-Pid 'backend'; if ($b) { Log 'init' "Backend PID:      $b" }
-    $f = Load-Pid 'frontend'; if ($f) { Log 'init' "Frontend PID:     $f" }
-    Log 'init' '────────────────────────────────────────────────────────────'
+    $b = Get-PortOwnerPid 8080; if (-not $b) { $b = Load-Pid 'backend' }
+    $f = Get-PortOwnerPid 5173; if (-not $f) { $f = Load-Pid 'frontend' }
+    if ($b) { Log 'init' "Backend PID:      $b" }
+    if ($f) { Log 'init' "Frontend PID:     $f" }
+    Write-Host ('-' * 60) -ForegroundColor $Color.GRAY
     Log 'init' 'Press Ctrl+C to stop all'
-    Log 'init' '═══════════════════════════════════════════════════════════'
+    Write-Host $rule -ForegroundColor $Color.CYAN
 }
 
 function Show-Full-Status {
@@ -500,38 +588,39 @@ function Restore-Database {
 # ─── Menu System ────────────────────────────────────────────────────────────
 function Show-Menu {
     Show-Banner
-    Write-Host "$($Colors.YELLOW)Database:$($Colors.RESET)"
-    Write-Host "  1. Start Database"
-    Write-Host "  2. Stop Database"
-    Write-Host "  3. Remove Database + Volumes"
-    Write-Host "  4. Database Status"
-    Write-Host ""
-    Write-Host "$($Colors.YELLOW)Backend:$($Colors.RESET)"
-    Write-Host "  5. Start Backend"
-    Write-Host "  6. Stop Backend"
-    Write-Host "  7. Backend Status"
-    Write-Host "  8. Follow Backend Logs"
-    Write-Host "  9. Follow Backend Error Logs"
-    Write-Host ""
-    Write-Host "$($Colors.YELLOW)Frontend:$($Colors.RESET)"
-    Write-Host " 10. Start Frontend"
-    Write-Host " 11. Stop Frontend"
-    Write-Host " 12. Frontend Status"
-    Write-Host " 13. Follow Frontend Logs"
-    Write-Host ""
-    Write-Host "$($Colors.YELLOW)Full Stack:$($Colors.RESET)"
-    Write-Host " 14. Start All (Database + Backend + Frontend)"
-    Write-Host " 15. Stop All"
-    Write-Host " 16. Restart All"
-    Write-Host " 17. Show Full Status"
-    Write-Host ""
-    Write-Host "$($Colors.YELLOW)Database Management:$($Colors.RESET)"
-    Write-Host " 18. Backup Database"
-    Write-Host " 19. List Backups"
-    Write-Host " 20. Restore Database"
-    Write-Host ""
-    Write-Host "$($Colors.RED)  0. Exit$($Colors.RESET)"
-    Write-Host ""
+    Write-Section 'Database'
+    Write-Host '    1. Start Database'
+    Write-Host '    2. Stop Database'
+    Write-Host '    3. Remove Database + Volumes'
+    Write-Host '    4. Database Status'
+
+    Write-Section 'Backend'
+    Write-Host '    5. Start Backend'
+    Write-Host '    6. Stop Backend'
+    Write-Host '    7. Backend Status'
+    Write-Host '    8. Follow Backend Logs'
+    Write-Host '    9. Follow Backend Error Logs'
+
+    Write-Section 'Frontend'
+    Write-Host '   10. Start Frontend'
+    Write-Host '   11. Stop Frontend'
+    Write-Host '   12. Frontend Status'
+    Write-Host '   13. Follow Frontend Logs'
+
+    Write-Section 'Full Stack'
+    Write-Host '   14. Start All (Database + Backend + Frontend)'
+    Write-Host '   15. Stop All'
+    Write-Host '   16. Restart All'
+    Write-Host '   17. Show Full Status'
+
+    Write-Section 'Database Management'
+    Write-Host '   18. Backup Database'
+    Write-Host '   19. List Backups'
+    Write-Host '   20. Restore Database'
+
+    Write-Host ''
+    Write-Host '    0. Exit' -ForegroundColor $Color.RED
+    Write-Host ''
 }
 
 function Run-Action {
@@ -610,15 +699,20 @@ function Main {
 
     while ($true) {
         Show-Menu
-        $choice = Read-Host "Select option (0-20)"
-        if ($choice -match '^\d+$') { Run-Action -choice [int]$choice }
-        else { Log 'init' 'Invalid input' 'WARN' }
+        $choice = Read-Host 'Select option (0-20)'
+        if ($choice -match '^\d+$') {
+            $c = [int]$choice
+            Run-Action -choice $c
+        }
+        else {
+            Log 'init' 'Invalid input' 'WARN'
+        }
         if ($choice -ne '0') {
-            Write-Host ""
-            Write-Host "Press Enter to continue..." | Out-Null
-            $null = $Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
+            Write-Host ''
+            $null = Read-Host 'Press Enter to continue'
         }
     }
 }
 
-Main
+# Run only when executed directly (allows dot-sourcing for tests)
+if ($MyInvocation.InvocationName -ne '.') { Main }
