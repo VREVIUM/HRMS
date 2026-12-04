@@ -1,8 +1,15 @@
-import { createBrowserRouter } from 'react-router-dom'
+import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { AuthLayout } from '../layouts/AuthLayout'
 import { DashboardLayout } from '../layouts/DashboardLayout'
+import { ProtectedRoute } from '../auth/ProtectedRoute'
+import { DashboardHomePage } from '../modules/dashboard/DashboardHomePage'
 import { HealthPage } from '../modules/dashboard/HealthPage'
+import { ForgotPasswordPage } from '../modules/auth/ForgotPasswordPage'
+import { LoginPage } from '../modules/auth/LoginPage'
 import { RegistrationPage } from '../modules/auth/RegistrationPage'
+import { ResetPasswordPage } from '../modules/auth/ResetPasswordPage'
+import { VerifyEmailPage } from '../modules/auth/VerifyEmailPage'
+import { PlatformTenantsPage } from '../modules/platform/PlatformTenantsPage'
 
 export const router = createBrowserRouter([
   {
@@ -11,29 +18,50 @@ export const router = createBrowserRouter([
     children: [
       {
         index: true,
-        element: <div className="text-center py-8">Please log in</div>,
+        element: <Navigate to="/dashboard" replace />,
       },
       {
         path: 'login',
-        element: <div className="text-center py-8">Login page (not implemented in Phase 1)</div>,
+        element: <LoginPage />,
       },
       {
         path: 'register',
         element: <RegistrationPage />,
       },
+      {
+        path: 'forgot-password',
+        element: <ForgotPasswordPage />,
+      },
+      {
+        path: 'reset-password',
+        element: <ResetPasswordPage />,
+      },
+      {
+        path: 'verify-email',
+        element: <VerifyEmailPage />,
+      },
     ],
   },
   {
     path: '/dashboard',
-    element: <DashboardLayout />,
+    element: <ProtectedRoute />,
     children: [
       {
-        index: true,
-        element: <HealthPage />,
-      },
-      {
-        path: 'health',
-        element: <HealthPage />,
+        element: <DashboardLayout />,
+        children: [
+          {
+            index: true,
+            element: <DashboardHomePage />,
+          },
+          {
+            path: 'health',
+            element: <HealthPage />,
+          },
+          {
+            path: 'platform/tenants',
+            element: <PlatformTenantsPage />,
+          },
+        ],
       },
     ],
   },
