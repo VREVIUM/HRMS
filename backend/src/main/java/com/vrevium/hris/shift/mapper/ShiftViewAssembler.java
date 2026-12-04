@@ -1,0 +1,103 @@
+package com.vrevium.hris.shift.mapper;
+
+import com.vrevium.hris.emp.entity.Employee;
+import com.vrevium.hris.emp.repository.EmployeeRepository;
+import com.vrevium.hris.shift.dto.CurrentShiftResponse;
+import com.vrevium.hris.shift.dto.ShiftAssignmentResponse;
+import com.vrevium.hris.shift.dto.ShiftResponse;
+import com.vrevium.hris.shift.entity.Shift;
+import com.vrevium.hris.shift.entity.ShiftAssignment;
+import com.vrevium.hris.shift.entity.ShiftWorkingDay;
+import com.vrevium.hris.shift.repository.ShiftRepository;
+import com.vrevium.hris.shift.repository.ShiftWorkingDayRepository;
+import org.springframework.stereotype.Component;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * Loads the related rows needed by shift responses in batches so list
+ * endpoints do not issue one query per row. Soft-deleted employees and shifts
+ * are still resolved for assignment history; only live shifts are selectable
+ * for new assignments.
+ */
+@Component
+public class ShiftViewAssembler {
+
+    private final ShiftWorkingDayRepository workingDayRepository;
+    private final EmployeeRepository employeeRepository;
+    private final ShiftRepository shiftRepository;
+
+    public ShiftViewAssembler(
+            ShiftWorkingDayRepository workingDayRepository,
+            EmployeeRepository employeeRepository,
+            ShiftRepository shiftRepository) {
+        this.workingDayRepository = workingDayRepository;
+        this.employeeRepository = employeeRepository;
+        this.shiftRepository = shiftRepository;
+    }
+
+    public ShiftResponse toResponse(Shift shift) {
+        return ShiftMapper.toResponse(shift, workingDays(List.of(shift.getShiftId()))
+                .getOrDefault(shift.getShiftId(), List.of()));
+    }
+
+    public List<ShiftResponse> toResponses(List<Shift> shifts) {
+        if (shifts.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> shiftIds = shifts.stream().map(Shift::getShiftId).toList();
+        Map<UUID, List<Integer>> days = workingDays(shiftIds);
+        return shifts.stream()
+                .map(shift -> ShiftMapper.toResponse(
+                        shift, days.getOrDefault(shift.getShiftId(), List.of())))
+                .toList();
+    }
+
+    public ShiftAssignmentResponse toAssignmentResponse(ShiftAssignment assignment) {
+        Employee employee = employeeRepository.findById(assignment.getEmployeeId()).orElse(null);
+        Shift shift = shiftRepository.findById(assignment.getShiftId()).orElse(null);
+        return ShiftMapper.toResponse(assignment, employee, shift);
+    }
+
+    public List<ShiftAssignmentResponse> toAssignmentResponses(List<ShiftAssignment> assignments) {
+        if (assignments.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, Employee> employees = employeeRepository.findAllById(
+                        assignments.stream().map(ShiftAssignment::getEmployeeId).distinct().toList())
+                .stream()
+                .collect(Collectors.toMap(Employee::getEmployeeId, Function.identity()));
+        Map<UUID, Shift> shifts = shiftRepository.findAllById(
+                        assignments.stream().map(ShiftAssignment::getShiftId).distinct().toList())
+                .stream()
+                .collect(Collectors.toMap(Shift::getShiftId, Function.identity()));
+        return assignments.stream()
+                .map(assignment -> ShiftMapper.toResponse(
+                        assignment,
+                        employees.get(assignment.getEmployeeId()),
+                        shifts.get(assignment.getShiftId())))
+                .toList();
+    }
+
+    public CurrentShiftResponse toCurrentResponse(ShiftAssignment assignment, LocalDate asOfDate) {
+        Employee employee = employeeRepository.findById(assignment.getEmployeeId()).orElse(null);
+        Shift shift = shiftRepository.findById(assignment.getShiftId()).orElse(null);
+        return ShiftMapper.toCurrent(assignment, employee, shift, asOfDate);
+    }
+
+    private Map<UUID, List<Integer>> workingDays(List<UUID> shiftIds) {
+        Map<UUID, List<Integer>> result = new HashMap<>();
+        for (ShiftWorkingDay day : workingDayRepository.findByShiftIds(shiftIds)) {
+            result.computeIfAbsent(day.getShiftId(), key -> new ArrayList<>())
+                    .add((int) day.getDayOfWeek());
+        }
+        return result;
+    }
+}
