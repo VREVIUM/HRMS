@@ -1,0 +1,102 @@
+package com.vrevium.hris.org.controller;
+
+import com.vrevium.hris.common.dto.PageResponse;
+import com.vrevium.hris.org.dto.OrgStatusUpdateRequest;
+import com.vrevium.hris.org.dto.WorkLocationRequest;
+import com.vrevium.hris.org.dto.WorkLocationResponse;
+import com.vrevium.hris.org.service.WorkLocationService;
+import com.vrevium.hris.security.AuthenticatedUser;
+import jakarta.validation.Valid;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/org/work-locations")
+public class WorkLocationController {
+
+    private static final int MAX_PAGE_SIZE = 100;
+
+    private final WorkLocationService workLocationService;
+
+    public WorkLocationController(WorkLocationService workLocationService) {
+        this.workLocationService = workLocationService;
+    }
+
+    @GetMapping
+    @PreAuthorize("hasAuthority('ORG_WORK_LOCATION_READ')")
+    public PageResponse<WorkLocationResponse> list(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) UUID branchId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return workLocationService.list(
+                principal,
+                q,
+                branchId,
+                PageRequest.of(
+                        Math.max(page, 0),
+                        Math.min(Math.max(size, 1), MAX_PAGE_SIZE),
+                        Sort.by(Sort.Direction.ASC, "workLocationName")));
+    }
+
+    @GetMapping("/{workLocationId}")
+    @PreAuthorize("hasAuthority('ORG_WORK_LOCATION_READ')")
+    public WorkLocationResponse get(
+            @PathVariable UUID workLocationId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return workLocationService.get(workLocationId, principal);
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('ORG_WORK_LOCATION_WRITE')")
+    public WorkLocationResponse create(
+            @Valid @RequestBody WorkLocationRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return workLocationService.create(request, principal);
+    }
+
+    @PutMapping("/{workLocationId}")
+    @PreAuthorize("hasAuthority('ORG_WORK_LOCATION_WRITE')")
+    public WorkLocationResponse update(
+            @PathVariable UUID workLocationId,
+            @Valid @RequestBody WorkLocationRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return workLocationService.update(workLocationId, request, principal);
+    }
+
+    @PatchMapping("/{workLocationId}/status")
+    @PreAuthorize("hasAuthority('ORG_WORK_LOCATION_WRITE')")
+    public WorkLocationResponse updateStatus(
+            @PathVariable UUID workLocationId,
+            @Valid @RequestBody OrgStatusUpdateRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return workLocationService.updateStatus(workLocationId, request, principal);
+    }
+
+    @DeleteMapping("/{workLocationId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAuthority('ORG_WORK_LOCATION_WRITE')")
+    public void delete(
+            @PathVariable UUID workLocationId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        workLocationService.delete(workLocationId, principal);
+    }
+}
