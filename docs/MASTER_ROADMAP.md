@@ -9,10 +9,10 @@ a living reference for the team and future contributors.
 
 ## Current State
 
-**Branch:** `dev` (Phase 2 merged)
-**Last completed phase:** Phase 2 — SaaS Multi-Tenant Foundation
-**Active work:** None (documentation sync only)
-**Next phase:** Phase 3 — Authentication and Authorization
+**Branch:** `feat/phase-3-auth` (Phase 3 implemented; final documentation sync)
+**Last completed phase:** Phase 3 — Authentication and Authorization
+**Active work:** Documentation sync and commit
+**Next phase:** Phase 4 — Organization and Core HR
 
 ## Phase Progress
 
@@ -20,7 +20,7 @@ a living reference for the team and future contributors.
 |-------|------|--------|--------|------------------|
 | 1 | Project Foundation | ✅ Done | `feat/phase-1-foundation` | Git repo, React/Vite frontend, Spring Boot backend, PostgreSQL 17 Docker Compose, Flyway, health endpoint, global exception handling, initial docs |
 | 2 | SaaS Multi-Tenant Foundation | ✅ Done | `feat/phase-2-tenant-foundation` | Tenant registration (POST /api/v1/auth/register), provisioning, tenant context, RLS (ENABLE+FORCE), `vrevium_runtime` role, credential split, PlatformAdminSeedGuard, BCrypt(12), dev/test X-Tenant-ID header, 9 backend ITs + 10 frontend tests passing |
-| 3 | Authentication and Authorization | 🔄 Planned | — | Login, JWT access/refresh tokens, Spring Security filter chain, RBAC (platform vs tenant roles), email verification, password reset, platform-admin tenant management APIs |
+| 3 | Authentication and Authorization | ✅ Done | `feat/phase-3-auth` | Login, HS256 JWT access tokens, rotating refresh cookies with theft detection, Spring Security filter chain, RBAC, email verification, password reset, platform tenant list/suspend/activate, 23 backend tests + 26 frontend tests |
 | 4 | Organization and Core HR | 📋 Planned | — | Organization profile, departments, designations, branches, work locations, employee CRUD, employee code uniqueness, reporting managers |
 | 5 | Shift Management | 📋 Planned | — | Shift CRUD, working days, weekly offs, grace period, break duration, overnight shifts, effective-dated assignments, overlap validation |
 | 6 | Attendance Management | 📋 Planned | — | Check-in/out, daily records, monthly summary, late/early identification, corrections, regularization requests, period locking, overnight shift support |
@@ -52,16 +52,14 @@ a living reference for the team and future contributors.
 - **CI:** Maven Surefire + Testcontainers (PostgreSQL 17); Windows `windows-timezone` profile auto-activates `-Duser.timezone=Asia/Kolkata`; Linux uses UTC
 - **Docs updated:** ARCHITECTURE.md (package layout, tenant strategy, RLS, credential split, tenant context, commands, decisions D-11–D-14), DATABASE_DESIGN.md (Phase 2 delivered section with table inventory, RLS classification, append-only trigger, seeded data, runtime role), SECURITY.md (Phase 2 status, BCrypt(12), database roles, seed guard, dev/test header), API_DESIGN.md (Phase 2 endpoints, Phase 2 scope), PHASE_2_REPORT.md (evidence, verification table, curl transcripts)
 
-### Phase 3 — Authentication and Authorization (Planned)
+### Phase 3 — Authentication and Authorization (Delivered)
 
-- Login endpoint (`POST /api/v1/auth/login`) issuing short-lived JWT access token + rotating refresh token
-- Spring Security filter chain with JWT validation
-- Role-based access control: PLATFORM_ADMIN vs TENANT_ADMIN/HR_ADMIN/MANAGER/EMPLOYEE
-- Email verification flow (token → verify endpoint)
-- Password reset flow (forgot → reset)
-- Platform-admin tenant management APIs (list, suspend, activate, delete)
-- Secure registration behind platform-admin scope where appropriate
-- Integration tests for auth flows and RBAC
+- **Database (V7–V8):** `auth_refresh_tokens`, `auth_email_verifications`, `auth_password_resets` (ENABLE + FORCE RLS), `auth_login_attempts` (pre-auth audit, no RLS), four `SECURITY DEFINER` pre-auth lookup functions owned by `vrevium_auth_lookup` (`NOLOGIN ... BYPASSRLS`), runtime grants, and `AUTH_*` permission seeds for tenant roles
+- **Backend:** `SecurityConfig` stateless chain, `JwtService` (HS256, 15-min access), `JwtAuthenticationFilter`, `TenantHeaderRejectionFilter`, rewritten `TenantContextFilter`, `TokenHasher` (SHA-256), `AuthService` (login, refresh rotation/theft detection, logout, me, verify, forgot/reset), `AuthLoginAttemptService` (5 failures/15 min → 30-min lock, 423), `PasswordPolicy`, `EmailService` (logging/SMTP), `AuthController`, `DevEmailCaptureController`, `PlatformTenantController`, `PlatformAdminPasswordBootstrap`
+- **Frontend:** in-memory access token store, axios refresh interceptor with shared promise, `AuthContext` session bootstrap, `ProtectedRoute`, login/forgot/reset/verify pages, auth-aware `DashboardLayout`, dashboard home, platform tenant registry page
+- **Tests:** 23 backend tests (11 auth flow, 3 registration, 2 health, 3 tenant-header filter, 4 isolation) — 0 skipped; 26 frontend Vitest tests across 7 files; Playwright login `@smoke` local-only
+- **CI:** backend env supplies `JWT_SECRET` and `APP_PLATFORM_ADMIN_PASSWORD`; frontend `npm test`, `npx tsc --noEmit`, `npm run build`
+- **Docs updated:** API_DESIGN.md (Phase 3 endpoints), ARCHITECTURE.md (package layout, auth flow, RLS/lookup role, decisions D-15–D-20), DATABASE_DESIGN.md (Phase 3 tables, token storage, lookup functions, grants, permission seeds), SECURITY.md (JWT, refresh rotation, lockout, email/reset, roles, secrets), PHASE_3_REPORT.md (evidence, verification, decisions), MASTER_ROADMAP.md
 
 ### Phase 4 — Organization and Core HR (Planned)
 
@@ -105,6 +103,12 @@ Security testing, tenant isolation testing, API validation, DB backup/restore pr
 | D-12 | Tenant context per transaction via `set_config('app.tenant_id', ?, true)` | 2 | ✅ |
 | D-13 | PlatformAdminSeedGuard blocks prod with placeholder password | 2 | ✅ |
 | D-14 | Phase 2 auth surface limited to `POST /api/v1/auth.register`; all else 401 | 2 | ✅ |
+| D-15 | HS256 JWT access tokens (15 min) + opaque rotating refresh tokens (7 days) in `HttpOnly; SameSite=Strict; Path=/api/v1/auth` cookie; `Secure` in prod; access token in memory only | 3 | ✅ |
+| D-16 | Refresh tokens stored SHA-256-hashed; rotation on every refresh; reuse of revoked/rotated token revokes the whole family | 3 | ✅ |
+| D-17 | Login lockout keyed by normalized email: 5 failures in 15 min → 30-min lock, HTTP 423; IP recorded for audit only | 3 | ✅ |
+| D-18 | JWT `tenant_id` is the only production tenant source; `X-Tenant-ID`/`X-Test-Tenant-Id` dev/test only; prod rejects with 400; platform APIs use `@PreAuthorize("hasRole('PLATFORM_ADMIN')")` | 3 | ✅ |
+| D-19 | Email verification 24 h, password reset 60 min, both single-use; reset revokes refresh tokens; forgot-password always 202 | 3 | ✅ |
+| D-20 | Four narrow `SECURITY DEFINER` pre-auth lookup functions owned by `NOLOGIN ... BYPASSRLS` role `vrevium_auth_lookup`; runtime has EXECUTE only; PUBLIC revoked | 3 | ✅ |
 
 ## Outstanding / Deferred
 
@@ -112,26 +116,29 @@ Security testing, tenant isolation testing, API validation, DB backup/restore pr
 - None
 
 ### Phase 2 Carry-over
-- **Playwright `@smoke` test not CI-gated** — scaffolded at `frontend/tests/smoke.spec.ts` but requires running dev server + backend; not integrated into CI pipeline
-- **Platform-admin HTTP endpoints deferred to Phase 3** — `PlatformTenantService` exists but no REST controller for list/suspend/activate/delete tenants
-- **`X-Tenant-ID` header blocked outside dev/test** — enforced by `app.tenant.test-header.enabled` flag; prod rejects the header with 401
+- **Playwright `@smoke` tests are local-only** — `frontend/e2e/login-smoke.spec.ts` and `registration-smoke.spec.ts` require a running dev server and backend; they are not CI-gated.
+- **`X-Tenant-ID` header blocked outside dev/test** — enforced by `app.tenant.test-header.enabled`; prod rejects either tenant header with `400 TENANT_HEADER_NOT_ALLOWED`.
 
-### Phase 3 Prerequisites
-- **Email delivery choice** — select provider (SendGrid, AWS SES, SMTP, etc.) and configure templates for verification/reset emails
-- **VRMHR_AUTH refresh-token schema** — design and migrate `auth_refresh_tokens` table (hashed token, expiry, revoked flag, rotation logic)
+### Phase 3 Carry-over
+- **Platform admins have no refresh token** — their 15-minute access token requires re-login. This is by design because platform users have no `tenant_users` row.
+- **Login email is treated as globally unique** — `fn_lookup_login_user` deterministically selects the earliest-created active, non-deleted tenant user for an email. Multi-tenant membership per email is deferred.
+- **Public tenant self-registration remains enabled** — registration is still `POST /api/v1/auth/register`; platform-admin-gated provisioning is deferred.
+- **Tenant delete is not implemented** — platform administration currently supports list, suspend, and activate only.
+- **Production email delivery requires SMTP configuration** — dev/test use the logging provider and the local capture endpoint.
 
 ## Documentation Index
 
 | Document | Purpose | Last Sync |
 |----------|---------|-----------|
 | README.md | Product requirements (PRD) — **do not modify** | Phase 0 |
-| ARCHITECTURE.md | System shape, package layout, tenant strategy, RLS, commands, decisions | Phase 2 |
-| DATABASE_DESIGN.md | Schemas, tables, columns, constraints, RLS classification, runtime role, time handling | Phase 2 |
-| API_DESIGN.md | Base URL, endpoints per phase, error shape, scope | Phase 2 |
-| SECURITY.md | Password hashing, JWT (planned), tenant isolation, DB roles, seed guard, dev/test header, secrets | Phase 2 |
+| ARCHITECTURE.md | System shape, package layout, tenant strategy, RLS, auth flow, commands, decisions | Phase 3 |
+| DATABASE_DESIGN.md | Schemas, tables, columns, constraints, RLS classification, auth tables, runtime role, time handling | Phase 3 |
+| API_DESIGN.md | Base URL, endpoints per phase, auth surface, error shape, scope | Phase 3 |
+| SECURITY.md | Password hashing, JWT, refresh rotation, lockout, tenant isolation, DB roles, secrets | Phase 3 |
 | PHASE_1_REPORT.md | Historical evidence — **do not modify** | Phase 1 |
 | PHASE_2_REPORT.md | Historical evidence + decisions recorded during Phase 2 | Phase 2 |
-| MASTER_ROADMAP.md | This file — phase progress, decisions log, outstanding work | Phase 2 |
+| PHASE_3_REPORT.md | Phase 3 evidence, verification, decisions, and known limitations | Phase 3 |
+| MASTER_ROADMAP.md | This file — phase progress, decisions log, outstanding work | Phase 3 |
 
 ## Phase Close Checklist
 

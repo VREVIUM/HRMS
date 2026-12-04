@@ -26,45 +26,46 @@ frontend/                React application (Vite)
 
 Package root: `com.vrevium.hris`
 
-Phase 1 creates only the foundation packages:
+Current package layout (through Phase 3):
 
 ```text
 com.vrevium.hris
   VreviumHRISApplication.java
-  config/       OpenAPI configuration
-  common/       Shared code (reserved for cross-module helpers)
-  exception/    Global exception handling and error responses
-  security/     Spring Security and CORS scaffold
-  platform/     Platform-level endpoints (health)
-```
-
-Phase 2 introduces the following modules and configuration classes:
-
-```text
-com.vrevium.hris
   auth/
-    controller/   TenantRegistrationController
-    dto/          Registration request/response DTOs
-    validation/   Password strength, slug format validators
+    controller/   TenantRegistrationController, AuthController, DevEmailCaptureController
+    dto/          Registration, login, refresh, me, verification, reset DTOs
+    entity/       RefreshToken, EmailVerification, PasswordReset, LoginAttempt
+    exception/    Auth-specific error codes
+    repository/   JPA repositories + AuthLookupRepository (pre-auth functions)
+    service/      AuthService, AuthLoginAttemptService, PasswordPolicy,
+                  EmailService, LoggingEmailService, SmtpEmailService,
+                  EmailCaptureService
+  common/         Shared code (reserved for cross-module helpers)
+  config/         JwtProperties, StartupConfigValidator, OpenAPI configuration
+  exception/      Global exception handling and error responses
+  platform/
+    config/       PlatformAdminSeedGuard
+    controller/   PlatformTenantController
+    dto/          PageResponse, PlatformTenantSummary, TenantStatusUpdateRequest
+    entity/       PlatformUser
+    repository/   PlatformUserRepository
+    service/      PlatformTenantService, PlatformAdminPasswordBootstrap
+  security/
+    SecurityConfig, AuthenticatedUser, TokenHasher, TenantHeaderRejectionFilter
+    jwt/          JwtService, JwtAuthenticationFilter, JwtValidationException
   tenant/
+    dto/          Registration request/response DTOs
     entity/       Tenant, TenantUser, TenantStatusHistory
     repository/   Spring Data repositories
-    service/      TenantService (registration + provisioning), TenantContext
-    context/      TenantContext (thread-local), TenantContextFilter (dev/test header)
-    transaction/  TenantAwareTransactionCallback (set_config per transaction)
-  iam/
-    entity/       Role, Permission, RolePermission, UserRoleAssignment
-    repository/   Spring Data repositories
-    service/      Role/Permission seeding, assignment logic
-  platform/
-    service/      PlatformTenantService, PlatformAdminSeedGuard
-  config/
-    DatabaseConfig                 # DataSource, Flyway, Hibernate config
-    DatabaseStartupDiagnostics     # Fail-fast validation of all 5 required env vars
+    service/      TenantService (registration + provisioning)
+    TenantContext, TenantContextFilter, TenantAwareTransactionCallback
 ```
 
-Future business modules will be introduced when their phase begins:
-`organization/`, `corehr/`, `attendance/`, `leave/`, `shift/`, and `audit/`.
+Phase 2 added tenant registration and the tenant/user/role model. Phase 3 adds
+the auth module, JWT security, platform tenant administration, and the
+pre-authentication lookup path. Future business modules will be introduced when
+their phase begins: `organization/`, `corehr/`, `attendance/`, `leave/`,
+`shift/`, and `audit/`.
 
 A module will use a consistent internal structure when it is introduced:
 
@@ -86,15 +87,22 @@ returned directly from APIs.
 
 ```text
 frontend/src/
+  auth/         AuthContext, ProtectedRoute, in-memory token store
   hooks/        TanStack Query hooks
   layouts/      AuthLayout and DashboardLayout
-  modules/      Feature screens (Phase 1: health only)
+  modules/
+    auth/       Login, registration, forgot/reset password, verify email
+    dashboard/  Dashboard home and system health
+    platform/   Platform tenant administration
   routes/       React Router route definitions
-  services/     Axios API client
+  services/     Axios API client + refresh interceptor
   types/        Shared TypeScript types
 ```
 
-Only the System Health screen exists in Phase 1.
+Public routes are `/login`, `/register`, `/forgot-password`,
+`/reset-password`, and `/verify-email`. Everything under `/dashboard` is
+protected. The dashboard is role-aware: platform administrators see the tenant
+registry, while tenant users see their own workspace.
 
 ## Tenant Strategy
 
@@ -111,13 +119,15 @@ Only the System Health screen exists in Phase 1.
 - PostgreSQL Row-Level Security (RLS) is applied as defense in depth, in addition
   to application-level filtering.
 
-**Current state (Phase 2 delivered):**
-- **Tenant-owned tables (RLS-protected):** `tenant_tenants`, `tenant_users`,
-  `tenant_status_history`, `iam_user_role_assignments`
+**Current state (Phase 3 delivered):**
+- **Tenant-owned tables (RLS-protected):** `tenant_users`,
+  `tenant_status_history`, `iam_user_role_assignments`,
+  `auth_refresh_tokens`, `auth_email_verifications`, `auth_password_resets`
 - **Global tables (no RLS, shared across tenants):** `iam_roles`,
   `iam_permissions`, `iam_role_permissions`
-- **Platform-scoped tables (no RLS, platform service only):** `sys_platform_users`,
-  `sys_app_settings`
+- **Platform-scoped tables (no RLS, platform service only):**
+  `tenant_tenants`, `sys_platform_users`, `sys_app_settings`
+- **Pre-authentication audit table (no RLS):** `auth_login_attempts`
 
 The `tenant_tenants` table is a registry table accessed only by platform services
 and is not RLS-protected. All other tenant-scoped tables have RLS ENABLE + FORCE
@@ -167,26 +177,39 @@ constraint rules.
 
 ## Row-Level Security Approach
 
-Phase 2 delivered RLS on all tenant-owned tables:
+Phase 2 delivered RLS on the tenant/user/role tables; Phase 3 extends the same
+model to the auth tables:
 
 1. `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY` on every tenant-owned table.
-2. Tenant policy uses `tenant_id = current_setting('app.tenant_id', true)::uuid`.
+2. Tenant policy uses `tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid`.
 3. Tenant context set per transaction with `set_config('app.tenant_id', ?, true)` (transaction-local), never a session-global `SET`.
 4. Application connects as `vrevium_runtime` role: `NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`. The Docker bootstrap user (`vrevium_app`) is a local development administrator only; Phase 2 introduced the restricted runtime role.
 5. Automated tests prove cross-tenant reads and writes fail for every module before that module is considered complete.
 
+Pre-authentication operations (login, refresh, verify, reset) cannot open a
+tenant context before the user or token is known. Migration V7 therefore adds
+four narrow `SECURITY DEFINER` lookup functions owned by
+`vrevium_auth_lookup` (`NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS`).
+The runtime role can only `EXECUTE` these exact-match functions; it is not a
+member of the lookup role. See DATABASE_DESIGN.md and SECURITY.md for details.
+
 ## Credential Split
 
-Phase 2 introduces a strict credential split between database roles:
+Phase 2 introduced a strict credential split between database roles; Phase 3
+adds a narrow pre-authentication lookup role:
 
 - **`vrevium_app`** — Flyway migration owner. Owns schemas, runs all DDL, creates
   roles, grants privileges. Used only for migrations at startup.
 - **`vrevium_runtime`** — Application runtime role. `NOSUPERUSER NOBYPASSRLS
   NOCREATEDB NOCREATEROLE`. Used by the Spring Boot application for all
   runtime queries. Cannot bypass RLS.
+- **`vrevium_auth_lookup`** — `NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE
+  BYPASSRLS` owner of the four pre-authentication lookup functions. It cannot
+  log in and is not used for application traffic; the runtime role receives
+  only `EXECUTE` on those functions.
 
-**Five required environment variables** (validated at startup by
-`DatabaseStartupDiagnostics`; fail-fast names every missing one):
+**Six required environment variables** (validated at startup by
+`StartupConfigValidator`; fail-fast names every missing one):
 
 | Variable | Role | Purpose |
 |----------|------|---------|
@@ -195,27 +218,56 @@ Phase 2 introduces a strict credential split between database roles:
 | `DB_PASSWORD` | `vrevium_app` | Migration/user owner credentials |
 | `APP_DB_RUNTIME_USERNAME` | `vrevium_runtime` | Runtime role username |
 | `APP_DB_RUNTIME_PASSWORD` | `vrevium_runtime` | Runtime role password |
+| `JWT_SECRET` | application | HS256 signing secret, at least 32 bytes |
 
-The backend fails fast at startup if any of the five variables is missing or
-empty; there are no credential fallbacks.
+`APP_PLATFORM_ADMIN_PASSWORD` is optional in dev/test but must be supplied for
+a production deployment that still has the V4 placeholder hash. The backend
+fails fast at startup if any required variable is missing or empty; there are
+no credential fallbacks.
 
 ## Tenant Context Propagation
 
 Three components manage tenant context end-to-end:
 
-1. **`TenantContext`** — `InheritableThreadLocal<UUID>` holder for the current
-   `tenant_id`. Provides `get()`, `set(UUID)`, `clear()`. Used by services and
-   repositories to scope queries programmatically.
-2. **`TenantContextFilter`** — `OncePerRequestFilter` that runs early in the
-   Spring Security chain. Opens a tenant context from a trusted identity source.
-   In `dev`/`test` profiles only, it also accepts the `X-Tenant-ID` header
-   (guarded by `app.tenant.test-header.enabled=true`) for manual testing. The
-   header is **rejected in `prod`**.
+1. **`JwtAuthenticationFilter`** — Validates the bearer access token, builds an
+   `AuthenticatedUser`, sets the Spring Security context, and opens
+   `TenantContext` from the JWT `tenant_id` claim. A client header cannot
+   override it.
+2. **`TenantContextFilter`** — `OncePerRequestFilter` installed only outside
+   `prod`. When no JWT context is already open and
+   `app.tenant.test-header.enabled=true`, it accepts `X-Tenant-ID` (or legacy
+   `X-Test-Tenant-Id`) for manual testing. In `prod` the filter is not
+   installed; `TenantHeaderRejectionFilter` returns `400` if either header is
+   present.
 3. **`TenantAwareTransactionCallback`** — Executes a callback inside a
    transaction where `set_config('app.tenant_id', ?, true)` is called with the
-   tenant ID from `TenantContext`. This sets the RLS context **transaction-locally**
-   (the `true` flag means `is_local = true`), so it never leaks across
-   transactions or connections.
+   tenant ID from `TenantContext`. This sets the RLS context
+   **transaction-locally** (the `true` flag means `is_local = true`), so it
+   never leaks across transactions or connections.
+
+## Authentication and Authorization
+
+- **Access tokens:** HS256 JWT, 15-minute lifetime, issuer `vrevium-hris`.
+  Claims include `sub`, `email`, `roles`, `permissions`, and `tenant_id` for
+  tenant users. The frontend holds the token in memory only.
+- **Refresh tokens:** opaque 48-byte random values in an `HttpOnly`,
+  `SameSite=Strict` cookie scoped to `/api/v1/auth`, with `Secure` in `prod`.
+  Stored as SHA-256 hashes, rotated on every refresh, 7-day lifetime. Reuse of
+  a revoked or rotated token revokes the whole family (theft detection).
+- **Public paths:** registration, login, refresh, forgot-password,
+  reset-password, verify-email, `/api/v1/health`, `/actuator/health`, and
+  dev-only API docs/email capture. Everything else requires a valid token.
+- **RBAC:** `@EnableMethodSecurity` and `@PreAuthorize` guard
+  `/api/v1/platform/**` with `hasRole('PLATFORM_ADMIN')`. JWT roles become
+  `ROLE_<name>` authorities; permissions become authorities of the same code.
+- **Platform administrators:** checked against `sys_platform_users` before
+  tenant users; they have `tenantId=null`, no refresh token, and a 15-minute
+  access token that requires re-login.
+- **Login protection:** five failures in 15 minutes lock the email for 30
+  minutes and return `423 ACCOUNT_LOCKED`.
+- **Email verification / reset:** single-use tokens, 24-hour and 60-minute TTLs
+  respectively. Reset revokes all refresh tokens; forgot-password always
+  returns `202` to prevent account enumeration.
 
 ## API Conventions
 
@@ -248,15 +300,21 @@ Local development, from the repository root:
    DB_PASSWORD=change-me
    APP_DB_RUNTIME_USERNAME=vrevium_runtime
    APP_DB_RUNTIME_PASSWORD=change-me-runtime
+   JWT_SECRET=change-me-at-least-32-bytes-long-please
+   APP_PLATFORM_ADMIN_PASSWORD=change-me-platform-admin
+   FRONTEND_BASE_URL=http://localhost:5173
    CORS_ALLOWED_ORIGINS=http://localhost:5173
    SPRING_PROFILES_ACTIVE=dev
    ```
 
-   All five variables (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`,
-   `APP_DB_RUNTIME_USERNAME`, `APP_DB_RUNTIME_PASSWORD`) are required.
-   `DB_PASSWORD` must match the value in `database/.env`. The backend fails
-   fast at startup with a message listing every missing variable; there are no
-   credential fallbacks.
+   Six variables (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`,
+   `APP_DB_RUNTIME_USERNAME`, `APP_DB_RUNTIME_PASSWORD`, `JWT_SECRET`) are
+   required. `DB_PASSWORD` must match the value in `database/.env`;
+   `JWT_SECRET` must be at least 32 bytes. `APP_PLATFORM_ADMIN_PASSWORD` is
+   optional in dev but must be set for a production deployment that still has
+   the placeholder platform-admin hash. The backend fails fast at startup with
+   a message listing every missing required variable; there are no credential
+   fallbacks.
 
    ```powershell
    cd backend
@@ -325,8 +383,8 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
 
 11. **Credential split (`vrevium_app` vs `vrevium_runtime`).** `vrevium_app` owns
     migrations and schema objects; `vrevium_runtime` (NOSUPERUSER NOBYPASSRLS
-    NOCREATEDB NOCREATEROLE) serves all application queries. Five required env
-    vars validated at startup.
+    NOCREATEDB NOCREATEROLE) serves all application queries. Six required env
+    vars validated at startup, including `JWT_SECRET`.
 12. **Tenant context per transaction via `set_config`.** `TenantAwareTransactionCallback`
     calls `set_config('app.tenant_id', ?, true)` per transaction; context never
     leaks across connections.
@@ -334,5 +392,28 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
     profile, startup fails if the seeded platform admin still has
     `password_hash='CHANGE_ME_AT_RUNTIME'`.
 14. **Phase 2 auth surface limited to `POST /api/v1/auth/register`.** All other
-    `/api/v1/**` paths return 401; login, JWT, refresh tokens, email verification
-    are Phase 3.
+    `/api/v1/**` paths returned 401; login, JWT, refresh tokens, email
+    verification, and platform administration were delivered in Phase 3.
+15. **HS256 JWT access tokens with rotating refresh cookies.** Access tokens
+    last 15 minutes and are held in memory by the frontend. Refresh tokens are
+    48-byte opaque values, valid 7 days, stored SHA-256-hashed, rotated on every
+    refresh, and sent only in an `HttpOnly; SameSite=Strict; Path=/api/v1/auth`
+    cookie (`Secure` in `prod`).
+16. **Refresh-token reuse revokes the whole family.** A revoked or already
+    rotated refresh token is treated as theft: every refresh token for that
+    user is revoked, including the replacement.
+17. **Email-keyed login lockout.** Five failures in 15 minutes lock the email
+    for 30 minutes and return `423 ACCOUNT_LOCKED`. IP addresses are recorded
+    for audit but do not weaken the lock.
+18. **JWT is the only production tenant source.** Tenant context comes from the
+    `tenant_id` claim. `X-Tenant-ID`/`X-Test-Tenant-Id` are dev/test-only and
+    production rejects them with `400 TENANT_HEADER_NOT_ALLOWED`. Platform
+    endpoints use `@PreAuthorize("hasRole('PLATFORM_ADMIN')")`.
+19. **Single-use email verification and password reset.** Verification tokens
+    expire after 24 hours; reset tokens after 60 minutes. Reset revokes all
+    refresh tokens. Forgot-password always returns `202` to avoid account
+    enumeration.
+20. **Narrow `SECURITY DEFINER` pre-auth lookups.** Four exact-match functions
+    owned by `NOLOGIN ... BYPASSRLS` role `vrevium_auth_lookup` let login,
+    refresh, verify, and reset find rows before tenant context exists.
+    `vrevium_runtime` receives only `EXECUTE`; `PUBLIC` is revoked.

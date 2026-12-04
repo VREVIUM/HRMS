@@ -1,71 +1,175 @@
 # Security
 
-## Phase 2 Status
+## Phase 3 Status
 
-Phase 2 introduces tenant registration (`POST /api/v1/auth/register`),
-BCrypt(12) password hashing on tenant-admin creation, the `vrevium_runtime`
-NOBYPASSRLS role, and RLS on every tenant-owned table. Login, JWT, refresh
-tokens, and email verification are Phase 3.
+Phase 3 delivers authentication and authorization: BCrypt(12) password
+verification, HS256 JWT access tokens, rotating refresh tokens stored hashed,
+email verification, password reset, login rate limiting, role-based access
+control, and platform tenant administration. All `/api/v1/**` endpoints other
+than the documented public authentication, registration, and health paths
+require a valid access token.
 
-## Password Hashing
+## Authentication Flow
 
-- User passwords are never stored in plaintext.
-- BCrypt(12) is wired in Phase 2 for record creation (tenant admin password
-  during registration via `PasswordEncoder.encode`). Validation flow
-  (`PasswordEncoder.matches`) is Phase 3.
+1. `POST /api/v1/auth/login` verifies the password with BCrypt and returns a
+   15-minute JWT access token plus a 7-day opaque refresh token in an httpOnly
+   cookie.
+2. The frontend keeps the access token in memory only and sends it as
+   `Authorization: Bearer <token>`.
+3. `POST /api/v1/auth/refresh` reads the refresh cookie, rotates it, and issues
+   a new access token.
+4. `POST /api/v1/auth/logout` revokes the presented refresh token and clears
+   the cookie.
+5. `GET /api/v1/auth/me` returns the authenticated identity from the token and
+   database records.
+
+Platform administrators are checked against `sys_platform_users` before tenant
+users. They receive `roles: ["PLATFORM_ADMIN"]` and `tenantId: null`, and no
+refresh token is issued because they have no `tenant_users` row. Their
+15-minute access token requires a new login when it expires.
+
+## Password Hashing and Policy
+
+- Passwords are never stored in plaintext and are hashed with BCrypt(12).
+- `PasswordEncoder.matches` is used for login; `PasswordEncoder.encode` is used
+  for registration and password reset.
 - Password hashes are never logged or returned by an API.
-- Password policy and reset flows are part of Phase 3.
+- Passwords must be 12–72 characters and contain at least one letter, one
+  number, and one symbol. The 72-character upper bound reflects BCrypt's input
+  limit.
+- Password reset revokes every refresh token for the user.
+
+## JWT Access Tokens
+
+- Algorithm: HS256 (`jjwt` 0.12.6).
+- Lifetime: 15 minutes (`app.jwt.access-ttl-minutes`).
+- Issuer: `vrevium-hris`; the issuer is required during validation.
+- Claims: `sub` (user id), `iat`, `exp`, `email`, `roles`, `permissions`, and
+  `tenant_id` for tenant users. Platform admin tokens omit `tenant_id`.
+- The signing secret comes from `JWT_SECRET` and must be at least 32 bytes.
+  `StartupConfigValidator` fails startup when it is missing; `JwtService` also
+  rejects secrets shorter than 32 bytes.
+- Tokens and secrets are never logged.
+- Access tokens are stateless. Revocation takes effect when the token expires
+  (at most 15 minutes); refresh tokens are revoked immediately.
+
+## Refresh Tokens
+
+- Opaque random values: 48 bytes from `SecureRandom`, Base64URL-encoded.
+- Stored as deterministic SHA-256 hex hashes. A fast hash is appropriate
+  because the input has at least 256 bits of entropy and must be used as a
+  direct lookup key; BCrypt is reserved for passwords.
+- Lifetime: 7 days (`app.jwt.refresh-ttl-days`).
+- Rotated on every successful refresh: the old row is marked revoked with
+  `replaced_by`, and a new row is issued.
+- Reuse of a revoked or already-rotated token is treated as theft: **all**
+  refresh tokens for that user are revoked, including the replacement token.
+- Logout revokes the presented token only.
+- Cookie attributes: `HttpOnly`, `SameSite=Strict`, `Path=/api/v1/auth`,
+  `Max-Age=604800` (7 days). `Secure` is added in the `prod` profile and is
+  intentionally off for local HTTP development.
+- Refresh is rejected when the user is inactive/deleted or the tenant is
+  suspended/deleted; the user's refresh tokens are revoked at that point.
+
+## Login Rate Limiting
+
+- Five failed login attempts within 15 minutes lock the account for 30 minutes.
+- A locked account returns `423 ACCOUNT_LOCKED` even when the supplied password
+  is correct.
+- The lock is keyed by normalized email. Client IP addresses are recorded for
+  audit but do not weaken the account lock.
+- A successful login resets the failure window used by the check.
+- Failed attempts are recorded for unknown users, bad passwords, inactive
+  accounts, and bad platform-admin credentials.
+
+## Email Verification and Password Reset
+
+- Verification tokens are 48-byte random values, stored as SHA-256 hex hashes,
+  single-use, and expire after 24 hours.
+- Password-reset tokens use the same generation and hashing, are single-use,
+  and expire after 60 minutes.
+- Verification marks both the token and `tenant_users.email_verified`.
+- Forgot-password always returns `202 Accepted` to avoid account enumeration.
+- Reset requires the same password policy as registration and revokes all
+  refresh tokens.
+- Raw email links are logged only by the dedicated `EMAIL_LINK` logger in
+  dev/test. The logging provider is never used in `prod`; production uses SMTP
+  and does not log raw tokens.
 
 ## CSRF
 
-CSRF protection is intentionally disabled because authentication will be
-bearer-token (JWT) only and sessions are stateless; revisit if cookie-based
-refresh tokens are introduced in Phase 3.
-
-## JWT Authentication (Planned)
-
-- Short-lived JWT access tokens and rotating refresh tokens are planned for
-  Phase 3.
-- Refresh tokens are stored hashed and can be revoked.
-- Tokens and secrets are never logged.
-- JWT signing keys come from environment/secret storage, never source control.
+CSRF protection is intentionally disabled because the access token is a bearer
+token held in memory, not a cookie, and the refresh cookie is `HttpOnly`,
+`SameSite=Strict`, and scoped to `/api/v1/auth`. The refresh endpoint accepts no
+request body and only acts on the cookie. Revisit this decision if
+browser-based cross-site authentication or non-strict cookies are introduced.
 
 ## Tenant Identity and Isolation
 
 - `tenant_id` is derived only from authenticated server-side identity.
+- For authenticated requests, the JWT `tenant_id` claim opens the tenant
+  context. A client-supplied header can never override an authenticated
+  tenant.
 - Client-supplied `tenant_id`, `user_id`, `role_id`, or `employee_id` values are
   never trusted without authorization checks.
 - Every tenant-owned query is scoped to the authenticated tenant.
 - Tenant-scoped unique keys and composite foreign keys include `tenant_id`.
-- PostgreSQL Row-Level Security is active on all tenant-owned tables (Phase 2):
-  - `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY` on
-    `tenant_users`, `tenant_status_history`, `iam_user_role_assignments`.
-  - Policy based on `current_setting('app.tenant_id', true)`.
-  - Tenant context set with transaction-local
-    `set_config('app.tenant_id', ?, true)` per transaction.
+- PostgreSQL Row-Level Security is active on all tenant-owned tables:
+  - Phase 2: `tenant_users`, `tenant_status_history`,
+    `iam_user_role_assignments`.
+  - Phase 3: `auth_refresh_tokens`, `auth_email_verifications`,
+    `auth_password_resets`.
+  - Policies use `tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid`
+    with `ENABLE` and `FORCE ROW LEVEL SECURITY`.
+  - Tenant context is set transaction-locally with
+    `set_config('app.tenant_id', ?, true)`.
   - The runtime application role `vrevium_runtime` is `NOSUPERUSER` and
     `NOBYPASSRLS`.
+- `auth_login_attempts` is deliberately not tenant-scoped or RLS-protected:
+  login is pre-authentication, the table contains no passwords or tokens, and
+  access is limited to the login flow.
 - Cross-tenant isolation tests are required for every module before it is
   considered complete.
 
+## Pre-Authentication Lookup Functions
+
+Login, refresh, email verification, and password reset arrive before a tenant
+context exists. RLS on the tenant-owned auth tables would otherwise make the
+lookup impossible. Migration V7 adds four narrow `SECURITY DEFINER` functions
+that perform exact-match lookups only:
+
+- `vrmhr_auth.fn_lookup_login_user(email)`
+- `vrmhr_auth.fn_lookup_refresh_token(token_hash)`
+- `vrmhr_auth.fn_lookup_email_verification(token_hash)`
+- `vrmhr_auth.fn_lookup_password_reset(token_hash)`
+
+They are owned by `vrevium_auth_lookup`, a `NOLOGIN`, `NOSUPERUSER`,
+`NOCREATEDB`, `NOCREATEROLE`, `BYPASSRLS` role. `vrevium_runtime` is **not** a
+member of that role and receives only `EXECUTE`; `PUBLIC` has no execute
+privilege. The functions do not expose password hashes or tokens beyond the
+row required by the caller.
+
 ## Database Roles
 
-Phase 2 enforces a strict credential split between two PostgreSQL roles:
+Phase 3 uses three PostgreSQL roles:
 
 - **`vrevium_app`** — Flyway migration owner. Creates schemas, tables, roles,
-  grants privileges. Used only at startup for migrations. Has full DDL rights.
+  and grants. Used only at startup for migrations. Has full DDL rights.
 - **`vrevium_runtime`** — Application runtime role. `NOSUPERUSER NOBYPASSRLS
-  NOCREATEDB NOCREATEROLE`. Used by the Spring Boot application for all
-  runtime queries. **Cannot bypass RLS.**
+  NOCREATEDB NOCREATEROLE`. Used by Spring Boot for all runtime queries.
+  **Cannot bypass RLS.**
+- **`vrevium_auth_lookup`** — `NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE
+  BYPASSRLS` owner of the four pre-authentication lookup functions. It has
+  `BYPASSRLS` so the functions can read tenant-owned auth rows before tenant
+  context exists. It cannot log in and owns nothing else.
 
-**Why the split exists:** If the application connected as `vrevium_app` (a
+**Why the split exists:** if the application connected as `vrevium_app` (a
 superuser-equivalent role), RLS policies would be silently bypassed because
-`BYPASSRLS` is the default for superusers and role owners. By forcing the
-runtime connection through `vrevium_runtime` with `NOBYPASSRLS`, RLS is
-guaranteed to apply to every query. The migration role is never used for
-application traffic.
+`BYPASSRLS` is the default for superusers and role owners. By forcing runtime
+traffic through `vrevium_runtime` with `NOBYPASSRLS`, RLS applies to every
+runtime query. The migration role is never used for application traffic.
 
-Five environment variables are required (validated at startup):
+Six environment variables are required and validated at startup:
 
 | Variable | Role | Purpose |
 |----------|------|---------|
@@ -74,24 +178,40 @@ Five environment variables are required (validated at startup):
 | `DB_PASSWORD` | `vrevium_app` | Migration owner password |
 | `APP_DB_RUNTIME_USERNAME` | `vrevium_runtime` | Runtime role username |
 | `APP_DB_RUNTIME_PASSWORD` | `vrevium_runtime` | Runtime role password |
+| `JWT_SECRET` | application | HS256 signing secret, at least 32 bytes |
 
-## Platform Admin Seed Guard
+## Platform Admin Bootstrap and Seed Guard
 
-On `prod` profile, `PlatformAdminSeedGuard` runs at startup and **refuses to
-start the application** if the seeded platform admin (inserted by migration V4)
-still has `password_hash = 'CHANGE_ME_AT_RUNTIME'`. This ensures the default
-platform admin password is rotated before any production deployment. The guard
-is a `CommandLineRunner` that checks `sys_platform_users` and throws an
-`IllegalStateException` if the placeholder hash is detected.
+`PlatformAdminPasswordBootstrap` runs at highest precedence and, on first
+startup, replaces the V4 placeholder hash with a BCrypt hash of
+`APP_PLATFORM_ADMIN_PASSWORD`. It runs before `PlatformAdminSeedGuard`.
+
+On the `prod` profile, `PlatformAdminSeedGuard` **refuses to start the
+application** if the seeded platform admin still has
+`password_hash = 'CHANGE_ME_AT_RUNTIME'`. This ensures a production deployment
+cannot run with the migration placeholder. `APP_PLATFORM_ADMIN_PASSWORD` is
+optional in dev/test but must be supplied for a production deployment that
+still has the placeholder.
 
 ## Dev/Test-Only Tenant Header
 
-`TenantContextFilter` accepts an `X-Tenant-ID` header **only when**
-`app.tenant.test-header.enabled=true` (active in `dev` and `test` profiles
-only). This allows manual testing of tenant-scoped endpoints without a full
-authentication flow. The header is **rejected in `prod`** — the filter throws
-`401` if the header is present when the flag is false. Production tenant
-context is derived exclusively from authenticated identity (Phase 3).
+`TenantContextFilter` accepts `X-Tenant-ID` (and the legacy
+`X-Test-Tenant-Id`) **only when** `app.tenant.test-header.enabled=true`, which
+is true in `dev`/`test` and false in `prod`. The filter is not installed in the
+production security chain.
+
+In `prod`, `TenantHeaderRejectionFilter` rejects either header outright with
+`400 TENANT_HEADER_NOT_ALLOWED`. Production tenant context comes exclusively
+from the JWT `tenant_id` claim. Even in dev/test, a header cannot override an
+authenticated JWT tenant because the JWT filter opens the context first and
+`TenantContextFilter` skips when the context is already open.
+
+## Development Email Capture
+
+`GET /api/v1/auth/dev/email-links` is available only in non-`prod` profiles
+when `app.email.capture-enabled=true`, and only to loopback callers. It returns
+captured verification/reset links for local Playwright tests and returns `404`
+in every other environment. It is never enabled in production.
 
 ## Input Validation and Error Handling
 
@@ -100,11 +220,15 @@ context is derived exclusively from authenticated identity (Phase 3).
 - Errors are returned as `code`, `message`, and `correlationId` without stack
   traces or sensitive values.
 - Correlation IDs support diagnosis without exposing internals.
+- Authentication failures return generic messages and do not reveal whether an
+  email exists, except for the explicit lock response.
 
 ## SQL Injection
 
 - Spring Data JPA / Hibernate parameterized queries are used.
 - Raw SQL with string concatenation is prohibited.
+- The pre-authentication lookup functions are parameterized SQL functions with
+  a fixed `search_path`.
 
 ## CORS
 
@@ -112,6 +236,8 @@ context is derived exclusively from authenticated identity (Phase 3).
 - Local development allows `http://localhost:5173` only.
 - Production origins must be set through `CORS_ALLOWED_ORIGINS`; wildcard
   origins are not acceptable for production.
+- Credentials are allowed so the refresh cookie can be sent from the frontend
+  origin.
 
 ## Actuator and API Documentation Exposure
 
@@ -126,22 +252,34 @@ context is derived exclusively from authenticated identity (Phase 3).
 
 ## Secrets
 
-- Five variables are required backend environment variables:
+- Six backend environment variables are required:
   `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `APP_DB_RUNTIME_USERNAME`,
-  `APP_DB_RUNTIME_PASSWORD`. Startup fails fast with a message listing every
-  missing variable; there are no credential fallbacks.
-- Database passwords and future JWT secrets are supplied through environment
-  variables or local `.env` files.
+  `APP_DB_RUNTIME_PASSWORD`, `JWT_SECRET`.
+- `APP_PLATFORM_ADMIN_PASSWORD`, `FRONTEND_BASE_URL`, `MAIL_*`, and
+  `CORS_ALLOWED_ORIGINS` are configured per environment.
+- Startup fails fast with a message listing every missing required variable;
+  there are no credential fallbacks.
+- Database passwords and JWT secrets are supplied through environment variables
+  or local `.env` files.
 - `.env` files are ignored by Git.
 - Secrets are never committed, logged, or exposed to the frontend. Frontend
   environment variables must not contain database or JWT secrets.
 
+## Logging
+
+- Passwords, access tokens, refresh tokens, and secrets are never logged.
+- The `EMAIL_LINK` logger writes raw verification/reset links only in dev/test.
+- Failed-login audit rows store email, IP address, timestamp, success flag, and
+  a short failure reason. They never store the attempted password.
+- Authorization failures log the correlation id and a generic reason.
+
 ## Transport and Production Hardening
 
 - Development uses HTTP on localhost.
-- Production requires HTTPS.
-- Phase 9 covers secure headers, rate limiting, dependency scanning, least
-  privilege, encryption at rest/in transit, and production security testing.
+- Production requires HTTPS and sets `Secure` on the refresh cookie.
+- Phase 9 covers secure headers, broader rate limiting, dependency scanning,
+  least privilege, encryption at rest/in transit, and production security
+  testing.
 
 ## Audit Logging (Planned)
 
@@ -159,3 +297,5 @@ context is derived exclusively from authenticated identity (Phase 3).
 6. Always scope tenant data to the authenticated tenant.
 7. Always use DTOs rather than exposing JPA entities.
 8. Always return errors without leaking internal details.
+9. Always hash refresh, verification, and reset tokens at rest.
+10. Always rotate refresh tokens and revoke the whole family on reuse.
