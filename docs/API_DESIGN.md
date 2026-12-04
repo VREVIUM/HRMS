@@ -349,6 +349,188 @@ Suspending a tenant blocks new logins immediately. Existing access tokens
 expire within 15 minutes; refresh attempts fail because the tenant status is
 re-checked and the user's refresh tokens are revoked.
 
+## Phase 4 Endpoints
+
+Phase 4 adds organization masters and core HR. Every endpoint requires a tenant
+access token; the tenant is taken from the JWT `tenant_id` claim only. Platform
+administrators have no tenant claim and receive `403 FORBIDDEN` from every
+`/api/v1/employees/**` endpoint (D-24). All list responses use the standard
+`content`, `page`, `size`, `totalElements`, `totalPages` shape and clamp `size`
+to 1–100.
+
+### Organization Profile
+
+**GET** `/api/v1/org/profile`
+
+Requires `ORG_PROFILE_READ`. Returns the tenant's profile. New tenants receive a
+profile during registration; V12 backfills existing tenants.
+
+**PUT** `/api/v1/org/profile`
+
+Requires `ORG_PROFILE_WRITE`.
+
+```json
+{
+  "legalName": "Acme Pvt Ltd",
+  "businessEmail": "hello@acme.example",
+  "contactNumber": "+91 90000 00000",
+  "addressLine1": "1 MG Road",
+  "city": "Pune",
+  "state": "Maharashtra",
+  "pinCode": "411001",
+  "country": "IN",
+  "timezone": "Asia/Kolkata",
+  "dateFormat": "DD-MM-YYYY",
+  "weekStart": 1,
+  "financialYearStartMonth": 4,
+  "defaultWorkingDays": 5,
+  "employeeCodePrefix": "VRE"
+}
+```
+
+`timezone`, `dateFormat`, `weekStart` (1–7), `financialYearStartMonth` (1–12),
+`defaultWorkingDays` (1–7), and `employeeCodePrefix` (letters, digits, hyphens)
+are required. The prefix is used for generated employee codes.
+
+### Organization Masters
+
+The same resource pattern is used for:
+
+| Resource | Base path | Read permission | Write permission |
+|----------|-----------|-----------------|------------------|
+| Departments | `/api/v1/org/departments` | `ORG_DEPARTMENT_READ` | `ORG_DEPARTMENT_WRITE` |
+| Designations | `/api/v1/org/designations` | `ORG_DESIGNATION_READ` | `ORG_DESIGNATION_WRITE` |
+| Branches | `/api/v1/org/branches` | `ORG_BRANCH_READ` | `ORG_BRANCH_WRITE` |
+| Work locations | `/api/v1/org/work-locations` | `ORG_WORK_LOCATION_READ` | `ORG_WORK_LOCATION_WRITE` |
+| Employment types | `/api/v1/org/employment-types` | `ORG_EMPLOYMENT_TYPE_READ` | `ORG_EMPLOYMENT_TYPE_WRITE` |
+
+- **GET** `{base}?page=0&size=20&q=eng` — tenant-scoped list. Work locations
+  additionally accept `branchId`.
+- **GET** `{base}/{id}` — one record; unknown or cross-tenant IDs return
+  `404 NOT_FOUND`.
+- **POST** `{base}` — create. `201 Created`.
+- **PUT** `{base}/{id}` — update. `200 OK`.
+- **PATCH** `{base}/{id}/status` — body `{ "status": "ACTIVE" | "INACTIVE" }`.
+- **DELETE** `{base}/{id}` — soft delete. `204 No Content`.
+
+Department payload: `departmentCode`, `departmentName`, optional
+`parentDepartmentId`, optional `description`. Parent chains are validated
+against cycles up to 50 levels. Department deletion is rejected with
+`400 VALIDATION_ERROR` while active children exist.
+
+Designation payload: `designationCode`, `designationName`, optional
+`description`. Employment type payload: `employmentTypeCode`,
+`employmentTypeName`, optional `description`.
+
+Branch payload: `branchCode`, `branchName`, address fields, optional `pinCode`
+(six digits, cannot start with 0), two-letter `country`, and `timezone`.
+
+Work location payload: required `branchId`, `workLocationCode`,
+`workLocationName`, plus address fields.
+
+Codes are unique per tenant among non-deleted rows; names may repeat. Duplicate codes
+return `409 CODE_ALREADY_EXISTS`. A master row referenced by an active employee
+cannot be deleted and returns `400 IN_USE_BY_EMPLOYEES`. Branches are considered
+in use when an active employee references a work location under the branch.
+
+### Employees
+
+| Endpoint | Permission | Notes |
+|----------|------------|-------|
+| `GET /api/v1/employees` | `EMPLOYEE_READ` | List/search; summary shape |
+| `GET /api/v1/employees/me` | `EMPLOYEE_READ_SELF` | Self record by JWT email |
+| `GET /api/v1/employees/me/team` | `EMPLOYEE_READ_TEAM` | Direct reports only |
+| `GET /api/v1/employees/{id}` | `EMPLOYEE_READ`, `EMPLOYEE_READ_SELF`, or `EMPLOYEE_READ_TEAM` | Object-level self/team check |
+| `POST /api/v1/employees` | `EMPLOYEE_WRITE` | `201 Created` |
+| `PUT /api/v1/employees/{id}` | `EMPLOYEE_WRITE` | Full update |
+| `PATCH /api/v1/employees/{id}/status` | `EMPLOYEE_STATUS_WRITE` | Employment status |
+| `DELETE /api/v1/employees/{id}` | `EMPLOYEE_WRITE` | Soft delete, `204` |
+
+List query parameters: `page`, `size`, `q` (name, code, or email),
+`departmentId`, `designationId`, `branchId`, `employmentStatus`, and
+`reportingManagerId`.
+
+The list and team shapes deliberately omit `personalEmail`, `contactNumber`,
+`dateOfBirth`, and emergency contacts (D-22). The detail/self shape includes
+the personal profile fields; emergency contacts remain in the contacts
+subresource. Team object-level access walks the reporting-manager chain up to
+50 levels.
+
+Create/update payload:
+
+```json
+{
+  "employeeCode": "VRE-0001",
+  "firstName": "Asha",
+  "middleName": null,
+  "lastName": "Rao",
+  "dateOfBirth": "1998-04-12",
+  "gender": "FEMALE",
+  "personalEmail": "asha.personal@example.com",
+  "officialEmail": "asha@acme.example",
+  "contactNumber": "+91 90000 11111",
+  "dateOfJoining": "2026-01-05",
+  "departmentId": "uuid",
+  "designationId": "uuid",
+  "reportingManagerId": "uuid",
+  "employmentTypeId": "uuid",
+  "workLocationId": "uuid",
+  "qualification": "B.E. Computer Science",
+  "workExperienceYears": 4.5,
+  "profilePhotoUrl": null
+}
+```
+
+`employeeCode` is optional. When omitted on create, the server generates
+`<PREFIX>-0001` from the organization-profile counter under a row lock (D-21).
+Official email is unique per tenant (`409 EMAIL_ALREADY_EXISTS`). Joining dates
+may be at most 30 days in the future by default
+(`EMPLOYEE_JOINING_LOOKAHEAD_DAYS`). Referenced masters must exist in the same
+tenant. Reporting-manager cycles and self-reporting are rejected.
+
+Status transitions:
+
+- `ACTIVE` → `INACTIVE` or `ON_NOTICE`
+- `INACTIVE` → `ACTIVE`
+- `ON_NOTICE` → `ACTIVE` or `TERMINATED`
+- `TERMINATED` → none
+
+Any other transition returns `400 INVALID_STATUS_TRANSITION`.
+
+### Employee Subresources
+
+All are nested under `/api/v1/employees/{employeeId}`:
+
+| Subresource | Path | Write permission |
+|-------------|------|------------------|
+| Addresses | `/addresses` | `EMPLOYEE_WRITE` |
+| Contacts | `/contacts` | `EMPLOYEE_WRITE` |
+| Documents | `/documents` | `EMPLOYEE_WRITE` |
+
+Reads use the same any-of read authorities as employee detail and apply the
+self/team object check. Only one active address per type (`CURRENT`,
+`PERMANENT`) is allowed. Contact types are `PERSONAL_EMAIL`, `PERSONAL_PHONE`,
+and `EMERGENCY`; an emergency contact requires a name. Documents store metadata
+and an external URL only (no file upload); expiry cannot precede issue date.
+
+Each subresource supports `GET` (list), `POST` (create, `201`), `PUT /{id}`
+(update), and `DELETE /{id}` (soft delete, `204`).
+
+### Phase 4 Permissions
+
+| Code | Assigned to |
+|------|-------------|
+| `ORG_PROFILE_READ` / `ORG_PROFILE_WRITE` | `TENANT_ADMIN`, `HR_ADMIN` (read also to `MANAGER`) |
+| `ORG_DEPARTMENT_READ` / `_WRITE` | `TENANT_ADMIN`, `HR_ADMIN` (read also to `MANAGER`) |
+| `ORG_DESIGNATION_READ` / `_WRITE` | `TENANT_ADMIN`, `HR_ADMIN` (read also to `MANAGER`) |
+| `ORG_BRANCH_READ` / `_WRITE` | `TENANT_ADMIN`, `HR_ADMIN` (read also to `MANAGER`) |
+| `ORG_WORK_LOCATION_READ` / `_WRITE` | `TENANT_ADMIN`, `HR_ADMIN` (read also to `MANAGER`) |
+| `ORG_EMPLOYMENT_TYPE_READ` / `_WRITE` | `TENANT_ADMIN`, `HR_ADMIN` (read also to `MANAGER`) |
+| `EMPLOYEE_READ` / `EMPLOYEE_WRITE` | `TENANT_ADMIN`, `HR_ADMIN` |
+| `EMPLOYEE_READ_SELF` | All tenant roles, including `EMPLOYEE` |
+| `EMPLOYEE_READ_TEAM` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER` |
+| `EMPLOYEE_STATUS_WRITE` | `TENANT_ADMIN`, `HR_ADMIN` |
+
 ## Error Response
 
 Errors handled by the backend use this shape:
@@ -370,5 +552,6 @@ Phase 2 delivered only the public tenant registration endpoint
 (`POST /api/v1/auth/register`) alongside the Phase 1 health and actuator
 endpoints. No authentication, employee, attendance, leave, shift, or other
 business endpoints existed in Phase 2. Phase 3 supersedes the authentication
-restriction with the endpoints documented above; no employee, organization,
-attendance, leave, or shift endpoints exist yet.
+restriction with the endpoints documented above. Phase 4 adds the organization
+and core-HR endpoints documented above; attendance, leave, and shift endpoints
+do not exist yet.

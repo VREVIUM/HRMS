@@ -329,3 +329,133 @@ V7 seeds five permissions: `AUTH_LOGIN`, `AUTH_LOGOUT`, `AUTH_REFRESH`,
 global `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER`, and `EMPLOYEE` roles.
 `PLATFORM_ADMIN` deliberately receives none of them because platform
 administrators do not use the tenant login flow.
+
+## Phase 4: Organization and Core HR (Delivered)
+
+Phase 4 delivers the organization and core-HR schema via migrations V9–V12.
+All ten new tables are tenant-owned and receive the same RLS treatment as the
+Phase 2 and Phase 3 tenant tables.
+
+### Organization and Employee Table Inventory (Phase 4)
+
+| Schema | Table | Primary Key | RLS |
+|--------|-------|-------------|-----|
+| `vrmhr_org` | `org_organization_profiles` | `organization_profile_id` | ENABLE + FORCE |
+| `vrmhr_org` | `org_departments` | `department_id` | ENABLE + FORCE |
+| `vrmhr_org` | `org_designations` | `designation_id` | ENABLE + FORCE |
+| `vrmhr_org` | `org_branches` | `branch_id` | ENABLE + FORCE |
+| `vrmhr_org` | `org_work_locations` | `work_location_id` | ENABLE + FORCE |
+| `vrmhr_org` | `org_employment_types` | `employment_type_id` | ENABLE + FORCE |
+| `vrmhr_emp` | `emp_employees` | `employee_id` | ENABLE + FORCE |
+| `vrmhr_emp` | `emp_employee_addresses` | `employee_address_id` | ENABLE + FORCE |
+| `vrmhr_emp` | `emp_employee_contacts` | `employee_contact_id` | ENABLE + FORCE |
+| `vrmhr_emp` | `emp_employee_documents` | `employee_document_id` | ENABLE + FORCE |
+
+Every table carries the mandatory common columns: surrogate UUID primary key,
+`tenant_id`, `status`, `is_active`, `is_deleted`, `created_by`, `created_at`,
+`updated_by`, `updated_at`, `deleted_by`, `deleted_at`, `row_version`, and
+`remarks`. The active/deleted consistency checks are the same as Phase 2.
+
+### Tenant-Safe Constraints (Phase 4)
+
+- **Composite tenant foreign keys:** child tables reference parents through
+  `(tenant_id, <parent_id>)`. Parents expose the required unique key, for
+  example `UNIQUE (tenant_id, department_id)`. Cross-tenant references are
+  rejected by the database.
+- **Organization profile:** one row per tenant via `UNIQUE (tenant_id)`. The
+  row also holds `employee_code_prefix` and `employee_code_next_number` for
+  generated employee codes.
+- **Department hierarchy:** `parent_department_id` is a composite self-FK;
+  `CHECK (parent_department_id <> department_id)` blocks direct self-parenting
+  and the service validates deeper cycles.
+- **Employee references:** `department_id`, `designation_id`,
+  `employment_type_id`, `work_location_id`, and `reporting_manager_id` are all
+  composite tenant FKs. `CHECK (reporting_manager_id <> employee_id)` blocks
+  direct self-management; the service rejects manager cycles.
+- **Employment status:** `CHECK` restricts `employment_status` to `ACTIVE`,
+  `INACTIVE`, `ON_NOTICE`, and `TERMINATED`. Gender is `MALE`, `FEMALE`,
+  `OTHER`, or null. Work experience must be non-negative.
+- **Address types:** `CURRENT` or `PERMANENT`; a partial unique index on
+  `(tenant_id, employee_id, address_type) WHERE is_deleted = FALSE` allows at
+  most one live address per type per employee.
+- **Contact types:** `PERSONAL_EMAIL`, `PERSONAL_PHONE`, or `EMERGENCY`.
+- **Documents:** `expiry_date >= issued_date` when both are present.
+- **PIN codes:** Indian six-digit format `^[1-9][0-9]{5}$` when present;
+  countries are two characters.
+- **Tenant-scoped business keys:** partial unique indexes on non-deleted rows
+  enforce `(tenant_id, department_code)`, `(tenant_id, designation_code)`,
+  `(tenant_id, branch_code)`, `(tenant_id, work_location_code)`,
+  `(tenant_id, employment_type_code)`, `(tenant_id, employee_code)`, and
+  `(tenant_id, lower(official_email))`.
+- **Tenant-leading indexes:** every table has a `tenant_id`-leading index, and
+  relationship columns have composite indexes such as
+  `(tenant_id, reporting_manager_id)`, `(tenant_id, department_id)`,
+  `(tenant_id, designation_id)`, `(tenant_id, branch_id)`, and
+  `(tenant_id, employee_id)`.
+
+### RLS Classification (Phase 4)
+
+| Table | Classification | RLS | Notes |
+|-------|----------------|-----|-------|
+| `org_organization_profiles` | tenant-owned | ENABLE + FORCE | Standard tenant policy |
+| `org_departments` | tenant-owned | ENABLE + FORCE | Standard tenant policy |
+| `org_designations` | tenant-owned | ENABLE + FORCE | Standard tenant policy |
+| `org_branches` | tenant-owned | ENABLE + FORCE | Standard tenant policy |
+| `org_work_locations` | tenant-owned | ENABLE + FORCE | Standard tenant policy |
+| `org_employment_types` | tenant-owned | ENABLE + FORCE | Standard tenant policy |
+| `emp_employees` | tenant-owned | ENABLE + FORCE | Standard tenant policy |
+| `emp_employee_addresses` | tenant-owned | ENABLE + FORCE | Standard tenant policy |
+| `emp_employee_contacts` | tenant-owned | ENABLE + FORCE | Standard tenant policy |
+| `emp_employee_documents` | tenant-owned | ENABLE + FORCE | Standard tenant policy |
+
+All policies use:
+
+```sql
+tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid
+```
+
+For `ALL` commands with the same `USING` and `WITH CHECK` expression. With no
+tenant setting, the right-hand side is `NULL` and no rows are visible. FORCE
+applies the policy to the table owner as well.
+
+### Runtime Grants (V12)
+
+V12 grants `vrevium_runtime`:
+
+- `USAGE` on schemas `vrmhr_org` and `vrmhr_emp`.
+- `SELECT, INSERT, UPDATE, DELETE` on all tables in both schemas.
+- `USAGE` on all sequences in both schemas.
+- Default privileges for future tables and sequences in both schemas.
+
+The runtime role remains `NOBYPASSRLS`; the grants never bypass V11 policies.
+
+### Organization Profile Backfill (V12)
+
+V12 loops over non-deleted tenants and inserts a profile with the tenant's
+legal name when one does not already exist
+(`ON CONFLICT (tenant_id) DO NOTHING`). Because FORCE RLS also applies to the
+migration owner, the loop sets `app.tenant_id` per tenant and clears it after
+the loop. New tenants receive a profile during registration instead.
+
+### Phase 4 Permission Seeds (V12)
+
+V12 seeds 17 permissions (`...000223`–`...000239`):
+
+| Code | Purpose |
+|------|---------|
+| `ORG_DEPARTMENT_READ` / `_WRITE` | Department master data |
+| `ORG_DESIGNATION_READ` / `_WRITE` | Designation master data |
+| `ORG_BRANCH_READ` / `_WRITE` | Branch master data |
+| `ORG_WORK_LOCATION_READ` / `_WRITE` | Work-location master data |
+| `ORG_EMPLOYMENT_TYPE_READ` / `_WRITE` | Employment-type master data |
+| `ORG_PROFILE_READ` / `_WRITE` | Organization profile |
+| `EMPLOYEE_READ` / `EMPLOYEE_WRITE` | Full employee directory and administration |
+| `EMPLOYEE_READ_SELF` | Own employee record |
+| `EMPLOYEE_READ_TEAM` | Direct and indirect reports |
+| `EMPLOYEE_STATUS_WRITE` | Employment-status transitions |
+
+Role mapping: `TENANT_ADMIN` and `HR_ADMIN` receive every `ORG_*` and
+`EMPLOYEE_*` permission; `MANAGER` receives every `ORG_*_READ` plus
+`EMPLOYEE_READ_TEAM` and `EMPLOYEE_READ_SELF`; `EMPLOYEE` receives only
+`EMPLOYEE_READ_SELF`. `PLATFORM_ADMIN` receives none because it has no tenant
+context.

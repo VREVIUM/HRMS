@@ -26,7 +26,7 @@ frontend/                React application (Vite)
 
 Package root: `com.vrevium.hris`
 
-Current package layout (through Phase 3):
+Current package layout (through Phase 4):
 
 ```text
 com.vrevium.hris
@@ -40,13 +40,41 @@ com.vrevium.hris
     service/      AuthService, AuthLoginAttemptService, PasswordPolicy,
                   EmailService, LoggingEmailService, SmtpEmailService,
                   EmailCaptureService
-  common/         Shared code (reserved for cross-module helpers)
+  common/
+    audit/        AuditActor
+    dto/          PageResponse
+    persistence/  BaseTenantEntity (mandatory tenant columns)
   config/         JwtProperties, StartupConfigValidator, OpenAPI configuration
+  emp/
+    controller/   EmployeeController, EmployeeAddressController,
+                  EmployeeContactController, EmployeeDocumentController
+    dto/          Employee detail/summary/request/status, address, contact,
+                  document DTOs
+    entity/       Employee, EmployeeAddress, EmployeeContact, EmployeeDocument
+    mapper/       EmpMapper
+    repository/   Spring Data repositories
+    service/      EmployeeService, EmployeeAddressService, EmployeeContactService,
+                  EmployeeDocumentService, EmployeeAccessGuard,
+                  EmployeeCodeGenerator, EmployeeViewAssembler
+    validation/   EmpValidation
   exception/      Global exception handling and error responses
+  org/
+    controller/   OrganizationProfileController, DepartmentController,
+                  DesignationController, BranchController, WorkLocationController,
+                  EmploymentTypeController
+    dto/          Profile and master-data request/response DTOs
+    entity/       OrganizationProfile, Department, Designation, Branch,
+                  WorkLocation, EmploymentType
+    mapper/       OrgMapper
+    repository/   Spring Data repositories
+    service/      OrganizationProfileService, DepartmentService,
+                  DesignationService, BranchService, WorkLocationService,
+                  EmploymentTypeService, OrgReferenceGuard
+    validation/   OrgValidation
   platform/
     config/       PlatformAdminSeedGuard
     controller/   PlatformTenantController
-    dto/          PageResponse, PlatformTenantSummary, TenantStatusUpdateRequest
+    dto/          PlatformTenantSummary, TenantStatusUpdateRequest
     entity/       PlatformUser
     repository/   PlatformUserRepository
     service/      PlatformTenantService, PlatformAdminPasswordBootstrap
@@ -63,9 +91,9 @@ com.vrevium.hris
 
 Phase 2 added tenant registration and the tenant/user/role model. Phase 3 adds
 the auth module, JWT security, platform tenant administration, and the
-pre-authentication lookup path. Future business modules will be introduced when
-their phase begins: `organization/`, `corehr/`, `attendance/`, `leave/`,
-`shift/`, and `audit/`.
+pre-authentication lookup path. Phase 4 adds the `org` and `emp` modules plus
+shared tenant persistence helpers. Future business modules will be introduced
+when their phase begins: `attendance/`, `leave/`, `shift/`, and `audit/`.
 
 A module will use a consistent internal structure when it is introduced:
 
@@ -93,6 +121,8 @@ frontend/src/
   modules/
     auth/       Login, registration, forgot/reset password, verify email
     dashboard/  Dashboard home and system health
+    employees/  Directory, create/edit, detail, self/team, subresources
+    org/        Organization profile and master-data pages
     platform/   Platform tenant administration
   routes/       React Router route definitions
   services/     Axios API client + refresh interceptor
@@ -101,8 +131,10 @@ frontend/src/
 
 Public routes are `/login`, `/register`, `/forgot-password`,
 `/reset-password`, and `/verify-email`. Everything under `/dashboard` is
-protected. The dashboard is role-aware: platform administrators see the tenant
-registry, while tenant users see their own workspace.
+protected. Dashboard navigation is permission-aware: organization and employee
+sections appear only when the user holds the matching read permission, while
+platform administrators see the tenant registry. Page-level route guards show
+an access-denied panel for direct URLs outside the user's permissions.
 
 ## Tenant Strategy
 
@@ -119,10 +151,14 @@ registry, while tenant users see their own workspace.
 - PostgreSQL Row-Level Security (RLS) is applied as defense in depth, in addition
   to application-level filtering.
 
-**Current state (Phase 3 delivered):**
+**Current state (Phase 4 delivered):**
 - **Tenant-owned tables (RLS-protected):** `tenant_users`,
   `tenant_status_history`, `iam_user_role_assignments`,
-  `auth_refresh_tokens`, `auth_email_verifications`, `auth_password_resets`
+  `auth_refresh_tokens`, `auth_email_verifications`, `auth_password_resets`,
+  `org_organization_profiles`, `org_departments`, `org_designations`,
+  `org_branches`, `org_work_locations`, `org_employment_types`,
+  `emp_employees`, `emp_employee_addresses`, `emp_employee_contacts`,
+  `emp_employee_documents`
 - **Global tables (no RLS, shared across tenants):** `iam_roles`,
   `iam_permissions`, `iam_role_permissions`
 - **Platform-scoped tables (no RLS, platform service only):**
@@ -177,8 +213,9 @@ constraint rules.
 
 ## Row-Level Security Approach
 
-Phase 2 delivered RLS on the tenant/user/role tables; Phase 3 extends the same
-model to the auth tables:
+Phase 2 delivered RLS on the tenant/user/role tables; Phase 3 extended the same
+model to the auth tables, and Phase 4 applies it to all organization and
+employee tables:
 
 1. `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY` on every tenant-owned table.
 2. Tenant policy uses `tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid`.
@@ -268,6 +305,16 @@ Three components manage tenant context end-to-end:
 - **Email verification / reset:** single-use tokens, 24-hour and 60-minute TTLs
   respectively. Reset revokes all refresh tokens; forgot-password always
   returns `202` to prevent account enumeration.
+- **Permission codes:** tenant business endpoints are authorized with
+  `@PreAuthorize("hasAuthority('...')")`; role names are not used. Phase 4
+  separates read/write permissions per organization resource and separates
+  employee read, write, self, team, and status permissions.
+- **Field-level visibility:** employee list and team responses omit
+  `personal_email`, `contact_number`, `date_of_birth`, and emergency contacts.
+  The full detail shape is returned only to `EMPLOYEE_READ`,
+  `EMPLOYEE_READ_SELF`, or `EMPLOYEE_READ_TEAM` after an object-level self/team
+  check. Platform administrators have no tenant context and are rejected with
+  `403` from `/api/v1/employees/**` (D-22, D-24).
 
 ## API Conventions
 
@@ -417,3 +464,22 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
     owned by `NOLOGIN ... BYPASSRLS` role `vrevium_auth_lookup` let login,
     refresh, verify, and reset find rows before tenant context exists.
     `vrevium_runtime` receives only `EXECUTE`; `PUBLIC` is revoked.
+21. **Locked profile counter for employee codes.** `EmployeeCodeGenerator`
+    locks the tenant organization profile with `SELECT ... FOR UPDATE` and
+    formats `PREFIX-NNNN`. The partial unique index on
+    `(tenant_id, employee_code) WHERE is_deleted = FALSE` is the authoritative
+    duplicate guard.
+22. **Field-level employee visibility.** List and team responses never include
+    personal email, contact number, date of birth, or emergency contacts; the
+    detail shape is permission-gated and self/team access is checked against
+    the reporting-manager chain.
+23. **Permission codes are authoritative.** Tenant business endpoints use
+    `hasAuthority` checks only. Role names remain grouping metadata and are
+    used solely by the pre-existing platform-admin endpoint.
+24. **Platform administrators are outside tenant employee APIs.** Their JWT has
+    no `tenant_id`; `AuditActor.requireTenantId` rejects them with `403`. This
+    is intentional isolation rather than a missing grant.
+25. **Self-service maps JWT email to `official_email`.** Employees are not
+    tenant users in Phase 4, so `/employees/me` and self object access resolve
+    the employee row by the authenticated email. Tenant-user provisioning for
+    employees is deferred.

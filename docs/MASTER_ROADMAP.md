@@ -9,10 +9,10 @@ a living reference for the team and future contributors.
 
 ## Current State
 
-**Branch:** `feat/phase-3-auth` (Phase 3 implemented; final documentation sync)
-**Last completed phase:** Phase 3 — Authentication and Authorization
-**Active work:** Documentation sync and commit
-**Next phase:** Phase 4 — Organization and Core HR
+**Branch:** `feat/phase-4-org-corehr` (Phase 4 implemented; final documentation sync)
+**Last completed phase:** Phase 4 — Organization and Core HR
+**Active work:** None — Phase 4 complete; ready for review and merge
+**Next phase:** Phase 5 — Shift Management
 
 ## Phase Progress
 
@@ -21,7 +21,7 @@ a living reference for the team and future contributors.
 | 1 | Project Foundation | ✅ Done | `feat/phase-1-foundation` | Git repo, React/Vite frontend, Spring Boot backend, PostgreSQL 17 Docker Compose, Flyway, health endpoint, global exception handling, initial docs |
 | 2 | SaaS Multi-Tenant Foundation | ✅ Done | `feat/phase-2-tenant-foundation` | Tenant registration (POST /api/v1/auth/register), provisioning, tenant context, RLS (ENABLE+FORCE), `vrevium_runtime` role, credential split, PlatformAdminSeedGuard, BCrypt(12), dev/test X-Tenant-ID header, 9 backend ITs + 10 frontend tests passing |
 | 3 | Authentication and Authorization | ✅ Done | `feat/phase-3-auth` | Login, HS256 JWT access tokens, rotating refresh cookies with theft detection, Spring Security filter chain, RBAC, email verification, password reset, platform tenant list/suspend/activate, 23 backend tests + 26 frontend tests |
-| 4 | Organization and Core HR | 📋 Planned | — | Organization profile, departments, designations, branches, work locations, employee CRUD, employee code uniqueness, reporting managers |
+| 4 | Organization and Core HR | ✅ Done | `feat/phase-4-org-corehr` | Organization profile, departments, designations, branches, work locations, employment types, employee CRUD with generated tenant-scoped codes, reporting managers, status transitions, addresses/contacts/documents, field-level visibility, permission-aware UI, 29 backend tests + 46 frontend tests |
 | 5 | Shift Management | 📋 Planned | — | Shift CRUD, working days, weekly offs, grace period, break duration, overnight shifts, effective-dated assignments, overlap validation |
 | 6 | Attendance Management | 📋 Planned | — | Check-in/out, daily records, monthly summary, late/early identification, corrections, regularization requests, period locking, overnight shift support |
 | 7 | Leave Management | 📋 Planned | — | Leave types, policies, entitlement, balances, ledger, application, approval (manager + optional HR), cancellation, holiday calendar, carry-forward rules |
@@ -61,9 +61,14 @@ a living reference for the team and future contributors.
 - **CI:** backend env supplies `JWT_SECRET` and `APP_PLATFORM_ADMIN_PASSWORD`; frontend `npm test`, `npx tsc --noEmit`, `npm run build`
 - **Docs updated:** API_DESIGN.md (Phase 3 endpoints), ARCHITECTURE.md (package layout, auth flow, RLS/lookup role, decisions D-15–D-20), DATABASE_DESIGN.md (Phase 3 tables, token storage, lookup functions, grants, permission seeds), SECURITY.md (JWT, refresh rotation, lockout, email/reset, roles, secrets), PHASE_3_REPORT.md (evidence, verification, decisions), MASTER_ROADMAP.md
 
-### Phase 4 — Organization and Core HR (Planned)
+### Phase 4 — Organization and Core HR (Delivered)
 
-Organization profile, departments, designations, branches, work locations, employee CRUD with tenant-scoped unique codes, reporting managers, employment types/statuses.
+- **Database (V9–V12):** `org_organization_profiles`, `org_departments`, `org_designations`, `org_branches`, `org_work_locations`, `org_employment_types`, `emp_employees`, `emp_employee_addresses`, `emp_employee_contacts`, `emp_employee_documents`; mandatory common columns, composite tenant foreign keys, tenant-leading indexes, tenant-scoped partial unique indexes; `ENABLE` + `FORCE` RLS on all ten tenant tables; runtime grants; per-tenant organization-profile backfill; 17 `ORG_*`/`EMPLOYEE_*` permissions mapped to `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER`, and `EMPLOYEE`
+- **Backend:** `org` module (profile + department/designation/branch/work-location/employment-type CRUD, soft delete, status toggles, parent-cycle and reference guards); `emp` module (employee list/search/detail/self/team/create/update/status/delete, generated or explicit employee codes, manager-cycle validation, joining lookahead, field-level visibility, address/contact/document subresources); shared `BaseTenantEntity`, `AuditActor`, and `PageResponse`; new tenants receive an organization profile during registration
+- **Frontend:** permission-aware navigation; organization profile editor; five master-data pages; employee directory with filters; employee create/edit form; employee detail with status transitions and address/contact/document management; My Profile and My Team; all pages handle loading, empty, and error states; no new UI libraries
+- **Tests:** 29 backend ITs (6 new Phase 4 organization/core-HR tests); 46 frontend Vitest tests across 12 files; Playwright Phase 4 `@smoke` flow local-only
+- **CI:** frontend job adds `npm run lint` alongside tests, type-check, and build
+- **Docs updated:** API_DESIGN.md (Phase 4 endpoints and permissions), ARCHITECTURE.md (module layout, field visibility, decisions D-21–D-25), DATABASE_DESIGN.md (Phase 4 table inventory, RLS, constraints, seeds), SECURITY.md (tenant isolation, platform-admin separation, personal-data visibility), PHASE_4_REPORT.md (evidence, verification, decisions), MASTER_ROADMAP.md
 
 ### Phase 5 — Shift Management (Planned)
 
@@ -102,13 +107,18 @@ Security testing, tenant isolation testing, API validation, DB backup/restore pr
 | D-11 | Credential split: `vrevium_app` (migrations) vs `vrevium_runtime` (app, NOBYPASSRLS); 5 env vars | 2 | ✅ |
 | D-12 | Tenant context per transaction via `set_config('app.tenant_id', ?, true)` | 2 | ✅ |
 | D-13 | PlatformAdminSeedGuard blocks prod with placeholder password | 2 | ✅ |
-| D-14 | Phase 2 auth surface limited to `POST /api/v1/auth.register`; all else 401 | 2 | ✅ |
+| D-14 | Phase 2 auth surface limited to `POST /api/v1/auth/register`; all else 401 | 2 | ✅ |
 | D-15 | HS256 JWT access tokens (15 min) + opaque rotating refresh tokens (7 days) in `HttpOnly; SameSite=Strict; Path=/api/v1/auth` cookie; `Secure` in prod; access token in memory only | 3 | ✅ |
 | D-16 | Refresh tokens stored SHA-256-hashed; rotation on every refresh; reuse of revoked/rotated token revokes the whole family | 3 | ✅ |
 | D-17 | Login lockout keyed by normalized email: 5 failures in 15 min → 30-min lock, HTTP 423; IP recorded for audit only | 3 | ✅ |
 | D-18 | JWT `tenant_id` is the only production tenant source; `X-Tenant-ID`/`X-Test-Tenant-Id` dev/test only; prod rejects with 400; platform APIs use `@PreAuthorize("hasRole('PLATFORM_ADMIN')")` | 3 | ✅ |
 | D-19 | Email verification 24 h, password reset 60 min, both single-use; reset revokes refresh tokens; forgot-password always 202 | 3 | ✅ |
 | D-20 | Four narrow `SECURITY DEFINER` pre-auth lookup functions owned by `NOLOGIN ... BYPASSRLS` role `vrevium_auth_lookup`; runtime has EXECUTE only; PUBLIC revoked | 3 | ✅ |
+| D-21 | Employee codes are generated from the organization-profile counter under `SELECT ... FOR UPDATE` as `PREFIX-NNNN`; a partial unique index on `(tenant_id, employee_code) WHERE is_deleted = FALSE` is authoritative | 4 | ✅ |
+| D-22 | Employee list/team responses omit `personal_email`, `contact_number`, `date_of_birth`, and emergency contacts; the detail view exposes personal fields only to `EMPLOYEE_READ`, or to `EMPLOYEE_READ_SELF`/`EMPLOYEE_READ_TEAM` after an object-level check | 4 | ✅ |
+| D-23 | Permission codes are the authoritative authorization signal in `@PreAuthorize`; role names are never used for tenant business endpoints | 4 | ✅ |
+| D-24 | Platform administrators have no `tenant_id` and are rejected with 403 from `/api/v1/employees/**`; this is intentional tenant isolation, not a defect | 4 | ✅ |
+| D-25 | Employee self-service identity maps the authenticated user's email to `emp_employees.official_email` because employees have no `tenant_user_id`; tenant-user provisioning for employees is deferred | 4 | ✅ |
 
 ## Outstanding / Deferred
 
@@ -126,19 +136,28 @@ Security testing, tenant isolation testing, API validation, DB backup/restore pr
 - **Tenant delete is not implemented** — platform administration currently supports list, suspend, and activate only.
 - **Production email delivery requires SMTP configuration** — dev/test use the logging provider and the local capture endpoint.
 
+### Phase 4 Carry-over
+- **Employee accounts are not provisioned** — `emp_employees` has no `tenant_user_id`; `/employees/me` maps the authenticated email to `official_email`. Tenant-user provisioning for employees is deferred (D-25).
+- **Employee documents store metadata only** — `document_url` points to externally stored files; upload/download handling is out of Phase 4 scope.
+- **Sensitive identifiers are excluded** — Aadhaar, PAN, bank details, and file uploads are intentionally not implemented.
+- **Platform administrators cannot use employee APIs** — they have no tenant context, so `/api/v1/employees/**` returns 403 by design (D-24).
+- **No sample organization data is seeded** — departments, designations, and employees start empty per tenant; only the organization profile is provisioned or backfilled.
+- **Playwright Phase 4 smoke is local-only** — `frontend/e2e/org-core-hr-smoke.spec.ts` requires the dev backend and is not CI-gated.
+
 ## Documentation Index
 
 | Document | Purpose | Last Sync |
 |----------|---------|-----------|
 | README.md | Product requirements (PRD) — **do not modify** | Phase 0 |
-| ARCHITECTURE.md | System shape, package layout, tenant strategy, RLS, auth flow, commands, decisions | Phase 3 |
-| DATABASE_DESIGN.md | Schemas, tables, columns, constraints, RLS classification, auth tables, runtime role, time handling | Phase 3 |
-| API_DESIGN.md | Base URL, endpoints per phase, auth surface, error shape, scope | Phase 3 |
-| SECURITY.md | Password hashing, JWT, refresh rotation, lockout, tenant isolation, DB roles, secrets | Phase 3 |
+| ARCHITECTURE.md | System shape, package layout, tenant strategy, RLS, auth flow, commands, decisions | Phase 4 |
+| DATABASE_DESIGN.md | Schemas, tables, columns, constraints, RLS classification, auth tables, runtime role, time handling | Phase 4 |
+| API_DESIGN.md | Base URL, endpoints per phase, auth surface, error shape, scope | Phase 4 |
+| SECURITY.md | Password hashing, JWT, refresh rotation, lockout, tenant isolation, DB roles, secrets | Phase 4 |
 | PHASE_1_REPORT.md | Historical evidence — **do not modify** | Phase 1 |
 | PHASE_2_REPORT.md | Historical evidence + decisions recorded during Phase 2 | Phase 2 |
 | PHASE_3_REPORT.md | Phase 3 evidence, verification, decisions, and known limitations | Phase 3 |
-| MASTER_ROADMAP.md | This file — phase progress, decisions log, outstanding work | Phase 3 |
+| PHASE_4_REPORT.md | Phase 4 evidence, verification, decisions, and known limitations | Phase 4 |
+| MASTER_ROADMAP.md | This file — phase progress, decisions log, outstanding work | Phase 4 |
 
 ## Phase Close Checklist
 

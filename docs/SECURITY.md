@@ -1,13 +1,15 @@
 # Security
 
-## Phase 3 Status
+## Phase 4 Status
 
-Phase 3 delivers authentication and authorization: BCrypt(12) password
-verification, HS256 JWT access tokens, rotating refresh tokens stored hashed,
-email verification, password reset, login rate limiting, role-based access
-control, and platform tenant administration. All `/api/v1/**` endpoints other
-than the documented public authentication, registration, and health paths
-require a valid access token.
+Phase 4 adds organization and core-HR data on top of the Phase 3 authentication
+and authorization foundation. Organization profiles, masters, employees,
+addresses, contacts, and document metadata are tenant-owned and protected by
+RLS. Tenant endpoints authorize with permission codes; platform administrators
+remain outside tenant data entirely. Personal employee fields are hidden from
+list and team responses and returned only through permission-gated detail
+views. Phase 4 does not add file uploads, Aadhaar/PAN/bank data, MFA/SSO, email
+delivery changes, or tenant self-deletion.
 
 ## Authentication Flow
 
@@ -119,6 +121,10 @@ browser-based cross-site authentication or non-strict cookies are introduced.
     `iam_user_role_assignments`.
   - Phase 3: `auth_refresh_tokens`, `auth_email_verifications`,
     `auth_password_resets`.
+  - Phase 4: `org_organization_profiles`, `org_departments`,
+    `org_designations`, `org_branches`, `org_work_locations`,
+    `org_employment_types`, `emp_employees`, `emp_employee_addresses`,
+    `emp_employee_contacts`, `emp_employee_documents`.
   - Policies use `tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid`
     with `ENABLE` and `FORCE ROW LEVEL SECURITY`.
   - Tenant context is set transaction-locally with
@@ -130,6 +136,35 @@ browser-based cross-site authentication or non-strict cookies are introduced.
   access is limited to the login flow.
 - Cross-tenant isolation tests are required for every module before it is
   considered complete.
+
+## Platform Administration and Tenant APIs
+
+Platform administrators authenticate against `sys_platform_users`, receive a
+JWT without a `tenant_id` claim, and are restricted to
+`/api/v1/platform/**`. Every organization and employee endpoint derives the
+tenant from the JWT; there is no tenant claim to derive for a platform
+administrator, so `AuditActor.requireTenantId` rejects the request with
+`403 FORBIDDEN`.
+
+This is intentional: platform administration is a separate plane and does not
+grant access to tenant HR data. Platform administrators are not given
+`ORG_*` or `EMPLOYEE_*` permissions, and the tenant RLS policies cannot match
+an empty tenant setting.
+
+## Personal Employee Data
+
+- The employee list and team responses intentionally omit `personal_email`,
+  `contact_number`, `date_of_birth`, and emergency contacts (D-22).
+- The detail shape includes the personal profile fields only for
+  `EMPLOYEE_READ`, `EMPLOYEE_READ_SELF`, or `EMPLOYEE_READ_TEAM` after an
+  object-level check. Emergency contacts are read through the contacts
+  subresource with the same authorization.
+- `EMPLOYEE_READ_SELF` resolves the employee row by matching the authenticated
+  user's email to `official_email`. `EMPLOYEE_READ_TEAM` walks the
+  reporting-manager chain up to 50 levels.
+- Aadhaar, PAN, bank details, and file uploads are deliberately out of scope;
+  employee documents store metadata and an external URL only.
+- Personal values must not be written to application logs or error responses.
 
 ## Pre-Authentication Lookup Functions
 
@@ -151,7 +186,7 @@ row required by the caller.
 
 ## Database Roles
 
-Phase 3 uses three PostgreSQL roles:
+Phase 3 introduced three PostgreSQL roles, still used unchanged in Phase 4:
 
 - **`vrevium_app`** — Flyway migration owner. Creates schemas, tables, roles,
   and grants. Used only at startup for migrations. Has full DDL rights.
@@ -299,3 +334,9 @@ in every other environment. It is never enabled in production.
 8. Always return errors without leaking internal details.
 9. Always hash refresh, verification, and reset tokens at rest.
 10. Always rotate refresh tokens and revoke the whole family on reuse.
+11. Authorize tenant business endpoints with permission codes (`hasAuthority`),
+    never with role names.
+12. Never include personal employee fields in list or team responses; expose
+    them only through permission-checked detail views.
+13. Reject requests without a tenant claim from tenant HR endpoints, including
+    platform-administrator tokens.
