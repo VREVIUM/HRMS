@@ -22,6 +22,10 @@ import { EmployeeFormPage } from '../modules/employees/EmployeeFormPage'
 import { EmployeeDetailPage } from '../modules/employees/EmployeeDetailPage'
 import { MyProfilePage } from '../modules/employees/MyProfilePage'
 import { MyTeamPage } from '../modules/employees/MyTeamPage'
+import { ShiftsPage } from '../modules/shifts/ShiftsPage'
+import { ShiftFormPage } from '../modules/shifts/ShiftFormPage'
+import { ShiftDetailPage } from '../modules/shifts/ShiftDetailPage'
+import { MyShiftPage } from '../modules/shifts/MyShiftPage'
 
 const EMPLOYEE_READ_PERMISSIONS = [
   'EMPLOYEE_READ',
@@ -92,6 +96,46 @@ export const router = createBrowserRouter([
             element: (
               <RequirePermission permission="EMPLOYEE_READ_TEAM">
                 <MyTeamPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'my-shift',
+            element: (
+              <RequirePermission permission="SHIFT_SELF_READ">
+                <MyShiftPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'shifts',
+            element: (
+              <RequirePermission permission="SHIFT_READ">
+                <ShiftsPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'shifts/new',
+            element: (
+              <RequirePermission permission="SHIFT_WRITE">
+                <ShiftFormPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'shifts/:shiftId',
+            element: (
+              <RequirePermission permission="SHIFT_READ">
+                <ShiftDetailPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'shifts/:shiftId/edit',
+            element: (
+              <RequirePermission permission="SHIFT_WRITE">
+                <ShiftFormPage />
               </RequirePermission>
             ),
           },
