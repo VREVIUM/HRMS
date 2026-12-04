@@ -459,3 +459,51 @@ Role mapping: `TENANT_ADMIN` and `HR_ADMIN` receive every `ORG_*` and
 `EMPLOYEE_READ_TEAM` and `EMPLOYEE_READ_SELF`; `EMPLOYEE` receives only
 `EMPLOYEE_READ_SELF`. `PLATFORM_ADMIN` receives none because it has no tenant
 context.
+
+## Phase 4.5: Core HR Hardening (Delivered)
+
+Phase 4.5 closes the Phase 4 employee-history retention gap with migration
+V13. It adds one append-only tenant-owned table and tightens employee contact
+validation. V1–V12 are unchanged.
+
+### Employee History Table (V13)
+
+| Schema | Table | Primary Key | RLS |
+|--------|-------|-------------|-----|
+| `vrmhr_emp` | `emp_employee_history` | `employee_history_id` | ENABLE + FORCE |
+
+`emp_employee_history` stores `tenant_id`, `employee_id`, `change_type`,
+`old_value` (JSONB), `new_value` (JSONB), `effective_from`, `changed_by`, and
+`change_reason`. It also carries `created_by`, `created_at`, `row_version`, and
+`remarks`.
+
+Append-only exception: the table intentionally has no `updated_by`,
+`updated_at`, `deleted_by`, `deleted_at`, `is_deleted`, or `is_active` columns,
+matching `tenant_status_history`. A `BEFORE UPDATE OR DELETE` trigger
+(`trg_emp_employee_history_append_only`) raises unconditionally, so history
+rows cannot be rewritten even by the table owner.
+
+`change_type` is restricted to `EMPLOYMENT_STATUS`, `DEPARTMENT`,
+`DESIGNATION`, `REPORTING_MANAGER`, `WORK_LOCATION`, and `EMPLOYMENT_TYPE`.
+One row is inserted per changed field. `old_value` and `new_value` are JSONB
+snapshots that include the display name at the time of the change. The
+`(tenant_id, employee_id)` foreign key is composite, so history cannot point at
+another tenant's employee.
+
+### History Indexes and RLS (V13)
+
+- `ix_emp_employee_history_tenant_employee_effective` on
+  `(tenant_id, employee_id, effective_from DESC, employee_history_id)`.
+- `ix_emp_employee_history_tenant_change_type` on
+  `(tenant_id, change_type, effective_from DESC)`.
+- `ENABLE` + `FORCE ROW LEVEL SECURITY` with the standard policy:
+  `tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid`,
+  using the same `WITH CHECK` for `ALL` commands.
+
+### Employee Contact Check (V13)
+
+`ck_emp_employees_contact_number` requires `contact_number` to be `NULL` or an
+Indian mobile number: optional `+91`, `0091`, or `0` prefix, then ten digits
+starting with 6–9, with at most one space or hyphen after the prefix and between
+the five-digit groups. Existing employee rows must satisfy the constraint when
+the migration runs.
