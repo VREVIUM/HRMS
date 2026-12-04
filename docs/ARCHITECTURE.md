@@ -26,7 +26,7 @@ frontend/                React application (Vite)
 
 Package root: `com.vrevium.hris`
 
-Current package layout (through Phase 4):
+Current package layout (through Phase 5):
 
 ```text
 com.vrevium.hris
@@ -81,6 +81,15 @@ com.vrevium.hris
   security/
     SecurityConfig, AuthenticatedUser, TokenHasher, TenantHeaderRejectionFilter
     jwt/          JwtService, JwtAuthenticationFilter, JwtValidationException
+  shift/
+    controller/   ShiftController, EmployeeShiftAssignmentController
+    dto/          Shift request/response, assignment request/response,
+                  current-shift and self-service DTOs
+    entity/       Shift, ShiftWorkingDay, ShiftAssignment
+    mapper/       ShiftMapper, ShiftViewAssembler
+    repository/   Spring Data repositories
+    service/      ShiftService, ShiftAssignmentService, ShiftAccessGuard
+    validation/   ShiftValidation
   tenant/
     dto/          Registration request/response DTOs
     entity/       Tenant, TenantUser, TenantStatusHistory
@@ -92,8 +101,10 @@ com.vrevium.hris
 Phase 2 added tenant registration and the tenant/user/role model. Phase 3 adds
 the auth module, JWT security, platform tenant administration, and the
 pre-authentication lookup path. Phase 4 adds the `org` and `emp` modules plus
-shared tenant persistence helpers. Future business modules will be introduced
-when their phase begins: `attendance/`, `leave/`, `shift/`, and `audit/`.
+shared tenant persistence helpers. Phase 5 adds the `shift` module for shift
+definitions, weekly working days, and effective-dated employee assignments.
+Future business modules will be introduced when their phase begins:
+`attendance/`, `leave/`, and `audit/`.
 
 A module will use a consistent internal structure when it is introduced:
 
@@ -124,6 +135,7 @@ frontend/src/
     employees/  Directory, create/edit, detail, self/team, subresources
     org/        Organization profile and master-data pages
     platform/   Platform tenant administration
+    shifts/     Shift list/create/edit/detail, employee panel, My Shift
   routes/       React Router route definitions
   services/     Axios API client + refresh interceptor
   types/        Shared TypeScript types
@@ -132,9 +144,10 @@ frontend/src/
 Public routes are `/login`, `/register`, `/forgot-password`,
 `/reset-password`, and `/verify-email`. Everything under `/dashboard` is
 protected. Dashboard navigation is permission-aware: organization and employee
-sections appear only when the user holds the matching read permission, while
-platform administrators see the tenant registry. Page-level route guards show
-an access-denied panel for direct URLs outside the user's permissions.
+sections appear only when the user holds the matching read permission, shift
+links appear with `SHIFT_READ` / `SHIFT_SELF_READ`, while platform
+administrators see the tenant registry. Page-level route guards show an
+access-denied panel for direct URLs outside the user's permissions.
 
 ## Tenant Strategy
 
@@ -151,14 +164,15 @@ an access-denied panel for direct URLs outside the user's permissions.
 - PostgreSQL Row-Level Security (RLS) is applied as defense in depth, in addition
   to application-level filtering.
 
-**Current state (Phase 4 delivered):**
+**Current state (Phase 5 delivered):**
 - **Tenant-owned tables (RLS-protected):** `tenant_users`,
   `tenant_status_history`, `iam_user_role_assignments`,
   `auth_refresh_tokens`, `auth_email_verifications`, `auth_password_resets`,
   `org_organization_profiles`, `org_departments`, `org_designations`,
   `org_branches`, `org_work_locations`, `org_employment_types`,
   `emp_employees`, `emp_employee_addresses`, `emp_employee_contacts`,
-  `emp_employee_documents`
+  `emp_employee_documents`, `emp_employee_history`, `shift_shifts`,
+  `shift_working_days`, `shift_assignments`
 - **Global tables (no RLS, shared across tenants):** `iam_roles`,
   `iam_permissions`, `iam_role_permissions`
 - **Platform-scoped tables (no RLS, platform service only):**
@@ -187,6 +201,7 @@ Examples:
 | Platform | `VRMHR_SYS` | `SYS_APP_SETTINGS` | `SETTING_ID` |
 | Tenant | `VRMHR_TENANT` | `TENANT_USERS` | `TENANT_USER_ID` |
 | Auth | `VRMHR_AUTH` | `AUTH_REFRESH_TOKENS` | `TOKEN_ID` |
+| Shift | `VRMHR_SHIFT` | `SHIFT_SHIFTS` | `SHIFT_ID` |
 | Attendance | `VRMHR_ATT` | `ATT_RECORDS` | `ATTENDANCE_ID` |
 
 See [DATABASE_DESIGN.md](DATABASE_DESIGN.md) for the mandatory common columns and
@@ -214,8 +229,8 @@ constraint rules.
 ## Row-Level Security Approach
 
 Phase 2 delivered RLS on the tenant/user/role tables; Phase 3 extended the same
-model to the auth tables, and Phase 4 applies it to all organization and
-employee tables:
+model to the auth tables, Phase 4 applies it to all organization and employee
+tables, and Phase 5 applies it to the three shift tables:
 
 1. `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY` on every tenant-owned table.
 2. Tenant policy uses `tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid`.
@@ -308,7 +323,10 @@ Three components manage tenant context end-to-end:
 - **Permission codes:** tenant business endpoints are authorized with
   `@PreAuthorize("hasAuthority('...')")`; role names are not used. Phase 4
   separates read/write permissions per organization resource and separates
-  employee read, write, self, team, and status permissions.
+  employee read, write, self, team, and status permissions. Phase 5 adds
+  `SHIFT_READ`, `SHIFT_WRITE`, `SHIFT_ASSIGNMENT_READ`,
+  `SHIFT_ASSIGNMENT_WRITE`, and `SHIFT_SELF_READ`; employee-scoped assignment
+  reads allow `SHIFT_ASSIGNMENT_READ` or self access through `SHIFT_SELF_READ`.
 - **Field-level visibility:** employee list and team responses omit
   `personal_email`, `contact_number`, `date_of_birth`, and emergency contacts.
   The full detail shape is returned only to `EMPLOYEE_READ`,
@@ -480,9 +498,9 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
     no `tenant_id`; `AuditActor.requireTenantId` rejects them with `403`. This
     is intentional isolation rather than a missing grant.
 25. **Self-service maps JWT email to `official_email`.** Employees are not
-    tenant users in Phase 4, so `/employees/me` and self object access resolve
-    the employee row by the authenticated email. Tenant-user provisioning for
-    employees is deferred.
+    tenant users, so `/employees/me`, `/shifts/me`, and self object access
+    resolve the employee row by the authenticated email. Tenant-user
+    provisioning for employees is deferred.
 26. **Employee history is append-only and transactional (D-26).** `PUT
     /employees/{id}` and `PATCH /employees/{id}/status` write one
     `emp_employee_history` row per changed employment field inside the same
@@ -491,4 +509,18 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
     A database trigger rejects `UPDATE` and `DELETE`, RLS is ENABLE + FORCE, and
     `GET /employees/{id}/history` uses the same read authorities and
     self/team object check as employee detail. This closes the Phase 4
-    "employee history is retained" acceptance gap without changing V1–V12.
+    "employee history is retained" acceptance gap without changing V1-V12.
+27. **Every shift has at least one working day (D-27).** The request DTO
+    requires a non-empty `workingDays` list and the service rejects duplicate
+    or out-of-range days. Accepted days are stored as `1` (Monday) through `7`
+    (Sunday) in ascending order.
+28. **Shift edits never rewrite assignment history (D-28).** Updating a shift
+    changes only the shift definition and its working-day rows. Existing
+    `shift_assignments` rows are not rewritten or re-dated. A shift with any
+    assignment history cannot be deleted; it is deactivated instead.
+29. **Shift times use the tenant timezone only (D-29).** `start_time` and
+    `end_time` are wall-clock `TIME` values interpreted in the
+    organization-profile timezone. There is no per-shift timezone. The
+    generated `is_overnight` flag and the current-shift `endsAtLocal` /
+    `endsAtNextDay` fields make the next-day end explicit without normalizing
+    the stored times.

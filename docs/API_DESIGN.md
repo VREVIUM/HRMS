@@ -573,6 +573,190 @@ Each subresource supports `GET` (list), `POST` (create, `201`), `PUT /{id}`
 | `EMPLOYEE_READ_TEAM` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER` |
 | `EMPLOYEE_STATUS_WRITE` | `TENANT_ADMIN`, `HR_ADMIN` |
 
+## Phase 5 Endpoints
+
+Phase 5 adds shift master data, effective-dated assignments, and self-service.
+Every endpoint requires a tenant access token; the tenant comes from the JWT
+`tenant_id` claim only. Platform administrators have no tenant claim and receive
+`403 FORBIDDEN`. Shift times are wall-clock `HH:mm:ss` values interpreted in the
+organization-profile timezone; no endpoint accepts a per-shift timezone (D-29).
+List responses use the standard `content`, `page`, `size`, `totalElements`,
+`totalPages` shape and clamp `size` to 1-100.
+
+### Shift Master
+
+| Endpoint | Permission | Notes |
+|----------|------------|-------|
+| `GET /api/v1/shifts` | `SHIFT_READ` | List/search; `page`, `size`, `q`, `active`; sorted by name |
+| `GET /api/v1/shifts/{shiftId}` | `SHIFT_READ` | One shift with working days |
+| `POST /api/v1/shifts` | `SHIFT_WRITE` | `201 Created` |
+| `PUT /api/v1/shifts/{shiftId}` | `SHIFT_WRITE` | Full update |
+| `PATCH /api/v1/shifts/{shiftId}/status` | `SHIFT_WRITE` | Body `status` is `ACTIVE` or `INACTIVE` |
+| `DELETE /api/v1/shifts/{shiftId}` | `SHIFT_WRITE` | Soft delete, `204`; `409 SHIFT_IN_USE` when assignment history exists |
+| `GET /api/v1/shifts/{shiftId}/assignments` | `SHIFT_ASSIGNMENT_READ` | Assignment history for the shift |
+
+Create/update payload:
+
+```json
+{
+  "shiftCode": "NIGHT",
+  "shiftName": "Night Shift",
+  "startTime": "22:00",
+  "endTime": "06:00",
+  "breakDurationMinutes": 45,
+  "gracePeriodMinutes": 10,
+  "workingDays": [1, 2, 3, 4, 5],
+  "description": "Operations night coverage",
+  "active": true
+}
+```
+
+- `shiftCode` is trimmed, uppercased, and must match `^[A-Z0-9-]{2,40}$`;
+  duplicates among non-deleted rows return `409 CODE_ALREADY_EXISTS`.
+- `shiftName` is required and limited to 150 characters.
+- `startTime` and `endTime` are required and must differ. `isOvernight` is
+  derived as `endTime <= startTime`; clients cannot set it.
+- `breakDurationMinutes` is 0-240 and `gracePeriodMinutes` is 0-120; both
+  default to 0 when omitted.
+- `workingDays` is required, may contain 1 (Monday) through 7 (Sunday), must
+  not contain duplicates, and is returned sorted ascending (D-27).
+- `active` defaults to `true` on create; update applies it when present.
+
+Response:
+
+```json
+{
+  "shiftId": "uuid",
+  "shiftCode": "NIGHT",
+  "shiftName": "Night Shift",
+  "startTime": "22:00:00",
+  "endTime": "06:00:00",
+  "isOvernight": true,
+  "breakDurationMinutes": 45,
+  "gracePeriodMinutes": 10,
+  "workingDays": [1, 2, 3, 4, 5],
+  "workingDaysSummary": "Mon, Tue, Wed, Thu, Fri",
+  "weeklyOffSummary": "Sat, Sun",
+  "description": "Operations night coverage",
+  "active": true,
+  "createdAt": "2026-02-01T10:00:00Z",
+  "updatedAt": "2026-02-01T10:00:00Z"
+}
+```
+
+Overnight shifts keep their entered wall-clock values (`22:00`-`06:00`) and are
+never normalized to `22:00`-`30:00`. Editing a shift does not rewrite
+assignment rows (D-28). A shift with any assignment history cannot be deleted;
+deactivate it with the status endpoint instead.
+
+### Employee Shift Assignments
+
+| Endpoint | Permission | Notes |
+|----------|------------|-------|
+| `GET /api/v1/employees/{employeeId}/shift-assignments` | `SHIFT_ASSIGNMENT_READ`, or `SHIFT_SELF_READ` for own record | Full history |
+| `GET /api/v1/employees/{employeeId}/shift-assignments/current?asOf=YYYY-MM-DD` | `SHIFT_ASSIGNMENT_READ`, or `SHIFT_SELF_READ` for own record | `200` with current shift, `204` when none is effective |
+| `POST /api/v1/employees/{employeeId}/shift-assignments` | `SHIFT_ASSIGNMENT_WRITE` | `201 Created` |
+| `PATCH /api/v1/employees/{employeeId}/shift-assignments/{assignmentId}/end` | `SHIFT_ASSIGNMENT_WRITE` | Sets `effectiveTo` |
+
+`asOf` defaults to the current date in the organization-profile timezone. The
+self-service path uses `SHIFT_SELF_READ` and an object-level check that the
+`employeeId` belongs to the authenticated user's `official_email`; a mismatch
+returns `403 FORBIDDEN`.
+
+Assignment payload:
+
+```json
+{
+  "shiftId": "uuid",
+  "effectiveFrom": "2026-02-01",
+  "effectiveTo": null,
+  "changeReason": "Onboarding"
+}
+```
+
+- The employee must exist in the tenant and not be deleted; the shift must
+  exist and be active. Inactive shifts are rejected.
+- `effectiveTo` is optional and must be on or after `effectiveFrom`; ranges are
+  inclusive.
+- Overlapping assignments for the same employee return
+  `409 SHIFT_ASSIGNMENT_OVERLAP`. The GiST exclusion constraint is the
+  authoritative concurrency guard.
+- `changeReason` is optional and limited to 500 characters.
+
+End payload: `{ "effectiveTo": "2026-03-31" }`. Ending does not delete the
+assignment; it closes the effective range and preserves history.
+
+Current-shift response:
+
+```json
+{
+  "shiftAssignmentId": "uuid",
+  "employeeId": "uuid",
+  "employeeCode": "VRE-0001",
+  "employeeName": "Asha Rao",
+  "shiftId": "uuid",
+  "shiftCode": "NIGHT",
+  "shiftName": "Night Shift",
+  "startTime": "22:00:00",
+  "endTime": "06:00:00",
+  "isOvernight": true,
+  "effectiveFrom": "2026-02-01",
+  "effectiveTo": null,
+  "assignedBy": "uuid",
+  "changeReason": "Onboarding",
+  "asOfDate": "2026-03-10",
+  "endsAtLocal": "2026-03-11T06:00:00",
+  "endsAtNextDay": true
+}
+```
+
+`endsAtLocal` resolves the overnight end to the concrete next calendar day and
+`endsAtNextDay` mirrors `isOvernight`. Consumers must not assume `endTime` is on
+the same date as `startTime`.
+
+### Self-Service
+
+**GET** `/api/v1/shifts/me`
+
+Requires `SHIFT_SELF_READ`. Resolves the employee by the authenticated user's
+email and returns only that employee's current assignment and history. When no
+employee profile is linked, the endpoint returns `404 NOT_FOUND`; the frontend
+renders a "not linked" state.
+
+```json
+{
+  "employeeId": "uuid",
+  "employeeCode": "VRE-0001",
+  "employeeName": "Asha Rao",
+  "current": { "...": "current-shift response or null" },
+  "history": [ { "...": "assignment response" } ]
+}
+```
+
+### Phase 5 Permissions
+
+| Code | Assigned to |
+|------|-------------|
+| `SHIFT_READ` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER` |
+| `SHIFT_WRITE` | `TENANT_ADMIN`, `HR_ADMIN` |
+| `SHIFT_ASSIGNMENT_READ` | `TENANT_ADMIN`, `HR_ADMIN` |
+| `SHIFT_ASSIGNMENT_WRITE` | `TENANT_ADMIN`, `HR_ADMIN` |
+| `SHIFT_SELF_READ` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER`, `EMPLOYEE` |
+
+The legacy Phase 2 codes `SHIFT_MANAGE` and `OWN_SHIFT_VIEW` remain in the
+catalog but are not used by Phase 5 endpoints.
+
+### Phase 5 Error Codes
+
+| Code | HTTP | Meaning |
+|------|------|---------|
+| `VALIDATION_ERROR` | 400 | Invalid times, working days, status, or effective dates |
+| `CODE_ALREADY_EXISTS` | 409 | Duplicate shift code in the tenant |
+| `SHIFT_ASSIGNMENT_OVERLAP` | 409 | Overlapping effective dates for the employee |
+| `SHIFT_IN_USE` | 409 | Shift has assignment history and cannot be deleted |
+| `NOT_FOUND` | 404 | Shift, employee, assignment, or linked employee profile missing |
+| `FORBIDDEN` | 403 | Caller lacks the required permission or self object access |
+
 ## Error Response
 
 Errors handled by the backend use this shape:
@@ -595,5 +779,5 @@ Phase 2 delivered only the public tenant registration endpoint
 endpoints. No authentication, employee, attendance, leave, shift, or other
 business endpoints existed in Phase 2. Phase 3 supersedes the authentication
 restriction with the endpoints documented above. Phase 4 adds the organization
-and core-HR endpoints documented above; attendance, leave, and shift endpoints
-do not exist yet.
+and core-HR endpoints documented above, and Phase 5 adds the shift endpoints
+documented above. Attendance and leave endpoints do not exist yet.

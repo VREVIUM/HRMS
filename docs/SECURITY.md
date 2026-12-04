@@ -1,15 +1,16 @@
 # Security
 
-## Phase 4 Status
+## Phase 5 Status
 
-Phase 4 adds organization and core-HR data on top of the Phase 3 authentication
-and authorization foundation. Organization profiles, masters, employees,
-addresses, contacts, and document metadata are tenant-owned and protected by
-RLS. Tenant endpoints authorize with permission codes; platform administrators
-remain outside tenant data entirely. Personal employee fields are hidden from
-list and team responses and returned only through permission-gated detail
-views. Phase 4 does not add file uploads, Aadhaar/PAN/bank data, MFA/SSO, email
-delivery changes, or tenant self-deletion.
+Phase 5 adds shift definitions, weekly working-day patterns, and effective-dated
+employee assignments on top of the Phase 4 organization and core-HR data.
+Shift tables are tenant-owned and protected by forced RLS. Tenant endpoints
+authorize with the five Phase 5 permission codes; self-service shift reads are
+limited to the authenticated employee, and platform administrators remain
+outside tenant data entirely. Phase 5 does not add attendance integration,
+roster planning, per-shift timezones, file uploads, MFA/SSO, email delivery
+changes, or tenant self-deletion. Phase 4 remains the source of the employee
+field-visibility rules and the self-service email mapping.
 
 ## Authentication Flow
 
@@ -166,6 +167,29 @@ an empty tenant setting.
   employee documents store metadata and an external URL only.
 - Personal values must not be written to application logs or error responses.
 
+## Shift Assignments and Self-Service
+
+- Shift master data is readable with `SHIFT_READ` and writable with
+  `SHIFT_WRITE`. Assignment history is readable with `SHIFT_ASSIGNMENT_READ`
+  and writable with `SHIFT_ASSIGNMENT_WRITE`; only `TENANT_ADMIN` and
+  `HR_ADMIN` hold the write codes by default.
+- `SHIFT_SELF_READ` allows an employee to call `GET /api/v1/shifts/me` and to
+  read their own employee-scoped assignment history. `ShiftAccessGuard`
+  resolves self by matching the authenticated email to
+  `emp_employees.official_email` and rejects a different employee ID with
+  `403 FORBIDDEN`.
+- An account with no linked employee profile receives `404 NOT_FOUND` from
+  `/shifts/me`; this is not treated as an empty assignment.
+- Shift reads and writes are tenant-scoped. The shift tables use ENABLE + FORCE
+  RLS with the standard tenant policy, and composite tenant foreign keys stop
+  assignments from referencing another tenant's employee, shift, or assigning
+  user.
+- Shift times are wall-clock values in the organization-profile timezone only.
+  No endpoint accepts a client-supplied timezone, and no shift row stores one
+  (D-29).
+- Editing a shift does not rewrite assignment history, and a shift with any
+  assignment history cannot be deleted; it is deactivated instead (D-28).
+
 ## Pre-Authentication Lookup Functions
 
 Login, refresh, email verification, and password reset arrive before a tenant
@@ -186,7 +210,7 @@ row required by the caller.
 
 ## Database Roles
 
-Phase 3 introduced three PostgreSQL roles, still used unchanged in Phase 4:
+Phase 3 introduced three PostgreSQL roles, still used unchanged in Phase 5:
 
 - **`vrevium_app`** — Flyway migration owner. Creates schemas, tables, roles,
   and grants. Used only at startup for migrations. Has full DDL rights.
@@ -340,3 +364,7 @@ in every other environment. It is never enabled in production.
     them only through permission-checked detail views.
 13. Reject requests without a tenant claim from tenant HR endpoints, including
     platform-administrator tokens.
+14. Scope self-service shift reads to the authenticated employee; never accept a
+    client-supplied employee identity as proof of self access.
+15. Do not accept a per-shift timezone; resolve shift times in the tenant's
+    organization-profile timezone.
