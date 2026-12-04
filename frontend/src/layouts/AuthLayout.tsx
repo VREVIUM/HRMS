@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Outlet } from 'react-router-dom'
 
 interface AuthLayoutProps {
   children?: ReactNode
@@ -16,7 +17,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
             <h1 className="text-2xl font-bold text-gray-900">Vrevium HRIS</h1>
             <p className="text-gray-500 mt-1">Multi-tenant HR Platform</p>
           </div>
-          {children}
+          {children ?? <Outlet />}
         </div>
         <p className="text-center text-gray-400 text-sm mt-6">
           &copy; 2026 Vrevium. All rights reserved.

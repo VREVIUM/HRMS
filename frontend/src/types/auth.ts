@@ -1,0 +1,37 @@
+export interface AuthUser {
+  userId: string
+  tenantId: string | null
+  tenantSlug: string | null
+  email: string
+  fullName: string
+  roles: string[]
+  permissions: string[]
+  emailVerified: boolean
+}
+
+export interface LoginResponse {
+  accessToken: string
+  tokenType: string
+  expiresInSeconds: number
+  email: string
+  emailVerified: boolean
+  tenantId: string | null
+  roles: string[]
+}
+
+export interface PlatformTenantSummary {
+  tenantId: string
+  slug: string
+  displayName: string
+  businessEmail: string
+  status: number
+  createdAt: string
+}
+
+export interface PageResponse<T> {
+  content: T[]
+  page: number
+  size: number
+  totalElements: number
+  totalPages: number
+}

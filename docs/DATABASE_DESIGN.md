@@ -134,7 +134,8 @@ CHECK (row_version >= 1)
 - Location: `backend/src/main/resources/db/migration/`
 - File name: `V{version}__{description}.sql`
 - Examples: `V1__create_foundation_schema.sql`,
-  `V2__create_tenant_module.sql`, `V3__create_auth_module.sql`
+  `V2__create_tenant_module.sql`, `V7__create_auth_module.sql`,
+  `V8__platform_admin_grants.sql`
 - Versions are sequential and never edited after being applied.
 - Flyway runs automatically at backend startup with `spring.flyway.enabled=true`.
 - Hibernate does not create or update the schema; `ddl-auto` is not used.
@@ -244,26 +245,87 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA vrmhr_tenant, vrmhr_iam, vrmhr_sys
 
 The role cannot bypass RLS, create databases, create roles, or become superuser. All application runtime queries execute as this role.
 
-### Time Handling
+## Phase 3: Authentication and Authorization (Delivered)
 
-- Audit timestamps (`created_at`, `updated_at`, `deleted_at`) use `TIMESTAMPTZ`
-  and remain timezone-aware.
-- Application code uses `OffsetDateTime` or `Instant` for these values, never
-  `LocalDateTime`.
-- The JVM default timezone is not changed.
-- Jackson renders timestamps in `Asia/Kolkata` through
-  `spring.jackson.time-zone`.
-- Hibernate binds JDBC timestamps in `Asia/Kolkata` through
-  `hibernate.jdbc.time_zone`.
-- The PostgreSQL session timezone is set per connection with the JDBC URL
-  option:
-  `jdbc:postgresql://localhost:5432/vrevium_hris?stringtype=unspecified&TimeZone=Asia%2FKolkata`
-- PostgreSQL 17 rejects the legacy `Asia/Calcutta` alias. The pgjdbc driver
-  sends the JVM default timezone as a startup parameter before URL options are
-  applied, so a Windows host whose JVM reports `Asia/Calcutta` must start the
-  backend with the launch flag `-Duser.timezone=Asia/Kolkata`. This is a host
-  launch workaround for the driver, not an application-level default; Linux
-  hosts (CI and production) use `UTC` as the JVM default and rely on the URL
-  option alone.
-- **Windows dev hosts require `-Duser.timezone=Asia/Kolkata` via the pom
-  `windows-timezone` profile; Linux hosts need no flag.**
+Phase 3 delivers the authentication schema via migrations V7–V8.
+
+### Auth Table Inventory (Phase 3)
+
+| Schema | Table | Primary Key | RLS |
+|--------|-------|-------------|-----|
+| `vrmhr_auth` | `auth_refresh_tokens` | `refresh_token_id` | ENABLE + FORCE |
+| `vrmhr_auth` | `auth_email_verifications` | `verification_id` | ENABLE + FORCE |
+| `vrmhr_auth` | `auth_password_resets` | `password_reset_id` | ENABLE + FORCE |
+| `vrmhr_auth` | `auth_login_attempts` | `login_attempt_id` | none (pre-auth) |
+
+The three tenant-owned auth tables include the mandatory common columns and a
+composite foreign key `(tenant_id, tenant_user_id)` to
+`vrmhr_tenant.tenant_users`. Their token hashes are globally unique because
+lookups happen before tenant context exists.
+
+### Token Storage
+
+- **Refresh tokens** (`auth_refresh_tokens`): `token_hash` (SHA-256 hex),
+  `issued_at`, `expires_at`, `revoked_at`, `replaced_by` (self-referencing FK),
+  `user_agent`, and `ip_address`. Rotation writes a new row and sets
+  `replaced_by` on the old row. Reuse of a revoked/rotated token revokes the
+  whole family.
+- **Email verifications** (`auth_email_verifications`): `token_hash`,
+  `expires_at`, `verified_at`. Single-use, 24-hour TTL.
+- **Password resets** (`auth_password_resets`): `token_hash`, `expires_at`,
+  `used_at`. Single-use, 60-minute TTL; a successful reset also revokes all
+  refresh tokens for the user.
+- Raw tokens are never stored. Only deterministic SHA-256 hex hashes are
+  persisted. The tokens are high-entropy `SecureRandom` values, so a fast hash
+  is appropriate and allows direct indexed lookup.
+
+### Pre-Authentication Lookup Functions
+
+Migration V7 creates four `SECURITY DEFINER` functions in `vrmhr_auth`:
+
+- `fn_lookup_login_user(email)`
+- `fn_lookup_refresh_token(token_hash)`
+- `fn_lookup_email_verification(token_hash)`
+- `fn_lookup_password_reset(token_hash)`
+
+They are owned by `vrevium_auth_lookup` (`NOLOGIN`, `NOSUPERUSER`,
+`NOCREATEDB`, `NOCREATEROLE`, `BYPASSRLS`) and use a fixed
+`search_path = pg_catalog, ...`. `vrevium_runtime` receives only `EXECUTE`;
+`PUBLIC` privileges are revoked in V8. This is the only path that reads
+tenant-owned auth rows without `app.tenant_id`, and it exposes only the
+columns required by the pre-authentication flow.
+
+### RLS Classification (Phase 3)
+
+| Table | Classification | RLS | Notes |
+|-------|----------------|-----|-------|
+| `auth_refresh_tokens` | tenant-owned | ENABLE + FORCE | Policy: `tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid` |
+| `auth_email_verifications` | tenant-owned | ENABLE + FORCE | Same tenant policy |
+| `auth_password_resets` | tenant-owned | ENABLE + FORCE | Same tenant policy |
+| `auth_login_attempts` | pre-auth audit | no | No `tenant_id`; written/read only by `AuthLoginAttemptService`; contains no passwords or tokens |
+
+`auth_login_attempts` is intentionally outside RLS because login is
+pre-authentication and rate limiting is keyed by normalized email. IP addresses
+are recorded for audit but do not affect the lock. The table carries no
+credentials.
+
+### Runtime Grants (V8)
+
+V8 grants `vrevium_runtime`:
+
+- `USAGE` on schema `vrmhr_auth`.
+- `SELECT, INSERT, UPDATE, DELETE` on all tables in `vrmhr_auth`.
+- `USAGE` on all sequences in `vrmhr_auth`.
+- `EXECUTE` on the four pre-authentication lookup functions.
+- Default privileges for future `vrmhr_auth` tables, sequences, and functions.
+
+The runtime role remains `NOBYPASSRLS`. The lookup functions remain the only
+RLS-bypassing path.
+
+### Auth Permission Seeds
+
+V7 seeds five permissions: `AUTH_LOGIN`, `AUTH_LOGOUT`, `AUTH_REFRESH`,
+`AUTH_VERIFY_EMAIL`, and `AUTH_RESET_PASSWORD`. They are assigned to the
+global `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER`, and `EMPLOYEE` roles.
+`PLATFORM_ADMIN` deliberately receives none of them because platform
+administrators do not use the tenant login flow.

@@ -1,5 +1,7 @@
 package com.vrevium.hris.tenant.service;
 
+import com.vrevium.hris.auth.service.AuthService;
+import com.vrevium.hris.auth.service.EmailService;
 import com.vrevium.hris.exception.BusinessException;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import com.vrevium.hris.tenant.dto.RegisteredTenantResponse;
@@ -11,6 +13,8 @@ import com.vrevium.hris.tenant.repository.TenantRepository;
 import com.vrevium.hris.tenant.repository.TenantStatusHistoryRepository;
 import com.vrevium.hris.tenant.repository.TenantUserRepository;
 import jakarta.persistence.EntityManager;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -22,6 +26,7 @@ import java.util.UUID;
 @Service
 public class TenantService {
 
+    private static final Logger log = LoggerFactory.getLogger(TenantService.class);
     private static final String TENANT_ADMIN_ROLE_CODE = "TENANT_ADMIN";
 
     private final TenantRepository tenantRepository;
@@ -30,6 +35,8 @@ public class TenantService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final PasswordEncoder passwordEncoder;
     private final EntityManager entityManager;
+    private final AuthService authService;
+    private final EmailService emailService;
 
     public TenantService(
             TenantRepository tenantRepository,
@@ -37,13 +44,17 @@ public class TenantService {
             TenantStatusHistoryRepository tenantStatusHistoryRepository,
             TenantAwareTransactionCallback transactionCallback,
             PasswordEncoder passwordEncoder,
-            EntityManager entityManager) {
+            EntityManager entityManager,
+            AuthService authService,
+            EmailService emailService) {
         this.tenantRepository = tenantRepository;
         this.tenantUserRepository = tenantUserRepository;
         this.tenantStatusHistoryRepository = tenantStatusHistoryRepository;
         this.transactionCallback = transactionCallback;
         this.passwordEncoder = passwordEncoder;
         this.entityManager = entityManager;
+        this.authService = authService;
+        this.emailService = emailService;
     }
 
     /**
@@ -69,7 +80,7 @@ public class TenantService {
         }
 
         try {
-            return transactionCallback.executeInTenant(tenantId, () -> {
+            RegistrationOutcome outcome = transactionCallback.executeInTenant(tenantId, () -> {
                 UUID actorId = tenantUserId;
 
                 Tenant tenant = new Tenant(
@@ -103,8 +114,21 @@ public class TenantService {
                 UUID tenantAdminRoleId = findGlobalRoleId(TENANT_ADMIN_ROLE_CODE);
                 insertRoleAssignment(tenantId, tenantUserId, tenantAdminRoleId, actorId);
 
-                return new RegisteredTenantResponse(tenantId, tenantUserId, slug, adminEmail);
+                String verificationToken = authService.createVerificationToken(tenantUser);
+                return new RegistrationOutcome(
+                        new RegisteredTenantResponse(tenantId, tenantUserId, slug, adminEmail),
+                        tenantUser,
+                        verificationToken);
             });
+
+            try {
+                emailService.sendVerificationEmail(outcome.tenantUser(), outcome.verificationToken());
+            } catch (RuntimeException ex) {
+                // Registration must not fail when email delivery fails. The raw
+                // token is never logged here.
+                log.warn("Failed to send verification email for tenant {}", tenantId);
+            }
+            return outcome.response();
         } catch (DataIntegrityViolationException ex) {
             String cause = ex.getMostSpecificCause().getMessage();
             if (cause != null && cause.contains("uq_tenant_tenants_slug")) {
@@ -146,5 +170,11 @@ public class TenantService {
                 HttpStatus.CONFLICT,
                 "TENANT_SLUG_TAKEN",
                 "Tenant slug is already taken");
+    }
+
+    private record RegistrationOutcome(
+            RegisteredTenantResponse response,
+            TenantUser tenantUser,
+            String verificationToken) {
     }
 }

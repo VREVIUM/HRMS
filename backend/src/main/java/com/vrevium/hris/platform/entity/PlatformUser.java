@@ -65,6 +65,12 @@ public class PlatformUser {
         return platformUserId;
     }
 
+    public void changePasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
+        this.updatedAt = Instant.now();
+        this.rowVersion = this.rowVersion + 1;
+    }
+
     public String getEmail() {
         return email;
     }

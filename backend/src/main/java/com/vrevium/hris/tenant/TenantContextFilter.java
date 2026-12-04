@@ -4,39 +4,33 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.env.Environment;
-import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.Arrays;
 import java.util.UUID;
 
 /**
- * Opens the tenant context for a request when a trusted tenant identity is
- * already available.
+ * Development/test-only tenant header support.
  *
- * <p>Phase 3 authentication will place the authenticated tenant id in the
- * {@link #TENANT_ID_ATTRIBUTE} request attribute. Until then the filter does
- * nothing in production. A test-only header is accepted only when
- * {@code app.tenant.test-header.enabled=true} and the prod profile is not
- * active.</p>
+ * <p>Production tenant identity comes exclusively from the JWT {@code tenant_id}
+ * claim. This filter is never installed in the production security chain, and a
+ * separate rejection filter refuses the header outright in prod.</p>
+ *
+ * <p>When a JWT is present, the JWT filter has already opened the tenant
+ * context, so a header can never override an authenticated tenant.</p>
  */
-@Component
 public class TenantContextFilter extends OncePerRequestFilter {
 
     public static final String TENANT_ID_ATTRIBUTE = "com.vrevium.hris.tenantId";
-    public static final String TEST_TENANT_HEADER = "X-Test-Tenant-Id";
+    public static final String TEST_TENANT_HEADER = "X-Tenant-ID";
+    public static final String LEGACY_TEST_TENANT_HEADER = "X-Test-Tenant-Id";
 
     private final boolean testHeaderEnabled;
     private final boolean prodProfile;
 
-    public TenantContextFilter(
-            @Value("${app.tenant.test-header.enabled:false}") boolean testHeaderEnabled,
-            Environment environment) {
+    public TenantContextFilter(boolean testHeaderEnabled, boolean prodProfile) {
         this.testHeaderEnabled = testHeaderEnabled;
-        this.prodProfile = Arrays.asList(environment.getActiveProfiles()).contains("prod");
+        this.prodProfile = prodProfile;
     }
 
     @Override
@@ -44,16 +38,22 @@ public class TenantContextFilter extends OncePerRequestFilter {
             HttpServletRequest request,
             HttpServletResponse response,
             FilterChain filterChain) throws ServletException, IOException {
-        UUID tenantId = resolveTenantId(request);
-        if (tenantId != null) {
-            TenantContext.open(tenantId);
+        if (!testHeaderEnabled || prodProfile || TenantContext.isOpen()) {
+            filterChain.doFilter(request, response);
+            return;
         }
+
+        UUID tenantId = resolveTenantId(request);
+        if (tenantId == null) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+
+        TenantContext.open(tenantId);
         try {
             filterChain.doFilter(request, response);
         } finally {
-            if (tenantId != null) {
-                TenantContext.close();
-            }
+            TenantContext.close();
         }
     }
 
@@ -62,10 +62,10 @@ public class TenantContextFilter extends OncePerRequestFilter {
         if (attribute instanceof UUID tenantId) {
             return tenantId;
         }
-        if (!testHeaderEnabled || prodProfile) {
-            return null;
-        }
         String header = request.getHeader(TEST_TENANT_HEADER);
+        if (header == null || header.isBlank()) {
+            header = request.getHeader(LEGACY_TEST_TENANT_HEADER);
+        }
         if (header == null || header.isBlank()) {
             return null;
         }

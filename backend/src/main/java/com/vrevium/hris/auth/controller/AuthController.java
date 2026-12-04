@@ -1,0 +1,127 @@
+package com.vrevium.hris.auth.controller;
+
+import com.vrevium.hris.auth.dto.ForgotPasswordRequest;
+import com.vrevium.hris.auth.dto.LoginRequest;
+import com.vrevium.hris.auth.dto.LoginResponse;
+import com.vrevium.hris.auth.dto.MeResponse;
+import com.vrevium.hris.auth.dto.RefreshResponse;
+import com.vrevium.hris.auth.dto.ResetPasswordRequest;
+import com.vrevium.hris.auth.dto.VerifyEmailRequest;
+import com.vrevium.hris.auth.exception.InvalidRefreshTokenException;
+import com.vrevium.hris.auth.service.AuthService;
+import com.vrevium.hris.config.JwtProperties;
+import com.vrevium.hris.security.AuthenticatedUser;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.time.Duration;
+
+@RestController
+@RequestMapping("/api/v1/auth")
+public class AuthController {
+
+    public static final String REFRESH_COOKIE = "refresh_token";
+    private static final String REFRESH_COOKIE_PATH = "/api/v1/auth";
+
+    private final AuthService authService;
+    private final JwtProperties jwtProperties;
+    private final boolean secureCookie;
+
+    public AuthController(
+            AuthService authService,
+            JwtProperties jwtProperties,
+            @Value("${app.auth.refresh-cookie-secure:false}") boolean secureCookie) {
+        this.authService = authService;
+        this.jwtProperties = jwtProperties;
+        this.secureCookie = secureCookie;
+    }
+
+    @PostMapping("/login")
+    public ResponseEntity<LoginResponse> login(
+            @Valid @RequestBody LoginRequest request,
+            HttpServletRequest httpRequest) {
+        AuthService.LoginResult result = authService.login(request, httpRequest);
+        ResponseEntity.BodyBuilder builder = ResponseEntity.ok();
+        if (result.rawRefreshToken() != null) {
+            builder.header(HttpHeaders.SET_COOKIE, refreshCookie(result.rawRefreshToken()).toString());
+        }
+        return builder.body(result.response());
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<RefreshResponse> refresh(
+            @CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank()) {
+            throw new InvalidRefreshTokenException();
+        }
+        AuthService.RefreshResult result = authService.refresh(refreshToken);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, refreshCookie(result.rawRefreshToken()).toString())
+                .body(result.response());
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(
+            @CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken) {
+        authService.logout(refreshToken);
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, clearedRefreshCookie().toString())
+                .build();
+    }
+
+    @GetMapping("/me")
+    public MeResponse me(@AuthenticationPrincipal AuthenticatedUser principal) {
+        return authService.me(principal);
+    }
+
+    @PostMapping("/verify-email")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
+        authService.verifyEmail(request.token());
+    }
+
+    @PostMapping("/forgot-password")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        authService.forgotPassword(request.email());
+    }
+
+    @PostMapping("/reset-password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        authService.resetPassword(request.token(), request.newPassword());
+    }
+
+    private ResponseCookie refreshCookie(String rawToken) {
+        return ResponseCookie.from(REFRESH_COOKIE, rawToken)
+                .httpOnly(true)
+                .secure(secureCookie)
+                .sameSite("Strict")
+                .path(REFRESH_COOKIE_PATH)
+                .maxAge(Duration.ofDays(jwtProperties.getRefreshTtlDays()))
+                .build();
+    }
+
+    private ResponseCookie clearedRefreshCookie() {
+        return ResponseCookie.from(REFRESH_COOKIE, "")
+                .httpOnly(true)
+                .secure(secureCookie)
+                .sameSite("Strict")
+                .path(REFRESH_COOKIE_PATH)
+                .maxAge(Duration.ZERO)
+                .build();
+    }
+}

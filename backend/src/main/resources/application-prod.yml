@@ -16,6 +16,24 @@ app:
   tenant:
     test-header:
       enabled: false
+  email:
+    provider: smtp
+    capture-enabled: false
+  auth:
+    refresh-cookie-secure: true
+
+spring:
+  mail:
+    host: ${MAIL_HOST}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME}
+    password: ${MAIL_PASSWORD}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
 
 logging:
   level:

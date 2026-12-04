@@ -17,6 +17,7 @@
         <spring-boot.version>3.4.2</spring-boot.version>
         <!-- 1.21.4 adds support for recent Docker Engine API versions. -->
         <testcontainers.version>1.21.4</testcontainers.version>
+        <jjwt.version>0.12.6</jjwt.version>
         <maven.compiler.source>21</maven.compiler.source>
         <maven.compiler.target>21</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -56,6 +57,29 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+
+        <!-- JWT -->
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-api</artifactId>
+            <version>${jjwt.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-impl</artifactId>
+            <version>${jjwt.version}</version>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-jackson</artifactId>
+            <version>${jjwt.version}</version>
+            <scope>runtime</scope>
         </dependency>
 
         <!-- Database -->
@@ -165,6 +189,9 @@
                              datasource connects with it. -->
                         <APP_DB_RUNTIME_USERNAME>vrevium_runtime</APP_DB_RUNTIME_USERNAME>
                         <APP_DB_RUNTIME_PASSWORD>change-me</APP_DB_RUNTIME_PASSWORD>
+                        <!-- Phase 3 test-only constants. Never used outside tests. -->
+                        <JWT_SECRET>phase3-test-jwt-secret-0123456789abcdef</JWT_SECRET>
+                        <APP_PLATFORM_ADMIN_PASSWORD>TestPlatformAdmin#2026</APP_PLATFORM_ADMIN_PASSWORD>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>

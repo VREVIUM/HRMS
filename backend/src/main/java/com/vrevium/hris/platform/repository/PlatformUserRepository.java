@@ -11,4 +11,6 @@ public interface PlatformUserRepository extends JpaRepository<PlatformUser, UUID
     boolean existsByPasswordHash(String passwordHash);
 
     Optional<PlatformUser> findFirstByOrderByCreatedAtAsc();
+
+    Optional<PlatformUser> findByEmailIgnoreCase(String email);
 }

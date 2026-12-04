@@ -9,19 +9,19 @@ import com.vrevium.hris.tenant.entity.Tenant;
 import com.vrevium.hris.tenant.entity.TenantStatusHistory;
 import com.vrevium.hris.tenant.repository.TenantRepository;
 import com.vrevium.hris.tenant.repository.TenantStatusHistoryRepository;
-import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
 import java.util.UUID;
 
 /**
  * Platform administration service for tenant lifecycle operations.
  *
- * <p>Phase 2 intentionally exposes no HTTP endpoints for this service. HTTP
- * exposure arrives in Phase 3 behind authenticated, JWT-protected platform
- * administrator endpoints.</p>
+ * <p>The tenant registry is platform-owned and not RLS-protected. Status
+ * changes are written inside a tenant-aware transaction so the audit history
+ * row is subject to the same RLS policy as the tenant.</p>
  */
 @Service
 public class PlatformTenantService {
@@ -42,35 +42,27 @@ public class PlatformTenantService {
         this.transactionCallback = transactionCallback;
     }
 
-    /**
-     * Lists all tenants regardless of tenant context. The tenant registry is a
-     * platform table and is not RLS-protected.
-     */
-    public List<PlatformTenantSummary> listTenants() {
-        return tenantRepository.findAll(Sort.by(Sort.Direction.ASC, "createdAt"))
-                .stream()
-                .map(tenant -> new PlatformTenantSummary(
-                        tenant.getTenantId(),
-                        tenant.getSlug(),
-                        tenant.getDisplayName(),
-                        tenant.getStatus(),
-                        tenant.getCreatedAt()))
-                .toList();
+    public Page<PlatformTenantSummary> listTenants(Pageable pageable) {
+        return tenantRepository.findAll(pageable)
+                .map(this::toSummary);
     }
 
-    public void suspendTenant(UUID tenantId, String reason) {
-        changeTenantStatus(tenantId, Tenant.STATUS_SUSPENDED, reason);
+    public PlatformTenantSummary suspendTenant(UUID tenantId, String reason, UUID actorId) {
+        return changeTenantStatus(tenantId, Tenant.STATUS_SUSPENDED, reason, actorId);
     }
 
-    public void activateTenant(UUID tenantId, String reason) {
-        changeTenantStatus(tenantId, Tenant.STATUS_ACTIVE, reason);
+    public PlatformTenantSummary activateTenant(UUID tenantId, String reason, UUID actorId) {
+        return changeTenantStatus(tenantId, Tenant.STATUS_ACTIVE, reason, actorId);
     }
 
-    private void changeTenantStatus(UUID tenantId, short newStatus, String reason) {
-        PlatformUser actor = platformUserRepository.findFirstByOrderByCreatedAtAsc()
-                .orElseThrow(() -> new IllegalStateException("Platform administrator seed is missing"));
+    private PlatformTenantSummary changeTenantStatus(
+            UUID tenantId,
+            short newStatus,
+            String reason,
+            UUID actorId) {
+        UUID resolvedActorId = actorId != null ? actorId : defaultActorId();
 
-        transactionCallback.executeInTenant(tenantId, () -> {
+        return transactionCallback.executeInTenant(tenantId, () -> {
             Tenant tenant = tenantRepository.findById(tenantId)
                     .orElseThrow(() -> new BusinessException(
                             HttpStatus.NOT_FOUND,
@@ -78,17 +70,33 @@ public class PlatformTenantService {
                             "Tenant was not found"));
 
             short previousStatus = tenant.getStatus();
-            tenant.changeStatus(newStatus, actor.getPlatformUserId());
-            tenantRepository.save(tenant);
+            tenant.changeStatus(newStatus, resolvedActorId);
+            tenantRepository.saveAndFlush(tenant);
 
-            tenantStatusHistoryRepository.save(new TenantStatusHistory(
+            tenantStatusHistoryRepository.saveAndFlush(new TenantStatusHistory(
                     tenantId,
                     previousStatus,
                     newStatus,
                     reason == null || reason.isBlank() ? defaultReason(newStatus) : reason.trim(),
-                    actor.getPlatformUserId()));
-            return null;
+                    resolvedActorId));
+            return toSummary(tenant);
         });
+    }
+
+    private UUID defaultActorId() {
+        PlatformUser actor = platformUserRepository.findFirstByOrderByCreatedAtAsc()
+                .orElseThrow(() -> new IllegalStateException("Platform administrator seed is missing"));
+        return actor.getPlatformUserId();
+    }
+
+    private PlatformTenantSummary toSummary(Tenant tenant) {
+        return new PlatformTenantSummary(
+                tenant.getTenantId(),
+                tenant.getSlug(),
+                tenant.getDisplayName(),
+                tenant.getBusinessEmail(),
+                tenant.getStatus(),
+                tenant.getCreatedAt());
     }
 
     private String defaultReason(short status) {

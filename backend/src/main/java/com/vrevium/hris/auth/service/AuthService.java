@@ -1,0 +1,612 @@
+package com.vrevium.hris.auth.service;
+
+import com.vrevium.hris.auth.dto.LoginRequest;
+import com.vrevium.hris.auth.dto.LoginResponse;
+import com.vrevium.hris.auth.dto.MeResponse;
+import com.vrevium.hris.auth.dto.RefreshResponse;
+import com.vrevium.hris.auth.entity.EmailVerification;
+import com.vrevium.hris.auth.entity.PasswordReset;
+import com.vrevium.hris.auth.entity.RefreshToken;
+import com.vrevium.hris.auth.exception.AccountLockedException;
+import com.vrevium.hris.auth.exception.InvalidCredentialsException;
+import com.vrevium.hris.auth.exception.InvalidRefreshTokenException;
+import com.vrevium.hris.auth.exception.InvalidTokenException;
+import com.vrevium.hris.auth.repository.AuthLookupRepository;
+import com.vrevium.hris.auth.repository.EmailVerificationRepository;
+import com.vrevium.hris.auth.repository.PasswordResetRepository;
+import com.vrevium.hris.auth.repository.RefreshTokenRepository;
+import com.vrevium.hris.config.JwtProperties;
+import com.vrevium.hris.exception.BusinessException;
+import com.vrevium.hris.platform.entity.PlatformUser;
+import com.vrevium.hris.platform.repository.PlatformUserRepository;
+import com.vrevium.hris.security.AuthenticatedUser;
+import com.vrevium.hris.security.TokenHasher;
+import com.vrevium.hris.security.jwt.JwtService;
+import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
+import com.vrevium.hris.tenant.entity.Tenant;
+import com.vrevium.hris.tenant.entity.TenantUser;
+import com.vrevium.hris.tenant.repository.TenantRepository;
+import com.vrevium.hris.tenant.repository.TenantUserRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
+
+@Service
+public class AuthService {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
+    private static final String PLATFORM_ADMIN_ROLE = "PLATFORM_ADMIN";
+
+    private final JwtService jwtService;
+    private final JwtProperties jwtProperties;
+    private final PasswordEncoder passwordEncoder;
+    private final PasswordPolicy passwordPolicy;
+    private final AuthLoginAttemptService loginAttemptService;
+    private final AuthLookupRepository authLookupRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
+    private final EmailVerificationRepository emailVerificationRepository;
+    private final PasswordResetRepository passwordResetRepository;
+    private final TenantUserRepository tenantUserRepository;
+    private final TenantRepository tenantRepository;
+    private final PlatformUserRepository platformUserRepository;
+    private final TenantAwareTransactionCallback transactionCallback;
+    private final EntityManager entityManager;
+    private final EmailService emailService;
+    private final long verificationTtlHours;
+    private final long passwordResetTtlMinutes;
+
+    public AuthService(
+            JwtService jwtService,
+            JwtProperties jwtProperties,
+            PasswordEncoder passwordEncoder,
+            PasswordPolicy passwordPolicy,
+            AuthLoginAttemptService loginAttemptService,
+            AuthLookupRepository authLookupRepository,
+            RefreshTokenRepository refreshTokenRepository,
+            EmailVerificationRepository emailVerificationRepository,
+            PasswordResetRepository passwordResetRepository,
+            TenantUserRepository tenantUserRepository,
+            TenantRepository tenantRepository,
+            PlatformUserRepository platformUserRepository,
+            TenantAwareTransactionCallback transactionCallback,
+            EntityManager entityManager,
+            EmailService emailService,
+            @Value("${app.auth.verification-token-ttl-hours:24}") long verificationTtlHours,
+            @Value("${app.auth.password-reset-token-ttl-minutes:60}") long passwordResetTtlMinutes) {
+        this.jwtService = jwtService;
+        this.jwtProperties = jwtProperties;
+        this.passwordEncoder = passwordEncoder;
+        this.passwordPolicy = passwordPolicy;
+        this.loginAttemptService = loginAttemptService;
+        this.authLookupRepository = authLookupRepository;
+        this.refreshTokenRepository = refreshTokenRepository;
+        this.emailVerificationRepository = emailVerificationRepository;
+        this.passwordResetRepository = passwordResetRepository;
+        this.tenantUserRepository = tenantUserRepository;
+        this.tenantRepository = tenantRepository;
+        this.platformUserRepository = platformUserRepository;
+        this.transactionCallback = transactionCallback;
+        this.entityManager = entityManager;
+        this.emailService = emailService;
+        this.verificationTtlHours = verificationTtlHours;
+        this.passwordResetTtlMinutes = passwordResetTtlMinutes;
+    }
+
+    public LoginResult login(LoginRequest request, HttpServletRequest httpRequest) {
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
+        String ipAddress = clientIp(httpRequest);
+        String userAgent = truncate(httpRequest.getHeader("User-Agent"), 500);
+
+        if (loginAttemptService.isLocked(email)) {
+            throw new AccountLockedException();
+        }
+
+        Optional<PlatformUser> platformUser = platformUserRepository.findByEmailIgnoreCase(email);
+        if (platformUser.isPresent()) {
+            return loginPlatformAdmin(platformUser.get(), request.password(), email, ipAddress);
+        }
+
+        AuthLookupRepository.LoginUserRow user = authLookupRepository.findLoginUser(email)
+                .orElse(null);
+        if (user == null) {
+            loginAttemptService.recordFailure(email, ipAddress, "USER_NOT_FOUND");
+            throw new InvalidCredentialsException();
+        }
+
+        if (!user.userActive()
+                || user.userDeleted()
+                || user.userStatus() != Tenant.STATUS_ACTIVE
+                || !user.tenantActive()
+                || user.tenantDeleted()
+                || user.tenantStatus() != Tenant.STATUS_ACTIVE) {
+            loginAttemptService.recordFailure(email, ipAddress, "ACCOUNT_INACTIVE");
+            throw new InvalidCredentialsException();
+        }
+
+        if (!passwordEncoder.matches(request.password(), user.passwordHash())) {
+            loginAttemptService.recordFailure(email, ipAddress, "BAD_PASSWORD");
+            throw new InvalidCredentialsException();
+        }
+
+        TenantSession session = transactionCallback.executeInTenant(user.tenantId(), () -> {
+            List<String> roles = loadRoles(user.tenantId(), user.tenantUserId());
+            List<String> permissions = loadPermissions(user.tenantId(), user.tenantUserId());
+            String rawRefreshToken = jwtService.issueRefreshTokenRaw();
+            Instant now = Instant.now();
+            RefreshToken refreshToken = new RefreshToken(
+                    user.tenantId(),
+                    user.tenantUserId(),
+                    TokenHasher.sha256Hex(rawRefreshToken),
+                    now,
+                    now.plus(jwtProperties.getRefreshTtlDays(), ChronoUnit.DAYS),
+                    userAgent,
+                    ipAddress);
+            refreshTokenRepository.saveAndFlush(refreshToken);
+            return new TenantSession(roles, permissions, rawRefreshToken);
+        });
+
+        String accessToken = jwtService.issueAccessToken(
+                user.tenantUserId(),
+                user.tenantId(),
+                user.email(),
+                session.roles(),
+                session.permissions());
+
+        loginAttemptService.recordSuccess(email, ipAddress);
+
+        LoginResponse response = new LoginResponse(
+                accessToken,
+                "Bearer",
+                jwtService.getAccessTtlSeconds(),
+                user.email(),
+                user.emailVerified(),
+                user.tenantId(),
+                session.roles());
+        return new LoginResult(response, session.rawRefreshToken());
+    }
+
+    public RefreshResult refresh(String rawRefreshToken) {
+        if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
+            throw new InvalidRefreshTokenException();
+        }
+        String tokenHash = TokenHasher.sha256Hex(rawRefreshToken);
+        AuthLookupRepository.RefreshTokenLookupRow lookup = authLookupRepository
+                .findRefreshToken(tokenHash)
+                .orElseThrow(InvalidRefreshTokenException::new);
+
+        if (lookup.revokedAt() != null || lookup.replacedBy() != null) {
+            revokeAllInTenant(lookup.tenantId(), lookup.tenantUserId());
+            throw new InvalidRefreshTokenException();
+        }
+        if (!lookup.expiresAt().isAfter(Instant.now())) {
+            throw new InvalidRefreshTokenException();
+        }
+
+        RotationOutcome outcome = transactionCallback.executeInTenant(lookup.tenantId(), () -> {
+            RefreshToken current = refreshTokenRepository
+                    .findByIdForUpdate(lookup.refreshTokenId())
+                    .orElse(null);
+            if (current == null) {
+                return RotationOutcome.invalid();
+            }
+            if (current.getRevokedAt() != null || current.getReplacedBy() != null) {
+                refreshTokenRepository.revokeAllForUser(
+                        current.getTenantId(), current.getTenantUserId(), Instant.now());
+                return RotationOutcome.theftDetected();
+            }
+            if (!current.getExpiresAt().isAfter(Instant.now())) {
+                return RotationOutcome.invalid();
+            }
+
+            TenantUser tenantUser = tenantUserRepository
+                    .findById(current.getTenantUserId())
+                    .orElse(null);
+            Tenant tenant = tenantRepository
+                    .findById(current.getTenantId())
+                    .orElse(null);
+            if (tenantUser == null
+                    || !tenantUser.isActive()
+                    || tenantUser.isDeleted()
+                    || tenant == null
+                    || tenant.isDeleted()
+                    || !tenant.isActive()
+                    || tenant.getStatus() != Tenant.STATUS_ACTIVE) {
+                refreshTokenRepository.revokeAllForUser(
+                        current.getTenantId(), current.getTenantUserId(), Instant.now());
+                return RotationOutcome.invalid();
+            }
+
+            List<String> roles = loadRoles(current.getTenantId(), current.getTenantUserId());
+            List<String> permissions = loadPermissions(current.getTenantId(), current.getTenantUserId());
+            String newRawToken = jwtService.issueRefreshTokenRaw();
+            Instant now = Instant.now();
+            RefreshToken replacement = new RefreshToken(
+                    current.getTenantId(),
+                    current.getTenantUserId(),
+                    TokenHasher.sha256Hex(newRawToken),
+                    now,
+                    now.plus(jwtProperties.getRefreshTtlDays(), ChronoUnit.DAYS),
+                    current.getUserAgent(),
+                    current.getIpAddress());
+            refreshTokenRepository.saveAndFlush(replacement);
+
+            current.revoke(replacement.getRefreshTokenId());
+            refreshTokenRepository.saveAndFlush(current);
+
+            String accessToken = jwtService.issueAccessToken(
+                    tenantUser.getTenantUserId(),
+                    tenantUser.getTenantId(),
+                    tenantUser.getEmail(),
+                    roles,
+                    permissions);
+            RefreshResponse response = new RefreshResponse(
+                    accessToken, jwtService.getAccessTtlSeconds());
+            return RotationOutcome.success(new RefreshResult(
+                    response, newRawToken, tenantUser.getTenantId(), tenantUser.getTenantUserId()));
+        });
+
+        if (outcome.theft() || outcome.result() == null) {
+            throw new InvalidRefreshTokenException();
+        }
+        return outcome.result();
+    }
+
+    public void logout(String rawRefreshToken) {
+        if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
+            return;
+        }
+        AuthLookupRepository.RefreshTokenLookupRow lookup = authLookupRepository
+                .findRefreshToken(TokenHasher.sha256Hex(rawRefreshToken))
+                .orElse(null);
+        if (lookup == null) {
+            return;
+        }
+        transactionCallback.executeInTenant(lookup.tenantId(), () -> {
+            RefreshToken token = refreshTokenRepository
+                    .findByIdForUpdate(lookup.refreshTokenId())
+                    .orElse(null);
+            if (token != null && token.getRevokedAt() == null) {
+                token.revoke();
+                refreshTokenRepository.saveAndFlush(token);
+            }
+            return null;
+        });
+    }
+
+    public MeResponse me(AuthenticatedUser principal) {
+        if (principal.tenantId() == null) {
+            PlatformUser platformUser = platformUserRepository
+                    .findById(principal.userId())
+                    .orElseThrow(() -> new BusinessException(
+                            HttpStatus.UNAUTHORIZED,
+                            "USER_NOT_FOUND",
+                            "Authenticated user no longer exists"));
+            return new MeResponse(
+                    platformUser.getPlatformUserId(),
+                    null,
+                    null,
+                    platformUser.getEmail(),
+                    platformUser.getDisplayName(),
+                    principal.roles(),
+                    principal.permissions(),
+                    true);
+        }
+
+        return transactionCallback.executeInTenant(principal.tenantId(), () -> {
+            TenantUser user = tenantUserRepository.findById(principal.userId())
+                    .orElseThrow(() -> new BusinessException(
+                            HttpStatus.UNAUTHORIZED,
+                            "USER_NOT_FOUND",
+                            "Authenticated user no longer exists"));
+            Tenant tenant = tenantRepository.findById(principal.tenantId())
+                    .orElseThrow(() -> new BusinessException(
+                            HttpStatus.UNAUTHORIZED,
+                            "TENANT_NOT_FOUND",
+                            "Authenticated tenant no longer exists"));
+            return new MeResponse(
+                    user.getTenantUserId(),
+                    user.getTenantId(),
+                    tenant.getSlug(),
+                    user.getEmail(),
+                    user.getDisplayName(),
+                    principal.roles(),
+                    principal.permissions(),
+                    user.isEmailVerified());
+        });
+    }
+
+    public void verifyEmail(String rawToken) {
+        if (rawToken == null || rawToken.isBlank()) {
+            throw new InvalidTokenException();
+        }
+        AuthLookupRepository.EmailVerificationLookupRow lookup = authLookupRepository
+                .findEmailVerification(TokenHasher.sha256Hex(rawToken))
+                .orElseThrow(InvalidTokenException::new);
+
+        if (lookup.verifiedAt() != null || !lookup.expiresAt().isAfter(Instant.now())) {
+            throw new InvalidTokenException();
+        }
+
+        Boolean verified = transactionCallback.executeInTenant(lookup.tenantId(), () -> {
+            EmailVerification verification = emailVerificationRepository
+                    .findByIdForUpdate(lookup.verificationId())
+                    .orElse(null);
+            if (verification == null
+                    || verification.getVerifiedAt() != null
+                    || !verification.getExpiresAt().isAfter(Instant.now())) {
+                return false;
+            }
+            TenantUser user = tenantUserRepository
+                    .findById(verification.getTenantUserId())
+                    .orElse(null);
+            Tenant tenant = tenantRepository
+                    .findById(verification.getTenantId())
+                    .orElse(null);
+            if (user == null
+                    || user.isDeleted()
+                    || !user.isActive()
+                    || tenant == null
+                    || tenant.isDeleted()
+                    || !tenant.isActive()) {
+                return false;
+            }
+            verification.markVerified();
+            emailVerificationRepository.saveAndFlush(verification);
+            user.markEmailVerified();
+            tenantUserRepository.saveAndFlush(user);
+            return true;
+        });
+
+        if (!Boolean.TRUE.equals(verified)) {
+            throw new InvalidTokenException();
+        }
+    }
+
+    public void forgotPassword(String email) {
+        String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
+        AuthLookupRepository.LoginUserRow user = authLookupRepository
+                .findLoginUser(normalizedEmail)
+                .orElse(null);
+        if (user == null
+                || !user.userActive()
+                || user.userDeleted()
+                || user.userStatus() != Tenant.STATUS_ACTIVE
+                || !user.tenantActive()
+                || user.tenantDeleted()
+                || user.tenantStatus() != Tenant.STATUS_ACTIVE) {
+            return;
+        }
+
+        PasswordResetDispatch dispatch = transactionCallback.executeInTenant(user.tenantId(), () -> {
+            TenantUser tenantUser = tenantUserRepository
+                    .findById(user.tenantUserId())
+                    .orElse(null);
+            if (tenantUser == null || !tenantUser.isActive() || tenantUser.isDeleted()) {
+                return null;
+            }
+            String rawToken = jwtService.issueRefreshTokenRaw();
+            Instant now = Instant.now();
+            PasswordReset passwordReset = new PasswordReset(
+                    tenantUser.getTenantId(),
+                    tenantUser.getTenantUserId(),
+                    TokenHasher.sha256Hex(rawToken),
+                    now.plus(passwordResetTtlMinutes, ChronoUnit.MINUTES));
+            passwordResetRepository.saveAndFlush(passwordReset);
+            return new PasswordResetDispatch(tenantUser, rawToken);
+        });
+
+        if (dispatch != null) {
+            try {
+                emailService.sendPasswordResetEmail(dispatch.user(), dispatch.rawToken());
+            } catch (RuntimeException ex) {
+                log.warn("Failed to send password reset email for user {}", dispatch.user().getTenantUserId());
+            }
+        }
+    }
+
+    public void resetPassword(String rawToken, String newPassword) {
+        if (rawToken == null || rawToken.isBlank()) {
+            throw new InvalidTokenException();
+        }
+        passwordPolicy.validate(newPassword);
+
+        AuthLookupRepository.PasswordResetLookupRow lookup = authLookupRepository
+                .findPasswordReset(TokenHasher.sha256Hex(rawToken))
+                .orElseThrow(InvalidTokenException::new);
+        if (lookup.usedAt() != null || !lookup.expiresAt().isAfter(Instant.now())) {
+            throw new InvalidTokenException();
+        }
+
+        Boolean reset = transactionCallback.executeInTenant(lookup.tenantId(), () -> {
+            PasswordReset passwordReset = passwordResetRepository
+                    .findByIdForUpdate(lookup.passwordResetId())
+                    .orElse(null);
+            if (passwordReset == null
+                    || passwordReset.getUsedAt() != null
+                    || !passwordReset.getExpiresAt().isAfter(Instant.now())) {
+                return false;
+            }
+            TenantUser user = tenantUserRepository
+                    .findById(passwordReset.getTenantUserId())
+                    .orElse(null);
+            Tenant tenant = tenantRepository
+                    .findById(passwordReset.getTenantId())
+                    .orElse(null);
+            if (user == null
+                    || user.isDeleted()
+                    || !user.isActive()
+                    || tenant == null
+                    || tenant.isDeleted()
+                    || !tenant.isActive()) {
+                return false;
+            }
+            user.changePassword(passwordEncoder.encode(newPassword));
+            tenantUserRepository.saveAndFlush(user);
+            passwordReset.markUsed();
+            passwordResetRepository.saveAndFlush(passwordReset);
+            refreshTokenRepository.revokeAllForUser(
+                    user.getTenantId(), user.getTenantUserId(), Instant.now());
+            return true;
+        });
+
+        if (!Boolean.TRUE.equals(reset)) {
+            throw new InvalidTokenException();
+        }
+    }
+
+    public String createVerificationToken(TenantUser user) {
+        String rawToken = jwtService.issueRefreshTokenRaw();
+        Instant now = Instant.now();
+        EmailVerification verification = new EmailVerification(
+                user.getTenantId(),
+                user.getTenantUserId(),
+                TokenHasher.sha256Hex(rawToken),
+                now.plus(verificationTtlHours, ChronoUnit.HOURS));
+        emailVerificationRepository.saveAndFlush(verification);
+        return rawToken;
+    }
+
+    private LoginResult loginPlatformAdmin(
+            PlatformUser user,
+            String rawPassword,
+            String email,
+            String ipAddress) {
+        if (!user.isActive()
+                || user.isDeleted()
+                || user.getStatus() != Tenant.STATUS_ACTIVE
+                || !passwordEncoder.matches(rawPassword, user.getPasswordHash())) {
+            loginAttemptService.recordFailure(email, ipAddress, "BAD_PLATFORM_CREDENTIALS");
+            throw new InvalidCredentialsException();
+        }
+        List<String> roles = List.of(PLATFORM_ADMIN_ROLE);
+        List<String> permissions = List.of();
+        String accessToken = jwtService.issueAccessToken(
+                user.getPlatformUserId(), null, user.getEmail(), roles, permissions);
+        loginAttemptService.recordSuccess(email, ipAddress);
+        LoginResponse response = new LoginResponse(
+                accessToken,
+                "Bearer",
+                jwtService.getAccessTtlSeconds(),
+                user.getEmail(),
+                true,
+                null,
+                roles);
+        // Platform administrators have no tenant_users row, so there is no
+        // tenant refresh-token row to persist. Their access token is short-lived
+        // and they log in again when it expires.
+        return new LoginResult(response, null);
+    }
+
+    private void revokeAllInTenant(UUID tenantId, UUID tenantUserId) {
+        transactionCallback.executeInTenant(tenantId, () -> {
+            refreshTokenRepository.revokeAllForUser(tenantId, tenantUserId, Instant.now());
+            return null;
+        });
+    }
+
+    private List<String> loadRoles(UUID tenantId, UUID tenantUserId) {
+        List<?> rows = entityManager.createNativeQuery("""
+                        SELECT r.code
+                        FROM vrmhr_iam.iam_user_role_assignments a
+                        JOIN vrmhr_iam.iam_roles r ON r.role_id = a.role_id
+                        WHERE a.tenant_id = ?1
+                          AND a.tenant_user_id = ?2
+                          AND a.is_deleted = FALSE
+                          AND a.is_active = TRUE
+                          AND a.status = 1
+                          AND r.is_deleted = FALSE
+                          AND r.is_active = TRUE
+                          AND r.status = 1
+                        ORDER BY r.code
+                        """)
+                .setParameter(1, tenantId)
+                .setParameter(2, tenantUserId)
+                .getResultList();
+        return rows.stream().map(Object::toString).toList();
+    }
+
+    private List<String> loadPermissions(UUID tenantId, UUID tenantUserId) {
+        List<?> rows = entityManager.createNativeQuery("""
+                        SELECT DISTINCT p.code
+                        FROM vrmhr_iam.iam_user_role_assignments a
+                        JOIN vrmhr_iam.iam_role_permissions rp
+                          ON rp.role_id = a.role_id
+                         AND rp.is_deleted = FALSE
+                         AND rp.is_active = TRUE
+                         AND rp.status = 1
+                        JOIN vrmhr_iam.iam_permissions p
+                          ON p.permission_id = rp.permission_id
+                         AND p.is_deleted = FALSE
+                         AND p.is_active = TRUE
+                         AND p.status = 1
+                        WHERE a.tenant_id = ?1
+                          AND a.tenant_user_id = ?2
+                          AND a.is_deleted = FALSE
+                          AND a.is_active = TRUE
+                          AND a.status = 1
+                        ORDER BY p.code
+                        """)
+                .setParameter(1, tenantId)
+                .setParameter(2, tenantUserId)
+                .getResultList();
+        return rows.stream().map(Object::toString).toList();
+    }
+
+    private String clientIp(HttpServletRequest request) {
+        String remote = request.getRemoteAddr();
+        return remote == null || remote.isBlank() ? "unknown" : remote;
+    }
+
+    private String truncate(String value, int maxLength) {
+        if (value == null) {
+            return null;
+        }
+        return value.length() <= maxLength ? value : value.substring(0, maxLength);
+    }
+
+    public record LoginResult(LoginResponse response, String rawRefreshToken) {
+    }
+
+    public record RefreshResult(
+            RefreshResponse response,
+            String rawRefreshToken,
+            UUID tenantId,
+            UUID userId) {
+    }
+
+    private record TenantSession(
+            List<String> roles,
+            List<String> permissions,
+            String rawRefreshToken) {
+    }
+
+    private record PasswordResetDispatch(TenantUser user, String rawToken) {
+    }
+
+    private record RotationOutcome(RefreshResult result, boolean theft) {
+
+        static RotationOutcome success(RefreshResult result) {
+            return new RotationOutcome(result, false);
+        }
+
+        static RotationOutcome theftDetected() {
+            return new RotationOutcome(null, true);
+        }
+
+        static RotationOutcome invalid() {
+            return new RotationOutcome(null, false);
+        }
+    }
+}
