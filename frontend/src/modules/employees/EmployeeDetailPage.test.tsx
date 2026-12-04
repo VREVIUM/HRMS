@@ -6,7 +6,7 @@ import type { AxiosResponse } from 'axios'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EmployeeDetailPage } from './EmployeeDetailPage'
 import { api } from '../../services/api'
-import type { EmployeeDetail } from '../../types/employee'
+import type { EmployeeDetail, EmployeeHistoryEntry } from '../../types/employee'
 
 vi.mock('../../services/api', () => ({
   api: {
@@ -103,7 +103,12 @@ describe('EmployeeDetailPage', () => {
       if (url === '/employees/employee-1') {
         return Promise.resolve({ data: employee } as AxiosResponse)
       }
-      if (url.endsWith('/addresses') || url.endsWith('/contacts') || url.endsWith('/documents')) {
+      if (
+        url.endsWith('/addresses') ||
+        url.endsWith('/contacts') ||
+        url.endsWith('/documents') ||
+        url.endsWith('/history')
+      ) {
         return Promise.resolve({ data: [] } as AxiosResponse)
       }
       return Promise.reject(new Error(`Unexpected request: ${url}`))
@@ -143,6 +148,50 @@ describe('EmployeeDetailPage', () => {
     expect(
       await screen.findByText('Employment status updated to INACTIVE.')
     ).toBeInTheDocument()
+  })
+
+  it('shows a read-only history timeline', async () => {
+    const user = userEvent.setup()
+    const history: EmployeeHistoryEntry[] = [
+      {
+        employeeHistoryId: 'history-1',
+        employeeId: 'employee-1',
+        changeType: 'DEPARTMENT',
+        oldValue: {
+          departmentId: 'department-1',
+          departmentName: 'Engineering',
+        },
+        newValue: {
+          departmentId: 'department-2',
+          departmentName: 'Product',
+        },
+        effectiveFrom: '2026-02-01T10:00:00Z',
+        changedBy: 'user-12345678',
+        changeReason: null,
+      },
+    ]
+    vi.mocked(api.get).mockImplementation((url) => {
+      if (url === '/employees/employee-1') {
+        return Promise.resolve({ data: employee } as AxiosResponse)
+      }
+      if (url === '/employees/employee-1/history') {
+        return Promise.resolve({ data: history } as AxiosResponse)
+      }
+      if (url.endsWith('/addresses') || url.endsWith('/contacts') || url.endsWith('/documents')) {
+        return Promise.resolve({ data: [] } as AxiosResponse)
+      }
+      return Promise.reject(new Error(`Unexpected request: ${url}`))
+    })
+    renderPage()
+
+    expect(await screen.findByText('Asha Rao')).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: 'History' }))
+
+    expect(await screen.findByText('Department')).toBeInTheDocument()
+    expect(screen.getByText('Engineering')).toBeInTheDocument()
+    expect(screen.getByText('Product')).toBeInTheDocument()
+    expect(screen.getByText(/Changed by/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument()
   })
 
   it('does not render management actions for read-only users', async () => {
