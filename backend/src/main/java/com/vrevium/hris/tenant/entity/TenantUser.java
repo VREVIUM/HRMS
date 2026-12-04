@@ -99,6 +99,18 @@ public class TenantUser {
         return tenantUserId;
     }
 
+    public void markEmailVerified() {
+        this.emailVerified = true;
+        this.updatedAt = Instant.now();
+        this.rowVersion = this.rowVersion + 1;
+    }
+
+    public void changePassword(String passwordHash) {
+        this.passwordHash = passwordHash;
+        this.updatedAt = Instant.now();
+        this.rowVersion = this.rowVersion + 1;
+    }
+
     public UUID getTenantId() {
         return tenantId;
     }
