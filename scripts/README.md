@@ -1,69 +1,172 @@
-# Vrevium HRIS — Startup Scripts
+# Vrevium HRIS — Universal Launcher Scripts
 
-This directory contains two production-ready startup scripts for Vrevium HRIS.
+This directory contains two **identical** universal launcher scripts for managing the Vrevium HRIS stack:
 
-## Scripts
+| Script | Platform |
+|--------|----------|
+| `vrm-hris-start.ps1` | Windows (PowerShell 5.1+) |
+| `vrm-hris-start.sh` | Linux/macOS (bash) |
 
-| Script | Platform | Purpose |
-|--------|----------|---------|
-| `start-local.ps1` | Windows (PowerShell 5.1+) | Local development — starts PostgreSQL 17 (Docker), Spring Boot backend (dev profile), Vite frontend |
-| `start-prod.sh` | Linux (bash) | Production — runs built JAR with prod profile, optionally serves frontend static build |
+Both scripts provide **identical functionality** — a universal menu-driven launcher to manage the complete Vrevium HRIS stack (Database, Backend, Frontend).
 
 ---
 
-## Quick Start — Windows Local Development
+## Quick Start
 
-### Prerequisites
-- Docker Desktop running
-- Java 21 (Temurin/OpenJDK)
-- Maven 3.9+
-- Node.js 20+ (LTS)
-
-### First-time setup
+### Windows (PowerShell)
 ```powershell
-# 1. Database config
-cd database
-Copy-Item .env.example .env
-# Edit database/.env — set DB_PASSWORD
+# Interactive menu (default)
+.\scripts\vrm-hris-start.ps1
 
-# 2. Backend config
-cd ..\backend
-Copy-Item .env.example .env
-# Edit backend/.env — set ALL required variables:
+# Non-interactive actions
+.\scripts\vrm-hris-start.ps1 --action start-all
+.\scripts\vrm-hris-start.ps1 --action stop-all
+.\scripts\vrm-hris-start.ps1 --action status
+.\scripts\vrm-hris-start.ps1 --action start-db
+.\scripts\vrm-hris-start.ps1 --action start-backend
+.\scripts\vrm-hris-start.ps1 --action start-frontend
+```
+
+### Linux/macOS (bash)
+```bash
+# Interactive menu (default)
+./scripts/vrm-hris-start.sh
+
+# Non-interactive actions
+./scripts/vrm-hris-start.sh --action start-all
+./scripts/vrm-hris-start.sh --action stop-all
+./scripts/vrm-hris-start.sh --action status
+./scripts/vrm-hris-start.sh --action start-db
+./scripts/vrm-hris-start.sh --action start-backend
+./scripts/vrm-hris-start.sh --action start-frontend
+```
+
+---
+
+## Prerequisites
+
+| Tool | Version |
+|------|---------|
+| Docker | 20.10+ |
+| Java | 21 (OpenJDK/Temurin) |
+| Maven | 3.9+ |
+| Node.js | 20+ (LTS) |
+| npm | 10+ |
+
+---
+
+## First-Time Setup
+
+### 1. Database Configuration
+```bash
+cd database
+cp .env.example .env
+# Edit database/.env and set DB_PASSWORD
+```
+
+### 2. Backend Configuration
+```bash
+cd backend
+cp .env.example .env
+# Edit backend/.env with ALL required variables:
 #   DB_URL, DB_USERNAME, DB_PASSWORD,
 #   APP_DB_RUNTIME_USERNAME, APP_DB_RUNTIME_PASSWORD, JWT_SECRET
 #   (plus optional: APP_PLATFORM_ADMIN_PASSWORD, FRONTEND_BASE_URL, CORS_ALLOWED_ORIGINS)
-
-# 3. Frontend config (optional — defaults work for local)
-cd ..\frontend
-Copy-Item .env.example .env
 ```
 
-### Run
+### 3. Frontend Configuration (optional)
+```bash
+cd frontend
+cp .env.example .env
+```
+
+---
+
+## Required Environment Variables
+
+The backend validates these **six required variables** at startup (fail-fast):
+
+| Variable | Role | Description |
+|----------|------|-------------|
+| `DB_URL` | both | JDBC connection URL |
+| `DB_USERNAME` | `vrevium_app` | Migration owner username |
+| `DB_PASSWORD` | `vrevium_app` | Migration owner password |
+| `APP_DB_RUNTIME_USERNAME` | `vrevium_runtime` | Runtime role username |
+| `APP_DB_RUNTIME_PASSWORD` | `vrevium_runtime` | Runtime role password |
+| `JWT_SECRET` | application | HS256 signing secret (≥ 32 bytes) |
+
+**Credential Split Enforced**: `DB_USERNAME` (migration owner `vrevium_app`) **must differ** from `APP_DB_RUNTIME_USERNAME` (runtime role `vrevium_runtime`).
+
+---
+
+## Available Actions
+
+| Action | Description |
+|--------|-------------|
+| `start-all` | Start Database + Backend + Frontend |
+| `stop-all` | Stop all services |
+| `restart-all` | Restart all services |
+| `status` | Show status of all components |
+| `start-db` | Start PostgreSQL 17 (Docker) |
+| `stop-db` | Stop PostgreSQL |
+| `remove-db` | Remove database container + volumes |
+| `db-status` | Show database status |
+| `start-backend` | Build JAR + start Spring Boot (dev profile) |
+| `stop-backend` | Stop backend |
+| `backend-status` | Show backend status + health |
+| `start-frontend` | Start Vite dev server |
+| `stop-frontend` | Stop frontend |
+| `frontend-status` | Show frontend status |
+| `backup-db` | Create pg_dump backup |
+| `list-backups` | List available backups |
+| `restore-db` | Restore from backup |
+
+---
+
+## Interactive Menu Mode
+
+Run without arguments to launch the interactive menu:
+
 ```powershell
-# From repository root
-.\scripts\start-local.ps1
+# Windows
+.\scripts\vrm-hris-start.ps1
 ```
 
-### Options
-| Switch | Effect |
-|--------|--------|
-| `-StopDatabase` | Stop PostgreSQL container on script exit (default: keep running) |
-| `-NoFrontend` | Skip frontend dev server |
-| `-Help` | Show full help |
+```bash
+# Linux/macOS
+./scripts/vrm-hris-start.sh
+```
 
-### What it does
-1. Validates Docker, Java 21, Maven, Node
-2. Loads `database/.env` and `backend/.env` (creates from `.env.example` if missing, then aborts for you to fill secrets)
-3. Pre-flight: checks 6 required env vars, JWT_SECRET ≥ 32 bytes, credential split (`DB_USERNAME` ≠ `APP_DB_RUNTIME_USERNAME`), ports free
-4. `docker compose up -d` in `database/` → waits for healthcheck
-5. `mvn spring-boot:run` (dev profile, Windows timezone flag auto-applied via `windows-timezone` Maven profile)
-6. `npm install` (if needed) → `npm run dev`
-7. Health-gates: `/api/v1/health` + `/actuator/health` + frontend port
-8. Prints summary with URLs and PIDs
-9. On Ctrl+C: stops child processes; optionally stops database
+**Menu Options (1-20):**
+```
+Database:
+  1. Start Database          2. Stop Database
+  3. Remove Database + Vols  4. Database Status
 
-### URLs after start
+Backend:
+  5. Start Backend           6. Stop Backend
+  7. Backend Status          8. Follow Backend Logs
+  9. Follow Backend Error Logs
+
+Frontend:
+ 10. Start Frontend         11. Stop Frontend
+ 12. Frontend Status        13. Follow Frontend Logs
+
+Full Stack:
+ 14. Start All              15. Stop All
+ 16. Restart All            17. Show Full Status
+
+Database Management:
+ 18. Backup Database        19. List Backups
+ 20. Restore Database
+
+  0. Exit
+```
+
+---
+
+## URLs After `start-all`
+
 | Service | URL |
 |---------|-----|
 | Backend API | http://localhost:8080/api/v1 |
@@ -75,195 +178,75 @@ Copy-Item .env.example .env
 
 ---
 
-## Quick Start — Linux Production
+## Architecture Notes
 
-### Prerequisites
-- Java 21
-- Maven 3.9+ (for `--build`)
-- Node.js 20+ & `npx serve` (if `--serve-frontend`)
-- PostgreSQL 17 **external** (not managed by this script)
-- Non-root service user (e.g., `hrevium`)
+### Credential Split (Enforced)
+- `DB_USERNAME` = `vrevium_app` → **Flyway migrations only**
+- `APP_DB_RUNTIME_USERNAME` = `vrevium_runtime` → **Application runtime** (RLS enforced)
 
-### First-time setup
+### Timezone Handling
+- **Windows**: `-Duser.timezone=Asia/Kolkata` applied via Maven profile
+- **Linux**: JVM default UTC; JDBC URL `TimeZone=Asia/Kolkata` handles it
+
+### Health Gates
+- `/api/v1/health` → `{"status":"UP","service":"vrevium-hris"}`
+- `/actuator/health` → `{"status":"UP"}`
+
+---
+
+## Backup & Restore
+
+Backups stored in `backups/` directory (auto-created):
 ```bash
-# 1. Create production env file (chmod 600!)
-sudo mkdir -p /etc/vrevium
-sudo tee /etc/vrevium/hris.env >/dev/null <<'EOF'
-DB_URL=jdbc:postgresql://<db-host>:5432/vrevium_hris?stringtype=unspecified&TimeZone=Asia%2FKolkata
-DB_USERNAME=vrevium_app
-DB_PASSWORD=<migration-owner-password>
-APP_DB_RUNTIME_USERNAME=vrevium_runtime
-APP_DB_RUNTIME_PASSWORD=<runtime-role-password>
-JWT_SECRET=<at-least-32-bytes-utf8>
-APP_PLATFORM_ADMIN_PASSWORD=<strong-password>
-FRONTEND_BASE_URL=https://hris.example.com
-CORS_ALLOWED_ORIGINS=https://hris.example.com
-SPRING_PROFILES_ACTIVE=prod
-MAIL_HOST=smtp.example.com
-MAIL_PORT=587
-MAIL_USERNAME=hris@example.com
-MAIL_PASSWORD=<smtp-password>
-MAIL_FROM=Vrevium HRIS <noreply@hris.example.com>
-EOF
-sudo chmod 600 /etc/vrevium/hris.env
-sudo chown hrevium:hrevium /etc/vrevium/hris.env
+# Create backup
+./scripts/vrm-hris-start.sh --action backup-db
+
+# List backups
+./scripts/vrm-hris-start.sh --action list-backups
+
+# Restore (interactive selection)
+./scripts/vrm-hris-start.sh --action restore-db
 ```
 
-### Run (foreground — for systemd)
+---
+
+## Troubleshooting
+
+### Port Conflicts
 ```bash
-# Build + start (foreground, logs to stdout)
-/path/to/scripts/start-prod.sh --build --foreground
+# Check what's using ports 8080, 5173, 5432
+netstat -ano | findstr ":8080\|:5173\|:5432"
 ```
 
-### Run (background — manual)
+### Docker Not Running
 ```bash
-# Build + start in background
-/path/to/scripts/start-prod.sh --build
-
-# Check status
-/path/to/scripts/start-prod.sh --status
-
-# Stop gracefully
-/path/to/scripts/start-prod.sh --stop
+# Start Docker Desktop (Windows) or docker service (Linux)
 ```
 
-### Options
-| Option | Effect |
-|--------|--------|
-| `--env-file PATH` | Env file path (default: `/etc/vrevium/hris.env`, fallback: `backend/.env`) |
-| `--build` | Run `mvn clean package -DskipTests` before starting |
-| `--serve-frontend` | Build & serve frontend with `npx serve` (default: on) |
-| `--no-serve-frontend` | Skip frontend; print reverse-proxy instructions |
-| `--foreground` | Run in foreground (for systemd/journald) |
-| `--stop` | Graceful SIGTERM → SIGKILL |
-| `--status` | Check process + health |
-| `--help` | Show help + systemd unit example |
-
-### What it does
-1. Loads env file (refuses world-readable files, enforces `chmod 600`)
-2. Validates 6 required vars + JWT_SECRET ≥ 32 bytes + credential split
-3. Enforces `SPRING_PROFILES_ACTIVE=prod` (overrides & warns if not set)
-4. Checks database connectivity (via `psql` if available)
-5. Builds JAR if `--build` or JAR missing
-6. Starts `java -jar <jar>` (**no** `-Duser.timezone` on Linux — URL `TimeZone` handles it)
-7. Health-gates: `/actuator/health` + `/api/v1/health`
-8. Optionally builds & serves frontend (`npm ci && npm run build` → `npx serve`)
-9. Prints production summary (HTTPS expected at reverse proxy)
-
-### Systemd Unit Example
-```ini
-# /etc/systemd/system/vrevium-hris.service
-[Unit]
-Description=Vrevium HRIS Backend
-After=network.target postgresql.service
-Requires=postgresql.service
-
-[Service]
-Type=simple
-User=hrevium
-Group=hrevium
-EnvironmentFile=/etc/vrevium/hris.env
-ExecStart=/opt/vrevium-hris/scripts/start-prod.sh --foreground
-ExecStop=/opt/vrevium-hris/scripts/start-prod.sh --stop
-Restart=on-failure
-RestartSec=10
-LimitNOFILE=65536
-
-[Install]
-WantedBy=multi-user.target
-```
-Enable: `sudo systemctl daemon-reload && sudo systemctl enable --now vrevium-hris`
+### Frontend PID Tracking (Windows Limitation)
+On Windows, the frontend PID tracked is the `cmd.exe` parent process. After launching Vite, the parent `cmd.exe` exits while the Node.js/Vite child continues running. The health check still works, but `frontend-status` may show "Not running" after the parent exits.
 
 ---
 
-## Architecture Compliance Checklist
+## Exit Codes
 
-Both scripts enforce:
-
-- ✅ **Six required env vars** validated before launch (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `APP_DB_RUNTIME_USERNAME`, `APP_DB_RUNTIME_PASSWORD`, `JWT_SECRET`)
-- ✅ **JWT_SECRET ≥ 32 bytes** (UTF-8)
-- ✅ **Credential split**: `DB_USERNAME` (migration owner `vrevium_app`) ≠ `APP_DB_RUNTIME_USERNAME` (runtime role `vrevium_runtime`)
-- ✅ **Profile correctness**: dev (Windows) / prod (Linux)
-- ✅ **Timezone handling**: Windows → `-Duser.timezone=Asia/Kolkata` (via Maven profile); Linux → **no flag**, URL `TimeZone=Asia/Kolkata` suffices
-- ✅ **Health gates**: `/api/v1/health` (200 `{"status":"UP","service":"vrevium-hris"}`) + `/actuator/health` (200 `{"status":"UP"}`)
-- ✅ **RLS runtime role**: Pre-flight asserts `APP_DB_RUNTIME_USERNAME` ≠ `DB_USERNAME`
-- ✅ **Cleanup/trap**: PowerShell `Register-ObjectEvent` on Ctrl+C; bash `trap` on EXIT/TERM/INT
-- ✅ **Distinct exit codes**: 0/1/2/3/4/5/6
-- ✅ **No hardcoded secrets**: All from `.env` files (gitignored)
-- ✅ **Masked logging**: Secrets masked in all output
-- ✅ **Idempotent & re-runnable**
+| Code | Meaning |
+|------|---------|
+| 0 | Success |
+| 1 | Generic error |
+| 2 | Bad usage / unknown action |
+| 3 | Missing/invalid configuration |
+| 4 | Missing dependency |
+| 5 | Health check timeout |
+| 6 | Port in use |
 
 ---
 
-## Discovered Values (Reference)
+## Files in This Directory
 
-| Item | Value |
-|------|-------|
-| Backend artifactId | `vrevium-hris` |
-| Backend version | `1.0.0-SNAPSHOT` |
-| Final JAR name | `vrevium-hris-1.0.0-SNAPSHOT.jar` |
-| Java version | 21 |
-| Server port | 8080 |
-| Default profile | `dev` |
-| Dev profile exposes | `/actuator/health,info`, `/v3/api-docs`, `/swagger-ui`, dev email capture |
-| Prod profile exposes | `/actuator/health` only |
-| `app.jwt.secret` | `${JWT_SECRET}` |
-| `app.tenant.test-header.enabled` | `dev:true`, `prod:false` |
-| `app.email.capture-enabled` | `dev:true`, `prod:false` |
-| `app.security.public-api-docs` | `dev:true`, `prod:false` |
-| CORS property | `app.cors.allowed-origins` (default `http://localhost:5173`) |
-| DB Compose service | `postgres` |
-| DB container name | `vrevium-hris-postgres` |
-| DB host port | `127.0.0.1:5432` |
-| DB name | `vrevium_hris` |
-| DB bootstrap user | `vrevium_app` |
-| Healthcheck | `pg_isready -U vrevium_app -d vrevium_hris` |
-| Frontend dev script | `npm run dev` (Vite, port 5173) |
-| Frontend build script | `npm run build` |
-| Frontend preview | `npm run preview` |
-| Frontend env var | `VITE_API_BASE_URL` (default `http://localhost:8080/api/v1`) |
-| Existing startup scripts | **None found** (no `.ps1`, `.sh`, `.bat`, `.cmd` in repo) |
+| File | Platform |
+|------|----------|
+| `vrm-hris-start.ps1` | Windows PowerShell 5.1+ |
+| `vrm-hris-start.sh` | Linux/macOS bash |
 
----
-
-## Assumptions & Discrepancies
-
-1. **No `.env.example` files existed** in `backend/` or `database/` — created `backend/.env.example` from ARCHITECTURE.md documented template; `database/.env.example` referenced in DATABASE_DESIGN.md but not present, user must create it with `DB_PASSWORD`.
-2. **Frontend `.env.example` exists** with only `VITE_API_BASE_URL` — no other Vite env vars required.
-3. **Vite dev server port** is 5173 (Vite default; confirmed by CORS config and ARCHITECTURE.md commands).
-4. **JAR name** follows Spring Boot convention: `vrevium-hris-1.0.0-SNAPSHOT.jar` — discovered via `pom.xml` artifactId + version.
-5. **Production database** is external — script does not start Docker Compose; validates connectivity only.
-6. **PlatformAdminSeedGuard** blocks prod startup if placeholder hash exists — script warns if `APP_PLATFORM_ADMIN_PASSWORD` unset; backend fails fast if needed.
-7. **No admin/sudo required** for either script — Windows script runs as current user; Linux script designed for non-root service user.
-8. **Windows timezone flag** is automatically applied by `spring-boot-maven-plugin` configuration + `windows-timezone` Maven profile (activated on Windows OS family) — script uses `mvn spring-boot:run` which inherits this.
-9. **Linux script omits `-Duser.timezone`** per ARCHITECTURE.md Decision 10 (Linux JVM defaults to UTC; JDBC URL `TimeZone` option handles Asia/Kolkata).
-10. **Frontend serve command** uses `npx serve` (zero-config static server) — alternative: user can run behind nginx/Caddy with `--no-serve-frontend`.
-
----
-
-## Self-Review Checklist
-
-| Requirement | `start-local.ps1` | `start-prod.sh` |
-|-------------|-------------------|-----------------|
-| No hardcoded secrets | ✅ | ✅ |
-| Six required env vars validated | ✅ | ✅ |
-| JWT_SECRET ≥ 32 bytes | ✅ | ✅ |
-| Correct profile (dev/prod) | ✅ | ✅ |
-| Timezone handling per OS | ✅ (via Maven profile) | ✅ (no flag, URL only) |
-| Health gate present | ✅ | ✅ |
-| RLS runtime role enforced | ✅ | ✅ |
-| Cleanup/trap on exit | ✅ (Ctrl+C event) | ✅ (trap EXIT/TERM/INT) |
-| Distinct exit codes | ✅ | ✅ |
-| Colored, prefixed logs | ✅ | ✅ |
-| Secrets masked in logs | ✅ | ✅ |
-| `.gitignore` covers `.env` | ✅ (verified) | ✅ (verified) |
-
----
-
-## Files Changed
-
-Only **new files added** — no application source, migration, test, or existing documentation modified:
-
-- `scripts/start-local.ps1`
-- `scripts/start-prod.sh`
-- `scripts/README.md`
+Both scripts implement **identical functionality** — choose based on your platform.
