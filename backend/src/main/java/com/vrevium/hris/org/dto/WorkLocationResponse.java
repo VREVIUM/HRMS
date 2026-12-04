@@ -1,0 +1,21 @@
+package com.vrevium.hris.org.dto;
+
+import java.time.Instant;
+import java.util.UUID;
+
+public record WorkLocationResponse(
+        UUID workLocationId,
+        UUID branchId,
+        String branchName,
+        String workLocationCode,
+        String workLocationName,
+        String addressLine1,
+        String addressLine2,
+        String city,
+        String state,
+        String pinCode,
+        boolean active,
+        Instant createdAt,
+        Instant updatedAt
+) {
+}

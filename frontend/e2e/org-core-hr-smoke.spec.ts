@@ -1,0 +1,103 @@
+import { test, expect } from '@playwright/test'
+
+const API_BASE = 'http://localhost:8080/api/v1'
+const PASSWORD = 'StrongPass#2026'
+
+/**
+ * Local-only Phase 4 smoke test. Tagged @smoke and not CI-gated.
+ *
+ * Requires the backend on :8080 with the dev profile (email capture enabled).
+ * The created employee uses the administrator's sign-in email as its official
+ * email because tenant-user provisioning for employees is outside Phase 4
+ * scope; that mapping makes /employees/me resolvable for this flow.
+ */
+test.describe('@smoke Phase 4 organization and core HR', () => {
+  test('maintains org masters and creates an employee seen on My Profile', async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(90_000)
+    const health = await request.get(`${API_BASE}/health`).catch(() => null)
+    test.skip(!health || !health.ok(), 'Backend is not running on :8080 with the dev profile')
+
+    const suffix = Date.now().toString(36)
+    const email = `org-smoke-${suffix}@example.com`
+    const slug = `org-smoke-${suffix}`
+    const organizationName = `Org Smoke ${suffix}`
+
+    const registration = await request.post(`${API_BASE}/auth/register`, {
+      data: {
+        organizationName,
+        slug,
+        businessEmail: `hello-${slug}@example.com`,
+        contactPerson: 'Org Smoke Contact',
+        contactNumber: '+91 90000 00000',
+        adminFullName: 'Org Smoke Admin',
+        adminEmail: email,
+        adminPassword: PASSWORD,
+      },
+    })
+    expect(registration.status()).toBe(201)
+
+    const captured = await request.get(
+      `${API_BASE}/auth/dev/email-links?email=${encodeURIComponent(email)}`
+    )
+    expect(captured.ok()).toBeTruthy()
+    const links = (await captured.json()) as Array<{ type: string; token: string }>
+    const verification = links.find((link) => link.type === 'EMAIL_VERIFICATION')
+    expect(verification).toBeTruthy()
+    const verified = await request.post(`${API_BASE}/auth/verify-email`, {
+      data: { token: verification!.token },
+    })
+    expect(verified.status()).toBe(204)
+
+    await page.goto('/login')
+    await page.getByLabel('Email').fill(email)
+    await page.getByLabel('Password').fill(PASSWORD)
+    await page.click('button:has-text("Sign In")')
+    await expect(page.locator('h1:has-text("Welcome, Org Smoke Admin")')).toBeVisible({
+      timeout: 10000,
+    })
+
+    // Organization profile is provisioned during registration.
+    await page.getByRole('link', { name: 'Profile', exact: true }).click()
+    await expect(page.locator('h1:has-text("Organization Profile")')).toBeVisible()
+    await expect(page.getByLabel('Legal name')).toHaveValue(organizationName)
+    await expect(page.getByLabel('Employee code prefix')).toHaveValue('VRE')
+
+    // Create a department.
+    await page.getByRole('link', { name: 'Departments', exact: true }).click()
+    await expect(page.locator('h1:has-text("Departments")')).toBeVisible()
+    await page.getByRole('button', { name: 'New department' }).click()
+    await page.getByLabel('Department code *').fill('ENG')
+    await page.getByLabel('Department name *').fill('Engineering')
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByRole('cell', { name: 'Engineering', exact: true })).toBeVisible()
+
+    // Create an employee whose official email matches the signed-in user.
+    await page.getByRole('link', { name: 'Employees', exact: true }).click()
+    await expect(page.locator('h1:has-text("Employees")')).toBeVisible()
+    await page.getByRole('link', { name: 'New employee' }).click()
+    await expect(page.locator('h1:has-text("New employee")')).toBeVisible()
+    await page.getByLabel('First name *').fill('Smoke')
+    await page.getByLabel('Last name *').fill('Employee')
+    await page.getByLabel('Official email *').fill(email)
+    await page.getByLabel('Department').selectOption({ label: 'ENG · Engineering' })
+    await page.getByRole('button', { name: 'Create employee' }).click()
+
+    await expect(page.locator('h1:has-text("Smoke Employee")')).toBeVisible({
+      timeout: 10000,
+    })
+    await expect(page.locator('text=VRE-0001')).toBeVisible()
+
+    // The employee record is visible through the self-service endpoint.
+    await page.getByRole('link', { name: 'My Profile', exact: true }).click()
+    await expect(page.locator('h1:has-text("Smoke Employee")')).toBeVisible()
+    await expect(page.locator(`text=${email}`).first()).toBeVisible()
+
+    // The directory list remains free of private fields.
+    await page.getByRole('link', { name: 'Employees', exact: true }).click()
+    await expect(page.getByRole('cell', { name: /Smoke Employee/ })).toBeVisible()
+    await expect(page.locator('text=Date of birth')).toHaveCount(0)
+  })
+})

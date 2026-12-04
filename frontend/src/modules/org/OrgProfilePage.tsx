@@ -1,0 +1,411 @@
+import { useEffect, useState } from 'react'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { z } from 'zod'
+import { api } from '../../services/api'
+import { apiErrorMessage } from '../../auth/apiErrorMessage'
+import { useAuth } from '../../auth/AuthContext'
+import { RequirePermission } from '../../components/RequirePermission'
+import { TextField } from '../../components/FormFields'
+import type { OrganizationProfile, OrganizationProfileUpdate } from '../../types/org'
+
+const profileSchema = z.object({
+  legalName: z.string().max(200, 'Legal name supports up to 200 characters'),
+  logoUrl: z.string().max(500, 'Logo URL supports up to 500 characters'),
+  website: z.string().max(200, 'Website supports up to 200 characters'),
+  businessEmail: z.union([
+    z.literal(''),
+    z.string().email('Business email must be valid').max(255),
+  ]),
+  contactNumber: z.string().max(30, 'Contact number supports up to 30 characters'),
+  addressLine1: z.string().max(200),
+  addressLine2: z.string().max(200),
+  city: z.string().max(100),
+  state: z.string().max(100),
+  pinCode: z.union([
+    z.literal(''),
+    z.string().regex(/^[1-9][0-9]{5}$/, 'PIN code must be 6 digits and cannot start with 0'),
+  ]),
+  country: z.union([z.literal(''), z.string().length(2, 'Country must be a two-letter code')]),
+  timezone: z.string().min(1, 'Timezone is required').max(50),
+  dateFormat: z.string().min(1, 'Date format is required').max(20),
+  weekStart: z.number().min(1, 'Week start must be between 1 and 7').max(7),
+  financialYearStartMonth: z
+    .number()
+    .min(1, 'Financial year start month must be between 1 and 12')
+    .max(12),
+  defaultWorkingDays: z
+    .number()
+    .min(1, 'Default working days must be between 1 and 7')
+    .max(7),
+  employeeCodePrefix: z
+    .string()
+    .min(1, 'Employee code prefix is required')
+    .max(10, 'Employee code prefix supports up to 10 characters')
+    .regex(/^[A-Za-z0-9-]+$/, 'Prefix may contain letters, digits and hyphens'),
+})
+
+type ProfileFormValues = z.infer<typeof profileSchema>
+
+const emptyProfile: ProfileFormValues = {
+  legalName: '',
+  logoUrl: '',
+  website: '',
+  businessEmail: '',
+  contactNumber: '',
+  addressLine1: '',
+  addressLine2: '',
+  city: '',
+  state: '',
+  pinCode: '',
+  country: '',
+  timezone: 'Asia/Kolkata',
+  dateFormat: 'DD-MM-YYYY',
+  weekStart: 1,
+  financialYearStartMonth: 4,
+  defaultWorkingDays: 5,
+  employeeCodePrefix: 'VRE',
+}
+
+function toFormValues(profile: OrganizationProfile): ProfileFormValues {
+  return {
+    legalName: profile.legalName ?? '',
+    logoUrl: profile.logoUrl ?? '',
+    website: profile.website ?? '',
+    businessEmail: profile.businessEmail ?? '',
+    contactNumber: profile.contactNumber ?? '',
+    addressLine1: profile.addressLine1 ?? '',
+    addressLine2: profile.addressLine2 ?? '',
+    city: profile.city ?? '',
+    state: profile.state ?? '',
+    pinCode: profile.pinCode ?? '',
+    country: profile.country ?? '',
+    timezone: profile.timezone,
+    dateFormat: profile.dateFormat,
+    weekStart: profile.weekStart,
+    financialYearStartMonth: profile.financialYearStartMonth,
+    defaultWorkingDays: profile.defaultWorkingDays,
+    employeeCodePrefix: profile.employeeCodePrefix,
+  }
+}
+
+function emptyToUndefined(value: string): string | undefined {
+  const trimmed = value.trim()
+  return trimmed === '' ? undefined : trimmed
+}
+
+export function OrgProfilePage() {
+  const { user } = useAuth()
+  const queryClient = useQueryClient()
+  const canWrite = user?.permissions.includes('ORG_PROFILE_WRITE') ?? false
+  const [saved, setSaved] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+
+  const profileQuery = useQuery({
+    queryKey: ['org-profile'],
+    queryFn: async () => {
+      const response = await api.get<OrganizationProfile>('/org/profile')
+      return response.data
+    },
+  })
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<ProfileFormValues>({
+    resolver: zodResolver(profileSchema),
+    defaultValues: emptyProfile,
+  })
+
+  useEffect(() => {
+    if (profileQuery.data) {
+      reset(toFormValues(profileQuery.data))
+    }
+  }, [profileQuery.data, reset])
+
+  const saveMutation = useMutation({
+    mutationFn: async (values: ProfileFormValues) => {
+      const payload: OrganizationProfileUpdate = {
+        legalName: emptyToUndefined(values.legalName),
+        logoUrl: emptyToUndefined(values.logoUrl),
+        website: emptyToUndefined(values.website),
+        businessEmail: emptyToUndefined(values.businessEmail),
+        contactNumber: emptyToUndefined(values.contactNumber),
+        addressLine1: emptyToUndefined(values.addressLine1),
+        addressLine2: emptyToUndefined(values.addressLine2),
+        city: emptyToUndefined(values.city),
+        state: emptyToUndefined(values.state),
+        pinCode: emptyToUndefined(values.pinCode),
+        country: emptyToUndefined(values.country),
+        timezone: values.timezone.trim(),
+        dateFormat: values.dateFormat,
+        weekStart: values.weekStart,
+        financialYearStartMonth: values.financialYearStartMonth,
+        defaultWorkingDays: values.defaultWorkingDays,
+        employeeCodePrefix: values.employeeCodePrefix.trim(),
+      }
+      const response = await api.put<OrganizationProfile>('/org/profile', payload)
+      return response.data
+    },
+    onSuccess: (updated) => {
+      queryClient.setQueryData(['org-profile'], updated)
+      reset(toFormValues(updated))
+      setSaveError(null)
+      setSaved(true)
+    },
+    onError: (error) => {
+      setSaved(false)
+      setSaveError(apiErrorMessage(error, 'Unable to save the organization profile.'))
+    },
+  })
+
+  const onSubmit = handleSubmit((values) => {
+    setSaved(false)
+    setSaveError(null)
+    saveMutation.mutate(values)
+  })
+
+  return (
+    <RequirePermission permission="ORG_PROFILE_READ">
+      <div className="max-w-4xl mx-auto space-y-4">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Organization Profile</h1>
+          <p className="text-gray-600 mt-1">
+            Company identity, contact details, and HR defaults for this tenant.
+          </p>
+        </div>
+
+        {!canWrite && (
+          <div className="p-3 bg-gray-50 border border-gray-200 rounded-md">
+            <p className="text-sm text-gray-600">
+              You have read-only access to the organization profile.
+            </p>
+          </div>
+        )}
+
+        {profileQuery.isLoading && (
+          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-gray-600">
+            Loading organization profile...
+          </div>
+        )}
+
+        {profileQuery.isError && (
+          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+            <p className="text-red-700 text-sm">Unable to load the organization profile.</p>
+            <button
+              type="button"
+              onClick={() => profileQuery.refetch()}
+              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
+        {profileQuery.data && (
+          <form
+            onSubmit={onSubmit}
+            aria-label="Organization profile"
+            className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 space-y-6"
+          >
+            {saved && (
+              <div role="status" className="p-3 bg-green-50 border border-green-200 rounded-md">
+                <p className="text-green-800 text-sm">Organization profile saved.</p>
+              </div>
+            )}
+            {saveError && (
+              <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-md">
+                <p className="text-red-800 text-sm">{saveError}</p>
+              </div>
+            )}
+
+            <section className="space-y-4">
+              <h2 className="text-lg font-semibold text-gray-900">Company</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <TextField
+                  label="Legal name"
+                  maxLength={200}
+                  disabled={!canWrite}
+                  error={errors.legalName?.message}
+                  {...register('legalName')}
+                />
+                <TextField
+                  label="Website"
+                  maxLength={200}
+                  disabled={!canWrite}
+                  error={errors.website?.message}
+                  {...register('website')}
+                />
+                <TextField
+                  label="Business email"
+                  type="email"
+                  maxLength={255}
+                  disabled={!canWrite}
+                  error={errors.businessEmail?.message}
+                  {...register('businessEmail')}
+                />
+                <TextField
+                  label="Contact number"
+                  maxLength={30}
+                  disabled={!canWrite}
+                  error={errors.contactNumber?.message}
+                  {...register('contactNumber')}
+                />
+                <TextField
+                  label="Logo URL"
+                  maxLength={500}
+                  disabled={!canWrite}
+                  error={errors.logoUrl?.message}
+                  {...register('logoUrl')}
+                />
+              </div>
+            </section>
+
+            <section className="space-y-4">
+              <h2 className="text-lg font-semibold text-gray-900">Address</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <TextField
+                  label="Address line 1"
+                  maxLength={200}
+                  disabled={!canWrite}
+                  error={errors.addressLine1?.message}
+                  {...register('addressLine1')}
+                />
+                <TextField
+                  label="Address line 2"
+                  maxLength={200}
+                  disabled={!canWrite}
+                  error={errors.addressLine2?.message}
+                  {...register('addressLine2')}
+                />
+                <TextField
+                  label="City"
+                  maxLength={100}
+                  disabled={!canWrite}
+                  error={errors.city?.message}
+                  {...register('city')}
+                />
+                <TextField
+                  label="State"
+                  maxLength={100}
+                  disabled={!canWrite}
+                  error={errors.state?.message}
+                  {...register('state')}
+                />
+                <TextField
+                  label="PIN code"
+                  maxLength={6}
+                  disabled={!canWrite}
+                  error={errors.pinCode?.message}
+                  {...register('pinCode')}
+                />
+                <TextField
+                  label="Country code"
+                  maxLength={2}
+                  hint="Two-letter ISO code, for example IN"
+                  disabled={!canWrite}
+                  error={errors.country?.message}
+                  {...register('country')}
+                />
+              </div>
+            </section>
+
+            <section className="space-y-4">
+              <h2 className="text-lg font-semibold text-gray-900">HR Defaults</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <TextField
+                  label="Timezone"
+                  maxLength={50}
+                  disabled={!canWrite}
+                  error={errors.timezone?.message}
+                  {...register('timezone')}
+                />
+                <TextField
+                  label="Date format"
+                  maxLength={20}
+                  hint="For example DD-MM-YYYY"
+                  disabled={!canWrite}
+                  error={errors.dateFormat?.message}
+                  {...register('dateFormat')}
+                />
+                <label className="block text-sm font-medium text-gray-700">
+                  Week starts on
+                  <select
+                    disabled={!canWrite}
+                    className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm disabled:bg-gray-50 disabled:text-gray-500"
+                    {...register('weekStart', { valueAsNumber: true })}
+                  >
+                    <option value={1}>Monday</option>
+                    <option value={2}>Tuesday</option>
+                    <option value={3}>Wednesday</option>
+                    <option value={4}>Thursday</option>
+                    <option value={5}>Friday</option>
+                    <option value={6}>Saturday</option>
+                    <option value={7}>Sunday</option>
+                  </select>
+                  {errors.weekStart?.message && (
+                    <p className="mt-1 text-xs text-red-600">{errors.weekStart.message}</p>
+                  )}
+                </label>
+                <TextField
+                  label="Financial year start month"
+                  type="number"
+                  min={1}
+                  max={12}
+                  disabled={!canWrite}
+                  error={errors.financialYearStartMonth?.message}
+                  {...register('financialYearStartMonth', { valueAsNumber: true })}
+                />
+                <TextField
+                  label="Default working days per week"
+                  type="number"
+                  min={1}
+                  max={7}
+                  disabled={!canWrite}
+                  error={errors.defaultWorkingDays?.message}
+                  {...register('defaultWorkingDays', { valueAsNumber: true })}
+                />
+                <TextField
+                  label="Employee code prefix"
+                  maxLength={10}
+                  hint="Used for generated codes, for example VRE-0001"
+                  disabled={!canWrite}
+                  error={errors.employeeCodePrefix?.message}
+                  {...register('employeeCodePrefix')}
+                />
+              </div>
+            </section>
+
+            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-gray-500 border-t border-gray-200 pt-4">
+              <div>
+                <dt>Profile ID</dt>
+                <dd className="font-mono break-all">
+                  {profileQuery.data.organizationProfileId}
+                </dd>
+              </div>
+              <div>
+                <dt>Tenant ID</dt>
+                <dd className="font-mono break-all">{profileQuery.data.tenantId}</dd>
+              </div>
+            </dl>
+
+            {canWrite && (
+              <div className="flex justify-end border-t border-gray-200 pt-4">
+                <button
+                  type="submit"
+                  disabled={saveMutation.isPending}
+                  className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700 disabled:opacity-50"
+                >
+                  {saveMutation.isPending ? 'Saving...' : 'Save profile'}
+                </button>
+              </div>
+            )}
+          </form>
+        )}
+      </div>
+    </RequirePermission>
+  )
+}

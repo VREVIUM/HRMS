@@ -3,6 +3,8 @@ package com.vrevium.hris.tenant.service;
 import com.vrevium.hris.auth.service.AuthService;
 import com.vrevium.hris.auth.service.EmailService;
 import com.vrevium.hris.exception.BusinessException;
+import com.vrevium.hris.org.entity.OrganizationProfile;
+import com.vrevium.hris.org.repository.OrganizationProfileRepository;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import com.vrevium.hris.tenant.dto.RegisteredTenantResponse;
 import com.vrevium.hris.tenant.dto.RegistrationRequest;
@@ -32,6 +34,7 @@ public class TenantService {
     private final TenantRepository tenantRepository;
     private final TenantUserRepository tenantUserRepository;
     private final TenantStatusHistoryRepository tenantStatusHistoryRepository;
+    private final OrganizationProfileRepository organizationProfileRepository;
     private final TenantAwareTransactionCallback transactionCallback;
     private final PasswordEncoder passwordEncoder;
     private final EntityManager entityManager;
@@ -42,6 +45,7 @@ public class TenantService {
             TenantRepository tenantRepository,
             TenantUserRepository tenantUserRepository,
             TenantStatusHistoryRepository tenantStatusHistoryRepository,
+            OrganizationProfileRepository organizationProfileRepository,
             TenantAwareTransactionCallback transactionCallback,
             PasswordEncoder passwordEncoder,
             EntityManager entityManager,
@@ -50,6 +54,7 @@ public class TenantService {
         this.tenantRepository = tenantRepository;
         this.tenantUserRepository = tenantUserRepository;
         this.tenantStatusHistoryRepository = tenantStatusHistoryRepository;
+        this.organizationProfileRepository = organizationProfileRepository;
         this.transactionCallback = transactionCallback;
         this.passwordEncoder = passwordEncoder;
         this.entityManager = entityManager;
@@ -93,6 +98,9 @@ public class TenantService {
                         request.contactNumber().trim(),
                         actorId);
                 tenantRepository.saveAndFlush(tenant);
+
+                organizationProfileRepository.saveAndFlush(new OrganizationProfile(
+                        tenantId, request.organizationName().trim(), actorId));
 
                 tenantStatusHistoryRepository.save(new TenantStatusHistory(
                         tenantId,

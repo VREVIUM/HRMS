@@ -1,0 +1,216 @@
+package com.vrevium.hris.org.entity;
+
+import com.vrevium.hris.common.persistence.BaseTenantEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+import java.util.UUID;
+
+@Entity
+@Table(name = "org_organization_profiles", schema = "vrmhr_org")
+public class OrganizationProfile extends BaseTenantEntity {
+
+    @Id
+    @Column(name = "organization_profile_id", nullable = false, updatable = false)
+    private UUID organizationProfileId;
+
+    @Column(name = "legal_name", length = 200)
+    private String legalName;
+
+    @Column(name = "logo_url", length = 500)
+    private String logoUrl;
+
+    @Column(name = "website", length = 200)
+    private String website;
+
+    @Column(name = "business_email", length = 255)
+    private String businessEmail;
+
+    @Column(name = "contact_number", length = 30)
+    private String contactNumber;
+
+    @Column(name = "address_line1", length = 200)
+    private String addressLine1;
+
+    @Column(name = "address_line2", length = 200)
+    private String addressLine2;
+
+    @Column(name = "city", length = 100)
+    private String city;
+
+    @Column(name = "state", length = 100)
+    private String state;
+
+    @Column(name = "pin_code", length = 10)
+    private String pinCode;
+
+    @Column(name = "country", nullable = false, length = 2)
+    private String country;
+
+    @Column(name = "timezone", nullable = false, length = 50)
+    private String timezone;
+
+    @Column(name = "date_format", nullable = false, length = 20)
+    private String dateFormat;
+
+    @Column(name = "week_start", nullable = false)
+    private short weekStart;
+
+    @Column(name = "financial_year_start_month", nullable = false)
+    private short financialYearStartMonth;
+
+    @Column(name = "default_working_days", nullable = false)
+    private short defaultWorkingDays;
+
+    @Column(name = "employee_code_prefix", nullable = false, length = 10)
+    private String employeeCodePrefix;
+
+    @Column(name = "employee_code_next_number", nullable = false)
+    private long employeeCodeNextNumber;
+
+    protected OrganizationProfile() {
+    }
+
+    public OrganizationProfile(UUID tenantId, String legalName, UUID actorId) {
+        this.organizationProfileId = UUID.randomUUID();
+        initializeCommon(tenantId, actorId);
+        this.legalName = legalName;
+        this.country = "IN";
+        this.timezone = "Asia/Kolkata";
+        this.dateFormat = "DD-MM-YYYY";
+        this.weekStart = 1;
+        this.financialYearStartMonth = 4;
+        this.defaultWorkingDays = 5;
+        this.employeeCodePrefix = "VRE";
+        this.employeeCodeNextNumber = 1;
+    }
+
+    public void update(
+            String legalName,
+            String logoUrl,
+            String website,
+            String businessEmail,
+            String contactNumber,
+            String addressLine1,
+            String addressLine2,
+            String city,
+            String state,
+            String pinCode,
+            String country,
+            String timezone,
+            String dateFormat,
+            short weekStart,
+            short financialYearStartMonth,
+            short defaultWorkingDays,
+            String employeeCodePrefix,
+            UUID actorId) {
+        this.legalName = legalName;
+        this.logoUrl = logoUrl;
+        this.website = website;
+        this.businessEmail = businessEmail;
+        this.contactNumber = contactNumber;
+        this.addressLine1 = addressLine1;
+        this.addressLine2 = addressLine2;
+        this.city = city;
+        this.state = state;
+        this.pinCode = pinCode;
+        this.country = country;
+        this.timezone = timezone;
+        this.dateFormat = dateFormat;
+        this.weekStart = weekStart;
+        this.financialYearStartMonth = financialYearStartMonth;
+        this.defaultWorkingDays = defaultWorkingDays;
+        this.employeeCodePrefix = employeeCodePrefix;
+        touch(actorId);
+    }
+
+    /**
+     * Reserves the next employee-code sequence value. The caller must hold a
+     * row lock on this profile (SELECT ... FOR UPDATE) so concurrent employee
+     * creation cannot read the same value.
+     */
+    public long takeNextEmployeeCodeNumber(UUID actorId) {
+        long reserved = this.employeeCodeNextNumber;
+        this.employeeCodeNextNumber = reserved + 1;
+        touch(actorId);
+        return reserved;
+    }
+
+    public UUID getOrganizationProfileId() {
+        return organizationProfileId;
+    }
+
+    public String getLegalName() {
+        return legalName;
+    }
+
+    public String getLogoUrl() {
+        return logoUrl;
+    }
+
+    public String getWebsite() {
+        return website;
+    }
+
+    public String getBusinessEmail() {
+        return businessEmail;
+    }
+
+    public String getContactNumber() {
+        return contactNumber;
+    }
+
+    public String getAddressLine1() {
+        return addressLine1;
+    }
+
+    public String getAddressLine2() {
+        return addressLine2;
+    }
+
+    public String getCity() {
+        return city;
+    }
+
+    public String getState() {
+        return state;
+    }
+
+    public String getPinCode() {
+        return pinCode;
+    }
+
+    public String getCountry() {
+        return country;
+    }
+
+    public String getTimezone() {
+        return timezone;
+    }
+
+    public String getDateFormat() {
+        return dateFormat;
+    }
+
+    public short getWeekStart() {
+        return weekStart;
+    }
+
+    public short getFinancialYearStartMonth() {
+        return financialYearStartMonth;
+    }
+
+    public short getDefaultWorkingDays() {
+        return defaultWorkingDays;
+    }
+
+    public String getEmployeeCodePrefix() {
+        return employeeCodePrefix;
+    }
+
+    public long getEmployeeCodeNextNumber() {
+        return employeeCodeNextNumber;
+    }
+}

@@ -1,0 +1,127 @@
+package com.vrevium.hris.org.service;
+
+import com.vrevium.hris.common.audit.AuditActor;
+import com.vrevium.hris.common.dto.PageResponse;
+import com.vrevium.hris.org.dto.DesignationRequest;
+import com.vrevium.hris.org.dto.DesignationResponse;
+import com.vrevium.hris.org.dto.OrgStatusUpdateRequest;
+import com.vrevium.hris.org.entity.Designation;
+import com.vrevium.hris.org.mapper.OrgMapper;
+import com.vrevium.hris.org.repository.DesignationRepository;
+import com.vrevium.hris.org.validation.OrgValidation;
+import com.vrevium.hris.security.AuthenticatedUser;
+import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+
+import java.util.UUID;
+
+@Service
+public class DesignationService {
+
+    private final DesignationRepository designationRepository;
+    private final OrgReferenceGuard referenceGuard;
+    private final TenantAwareTransactionCallback transactionCallback;
+    private final AuditActor auditActor;
+
+    public DesignationService(
+            DesignationRepository designationRepository,
+            OrgReferenceGuard referenceGuard,
+            TenantAwareTransactionCallback transactionCallback,
+            AuditActor auditActor) {
+        this.designationRepository = designationRepository;
+        this.referenceGuard = referenceGuard;
+        this.transactionCallback = transactionCallback;
+        this.auditActor = auditActor;
+    }
+
+    public PageResponse<DesignationResponse> list(
+            AuthenticatedUser principal, String q, Pageable pageable) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        String pattern = searchPattern(q);
+        return transactionCallback.executeInTenant(tenantId, () -> PageResponse.from(
+                designationRepository.search(pattern, pageable).map(OrgMapper::toResponse)));
+    }
+
+    public DesignationResponse get(UUID designationId, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        return transactionCallback.executeInTenant(tenantId,
+                () -> OrgMapper.toResponse(loadActive(designationId)));
+    }
+
+    public DesignationResponse create(DesignationRequest request, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        String code = OrgValidation.normalizeCode(request.designationCode());
+
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            OrgValidation.requireAvailableCode(
+                    designationRepository.existsActiveCode(code), "Designation");
+            Designation designation = new Designation(
+                    tenantId,
+                    code,
+                    OrgValidation.normalizeName(request.designationName()),
+                    OrgValidation.normalizeOptional(request.description()),
+                    actorId);
+            designationRepository.saveAndFlush(designation);
+            return OrgMapper.toResponse(designation);
+        });
+    }
+
+    public DesignationResponse update(
+            UUID designationId, DesignationRequest request, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        String code = OrgValidation.normalizeCode(request.designationCode());
+
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Designation designation = loadActive(designationId);
+            OrgValidation.requireAvailableCode(
+                    designationRepository.existsActiveCodeExcluding(code, designationId),
+                    "Designation");
+            designation.update(
+                    code,
+                    OrgValidation.normalizeName(request.designationName()),
+                    OrgValidation.normalizeOptional(request.description()),
+                    actorId);
+            designationRepository.saveAndFlush(designation);
+            return OrgMapper.toResponse(designation);
+        });
+    }
+
+    public DesignationResponse updateStatus(
+            UUID designationId, OrgStatusUpdateRequest request, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Designation designation = loadActive(designationId);
+            designation.changeActive("ACTIVE".equals(request.status()), actorId);
+            designationRepository.saveAndFlush(designation);
+            return OrgMapper.toResponse(designation);
+        });
+    }
+
+    public void delete(UUID designationId, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+
+        transactionCallback.executeInTenant(tenantId, () -> {
+            Designation designation = loadActive(designationId);
+            referenceGuard.assertNoActiveEmployeesForDesignation(tenantId, designationId);
+            designation.softDelete(actorId);
+            designationRepository.saveAndFlush(designation);
+            return null;
+        });
+    }
+
+    private Designation loadActive(UUID designationId) {
+        return designationRepository.findActiveById(designationId)
+                .orElseThrow(() -> OrgValidation.notFound("Designation"));
+    }
+
+    private String searchPattern(String q) {
+        String normalized = OrgValidation.normalizeOptional(q);
+        return normalized == null ? null : "%" + normalized.toLowerCase() + "%";
+    }
+}

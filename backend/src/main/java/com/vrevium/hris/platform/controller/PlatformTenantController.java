@@ -1,6 +1,6 @@
 package com.vrevium.hris.platform.controller;
 
-import com.vrevium.hris.platform.dto.PageResponse;
+import com.vrevium.hris.common.dto.PageResponse;
 import com.vrevium.hris.platform.dto.PlatformTenantSummary;
 import com.vrevium.hris.platform.dto.TenantStatusUpdateRequest;
 import com.vrevium.hris.platform.service.PlatformTenantService;

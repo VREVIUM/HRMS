@@ -1,0 +1,21 @@
+package com.vrevium.hris.org.dto;
+
+import java.time.Instant;
+import java.util.UUID;
+
+public record BranchResponse(
+        UUID branchId,
+        String branchCode,
+        String branchName,
+        String addressLine1,
+        String addressLine2,
+        String city,
+        String state,
+        String pinCode,
+        String country,
+        String timezone,
+        boolean active,
+        Instant createdAt,
+        Instant updatedAt
+) {
+}

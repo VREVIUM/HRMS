@@ -1,4 +1,4 @@
-package com.vrevium.hris.platform.dto;
+package com.vrevium.hris.common.dto;
 
 import org.springframework.data.domain.Page;
 
@@ -15,6 +15,15 @@ public record PageResponse<T>(
     public static <T> PageResponse<T> from(Page<T> page) {
         return new PageResponse<>(
                 page.getContent(),
+                page.getNumber(),
+                page.getSize(),
+                page.getTotalElements(),
+                page.getTotalPages());
+    }
+
+    public static <T> PageResponse<T> of(Page<?> page, List<T> content) {
+        return new PageResponse<>(
+                content,
                 page.getNumber(),
                 page.getSize(),
                 page.getTotalElements(),
