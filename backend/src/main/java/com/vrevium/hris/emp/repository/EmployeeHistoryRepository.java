@@ -1,0 +1,19 @@
+package com.vrevium.hris.emp.repository;
+
+import com.vrevium.hris.emp.entity.EmployeeHistory;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.util.List;
+import java.util.UUID;
+
+public interface EmployeeHistoryRepository extends JpaRepository<EmployeeHistory, UUID> {
+
+    @Query("""
+            select h from EmployeeHistory h
+            where h.employeeId = :employeeId
+            order by h.effectiveFrom asc, h.createdAt asc, h.employeeHistoryId asc
+            """)
+    List<EmployeeHistory> findForEmployee(@Param("employeeId") UUID employeeId);
+}

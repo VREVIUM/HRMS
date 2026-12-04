@@ -40,6 +40,7 @@ public class EmployeeService {
     private final EmployeeCodeGenerator employeeCodeGenerator;
     private final EmployeeViewAssembler assembler;
     private final EmployeeAccessGuard accessGuard;
+    private final EmployeeHistoryRecorder historyRecorder;
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final int joiningLookaheadDays;
@@ -53,6 +54,7 @@ public class EmployeeService {
             EmployeeCodeGenerator employeeCodeGenerator,
             EmployeeViewAssembler assembler,
             EmployeeAccessGuard accessGuard,
+            EmployeeHistoryRecorder historyRecorder,
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
             @Value("${app.employee.date-of-joining-lookahead-days:30}") int joiningLookaheadDays) {
@@ -64,6 +66,7 @@ public class EmployeeService {
         this.employeeCodeGenerator = employeeCodeGenerator;
         this.assembler = assembler;
         this.accessGuard = accessGuard;
+        this.historyRecorder = historyRecorder;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
         this.joiningLookaheadDays = joiningLookaheadDays;
@@ -196,6 +199,7 @@ public class EmployeeService {
             }
             validateReferences(tenantId, request, employeeId);
 
+            EmployeeHistoryRecorder.Snapshot before = historyRecorder.snapshot(employee);
             employee.update(
                     requestedCode == null ? employee.getEmployeeCode() : requestedCode,
                     EmpValidation.normalizeName(request.firstName()),
@@ -218,6 +222,7 @@ public class EmployeeService {
                     actorId);
 
             employeeRepository.saveAndFlush(employee);
+            historyRecorder.recordChanges(before, employee, actorId);
             return assembler.toDetail(employee);
         });
     }
@@ -234,8 +239,10 @@ public class EmployeeService {
             Employee employee = loadActive(employeeId);
             EmpValidation.validateStatusTransition(
                     employee.getEmploymentStatus(), requestedStatus);
+            EmployeeHistoryRecorder.Snapshot before = historyRecorder.snapshot(employee);
             employee.changeEmploymentStatus(requestedStatus, actorId);
             employeeRepository.saveAndFlush(employee);
+            historyRecorder.recordChanges(before, employee, actorId);
             return assembler.toDetail(employee);
         });
     }
