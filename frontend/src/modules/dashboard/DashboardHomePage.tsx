@@ -105,6 +105,39 @@ export function DashboardHomePage() {
             <p className="text-sm text-gray-600 mt-1">List, suspend, and activate tenants.</p>
           </Link>
         )}
+        {user.permissions.includes('EMPLOYEE_READ_SELF') && (
+          <Link
+            to="/dashboard/my-profile"
+            className="bg-white rounded-lg shadow-sm border border-gray-200 p-5 hover:border-primary-300 transition-colors"
+          >
+            <h3 className="font-semibold text-gray-900">My Profile</h3>
+            <p className="text-sm text-gray-600 mt-1">
+              View your employee record, addresses, contacts, and documents.
+            </p>
+          </Link>
+        )}
+        {user.permissions.includes('EMPLOYEE_READ') && (
+          <Link
+            to="/dashboard/employees"
+            className="bg-white rounded-lg shadow-sm border border-gray-200 p-5 hover:border-primary-300 transition-colors"
+          >
+            <h3 className="font-semibold text-gray-900">Employees</h3>
+            <p className="text-sm text-gray-600 mt-1">
+              Search the employee directory and manage records.
+            </p>
+          </Link>
+        )}
+        {user.permissions.includes('ORG_DEPARTMENT_READ') && (
+          <Link
+            to="/dashboard/organization/departments"
+            className="bg-white rounded-lg shadow-sm border border-gray-200 p-5 hover:border-primary-300 transition-colors"
+          >
+            <h3 className="font-semibold text-gray-900">Organization</h3>
+            <p className="text-sm text-gray-600 mt-1">
+              Maintain departments, designations, branches, and work locations.
+            </p>
+          </Link>
+        )}
       </div>
     </div>
   )

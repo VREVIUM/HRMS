@@ -2,6 +2,7 @@ import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { AuthLayout } from '../layouts/AuthLayout'
 import { DashboardLayout } from '../layouts/DashboardLayout'
 import { ProtectedRoute } from '../auth/ProtectedRoute'
+import { RequireAnyPermission, RequirePermission } from '../components/RequirePermission'
 import { DashboardHomePage } from '../modules/dashboard/DashboardHomePage'
 import { HealthPage } from '../modules/dashboard/HealthPage'
 import { ForgotPasswordPage } from '../modules/auth/ForgotPasswordPage'
@@ -10,6 +11,23 @@ import { RegistrationPage } from '../modules/auth/RegistrationPage'
 import { ResetPasswordPage } from '../modules/auth/ResetPasswordPage'
 import { VerifyEmailPage } from '../modules/auth/VerifyEmailPage'
 import { PlatformTenantsPage } from '../modules/platform/PlatformTenantsPage'
+import { OrgProfilePage } from '../modules/org/OrgProfilePage'
+import { DepartmentsPage } from '../modules/org/DepartmentsPage'
+import { DesignationsPage } from '../modules/org/DesignationsPage'
+import { BranchesPage } from '../modules/org/BranchesPage'
+import { WorkLocationsPage } from '../modules/org/WorkLocationsPage'
+import { EmploymentTypesPage } from '../modules/org/EmploymentTypesPage'
+import { EmployeesPage } from '../modules/employees/EmployeesPage'
+import { EmployeeFormPage } from '../modules/employees/EmployeeFormPage'
+import { EmployeeDetailPage } from '../modules/employees/EmployeeDetailPage'
+import { MyProfilePage } from '../modules/employees/MyProfilePage'
+import { MyTeamPage } from '../modules/employees/MyTeamPage'
+
+const EMPLOYEE_READ_PERMISSIONS = [
+  'EMPLOYEE_READ',
+  'EMPLOYEE_READ_SELF',
+  'EMPLOYEE_READ_TEAM',
+]
 
 export const router = createBrowserRouter([
   {
@@ -60,6 +78,102 @@ export const router = createBrowserRouter([
           {
             path: 'platform/tenants',
             element: <PlatformTenantsPage />,
+          },
+          {
+            path: 'my-profile',
+            element: (
+              <RequirePermission permission="EMPLOYEE_READ_SELF">
+                <MyProfilePage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'my-team',
+            element: (
+              <RequirePermission permission="EMPLOYEE_READ_TEAM">
+                <MyTeamPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'organization/profile',
+            element: (
+              <RequirePermission permission="ORG_PROFILE_READ">
+                <OrgProfilePage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'organization/departments',
+            element: (
+              <RequirePermission permission="ORG_DEPARTMENT_READ">
+                <DepartmentsPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'organization/designations',
+            element: (
+              <RequirePermission permission="ORG_DESIGNATION_READ">
+                <DesignationsPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'organization/branches',
+            element: (
+              <RequirePermission permission="ORG_BRANCH_READ">
+                <BranchesPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'organization/work-locations',
+            element: (
+              <RequirePermission permission="ORG_WORK_LOCATION_READ">
+                <WorkLocationsPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'organization/employment-types',
+            element: (
+              <RequirePermission permission="ORG_EMPLOYMENT_TYPE_READ">
+                <EmploymentTypesPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'employees',
+            element: (
+              <RequirePermission permission="EMPLOYEE_READ">
+                <EmployeesPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'employees/new',
+            element: (
+              <RequirePermission permission="EMPLOYEE_WRITE">
+                <EmployeeFormPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'employees/:employeeId',
+            element: (
+              <RequireAnyPermission permissions={EMPLOYEE_READ_PERMISSIONS}>
+                <EmployeeDetailPage />
+              </RequireAnyPermission>
+            ),
+          },
+          {
+            path: 'employees/:employeeId/edit',
+            element: (
+              <RequirePermission permission="EMPLOYEE_WRITE">
+                <EmployeeFormPage />
+              </RequirePermission>
+            ),
           },
         ],
       },
