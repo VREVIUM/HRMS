@@ -26,6 +26,14 @@ import { ShiftsPage } from '../modules/shifts/ShiftsPage'
 import { ShiftFormPage } from '../modules/shifts/ShiftFormPage'
 import { ShiftDetailPage } from '../modules/shifts/ShiftDetailPage'
 import { MyShiftPage } from '../modules/shifts/MyShiftPage'
+import { MyAttendancePage } from '../modules/attendance/MyAttendancePage'
+import { MyRegularizationPage } from '../modules/attendance/MyRegularizationPage'
+import { AttendanceListPage } from '../modules/attendance/AttendanceListPage'
+import { AttendanceDetailPage } from '../modules/attendance/AttendanceDetailPage'
+import { RegularizationReviewPage } from '../modules/attendance/RegularizationReviewPage'
+import { AttendancePolicyPage } from '../modules/attendance/AttendancePolicyPage'
+import { HolidaysPage } from '../modules/attendance/HolidaysPage'
+import { PeriodLocksPage } from '../modules/attendance/PeriodLocksPage'
 
 const EMPLOYEE_READ_PERMISSIONS = [
   'EMPLOYEE_READ',
@@ -104,6 +112,78 @@ export const router = createBrowserRouter([
             element: (
               <RequirePermission permission="SHIFT_SELF_READ">
                 <MyShiftPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'attendance/my',
+            element: (
+              <RequirePermission permission="ATTENDANCE_SELF_READ">
+                <MyAttendancePage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'attendance/regularization',
+            element: (
+              <RequirePermission permission="ATTENDANCE_REGULARIZATION_SELF_CREATE">
+                <MyRegularizationPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'attendance/records',
+            element: (
+              <RequireAnyPermission
+                permissions={['ATTENDANCE_READ', 'ATTENDANCE_TEAM_READ']}
+              >
+                <AttendanceListPage />
+              </RequireAnyPermission>
+            ),
+          },
+          {
+            path: 'attendance/records/:attendanceId',
+            element: (
+              <RequireAnyPermission
+                permissions={[
+                  'ATTENDANCE_SELF_READ',
+                  'ATTENDANCE_READ',
+                  'ATTENDANCE_TEAM_READ',
+                ]}
+              >
+                <AttendanceDetailPage />
+              </RequireAnyPermission>
+            ),
+          },
+          {
+            path: 'attendance/regularization/review',
+            element: (
+              <RequirePermission permission="ATTENDANCE_REGULARIZATION_REVIEW">
+                <RegularizationReviewPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'attendance/policy',
+            element: (
+              <RequirePermission permission="ATTENDANCE_POLICY_READ">
+                <AttendancePolicyPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'attendance/holidays',
+            element: (
+              <RequirePermission permission="ATTENDANCE_POLICY_READ">
+                <HolidaysPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'attendance/period-locks',
+            element: (
+              <RequirePermission permission="ATTENDANCE_PERIOD_LOCK_WRITE">
+                <PeriodLocksPage />
               </RequirePermission>
             ),
           },
