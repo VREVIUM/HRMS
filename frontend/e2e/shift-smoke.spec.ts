@@ -95,7 +95,10 @@ test.describe('@smoke Phase 5 shift management', () => {
     // Assign the shift from the employee shift panel.
     await page.getByRole('tab', { name: 'Shift' }).click()
     await expect(page.locator('h2:has-text("Shift")')).toBeVisible()
-    await page.getByLabel('Shift').selectOption({ label: 'SMOKE - Smoke Night Shift' })
+    const shiftPanel = page.locator('#employee-shift-panel')
+    await shiftPanel
+      .getByLabel('Shift')
+      .selectOption({ label: 'SMOKE - Smoke Night Shift' })
     await page.getByRole('button', { name: 'Assign shift' }).click()
     await expect(page.locator('text=Assigned Smoke Night Shift from')).toBeVisible({
       timeout: 10000,
@@ -105,7 +108,7 @@ test.describe('@smoke Phase 5 shift management', () => {
     // Self-service page resolves the same assignment for the signed-in user.
     await page.getByRole('link', { name: 'My Shift', exact: true }).click()
     await expect(page.locator('h1:has-text("My Shift")')).toBeVisible()
-    await expect(page.locator('text=Smoke Night Shift')).toBeVisible()
+    await expect(page.locator('text=Smoke Night Shift').first()).toBeVisible()
     await expect(page.locator('text=10:00 PM - 06:00 AM (next day)')).toBeVisible()
     await expect(page.locator('text=This shift ends on the next calendar day')).toBeVisible()
   })
