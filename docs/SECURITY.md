@@ -1,16 +1,21 @@
 # Security
 
-## Phase 5 Status
+## Phase 6 Status
 
-Phase 5 adds shift definitions, weekly working-day patterns, and effective-dated
-employee assignments on top of the Phase 4 organization and core-HR data.
-Shift tables are tenant-owned and protected by forced RLS. Tenant endpoints
-authorize with the five Phase 5 permission codes; self-service shift reads are
-limited to the authenticated employee, and platform administrators remain
-outside tenant data entirely. Phase 5 does not add attendance integration,
-roster planning, per-shift timezones, file uploads, MFA/SSO, email delivery
-changes, or tenant self-deletion. Phase 4 remains the source of the employee
-field-visibility rules and the self-service email mapping.
+Phase 6 adds daily attendance, attendance policy and holiday configuration,
+employee regularization requests, append-only attendance history, and manual
+period locks on top of the Phase 4 organization/core-HR data and Phase 5 shift
+assignments. The six attendance tables are tenant-owned and protected by forced
+RLS. Tenant endpoints authorize with 13 attendance permission codes; self and
+team reads use object-level checks, platform administrators remain outside
+tenant data entirely, and period locks block employee self-service writes while
+leaving authorized HR corrections possible. Phase 6 does not add biometrics,
+GPS, selfies, face recognition, device or third-party integrations, multiple
+sessions per day, overtime, automatic absence marking, automatic period
+locking, leave integration, payroll or penalties, QR/kiosk flows, or browser
+file uploads. Phase 5 remains the source of the shift and work-location rules,
+and Phase 4 remains the source of employee field visibility and self-service
+email mapping.
 
 ## Authentication Flow
 
@@ -125,7 +130,12 @@ browser-based cross-site authentication or non-strict cookies are introduced.
   - Phase 4: `org_organization_profiles`, `org_departments`,
     `org_designations`, `org_branches`, `org_work_locations`,
     `org_employment_types`, `emp_employees`, `emp_employee_addresses`,
-    `emp_employee_contacts`, `emp_employee_documents`.
+    `emp_employee_contacts`, `emp_employee_documents`,
+    `emp_employee_history`.
+  - Phase 5: `shift_shifts`, `shift_working_days`, `shift_assignments`.
+  - Phase 6: `att_policies`, `att_holidays`, `att_records`,
+    `att_attendance_history`, `att_regularization_requests`,
+    `att_period_locks`.
   - Policies use `tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid`
     with `ENABLE` and `FORCE ROW LEVEL SECURITY`.
   - Tenant context is set transaction-locally with
@@ -142,10 +152,10 @@ browser-based cross-site authentication or non-strict cookies are introduced.
 
 Platform administrators authenticate against `sys_platform_users`, receive a
 JWT without a `tenant_id` claim, and are restricted to
-`/api/v1/platform/**`. Every organization and employee endpoint derives the
-tenant from the JWT; there is no tenant claim to derive for a platform
-administrator, so `AuditActor.requireTenantId` rejects the request with
-`403 FORBIDDEN`.
+`/api/v1/platform/**`. Every organization, employee, shift, and attendance
+endpoint derives the tenant from the JWT; there is no tenant claim to derive
+for a platform administrator, so `AuditActor.requireTenantId` rejects the
+request with `403 FORBIDDEN`.
 
 This is intentional: platform administration is a separate plane and does not
 grant access to tenant HR data. Platform administrators are not given
@@ -201,6 +211,41 @@ an empty tenant setting.
   constraint; a same-start-date or otherwise overlapping request still returns
   `409 SHIFT_ASSIGNMENT_OVERLAP` (D-32).
 
+## Attendance and Period Locks
+
+- Attendance records, policy, holidays, regularization requests, and period
+  locks are tenant-owned. All six tables use ENABLE + FORCE RLS with the
+  standard tenant policy, and composite tenant foreign keys stop attendance
+  from referencing another tenant's employee, shift, location, or reviewing
+  user.
+- Self check-in/check-out resolves the employee from the authenticated email to
+  `emp_employees.official_email`. `ATTENDANCE_SELF_READ` permits only the
+  caller's own record, summary, and history; a different employee ID is checked
+  with `AttendanceAccessGuard` and returns `403 FORBIDDEN`.
+- `ATTENDANCE_TEAM_READ` permits records for the caller's direct and indirect
+  reports, walking the reporting-manager chain up to 50 levels.
+  `ATTENDANCE_READ` is the tenant-wide HR read code.
+- `ATTENDANCE_WRITE` is limited to `TENANT_ADMIN` and `HR_ADMIN` by default.
+  Manual entry and correction validate the status matrix and write an
+  append-only history row in the same transaction. `NOT_MARKED` cannot be set
+  manually, and a conflict with an existing record returns
+  `409 ATTENDANCE_ALREADY_EXISTS` instead of overwriting it.
+- Regularization review requires `ATTENDANCE_REGULARIZATION_REVIEW` plus object
+  access: tenant-wide review for `ATTENDANCE_READ`, otherwise only requests
+  from direct/indirect reports. Approval is blocked while the period is locked
+  and writes a `REGULARIZATION_APPROVED` history row atomically.
+- Period locks are manual month-level episodes. While a month is locked,
+  employee self check-in/check-out and self-service regularization creation are
+  rejected with `409 ATTENDANCE_PERIOD_LOCKED`, and approval is blocked.
+  Authorized HR corrections remain possible and are fully audited; this is an
+  intentional exception for `ATTENDANCE_WRITE`, not a bypass of RLS.
+- `att_attendance_history` is append-only. The repository exposes insert/read
+  only and a database trigger rejects `UPDATE` and `DELETE`, so history cannot
+  be rewritten or removed even by the table owner.
+- Attendance lacks biometric, GPS, selfie, face-recognition, device, and
+  third-party integrations by design. Check-in/check-out time is server time;
+  clients cannot submit an arbitrary self-service timestamp.
+
 ## Pre-Authentication Lookup Functions
 
 Login, refresh, email verification, and password reset arrive before a tenant
@@ -221,7 +266,7 @@ row required by the caller.
 
 ## Database Roles
 
-Phase 3 introduced three PostgreSQL roles, still used unchanged in Phase 5:
+Phase 3 introduced three PostgreSQL roles, still used unchanged in Phase 6:
 
 - **`vrevium_app`** — Flyway migration owner. Creates schemas, tables, roles,
   and grants. Used only at startup for migrations. Has full DDL rights.
@@ -383,3 +428,12 @@ in every other environment. It is never enabled in production.
     rely on client-side filtering or option disabling.
 17. Keep the assignment GiST exclusion constraint authoritative; auto-close
     may re-date the prior open range but must never bypass the overlap check.
+18. Scope attendance self-service to the authenticated employee; never accept a
+    client-supplied employee identity as proof of self access.
+19. Treat attendance history as append-only; never expose update or delete
+    operations for it.
+20. Keep period locks enforced on the backend for employee self-service while
+    requiring authorized HR corrections to write history.
+21. Never derive attendance from biometric, GPS, selfie, device, or third-party
+    data; Phase 6 records only server-timed or explicitly authorized HR
+    entries.

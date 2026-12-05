@@ -9,10 +9,10 @@ a living reference for the team and future contributors.
 
 ## Current State
 
-**Branch:** `feat/phase-5-shift` (Phase 5 complete, recheck applied)
-**Last completed phase:** Phase 5 - Shift Management
-**Active work:** None - Phase 5 recheck complete; ready for review and merge
-**Next phase:** Phase 6 - Attendance Management
+**Branch:** `feat/phase-6-attendance` (Phase 6 complete)
+**Last completed phase:** Phase 6 - Attendance Management
+**Active work:** None - Phase 6 verification and documentation sync complete; ready for review and merge
+**Next phase:** Phase 7 - Leave Management
 
 ## Phase Progress
 
@@ -24,7 +24,7 @@ a living reference for the team and future contributors.
 | 4 | Organization and Core HR | Done | `feat/phase-4-org-corehr` | Organization profile, departments, designations, branches, work locations, employment types, employee CRUD with generated tenant-scoped codes, reporting managers, status transitions, addresses/contacts/documents, field-level visibility, permission-aware UI, 29 backend tests + 46 frontend tests |
 | 4.5 | Core HR Hardening | Done | `feat/phase-4.5-corehr-hardening` | Append-only employee history (V13), transactional history writes, read-only history endpoint and timeline, 2 backend ITs |
 | 5 | Shift Management | Done | `feat/phase-5-shift` | Shift CRUD with working days, optional applicable work location, grace period, break duration, generated overnight flag, effective-dated assignments with GiST overlap guard, work-location match enforcement, auto-close on reassignment, employee shift panel, My Shift self-service, 18 backend ITs + 21 frontend tests |
-| 6 | Attendance Management | Planned | — | Check-in/out, daily records, monthly summary, late/early identification, corrections, regularization requests, period locking, overnight shift support |
+| 6 | Attendance Management | Done | `feat/phase-6-attendance` | Tenant policy and holiday calendar, daily records with overnight shift support, server-timed check-in/out, monthly summary, late/early identification, HR entry/correction with append-only history, employee regularization workflow, manual period locks, permission-aware frontend, 38 backend ITs + 28 frontend tests |
 | 7 | Leave Management | Planned | — | Leave types, policies, entitlement, balances, ledger, application, approval (manager + optional HR), cancellation, holiday calendar, carry-forward rules |
 | 8 | Dashboards and Final Integration | Planned | — | Tenant admin dashboard, HR dashboard, manager dashboard, employee dashboard, attendance/leave summaries, pending approvals, recent activity, responsive UI |
 | 9 | Security and Production Readiness | Planned | — | Security testing, tenant isolation testing, API validation, DB backup procedures, logging, monitoring, production config, deployment docs, recovery procedures |
@@ -87,9 +87,13 @@ a living reference for the team and future contributors.
 - **Tests:** 18 backend shift ITs across 5 classes; 21 frontend shift Vitest tests across 5 files; full suites 49 backend and 68 frontend tests; Playwright `shift-smoke.spec.ts` executed locally against the dev stack.
 - **Docs updated:** API_DESIGN.md, ARCHITECTURE.md, DATABASE_DESIGN.md, SECURITY.md, PHASE_5_REPORT.md, MASTER_ROADMAP.md; V1-V15 unchanged, V16 added in the recheck.
 
-### Phase 6 — Attendance Management (Planned)
+### Phase 6 — Attendance Management (Delivered)
 
-Check-in/out, daily records, monthly summary, late/early identification, corrections, regularization requests, period locking, overnight shift support, configurable tenant policies.
+- **Database (V17-V19):** `att_policies`, `att_holidays`, `att_records`, `att_attendance_history`, `att_regularization_requests`, and `att_period_locks`; status matrix checks, one-record-per-employee-per-date uniqueness, holiday null-safe uniqueness, pending-request and active-lock partial unique indexes, composite tenant FKs to employees/shifts/locations/users, tenant-leading indexes, append-only history trigger, `ENABLE` + `FORCE` RLS on all six tables, runtime grants, default-policy backfill, and 13 attendance permission seeds.
+- **Backend:** `att` module with policy/holiday/record/regularization/period-lock services, `AttendanceCalculationService` for D-33 derivation and monthly summaries, `AttendanceAccessGuard` for self/team object checks, five controllers, DTO/mapper/validation layers, and transactional history writes; `TenantService.registerTenant` creates the default policy in the same transaction.
+- **Frontend:** My Attendance, My Regularization, HR attendance list/detail with history, regularization review queue, attendance policy, holidays, and period locks; React Hook Form + Zod; loading/empty/error states; permission-aware Attendance navigation; no new UI libraries.
+- **Tests:** 38 backend attendance ITs across 4 classes (`AttendanceSelfServiceIT` 9, `AttendanceHrIT` 15, `AttendanceRegularizationIT` 9, `AttendanceRlsIT` 5); 28 frontend attendance tests across 5 files; full suites 96 frontend tests; Playwright `attendance-smoke.spec.ts` @smoke executed locally.
+- **Docs updated:** API_DESIGN.md, ARCHITECTURE.md, DATABASE_DESIGN.md, SECURITY.md, PHASE_6_REPORT.md, MASTER_ROADMAP.md; V1-V16 unchanged.
 
 ### Phase 7 — Leave Management (Planned)
 
@@ -139,6 +143,11 @@ Security testing, tenant isolation testing, API validation, DB backup/restore pr
 | D-30 | A shift may target one optional work location (NULL means all locations); scope is stored on the shift with a tenant-leading composite FK and an exact-match list filter, with no branch scope and no snapshot in assignments | 5 | Accepted |
 | D-31 | A location-scoped shift can only be assigned to an employee whose work location matches; a different or missing location returns 400 `WORK_LOCATION_MISMATCH` | 5 | Accepted |
 | D-32 | Reassigning with a later effective-from auto-closes the previous open assignment on the day before; same-start-date requests remain 409 `SHIFT_ASSIGNMENT_OVERLAP`, and the GiST constraint stays authoritative | 5 | Accepted |
+| D-33 | Attendance date is the shift start date; an overnight-tail check-in belongs to yesterday's shift, the expected window and metrics are snapshotted into the record, and the policy standard window is the no-shift fallback | 6 | Accepted |
+| D-34 | `HOLIDAY` and `WEEKLY_OFF` are non-presence statuses only when no check-in exists; explicit presence records are never overwritten, and the summary unions explicit records with derived calendar days | 6 | Accepted |
+| D-35 | `ON_LEAVE` is manually set by HR in Phase 6; Phase 7 will wire approved leave to attendance | 6 | Accepted |
+| D-36 | Period locks are manual month-level episodes; there is no automatic lock or batch job, and reopen ends the episode while preserving the lock/reopen trail | 6 | Accepted |
+| D-37 | Attendance history is append-only with JSONB old/new snapshots, `effective_from`, and `changed_by`; the repository exposes insert/read only and a trigger rejects update/delete | 6 | Accepted |
 
 ## Outstanding / Deferred
 
@@ -177,22 +186,34 @@ Security testing, tenant isolation testing, API validation, DB backup/restore pr
 - **Legacy shift permissions remain unused** - `SHIFT_MANAGE` and `OWN_SHIFT_VIEW` stay in the Phase 2 catalog; Phase 5 uses the five new codes.
 - **Playwright Phase 5 smoke is local-only** - `frontend/e2e/shift-smoke.spec.ts` was executed against the dev stack but is not CI-gated.
 
+### Phase 6 Carry-over
+- **`ON_LEAVE` is manual** - HR sets it through attendance entry/correction. Approved leave does not yet update attendance automatically; Phase 7 will wire the leave workflow (D-35).
+- **Employee accounts are still not provisioned** - attendance self-service maps the authenticated email to `official_email` (D-25). Tenant-user provisioning for employees remains deferred.
+- **No biometric, GPS, selfie, device, or third-party attendance capture** - check-in/check-out uses server time, and HR entry is explicit. These integrations remain out of scope.
+- **One session per day** - a single check-in/check-out pair per employee per attendance date is supported; multiple sessions/splits are deferred.
+- **No overtime or payroll calculation** - Phase 6 stores worked/late/early minutes only; overtime, penalties, and payroll integration are deferred.
+- **No automatic absence or period locking** - absence is an explicit HR status and locks are manual month-level actions (D-34/D-36).
+- **No leave integration yet** - Phase 7 will consume attendance and provide approved-leave status.
+- **Legacy attendance permissions remain unused** - `ATTENDANCE_MANAGE`, `TEAM_ATTENDANCE_VIEW`, and `OWN_ATTENDANCE_VIEW` stay in the Phase 2 catalog; Phase 6 uses the 13 new codes.
+- **Playwright Phase 6 smoke is local-only** - `frontend/e2e/attendance-smoke.spec.ts` was executed against the dev stack but is not CI-gated.
+
 ## Documentation Index
 
 | Document | Purpose | Last Sync |
 |----------|---------|-----------|
 | README.md | Product requirements (PRD) — **do not modify** | Phase 0 |
-| ARCHITECTURE.md | System shape, package layout, tenant strategy, RLS, auth flow, commands, decisions | Phase 5 |
-| DATABASE_DESIGN.md | Schemas, tables, columns, constraints, RLS classification, auth tables, runtime role, time handling | Phase 5 |
-| API_DESIGN.md | Base URL, endpoints per phase, auth surface, error shape, scope | Phase 5 |
-| SECURITY.md | Password hashing, JWT, refresh rotation, lockout, tenant isolation, DB roles, secrets | Phase 5 |
+| ARCHITECTURE.md | System shape, package layout, tenant strategy, RLS, auth flow, attendance flow, commands, decisions | Phase 6 |
+| DATABASE_DESIGN.md | Schemas, tables, columns, constraints, RLS classification, auth tables, attendance tables, runtime role, time handling | Phase 6 |
+| API_DESIGN.md | Base URL, endpoints per phase, auth surface, error shape, scope | Phase 6 |
+| SECURITY.md | Password hashing, JWT, refresh rotation, lockout, tenant isolation, attendance locks, DB roles, secrets | Phase 6 |
 | PHASE_1_REPORT.md | Historical evidence - **do not modify** | Phase 1 |
 | PHASE_2_REPORT.md | Historical evidence + decisions recorded during Phase 2 | Phase 2 |
 | PHASE_3_REPORT.md | Phase 3 evidence, verification, decisions, and known limitations | Phase 3 |
 | PHASE_4_REPORT.md | Phase 4 evidence, verification, decisions, and known limitations | Phase 4 |
 | PHASE_4.5_REPORT.md | Phase 4.5 evidence, verification, decisions, and known limitations | Phase 4.5 |
 | PHASE_5_REPORT.md | Phase 5 evidence, verification, decisions, and known limitations | Phase 5 |
-| MASTER_ROADMAP.md | This file - phase progress, decisions log, outstanding work | Phase 5 |
+| PHASE_6_REPORT.md | Phase 6 evidence, verification, decisions, and known limitations | Phase 6 |
+| MASTER_ROADMAP.md | This file - phase progress, decisions log, outstanding work | Phase 6 |
 
 ## Phase Close Checklist
 
