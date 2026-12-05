@@ -18,6 +18,7 @@ import com.vrevium.hris.shift.repository.ShiftAssignmentRepository;
 import com.vrevium.hris.shift.repository.ShiftRepository;
 import com.vrevium.hris.shift.validation.ShiftValidation;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
@@ -44,6 +45,7 @@ public class ShiftAssignmentService {
     private final ShiftAccessGuard accessGuard;
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
+    private final boolean autoClosePreviousOnReassign;
 
     public ShiftAssignmentService(
             ShiftAssignmentRepository assignmentRepository,
@@ -53,7 +55,9 @@ public class ShiftAssignmentService {
             ShiftViewAssembler assembler,
             ShiftAccessGuard accessGuard,
             TenantAwareTransactionCallback transactionCallback,
-            AuditActor auditActor) {
+            AuditActor auditActor,
+            @Value("${app.shift.auto-close-previous-on-reassign:true}")
+            boolean autoClosePreviousOnReassign) {
         this.assignmentRepository = assignmentRepository;
         this.shiftRepository = shiftRepository;
         this.employeeRepository = employeeRepository;
@@ -62,6 +66,7 @@ public class ShiftAssignmentService {
         this.accessGuard = accessGuard;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
+        this.autoClosePreviousOnReassign = autoClosePreviousOnReassign;
     }
 
     public List<ShiftAssignmentResponse> list(UUID employeeId, AuthenticatedUser principal) {
@@ -132,16 +137,21 @@ public class ShiftAssignmentService {
                 : request.effectiveTo();
 
         return transactionCallback.executeInTenant(tenantId, () -> {
-            loadActiveEmployee(employeeId);
+            Employee employee = loadActiveEmployee(employeeId);
             Shift shift = shiftRepository.findActiveById(request.shiftId())
                     .orElseThrow(() -> ShiftValidation.notFound("Shift"));
             if (!shift.isActive()) {
                 throw ShiftValidation.validationError(
                         "Inactive shifts cannot be assigned to employees");
             }
+            validateWorkLocation(employee, shift);
             if (assignmentRepository.existsOverlapping(
                     employeeId, request.effectiveFrom(), upperBound)) {
-                throw ShiftValidation.overlap();
+                closePreviousOpenAssignment(employeeId, request, actorId);
+                if (assignmentRepository.existsOverlapping(
+                        employeeId, request.effectiveFrom(), upperBound)) {
+                    throw ShiftValidation.overlap();
+                }
             }
 
             ShiftAssignment assignment = new ShiftAssignment(
@@ -182,6 +192,43 @@ public class ShiftAssignmentService {
             assignmentRepository.saveAndFlush(assignment);
             return assembler.toAssignmentResponse(assignment);
         });
+    }
+
+    /**
+     * D-31: when a shift names an applicable work location, the employee must
+     * belong to that same location. A null employee location does not match a
+     * location-scoped shift; a shift without a location applies everywhere.
+     */
+    private void validateWorkLocation(Employee employee, Shift shift) {
+        UUID requiredLocationId = shift.getApplicableWorkLocationId();
+        if (requiredLocationId != null
+                && !requiredLocationId.equals(employee.getWorkLocationId())) {
+            throw ShiftValidation.workLocationMismatch();
+        }
+    }
+
+    /**
+     * D-32: replacing an open assignment with one that starts later closes the
+     * previous range on the day before the new start. Reusing the same start
+     * date is ambiguous (it would create an empty previous range), so it stays
+     * a 409 overlap. The database exclusion constraint remains authoritative.
+     */
+    private void closePreviousOpenAssignment(
+            UUID employeeId, ShiftAssignmentRequest request, UUID actorId) {
+        if (!autoClosePreviousOnReassign) {
+            throw ShiftValidation.overlap();
+        }
+        List<ShiftAssignment> openAssignments =
+                assignmentRepository.findOpenAssignments(employeeId);
+        if (openAssignments.isEmpty()) {
+            throw ShiftValidation.overlap();
+        }
+        ShiftAssignment previous = openAssignments.get(0);
+        if (!request.effectiveFrom().isAfter(previous.getEffectiveFrom())) {
+            throw ShiftValidation.overlap();
+        }
+        previous.endOn(request.effectiveFrom().minusDays(1), actorId);
+        assignmentRepository.saveAndFlush(previous);
     }
 
     private Employee loadActiveEmployee(UUID employeeId) {

@@ -77,6 +77,10 @@ app:
     # Employee creation rejects a date of joining further in the future than
     # this many days. Configurable per environment.
     date-of-joining-lookahead-days: ${EMPLOYEE_JOINING_LOOKAHEAD_DAYS:30}
+  shift:
+    # Reassigning a shift with a later effective-from date closes the previous
+    # open assignment on the day before the new assignment starts.
+    auto-close-previous-on-reassign: ${SHIFT_AUTO_CLOSE_PREVIOUS_ON_REASSIGN:true}
 
 logging:
   level:

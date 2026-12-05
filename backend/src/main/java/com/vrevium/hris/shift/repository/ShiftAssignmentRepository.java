@@ -47,6 +47,15 @@ public interface ShiftAssignmentRepository extends JpaRepository<ShiftAssignment
             """)
     List<ShiftAssignment> findForShift(@Param("shiftId") UUID shiftId);
 
+    @Query("""
+            select a from ShiftAssignment a
+            where a.employeeId = :employeeId
+              and a.isDeleted = false
+              and a.effectiveTo is null
+            order by a.effectiveFrom desc
+            """)
+    List<ShiftAssignment> findOpenAssignments(@Param("employeeId") UUID employeeId);
+
     /**
      * Inclusive overlap probe matching the database exclusion constraint. The
      * caller passes {@code upperBound = 9999-12-31} when the new assignment is
