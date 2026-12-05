@@ -9,6 +9,7 @@ import { deleteEmployee, fetchEmployee, updateEmployeeStatus } from './api'
 import { EmployeeHistoryTimeline } from './EmployeeHistoryTimeline'
 import { EmployeeProfileCard } from './EmployeeProfileCard'
 import { EmployeeSubresources } from './EmployeeSubresources'
+import { EmployeeShiftPanel } from '../shifts/EmployeeShiftPanel'
 
 function allowedTransitions(current: EmploymentStatus): EmploymentStatus[] {
   switch (current) {
@@ -30,8 +31,11 @@ export function EmployeeDetailPage() {
   const { user } = useAuth()
   const canWrite = user?.permissions.includes('EMPLOYEE_WRITE') ?? false
   const canChangeStatus = user?.permissions.includes('EMPLOYEE_STATUS_WRITE') ?? false
+  const canReadShift =
+    (user?.permissions.includes('SHIFT_ASSIGNMENT_READ') ?? false) ||
+    (user?.permissions.includes('SHIFT_SELF_READ') ?? false)
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'history'>('overview')
+  const [activeTab, setActiveTab] = useState<'overview' | 'history' | 'shift'>('overview')
   const [nextStatus, setNextStatus] = useState('')
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -202,9 +206,26 @@ export function EmployeeDetailPage() {
               >
                 History
               </button>
+              {canReadShift && (
+                <button
+                  type="button"
+                  role="tab"
+                  id="employee-shift-tab"
+                  aria-selected={activeTab === 'shift'}
+                  aria-controls="employee-shift-panel"
+                  onClick={() => setActiveTab('shift')}
+                  className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px ${
+                    activeTab === 'shift'
+                      ? 'border-primary-600 text-primary-700'
+                      : 'border-transparent text-gray-600 hover:text-gray-900'
+                  }`}
+                >
+                  Shift
+                </button>
+              )}
             </div>
 
-            {activeTab === 'overview' ? (
+            {activeTab === 'overview' && (
               <div
                 role="tabpanel"
                 id="employee-overview-panel"
@@ -217,13 +238,29 @@ export function EmployeeDetailPage() {
                   canWrite={canWrite}
                 />
               </div>
-            ) : (
+            )}
+
+            {activeTab === 'history' && (
               <div
                 role="tabpanel"
                 id="employee-history-panel"
                 aria-labelledby="employee-history-tab"
               >
                 <EmployeeHistoryTimeline employeeId={employeeQuery.data.employeeId} />
+              </div>
+            )}
+
+            {activeTab === 'shift' && canReadShift && (
+              <div
+                role="tabpanel"
+                id="employee-shift-panel"
+                aria-labelledby="employee-shift-tab"
+              >
+                <EmployeeShiftPanel
+                  employeeId={employeeQuery.data.employeeId}
+                  employeeWorkLocationId={employeeQuery.data.workLocationId}
+                  employeeWorkLocationName={employeeQuery.data.workLocationName}
+                />
               </div>
             )}
           </>

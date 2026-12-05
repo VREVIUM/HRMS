@@ -9,24 +9,25 @@ a living reference for the team and future contributors.
 
 ## Current State
 
-**Branch:** `feat/phase-4-org-corehr` (Phase 4 implemented; final documentation sync)
-**Last completed phase:** Phase 4 — Organization and Core HR
-**Active work:** None — Phase 4 complete; ready for review and merge
-**Next phase:** Phase 5 — Shift Management
+**Branch:** `feat/phase-5-shift` (Phase 5 complete, recheck applied)
+**Last completed phase:** Phase 5 - Shift Management
+**Active work:** None - Phase 5 recheck complete; ready for review and merge
+**Next phase:** Phase 6 - Attendance Management
 
 ## Phase Progress
 
 | Phase | Name | Status | Branch | Key Deliverables |
 |-------|------|--------|--------|------------------|
-| 1 | Project Foundation | ✅ Done | `feat/phase-1-foundation` | Git repo, React/Vite frontend, Spring Boot backend, PostgreSQL 17 Docker Compose, Flyway, health endpoint, global exception handling, initial docs |
-| 2 | SaaS Multi-Tenant Foundation | ✅ Done | `feat/phase-2-tenant-foundation` | Tenant registration (POST /api/v1/auth/register), provisioning, tenant context, RLS (ENABLE+FORCE), `vrevium_runtime` role, credential split, PlatformAdminSeedGuard, BCrypt(12), dev/test X-Tenant-ID header, 9 backend ITs + 10 frontend tests passing |
-| 3 | Authentication and Authorization | ✅ Done | `feat/phase-3-auth` | Login, HS256 JWT access tokens, rotating refresh cookies with theft detection, Spring Security filter chain, RBAC, email verification, password reset, platform tenant list/suspend/activate, 23 backend tests + 26 frontend tests |
-| 4 | Organization and Core HR | ✅ Done | `feat/phase-4-org-corehr` | Organization profile, departments, designations, branches, work locations, employment types, employee CRUD with generated tenant-scoped codes, reporting managers, status transitions, addresses/contacts/documents, field-level visibility, permission-aware UI, 29 backend tests + 46 frontend tests |
-| 5 | Shift Management | 📋 Planned | — | Shift CRUD, working days, weekly offs, grace period, break duration, overnight shifts, effective-dated assignments, overlap validation |
-| 6 | Attendance Management | 📋 Planned | — | Check-in/out, daily records, monthly summary, late/early identification, corrections, regularization requests, period locking, overnight shift support |
-| 7 | Leave Management | 📋 Planned | — | Leave types, policies, entitlement, balances, ledger, application, approval (manager + optional HR), cancellation, holiday calendar, carry-forward rules |
-| 8 | Dashboards and Final Integration | 📋 Planned | — | Tenant admin dashboard, HR dashboard, manager dashboard, employee dashboard, attendance/leave summaries, pending approvals, recent activity, responsive UI |
-| 9 | Security and Production Readiness | 📋 Planned | — | Security testing, tenant isolation testing, API validation, DB backup procedures, logging, monitoring, production config, deployment docs, recovery procedures |
+| 1 | Project Foundation | Done | `feat/phase-1-foundation` | Git repo, React/Vite frontend, Spring Boot backend, PostgreSQL 17 Docker Compose, Flyway, health endpoint, global exception handling, initial docs |
+| 2 | SaaS Multi-Tenant Foundation | Done | `feat/phase-2-tenant-foundation` | Tenant registration (POST /api/v1/auth/register), provisioning, tenant context, RLS (ENABLE+FORCE), `vrevium_runtime` role, credential split, PlatformAdminSeedGuard, BCrypt(12), dev/test X-Tenant-ID header, 9 backend ITs + 10 frontend tests passing |
+| 3 | Authentication and Authorization | Done | `feat/phase-3-auth` | Login, HS256 JWT access tokens, rotating refresh cookies with theft detection, Spring Security filter chain, RBAC, email verification, password reset, platform tenant list/suspend/activate, 23 backend tests + 26 frontend tests |
+| 4 | Organization and Core HR | Done | `feat/phase-4-org-corehr` | Organization profile, departments, designations, branches, work locations, employment types, employee CRUD with generated tenant-scoped codes, reporting managers, status transitions, addresses/contacts/documents, field-level visibility, permission-aware UI, 29 backend tests + 46 frontend tests |
+| 4.5 | Core HR Hardening | Done | `feat/phase-4.5-corehr-hardening` | Append-only employee history (V13), transactional history writes, read-only history endpoint and timeline, 2 backend ITs |
+| 5 | Shift Management | Done | `feat/phase-5-shift` | Shift CRUD with working days, optional applicable work location, grace period, break duration, generated overnight flag, effective-dated assignments with GiST overlap guard, work-location match enforcement, auto-close on reassignment, employee shift panel, My Shift self-service, 18 backend ITs + 21 frontend tests |
+| 6 | Attendance Management | Planned | — | Check-in/out, daily records, monthly summary, late/early identification, corrections, regularization requests, period locking, overnight shift support |
+| 7 | Leave Management | Planned | — | Leave types, policies, entitlement, balances, ledger, application, approval (manager + optional HR), cancellation, holiday calendar, carry-forward rules |
+| 8 | Dashboards and Final Integration | Planned | — | Tenant admin dashboard, HR dashboard, manager dashboard, employee dashboard, attendance/leave summaries, pending approvals, recent activity, responsive UI |
+| 9 | Security and Production Readiness | Planned | — | Security testing, tenant isolation testing, API validation, DB backup procedures, logging, monitoring, production config, deployment docs, recovery procedures |
 
 ## Per-Phase Summary
 
@@ -70,9 +71,21 @@ a living reference for the team and future contributors.
 - **CI:** frontend job adds `npm run lint` alongside tests, type-check, and build
 - **Docs updated:** API_DESIGN.md (Phase 4 endpoints and permissions), ARCHITECTURE.md (module layout, field visibility, decisions D-21–D-25), DATABASE_DESIGN.md (Phase 4 table inventory, RLS, constraints, seeds), SECURITY.md (tenant isolation, platform-admin separation, personal-data visibility), PHASE_4_REPORT.md (evidence, verification, decisions), MASTER_ROADMAP.md
 
-### Phase 5 — Shift Management (Planned)
+### Phase 4.5 - Core HR Hardening (Delivered)
 
-Shift CRUD, working days, weekly offs, grace period, break duration, overnight shifts, effective-dated assignments, overlap validation, historical assignment preservation.
+- **Database (V13):** append-only `emp_employee_history` with a composite tenant FK to `emp_employees`, JSONB old/new snapshots, effective timestamps, RLS ENABLE + FORCE, tenant-leading indexes, and an update/delete-rejecting trigger; Indian mobile CHECK on `emp_employees.contact_number`.
+- **Backend:** transactional history recording in `EmployeeService` for employee updates and status changes; `GET /api/v1/employees/{id}/history` uses the same read authorities and self/team object check as employee detail.
+- **Frontend:** read-only employee History tab with change type, old/new values, effective timestamp, and actor.
+- **Tests:** 2 `EmployeeHistoryIT` tests; the full suite remained green.
+- **Docs updated:** API_DESIGN.md, ARCHITECTURE.md, DATABASE_DESIGN.md, SECURITY.md, PHASE_4.5_REPORT.md, MASTER_ROADMAP.md; V1-V12 unchanged.
+
+### Phase 5 - Shift Management (Delivered)
+
+- **Database (V14-V16):** `shift_shifts`, `shift_working_days`, `shift_assignments`; generated `is_overnight`, mandatory working days, effective-date checks, composite tenant FKs (including the optional applicable work location), GiST exclusion constraint for overlapping assignments, tenant-leading indexes, partial unique shift code, partial applicable-location index, `ENABLE` + `FORCE` RLS, runtime grants, and five shift permission seeds.
+- **Backend:** `shift` module with shift CRUD/status/delete, working-day replacement, work-location validation and list filtering, effective-dated assignments, work-location mismatch rejection, auto-close of the previous open assignment on reassignment, overlap detection, self-service `/shifts/me`, current-shift resolution with `endsAtLocal`/`endsAtNextDay`, and `ShiftAccessGuard`; D-27 through D-32 enforced.
+- **Frontend:** shift list/search/status/work-location filters, create/edit form with working-day and applicable-location selection, detail page with assignment history and location warning, employee Shift tab with mismatch warning, My Shift page, permission-aware routes/navigation; loading, empty, and error states; React Hook Form + Zod; no new UI libraries.
+- **Tests:** 18 backend shift ITs across 5 classes; 21 frontend shift Vitest tests across 5 files; full suites 49 backend and 68 frontend tests; Playwright `shift-smoke.spec.ts` executed locally against the dev stack.
+- **Docs updated:** API_DESIGN.md, ARCHITECTURE.md, DATABASE_DESIGN.md, SECURITY.md, PHASE_5_REPORT.md, MASTER_ROADMAP.md; V1-V15 unchanged, V16 added in the recheck.
 
 ### Phase 6 — Attendance Management (Planned)
 
@@ -94,31 +107,38 @@ Security testing, tenant isolation testing, API validation, DB backup/restore pr
 
 | ID | Decision | Phase | Status |
 |----|----------|-------|--------|
-| D-01 | PostgreSQL 17 locked; Flyway compatibility via `flyway-database-postgresql` | 1 | ✅ |
-| D-02 | Flyway only migration mechanism; no `DatabaseInitializer`, no `ddl-auto` | 1 | ✅ |
-| D-03 | Schema-per-module, tenant-per-row (shared schema, `tenant_id` isolation) | 1 | ✅ |
-| D-04 | Shared schema over schema-per-tenant | 1 | ✅ |
-| D-05 | RLS mandatory for tenant tables — delivered in Phase 2 | 2 | ✅ |
-| D-06 | No servlet context path; `/api/v1` base keeps Actuator/OpenAPI at root | 1 | ✅ |
-| D-07 | CORS restricted; dev origin `http://localhost:5173`, configurable | 1 | ✅ |
-| D-08 | No business modules in Phase 1 | 1 | ✅ |
-| D-09 | Application timezone `Asia/Kolkata` per layer; pgjdbc URL `TimeZone=Asia/Kolkata` | 1 | ✅ |
-| D-10 | Windows JVM timezone workaround via `windows-timezone` Maven profile + `spring-boot-maven-plugin` | 1 | ✅ |
-| D-11 | Credential split: `vrevium_app` (migrations) vs `vrevium_runtime` (app, NOBYPASSRLS); 5 env vars | 2 | ✅ |
-| D-12 | Tenant context per transaction via `set_config('app.tenant_id', ?, true)` | 2 | ✅ |
-| D-13 | PlatformAdminSeedGuard blocks prod with placeholder password | 2 | ✅ |
-| D-14 | Phase 2 auth surface limited to `POST /api/v1/auth/register`; all else 401 | 2 | ✅ |
-| D-15 | HS256 JWT access tokens (15 min) + opaque rotating refresh tokens (7 days) in `HttpOnly; SameSite=Strict; Path=/api/v1/auth` cookie; `Secure` in prod; access token in memory only | 3 | ✅ |
-| D-16 | Refresh tokens stored SHA-256-hashed; rotation on every refresh; reuse of revoked/rotated token revokes the whole family | 3 | ✅ |
-| D-17 | Login lockout keyed by normalized email: 5 failures in 15 min → 30-min lock, HTTP 423; IP recorded for audit only | 3 | ✅ |
-| D-18 | JWT `tenant_id` is the only production tenant source; `X-Tenant-ID`/`X-Test-Tenant-Id` dev/test only; prod rejects with 400; platform APIs use `@PreAuthorize("hasRole('PLATFORM_ADMIN')")` | 3 | ✅ |
-| D-19 | Email verification 24 h, password reset 60 min, both single-use; reset revokes refresh tokens; forgot-password always 202 | 3 | ✅ |
-| D-20 | Four narrow `SECURITY DEFINER` pre-auth lookup functions owned by `NOLOGIN ... BYPASSRLS` role `vrevium_auth_lookup`; runtime has EXECUTE only; PUBLIC revoked | 3 | ✅ |
-| D-21 | Employee codes are generated from the organization-profile counter under `SELECT ... FOR UPDATE` as `PREFIX-NNNN`; a partial unique index on `(tenant_id, employee_code) WHERE is_deleted = FALSE` is authoritative | 4 | ✅ |
-| D-22 | Employee list/team responses omit `personal_email`, `contact_number`, `date_of_birth`, and emergency contacts; the detail view exposes personal fields only to `EMPLOYEE_READ`, or to `EMPLOYEE_READ_SELF`/`EMPLOYEE_READ_TEAM` after an object-level check | 4 | ✅ |
-| D-23 | Permission codes are the authoritative authorization signal in `@PreAuthorize`; role names are never used for tenant business endpoints | 4 | ✅ |
-| D-24 | Platform administrators have no `tenant_id` and are rejected with 403 from `/api/v1/employees/**`; this is intentional tenant isolation, not a defect | 4 | ✅ |
-| D-25 | Employee self-service identity maps the authenticated user's email to `emp_employees.official_email` because employees have no `tenant_user_id`; tenant-user provisioning for employees is deferred | 4 | ✅ |
+| D-01 | PostgreSQL 17 locked; Flyway compatibility via `flyway-database-postgresql` | 1 | Accepted |
+| D-02 | Flyway only migration mechanism; no `DatabaseInitializer`, no `ddl-auto` | 1 | Accepted |
+| D-03 | Schema-per-module, tenant-per-row (shared schema, `tenant_id` isolation) | 1 | Accepted |
+| D-04 | Shared schema over schema-per-tenant | 1 | Accepted |
+| D-05 | RLS mandatory for tenant tables — delivered in Phase 2 | 2 | Accepted |
+| D-06 | No servlet context path; `/api/v1` base keeps Actuator/OpenAPI at root | 1 | Accepted |
+| D-07 | CORS restricted; dev origin `http://localhost:5173`, configurable | 1 | Accepted |
+| D-08 | No business modules in Phase 1 | 1 | Accepted |
+| D-09 | Application timezone `Asia/Kolkata` per layer; pgjdbc URL `TimeZone=Asia/Kolkata` | 1 | Accepted |
+| D-10 | Windows JVM timezone workaround via `windows-timezone` Maven profile + `spring-boot-maven-plugin` | 1 | Accepted |
+| D-11 | Credential split: `vrevium_app` (migrations) vs `vrevium_runtime` (app, NOBYPASSRLS); 5 env vars | 2 | Accepted |
+| D-12 | Tenant context per transaction via `set_config('app.tenant_id', ?, true)` | 2 | Accepted |
+| D-13 | PlatformAdminSeedGuard blocks prod with placeholder password | 2 | Accepted |
+| D-14 | Phase 2 auth surface limited to `POST /api/v1/auth/register`; all else 401 | 2 | Accepted |
+| D-15 | HS256 JWT access tokens (15 min) + opaque rotating refresh tokens (7 days) in `HttpOnly; SameSite=Strict; Path=/api/v1/auth` cookie; `Secure` in prod; access token in memory only | 3 | Accepted |
+| D-16 | Refresh tokens stored SHA-256-hashed; rotation on every refresh; reuse of revoked/rotated token revokes the whole family | 3 | Accepted |
+| D-17 | Login lockout keyed by normalized email: 5 failures in 15 min -> 30-min lock, HTTP 423; IP recorded for audit only | 3 | Accepted |
+| D-18 | JWT `tenant_id` is the only production tenant source; `X-Tenant-ID`/`X-Test-Tenant-Id` dev/test only; prod rejects with 400; platform APIs use `@PreAuthorize("hasRole('PLATFORM_ADMIN')")` | 3 | Accepted |
+| D-19 | Email verification 24 h, password reset 60 min, both single-use; reset revokes refresh tokens; forgot-password always 202 | 3 | Accepted |
+| D-20 | Four narrow `SECURITY DEFINER` pre-auth lookup functions owned by `NOLOGIN ... BYPASSRLS` role `vrevium_auth_lookup`; runtime has EXECUTE only; PUBLIC revoked | 3 | Accepted |
+| D-21 | Employee codes are generated from the organization-profile counter under `SELECT ... FOR UPDATE` as `PREFIX-NNNN`; a partial unique index on `(tenant_id, employee_code) WHERE is_deleted = FALSE` is authoritative | 4 | Accepted |
+| D-22 | Employee list/team responses omit `personal_email`, `contact_number`, `date_of_birth`, and emergency contacts; the detail view exposes personal fields only to `EMPLOYEE_READ`, or to `EMPLOYEE_READ_SELF`/`EMPLOYEE_READ_TEAM` after an object-level check | 4 | Accepted |
+| D-23 | Permission codes are the authoritative authorization signal in `@PreAuthorize`; role names are never used for tenant business endpoints | 4 | Accepted |
+| D-24 | Platform administrators have no `tenant_id` and are rejected with 403 from `/api/v1/employees/**`; this is intentional tenant isolation, not a defect | 4 | Accepted |
+| D-25 | Employee self-service identity maps the authenticated user's email to `emp_employees.official_email` because employees have no `tenant_user_id`; tenant-user provisioning for employees is deferred | 4 | Accepted |
+| D-26 | Employee history is append-only, one row per changed employment field, written in the same transaction as the employee update, with JSONB snapshots and a database trigger rejecting `UPDATE`/`DELETE` | 4.5 | Accepted |
+| D-27 | Every shift requires at least one working day; empty, duplicate, and out-of-range day lists are rejected and accepted days are stored ascending | 5 | Accepted |
+| D-28 | Shift edits update only the shift definition and working days; assignment rows are never rewritten or re-dated, and shifts with assignment history are deactivated instead of deleted | 5 | Accepted |
+| D-29 | Shift times are wall-clock values in the organization-profile timezone only; there is no per-shift timezone and overnight shifts are never normalized | 5 | Accepted |
+| D-30 | A shift may target one optional work location (NULL means all locations); scope is stored on the shift with a tenant-leading composite FK and an exact-match list filter, with no branch scope and no snapshot in assignments | 5 | Accepted |
+| D-31 | A location-scoped shift can only be assigned to an employee whose work location matches; a different or missing location returns 400 `WORK_LOCATION_MISMATCH` | 5 | Accepted |
+| D-32 | Reassigning with a later effective-from auto-closes the previous open assignment on the day before; same-start-date requests remain 409 `SHIFT_ASSIGNMENT_OVERLAP`, and the GiST constraint stays authoritative | 5 | Accepted |
 
 ## Outstanding / Deferred
 
@@ -142,22 +162,37 @@ Security testing, tenant isolation testing, API validation, DB backup/restore pr
 - **Sensitive identifiers are excluded** — Aadhaar, PAN, bank details, and file uploads are intentionally not implemented.
 - **Platform administrators cannot use employee APIs** — they have no tenant context, so `/api/v1/employees/**` returns 403 by design (D-24).
 - **No sample organization data is seeded** — departments, designations, and employees start empty per tenant; only the organization profile is provisioned or backfilled.
-- **Playwright Phase 4 smoke is local-only** — `frontend/e2e/org-core-hr-smoke.spec.ts` requires the dev backend and is not CI-gated.
+- **Playwright Phase 4 smoke is local-only** - `frontend/e2e/org-core-hr-smoke.spec.ts` requires the dev backend and is not CI-gated.
+
+### Phase 4.5 Carry-over
+- None. Employee history is append-only and read-only by design.
+
+### Phase 5 Carry-over
+- **Employee accounts are still not provisioned** - `/shifts/me` and employee-scoped shift reads map the authenticated email to `official_email` (D-25). Tenant-user provisioning remains deferred.
+- **Shift edits do not version the shift definition** - assignment rows are preserved, but reading an old assignment uses the shift's current definition. A versioned shift history is deferred.
+- **Shift scoping is one location or all** - a shift cannot target multiple named locations or a branch group; that broader targeting model is deferred (D-30).
+- **No holiday calendar or weekly-off exceptions** - working days are a fixed weekly pattern; holidays and date-specific overrides belong to later phases.
+- **No bulk assignment or roster planning** - assignments are created one employee at a time.
+- **No attendance integration yet** - Phase 6 will consume the current-shift contract.
+- **Legacy shift permissions remain unused** - `SHIFT_MANAGE` and `OWN_SHIFT_VIEW` stay in the Phase 2 catalog; Phase 5 uses the five new codes.
+- **Playwright Phase 5 smoke is local-only** - `frontend/e2e/shift-smoke.spec.ts` was executed against the dev stack but is not CI-gated.
 
 ## Documentation Index
 
 | Document | Purpose | Last Sync |
 |----------|---------|-----------|
 | README.md | Product requirements (PRD) — **do not modify** | Phase 0 |
-| ARCHITECTURE.md | System shape, package layout, tenant strategy, RLS, auth flow, commands, decisions | Phase 4 |
-| DATABASE_DESIGN.md | Schemas, tables, columns, constraints, RLS classification, auth tables, runtime role, time handling | Phase 4 |
-| API_DESIGN.md | Base URL, endpoints per phase, auth surface, error shape, scope | Phase 4 |
-| SECURITY.md | Password hashing, JWT, refresh rotation, lockout, tenant isolation, DB roles, secrets | Phase 4 |
-| PHASE_1_REPORT.md | Historical evidence — **do not modify** | Phase 1 |
+| ARCHITECTURE.md | System shape, package layout, tenant strategy, RLS, auth flow, commands, decisions | Phase 5 |
+| DATABASE_DESIGN.md | Schemas, tables, columns, constraints, RLS classification, auth tables, runtime role, time handling | Phase 5 |
+| API_DESIGN.md | Base URL, endpoints per phase, auth surface, error shape, scope | Phase 5 |
+| SECURITY.md | Password hashing, JWT, refresh rotation, lockout, tenant isolation, DB roles, secrets | Phase 5 |
+| PHASE_1_REPORT.md | Historical evidence - **do not modify** | Phase 1 |
 | PHASE_2_REPORT.md | Historical evidence + decisions recorded during Phase 2 | Phase 2 |
 | PHASE_3_REPORT.md | Phase 3 evidence, verification, decisions, and known limitations | Phase 3 |
 | PHASE_4_REPORT.md | Phase 4 evidence, verification, decisions, and known limitations | Phase 4 |
-| MASTER_ROADMAP.md | This file — phase progress, decisions log, outstanding work | Phase 4 |
+| PHASE_4.5_REPORT.md | Phase 4.5 evidence, verification, decisions, and known limitations | Phase 4.5 |
+| PHASE_5_REPORT.md | Phase 5 evidence, verification, decisions, and known limitations | Phase 5 |
+| MASTER_ROADMAP.md | This file - phase progress, decisions log, outstanding work | Phase 5 |
 
 ## Phase Close Checklist
 

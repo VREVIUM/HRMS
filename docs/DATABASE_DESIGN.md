@@ -50,6 +50,15 @@ migration tracking.
   option alone.
 - **Windows dev hosts require `-Duser.timezone=Asia/Kolkata` via the pom
   `windows-timezone` profile; Linux hosts need no flag.**
+- Shift start and end times are `TIME` wall-clock values, not `TIMESTAMPTZ`.
+  They are interpreted in the organization-profile timezone only; a shift never
+  carries its own timezone (D-29).
+- `shift_shifts.is_overnight` is generated from the wall-clock values as
+  `end_time <= start_time`. Overnight shifts are stored unchanged
+  (`22:00`-`06:00`) and are never normalized to a next-day instant.
+- Current-shift responses resolve `endsAtLocal` from `asOfDate` plus
+  `is_overnight`, so consumers receive the concrete next-day end instant without
+  the database rewriting shift history.
 
 ## Naming Conventions
 
@@ -504,6 +513,129 @@ another tenant's employee.
 
 `ck_emp_employees_contact_number` requires `contact_number` to be `NULL` or an
 Indian mobile number: optional `+91`, `0091`, or `0` prefix, then ten digits
-starting with 6–9, with at most one space or hyphen after the prefix and between
+starting with 6-9, with at most one space or hyphen after the prefix and between
 the five-digit groups. Existing employee rows must satisfy the constraint when
 the migration runs.
+
+## Phase 5: Shift Management (Delivered)
+
+Phase 5 adds shift master data and effective-dated employee assignments in
+`vrmhr_shift`. Migration V14 creates the tables, constraints, indexes, and the
+`btree_gist` extension; V15 adds runtime grants, forced RLS, and the shift
+permission seeds; V16 adds the nullable applicable work location and its
+partial index. V1-V13 are unchanged; V14-V16 are the Phase 5 migrations.
+
+### Shift Table Inventory (Phase 5)
+
+| Table | Purpose | Key columns |
+|-------|---------|-------------|
+| `shift_shifts` | Tenant shift definitions | `shift_id`, `tenant_id`, `shift_code`, `shift_name`, `start_time`, `end_time`, `break_duration_minutes`, `grace_period_minutes`, `applicable_work_location_id`, generated `is_overnight`, `description`, common columns |
+| `shift_working_days` | Weekly working-day pattern | `shift_working_day_id`, `tenant_id`, `shift_id`, `day_of_week` (1 Monday - 7 Sunday), common columns |
+| `shift_assignments` | Effective-dated employee assignments | `shift_assignment_id`, `tenant_id`, `employee_id`, `shift_id`, `effective_from`, `effective_to`, `assigned_by`, `change_reason`, common columns |
+
+All three tables use UUID primary keys, the mandatory common columns, and
+tenant-leading indexes.
+
+### Shift Constraints (V14)
+
+- `shift_shifts.shift_code` is normalized to uppercase and constrained to
+  `^[A-Z0-9-]{2,40}$`. A partial unique index
+  `uq_shift_shifts_tenant_code` enforces uniqueness per tenant among
+  non-deleted rows.
+- `start_time <> end_time`. Times are `TIME` wall-clock values with no timezone
+  column; the organization profile supplies the tenant timezone (D-29).
+- `is_overnight` is `GENERATED ALWAYS AS (end_time <= start_time) STORED`.
+  Overnight shifts keep their entered values (for example `22:00`-`06:00`) and
+  are never normalized to `22:00`-`30:00`.
+- `break_duration_minutes` is 0-240; `grace_period_minutes` is 0-120.
+- `day_of_week` is 1-7 and unique per `(tenant_id, shift_id)`.
+- `effective_to` is null or `>= effective_from`.
+- `shift_shifts.applicable_work_location_id` is nullable. `NULL` means the
+  shift applies to every work location in the tenant (D-30).
+- Composite tenant foreign keys:
+  - `shift_working_days (tenant_id, shift_id)` ->
+    `shift_shifts (tenant_id, shift_id)`;
+  - `shift_shifts (tenant_id, applicable_work_location_id)` ->
+    `vrmhr_org.org_work_locations (tenant_id, work_location_id)`;
+  - `shift_assignments (tenant_id, employee_id)` ->
+    `vrmhr_emp.emp_employees (tenant_id, employee_id)`;
+  - `shift_assignments (tenant_id, shift_id)` ->
+    `shift_shifts (tenant_id, shift_id)`;
+  - `shift_assignments (tenant_id, assigned_by)` ->
+    `vrmhr_tenant.tenant_users (tenant_id, tenant_user_id)`.
+- `ex_shift_assignments_no_overlap` is a GiST exclusion constraint over
+  `(tenant_id WITH =, employee_id WITH =, daterange(effective_from,
+  effective_to, '[]') WITH &&) WHERE is_deleted = FALSE`. `btree_gist`
+  supplies the equality operator classes for the UUID columns. The database
+  constraint is the authoritative overlap guard; services map SQLState `23P01`
+  to `SHIFT_ASSIGNMENT_OVERLAP`.
+
+### Shift Indexes (V14)
+
+- `uq_shift_shifts_tenant_code` - partial unique `(tenant_id, shift_code)
+  WHERE is_deleted = FALSE`.
+- `ix_shift_shifts_tenant_active` - `(tenant_id, is_active, is_deleted)`.
+- `ix_shift_shifts_tenant_applicable_location` (V16) - partial
+  `(tenant_id, applicable_work_location_id) WHERE
+  applicable_work_location_id IS NOT NULL AND is_deleted = FALSE`.
+- `ix_shift_working_days_tenant_shift` - `(tenant_id, shift_id)`.
+- `ix_shift_assignments_tenant_employee_from` -
+  `(tenant_id, employee_id, effective_from DESC)`.
+- `ix_shift_assignments_tenant_shift_from` -
+  `(tenant_id, shift_id, effective_from DESC)`.
+
+### RLS Classification (Phase 5)
+
+`shift_shifts`, `shift_working_days`, and `shift_assignments` use `ENABLE` +
+`FORCE ROW LEVEL SECURITY` with the standard policy:
+
+```sql
+tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid
+```
+
+The same expression is used for `WITH CHECK`, so cross-tenant inserts and
+updates fail even when the runtime role holds table DML grants.
+
+### Runtime Grants (V15)
+
+`vrevium_runtime` receives `USAGE` on `vrmhr_shift`, `SELECT`, `INSERT`,
+`UPDATE`, `DELETE` on all tables in the schema, and `USAGE` on sequences.
+Default privileges repeat those grants for future tables and sequences.
+`vrevium_runtime` remains `NOBYPASSRLS`; the grants do not weaken RLS.
+
+### Phase 5 Permission Seeds (V15)
+
+| Permission ID | Code | Assigned to |
+|---------------|------|-------------|
+| `...240` | `SHIFT_READ` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER` |
+| `...241` | `SHIFT_WRITE` | `TENANT_ADMIN`, `HR_ADMIN` |
+| `...242` | `SHIFT_ASSIGNMENT_READ` | `TENANT_ADMIN`, `HR_ADMIN` |
+| `...243` | `SHIFT_ASSIGNMENT_WRITE` | `TENANT_ADMIN`, `HR_ADMIN` |
+| `...244` | `SHIFT_SELF_READ` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER`, `EMPLOYEE` |
+
+The legacy Phase 2 codes `SHIFT_MANAGE` and `OWN_SHIFT_VIEW` remain in the
+catalog untouched; Phase 5 authorizes only the five codes above.
+
+### Shift Design Rules (D-27 to D-32)
+
+- **D-27:** every shift requires at least one working day. The API rejects an
+  empty list, duplicate days, and days outside 1-7; the service normalizes the
+  accepted list to ascending order.
+- **D-28:** editing a shift updates only `shift_shifts` and
+  `shift_working_days`. Existing `shift_assignments` rows are not rewritten or
+  re-dated; the shift's current definition is used when an assignment is read.
+  A shift with any assignment history cannot be deleted; it is deactivated
+  instead.
+- **D-29:** shift times are wall-clock values interpreted in the
+  organization-profile timezone only. There is no per-shift timezone column and
+  no timezone field in the API.
+- **D-30:** a shift stores one optional applicable work location; `NULL` means
+  all locations. The tenant-leading composite FK keeps the referenced location
+  inside the tenant. `branch_id` is not used as a shift scope.
+- **D-31:** the service rejects assigning a location-scoped shift to an
+  employee whose `work_location_id` is null or different with `400
+  WORK_LOCATION_MISMATCH`; the GiST constraint remains the overlap authority.
+- **D-32:** reassignment with a later `effective_from` closes the previous open
+  range on `new.effective_from - 1 day` in the same transaction. The GiST
+  exclusion constraint is re-checked before commit and is never disabled or
+  weakened.

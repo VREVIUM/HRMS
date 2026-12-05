@@ -1,0 +1,257 @@
+package com.vrevium.hris.shift.service;
+
+import com.vrevium.hris.common.audit.AuditActor;
+import com.vrevium.hris.emp.entity.Employee;
+import com.vrevium.hris.emp.repository.EmployeeRepository;
+import com.vrevium.hris.org.repository.OrganizationProfileRepository;
+import com.vrevium.hris.security.AuthenticatedUser;
+import com.vrevium.hris.shift.dto.CurrentShiftResponse;
+import com.vrevium.hris.shift.dto.EndShiftAssignmentRequest;
+import com.vrevium.hris.shift.dto.MyShiftResponse;
+import com.vrevium.hris.shift.dto.ShiftAssignmentRequest;
+import com.vrevium.hris.shift.dto.ShiftAssignmentResponse;
+import com.vrevium.hris.shift.entity.Shift;
+import com.vrevium.hris.shift.entity.ShiftAssignment;
+import com.vrevium.hris.shift.mapper.ShiftMapper;
+import com.vrevium.hris.shift.mapper.ShiftViewAssembler;
+import com.vrevium.hris.shift.repository.ShiftAssignmentRepository;
+import com.vrevium.hris.shift.repository.ShiftRepository;
+import com.vrevium.hris.shift.validation.ShiftValidation;
+import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+
+import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.UUID;
+
+@Service
+public class ShiftAssignmentService {
+
+    /**
+     * Sentinel used only in the inclusive-overlap probe so an open-ended
+     * assignment never compares against a null upper bound.
+     */
+    private static final LocalDate OPEN_ENDED_UPPER_BOUND = LocalDate.of(9999, 12, 31);
+
+    private final ShiftAssignmentRepository assignmentRepository;
+    private final ShiftRepository shiftRepository;
+    private final EmployeeRepository employeeRepository;
+    private final OrganizationProfileRepository organizationProfileRepository;
+    private final ShiftViewAssembler assembler;
+    private final ShiftAccessGuard accessGuard;
+    private final TenantAwareTransactionCallback transactionCallback;
+    private final AuditActor auditActor;
+    private final boolean autoClosePreviousOnReassign;
+
+    public ShiftAssignmentService(
+            ShiftAssignmentRepository assignmentRepository,
+            ShiftRepository shiftRepository,
+            EmployeeRepository employeeRepository,
+            OrganizationProfileRepository organizationProfileRepository,
+            ShiftViewAssembler assembler,
+            ShiftAccessGuard accessGuard,
+            TenantAwareTransactionCallback transactionCallback,
+            AuditActor auditActor,
+            @Value("${app.shift.auto-close-previous-on-reassign:true}")
+            boolean autoClosePreviousOnReassign) {
+        this.assignmentRepository = assignmentRepository;
+        this.shiftRepository = shiftRepository;
+        this.employeeRepository = employeeRepository;
+        this.organizationProfileRepository = organizationProfileRepository;
+        this.assembler = assembler;
+        this.accessGuard = accessGuard;
+        this.transactionCallback = transactionCallback;
+        this.auditActor = auditActor;
+        this.autoClosePreviousOnReassign = autoClosePreviousOnReassign;
+    }
+
+    public List<ShiftAssignmentResponse> list(UUID employeeId, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            accessGuard.requireAssignmentRead(employeeId, principal);
+            loadActiveEmployee(employeeId);
+            return assembler.toAssignmentResponses(
+                    assignmentRepository.findHistory(employeeId));
+        });
+    }
+
+    /**
+     * Returns the assignment effective on the requested date. A null body with
+     * HTTP 204 means the employee has no assignment on that date.
+     */
+    public CurrentShiftResponse current(
+            UUID employeeId, LocalDate asOfDate, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            accessGuard.requireAssignmentRead(employeeId, principal);
+            loadActiveEmployee(employeeId);
+            LocalDate asOf = asOfDate == null ? tenantToday(tenantId) : asOfDate;
+            return assignmentRepository.findCurrent(employeeId, asOf)
+                    .map(assignment -> assembler.toCurrentResponse(assignment, asOf))
+                    .orElse(null);
+        });
+    }
+
+    public MyShiftResponse myShift(AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Employee self = accessGuard.requireSelf(principal);
+            LocalDate today = tenantToday(tenantId);
+            CurrentShiftResponse current = assignmentRepository
+                    .findCurrent(self.getEmployeeId(), today)
+                    .map(assignment -> assembler.toCurrentResponse(assignment, today))
+                    .orElse(null);
+            List<ShiftAssignmentResponse> history = assembler.toAssignmentResponses(
+                    assignmentRepository.findHistory(self.getEmployeeId()));
+            return new MyShiftResponse(
+                    self.getEmployeeId(),
+                    self.getEmployeeCode(),
+                    ShiftMapper.employeeName(self),
+                    current,
+                    history);
+        });
+    }
+
+    public List<ShiftAssignmentResponse> listForShift(
+            UUID shiftId, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            shiftRepository.findActiveById(shiftId)
+                    .orElseThrow(() -> ShiftValidation.notFound("Shift"));
+            return assembler.toAssignmentResponses(
+                    assignmentRepository.findForShift(shiftId));
+        });
+    }
+
+    public ShiftAssignmentResponse assign(
+            UUID employeeId, ShiftAssignmentRequest request, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        ShiftValidation.validateEffectiveDates(request.effectiveFrom(), request.effectiveTo());
+        LocalDate upperBound = request.effectiveTo() == null
+                ? OPEN_ENDED_UPPER_BOUND
+                : request.effectiveTo();
+
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Employee employee = loadActiveEmployee(employeeId);
+            Shift shift = shiftRepository.findActiveById(request.shiftId())
+                    .orElseThrow(() -> ShiftValidation.notFound("Shift"));
+            if (!shift.isActive()) {
+                throw ShiftValidation.validationError(
+                        "Inactive shifts cannot be assigned to employees");
+            }
+            validateWorkLocation(employee, shift);
+            if (assignmentRepository.existsOverlapping(
+                    employeeId, request.effectiveFrom(), upperBound)) {
+                closePreviousOpenAssignment(employeeId, request, actorId);
+                if (assignmentRepository.existsOverlapping(
+                        employeeId, request.effectiveFrom(), upperBound)) {
+                    throw ShiftValidation.overlap();
+                }
+            }
+
+            ShiftAssignment assignment = new ShiftAssignment(
+                    tenantId,
+                    employeeId,
+                    request.shiftId(),
+                    request.effectiveFrom(),
+                    request.effectiveTo(),
+                    actorId,
+                    ShiftValidation.normalizeOptional(request.changeReason()));
+            try {
+                assignmentRepository.saveAndFlush(assignment);
+            } catch (DataIntegrityViolationException exception) {
+                if (ShiftValidation.isExclusionViolation(exception)) {
+                    throw ShiftValidation.overlap();
+                }
+                throw exception;
+            }
+            return assembler.toAssignmentResponse(assignment);
+        });
+    }
+
+    public ShiftAssignmentResponse end(
+            UUID employeeId,
+            UUID assignmentId,
+            EndShiftAssignmentRequest request,
+            AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            ShiftAssignment assignment = assignmentRepository
+                    .findActiveByIdAndEmployee(assignmentId, employeeId)
+                    .orElseThrow(() -> ShiftValidation.notFound("Shift assignment"));
+            ShiftValidation.validateEffectiveDates(
+                    assignment.getEffectiveFrom(), request.effectiveTo());
+            assignment.endOn(request.effectiveTo(), actorId);
+            assignmentRepository.saveAndFlush(assignment);
+            return assembler.toAssignmentResponse(assignment);
+        });
+    }
+
+    /**
+     * D-31: when a shift names an applicable work location, the employee must
+     * belong to that same location. A null employee location does not match a
+     * location-scoped shift; a shift without a location applies everywhere.
+     */
+    private void validateWorkLocation(Employee employee, Shift shift) {
+        UUID requiredLocationId = shift.getApplicableWorkLocationId();
+        if (requiredLocationId != null
+                && !requiredLocationId.equals(employee.getWorkLocationId())) {
+            throw ShiftValidation.workLocationMismatch();
+        }
+    }
+
+    /**
+     * D-32: replacing an open assignment with one that starts later closes the
+     * previous range on the day before the new start. Reusing the same start
+     * date is ambiguous (it would create an empty previous range), so it stays
+     * a 409 overlap. The database exclusion constraint remains authoritative.
+     */
+    private void closePreviousOpenAssignment(
+            UUID employeeId, ShiftAssignmentRequest request, UUID actorId) {
+        if (!autoClosePreviousOnReassign) {
+            throw ShiftValidation.overlap();
+        }
+        List<ShiftAssignment> openAssignments =
+                assignmentRepository.findOpenAssignments(employeeId);
+        if (openAssignments.isEmpty()) {
+            throw ShiftValidation.overlap();
+        }
+        ShiftAssignment previous = openAssignments.get(0);
+        if (!request.effectiveFrom().isAfter(previous.getEffectiveFrom())) {
+            throw ShiftValidation.overlap();
+        }
+        previous.endOn(request.effectiveFrom().minusDays(1), actorId);
+        assignmentRepository.saveAndFlush(previous);
+    }
+
+    private Employee loadActiveEmployee(UUID employeeId) {
+        return employeeRepository.findActiveById(employeeId)
+                .orElseThrow(() -> ShiftValidation.notFound("Employee"));
+    }
+
+    /**
+     * D-29: shift times are wall-clock values in the tenant timezone. The
+     * organization profile is the only timezone source; a shift never carries
+     * its own zone.
+     */
+    private LocalDate tenantToday(UUID tenantId) {
+        return organizationProfileRepository.findActiveByTenantId(tenantId)
+                .map(profile -> profile.getTimezone())
+                .filter(timezone -> timezone != null && !timezone.isBlank())
+                .map(timezone -> {
+                    try {
+                        return LocalDate.now(ZoneId.of(timezone));
+                    } catch (DateTimeException exception) {
+                        return LocalDate.now();
+                    }
+                })
+                .orElseGet(LocalDate::now);
+    }
+}
