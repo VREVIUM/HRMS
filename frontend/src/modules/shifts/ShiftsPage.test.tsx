@@ -8,6 +8,7 @@ import { ShiftsPage } from './ShiftsPage'
 import { api } from '../../services/api'
 import type { PageResponse } from '../../types/auth'
 import type { Shift } from './types'
+import type { WorkLocation } from '../../types/org'
 
 vi.mock('../../services/api', () => ({
   api: {
@@ -50,7 +51,25 @@ const generalShift: Shift = {
   workingDays: [1, 2, 3, 4, 5],
   workingDaysSummary: 'Mon, Tue, Wed, Thu, Fri',
   weeklyOffSummary: 'Sat, Sun',
+  applicableWorkLocationId: null,
+  applicableWorkLocationName: null,
   description: 'Standard day shift',
+  active: true,
+  createdAt: '2026-01-01T00:00:00Z',
+  updatedAt: '2026-01-01T00:00:00Z',
+}
+
+const puneHq: WorkLocation = {
+  workLocationId: 'location-1',
+  branchId: 'branch-1',
+  branchName: 'Pune Branch',
+  workLocationCode: 'PUN-HQ',
+  workLocationName: 'Pune HQ',
+  addressLine1: null,
+  addressLine2: null,
+  city: null,
+  state: null,
+  pinCode: null,
   active: true,
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
@@ -97,6 +116,7 @@ describe('ShiftsPage', () => {
     expect(screen.getByText('09:00 AM - 06:00 PM')).toBeInTheDocument()
     expect(screen.getByText('Mon, Tue, Wed, Thu, Fri')).toBeInTheDocument()
     expect(screen.getByText('Sat, Sun')).toBeInTheDocument()
+    expect(screen.getAllByText('All locations')).toHaveLength(2)
     expect(screen.getByRole('link', { name: 'New shift' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'View' })).toHaveAttribute(
       'href',
@@ -130,7 +150,48 @@ describe('ShiftsPage', () => {
 
     await waitFor(() => {
       expect(api.get).toHaveBeenLastCalledWith('/shifts', {
-        params: { page: 0, size: 20, q: 'gen', active: undefined },
+        params: {
+          page: 0,
+          size: 20,
+          q: 'gen',
+          active: undefined,
+          applicableWorkLocationId: undefined,
+        },
+      })
+    })
+  })
+
+  it('filters shifts by applicable work location', async () => {
+    const user = userEvent.setup()
+    authState.permissions = ['SHIFT_READ', 'ORG_WORK_LOCATION_READ']
+    vi.mocked(api.get).mockImplementation((url) => {
+      if (url === '/org/work-locations') {
+        return Promise.resolve({
+          data: {
+            content: [puneHq],
+            page: 0,
+            size: 1,
+            totalElements: 1,
+            totalPages: 1,
+          },
+        } as AxiosResponse)
+      }
+      return Promise.resolve({ data: page([generalShift]) } as AxiosResponse)
+    })
+    renderPage()
+
+    await screen.findByText('General Shift')
+    await user.selectOptions(screen.getByLabelText('Work location'), 'location-1')
+
+    await waitFor(() => {
+      expect(api.get).toHaveBeenLastCalledWith('/shifts', {
+        params: {
+          page: 0,
+          size: 20,
+          q: undefined,
+          active: undefined,
+          applicableWorkLocationId: 'location-1',
+        },
       })
     })
   })

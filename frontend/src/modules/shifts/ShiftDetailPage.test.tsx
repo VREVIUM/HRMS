@@ -51,6 +51,8 @@ const nightShift: Shift = {
   workingDays: [1, 2, 3, 4, 5, 6],
   workingDaysSummary: 'Mon, Tue, Wed, Thu, Fri, Sat',
   weeklyOffSummary: 'Sun',
+  applicableWorkLocationId: null,
+  applicableWorkLocationName: null,
   description: 'Covers the overnight operations window',
   active: true,
   createdAt: '2026-01-01T00:00:00Z',
@@ -124,6 +126,7 @@ describe('ShiftDetailPage', () => {
       screen.getByText('Monday, Tuesday, Wednesday, Thursday, Friday, Saturday')
     ).toBeInTheDocument()
     expect(screen.getByText('45 min break, 15 min grace')).toBeInTheDocument()
+    expect(screen.getByText('All work locations')).toBeInTheDocument()
     expect(await screen.findByText('Asha Rao')).toBeInTheDocument()
     expect(screen.getByText('VRE-0001')).toBeInTheDocument()
     expect(screen.getByText('Night rotation')).toBeInTheDocument()
@@ -183,5 +186,29 @@ describe('ShiftDetailPage', () => {
     expect(screen.queryByRole('link', { name: 'Edit shift' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Delete shift' })).not.toBeInTheDocument()
     expect(screen.queryByText('Assignments')).not.toBeInTheDocument()
+  })
+
+  it('shows the applicable work location and its assignment warning', async () => {
+    vi.mocked(api.get).mockImplementation((url) => {
+      if (url === '/shifts/shift-1') {
+        return Promise.resolve({
+          data: {
+            ...nightShift,
+            applicableWorkLocationId: 'location-1',
+            applicableWorkLocationName: 'Pune HQ',
+          },
+        } as AxiosResponse)
+      }
+      if (url === '/shifts/shift-1/assignments') {
+        return Promise.resolve({ data: [assignment] } as AxiosResponse)
+      }
+      return Promise.reject(new Error(`Unexpected request: ${url}`))
+    })
+    renderPage()
+
+    expect(await screen.findByText('Pune HQ')).toBeInTheDocument()
+    expect(
+      screen.getByText(/This shift applies only to Pune HQ/)
+    ).toBeInTheDocument()
   })
 })

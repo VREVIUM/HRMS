@@ -52,6 +52,8 @@ const nightShift: Shift = {
   workingDays: [1, 2, 3, 4, 5],
   workingDaysSummary: 'Mon, Tue, Wed, Thu, Fri',
   weeklyOffSummary: 'Sat, Sun',
+  applicableWorkLocationId: null,
+  applicableWorkLocationName: null,
   description: null,
   active: true,
   createdAt: '2026-01-01T00:00:00Z',
@@ -108,7 +110,12 @@ function page(content: Shift[]): PageResponse<Shift> {
   }
 }
 
-function renderPanel() {
+function renderPanel(
+  props: {
+    employeeWorkLocationId?: string | null
+    employeeWorkLocationName?: string | null
+  } = {}
+) {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false, gcTime: 0 },
@@ -118,7 +125,7 @@ function renderPanel() {
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
-        <EmployeeShiftPanel employeeId="employee-1" />
+        <EmployeeShiftPanel employeeId="employee-1" {...props} />
       </MemoryRouter>
     </QueryClientProvider>
   )
@@ -188,5 +195,41 @@ describe('EmployeeShiftPanel', () => {
         { effectiveTo: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }
       )
     })
+  })
+
+  it('warns when the selected shift targets another work location', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.get).mockImplementation((url) => {
+      if (url === '/employees/employee-1/shift-assignments/current') {
+        return Promise.resolve({ data: currentShift } as AxiosResponse)
+      }
+      if (url === '/employees/employee-1/shift-assignments') {
+        return Promise.resolve({ data: [historyRow] } as AxiosResponse)
+      }
+      if (url === '/shifts') {
+        return Promise.resolve({
+          data: page([
+            {
+              ...nightShift,
+              applicableWorkLocationId: 'location-1',
+              applicableWorkLocationName: 'Pune HQ',
+            },
+          ]),
+        } as AxiosResponse)
+      }
+      return Promise.reject(new Error(`Unexpected request: ${url}`))
+    })
+    renderPanel({
+      employeeWorkLocationId: 'location-2',
+      employeeWorkLocationName: 'Pune Plant',
+    })
+
+    await screen.findByRole('option', { name: 'NIGHT - Night Shift' })
+    await user.selectOptions(screen.getByLabelText('Shift'), 'shift-1')
+
+    expect(
+      await screen.findByText(/This shift applies to Pune HQ/)
+    ).toBeInTheDocument()
+    expect(screen.getByText(/This employee is at Pune Plant/)).toBeInTheDocument()
   })
 })
