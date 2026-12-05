@@ -587,7 +587,7 @@ List responses use the standard `content`, `page`, `size`, `totalElements`,
 
 | Endpoint | Permission | Notes |
 |----------|------------|-------|
-| `GET /api/v1/shifts` | `SHIFT_READ` | List/search; `page`, `size`, `q`, `active`; sorted by name |
+| `GET /api/v1/shifts` | `SHIFT_READ` | List/search; `page`, `size`, `q`, `active`, `applicableWorkLocationId`; sorted by name |
 | `GET /api/v1/shifts/{shiftId}` | `SHIFT_READ` | One shift with working days |
 | `POST /api/v1/shifts` | `SHIFT_WRITE` | `201 Created` |
 | `PUT /api/v1/shifts/{shiftId}` | `SHIFT_WRITE` | Full update |
@@ -606,6 +606,7 @@ Create/update payload:
   "breakDurationMinutes": 45,
   "gracePeriodMinutes": 10,
   "workingDays": [1, 2, 3, 4, 5],
+  "applicableWorkLocationId": null,
   "description": "Operations night coverage",
   "active": true
 }
@@ -620,6 +621,10 @@ Create/update payload:
   default to 0 when omitted.
 - `workingDays` is required, may contain 1 (Monday) through 7 (Sunday), must
   not contain duplicates, and is returned sorted ascending (D-27).
+- `applicableWorkLocationId` is optional. `null` or omission means the shift
+  applies to every work location in the tenant. A supplied ID must belong to
+  the tenant and be active; otherwise the API returns `404
+  WORK_LOCATION_NOT_FOUND` or `400 WORK_LOCATION_INACTIVE` (D-30).
 - `active` defaults to `true` on create; update applies it when present.
 
 Response:
@@ -637,6 +642,8 @@ Response:
   "workingDays": [1, 2, 3, 4, 5],
   "workingDaysSummary": "Mon, Tue, Wed, Thu, Fri",
   "weeklyOffSummary": "Sat, Sun",
+  "applicableWorkLocationId": "uuid-or-null",
+  "applicableWorkLocationName": "Pune HQ or null",
   "description": "Operations night coverage",
   "active": true,
   "createdAt": "2026-02-01T10:00:00Z",
@@ -647,7 +654,9 @@ Response:
 Overnight shifts keep their entered wall-clock values (`22:00`-`06:00`) and are
 never normalized to `22:00`-`30:00`. Editing a shift does not rewrite
 assignment rows (D-28). A shift with any assignment history cannot be deleted;
-deactivate it with the status endpoint instead.
+deactivate it with the status endpoint instead. The list filter is an exact
+match on the shift's own `applicableWorkLocationId`; shifts with no applicable
+location are returned only when the filter is omitted.
 
 ### Employee Shift Assignments
 
@@ -676,9 +685,18 @@ Assignment payload:
 
 - The employee must exist in the tenant and not be deleted; the shift must
   exist and be active. Inactive shifts are rejected.
+- When the shift has an `applicableWorkLocationId`, the employee's
+  `workLocationId` must equal it. A different or missing employee location is
+  rejected with `400 WORK_LOCATION_MISMATCH` (D-31). A shift without an
+  applicable location accepts employees at any location.
 - `effectiveTo` is optional and must be on or after `effectiveFrom`; ranges are
   inclusive.
-- Overlapping assignments for the same employee return
+- Reassigning with a later `effectiveFrom` auto-closes the employee's open
+  assignment on the day before the new start, then creates the new row (D-32).
+  Reusing the current start date is not auto-closed and returns
+  `409 SHIFT_ASSIGNMENT_OVERLAP`. Auto-close is controlled by
+  `app.shift.auto-close-previous-on-reassign` (default `true`).
+- Other overlapping assignments for the same employee return
   `409 SHIFT_ASSIGNMENT_OVERLAP`. The GiST exclusion constraint is the
   authoritative concurrency guard.
 - `changeReason` is optional and limited to 500 characters.
@@ -752,6 +770,9 @@ catalog but are not used by Phase 5 endpoints.
 |------|------|---------|
 | `VALIDATION_ERROR` | 400 | Invalid times, working days, status, or effective dates |
 | `CODE_ALREADY_EXISTS` | 409 | Duplicate shift code in the tenant |
+| `WORK_LOCATION_NOT_FOUND` | 404 | Applicable work location does not exist in the tenant or is deleted |
+| `WORK_LOCATION_INACTIVE` | 400 | Applicable work location is inactive |
+| `WORK_LOCATION_MISMATCH` | 400 | Employee's work location does not match a location-scoped shift |
 | `SHIFT_ASSIGNMENT_OVERLAP` | 409 | Overlapping effective dates for the employee |
 | `SHIFT_IN_USE` | 409 | Shift has assignment history and cannot be deleted |
 | `NOT_FOUND` | 404 | Shift, employee, assignment, or linked employee profile missing |

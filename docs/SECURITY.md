@@ -189,6 +189,17 @@ an empty tenant setting.
   (D-29).
 - Editing a shift does not rewrite assignment history, and a shift with any
   assignment history cannot be deleted; it is deactivated instead (D-28).
+- A shift may be scoped to one work location. The location ID is validated
+  inside the tenant transaction; a missing or deleted location returns
+  `404 WORK_LOCATION_NOT_FOUND` and an inactive location returns
+  `400 WORK_LOCATION_INACTIVE` (D-30).
+- Assignment enforces the work-location scope. A location-scoped shift cannot
+  be assigned to an employee whose `work_location_id` is null or different;
+  the API returns `400 WORK_LOCATION_MISMATCH` (D-31).
+- Auto-close on reassignment only re-dates the previous open row inside the
+  same transaction. It does not disable or weaken the GiST exclusion
+  constraint; a same-start-date or otherwise overlapping request still returns
+  `409 SHIFT_ASSIGNMENT_OVERLAP` (D-32).
 
 ## Pre-Authentication Lookup Functions
 
@@ -368,3 +379,7 @@ in every other environment. It is never enabled in production.
     client-supplied employee identity as proof of self access.
 15. Do not accept a per-shift timezone; resolve shift times in the tenant's
     organization-profile timezone.
+16. Enforce shift work-location scope on the backend at assignment time; never
+    rely on client-side filtering or option disabling.
+17. Keep the assignment GiST exclusion constraint authoritative; auto-close
+    may re-date the prior open range but must never bypass the overlap check.

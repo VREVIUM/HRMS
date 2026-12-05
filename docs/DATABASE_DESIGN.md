@@ -522,13 +522,14 @@ the migration runs.
 Phase 5 adds shift master data and effective-dated employee assignments in
 `vrmhr_shift`. Migration V14 creates the tables, constraints, indexes, and the
 `btree_gist` extension; V15 adds runtime grants, forced RLS, and the shift
-permission seeds. V1-V13 are unchanged.
+permission seeds; V16 adds the nullable applicable work location and its
+partial index. V1-V13 are unchanged; V14-V16 are the Phase 5 migrations.
 
 ### Shift Table Inventory (Phase 5)
 
 | Table | Purpose | Key columns |
 |-------|---------|-------------|
-| `shift_shifts` | Tenant shift definitions | `shift_id`, `tenant_id`, `shift_code`, `shift_name`, `start_time`, `end_time`, `break_duration_minutes`, `grace_period_minutes`, generated `is_overnight`, `description`, common columns |
+| `shift_shifts` | Tenant shift definitions | `shift_id`, `tenant_id`, `shift_code`, `shift_name`, `start_time`, `end_time`, `break_duration_minutes`, `grace_period_minutes`, `applicable_work_location_id`, generated `is_overnight`, `description`, common columns |
 | `shift_working_days` | Weekly working-day pattern | `shift_working_day_id`, `tenant_id`, `shift_id`, `day_of_week` (1 Monday - 7 Sunday), common columns |
 | `shift_assignments` | Effective-dated employee assignments | `shift_assignment_id`, `tenant_id`, `employee_id`, `shift_id`, `effective_from`, `effective_to`, `assigned_by`, `change_reason`, common columns |
 
@@ -549,9 +550,13 @@ tenant-leading indexes.
 - `break_duration_minutes` is 0-240; `grace_period_minutes` is 0-120.
 - `day_of_week` is 1-7 and unique per `(tenant_id, shift_id)`.
 - `effective_to` is null or `>= effective_from`.
+- `shift_shifts.applicable_work_location_id` is nullable. `NULL` means the
+  shift applies to every work location in the tenant (D-30).
 - Composite tenant foreign keys:
   - `shift_working_days (tenant_id, shift_id)` ->
     `shift_shifts (tenant_id, shift_id)`;
+  - `shift_shifts (tenant_id, applicable_work_location_id)` ->
+    `vrmhr_org.org_work_locations (tenant_id, work_location_id)`;
   - `shift_assignments (tenant_id, employee_id)` ->
     `vrmhr_emp.emp_employees (tenant_id, employee_id)`;
   - `shift_assignments (tenant_id, shift_id)` ->
@@ -570,6 +575,9 @@ tenant-leading indexes.
 - `uq_shift_shifts_tenant_code` - partial unique `(tenant_id, shift_code)
   WHERE is_deleted = FALSE`.
 - `ix_shift_shifts_tenant_active` - `(tenant_id, is_active, is_deleted)`.
+- `ix_shift_shifts_tenant_applicable_location` (V16) - partial
+  `(tenant_id, applicable_work_location_id) WHERE
+  applicable_work_location_id IS NOT NULL AND is_deleted = FALSE`.
 - `ix_shift_working_days_tenant_shift` - `(tenant_id, shift_id)`.
 - `ix_shift_assignments_tenant_employee_from` -
   `(tenant_id, employee_id, effective_from DESC)`.
@@ -608,7 +616,7 @@ Default privileges repeat those grants for future tables and sequences.
 The legacy Phase 2 codes `SHIFT_MANAGE` and `OWN_SHIFT_VIEW` remain in the
 catalog untouched; Phase 5 authorizes only the five codes above.
 
-### Shift Design Rules (D-27 to D-29)
+### Shift Design Rules (D-27 to D-32)
 
 - **D-27:** every shift requires at least one working day. The API rejects an
   empty list, duplicate days, and days outside 1-7; the service normalizes the
@@ -621,3 +629,13 @@ catalog untouched; Phase 5 authorizes only the five codes above.
 - **D-29:** shift times are wall-clock values interpreted in the
   organization-profile timezone only. There is no per-shift timezone column and
   no timezone field in the API.
+- **D-30:** a shift stores one optional applicable work location; `NULL` means
+  all locations. The tenant-leading composite FK keeps the referenced location
+  inside the tenant. `branch_id` is not used as a shift scope.
+- **D-31:** the service rejects assigning a location-scoped shift to an
+  employee whose `work_location_id` is null or different with `400
+  WORK_LOCATION_MISMATCH`; the GiST constraint remains the overlap authority.
+- **D-32:** reassignment with a later `effective_from` closes the previous open
+  range on `new.effective_from - 1 day` in the same transaction. The GiST
+  exclusion constraint is re-checked before commit and is never disabled or
+  weakened.

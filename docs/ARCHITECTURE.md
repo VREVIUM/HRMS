@@ -524,3 +524,22 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
     generated `is_overnight` flag and the current-shift `endsAtLocal` /
     `endsAtNextDay` fields make the next-day end explicit without normalizing
     the stored times.
+30. **A shift may target one work location (D-30).** `shift_shifts`.
+    `applicable_work_location_id` is nullable and references
+    `vrmhr_org.org_work_locations` through a tenant-leading composite foreign
+    key. `NULL` means the shift applies to every location in the tenant. The
+    list endpoint accepts an exact-match `applicableWorkLocationId` filter.
+    There is no `branch_id` scope and shift definitions are not snapshotted
+    into assignments; the work location belongs to the shift definition.
+31. **An assignment must match the shift's work location (D-31).** When the
+    shift names a location, the employee's `work_location_id` must equal it.
+    A different or missing employee location returns `400
+    WORK_LOCATION_MISMATCH`; an unscoped shift accepts any employee. The check
+    runs inside the tenant transaction before the insert.
+32. **Reassignment auto-closes the previous open range (D-32).** When an
+    employee already has an open assignment and the new `effectiveFrom` is
+    later, the previous range is closed on `effectiveFrom - 1 day` before the
+    new row is inserted. Reusing the same start date remains `409
+    SHIFT_ASSIGNMENT_OVERLAP` because it would create an empty previous range.
+    The GiST exclusion constraint stays authoritative, and the behaviour is
+    controlled by `app.shift.auto-close-previous-on-reassign` (default `true`).

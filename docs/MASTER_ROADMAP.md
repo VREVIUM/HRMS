@@ -9,9 +9,9 @@ a living reference for the team and future contributors.
 
 ## Current State
 
-**Branch:** `feat/phase-5-shift` (Phase 5 complete)
+**Branch:** `feat/phase-5-shift` (Phase 5 complete, recheck applied)
 **Last completed phase:** Phase 5 - Shift Management
-**Active work:** None - Phase 5 complete; ready for review and merge
+**Active work:** None - Phase 5 recheck complete; ready for review and merge
 **Next phase:** Phase 6 - Attendance Management
 
 ## Phase Progress
@@ -23,7 +23,7 @@ a living reference for the team and future contributors.
 | 3 | Authentication and Authorization | Done | `feat/phase-3-auth` | Login, HS256 JWT access tokens, rotating refresh cookies with theft detection, Spring Security filter chain, RBAC, email verification, password reset, platform tenant list/suspend/activate, 23 backend tests + 26 frontend tests |
 | 4 | Organization and Core HR | Done | `feat/phase-4-org-corehr` | Organization profile, departments, designations, branches, work locations, employment types, employee CRUD with generated tenant-scoped codes, reporting managers, status transitions, addresses/contacts/documents, field-level visibility, permission-aware UI, 29 backend tests + 46 frontend tests |
 | 4.5 | Core HR Hardening | Done | `feat/phase-4.5-corehr-hardening` | Append-only employee history (V13), transactional history writes, read-only history endpoint and timeline, 2 backend ITs |
-| 5 | Shift Management | Done | `feat/phase-5-shift` | Shift CRUD with working days, grace period, break duration, generated overnight flag, effective-dated assignments with GiST overlap guard, employee shift panel, My Shift self-service, 14 backend ITs + 17 frontend tests |
+| 5 | Shift Management | Done | `feat/phase-5-shift` | Shift CRUD with working days, optional applicable work location, grace period, break duration, generated overnight flag, effective-dated assignments with GiST overlap guard, work-location match enforcement, auto-close on reassignment, employee shift panel, My Shift self-service, 18 backend ITs + 21 frontend tests |
 | 6 | Attendance Management | Planned | — | Check-in/out, daily records, monthly summary, late/early identification, corrections, regularization requests, period locking, overnight shift support |
 | 7 | Leave Management | Planned | — | Leave types, policies, entitlement, balances, ledger, application, approval (manager + optional HR), cancellation, holiday calendar, carry-forward rules |
 | 8 | Dashboards and Final Integration | Planned | — | Tenant admin dashboard, HR dashboard, manager dashboard, employee dashboard, attendance/leave summaries, pending approvals, recent activity, responsive UI |
@@ -81,11 +81,11 @@ a living reference for the team and future contributors.
 
 ### Phase 5 - Shift Management (Delivered)
 
-- **Database (V14-V15):** `shift_shifts`, `shift_working_days`, `shift_assignments`; generated `is_overnight`, mandatory working days, effective-date checks, composite tenant FKs, GiST exclusion constraint for overlapping assignments, tenant-leading indexes, partial unique shift code, `ENABLE` + `FORCE` RLS, runtime grants, and five shift permission seeds.
-- **Backend:** `shift` module with shift CRUD/status/delete, working-day replacement, effective-dated assignments, overlap detection, self-service `/shifts/me`, current-shift resolution with `endsAtLocal`/`endsAtNextDay`, and `ShiftAccessGuard`; D-27/28/29 enforced.
-- **Frontend:** shift list/search/status filters, create/edit form with working-day selection, detail page with assignment history, employee Shift tab, My Shift page, permission-aware routes/navigation; loading, empty, and error states; React Hook Form + Zod; no new UI libraries.
-- **Tests:** 14 backend shift ITs across 5 classes; 17 frontend shift Vitest tests across 5 files; full suites 45 backend and 64 frontend tests; Playwright `shift-smoke.spec.ts` local-only.
-- **Docs updated:** API_DESIGN.md, ARCHITECTURE.md, DATABASE_DESIGN.md, SECURITY.md, PHASE_5_REPORT.md, MASTER_ROADMAP.md; V1-V13 unchanged.
+- **Database (V14-V16):** `shift_shifts`, `shift_working_days`, `shift_assignments`; generated `is_overnight`, mandatory working days, effective-date checks, composite tenant FKs (including the optional applicable work location), GiST exclusion constraint for overlapping assignments, tenant-leading indexes, partial unique shift code, partial applicable-location index, `ENABLE` + `FORCE` RLS, runtime grants, and five shift permission seeds.
+- **Backend:** `shift` module with shift CRUD/status/delete, working-day replacement, work-location validation and list filtering, effective-dated assignments, work-location mismatch rejection, auto-close of the previous open assignment on reassignment, overlap detection, self-service `/shifts/me`, current-shift resolution with `endsAtLocal`/`endsAtNextDay`, and `ShiftAccessGuard`; D-27 through D-32 enforced.
+- **Frontend:** shift list/search/status/work-location filters, create/edit form with working-day and applicable-location selection, detail page with assignment history and location warning, employee Shift tab with mismatch warning, My Shift page, permission-aware routes/navigation; loading, empty, and error states; React Hook Form + Zod; no new UI libraries.
+- **Tests:** 18 backend shift ITs across 5 classes; 21 frontend shift Vitest tests across 5 files; full suites 49 backend and 68 frontend tests; Playwright `shift-smoke.spec.ts` executed locally against the dev stack.
+- **Docs updated:** API_DESIGN.md, ARCHITECTURE.md, DATABASE_DESIGN.md, SECURITY.md, PHASE_5_REPORT.md, MASTER_ROADMAP.md; V1-V15 unchanged, V16 added in the recheck.
 
 ### Phase 6 — Attendance Management (Planned)
 
@@ -136,6 +136,9 @@ Security testing, tenant isolation testing, API validation, DB backup/restore pr
 | D-27 | Every shift requires at least one working day; empty, duplicate, and out-of-range day lists are rejected and accepted days are stored ascending | 5 | Accepted |
 | D-28 | Shift edits update only the shift definition and working days; assignment rows are never rewritten or re-dated, and shifts with assignment history are deactivated instead of deleted | 5 | Accepted |
 | D-29 | Shift times are wall-clock values in the organization-profile timezone only; there is no per-shift timezone and overnight shifts are never normalized | 5 | Accepted |
+| D-30 | A shift may target one optional work location (NULL means all locations); scope is stored on the shift with a tenant-leading composite FK and an exact-match list filter, with no branch scope and no snapshot in assignments | 5 | Accepted |
+| D-31 | A location-scoped shift can only be assigned to an employee whose work location matches; a different or missing location returns 400 `WORK_LOCATION_MISMATCH` | 5 | Accepted |
+| D-32 | Reassigning with a later effective-from auto-closes the previous open assignment on the day before; same-start-date requests remain 409 `SHIFT_ASSIGNMENT_OVERLAP`, and the GiST constraint stays authoritative | 5 | Accepted |
 
 ## Outstanding / Deferred
 
@@ -167,11 +170,12 @@ Security testing, tenant isolation testing, API validation, DB backup/restore pr
 ### Phase 5 Carry-over
 - **Employee accounts are still not provisioned** - `/shifts/me` and employee-scoped shift reads map the authenticated email to `official_email` (D-25). Tenant-user provisioning remains deferred.
 - **Shift edits do not version the shift definition** - assignment rows are preserved, but reading an old assignment uses the shift's current definition. A versioned shift history is deferred.
+- **Shift scoping is one location or all** - a shift cannot target multiple named locations or a branch group; that broader targeting model is deferred (D-30).
 - **No holiday calendar or weekly-off exceptions** - working days are a fixed weekly pattern; holidays and date-specific overrides belong to later phases.
 - **No bulk assignment or roster planning** - assignments are created one employee at a time.
 - **No attendance integration yet** - Phase 6 will consume the current-shift contract.
 - **Legacy shift permissions remain unused** - `SHIFT_MANAGE` and `OWN_SHIFT_VIEW` stay in the Phase 2 catalog; Phase 5 uses the five new codes.
-- **Playwright Phase 5 smoke is local-only** - `frontend/e2e/shift-smoke.spec.ts` requires the dev backend and is not CI-gated.
+- **Playwright Phase 5 smoke is local-only** - `frontend/e2e/shift-smoke.spec.ts` was executed against the dev stack but is not CI-gated.
 
 ## Documentation Index
 
