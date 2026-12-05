@@ -1,0 +1,693 @@
+package com.vrevium.hris.att.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.vrevium.hris.att.dto.AttendanceCheckInRequest;
+import com.vrevium.hris.att.dto.AttendanceCheckOutRequest;
+import com.vrevium.hris.att.dto.AttendanceCorrectionRequest;
+import com.vrevium.hris.att.dto.AttendanceHistoryResponse;
+import com.vrevium.hris.att.dto.AttendanceManualEntryRequest;
+import com.vrevium.hris.att.dto.AttendanceRecordResponse;
+import com.vrevium.hris.att.dto.AttendanceSummaryResponse;
+import com.vrevium.hris.att.dto.MyAttendanceResponse;
+import com.vrevium.hris.att.entity.AttendanceHistory;
+import com.vrevium.hris.att.entity.AttendancePolicy;
+import com.vrevium.hris.att.entity.AttendanceRecord;
+import com.vrevium.hris.att.mapper.AttendanceMapper;
+import com.vrevium.hris.att.repository.AttendanceHistoryRepository;
+import com.vrevium.hris.att.repository.AttendancePolicyRepository;
+import com.vrevium.hris.att.repository.AttendanceRecordRepository;
+import com.vrevium.hris.att.validation.AttendanceValidation;
+import com.vrevium.hris.common.audit.AuditActor;
+import com.vrevium.hris.common.dto.PageResponse;
+import com.vrevium.hris.emp.entity.Employee;
+import com.vrevium.hris.emp.repository.EmployeeRepository;
+import com.vrevium.hris.exception.BusinessException;
+import com.vrevium.hris.security.AuthenticatedUser;
+import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+@Service
+public class AttendanceRecordService {
+
+    private final AttendanceRecordRepository recordRepository;
+    private final AttendanceHistoryRepository historyRepository;
+    private final AttendancePolicyRepository policyRepository;
+    private final AttendancePeriodLockService periodLockService;
+    private final EmployeeRepository employeeRepository;
+    private final AttendanceCalculationService calculation;
+    private final AttendanceAccessGuard accessGuard;
+    private final TenantAwareTransactionCallback transactionCallback;
+    private final AuditActor auditActor;
+    private final ObjectMapper objectMapper;
+
+    public AttendanceRecordService(
+            AttendanceRecordRepository recordRepository,
+            AttendanceHistoryRepository historyRepository,
+            AttendancePolicyRepository policyRepository,
+            AttendancePeriodLockService periodLockService,
+            EmployeeRepository employeeRepository,
+            AttendanceCalculationService calculation,
+            AttendanceAccessGuard accessGuard,
+            TenantAwareTransactionCallback transactionCallback,
+            AuditActor auditActor,
+            ObjectMapper objectMapper) {
+        this.recordRepository = recordRepository;
+        this.historyRepository = historyRepository;
+        this.policyRepository = policyRepository;
+        this.periodLockService = periodLockService;
+        this.employeeRepository = employeeRepository;
+        this.calculation = calculation;
+        this.accessGuard = accessGuard;
+        this.transactionCallback = transactionCallback;
+        this.auditActor = auditActor;
+        this.objectMapper = objectMapper;
+    }
+
+    public AttendanceRecordResponse checkIn(
+            AttendanceCheckInRequest request, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        boolean workFromHome = Boolean.TRUE.equals(request.workFromHome());
+        String remarks = AttendanceValidation.normalizeOptional(request.remarks());
+        Instant now = Instant.now();
+
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Employee self = accessGuard.requireSelf(principal);
+            LocalDate attendanceDate = calculation.deriveAttendanceDate(tenantId, self, now);
+            ensureUnlocked(attendanceDate);
+
+            Optional<AttendanceRecord> existing = recordRepository
+                    .findActiveByEmployeeAndDate(self.getEmployeeId(), attendanceDate);
+            if (existing.isPresent() && existing.get().getCheckInAt() != null) {
+                throw existing.get().getCheckOutAt() == null
+                        ? AttendanceValidation.alreadyCheckedIn()
+                        : AttendanceValidation.alreadyExists(attendanceDate);
+            }
+            if (existing.isPresent()
+                    && !AttendanceRecord.STATUS_NOT_MARKED.equals(
+                            existing.get().getAttendanceStatus())) {
+                throw AttendanceValidation.alreadyExists(attendanceDate);
+            }
+
+            AttendanceRecord record = existing.orElseGet(() -> new AttendanceRecord(
+                    tenantId, self.getEmployeeId(), attendanceDate, actorId));
+            ObjectNode oldValue = existing.map(this::snapshot).orElse(null);
+
+            AttendanceCalculationService.ExpectedWindow window =
+                    calculation.expectedWindow(tenantId, self, attendanceDate);
+            record.applySnapshot(
+                    window.shiftId(),
+                    window.shiftCode(),
+                    window.shiftName(),
+                    window.startTime(),
+                    window.endTime(),
+                    window.overnight(),
+                    window.expectedStartAt(),
+                    window.expectedEndAt(),
+                    window.breakMinutes());
+            record.applyValues(
+                    calculation.presenceStatus(workFromHome),
+                    now,
+                    null,
+                    AttendanceRecord.SOURCE_SELF,
+                    null,
+                    null,
+                    calculation.lateMinutes(now, window),
+                    0,
+                    remarks,
+                    actorId);
+
+            AttendanceRecord saved = recordRepository.saveAndFlush(record);
+            writeHistory(
+                    tenantId,
+                    saved,
+                    AttendanceHistory.CHANGE_CHECK_IN,
+                    oldValue,
+                    snapshot(saved),
+                    actorId,
+                    remarks);
+            return AttendanceMapper.toResponse(saved, self);
+        });
+    }
+
+    public AttendanceRecordResponse checkOut(
+            AttendanceCheckOutRequest request, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        String remarks = AttendanceValidation.normalizeOptional(request.remarks());
+        Instant now = Instant.now();
+
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Employee self = accessGuard.requireSelf(principal);
+            List<AttendanceRecord> open = recordRepository
+                    .findOpenCheckIns(self.getEmployeeId());
+            if (open.isEmpty()) {
+                throw AttendanceValidation.noOpenCheckIn();
+            }
+            AttendanceRecord record = open.get(0);
+            ensureUnlocked(record.getAttendanceDate());
+            if (now.isBefore(record.getCheckInAt())) {
+                throw AttendanceValidation.validationError(
+                        "Check-out time must be after check-in time");
+            }
+
+            AttendancePolicy policy = calculation.requirePolicy(tenantId);
+            AttendanceCalculationService.ExpectedWindow window =
+                    windowFor(record, tenantId, self, policy);
+            int workedMinutes = calculation.workedMinutes(
+                    record.getCheckInAt(), now, record.getBreakMinutes());
+            boolean workFromHome =
+                    AttendanceRecord.STATUS_WORK_FROM_HOME.equals(record.getAttendanceStatus());
+            ObjectNode oldValue = snapshot(record);
+
+            record.applyValues(
+                    calculation.completedPresenceStatus(workFromHome, workedMinutes, policy),
+                    record.getCheckInAt(),
+                    now,
+                    record.getCheckInSource(),
+                    AttendanceRecord.SOURCE_SELF,
+                    workedMinutes,
+                    calculation.lateMinutes(record.getCheckInAt(), window),
+                    calculation.earlyDepartureMinutes(
+                            now, window, policy.getEarlyDepartureGraceMinutes()),
+                    remarks,
+                    actorId);
+
+            AttendanceRecord saved = recordRepository.saveAndFlush(record);
+            writeHistory(
+                    tenantId,
+                    saved,
+                    AttendanceHistory.CHANGE_CHECK_OUT,
+                    oldValue,
+                    snapshot(saved),
+                    actorId,
+                    remarks);
+            return AttendanceMapper.toResponse(saved, self);
+        });
+    }
+
+    public MyAttendanceResponse my(
+            LocalDate from, LocalDate to, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Employee self = accessGuard.requireSelf(principal);
+            LocalDate today = calculation.tenantToday(tenantId);
+            LocalDate effectiveFrom = from == null ? today.withDayOfMonth(1) : from;
+            LocalDate effectiveTo = to == null ? today : to;
+            AttendanceValidation.validateRange(effectiveFrom, effectiveTo);
+
+            List<AttendanceRecord> records = recordRepository.findForEmployee(
+                    self.getEmployeeId(), effectiveFrom, effectiveTo);
+            List<AttendanceRecordResponse> responses = records.stream()
+                    .map(record -> AttendanceMapper.toResponse(record, self))
+                    .toList();
+            AttendanceSummaryResponse summary = calculation.summarize(
+                    tenantId, self, effectiveFrom, effectiveTo, records);
+            return new MyAttendanceResponse(
+                    self.getEmployeeId(),
+                    self.getEmployeeCode(),
+                    calculation.employeeName(self),
+                    effectiveFrom,
+                    effectiveTo,
+                    responses,
+                    summary);
+        });
+    }
+
+    public AttendanceSummaryResponse summary(
+            UUID employeeId,
+            LocalDate from,
+            LocalDate to,
+            AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Employee employee = employeeId == null
+                    ? accessGuard.requireSelf(principal)
+                    : loadEmployee(employeeId);
+            if (employeeId != null) {
+                accessGuard.requireAttendanceRead(employee, principal);
+            }
+            LocalDate today = calculation.tenantToday(tenantId);
+            LocalDate effectiveFrom = from == null ? today.withDayOfMonth(1) : from;
+            LocalDate effectiveTo = to == null ? today : to;
+            AttendanceValidation.validateRange(effectiveFrom, effectiveTo);
+            List<AttendanceRecord> records = recordRepository.findForEmployee(
+                    employee.getEmployeeId(), effectiveFrom, effectiveTo);
+            return calculation.summarize(
+                    tenantId, employee, effectiveFrom, effectiveTo, records);
+        });
+    }
+
+    public PageResponse<AttendanceRecordResponse> list(
+            LocalDate from,
+            LocalDate to,
+            UUID employeeId,
+            String status,
+            Pageable pageable,
+            AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        LocalDate today = calculation.tenantToday(tenantId);
+        LocalDate effectiveFrom = from == null ? today.withDayOfMonth(1) : from;
+        LocalDate effectiveTo = to == null ? today : to;
+        AttendanceValidation.validateRange(effectiveFrom, effectiveTo);
+        String normalizedStatus = status == null
+                ? null
+                : AttendanceValidation.normalizeStatus(status);
+
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Set<UUID> readableEmployees = accessGuard.readableEmployeeIds(principal);
+            if (employeeId != null && readableEmployees != null
+                    && !readableEmployees.contains(employeeId)) {
+                throw new BusinessException(
+                        HttpStatus.FORBIDDEN,
+                        "FORBIDDEN",
+                        "You do not have permission to view this employee's attendance");
+            }
+            Page<AttendanceRecord> page;
+            if (readableEmployees == null) {
+                page = recordRepository.searchTenant(
+                        effectiveFrom, effectiveTo, employeeId, normalizedStatus, pageable);
+            } else if (readableEmployees.isEmpty()) {
+                page = new PageImpl<>(List.of(), pageable, 0);
+            } else {
+                page = recordRepository.searchScoped(
+                        effectiveFrom,
+                        effectiveTo,
+                        employeeId,
+                        normalizedStatus,
+                        readableEmployees,
+                        pageable);
+            }
+
+            Map<UUID, Employee> employees = employeeMap(page.getContent());
+            List<AttendanceRecordResponse> content = page.getContent().stream()
+                    .map(record -> AttendanceMapper.toResponse(
+                            record, employees.get(record.getEmployeeId())))
+                    .toList();
+            return PageResponse.of(page, content);
+        });
+    }
+
+    public AttendanceRecordResponse get(UUID attendanceId, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            AttendanceRecord record = loadRecord(attendanceId);
+            Employee employee = loadEmployee(record.getEmployeeId());
+            accessGuard.requireAttendanceRead(employee, principal);
+            return AttendanceMapper.toResponse(record, employee);
+        });
+    }
+
+    public List<AttendanceHistoryResponse> history(
+            UUID attendanceId, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            AttendanceRecord record = loadRecord(attendanceId);
+            Employee employee = loadEmployee(record.getEmployeeId());
+            accessGuard.requireAttendanceRead(employee, principal);
+            return historyRepository.findForAttendance(attendanceId).stream()
+                    .map(AttendanceMapper::toResponse)
+                    .toList();
+        });
+    }
+
+    /**
+     * HR attendance entry. Locked periods are deliberately not blocked: only
+     * holders of ATTENDANCE_WRITE can reach this method, and the README allows
+     * authorized administrators to correct locked periods while recording an
+     * audit trail. Employee self-service remains blocked by the lock.
+     */
+    public AttendanceRecordResponse manualEntry(
+            AttendanceManualEntryRequest request, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        String status = AttendanceValidation.normalizeStatus(request.status());
+        if (AttendanceRecord.STATUS_NOT_MARKED.equals(status)) {
+            throw AttendanceValidation.validationError(
+                    "NOT_MARKED cannot be set manually");
+        }
+        LocalDate today = calculation.tenantToday(tenantId);
+        if (request.attendanceDate().isAfter(today)) {
+            throw AttendanceValidation.futureDate();
+        }
+
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Employee employee = loadEmployee(request.employeeId());
+            ZoneId zone = calculation.tenantZone(tenantId);
+            Instant checkIn = toInstant(request.checkInAt(), zone);
+            Instant checkOut = toInstant(request.checkOutAt(), zone);
+            AttendanceValidation.validateStatusTimes(status, checkIn, checkOut);
+            AttendancePolicy policy = calculation.requirePolicy(tenantId);
+
+            Optional<AttendanceRecord> existing = recordRepository
+                    .findActiveByEmployeeAndDate(employee.getEmployeeId(), request.attendanceDate());
+            if (existing.isPresent()
+                    && !AttendanceRecord.STATUS_NOT_MARKED.equals(
+                            existing.get().getAttendanceStatus())) {
+                throw AttendanceValidation.alreadyExists(request.attendanceDate());
+            }
+
+            AttendanceRecord record = existing.orElseGet(() -> new AttendanceRecord(
+                    tenantId, employee.getEmployeeId(), request.attendanceDate(), actorId));
+            ObjectNode oldValue = existing.map(this::snapshot).orElse(null);
+
+            AttendanceCalculationService.ExpectedWindow window =
+                    calculation.expectedWindow(tenantId, employee, request.attendanceDate());
+            record.applySnapshot(
+                    window.shiftId(),
+                    window.shiftCode(),
+                    window.shiftName(),
+                    window.startTime(),
+                    window.endTime(),
+                    window.overnight(),
+                    window.expectedStartAt(),
+                    window.expectedEndAt(),
+                    window.breakMinutes());
+            applyTimes(
+                    record,
+                    status,
+                    checkIn,
+                    checkOut,
+                    AttendanceRecord.SOURCE_HR,
+                    AttendanceRecord.SOURCE_HR,
+                    window,
+                    policy,
+                    AttendanceValidation.normalizeOptional(request.remarks()),
+                    actorId);
+
+            AttendanceRecord saved = recordRepository.saveAndFlush(record);
+            writeHistory(
+                    tenantId,
+                    saved,
+                    AttendanceHistory.CHANGE_HR_ENTRY,
+                    oldValue,
+                    snapshot(saved),
+                    actorId,
+                    request.remarks());
+            return AttendanceMapper.toResponse(saved, employee);
+        });
+    }
+
+    public AttendanceRecordResponse correct(
+            UUID attendanceId,
+            AttendanceCorrectionRequest request,
+            AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        String status = AttendanceValidation.normalizeStatus(request.status());
+        if (AttendanceRecord.STATUS_NOT_MARKED.equals(status)) {
+            throw AttendanceValidation.validationError(
+                    "NOT_MARKED cannot be set manually");
+        }
+        String changeReason = AttendanceValidation.requireReason(request.changeReason());
+
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            AttendanceRecord record = recordRepository.findActiveByIdForUpdate(attendanceId)
+                    .orElseThrow(() -> AttendanceValidation.notFound("Attendance record"));
+            Employee employee = loadEmployee(record.getEmployeeId());
+            ZoneId zone = calculation.tenantZone(tenantId);
+            Instant checkIn = toInstant(request.checkInAt(), zone);
+            Instant checkOut = toInstant(request.checkOutAt(), zone);
+            AttendanceValidation.validateStatusTimes(status, checkIn, checkOut);
+            AttendancePolicy policy = calculation.requirePolicy(tenantId);
+            AttendanceCalculationService.ExpectedWindow window =
+                    windowFor(record, tenantId, employee, policy);
+            ObjectNode oldValue = snapshot(record);
+
+            applyTimes(
+                    record,
+                    status,
+                    checkIn,
+                    checkOut,
+                    record.getCheckInSource() == null
+                            ? AttendanceRecord.SOURCE_HR
+                            : record.getCheckInSource(),
+                    AttendanceRecord.SOURCE_HR,
+                    window,
+                    policy,
+                    AttendanceValidation.normalizeOptional(request.remarks()),
+                    actorId);
+
+            AttendanceRecord saved = recordRepository.saveAndFlush(record);
+            writeHistory(
+                    tenantId,
+                    saved,
+                    AttendanceHistory.CHANGE_HR_CORRECTION,
+                    oldValue,
+                    snapshot(saved),
+                    actorId,
+                    changeReason);
+            return AttendanceMapper.toResponse(saved, employee);
+        });
+    }
+
+    /**
+     * Applies an approved regularization inside the reviewer's existing tenant
+     * transaction. The requested times replace the matching stamp; a stamp the
+     * request does not mention is preserved. The existing attendance snapshot
+     * is kept so a later shift edit cannot rewrite the historical calculation.
+     */
+    public AttendanceRecord applyRegularization(
+            UUID tenantId,
+            Employee employee,
+            LocalDate attendanceDate,
+            Instant requestedCheckIn,
+            Instant requestedCheckOut,
+            UUID actorId,
+            String remarks) {
+        AttendancePolicy policy = calculation.requirePolicy(tenantId);
+        Optional<AttendanceRecord> existing = recordRepository
+                .findActiveByEmployeeAndDate(employee.getEmployeeId(), attendanceDate);
+        AttendanceRecord record = existing.orElseGet(() -> new AttendanceRecord(
+                tenantId, employee.getEmployeeId(), attendanceDate, actorId));
+        AttendanceCalculationService.ExpectedWindow window =
+                windowFor(record, tenantId, employee, policy);
+
+        Instant checkIn = requestedCheckIn != null
+                ? requestedCheckIn
+                : record.getCheckInAt();
+        Instant checkOut = requestedCheckOut != null
+                ? requestedCheckOut
+                : record.getCheckOutAt();
+        if (checkIn == null) {
+            throw AttendanceValidation.validationError(
+                    "An approved regularization that adds a check-out requires an existing check-in");
+        }
+        AttendanceValidation.validateStatusTimes(AttendanceRecord.STATUS_PRESENT, checkIn, checkOut);
+
+        boolean workFromHome =
+                AttendanceRecord.STATUS_WORK_FROM_HOME.equals(record.getAttendanceStatus());
+        String status;
+        if (checkOut == null) {
+            status = calculation.presenceStatus(workFromHome);
+        } else {
+            int workedMinutes = calculation.workedMinutes(
+                    checkIn, checkOut, record.getBreakMinutes());
+            status = calculation.completedPresenceStatus(
+                    workFromHome, workedMinutes, policy);
+        }
+
+        ObjectNode oldValue = existing.map(this::snapshot).orElse(null);
+        String checkInSource = requestedCheckIn != null
+                ? AttendanceRecord.SOURCE_SELF
+                : (record.getCheckInSource() == null
+                        ? AttendanceRecord.SOURCE_SELF
+                        : record.getCheckInSource());
+        String checkOutSource = requestedCheckOut != null
+                ? AttendanceRecord.SOURCE_SELF
+                : (record.getCheckOutSource() == null
+                        ? AttendanceRecord.SOURCE_SELF
+                        : record.getCheckOutSource());
+        applyTimes(
+                record,
+                status,
+                checkIn,
+                checkOut,
+                checkInSource,
+                checkOutSource,
+                window,
+                policy,
+                remarks,
+                actorId);
+        AttendanceRecord saved = recordRepository.saveAndFlush(record);
+        writeHistory(
+                tenantId,
+                saved,
+                AttendanceHistory.CHANGE_REGULARIZATION_APPROVED,
+                oldValue,
+                snapshot(saved),
+                actorId,
+                remarks);
+        return saved;
+    }
+
+    private void applyTimes(
+            AttendanceRecord record,
+            String status,
+            Instant checkIn,
+            Instant checkOut,
+            String checkInSource,
+            String checkOutSource,
+            AttendanceCalculationService.ExpectedWindow window,
+            AttendancePolicy policy,
+            String remarks,
+            UUID actorId) {
+        boolean presence = AttendanceValidation.PRESENCE_STATUSES.contains(status);
+        Integer workedMinutes = null;
+        int lateMinutes = 0;
+        int earlyDepartureMinutes = 0;
+        if (presence) {
+            lateMinutes = calculation.lateMinutes(checkIn, window);
+            if (checkOut != null) {
+                workedMinutes = calculation.workedMinutes(
+                        checkIn, checkOut, record.getBreakMinutes());
+                earlyDepartureMinutes = calculation.earlyDepartureMinutes(
+                        checkOut, window, policy.getEarlyDepartureGraceMinutes());
+            }
+        }
+        record.applyValues(
+                status,
+                presence ? checkIn : null,
+                presence ? checkOut : null,
+                presence ? checkInSource : null,
+                presence && checkOut != null ? checkOutSource : null,
+                workedMinutes,
+                lateMinutes,
+                earlyDepartureMinutes,
+                remarks,
+                actorId);
+    }
+
+    private AttendanceCalculationService.ExpectedWindow windowFor(
+            AttendanceRecord record,
+            UUID tenantId,
+            Employee employee,
+            AttendancePolicy policy) {
+        if (record.getExpectedStartAt() != null && record.getExpectedEndAt() != null) {
+            return new AttendanceCalculationService.ExpectedWindow(
+                    record.getShiftId(),
+                    record.getShiftCode(),
+                    record.getShiftName(),
+                    record.getShiftStartTime(),
+                    record.getShiftEndTime(),
+                    Boolean.TRUE.equals(record.getShiftIsOvernight()),
+                    record.getExpectedStartAt(),
+                    record.getExpectedEndAt(),
+                    policy.getGracePeriodMinutes(),
+                    record.getBreakMinutes());
+        }
+        AttendanceCalculationService.ExpectedWindow window =
+                calculation.expectedWindow(tenantId, employee, record.getAttendanceDate());
+        record.applySnapshot(
+                window.shiftId(),
+                window.shiftCode(),
+                window.shiftName(),
+                window.startTime(),
+                window.endTime(),
+                window.overnight(),
+                window.expectedStartAt(),
+                window.expectedEndAt(),
+                window.breakMinutes());
+        return window;
+    }
+
+    private void ensureUnlocked(LocalDate attendanceDate) {
+        if (periodLockService.isLocked(attendanceDate)) {
+            throw AttendanceValidation.periodLocked(attendanceDate);
+        }
+    }
+
+    private AttendanceRecord loadRecord(UUID attendanceId) {
+        return recordRepository.findActiveById(attendanceId)
+                .orElseThrow(() -> AttendanceValidation.notFound("Attendance record"));
+    }
+
+    private Employee loadEmployee(UUID employeeId) {
+        return employeeRepository.findActiveById(employeeId)
+                .orElseThrow(() -> AttendanceValidation.employeeNotFound(employeeId));
+    }
+
+    private Map<UUID, Employee> employeeMap(List<AttendanceRecord> records) {
+        Set<UUID> ids = new HashSet<>();
+        for (AttendanceRecord record : records) {
+            ids.add(record.getEmployeeId());
+        }
+        Map<UUID, Employee> employees = new HashMap<>();
+        if (!ids.isEmpty()) {
+            for (Employee employee : employeeRepository.findActiveByIds(ids)) {
+                employees.put(employee.getEmployeeId(), employee);
+            }
+        }
+        return employees;
+    }
+
+    private void writeHistory(
+            UUID tenantId,
+            AttendanceRecord record,
+            String changeType,
+            ObjectNode oldValue,
+            ObjectNode newValue,
+            UUID actorId,
+            String reason) {
+        historyRepository.save(new AttendanceHistory(
+                tenantId,
+                record.getAttendanceId(),
+                changeType,
+                oldValue,
+                newValue,
+                Instant.now(),
+                actorId,
+                AttendanceValidation.normalizeOptional(reason)));
+    }
+
+    private ObjectNode snapshot(AttendanceRecord record) {
+        ObjectNode node = objectMapper.createObjectNode();
+        node.put("attendanceStatus", record.getAttendanceStatus());
+        putInstant(node, "checkInAt", record.getCheckInAt());
+        putInstant(node, "checkOutAt", record.getCheckOutAt());
+        node.put("checkInSource", record.getCheckInSource());
+        node.put("checkOutSource", record.getCheckOutSource());
+        putInteger(node, "workedMinutes", record.getWorkedMinutes());
+        node.put("lateMinutes", record.getLateMinutes());
+        node.put("earlyDepartureMinutes", record.getEarlyDepartureMinutes());
+        node.put("remarks", record.getRemarks());
+        return node;
+    }
+
+    private void putInstant(ObjectNode node, String field, Instant value) {
+        if (value == null) {
+            node.putNull(field);
+        } else {
+            node.put(field, value.toString());
+        }
+    }
+
+    private void putInteger(ObjectNode node, String field, Integer value) {
+        if (value == null) {
+            node.putNull(field);
+        } else {
+            node.put(field, value);
+        }
+    }
+
+    private Instant toInstant(LocalDateTime value, ZoneId zone) {
+        return value == null ? null : value.atZone(zone).toInstant();
+    }
+}

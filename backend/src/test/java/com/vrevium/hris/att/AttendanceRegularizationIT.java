@@ -1,0 +1,375 @@
+package com.vrevium.hris.att;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.DockerImageName;
+
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Testcontainers
+class AttendanceRegularizationIT extends AttendanceITSupport {
+
+    @Container
+    protected static final PostgreSQLContainer<?> POSTGRES =
+            new PostgreSQLContainer<>(DockerImageName.parse("postgres:17"));
+
+    @DynamicPropertySource
+    static void databaseProperties(DynamicPropertyRegistry registry) {
+        databaseProperties(registry, POSTGRES);
+    }
+
+    @Test
+    void employeeSubmitsAndHrApprovesRegularization() {
+        Session admin = registerAndLogin("reg-approve");
+        Session employee = createTenantUserWithRole(
+                POSTGRES, admin, "reg-approve-" + admin.slug() + "@example.com",
+                "EMPLOYEE", "Reg", "Approve");
+        String employeeId = findEmployeeId(admin, employee.email());
+        LocalDate date = LocalDate.now().minusDays(1);
+
+        ResponseEntity<JsonNode> created = submit(
+                employee, date, date + "T09:05:00", date + "T18:10:00");
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        JsonNode request = created.getBody();
+        assertThat(request.get("status").asText()).isEqualTo("PENDING");
+        assertThat(request.get("employeeId").asText()).isEqualTo(employeeId);
+        assertThat(request.get("reviewedAt").isNull()).isTrue();
+        String requestId = request.get("regularizationRequestId").asText();
+
+        ResponseEntity<JsonNode> mine = exchange(
+                HttpMethod.GET, "/api/v1/attendance/regularization/me", null, employee.token());
+        assertThat(mine.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(mine.getBody()).hasSize(1);
+        assertThat(mine.getBody().get(0).get("status").asText()).isEqualTo("PENDING");
+
+        ResponseEntity<JsonNode> reviewQueue = exchange(
+                HttpMethod.GET,
+                "/api/v1/attendance/regularization?status=PENDING",
+                null,
+                admin.token());
+        assertThat(reviewQueue.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(reviewQueue.getBody().get("totalElements").asInt()).isEqualTo(1);
+
+        ResponseEntity<JsonNode> approved = exchange(
+                HttpMethod.POST,
+                "/api/v1/attendance/regularization/" + requestId + "/approve",
+                Map.of("reviewRemarks", "Approved after verification"),
+                admin.token());
+        assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(approved.getBody().get("status").asText()).isEqualTo("APPROVED");
+        assertThat(approved.getBody().get("attendanceId").isNull()).isFalse();
+        assertThat(approved.getBody().get("reviewedAt").isNull()).isFalse();
+        assertThat(approved.getBody().get("reviewRemarks").asText())
+                .isEqualTo("Approved after verification");
+
+        ResponseEntity<JsonNode> record = exchange(
+                HttpMethod.GET,
+                "/api/v1/attendance/" + approved.getBody().get("attendanceId").asText(),
+                null,
+                admin.token());
+        assertThat(record.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(record.getBody().get("status").asText()).isEqualTo("PRESENT");
+        assertThat(record.getBody().get("checkInSource").asText()).isEqualTo("SELF");
+        assertThat(record.getBody().get("checkOutSource").asText()).isEqualTo("SELF");
+        assertThat(record.getBody().get("workedMinutes").asInt()).isEqualTo(545);
+
+        ResponseEntity<JsonNode> history = exchange(
+                HttpMethod.GET,
+                "/api/v1/attendance/" + approved.getBody().get("attendanceId").asText()
+                        + "/history",
+                null,
+                admin.token());
+        assertThat(history.getBody()).hasSize(1);
+        assertThat(history.getBody().get(0).get("changeType").asText())
+                .isEqualTo("REGULARIZATION_APPROVED");
+
+        ResponseEntity<JsonNode> reviewed = exchange(
+                HttpMethod.GET,
+                "/api/v1/attendance/regularization/" + requestId,
+                null,
+                admin.token());
+        assertThat(reviewed.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(reviewed.getBody().get("status").asText()).isEqualTo("APPROVED");
+
+        ResponseEntity<JsonNode> approveAgain = exchange(
+                HttpMethod.POST,
+                "/api/v1/attendance/regularization/" + requestId + "/approve",
+                Map.of(),
+                admin.token());
+        assertThat(approveAgain.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(approveAgain.getBody().get("code").asText())
+                .isEqualTo("ATTENDANCE_REGULARIZATION_NOT_PENDING");
+    }
+
+    @Test
+    void rejectingARegularizationDoesNotCreateAttendance() {
+        Session admin = registerAndLogin("reg-reject");
+        Session employee = createTenantUserWithRole(
+                POSTGRES, admin, "reg-reject-" + admin.slug() + "@example.com",
+                "EMPLOYEE", "Reg", "Reject");
+        String employeeId = findEmployeeId(admin, employee.email());
+        LocalDate date = LocalDate.now().minusDays(2);
+
+        JsonNode request = submit(employee, date, date + "T10:00:00", null).getBody();
+        ResponseEntity<JsonNode> rejected = exchange(
+                HttpMethod.POST,
+                "/api/v1/attendance/regularization/"
+                        + request.get("regularizationRequestId").asText() + "/reject",
+                Map.of("reviewRemarks", "Insufficient evidence"),
+                admin.token());
+        assertThat(rejected.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(rejected.getBody().get("status").asText()).isEqualTo("REJECTED");
+        assertThat(rejected.getBody().get("attendanceId").isNull()).isTrue();
+        assertThat(rejected.getBody().get("reviewRemarks").asText())
+                .isEqualTo("Insufficient evidence");
+
+        ResponseEntity<JsonNode> records = exchange(
+                HttpMethod.GET,
+                "/api/v1/attendance?employeeId=" + employeeId + "&from=" + date + "&to=" + date,
+                null,
+                admin.token());
+        assertThat(records.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(records.getBody().get("totalElements").asInt()).isZero();
+    }
+
+    @Test
+    void duplicatePendingRequestForTheSameDateIsRejected() {
+        Session admin = registerAndLogin("reg-dup");
+        Session employee = createTenantUserWithRole(
+                POSTGRES, admin, "reg-dup-" + admin.slug() + "@example.com",
+                "EMPLOYEE", "Reg", "Duplicate");
+        LocalDate date = LocalDate.now().minusDays(1);
+
+        assertThat(submit(employee, date, date + "T09:00:00", null).getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+
+        ResponseEntity<JsonNode> duplicate = submit(
+                employee, date, date + "T09:30:00", null);
+        assertThat(duplicate.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(duplicate.getBody().get("code").asText())
+                .isEqualTo("ATTENDANCE_REGULARIZATION_PENDING");
+    }
+
+    @Test
+    void requestValidationCoversWindowTimesAndReason() {
+        Session admin = registerAndLogin("reg-validate");
+        Session employee = createTenantUserWithRole(
+                POSTGRES, admin, "reg-validate-" + admin.slug() + "@example.com",
+                "EMPLOYEE", "Reg", "Validation");
+        LocalDate today = LocalDate.now();
+        LocalDate yesterday = today.minusDays(1);
+
+        ResponseEntity<JsonNode> future = submit(
+                employee, today.plusDays(1), today.plusDays(1) + "T09:00:00", null);
+        assertThat(future.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(future.getBody().get("code").asText()).isEqualTo("ATTENDANCE_FUTURE_DATE");
+
+        ResponseEntity<JsonNode> tooOld = submit(
+                employee, today.minusDays(31), today.minusDays(31) + "T09:00:00", null);
+        assertThat(tooOld.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(tooOld.getBody().get("code").asText())
+                .isEqualTo("ATTENDANCE_REGULARIZATION_WINDOW");
+
+        Map<String, Object> emptyTimes = new HashMap<>();
+        emptyTimes.put("attendanceDate", yesterday.toString());
+        emptyTimes.put("reason", "Forgot to punch");
+        ResponseEntity<JsonNode> none = exchange(
+                HttpMethod.POST, "/api/v1/attendance/regularization", emptyTimes, employee.token());
+        assertThat(none.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+
+        ResponseEntity<JsonNode> reversed = submit(
+                employee, yesterday, yesterday + "T18:00:00", yesterday + "T09:00:00");
+        assertThat(reversed.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+
+        Map<String, Object> shortReason = new HashMap<>();
+        shortReason.put("attendanceDate", yesterday.toString());
+        shortReason.put("requestedCheckIn", yesterday + "T09:00:00");
+        shortReason.put("reason", "oops");
+        ResponseEntity<JsonNode> tooShort = exchange(
+                HttpMethod.POST, "/api/v1/attendance/regularization", shortReason, employee.token());
+        assertThat(tooShort.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void employeeCannotReviewRegularizationRequests() {
+        Session admin = registerAndLogin("reg-self-review");
+        Session employee = createTenantUserWithRole(
+                POSTGRES, admin, "reg-self-review-" + admin.slug() + "@example.com",
+                "EMPLOYEE", "Reg", "NoReview");
+        LocalDate date = LocalDate.now().minusDays(1);
+        String requestId = submit(
+                employee, date, date + "T09:00:00", null)
+                .getBody().get("regularizationRequestId").asText();
+
+        ResponseEntity<JsonNode> denied = exchange(
+                HttpMethod.POST,
+                "/api/v1/attendance/regularization/" + requestId + "/approve",
+                Map.of(),
+                employee.token());
+        assertThat(denied.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        ResponseEntity<JsonNode> listDenied = exchange(
+                HttpMethod.GET, "/api/v1/attendance/regularization", null, employee.token());
+        assertThat(listDenied.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void managerReviewsTeamRequestButNotUnrelatedRequests() {
+        Session admin = registerAndLogin("reg-manager");
+        Session manager = createTenantUserWithRole(
+                POSTGRES, admin, "reg-manager-" + admin.slug() + "@example.com",
+                "MANAGER", "Team", "Manager");
+        String managerEmployeeId = findEmployeeId(admin, manager.email());
+        Session report = createTenantUserWithRole(
+                POSTGRES, admin, "reg-report-" + admin.slug() + "@example.com",
+                "EMPLOYEE", "Direct", "Report", managerEmployeeId);
+        Session unrelated = createTenantUserWithRole(
+                POSTGRES, admin, "reg-unrelated-" + admin.slug() + "@example.com",
+                "EMPLOYEE", "Unrelated", "Employee");
+
+        LocalDate date = LocalDate.now().minusDays(1);
+        String reportRequestId = submit(
+                report, date, date + "T09:00:00", null)
+                .getBody().get("regularizationRequestId").asText();
+        String unrelatedRequestId = submit(
+                unrelated, date, date + "T09:00:00", null)
+                .getBody().get("regularizationRequestId").asText();
+
+        ResponseEntity<JsonNode> queue = exchange(
+                HttpMethod.GET,
+                "/api/v1/attendance/regularization?status=PENDING",
+                null,
+                manager.token());
+        assertThat(queue.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(queue.getBody().get("content")).hasSize(1);
+        assertThat(queue.getBody().get("content").get(0)
+                .get("regularizationRequestId").asText()).isEqualTo(reportRequestId);
+
+        ResponseEntity<JsonNode> denied = exchange(
+                HttpMethod.POST,
+                "/api/v1/attendance/regularization/" + unrelatedRequestId + "/approve",
+                Map.of(),
+                manager.token());
+        assertThat(denied.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        ResponseEntity<JsonNode> approved = exchange(
+                HttpMethod.POST,
+                "/api/v1/attendance/regularization/" + reportRequestId + "/approve",
+                Map.of("reviewRemarks", "Manager approved"),
+                manager.token());
+        assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(approved.getBody().get("status").asText()).isEqualTo("APPROVED");
+    }
+
+    @Test
+    void managerCannotApproveOwnRegularization() {
+        Session admin = registerAndLogin("reg-self");
+        Session manager = createTenantUserWithRole(
+                POSTGRES, admin, "reg-self-" + admin.slug() + "@example.com",
+                "MANAGER", "Self", "Manager");
+        LocalDate date = LocalDate.now().minusDays(1);
+        String requestId = submit(
+                manager, date, date + "T09:00:00", null)
+                .getBody().get("regularizationRequestId").asText();
+
+        ResponseEntity<JsonNode> denied = exchange(
+                HttpMethod.POST,
+                "/api/v1/attendance/regularization/" + requestId + "/approve",
+                Map.of(),
+                manager.token());
+        assertThat(denied.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void lockedPeriodBlocksSubmissionAndApproval() {
+        Session admin = registerAndLogin("reg-lock");
+        Session employee = createTenantUserWithRole(
+                POSTGRES, admin, "reg-lock-" + admin.slug() + "@example.com",
+                "EMPLOYEE", "Locked", "Reg");
+        LocalDate date = LocalDate.now().minusDays(1);
+        String requestId = submit(
+                employee, date, date + "T09:00:00", null)
+                .getBody().get("regularizationRequestId").asText();
+
+        ResponseEntity<JsonNode> locked = exchange(
+                HttpMethod.POST,
+                "/api/v1/attendance/period-locks",
+                Map.of("year", date.getYear(), "month", date.getMonthValue()),
+                admin.token());
+        assertThat(locked.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        String lockId = locked.getBody().get("periodLockId").asText();
+
+        ResponseEntity<JsonNode> approveDenied = exchange(
+                HttpMethod.POST,
+                "/api/v1/attendance/regularization/" + requestId + "/approve",
+                Map.of(),
+                admin.token());
+        assertThat(approveDenied.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(approveDenied.getBody().get("code").asText())
+                .isEqualTo("ATTENDANCE_PERIOD_LOCKED");
+
+        ResponseEntity<JsonNode> submitDenied = submit(
+                employee, date, date + "T09:30:00", null);
+        assertThat(submitDenied.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(submitDenied.getBody().get("code").asText())
+                .isEqualTo("ATTENDANCE_PERIOD_LOCKED");
+
+        assertThat(exchange(
+                HttpMethod.POST,
+                "/api/v1/attendance/period-locks/" + lockId + "/reopen",
+                null,
+                admin.token()).getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        ResponseEntity<JsonNode> approved = exchange(
+                HttpMethod.POST,
+                "/api/v1/attendance/regularization/" + requestId + "/approve",
+                Map.of(),
+                admin.token());
+        assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void regularizationListRejectsInvalidStatus() {
+        Session admin = registerAndLogin("reg-status");
+        ResponseEntity<JsonNode> response = exchange(
+                HttpMethod.GET,
+                "/api/v1/attendance/regularization?status=UNKNOWN",
+                null,
+                admin.token());
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody().get("code").asText()).isEqualTo("VALIDATION_ERROR");
+    }
+
+    private ResponseEntity<JsonNode> submit(
+            Session employee,
+            LocalDate date,
+            String requestedCheckIn,
+            String requestedCheckOut) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("attendanceDate", date.toString());
+        if (requestedCheckIn != null) {
+            body.put("requestedCheckIn", requestedCheckIn);
+        }
+        if (requestedCheckOut != null) {
+            body.put("requestedCheckOut", requestedCheckOut);
+        }
+        body.put("reason", "Biometric device did not capture the punch");
+        return exchange(
+                HttpMethod.POST, "/api/v1/attendance/regularization", body, employee.token());
+    }
+
+}

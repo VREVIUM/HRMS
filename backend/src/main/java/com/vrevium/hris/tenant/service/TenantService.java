@@ -1,5 +1,6 @@
 package com.vrevium.hris.tenant.service;
 
+import com.vrevium.hris.att.service.AttendancePolicyService;
 import com.vrevium.hris.auth.service.AuthService;
 import com.vrevium.hris.auth.service.EmailService;
 import com.vrevium.hris.exception.BusinessException;
@@ -40,6 +41,7 @@ public class TenantService {
     private final EntityManager entityManager;
     private final AuthService authService;
     private final EmailService emailService;
+    private final AttendancePolicyService attendancePolicyService;
 
     public TenantService(
             TenantRepository tenantRepository,
@@ -50,7 +52,8 @@ public class TenantService {
             PasswordEncoder passwordEncoder,
             EntityManager entityManager,
             AuthService authService,
-            EmailService emailService) {
+            EmailService emailService,
+            AttendancePolicyService attendancePolicyService) {
         this.tenantRepository = tenantRepository;
         this.tenantUserRepository = tenantUserRepository;
         this.tenantStatusHistoryRepository = tenantStatusHistoryRepository;
@@ -60,6 +63,7 @@ public class TenantService {
         this.entityManager = entityManager;
         this.authService = authService;
         this.emailService = emailService;
+        this.attendancePolicyService = attendancePolicyService;
     }
 
     /**
@@ -101,6 +105,8 @@ public class TenantService {
 
                 organizationProfileRepository.saveAndFlush(new OrganizationProfile(
                         tenantId, request.organizationName().trim(), actorId));
+
+                attendancePolicyService.createDefaultForTenant(tenantId, actorId);
 
                 tenantStatusHistoryRepository.save(new TenantStatusHistory(
                         tenantId,

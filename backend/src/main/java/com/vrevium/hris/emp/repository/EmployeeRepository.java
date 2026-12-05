@@ -58,20 +58,22 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
     @Query("""
             select e from Employee e
             where e.isDeleted = false
-              and (:q is null
+              and (cast(:q as string) is null
                    or lower(e.firstName) like :q
                    or lower(e.middleName) like :q
                    or lower(e.lastName) like :q
                    or lower(e.employeeCode) like :q
                    or lower(e.officialEmail) like :q)
-              and (:departmentId is null or e.departmentId = :departmentId)
-              and (:designationId is null or e.designationId = :designationId)
-              and (:branchId is null
+              and (cast(:departmentId as uuid) is null or e.departmentId = :departmentId)
+              and (cast(:designationId as uuid) is null or e.designationId = :designationId)
+              and (cast(:branchId as uuid) is null
                    or e.workLocationId in (
                        select w.workLocationId from WorkLocation w
                        where w.branchId = :branchId and w.isDeleted = false))
-              and (:employmentStatus is null or e.employmentStatus = :employmentStatus)
-              and (:reportingManagerId is null or e.reportingManagerId = :reportingManagerId)
+              and (cast(:employmentStatus as string) is null
+                   or e.employmentStatus = :employmentStatus)
+              and (cast(:reportingManagerId as uuid) is null
+                   or e.reportingManagerId = :reportingManagerId)
             """)
     Page<Employee> search(
             @Param("q") String q,

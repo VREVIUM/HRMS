@@ -1,0 +1,78 @@
+package com.vrevium.hris.att.controller;
+
+import com.vrevium.hris.att.dto.AttendanceHolidayRequest;
+import com.vrevium.hris.att.dto.AttendanceHolidayResponse;
+import com.vrevium.hris.att.service.AttendanceHolidayService;
+import com.vrevium.hris.security.AuthenticatedUser;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/attendance/holidays")
+public class AttendanceHolidayController {
+
+    private final AttendanceHolidayService holidayService;
+
+    public AttendanceHolidayController(AttendanceHolidayService holidayService) {
+        this.holidayService = holidayService;
+    }
+
+    @GetMapping
+    @PreAuthorize("""
+            hasAnyAuthority(
+                'ATTENDANCE_POLICY_READ',
+                'ATTENDANCE_SELF_READ',
+                'ATTENDANCE_READ',
+                'ATTENDANCE_TEAM_READ')
+            """)
+    public List<AttendanceHolidayResponse> list(
+            @RequestParam(required = false) LocalDate from,
+            @RequestParam(required = false) LocalDate to,
+            @RequestParam(required = false) UUID workLocationId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return holidayService.list(from, to, workLocationId, principal);
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('ATTENDANCE_HOLIDAY_WRITE')")
+    public AttendanceHolidayResponse create(
+            @Valid @RequestBody AttendanceHolidayRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return holidayService.create(request, principal);
+    }
+
+    @PutMapping("/{holidayId}")
+    @PreAuthorize("hasAuthority('ATTENDANCE_HOLIDAY_WRITE')")
+    public AttendanceHolidayResponse update(
+            @PathVariable UUID holidayId,
+            @Valid @RequestBody AttendanceHolidayRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return holidayService.update(holidayId, request, principal);
+    }
+
+    @DeleteMapping("/{holidayId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAuthority('ATTENDANCE_HOLIDAY_WRITE')")
+    public void delete(
+            @PathVariable UUID holidayId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        holidayService.delete(holidayId, principal);
+    }
+}
