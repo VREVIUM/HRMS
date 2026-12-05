@@ -22,10 +22,13 @@ public interface ShiftRepository extends JpaRepository<Shift, UUID> {
                    or lower(s.shiftName) like :q
                    or lower(s.shiftCode) like :q)
               and (:active is null or s.isActive = :active)
+              and (:applicableWorkLocationId is null
+                   or s.applicableWorkLocationId = :applicableWorkLocationId)
             """)
     Page<Shift> search(
             @Param("q") String q,
             @Param("active") Boolean active,
+            @Param("applicableWorkLocationId") UUID applicableWorkLocationId,
             Pageable pageable);
 
     @Query("""

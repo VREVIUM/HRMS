@@ -2,6 +2,8 @@ package com.vrevium.hris.shift.service;
 
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.common.dto.PageResponse;
+import com.vrevium.hris.org.entity.WorkLocation;
+import com.vrevium.hris.org.repository.WorkLocationRepository;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.shift.dto.ShiftRequest;
 import com.vrevium.hris.shift.dto.ShiftResponse;
@@ -30,6 +32,7 @@ public class ShiftService {
     private final ShiftRepository shiftRepository;
     private final ShiftWorkingDayRepository workingDayRepository;
     private final ShiftAssignmentRepository assignmentRepository;
+    private final WorkLocationRepository workLocationRepository;
     private final ShiftViewAssembler assembler;
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
@@ -38,23 +41,30 @@ public class ShiftService {
             ShiftRepository shiftRepository,
             ShiftWorkingDayRepository workingDayRepository,
             ShiftAssignmentRepository assignmentRepository,
+            WorkLocationRepository workLocationRepository,
             ShiftViewAssembler assembler,
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor) {
         this.shiftRepository = shiftRepository;
         this.workingDayRepository = workingDayRepository;
         this.assignmentRepository = assignmentRepository;
+        this.workLocationRepository = workLocationRepository;
         this.assembler = assembler;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
     }
 
     public PageResponse<ShiftResponse> list(
-            AuthenticatedUser principal, String q, Boolean active, Pageable pageable) {
+            AuthenticatedUser principal,
+            String q,
+            Boolean active,
+            UUID applicableWorkLocationId,
+            Pageable pageable) {
         UUID tenantId = auditActor.requireTenantId(principal);
         String pattern = searchPattern(q);
         return transactionCallback.executeInTenant(tenantId, () -> {
-            Page<Shift> page = shiftRepository.search(pattern, active, pageable);
+            Page<Shift> page = shiftRepository.search(
+                    pattern, active, applicableWorkLocationId, pageable);
             return PageResponse.of(page, assembler.toResponses(page.getContent()));
         });
     }
@@ -78,6 +88,8 @@ public class ShiftService {
 
         return transactionCallback.executeInTenant(tenantId, () -> {
             ShiftValidation.requireAvailableCode(shiftRepository.existsActiveCode(code));
+            WorkLocation applicableLocation =
+                    resolveApplicableWorkLocation(request.applicableWorkLocationId());
             Shift shift = new Shift(
                     tenantId,
                     code,
@@ -86,6 +98,7 @@ public class ShiftService {
                     request.endTime(),
                     breakMinutes,
                     graceMinutes,
+                    applicableLocation == null ? null : applicableLocation.getWorkLocationId(),
                     ShiftValidation.normalizeOptional(request.description()),
                     actorId);
             if (!active) {
@@ -93,7 +106,8 @@ public class ShiftService {
             }
             saveShift(shift);
             saveWorkingDays(tenantId, shift.getShiftId(), workingDays, actorId);
-            return ShiftMapper.toResponse(shift, workingDays);
+            return ShiftMapper.toResponse(
+                    shift, workingDays, locationName(applicableLocation));
         });
     }
 
@@ -111,6 +125,8 @@ public class ShiftService {
             Shift shift = loadActive(shiftId);
             ShiftValidation.requireAvailableCode(
                     shiftRepository.existsActiveCodeExcluding(code, shiftId));
+            WorkLocation applicableLocation =
+                    resolveApplicableWorkLocation(request.applicableWorkLocationId());
 
             // D-28: editing a shift never rewrites assignment history. Only the
             // shift definition and its working-day configuration change here.
@@ -121,6 +137,7 @@ public class ShiftService {
                     request.endTime(),
                     breakMinutes,
                     graceMinutes,
+                    applicableLocation == null ? null : applicableLocation.getWorkLocationId(),
                     ShiftValidation.normalizeOptional(request.description()),
                     actorId);
             if (request.active() != null && request.active() != shift.isActive()) {
@@ -130,7 +147,8 @@ public class ShiftService {
 
             workingDayRepository.deleteByShiftId(shiftId);
             saveWorkingDays(tenantId, shiftId, workingDays, actorId);
-            return ShiftMapper.toResponse(shift, workingDays);
+            return ShiftMapper.toResponse(
+                    shift, workingDays, locationName(applicableLocation));
         });
     }
 
@@ -166,6 +184,27 @@ public class ShiftService {
     private Shift loadActive(UUID shiftId) {
         return shiftRepository.findActiveById(shiftId)
                 .orElseThrow(() -> ShiftValidation.notFound("Shift"));
+    }
+
+    /**
+     * A shift may be scoped to one live work location. A null value means the
+     * shift applies to every location in the tenant (D-30). The lookup runs
+     * inside the tenant transaction so RLS keeps it tenant-scoped.
+     */
+    private WorkLocation resolveApplicableWorkLocation(UUID workLocationId) {
+        if (workLocationId == null) {
+            return null;
+        }
+        WorkLocation location = workLocationRepository.findActiveById(workLocationId)
+                .orElseThrow(ShiftValidation::workLocationNotFound);
+        if (!location.isActive()) {
+            throw ShiftValidation.workLocationInactive();
+        }
+        return location;
+    }
+
+    private String locationName(WorkLocation location) {
+        return location == null ? null : location.getWorkLocationName();
     }
 
     private void saveShift(Shift shift) {

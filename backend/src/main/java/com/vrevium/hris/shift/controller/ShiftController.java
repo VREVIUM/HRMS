@@ -53,11 +53,13 @@ public class ShiftController {
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String q,
             @RequestParam(required = false) Boolean active,
+            @RequestParam(required = false) UUID applicableWorkLocationId,
             @AuthenticationPrincipal AuthenticatedUser principal) {
         return shiftService.list(
                 principal,
                 q,
                 active,
+                applicableWorkLocationId,
                 PageRequest.of(
                         Math.max(page, 0),
                         Math.min(Math.max(size, 1), MAX_PAGE_SIZE),

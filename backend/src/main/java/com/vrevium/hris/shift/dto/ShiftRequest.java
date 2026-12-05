@@ -10,6 +10,7 @@ import jakarta.validation.constraints.Size;
 
 import java.time.LocalTime;
 import java.util.List;
+import java.util.UUID;
 
 public record ShiftRequest(
         @NotBlank(message = "Shift code is required")
@@ -40,6 +41,8 @@ public record ShiftRequest(
         @NotEmpty(message = "At least one working day is required")
         @Size(max = 7, message = "At most seven working days are allowed")
         List<@Min(1) @Max(7) Integer> workingDays,
+
+        UUID applicableWorkLocationId,
 
         @Size(max = 5000, message = "Description supports up to 5000 characters")
         String description,

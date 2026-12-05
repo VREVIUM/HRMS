@@ -16,6 +16,8 @@ public record ShiftResponse(
         List<Integer> workingDays,
         String workingDaysSummary,
         String weeklyOffSummary,
+        java.util.UUID applicableWorkLocationId,
+        String applicableWorkLocationName,
         String description,
         boolean active,
         Instant createdAt,

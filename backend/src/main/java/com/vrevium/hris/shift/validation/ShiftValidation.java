@@ -98,6 +98,27 @@ public final class ShiftValidation {
         return new BusinessException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", message);
     }
 
+    public static BusinessException workLocationNotFound() {
+        return new BusinessException(
+                HttpStatus.NOT_FOUND,
+                "WORK_LOCATION_NOT_FOUND",
+                "Work location was not found");
+    }
+
+    public static BusinessException workLocationInactive() {
+        return new BusinessException(
+                HttpStatus.BAD_REQUEST,
+                "WORK_LOCATION_INACTIVE",
+                "Inactive work locations cannot be applied to a shift");
+    }
+
+    public static BusinessException workLocationMismatch() {
+        return new BusinessException(
+                HttpStatus.BAD_REQUEST,
+                "WORK_LOCATION_MISMATCH",
+                "The employee's work location does not match the shift's applicable work location");
+    }
+
     public static BusinessException overlap() {
         return new BusinessException(
                 HttpStatus.CONFLICT,

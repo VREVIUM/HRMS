@@ -2,6 +2,8 @@ package com.vrevium.hris.shift.mapper;
 
 import com.vrevium.hris.emp.entity.Employee;
 import com.vrevium.hris.emp.repository.EmployeeRepository;
+import com.vrevium.hris.org.entity.WorkLocation;
+import com.vrevium.hris.org.repository.WorkLocationRepository;
 import com.vrevium.hris.shift.dto.CurrentShiftResponse;
 import com.vrevium.hris.shift.dto.ShiftAssignmentResponse;
 import com.vrevium.hris.shift.dto.ShiftResponse;
@@ -33,19 +35,26 @@ public class ShiftViewAssembler {
     private final ShiftWorkingDayRepository workingDayRepository;
     private final EmployeeRepository employeeRepository;
     private final ShiftRepository shiftRepository;
+    private final WorkLocationRepository workLocationRepository;
 
     public ShiftViewAssembler(
             ShiftWorkingDayRepository workingDayRepository,
             EmployeeRepository employeeRepository,
-            ShiftRepository shiftRepository) {
+            ShiftRepository shiftRepository,
+            WorkLocationRepository workLocationRepository) {
         this.workingDayRepository = workingDayRepository;
         this.employeeRepository = employeeRepository;
         this.shiftRepository = shiftRepository;
+        this.workLocationRepository = workLocationRepository;
     }
 
     public ShiftResponse toResponse(Shift shift) {
-        return ShiftMapper.toResponse(shift, workingDays(List.of(shift.getShiftId()))
-                .getOrDefault(shift.getShiftId(), List.of()));
+        Map<UUID, List<Integer>> days = workingDays(List.of(shift.getShiftId()));
+        Map<UUID, String> locationNames = workLocationNames(List.of(shift));
+        return ShiftMapper.toResponse(
+                shift,
+                days.getOrDefault(shift.getShiftId(), List.of()),
+                locationName(locationNames, shift.getApplicableWorkLocationId()));
     }
 
     public List<ShiftResponse> toResponses(List<Shift> shifts) {
@@ -54,9 +63,12 @@ public class ShiftViewAssembler {
         }
         List<UUID> shiftIds = shifts.stream().map(Shift::getShiftId).toList();
         Map<UUID, List<Integer>> days = workingDays(shiftIds);
+        Map<UUID, String> locationNames = workLocationNames(shifts);
         return shifts.stream()
                 .map(shift -> ShiftMapper.toResponse(
-                        shift, days.getOrDefault(shift.getShiftId(), List.of())))
+                        shift,
+                        days.getOrDefault(shift.getShiftId(), List.of()),
+                        locationName(locationNames, shift.getApplicableWorkLocationId())))
                 .toList();
     }
 
@@ -99,5 +111,29 @@ public class ShiftViewAssembler {
                     .add((int) day.getDayOfWeek());
         }
         return result;
+    }
+
+    /**
+     * Resolves names for the current locations of the supplied shifts. The
+     * repository lookup is tenant-scoped by RLS and also resolves
+     * soft-deleted locations so historical shifts keep a readable label.
+     */
+    private Map<UUID, String> workLocationNames(List<Shift> shifts) {
+        List<UUID> locationIds = shifts.stream()
+                .map(Shift::getApplicableWorkLocationId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        if (locationIds.isEmpty()) {
+            return Map.of();
+        }
+        return workLocationRepository.findAllById(locationIds).stream()
+                .collect(Collectors.toMap(
+                        WorkLocation::getWorkLocationId,
+                        WorkLocation::getWorkLocationName));
+    }
+
+    private static String locationName(Map<UUID, String> names, UUID locationId) {
+        return locationId == null ? null : names.get(locationId);
     }
 }
