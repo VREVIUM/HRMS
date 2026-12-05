@@ -10,6 +10,8 @@ export interface Shift {
   workingDays: number[]
   workingDaysSummary: string
   weeklyOffSummary: string
+  applicableWorkLocationId: string | null
+  applicableWorkLocationName: string | null
   description: string | null
   active: boolean
   createdAt: string
@@ -24,6 +26,7 @@ export interface ShiftRequest {
   breakDurationMinutes: number
   gracePeriodMinutes: number
   workingDays: number[]
+  applicableWorkLocationId: string | null
   description?: string | null
   active: boolean
 }
@@ -33,6 +36,7 @@ export interface ShiftListParams {
   size: number
   q?: string
   active?: boolean
+  applicableWorkLocationId?: string
 }
 
 export interface ShiftAssignment {

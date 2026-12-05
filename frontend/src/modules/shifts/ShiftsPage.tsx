@@ -2,6 +2,9 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '../../auth/AuthContext'
+import { api } from '../../services/api'
+import type { PageResponse } from '../../types/auth'
+import type { WorkLocation } from '../../types/org'
 import { fetchShifts } from './api'
 import { DAY_OPTIONS, formatShiftWindow } from './format'
 import type { Shift } from './types'
@@ -28,13 +31,27 @@ function StatusBadge({ active }: { active: boolean }) {
 export function ShiftsPage() {
   const { user } = useAuth()
   const canWrite = user?.permissions.includes('SHIFT_WRITE') ?? false
+  const canReadLocations =
+    user?.permissions.includes('ORG_WORK_LOCATION_READ') ?? false
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
   const [activeFilter, setActiveFilter] = useState<'all' | 'true' | 'false'>('all')
+  const [locationFilter, setLocationFilter] = useState('')
   const [page, setPage] = useState(0)
 
+  const workLocationsQuery = useQuery({
+    queryKey: ['org-work-locations', 'shift-filter'],
+    queryFn: async () => {
+      const response = await api.get<PageResponse<WorkLocation>>('/org/work-locations', {
+        params: { page: 0, size: 100 },
+      })
+      return response.data
+    },
+    enabled: canReadLocations,
+  })
+
   const shiftsQuery = useQuery({
-    queryKey: ['shifts', { query, activeFilter, page }],
+    queryKey: ['shifts', { query, activeFilter, locationFilter, page }],
     queryFn: () =>
       fetchShifts({
         page,
@@ -42,6 +59,7 @@ export function ShiftsPage() {
         q: query || undefined,
         active:
           activeFilter === 'all' ? undefined : activeFilter === 'true',
+        applicableWorkLocationId: locationFilter || undefined,
       }),
   })
 
@@ -106,6 +124,25 @@ export function ShiftsPage() {
             <option value="false">Inactive only</option>
           </select>
         </label>
+        <label className="block text-sm font-medium text-gray-700 sm:w-52">
+          Work location
+          <select
+            value={locationFilter}
+            onChange={(event) => {
+              setLocationFilter(event.target.value)
+              setPage(0)
+            }}
+            disabled={!canReadLocations}
+            className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm"
+          >
+            <option value="">All locations</option>
+            {(workLocationsQuery.data?.content ?? []).map((location) => (
+              <option key={location.workLocationId} value={location.workLocationId}>
+                {location.workLocationName}
+              </option>
+            ))}
+          </select>
+        </label>
         <button
           type="submit"
           className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
@@ -152,7 +189,16 @@ export function ShiftsPage() {
               <table className="min-w-full divide-y divide-gray-200">
                 <thead className="bg-gray-50">
                   <tr>
-                    {['Code', 'Name', 'Timing', 'Working days', 'Weekly off', 'Status', ''].map(
+                    {[
+                      'Code',
+                      'Name',
+                      'Location',
+                      'Timing',
+                      'Working days',
+                      'Weekly off',
+                      'Status',
+                      '',
+                    ].map(
                       (header) => (
                         <th
                           key={header || 'actions'}
@@ -172,6 +218,9 @@ export function ShiftsPage() {
                         {shift.shiftCode}
                       </td>
                       <td className="px-4 py-3 text-sm text-gray-900">{shift.shiftName}</td>
+                      <td className="px-4 py-3 text-sm text-gray-700">
+                        {shift.applicableWorkLocationName ?? 'All locations'}
+                      </td>
                       <td className="px-4 py-3 text-sm text-gray-700">
                         {formatShiftWindow(shift)}
                       </td>

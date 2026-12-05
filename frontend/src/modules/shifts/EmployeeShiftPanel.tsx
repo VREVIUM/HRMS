@@ -13,13 +13,15 @@ import { formatDate, formatShiftWindow, todayIsoDate } from './format'
 
 interface EmployeeShiftPanelProps {
   employeeId: string
+  employeeWorkLocationId?: string | null
+  employeeWorkLocationName?: string | null
 }
 
 const cardClasses = 'bg-white rounded-lg shadow-sm border border-gray-200 p-6 space-y-4'
 const inputClasses =
   'mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500'
 
-export function EmployeeShiftPanel({ employeeId }: EmployeeShiftPanelProps) {
+export function EmployeeShiftPanel({ employeeId, employeeWorkLocationId, employeeWorkLocationName }: EmployeeShiftPanelProps) {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const canWrite = user?.permissions.includes('SHIFT_ASSIGNMENT_WRITE') ?? false
@@ -105,6 +107,12 @@ export function EmployeeShiftPanel({ employeeId }: EmployeeShiftPanelProps) {
   }
 
   const current = currentQuery.data ?? null
+  const selectedShift = shiftOptionsQuery.data?.content.find(
+    (shift) => shift.shiftId === shiftId
+  )
+  const selectedShiftMismatch =
+    Boolean(selectedShift?.applicableWorkLocationId) &&
+    selectedShift?.applicableWorkLocationId !== (employeeWorkLocationId ?? '')
 
   return (
     <div className={cardClasses}>
@@ -195,6 +203,18 @@ export function EmployeeShiftPanel({ employeeId }: EmployeeShiftPanelProps) {
                 ))}
               </select>
             </label>
+            {selectedShiftMismatch && (
+              <p
+                role="status"
+                className="rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800"
+              >
+                This shift applies to {selectedShift?.applicableWorkLocationName}.
+                {employeeWorkLocationName
+                  ? ` This employee is at ${employeeWorkLocationName}.`
+                  : ' This employee has no work location.'}{' '}
+                The assignment will be rejected.
+              </p>
+            )}
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block text-sm font-medium text-gray-700">
                 Effective from

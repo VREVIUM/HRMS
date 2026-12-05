@@ -5,8 +5,12 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
+import { useAuth } from '../../auth/AuthContext'
 import { RequirePermission } from '../../components/RequirePermission'
-import { TextAreaField, TextField } from '../../components/FormFields'
+import { SelectField, TextAreaField, TextField } from '../../components/FormFields'
+import { api } from '../../services/api'
+import type { PageResponse } from '../../types/auth'
+import type { WorkLocation } from '../../types/org'
 import { createShift, fetchShift, updateShift } from './api'
 import { DAY_OPTIONS } from './format'
 import type { ShiftRequest } from './types'
@@ -40,6 +44,7 @@ const shiftSchema = z
     workingDays: z
       .array(z.number())
       .min(1, 'Select at least one working day'),
+    applicableWorkLocationId: z.string(),
     description: z.string().max(5000, 'Description supports up to 5000 characters'),
     active: z.boolean(),
   })
@@ -58,6 +63,7 @@ const emptyShift: ShiftFormValues = {
   breakDurationMinutes: '60',
   gracePeriodMinutes: '10',
   workingDays: [1, 2, 3, 4, 5],
+  applicableWorkLocationId: '',
   description: '',
   active: true,
 }
@@ -67,7 +73,27 @@ export function ShiftFormPage() {
   const isEdit = Boolean(shiftId)
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { user } = useAuth()
+  const canReadLocations =
+    user?.permissions.includes('ORG_WORK_LOCATION_READ') ?? false
   const [submitError, setSubmitError] = useState<string | null>(null)
+
+  const workLocationsQuery = useQuery({
+    queryKey: ['org-work-locations', 'shift-options'],
+    queryFn: async () => {
+      const response = await api.get<PageResponse<WorkLocation>>('/org/work-locations', {
+        params: { page: 0, size: 100 },
+      })
+      return response.data
+    },
+    enabled: canReadLocations,
+  })
+
+  const workLocationOptions =
+    workLocationsQuery.data?.content.map((location) => ({
+      value: location.workLocationId,
+      label: `${location.workLocationName}${location.branchName ? ` · ${location.branchName}` : ''}`,
+    })) ?? []
 
   const shiftQuery = useQuery({
     queryKey: ['shift', shiftId],
@@ -90,6 +116,10 @@ export function ShiftFormPage() {
   const workingDays = useWatch({ control, name: 'workingDays' })
   const active = useWatch({ control, name: 'active' })
   const description = useWatch({ control, name: 'description' })
+  const applicableWorkLocationId = useWatch({
+    control,
+    name: 'applicableWorkLocationId',
+  })
 
   useEffect(() => {
     if (shiftQuery.data) {
@@ -102,6 +132,7 @@ export function ShiftFormPage() {
         breakDurationMinutes: String(shift.breakDurationMinutes),
         gracePeriodMinutes: String(shift.gracePeriodMinutes),
         workingDays: shift.workingDays,
+        applicableWorkLocationId: shift.applicableWorkLocationId ?? '',
         description: shift.description ?? '',
         active: shift.active,
       })
@@ -138,6 +169,7 @@ export function ShiftFormPage() {
       breakDurationMinutes: Number(values.breakDurationMinutes),
       gracePeriodMinutes: Number(values.gracePeriodMinutes),
       workingDays: values.workingDays,
+      applicableWorkLocationId: values.applicableWorkLocationId || null,
       description: values.description.trim() || null,
       active: values.active,
     })
@@ -240,6 +272,23 @@ export function ShiftFormPage() {
                 {...register('gracePeriodMinutes')}
               />
             </div>
+
+            <SelectField
+              label="Applicable work location"
+              name="applicableWorkLocationId"
+              value={applicableWorkLocationId}
+              options={workLocationOptions}
+              placeholder="All work locations"
+              disabled={!canReadLocations}
+              hint={
+                canReadLocations
+                  ? 'Leave as all work locations to apply this shift everywhere. Only employees at the selected location can be assigned.'
+                  : 'You need work location read permission to change this setting.'
+              }
+              onChange={(value) =>
+                setValue('applicableWorkLocationId', value, { shouldValidate: true })
+              }
+            />
 
             <fieldset>
               <legend className="block text-sm font-medium text-gray-700">Working days</legend>

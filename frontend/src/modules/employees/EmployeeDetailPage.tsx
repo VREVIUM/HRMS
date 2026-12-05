@@ -256,7 +256,11 @@ export function EmployeeDetailPage() {
                 id="employee-shift-panel"
                 aria-labelledby="employee-shift-tab"
               >
-                <EmployeeShiftPanel employeeId={employeeQuery.data.employeeId} />
+                <EmployeeShiftPanel
+                  employeeId={employeeQuery.data.employeeId}
+                  employeeWorkLocationId={employeeQuery.data.workLocationId}
+                  employeeWorkLocationName={employeeQuery.data.workLocationName}
+                />
               </div>
             )}
           </>

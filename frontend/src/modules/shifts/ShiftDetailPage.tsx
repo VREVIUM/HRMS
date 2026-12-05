@@ -185,6 +185,14 @@ export function ShiftDetailPage() {
                 </div>
                 <div>
                   <dt className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+                    Applicable work location
+                  </dt>
+                  <dd className="mt-1 text-sm text-gray-900">
+                    {shiftQuery.data.applicableWorkLocationName ?? 'All work locations'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-semibold uppercase tracking-wider text-gray-500">
                     Break / grace
                   </dt>
                   <dd className="mt-1 text-sm text-gray-900">
@@ -210,6 +218,13 @@ export function ShiftDetailPage() {
                   <p className="text-sm text-gray-600">
                     Employees currently or previously assigned to this shift.
                   </p>
+                  {shiftQuery.data.applicableWorkLocationName && (
+                    <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-sm text-amber-800">
+                      This shift applies only to{' '}
+                      {shiftQuery.data.applicableWorkLocationName}. Employees at other
+                      work locations will be rejected.
+                    </p>
+                  )}
                 </div>
 
                 {assignmentsQuery.isLoading && (
