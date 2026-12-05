@@ -17,6 +17,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -61,6 +62,12 @@ class ShiftCrudIT extends ShiftITSupport {
                 HttpMethod.GET, "/api/v1/shifts/" + shiftId, null, session.token());
         assertThat(detail.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(detail.getBody().get("shiftName").asText()).isEqualTo("General Shift");
+        assertThat(detail.getBody().get("workingDaysSummary").asText())
+                .isEqualTo("Mon, Tue, Wed, Thu, Fri");
+        assertThat(detail.getBody().get("weeklyOffSummary").asText())
+                .isEqualTo("Sat, Sun");
+        assertThat(detail.getBody().get("applicableWorkLocationId").isNull()).isTrue();
+        assertThat(detail.getBody().get("applicableWorkLocationName").isNull()).isTrue();
 
         ResponseEntity<JsonNode> updated = exchange(
                 HttpMethod.PUT,
@@ -136,6 +143,113 @@ class ShiftCrudIT extends ShiftITSupport {
                 session.token());
         assertThat(equalTimes.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(equalTimes.getBody().get("code").asText()).isEqualTo("VALIDATION_ERROR");
+    }
+
+    @Test
+    void shiftApplicableWorkLocationIsValidatedResolvedAndFiltered() {
+        Session session = registerAndLogin("shift-location");
+        String branchId = createBranch(session, "PUN", "Pune Branch");
+        String hqId = createWorkLocation(session, branchId, "PUN-HQ", "Pune HQ");
+        String plantId = createWorkLocation(session, branchId, "PUN-PLANT", "Pune Plant");
+
+        Map<String, Object> createRequest =
+                shiftRequest("HQ", "HQ Shift", "09:00:00", "18:00:00", List.of(1, 2, 3, 4, 5));
+        createRequest.put("applicableWorkLocationId", hqId);
+        ResponseEntity<JsonNode> created = exchange(
+                HttpMethod.POST, "/api/v1/shifts", createRequest, session.token());
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        String shiftId = created.getBody().get("shiftId").asText();
+        assertThat(created.getBody().get("applicableWorkLocationId").asText())
+                .isEqualTo(hqId);
+        assertThat(created.getBody().get("applicableWorkLocationName").asText())
+                .isEqualTo("Pune HQ");
+
+        ResponseEntity<JsonNode> hqList = exchange(
+                HttpMethod.GET,
+                "/api/v1/shifts?applicableWorkLocationId=" + hqId,
+                null,
+                session.token());
+        assertThat(hqList.getBody().get("totalElements").asInt()).isEqualTo(1);
+        assertThat(hqList.getBody().get("content").get(0).get("shiftId").asText())
+                .isEqualTo(shiftId);
+
+        ResponseEntity<JsonNode> plantList = exchange(
+                HttpMethod.GET,
+                "/api/v1/shifts?applicableWorkLocationId=" + plantId,
+                null,
+                session.token());
+        assertThat(plantList.getBody().get("totalElements").asInt()).isZero();
+
+        Map<String, Object> updateRequest =
+                shiftRequest("HQ", "HQ Shift", "09:00:00", "18:00:00", List.of(1, 2, 3, 4, 5));
+        updateRequest.put("applicableWorkLocationId", plantId);
+        ResponseEntity<JsonNode> updated = exchange(
+                HttpMethod.PUT,
+                "/api/v1/shifts/" + shiftId,
+                updateRequest,
+                session.token());
+        assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(updated.getBody().get("applicableWorkLocationId").asText())
+                .isEqualTo(plantId);
+        assertThat(updated.getBody().get("applicableWorkLocationName").asText())
+                .isEqualTo("Pune Plant");
+
+        Map<String, Object> unknownRequest =
+                shiftRequest("UNKNOWN", "Unknown Location", "09:00:00", "18:00:00", List.of(1));
+        unknownRequest.put("applicableWorkLocationId", UUID.randomUUID().toString());
+        ResponseEntity<JsonNode> unknownLocation = exchange(
+                HttpMethod.POST, "/api/v1/shifts", unknownRequest, session.token());
+        assertThat(unknownLocation.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(unknownLocation.getBody().get("code").asText())
+                .isEqualTo("WORK_LOCATION_NOT_FOUND");
+
+        deactivateWorkLocation(session, plantId);
+
+        Map<String, Object> inactiveRequest =
+                shiftRequest("INACTIVE", "Inactive Location", "09:00:00", "18:00:00", List.of(1));
+        inactiveRequest.put("applicableWorkLocationId", plantId);
+        ResponseEntity<JsonNode> inactiveLocation = exchange(
+                HttpMethod.POST, "/api/v1/shifts", inactiveRequest, session.token());
+        assertThat(inactiveLocation.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(inactiveLocation.getBody().get("code").asText())
+                .isEqualTo("WORK_LOCATION_INACTIVE");
+
+        ResponseEntity<JsonNode> inactiveUpdate = exchange(
+                HttpMethod.PUT,
+                "/api/v1/shifts/" + shiftId,
+                updateRequest,
+                session.token());
+        assertThat(inactiveUpdate.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(inactiveUpdate.getBody().get("code").asText())
+                .isEqualTo("WORK_LOCATION_INACTIVE");
+    }
+
+    @Test
+    void overnightShiftAppearsInListWithNextDayIndicator() {
+        Session session = registerAndLogin("shift-overnight-list");
+        JsonNode created = createShift(
+                session,
+                "NIGHT",
+                "Night Shift",
+                "22:00:00",
+                "06:00:00",
+                List.of(1, 2, 3, 4, 5, 6, 7));
+        assertThat(created.get("isOvernight").asBoolean()).isTrue();
+
+        ResponseEntity<JsonNode> list = exchange(
+                HttpMethod.GET, "/api/v1/shifts?q=night", null, session.token());
+        assertThat(list.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(list.getBody().get("totalElements").asInt()).isEqualTo(1);
+        JsonNode row = list.getBody().get("content").get(0);
+        assertThat(row.get("shiftCode").asText()).isEqualTo("NIGHT");
+        assertThat(row.get("isOvernight").asBoolean()).isTrue();
+        assertThat(LocalTime.parse(row.get("startTime").asText()))
+                .isEqualTo(LocalTime.of(22, 0));
+        assertThat(LocalTime.parse(row.get("endTime").asText()))
+                .isEqualTo(LocalTime.of(6, 0));
+        assertThat(row.get("workingDaysSummary").asText())
+                .isEqualTo("Mon, Tue, Wed, Thu, Fri, Sat, Sun");
+        assertThat(row.get("weeklyOffSummary").asText()).isEmpty();
     }
 
     @Test

@@ -86,17 +86,63 @@ abstract class ShiftITSupport extends AbstractPostgresIT {
 
     protected String createEmployee(
             Session session, String officialEmail, String firstName, String lastName) {
+        return createEmployee(session, officialEmail, firstName, lastName, null);
+    }
+
+    protected String createEmployee(
+            Session session,
+            String officialEmail,
+            String firstName,
+            String lastName,
+            String workLocationId) {
         Map<String, Object> body = new HashMap<>();
         body.put("firstName", firstName);
         body.put("lastName", lastName);
         body.put("officialEmail", officialEmail);
         body.put("dateOfJoining", LocalDate.now().toString());
         body.put("contactNumber", "+91 90000 00000");
+        if (workLocationId != null) {
+            body.put("workLocationId", workLocationId);
+        }
 
         ResponseEntity<JsonNode> created = exchange(
                 HttpMethod.POST, "/api/v1/employees", body, session.token());
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         return created.getBody().get("employeeId").asText();
+    }
+
+    protected String createBranch(Session session, String code, String name) {
+        ResponseEntity<JsonNode> created = exchange(
+                HttpMethod.POST,
+                "/api/v1/org/branches",
+                Map.of("branchCode", code, "branchName", name),
+                session.token());
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        return created.getBody().get("branchId").asText();
+    }
+
+    protected String createWorkLocation(
+            Session session, String branchId, String code, String name) {
+        ResponseEntity<JsonNode> created = exchange(
+                HttpMethod.POST,
+                "/api/v1/org/work-locations",
+                Map.of(
+                        "branchId", branchId,
+                        "workLocationCode", code,
+                        "workLocationName", name),
+                session.token());
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        return created.getBody().get("workLocationId").asText();
+    }
+
+    protected void deactivateWorkLocation(Session session, String workLocationId) {
+        ResponseEntity<JsonNode> deactivated = exchange(
+                HttpMethod.PATCH,
+                "/api/v1/org/work-locations/" + workLocationId + "/status",
+                Map.of("status", "INACTIVE"),
+                session.token());
+        assertThat(deactivated.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(deactivated.getBody().get("active").asBoolean()).isFalse();
     }
 
     protected JsonNode createShift(
@@ -106,11 +152,25 @@ abstract class ShiftITSupport extends AbstractPostgresIT {
             String startTime,
             String endTime,
             List<Integer> workingDays) {
+        return createShift(
+                session, code, name, startTime, endTime, workingDays, null);
+    }
+
+    protected JsonNode createShift(
+            Session session,
+            String code,
+            String name,
+            String startTime,
+            String endTime,
+            List<Integer> workingDays,
+            String applicableWorkLocationId) {
+        Map<String, Object> body =
+                shiftRequest(code, name, startTime, endTime, workingDays);
+        if (applicableWorkLocationId != null) {
+            body.put("applicableWorkLocationId", applicableWorkLocationId);
+        }
         ResponseEntity<JsonNode> created = exchange(
-                HttpMethod.POST,
-                "/api/v1/shifts",
-                shiftRequest(code, name, startTime, endTime, workingDays),
-                session.token());
+                HttpMethod.POST, "/api/v1/shifts", body, session.token());
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         return created.getBody();
     }

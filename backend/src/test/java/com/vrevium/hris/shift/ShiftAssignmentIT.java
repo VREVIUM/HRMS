@@ -140,6 +140,109 @@ class ShiftAssignmentIT extends ShiftITSupport {
     }
 
     @Test
+    void workLocationMismatchIsRejected() {
+        Session session = registerAndLogin("shift-location-assign");
+        String branchId = createBranch(session, "PUN", "Pune Branch");
+        String hqId = createWorkLocation(session, branchId, "PUN-HQ", "Pune HQ");
+        String plantId = createWorkLocation(session, branchId, "PUN-PLANT", "Pune Plant");
+        String employeeAtHq = createEmployee(
+                session, "hq-" + session.slug() + "@example.com", "HQ", "Employee", hqId);
+        String employeeWithoutLocation = createEmployee(
+                session,
+                "none-" + session.slug() + "@example.com",
+                "No",
+                "Location");
+        JsonNode hqShift = createShift(
+                session, "HQ", "HQ Shift", "09:00:00", "18:00:00",
+                List.of(1, 2, 3, 4, 5), hqId);
+        JsonNode plantShift = createShift(
+                session, "PLANT", "Plant Shift", "09:00:00", "18:00:00",
+                List.of(1, 2, 3, 4, 5), plantId);
+        String hqShiftId = hqShift.get("shiftId").asText();
+        String plantShiftId = plantShift.get("shiftId").asText();
+        LocalDate today = LocalDate.now();
+
+        ResponseEntity<JsonNode> matching = assign(
+                session, employeeAtHq, hqShiftId, today, null, "Matching location");
+        assertThat(matching.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(matching.getBody().get("shiftId").asText()).isEqualTo(hqShiftId);
+
+        ResponseEntity<JsonNode> differentLocation = assign(
+                session, employeeAtHq, plantShiftId, today, null, "Wrong location");
+        assertThat(differentLocation.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(differentLocation.getBody().get("code").asText())
+                .isEqualTo("WORK_LOCATION_MISMATCH");
+
+        ResponseEntity<JsonNode> missingLocation = assign(
+                session, employeeWithoutLocation, hqShiftId, today, null, "No location");
+        assertThat(missingLocation.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(missingLocation.getBody().get("code").asText())
+                .isEqualTo("WORK_LOCATION_MISMATCH");
+    }
+
+    @Test
+    void reassigningWithLaterStartAutoClosesPreviousOpenAssignment() {
+        Session session = registerAndLogin("shift-reassign");
+        String employeeId = createEmployee(
+                session, session.email(), "Reassign", "Employee");
+        JsonNode dayShift = createShift(
+                session, "DAY", "Day Shift", "09:00:00", "18:00:00",
+                List.of(1, 2, 3, 4, 5));
+        JsonNode nightShift = createShift(
+                session, "NIGHT", "Night Shift", "22:00:00", "06:00:00",
+                List.of(1, 2, 3, 4, 5));
+        String dayShiftId = dayShift.get("shiftId").asText();
+        String nightShiftId = nightShift.get("shiftId").asText();
+        LocalDate today = LocalDate.now();
+        LocalDate firstStart = today.minusDays(10);
+
+        ResponseEntity<JsonNode> first = assign(
+                session, employeeId, dayShiftId, firstStart, null, "Initial assignment");
+        assertThat(first.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        String firstId = first.getBody().get("shiftAssignmentId").asText();
+
+        ResponseEntity<JsonNode> replacement = assign(
+                session, employeeId, nightShiftId, today, null, "Shift rotation");
+        assertThat(replacement.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        String replacementId = replacement.getBody().get("shiftAssignmentId").asText();
+
+        ResponseEntity<JsonNode> history = exchange(
+                HttpMethod.GET,
+                "/api/v1/employees/" + employeeId + "/shift-assignments",
+                null,
+                session.token());
+        assertThat(history.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(history.getBody()).hasSize(2);
+        JsonNode currentRow = history.getBody().get(0);
+        JsonNode previousRow = history.getBody().get(1);
+        assertThat(currentRow.get("shiftAssignmentId").asText()).isEqualTo(replacementId);
+        assertThat(currentRow.get("shiftId").asText()).isEqualTo(nightShiftId);
+        assertThat(currentRow.get("effectiveFrom").asText()).isEqualTo(today.toString());
+        assertThat(currentRow.get("effectiveTo").isNull()).isTrue();
+        assertThat(previousRow.get("shiftAssignmentId").asText()).isEqualTo(firstId);
+        assertThat(previousRow.get("shiftId").asText()).isEqualTo(dayShiftId);
+        assertThat(previousRow.get("effectiveFrom").asText()).isEqualTo(firstStart.toString());
+        assertThat(previousRow.get("effectiveTo").asText())
+                .isEqualTo(today.minusDays(1).toString());
+
+        ResponseEntity<JsonNode> sameStart = assign(
+                session, employeeId, dayShiftId, today, null, "Same start date");
+        assertThat(sameStart.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(sameStart.getBody().get("code").asText())
+                .isEqualTo("SHIFT_ASSIGNMENT_OVERLAP");
+
+        ResponseEntity<JsonNode> historyAfterConflict = exchange(
+                HttpMethod.GET,
+                "/api/v1/employees/" + employeeId + "/shift-assignments",
+                null,
+                session.token());
+        assertThat(historyAfterConflict.getBody()).hasSize(2);
+        assertThat(historyAfterConflict.getBody().get(0).get("shiftAssignmentId").asText())
+                .isEqualTo(replacementId);
+        assertThat(historyAfterConflict.getBody().get(0).get("effectiveTo").isNull()).isTrue();
+    }
+
+    @Test
     void inactiveShiftAndUnknownReferencesAreRejected() {
         Session session = registerAndLogin("shift-reject");
         String employeeId = createEmployee(session, session.email(), "Reject", "Employee");
