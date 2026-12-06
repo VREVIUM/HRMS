@@ -54,6 +54,28 @@ class LeaveRequestIT extends LeaveITSupport {
     }
 
     @Test
+    void crossYearRequestIsRejected() {
+        Scenario scenario = setupScenario(POSTGRES, "req-cross-year", true);
+        int year = LocalDate.now().getYear();
+        LocalDate start = LocalDate.of(year, 12, 30);
+        LocalDate end = start.plusDays(4);
+
+        ResponseEntity<JsonNode> response = applyLeave(
+                scenario.employee(), scenario.leaveTypeId(), start, end,
+                false, null, "Cross-year vacation");
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody().get("code").asText())
+                .isEqualTo("LEAVE_CROSS_YEAR_NOT_ALLOWED");
+        assertThat(ledgerRows(
+                POSTGRES,
+                scenario.admin().tenantId(),
+                scenario.employeeId(),
+                scenario.leaveTypeId(),
+                start.getYear())).isEmpty();
+    }
+
+    @Test
     void applySkipsWeekendBetweenFridayAndMonday() {
         Scenario scenario = setupScenario(POSTGRES, "req-weekend", true);
         LocalDate friday = nextWorkingDay();

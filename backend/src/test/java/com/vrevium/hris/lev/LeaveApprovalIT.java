@@ -14,6 +14,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
@@ -69,6 +70,332 @@ class LeaveApprovalIT extends LeaveITSupport {
                 body,
                 admin.token());
         assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    private void updatePolicyApprovalFlags(
+            Session admin,
+            String leaveTypeId,
+            boolean requiresManagerApproval,
+            boolean requiresHrFinalApproval) {
+        ResponseEntity<JsonNode> policies = exchange(
+                HttpMethod.GET,
+                "/api/v1/leave/policies?leaveTypeId=" + leaveTypeId,
+                null,
+                admin.token());
+        assertThat(policies.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String policyId = policies.getBody().get(0).get("leavePolicyId").asText();
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("leaveTypeId", leaveTypeId);
+        body.put("annualEntitlementDays", new BigDecimal("12.00"));
+        body.put("accrualFrequency", "NONE");
+        body.put("carryForwardEnabled", false);
+        body.put("halfDayAllowed", true);
+        body.put("allowsNegativeBalance", false);
+        body.put("requiresManagerApproval", requiresManagerApproval);
+        body.put("requiresHrFinalApproval", requiresHrFinalApproval);
+        body.put("effectiveFrom", LocalDate.now().minusYears(1).toString());
+        body.put("active", true);
+        ResponseEntity<JsonNode> updated = exchange(
+                HttpMethod.PUT,
+                "/api/v1/leave/policies/" + policyId,
+                body,
+                admin.token());
+        assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    private void endAssignment(
+            Session admin, String employeeId, String assignmentId, LocalDate effectiveTo) {
+        ResponseEntity<JsonNode> ended = exchange(
+                HttpMethod.PATCH,
+                "/api/v1/employees/" + employeeId + "/shift-assignments/"
+                        + assignmentId + "/end",
+                Map.of("effectiveTo", effectiveTo.toString()),
+                admin.token());
+        assertThat(ended.getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    private String assignReturningId(
+            Session admin,
+            String employeeId,
+            String shiftId,
+            LocalDate effectiveFrom,
+            LocalDate effectiveTo) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("shiftId", shiftId);
+        body.put("effectiveFrom", effectiveFrom.toString());
+        if (effectiveTo != null) {
+            body.put("effectiveTo", effectiveTo.toString());
+        }
+        ResponseEntity<JsonNode> created = exchange(
+                HttpMethod.POST,
+                "/api/v1/employees/" + employeeId + "/shift-assignments",
+                body,
+                admin.token());
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        return created.getBody().get("shiftAssignmentId").asText();
+    }
+
+    private LocalDate nextMonday() {
+        LocalDate date = nextWorkingDay();
+        while (date.getDayOfWeek() != DayOfWeek.MONDAY) {
+            date = date.plusDays(1);
+        }
+        return date;
+    }
+
+    @Test
+    void shiftChangeBetweenApplyAndApproveDeductsRecomputedDays() {
+        Scenario scenario = setupScenario(POSTGRES, "appr-recompute-shrink", true);
+        LocalDate monday = nextMonday();
+        LocalDate tuesday = monday.plusDays(1);
+        LocalDate wednesday = monday.plusDays(2);
+
+        ResponseEntity<JsonNode> applied = applyLeave(
+                scenario.employee(),
+                scenario.leaveTypeId(),
+                monday,
+                wednesday,
+                false,
+                null,
+                "Shift change after apply");
+        assertThat(applied.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(applied.getBody().get("request").get("totalDays").decimalValue())
+                .isEqualByComparingTo(new BigDecimal("3.00"));
+        String requestId = requestId(applied);
+
+        JsonNode shift = createShift(
+                scenario.admin(),
+                "MON-TUE",
+                "Monday Tuesday",
+                "09:00:00",
+                "18:00:00",
+                List.of(1, 2));
+        assign(
+                scenario.admin(),
+                scenario.employeeId(),
+                shift.get("shiftId").asText(),
+                wednesday,
+                null);
+
+        ResponseEntity<JsonNode> approved = approveLeave(
+                scenario.admin(), requestId, "Shift reduced the range");
+
+        assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(approved.getBody().get("request").get("totalDays").decimalValue())
+                .isEqualByComparingTo(new BigDecimal("2.00"));
+        assertThat(approved.getBody().get("approvals").get(0).get("remarks").asText())
+                .contains("Total days adjusted from 3.00 to 2.00");
+
+        Map<String, Object> balance = findBalance(
+                POSTGRES,
+                scenario.admin().tenantId(),
+                scenario.employeeId(),
+                scenario.leaveTypeId(),
+                monday.getYear());
+        assertThat((BigDecimal) balance.get("used_days"))
+                .isEqualByComparingTo(new BigDecimal("2.00"));
+        assertThat((BigDecimal) balance.get("balance_days"))
+                .isEqualByComparingTo(new BigDecimal("10.00"));
+
+        List<Map<String, Object>> attendance = attendanceRows(
+                POSTGRES,
+                scenario.admin().tenantId(),
+                scenario.employeeId(),
+                monday,
+                wednesday);
+        assertThat(attendance).hasSize(2);
+        assertThat(attendance).extracting(row -> row.get("attendance_date").toString())
+                .containsExactly(monday.toString(), tuesday.toString());
+    }
+
+    @Test
+    void shiftChangeMakesDayWorkingIncreasesDeduction() {
+        Scenario scenario = setupScenario(POSTGRES, "appr-recompute-grow", true);
+        LocalDate monday = nextMonday();
+        LocalDate tuesday = monday.plusDays(1);
+        LocalDate wednesday = monday.plusDays(2);
+
+        JsonNode firstShift = createShift(
+                scenario.admin(),
+                "MON-TUE-A",
+                "Monday Tuesday A",
+                "09:00:00",
+                "18:00:00",
+                List.of(1, 2));
+        String firstAssignmentId = assignReturningId(
+                scenario.admin(),
+                scenario.employeeId(),
+                firstShift.get("shiftId").asText(),
+                monday,
+                null);
+
+        ResponseEntity<JsonNode> applied = applyLeave(
+                scenario.employee(),
+                scenario.leaveTypeId(),
+                monday,
+                wednesday,
+                false,
+                null,
+                "Shift change after apply");
+        assertThat(applied.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(applied.getBody().get("request").get("totalDays").decimalValue())
+                .isEqualByComparingTo(new BigDecimal("2.00"));
+        String requestId = requestId(applied);
+
+        endAssignment(
+                scenario.admin(), scenario.employeeId(), firstAssignmentId, tuesday);
+        JsonNode secondShift = createShift(
+                scenario.admin(),
+                "MON-WED-B",
+                "Monday Wednesday B",
+                "09:00:00",
+                "18:00:00",
+                List.of(1, 2, 3));
+        assign(
+                scenario.admin(),
+                scenario.employeeId(),
+                secondShift.get("shiftId").asText(),
+                wednesday,
+                null);
+
+        ResponseEntity<JsonNode> approved = approveLeave(
+                scenario.admin(), requestId, "Shift expanded the range");
+
+        assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(approved.getBody().get("request").get("totalDays").decimalValue())
+                .isEqualByComparingTo(new BigDecimal("3.00"));
+        assertThat(approved.getBody().get("approvals").get(0).get("remarks").asText())
+                .contains("Total days adjusted from 2.00 to 3.00");
+
+        Map<String, Object> balance = findBalance(
+                POSTGRES,
+                scenario.admin().tenantId(),
+                scenario.employeeId(),
+                scenario.leaveTypeId(),
+                monday.getYear());
+        assertThat((BigDecimal) balance.get("used_days"))
+                .isEqualByComparingTo(new BigDecimal("3.00"));
+        assertThat(attendanceRows(
+                POSTGRES,
+                scenario.admin().tenantId(),
+                scenario.employeeId(),
+                monday,
+                wednesday)).hasSize(3);
+    }
+
+    @Test
+    void approvalRechecksBalanceAndRejects() {
+        Scenario scenario = setupScenario(POSTGRES, "appr-recheck", true);
+        LocalDate firstMonday = nextMonday();
+        LocalDate firstFriday = firstMonday.plusDays(4);
+        LocalDate secondMonday = firstMonday.plusWeeks(1);
+        LocalDate secondFriday = secondMonday.plusDays(4);
+
+        ResponseEntity<JsonNode> first = applyLeave(
+                scenario.employee(),
+                scenario.leaveTypeId(),
+                firstMonday,
+                firstFriday,
+                false,
+                null,
+                "First full week");
+        ResponseEntity<JsonNode> second = applyLeave(
+                scenario.employee(),
+                scenario.leaveTypeId(),
+                secondMonday,
+                secondFriday,
+                false,
+                null,
+                "Second full week");
+        assertThat(first.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(second.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
+        updatePolicyEntitlement(
+                scenario.admin(), scenario.leaveTypeId(), new BigDecimal("5.00"));
+
+        ResponseEntity<JsonNode> secondApproved = approveLeave(
+                scenario.admin(), requestId(second), "Consumes the balance");
+        assertThat(secondApproved.getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        ResponseEntity<JsonNode> firstApproved = approveLeave(
+                scenario.admin(), requestId(first), "Too late, balance is gone");
+
+        assertThat(firstApproved.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(firstApproved.getBody().get("code").asText())
+                .isEqualTo("LEAVE_INSUFFICIENT_BALANCE");
+        assertThat(requestDetail(scenario.employee(), requestId(first))
+                .getBody().get("request").get("status").asText())
+                .isEqualTo("PENDING");
+        assertThat(attendanceRows(
+                POSTGRES,
+                scenario.admin().tenantId(),
+                scenario.employeeId(),
+                firstMonday,
+                firstFriday)).isEmpty();
+        List<Map<String, Object>> ledger = ledgerRows(
+                POSTGRES,
+                scenario.admin().tenantId(),
+                scenario.employeeId(),
+                scenario.leaveTypeId(),
+                firstMonday.getYear());
+        assertThat(ledger.stream().filter(row -> "DEDUCTION".equals(row.get("entry_type"))))
+                .hasSize(1);
+        assertThat(ledger.stream().map(row -> row.get("entry_type")))
+                .containsExactlyInAnyOrder("OPENING", "DEDUCTION");
+    }
+
+    @Test
+    void requiresManagerApprovalFalseStillRequiresApproval() {
+        Scenario scenario = setupTeamScenario(POSTGRES, "appr-flag-manager", true);
+        updatePolicyApprovalFlags(
+                scenario.admin(), scenario.leaveTypeId(), false, false);
+        LocalDate day = nextWorkingDay();
+
+        ResponseEntity<JsonNode> applied = applyLeave(
+                scenario.employee(),
+                scenario.leaveTypeId(),
+                day,
+                day,
+                false,
+                null,
+                "Flag is decoration only");
+
+        assertThat(applied.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(applied.getBody().get("request").get("status").asText())
+                .isEqualTo("PENDING");
+
+        ResponseEntity<JsonNode> approved = approveLeave(
+                scenario.manager(), requestId(applied), "Manager approves");
+        assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(approved.getBody().get("request").get("status").asText())
+                .isEqualTo("APPROVED");
+    }
+
+    @Test
+    void requiresHrFinalApprovalDoesNotAddStage() {
+        Scenario scenario = setupTeamScenario(POSTGRES, "appr-flag-hr", true);
+        updatePolicyApprovalFlags(
+                scenario.admin(), scenario.leaveTypeId(), true, true);
+        LocalDate day = nextWorkingDay();
+
+        ResponseEntity<JsonNode> applied = applyLeave(
+                scenario.employee(),
+                scenario.leaveTypeId(),
+                day,
+                day,
+                false,
+                null,
+                "HR flag is decoration only");
+        assertThat(applied.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
+        ResponseEntity<JsonNode> approved = approveLeave(
+                scenario.manager(), requestId(applied), "Single stage still");
+
+        assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(approved.getBody().get("request").get("status").asText())
+                .isEqualTo("APPROVED");
+        assertThat(approved.getBody().get("approvals")).hasSize(1);
     }
 
     @Test

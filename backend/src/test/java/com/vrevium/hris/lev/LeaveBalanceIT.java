@@ -98,6 +98,73 @@ class LeaveBalanceIT extends LeaveITSupport {
     }
 
     @Test
+    void initializeAfterApprovedLeaveReconcilesLedgerCache() {
+        Scenario scenario = setupScenario(POSTGRES, "bal-after-approve", true);
+        LocalDate day = nextWorkingDay();
+        Integer before = ownerJdbcTemplate(POSTGRES).queryForObject("""
+                SELECT count(*) FROM vrmhr_lev.lev_leave_balances
+                WHERE tenant_id = ? AND employee_id = ?::uuid
+                  AND leave_type_id = ?::uuid AND balance_year = ?
+                """, Integer.class,
+                scenario.admin().tenantId(),
+                scenario.employeeId(),
+                scenario.leaveTypeId(),
+                day.getYear());
+        assertThat(before).isZero();
+
+        ResponseEntity<JsonNode> applied = applyLeave(
+                scenario.employee(),
+                scenario.leaveTypeId(),
+                day,
+                day,
+                false,
+                null,
+                "Leave before initialize");
+        assertThat(applied.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(approveLeave(
+                scenario.admin(), requestId(applied), "Approved first")
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        Map<String, Object> created = findBalance(
+                POSTGRES,
+                scenario.admin().tenantId(),
+                scenario.employeeId(),
+                scenario.leaveTypeId(),
+                day.getYear());
+        assertThat((BigDecimal) created.get("opening_days"))
+                .isEqualByComparingTo(new BigDecimal("12.00"));
+        assertThat((BigDecimal) created.get("balance_days"))
+                .isEqualByComparingTo(new BigDecimal("11.00"));
+
+        ResponseEntity<JsonNode> initialized = initialize(
+                scenario.admin(), day.getYear());
+
+        assertThat(initialized.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(initialized.getBody().get("skipped").asInt())
+                .isGreaterThanOrEqualTo(1);
+        Map<String, Object> reconciled = findBalance(
+                POSTGRES,
+                scenario.admin().tenantId(),
+                scenario.employeeId(),
+                scenario.leaveTypeId(),
+                day.getYear());
+        assertThat((BigDecimal) reconciled.get("opening_days"))
+                .isEqualByComparingTo(new BigDecimal("12.00"));
+        assertThat((BigDecimal) reconciled.get("used_days"))
+                .isEqualByComparingTo(new BigDecimal("1.00"));
+        assertThat((BigDecimal) reconciled.get("balance_days"))
+                .isEqualByComparingTo(new BigDecimal("11.00"));
+        assertThat(ledgerRows(
+                POSTGRES,
+                scenario.admin().tenantId(),
+                scenario.employeeId(),
+                scenario.leaveTypeId(),
+                day.getYear()).stream()
+                .filter(row -> "OPENING".equals(row.get("entry_type"))))
+                .hasSize(1);
+    }
+
+    @Test
     void initializeIsIdempotent() {
         Scenario scenario = setupScenario(POSTGRES, "bal-idempotent", true);
         int year = currentYear();
