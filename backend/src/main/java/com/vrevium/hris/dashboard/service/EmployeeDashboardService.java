@@ -31,15 +31,16 @@ import com.vrevium.hris.org.repository.DesignationRepository;
 import com.vrevium.hris.org.repository.WorkLocationRepository;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.shift.entity.Shift;
-import com.vrevium.hris.shift.entity.ShiftAssignment;
-import com.vrevium.hris.shift.repository.ShiftAssignmentRepository;
-import com.vrevium.hris.shift.repository.ShiftRepository;
+import com.vrevium.hris.shift.service.EmployeeShiftLookup;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -59,8 +60,7 @@ public class EmployeeDashboardService {
 
     private final EmployeeRepository employeeRepository;
     private final AttendanceRecordRepository attendanceRecordRepository;
-    private final ShiftAssignmentRepository assignmentRepository;
-    private final ShiftRepository shiftRepository;
+    private final EmployeeShiftLookup shiftLookup;
     private final LeaveBalanceRepository leaveBalanceRepository;
     private final LeavePolicyRepository leavePolicyRepository;
     private final LeaveRequestRepository leaveRequestRepository;
@@ -76,8 +76,7 @@ public class EmployeeDashboardService {
     public EmployeeDashboardService(
             EmployeeRepository employeeRepository,
             AttendanceRecordRepository attendanceRecordRepository,
-            ShiftAssignmentRepository assignmentRepository,
-            ShiftRepository shiftRepository,
+            EmployeeShiftLookup shiftLookup,
             LeaveBalanceRepository leaveBalanceRepository,
             LeavePolicyRepository leavePolicyRepository,
             LeaveRequestRepository leaveRequestRepository,
@@ -91,8 +90,7 @@ public class EmployeeDashboardService {
             AuditActor auditActor) {
         this.employeeRepository = employeeRepository;
         this.attendanceRecordRepository = attendanceRecordRepository;
-        this.assignmentRepository = assignmentRepository;
-        this.shiftRepository = shiftRepository;
+        this.shiftLookup = shiftLookup;
         this.leaveBalanceRepository = leaveBalanceRepository;
         this.leavePolicyRepository = leavePolicyRepository;
         this.leaveRequestRepository = leaveRequestRepository;
@@ -129,7 +127,7 @@ public class EmployeeDashboardService {
 
             return new EmployeeDashboardResponse(
                     profileRead ? profile(self) : null,
-                    shiftRead ? todayShift(self, today) : null,
+                    shiftRead ? todayShift(tenantId, self) : null,
                     attendanceRead ? todayAttendance(tenantId, self) : null,
                     attendanceRead ? monthAttendance(tenantId, self, today) : null,
                     balanceRead ? leaveBalances(self, today) : null,
@@ -169,19 +167,33 @@ public class EmployeeDashboardService {
                                 .orElse(null));
     }
 
-    private TodayShift todayShift(Employee self, LocalDate today) {
-        ShiftAssignment assignment = assignmentRepository
-                .findCurrent(self.getEmployeeId(), today)
+    /**
+     * Returns the shift active at the current instant, not merely the assignment
+     * whose effective range covers today's calendar date. During the tail of
+     * yesterday's overnight shift the dashboard must show that still-running
+     * shift (D-33, D-53).
+     */
+    private TodayShift todayShift(UUID tenantId, Employee self) {
+        ZoneId zone = calculation.tenantZone(tenantId);
+        ZonedDateTime localNow = ZonedDateTime.now(zone);
+        LocalDate today = localNow.toLocalDate();
+        LocalDate yesterday = today.minusDays(1);
+        LocalTime localTime = localNow.toLocalTime();
+
+        Shift previousShift = shiftLookup
+                .shiftOn(self.getEmployeeId(), yesterday)
                 .orElse(null);
-        if (assignment == null) {
-            return null;
+        if (shiftLookup.isActiveOvernightTail(previousShift, localTime)) {
+            return toTodayShift(previousShift, yesterday);
         }
-        Shift shift = shiftRepository.findById(assignment.getShiftId()).orElse(null);
-        if (shift == null) {
-            return null;
-        }
+        return shiftLookup.shiftOn(self.getEmployeeId(), today)
+                .map(shift -> toTodayShift(shift, today))
+                .orElse(null);
+    }
+
+    private TodayShift toTodayShift(Shift shift, LocalDate shiftDate) {
         boolean overnight = shift.isOvernight();
-        LocalDate endDate = overnight ? today.plusDays(1) : today;
+        LocalDate endDate = overnight ? shiftDate.plusDays(1) : shiftDate;
         return new TodayShift(
                 shift.getShiftId(),
                 shift.getShiftCode(),

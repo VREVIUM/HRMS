@@ -38,7 +38,8 @@ public class PlatformDashboardService {
         TenantTotals totals = new TenantTotals(
                 total,
                 counts.getOrDefault(Tenant.STATUS_ACTIVE, 0L),
-                counts.getOrDefault(Tenant.STATUS_SUSPENDED, 0L));
+                counts.getOrDefault(Tenant.STATUS_SUSPENDED, 0L),
+                counts.getOrDefault(Tenant.STATUS_INACTIVE, 0L));
 
         List<RecentTenant> recent = tenantRepository
                 .findRecent(PageRequest.of(0, RECENT_TENANT_LIMIT)).stream()

@@ -111,7 +111,7 @@ public class ManagerDashboardService {
 
     private TeamAttendanceToday teamAttendance(LocalDate today, Set<UUID> reportIds) {
         if (reportIds.isEmpty()) {
-            return new TeamAttendanceToday(today, 0, 0, 0, 0);
+            return new TeamAttendanceToday(today, 0, 0, 0, 0, 0, 0, 0, 0);
         }
         Map<String, Long> counts = statusCounts(
                 attendanceRecordRepository.countByStatusForDateAndEmployeeIds(
@@ -119,10 +119,13 @@ public class ManagerDashboardService {
         return new TeamAttendanceToday(
                 today,
                 counts.getOrDefault("PRESENT", 0L)
-                        + counts.getOrDefault("WORK_FROM_HOME", 0L)
-                        + counts.getOrDefault("HALF_DAY", 0L),
+                        + counts.getOrDefault("WORK_FROM_HOME", 0L),
+                counts.getOrDefault("WORK_FROM_HOME", 0L),
+                counts.getOrDefault("HALF_DAY", 0L),
                 counts.getOrDefault("ABSENT", 0L),
                 counts.getOrDefault("ON_LEAVE", 0L),
+                counts.getOrDefault("WEEKLY_OFF", 0L),
+                counts.getOrDefault("HOLIDAY", 0L),
                 counts.getOrDefault("NOT_MARKED", 0L));
     }
 

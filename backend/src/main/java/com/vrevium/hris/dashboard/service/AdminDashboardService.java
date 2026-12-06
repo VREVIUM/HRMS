@@ -142,6 +142,8 @@ public class AdminDashboardService {
                 today,
                 counts.getOrDefault("PRESENT", 0L)
                         + counts.getOrDefault("WORK_FROM_HOME", 0L),
+                counts.getOrDefault("WORK_FROM_HOME", 0L),
+                counts.getOrDefault("HALF_DAY", 0L),
                 counts.getOrDefault("ABSENT", 0L),
                 counts.getOrDefault("ON_LEAVE", 0L),
                 counts.getOrDefault("WEEKLY_OFF", 0L),
@@ -159,8 +161,15 @@ public class AdminDashboardService {
     }
 
     private List<UpcomingHoliday> upcomingHolidays(LocalDate today) {
-        var holidays = attendanceHolidayRepository.search(
-                today, today.plusDays(UPCOMING_HOLIDAY_DAYS), null);
+        // A global holiday and a location holiday can share a date; the admin
+        // view is tenant-wide, so each calendar date is reported once.
+        Map<LocalDate, com.vrevium.hris.att.entity.AttendanceHoliday> byDate =
+                new java.util.LinkedHashMap<>();
+        for (var holiday : attendanceHolidayRepository.search(
+                today, today.plusDays(UPCOMING_HOLIDAY_DAYS), null)) {
+            byDate.putIfAbsent(holiday.getHolidayDate(), holiday);
+        }
+        var holidays = new ArrayList<>(byDate.values());
         Set<UUID> locationIds = holidays.stream()
                 .map(holiday -> holiday.getApplicableWorkLocationId())
                 .filter(java.util.Objects::nonNull)

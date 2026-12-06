@@ -16,6 +16,7 @@ import com.vrevium.hris.shift.entity.ShiftWorkingDay;
 import com.vrevium.hris.shift.repository.ShiftAssignmentRepository;
 import com.vrevium.hris.shift.repository.ShiftRepository;
 import com.vrevium.hris.shift.repository.ShiftWorkingDayRepository;
+import com.vrevium.hris.shift.service.EmployeeShiftLookup;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
@@ -54,6 +55,7 @@ public class AttendanceCalculationService {
     private final ShiftAssignmentRepository assignmentRepository;
     private final ShiftRepository shiftRepository;
     private final ShiftWorkingDayRepository workingDayRepository;
+    private final EmployeeShiftLookup shiftLookup;
 
     public AttendanceCalculationService(
             AttendancePolicyRepository policyRepository,
@@ -61,13 +63,15 @@ public class AttendanceCalculationService {
             OrganizationProfileRepository organizationProfileRepository,
             ShiftAssignmentRepository assignmentRepository,
             ShiftRepository shiftRepository,
-            ShiftWorkingDayRepository workingDayRepository) {
+            ShiftWorkingDayRepository workingDayRepository,
+            EmployeeShiftLookup shiftLookup) {
         this.policyRepository = policyRepository;
         this.holidayRepository = holidayRepository;
         this.organizationProfileRepository = organizationProfileRepository;
         this.assignmentRepository = assignmentRepository;
         this.shiftRepository = shiftRepository;
         this.workingDayRepository = workingDayRepository;
+        this.shiftLookup = shiftLookup;
     }
 
     public AttendancePolicy requirePolicy(UUID tenantId) {
@@ -112,12 +116,10 @@ public class AttendanceCalculationService {
         LocalTime localTime = localNow.toLocalTime();
         LocalDate yesterday = today.minusDays(1);
 
-        Shift previousShift = assignmentRepository.findCurrent(employee.getEmployeeId(), yesterday)
-                .map(assignment -> shiftRepository.findById(assignment.getShiftId()).orElse(null))
+        Shift previousShift = shiftLookup
+                .shiftOn(employee.getEmployeeId(), yesterday)
                 .orElse(null);
-        if (previousShift != null
-                && previousShift.isOvernight()
-                && localTime.isBefore(previousShift.getEndTime())) {
+        if (shiftLookup.isActiveOvernightTail(previousShift, localTime)) {
             return yesterday;
         }
         if (previousShift == null) {
