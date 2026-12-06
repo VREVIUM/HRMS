@@ -9,10 +9,10 @@ a living reference for the team and future contributors.
 
 ## Current State
 
-**Branch:** `feat/phase-7-leave` (Phase 7 complete)
-**Last completed phase:** Phase 7 - Leave Management
-**Active work:** None - Phase 7 recheck complete (2026-12-06); ready for review and merge
-**Next phase:** Phase 8 - Dashboards and Final Integration
+**Branch:** `feat/phase-8-dashboards` (Phase 8 complete)
+**Last completed phase:** Phase 8 - Dashboards and Final Integration
+**Active work:** None - Phase 8 verification complete (2026-12-06); ready for review and merge
+**Next phase:** Phase 9 - Security and Production Readiness
 
 ## Phase Progress
 
@@ -26,7 +26,7 @@ a living reference for the team and future contributors.
 | 5 | Shift Management | Done | `feat/phase-5-shift` | Shift CRUD with working days, optional applicable work location, grace period, break duration, generated overnight flag, effective-dated assignments with GiST overlap guard, work-location match enforcement, auto-close on reassignment, employee shift panel, My Shift self-service, 18 backend ITs + 21 frontend tests |
 | 6 | Attendance Management | Done | `feat/phase-6-attendance` | Tenant policy and holiday calendar, daily records with overnight shift support, server-timed check-in/out, monthly summary, late/early identification, HR entry/correction with append-only history, employee regularization workflow with cancellation, manual period locks, permission-aware frontend, 45 backend ITs + 29 frontend tests |
 | 7 | Leave Management | Done | `feat/phase-7-leave` | Leave types and effective-dated policies, employee requests with a single approval stage and HR fallback, self-approval blocked by default, yearly balances, append-only ledger and approval trail, atomic `ON_LEAVE` attendance sync with `LEAVE_APPROVED` history, holiday consumption through `HolidayProvider`, permission-aware frontend, 48 backend ITs + 25 frontend tests |
-| 8 | Dashboards and Final Integration | Planned | — | Tenant admin dashboard, HR dashboard, manager dashboard, employee dashboard, attendance/leave summaries, pending approvals, recent activity, responsive UI |
+| 8 | Dashboards and Final Integration | Done | `feat/phase-8-dashboards` | Four read-only, permission-gated dashboards (admin, manager, employee, platform), section-level null gating, recursive team aggregate, recent-activity union, role-aware frontend with no new library, 25 backend ITs + 13 frontend tests + local Playwright smoke, no migration or new permission |
 | 9 | Security and Production Readiness | Planned | — | Security testing, tenant isolation testing, API validation, DB backup procedures, logging, monitoring, production config, deployment docs, recovery procedures |
 
 ## Per-Phase Summary
@@ -105,11 +105,18 @@ Branch: `feat/phase-7-leave` — evidence and verification: [PHASE_7_REPORT.md](
 - **Tests:** 55 backend leave ITs across 5 classes (`LeaveRequestIT` 16, `LeaveApprovalIT` 16, `LeaveTypePolicyIT` 10, `LeaveBalanceIT` 9, `LeaveRlsIT` 4), including cross-year, approval-time recompute, balance recheck, initialization ordering, and policy-flag coverage; 25 frontend leave tests across 5 files; Playwright `leave-smoke.spec.ts` @smoke executed locally and passing.
 - **Docs updated:** API_DESIGN.md, ARCHITECTURE.md, DATABASE_DESIGN.md, SECURITY.md, PHASE_7_REPORT.md, MASTER_ROADMAP.md; V1-V20 unchanged except the authorized V23 attendance-history change-type extension.
 
-### Phase 8 — Dashboards and Final Integration (Planned)
+### Phase 8 — Dashboards and Final Integration (Delivered ✅)
 
-Tenant admin, HR, manager, employee dashboards with tenant-scoped statistics, permission-aware data, responsive UI, cross-module integration.
+Branch: `feat/phase-8-dashboards` — evidence and verification: [PHASE_8_REPORT.md](PHASE_8_REPORT.md).
 
-### Phase 9 — Security and Production Readiness (Planned)
+- **Database:** no migration, table, column, index, constraint, trigger, or RLS policy. Dashboard reads use the existing tenant transactions, forced RLS, and `vrevium_runtime` NOBYPASSRLS boundary.
+- **Backend:** `dashboard` module with four `GET /api/v1/dashboard/{admin,manager,employee,platform}` endpoints, DTOs/mapper, section-level permission gating, a shared access guard, a tenant-scoped recursive reporting-chain CTE (depth cap 50), aggregate counts only, recent-activity union capped at 20, and `404 {"canLink": false}` for unlinked self-service accounts.
+- **Frontend:** role-aware `/` route (platform, tenant admin/HR, manager, employee), admin/manager/employee/platform views with loading, error, and clean empty states, simple cards and CSS bars only (no chart library), employee check-in/out reusing the existing attendance API, responsive layout, no new dependency.
+- **Tests:** 38 backend dashboard ITs across 5 classes (`AdminDashboardIT` 9, `ManagerDashboardIT` 8, `EmployeeDashboardIT` 11, `PlatformDashboardIT` 4, `DashboardPermissionIT` 6) covering aggregate correctness, present/work-from-home/half-day consistency, role/endpoint 403s, partial section nulls, cross-tenant isolation, the recursive chain, overnight-shift `todayShift`/check-in semantics, constant query counts, holiday and activity edge cases, and tenant status mapping; 13 frontend dashboard tests across 5 files; Playwright `dashboard-smoke.spec.ts` @smoke executed locally and passing.
+- **Recheck corrections:** admin and manager dashboards now report the same status set and definition (`present = PRESENT + WORK_FROM_HOME`, `HALF_DAY` as its own `halfDays`, `WORK_FROM_HOME` as its own subset); `todayShift` resolves the currently-active shift, including the tail of yesterday's overnight shift (D-53); upcoming holidays deduplicate by calendar date; the platform dashboard exposes `inactiveTenants`; query-count constancy is asserted with Hibernate statistics; and the edge-case tests listed in the decisions log were added.
+- **Docs updated:** API_DESIGN.md, ARCHITECTURE.md, DATABASE_DESIGN.md, SECURITY.md, PHASE_8_REPORT.md, MASTER_ROADMAP.md; README.md, PHASE_1-7_REPORT.md, and V1-V23 untouched.
+
+### Phase 9 — Security and Production Readiness (🔄 Next)
 
 Security testing, tenant isolation testing, API validation, DB backup/restore procedures, logging, monitoring, production configuration, deployment documentation, recovery procedures.
 
@@ -164,6 +171,12 @@ Security testing, tenant isolation testing, API validation, DB backup/restore pr
 | D-45 | Leave cancellation is an employee-owned `PENDING`-only withdrawal; approved cancellation is deferred because it would require a refund and attendance reversal | 7 | Accepted |
 | D-46 | Leave requests must start and end in the same calendar year; a cross-year range is rejected with `400 LEAVE_CROSS_YEAR_NOT_ALLOWED` instead of splitting across two yearly balances | 7 | Accepted |
 | D-47 | `requires_manager_approval` and `requires_hr_final_approval` are decoration-only in Phase 7; the single approval stage is always enforced and multi-stage routing is deferred | 7 | Accepted |
+| D-48 | Dashboards are read-only aggregates over existing tables; Phase 8 adds no migration, table, RLS policy, permission, cache, materialized view, or write path | 8 | Accepted |
+| D-49 | Role-to-endpoint mapping is intentional: out-of-scope callers receive 403, while permitted endpoints return only the sections whose read code the caller holds and `null` for the rest | 8 | Accepted |
+| D-50 | Recent activity unions employee history, attendance history, and leave decisions, newest first, capped at 20; the dedicated audit log is deferred to Phase 9 | 8 | Accepted |
+| D-51 | Employee and manager dashboards reuse attendance/leave rules: all dashboards report the same status set; `present` counts `PRESENT` + `WORK_FROM_HOME`, `WORK_FROM_HOME` is also its own subset, `HALF_DAY` is its own `halfDays` count and is not folded into `present`, monthly present includes WFH, and today's attendance uses the attendance date derivation | 8 | Accepted |
+| D-52 | The platform dashboard exposes tenant registry counts (active, suspended, inactive) and recent tenants only, never tenant business data | 8 | Accepted |
+| D-53 | The employee dashboard's `todayShift` resolves the shift active at the current instant, applying the same D-33 derivation as attendance; during yesterday's overnight tail it returns that shift with `endsAtLocal` today and `endsAtNextDay=true` | 8 | Accepted |
 
 ## Outstanding / Deferred
 
@@ -213,13 +226,23 @@ Security testing, tenant isolation testing, API validation, DB backup/restore pr
 - **Legacy attendance permissions remain unused** - `ATTENDANCE_MANAGE`, `TEAM_ATTENDANCE_VIEW`, and `OWN_ATTENDANCE_VIEW` stay in the Phase 2 catalog; Phase 6 uses the 13 new codes.
 - **Playwright Phase 6 smoke is local-only** - `frontend/e2e/attendance-smoke.spec.ts` was executed against the dev stack but is not CI-gated.
 
+### Phase 8 Carry-over
+- **Dashboard data is not cached** - every mount refetches with `staleTime: 0`; there is no cache, materialized view, or scheduled aggregate. If a dashboard query is measured slow at scale, Phase 9 can add caching or a Phase 9 V24+ covering index/materialized view.
+- **Recent activity is a history union** - it reads employee history, attendance history, and leave decisions until Phase 9 adds the dedicated append-only audit log (D-50).
+- **No platform-level recent activity feed** - the platform dashboard lists recently created tenants only; a platform-wide recent-activity view is deferred to Phase 9.
+- **No charts, trend visualizations, exports, or dashboard notifications** - views use cards, small CSS bars, and tables only; charts/trends, CSV/PDF export, and dashboard notifications are deferred.
+- **Employee and manager role provisioning is still manual** - there is no UI or tenant endpoint to mint employee or manager logins, so the local Playwright smoke covers admin and platform dashboards while manager/employee views are covered by Vitest and backend ITs (D-25). Phase 9 delivers employee account provisioning and will add the employee/manager Playwright paths then.
+- **Approval notification emails are not wired to dashboards** - leave apply/approve/reject and attendance decisions send no email; Phase 9 covers notification delivery.
+- **Playwright Phase 8 smoke is local-only** - `frontend/e2e/dashboard-smoke.spec.ts` is available for the dev stack but is not CI-gated.
+- **Half-day reporting remains limited** - half-days are reported as their own `halfDays` count but there is no separate half-day trend or report.
+
 ### Phase 7 Carry-over
 - **No payroll, loss-of-pay, or encashment** - balances and the ledger are operational data only; payroll integration and LOP calculations are deferred.
 - **No accrual, carry-forward, or expiry execution** - policies store the configuration, but Phase 7 runs no batch job and initialization writes an opening entitlement only (D-44).
 - **No multi-stage approval or comp-off** - Phase 7 ships one approval stage with an HR fallback; multi-stage routing and compensatory leave are deferred (D-40).
 - **Approved cancellation and HR revoke are deferred** - only pending requests can be withdrawn; cancelling or revoking an approved request would need a refund and attendance reversal (D-45).
 - **No leave notifications** - apply, approval, rejection, and cancellation do not send email or in-app notifications; the Phase 6 email plumbing is not wired to leave yet.
-- **Half-day analytics are deferred** - half-day requests are stored and deducted correctly, but reporting and dashboard aggregates for half-days arrive with the Phase 8 dashboards.
+- **Half-day analytics remain limited** - half-day requests are stored, deducted, and counted in Phase 8 attendance totals, but there is no separate half-day trend or report.
 - **No CSV import or bulk entitlement upload** - types, policies, and balances are managed through the API and UI one row at a time.
 - **Holiday calendar is not duplicated** - leave consumes attendance holidays through `HolidayProvider`; there is no separate leave holiday table (D-43).
 - **Employee accounts are still not provisioned** - leave self-service maps the authenticated email to `official_email` (D-25). Tenant-user provisioning for employees remains deferred.
@@ -231,10 +254,10 @@ Security testing, tenant isolation testing, API validation, DB backup/restore pr
 | Document | Purpose | Last Sync |
 |----------|---------|-----------|
 | README.md | Product requirements (PRD) — **do not modify** | Phase 0 |
-| ARCHITECTURE.md | System shape, package layout, tenant strategy, RLS, auth flow, attendance and leave flows, commands, decisions | Phase 7 |
-| DATABASE_DESIGN.md | Schemas, tables, columns, constraints, RLS classification, auth tables, attendance and leave tables, runtime role, time handling | Phase 7 |
-| API_DESIGN.md | Base URL, endpoints per phase, auth surface, error shape, scope | Phase 7 |
-| SECURITY.md | Password hashing, JWT, refresh rotation, lockout, tenant isolation, attendance locks, leave integration, DB roles, secrets | Phase 7 |
+| ARCHITECTURE.md | System shape, package layout, tenant strategy, RLS, auth flow, attendance and leave flows, dashboards, commands, decisions | Phase 8 |
+| DATABASE_DESIGN.md | Schemas, tables, columns, constraints, RLS classification, auth tables, attendance and leave tables, dashboard read rules, runtime role, time handling | Phase 8 |
+| API_DESIGN.md | Base URL, endpoints per phase, auth surface, dashboard gating, error shape, scope | Phase 8 |
+| SECURITY.md | Password hashing, JWT, refresh rotation, lockout, tenant isolation, attendance locks, leave integration, dashboard isolation, DB roles, secrets | Phase 8 |
 | PHASE_1_REPORT.md | Historical evidence - **do not modify** | Phase 1 |
 | PHASE_2_REPORT.md | Historical evidence + decisions recorded during Phase 2 | Phase 2 |
 | PHASE_3_REPORT.md | Phase 3 evidence, verification, decisions, and known limitations | Phase 3 |
@@ -243,7 +266,8 @@ Security testing, tenant isolation testing, API validation, DB backup/restore pr
 | PHASE_5_REPORT.md | Phase 5 evidence, verification, decisions, and known limitations | Phase 5 |
 | PHASE_6_REPORT.md | Phase 6 evidence, verification, decisions, and known limitations | Phase 6 |
 | PHASE_7_REPORT.md | Phase 7 evidence, verification, recheck corrections, and known limitations | Phase 7 |
-| MASTER_ROADMAP.md | This file - phase progress, decisions log, outstanding work | Phase 7 |
+| PHASE_8_REPORT.md | Phase 8 evidence, verification, gating transcript, and known limitations | Phase 8 |
+| MASTER_ROADMAP.md | This file - phase progress, decisions log, outstanding work | Phase 8 |
 
 ## Phase Close Checklist
 

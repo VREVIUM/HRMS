@@ -1,5 +1,24 @@
 # Security
 
+## Phase 8 Status
+
+Phase 8 adds four read-only dashboard endpoints under `/api/v1/dashboard`:
+tenant admin/HR, manager, employee self-service, and platform. It adds no
+migration, table, RLS policy, permission, or write path. Each endpoint is
+gated by existing read authorities and runs inside the existing tenant
+transaction, so forced RLS and the `vrevium_runtime` NOBYPASSRLS boundary apply
+unchanged. A role mismatch is rejected with `403` at the endpoint, and each
+service returns only sections the caller may read; other sections are `null`.
+The platform dashboard reads only tenant registry counts and never exposes
+tenant business data. Self-service dashboards resolve the employee from the
+authenticated email and return `404 {"canLink": false}` when no profile is
+linked. Dashboards surface no PII beyond what the corresponding existing
+endpoints already return: the admin/manager views expose aggregate counts and
+display names only, and the employee view exposes the caller's own profile.
+Recent activity is capped at 20 events per dashboard and batch-loads actor
+display names. Phase 8 does not add caching, materialized views, audit logs,
+CSV/PDF exports, notifications, or Phase 9 hardening.
+
 ## Phase 7 Status
 
 Phase 7 adds leave types, effective-dated policies, employee leave requests, a
@@ -306,6 +325,38 @@ an empty tenant setting.
   carry-forward batch execution, expiry, comp-off, multi-stage approval, CSV
   import, or a duplicate holiday calendar.
 
+## Dashboards and Tenant Isolation
+
+- All dashboard endpoints are read-only and authorize with existing read codes:
+  `EMPLOYEE_READ`, `EMPLOYEE_READ_SELF`, `EMPLOYEE_READ_TEAM`,
+  `ATTENDANCE_READ`, `ATTENDANCE_TEAM_READ`, `ATTENDANCE_SELF_READ`,
+  `ATTENDANCE_REGULARIZATION_READ`, `LEAVE_REQUEST_READ`,
+  `LEAVE_REQUEST_READ_TEAM`, `LEAVE_REQUEST_SELF_READ`,
+  `LEAVE_REQUEST_SELF_CREATE`, `LEAVE_BALANCE_SELF_READ`, and
+  `SHIFT_SELF_READ`. No new permission is seeded.
+- Role scope is enforced at the endpoint. A manager calling `/dashboard/admin`
+  receives `403`, not an admin payload with hidden sections; HR without team
+  codes calling `/dashboard/manager` receives `403`. Within a permitted
+  endpoint, unpermitted sections are `null` and are never populated by a
+  different permission.
+- Tenant identity comes only from the JWT `tenant_id` claim. Dashboard queries
+  run through `TenantAwareTransactionCallback`, so RLS sees the same
+  transaction-local tenant and `vrevium_runtime` remains NOBYPASSRLS. The
+  manager recursive CTE also carries an explicit tenant predicate as defense in
+  depth and caps recursion at 50.
+- Dashboard DTOs expose aggregates and already-visible identity fields. The
+  employee view exposes only the caller's own profile, shift, attendance,
+  balances, and requests; it cannot accept another employee ID. The manager
+  view exposes only the caller's reporting chain. The platform view exposes
+  tenant registry fields only.
+- No employee profile linked to the authenticated account returns `404` with
+  `{"canLink": false}`; the response deliberately omits identifiers so it does
+  not disclose whether a matching employee exists elsewhere.
+- Dashboard queries are aggregate reads with no per-employee loop except the
+  single recursive team CTE. They add no caching layer, materialized view,
+  export, notification, or `audit_logs` table. Recent activity reads the
+  existing append-only histories and leave approvals, capped at 20.
+
 ## Pre-Authentication Lookup Functions
 
 Login, refresh, email verification, and password reset arrive before a tenant
@@ -326,7 +377,7 @@ row required by the caller.
 
 ## Database Roles
 
-Phase 3 introduced three PostgreSQL roles, still used unchanged in Phase 7:
+Phase 3 introduced three PostgreSQL roles, still used unchanged in Phase 8:
 
 - **`vrevium_app`** — Flyway migration owner. Creates schemas, tables, roles,
   and grants. Used only at startup for migrations. Has full DDL rights.

@@ -1,0 +1,111 @@
+import { test, expect } from '@playwright/test'
+
+const API_BASE = 'http://localhost:8080/api/v1'
+const PASSWORD = 'StrongPass#2026'
+const PLATFORM_EMAIL = 'platform.admin@vrevium.local'
+const PLATFORM_PASSWORD =
+  process.env.APP_PLATFORM_ADMIN_PASSWORD ?? 'TestPlatformAdmin#2026'
+
+/**
+ * Local-only Phase 8 dashboard smoke test. Tagged @smoke and not CI-gated.
+ *
+ * Requires the backend on :8080 with the dev profile (email capture enabled)
+ * and a configured platform administrator password. The tenant admin path
+ * covers the admin dashboard; the second sign-in covers the platform dashboard.
+ * Manager and employee views are covered by Vitest and the backend integration
+ * tests because this local flow has no UI to mint those roles.
+ */
+test.describe('@smoke Phase 8 dashboards', () => {
+  test('tenant admin sees live cards and platform admin sees tenant counts', async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(180_000)
+    const health = await request.get(`${API_BASE}/health`).catch(() => null)
+    test.skip(!health || !health.ok(), 'Backend is not running on :8080 with the dev profile')
+
+    page.on('dialog', (dialog) => dialog.accept())
+
+    const suffix = Date.now().toString(36)
+    const email = `dashboard-smoke-${suffix}@example.com`
+    const slug = `dashboard-smoke-${suffix}`
+    const organizationName = `Dashboard Smoke ${suffix}`
+
+    const registration = await request.post(`${API_BASE}/auth/register`, {
+      data: {
+        organizationName,
+        slug,
+        businessEmail: `hello-${slug}@example.com`,
+        contactPerson: 'Dashboard Smoke Contact',
+        contactNumber: '+91 90000 00000',
+        adminFullName: 'Dashboard Smoke Admin',
+        adminEmail: email,
+        adminPassword: PASSWORD,
+      },
+    })
+    expect(registration.status()).toBe(201)
+
+    const captured = await request.get(
+      `${API_BASE}/auth/dev/email-links?email=${encodeURIComponent(email)}`
+    )
+    expect(captured.ok()).toBeTruthy()
+    const links = (await captured.json()) as Array<{ type: string; token: string }>
+    const verification = links.find((link) => link.type === 'EMAIL_VERIFICATION')
+    expect(verification).toBeTruthy()
+    const verified = await request.post(`${API_BASE}/auth/verify-email`, {
+      data: { token: verification!.token },
+    })
+    expect(verified.status()).toBe(204)
+
+    // Tenant admin lands on the admin dashboard.
+    await page.goto('/login')
+    await page.getByLabel('Email').fill(email)
+    await page.getByLabel('Password').fill(PASSWORD)
+    await page.click('button:has-text("Sign In")')
+    await expect(page.locator('h1:has-text("Welcome, Dashboard Smoke Admin")')).toBeVisible({
+      timeout: 10000,
+    })
+
+    await page.getByRole('link', { name: 'Dashboard', exact: true }).click()
+    await expect(page.locator('text=Total employees')).toBeVisible({ timeout: 10000 })
+    await expect(page.locator('text=Pending leave approvals')).toBeVisible()
+    await expect(page.locator('text=Attendance today')).toBeVisible()
+    await expect(page.locator('text=No recent activity yet.')).toBeVisible()
+
+    // Creating an employee refreshes the counts and the activity feed.
+    await page.getByRole('link', { name: 'Employees', exact: true }).click()
+    await expect(page.locator('h1:has-text("Employees")')).toBeVisible()
+    await page.getByRole('link', { name: 'New employee' }).click()
+    await expect(page.locator('h1:has-text("New employee")')).toBeVisible()
+    await page.getByLabel('First name *').fill('Dash')
+    await page.getByLabel('Last name *').fill('Board')
+    await page.getByLabel('Official email *').fill(`dash-${suffix}@example.com`)
+    await page.getByRole('button', { name: 'Create employee' }).click()
+    await expect(page.locator('h1:has-text("Dash Board")')).toBeVisible({ timeout: 10000 })
+
+    await page.getByRole('link', { name: 'Dashboard', exact: true }).click()
+    await expect(page.locator('text=Total employees')).toBeVisible({ timeout: 10000 })
+    await expect(
+      page
+        .locator('div.rounded-lg:has(p:text-is("Total employees"))')
+        .locator('p')
+        .nth(1)
+    ).toHaveText('1', { timeout: 10000 })
+
+    // Sign out and verify the platform dashboard exposes tenant counts only.
+    await page.getByRole('button', { name: 'Sign Out' }).click()
+    await expect(page).toHaveURL(/\/login$/, { timeout: 10000 })
+    await page.getByLabel('Email').fill(PLATFORM_EMAIL)
+    await page.getByLabel('Password').fill(PLATFORM_PASSWORD)
+    await page.click('button:has-text("Sign In")')
+    await expect(page.locator('h1:has-text("Platform dashboard")')).toBeVisible({
+      timeout: 10000,
+    })
+    await expect(page.locator('text=Total tenants')).toBeVisible()
+    await expect(page.locator('text=Active tenants')).toBeVisible()
+    await expect(page.locator('text=Recently created tenants')).toBeVisible()
+    await expect(page.locator(`text=${organizationName}`)).toBeVisible({
+      timeout: 10000,
+    })
+  })
+})

@@ -80,4 +80,9 @@ public interface AttendanceRegularizationRequestRepository
             order by r.attendanceDate desc, r.createdAt desc
             """)
     List<AttendanceRegularizationRequest> findForEmployee(@Param("employeeId") UUID employeeId);
+
+    long countByRequestStatusAndIsDeletedFalse(String requestStatus);
+
+    long countByRequestStatusAndIsDeletedFalseAndEmployeeIdIn(
+            String requestStatus, Collection<UUID> employeeIds);
 }

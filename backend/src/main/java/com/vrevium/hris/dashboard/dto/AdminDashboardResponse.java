@@ -1,0 +1,17 @@
+package com.vrevium.hris.dashboard.dto;
+
+import java.util.List;
+
+/**
+ * Read-only tenant administration dashboard. Sections the caller is not
+ * permitted to read are {@code null}; permitted sections are always present
+ * and use zeros or empty lists instead of failing on an empty tenant.
+ */
+public record AdminDashboardResponse(
+        EmployeeTotals employees,
+        AttendanceToday attendanceToday,
+        LeaveSummary leave,
+        List<UpcomingHoliday> upcomingHolidays,
+        Long pendingRegularizations,
+        List<RecentActivity> recentActivity) {
+}

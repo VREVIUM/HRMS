@@ -1593,6 +1593,136 @@ vocabulary used while drafting the phase:
 - `LEAVE_CROSS_YEAR_NOT_ALLOWED` (400) is the Phase 7 recheck addition for a
   range that crosses a calendar-year boundary (D-46).
 
+## Phase 8 Endpoints
+
+Phase 8 adds four read-only dashboard endpoints under
+`/api/v1/dashboard`. They aggregate existing Phase 4-7 data and introduce no
+write path, table, migration, permission, or business rule. Every endpoint
+requires a tenant access token except `/dashboard/platform`, which requires a
+platform administrator token. The tenant comes from the JWT `tenant_id` claim
+only; a client-supplied tenant identifier is never accepted.
+
+Role-to-endpoint mapping is intentional (D-49). A caller without any authority
+required by that endpoint receives `403 FORBIDDEN` rather than a partial
+response. Inside an endpoint, only the sections the caller may read are
+returned; every other section is JSON `null`. Permitted sections are always
+present and use zeros or empty arrays on an empty tenant, so a `null` section
+means "not permitted" and never "no data".
+
+| Endpoint | Required authority (any of) | Notes |
+|----------|-----------------------------|-------|
+| `GET /api/v1/dashboard/admin` | `EMPLOYEE_READ`, `ATTENDANCE_READ`, `LEAVE_REQUEST_READ` | Tenant administration view |
+| `GET /api/v1/dashboard/manager` | `EMPLOYEE_READ_TEAM`, `ATTENDANCE_TEAM_READ`, `LEAVE_REQUEST_READ_TEAM` | Team view for the caller's reporting chain |
+| `GET /api/v1/dashboard/employee` | `ATTENDANCE_SELF_READ`, `LEAVE_BALANCE_SELF_READ`, `EMPLOYEE_READ_SELF` | Self-service view for the linked employee |
+| `GET /api/v1/dashboard/platform` | `hasRole('PLATFORM_ADMIN')` | Tenant registry counts only; no tenant business data |
+
+### Admin dashboard
+
+`GET /api/v1/dashboard/admin` returns:
+
+| Section | Fields | Gated by |
+|---------|--------|----------|
+| `employees` | `totalEmployees`, `activeEmployees`, `inactiveEmployees`, `onNoticeEmployees` | `EMPLOYEE_READ` |
+| `attendanceToday` | `date`, `present`, `workFromHome`, `halfDays`, `absent`, `onLeave`, `weeklyOff`, `holiday`, `notMarked` | `ATTENDANCE_READ` |
+| `leave` | `pendingApprovals`, `approvedThisMonth`, `employeesOnLeaveToday` | `LEAVE_REQUEST_READ` |
+| `upcomingHolidays` | `holidayDate`, `holidayName`, `applicableWorkLocationId`, `applicableWorkLocationName` | `ATTENDANCE_READ` |
+| `pendingRegularizations` | Count | `ATTENDANCE_REGULARIZATION_READ` |
+| `recentActivity` | `eventType`, `occurredAt`, `actorUserId`, `actorName`, `summary`, `referenceId`, `referenceType` | `EMPLOYEE_READ` |
+
+`attendanceToday` reports the same status set on every dashboard: `present`,
+`workFromHome`, `halfDays`, `absent`, `onLeave`, `weeklyOff`, `holiday`, and
+`notMarked`. `present` counts `PRESENT` plus `WORK_FROM_HOME`; `WORK_FROM_HOME`
+is also exposed as its own `workFromHome` count (a subset of `present`), and
+`HALF_DAY` is reported separately as `halfDays` and is not folded into
+`present`. `upcomingHolidays` covers the next 30 tenant-local days and includes
+global holidays plus holidays for the employee's applicable work locations. The
+same holiday on multiple locations (or a global and location holiday on the
+same date) is returned once per calendar date. `recentActivity` unions
+employee history, attendance history, and leave decisions, newest first, capped
+at 20 events; actor display names are batch-loaded. Phase 9 replaces this union
+with the dedicated audit log (D-50).
+
+### Manager dashboard
+
+`GET /api/v1/dashboard/manager` returns:
+
+| Section | Fields | Gated by |
+|---------|--------|----------|
+| `team` | `teamSize`, `directReports` | `EMPLOYEE_READ_TEAM` |
+| `teamAttendanceToday` | `date`, `present`, `workFromHome`, `halfDays`, `absent`, `onLeave`, `weeklyOff`, `holiday`, `notMarked` | `ATTENDANCE_TEAM_READ` |
+| `pendingTeamApprovals` | `leaveRequests`, `regularizations` | `LEAVE_REQUEST_READ_TEAM` / `ATTENDANCE_REGULARIZATION_READ` |
+| `teamLeaveCalendar` | `employeeId`, `employeeCode`, `employeeName`, `leaveTypeCode`, `leaveTypeName`, `startDate`, `endDate`, `halfDay` | `LEAVE_REQUEST_READ_TEAM` |
+
+Team membership is resolved with one recursive CTE (depth cap 50) from the
+caller's linked employee. The caller is excluded from `team`; `directReports`
+counts only depth 1 and `teamSize` counts the whole chain. A user with team
+permissions but no linked employee receives `404` with `{"canLink": false}`. A
+caller with no team scope returns a permitted but empty team rather than a
+failure. `teamAttendanceToday` uses exactly the same status set and definition
+as the admin `attendanceToday`: `present` counts `PRESENT` plus `WORK_FROM_HOME`,
+`workFromHome` is a separate subset, `HALF_DAY` is reported only as `halfDays`,
+and `absent`, `onLeave`, `weeklyOff`, `holiday`, and `notMarked` are their own
+counts. The same roster therefore produces the same present/work-from-home/
+half-day split on both dashboards.
+
+### Employee dashboard
+
+`GET /api/v1/dashboard/employee` returns:
+
+| Section | Fields | Gated by |
+|---------|--------|----------|
+| `profile` | `employeeId`, `employeeCode`, `fullName`, `designationName`, `departmentName`, `workLocationName`, `employmentStatus`, `dateOfJoining`, `reportingManagerName` | `EMPLOYEE_READ_SELF` |
+| `todayShift` | `shiftId`, `shiftCode`, `shiftName`, `startTime`, `endTime`, `isOvernight`, `endsAtLocal`, `endsAtNextDay` | `SHIFT_SELF_READ` |
+| `todayAttendance` | `attendanceId`, `attendanceDate`, `status`, `checkInAt`, `checkOutAt`, `workedMinutes`, `canCheckIn`, `canCheckOut` | `ATTENDANCE_SELF_READ` |
+| `monthAttendance` | `year`, `month`, `presentDays`, `halfDays`, `absentDays`, `onLeaveDays`, `weeklyOffDays`, `holidayDays`, `notMarkedDays`, `totalWorkedMinutes` | `ATTENDANCE_SELF_READ` |
+| `leaveBalances` | `leaveTypeId`, `leaveTypeCode`, `leaveTypeName`, `balanceDays`, `usedDays`, `annualEntitlementDays` | `LEAVE_BALANCE_SELF_READ` |
+| `pendingLeaveRequests` | Count | `LEAVE_REQUEST_SELF_READ` or `LEAVE_REQUEST_SELF_CREATE` |
+| `recentLeaveRequests` | `leaveRequestId`, `leaveTypeCode`, `startDate`, `endDate`, `totalDays`, `status`, `appliedAt` | `LEAVE_REQUEST_SELF_READ` or `LEAVE_REQUEST_SELF_CREATE` |
+
+Self-service identity maps the authenticated email to
+`emp_employees.official_email` (D-25). When no employee is linked, the endpoint
+returns `404` with `{"canLink": false}` so the UI can offer linking instead of a
+generic error. `todayShift` returns the shift assignment active at the current
+instant, not merely the assignment whose effective range covers today's calendar
+date. If the current instant is inside yesterday's overnight shift, that shift
+is returned with `endsAtLocal` on today's date and `endsAtNextDay=true`; after
+the overnight shift ends, today's assignment is returned (D-53). Today's
+attendance reuses the attendance module's tenant-local
+date derivation and status rules (D-51); `monthAttendance.presentDays` includes
+`WORK_FROM_HOME`, and no per-employee loop is used. Check-in and check-out stay
+on the existing attendance endpoints; the dashboard only reports
+`canCheckIn`/`canCheckOut` and the UI still sends `POST /attendance/check-in` and
+`POST /attendance/check-out`.
+
+### Platform dashboard
+
+`GET /api/v1/dashboard/platform` returns:
+
+| Section | Fields |
+|---------|--------|
+| `tenants` | `totalTenants`, `activeTenants`, `suspendedTenants`, `inactiveTenants` |
+| `recentTenants` | `tenantId`, `slug`, `displayName`, `status`, `createdAt` |
+
+This is a tenant registry overview only (D-52). It returns no employee,
+attendance, leave, or other tenant business data. Tenant counts follow the
+Phase 3 status mapping: `1` active, `2` suspended, everything else inactive.
+
+### Phase 8 Errors
+
+| Code | HTTP | Meaning |
+|------|------|---------|
+| `FORBIDDEN` | 403 | Caller lacks every authority required by the endpoint, or the endpoint does not match the caller's role scope |
+| _(no error code)_ | 404 | The caller has no linked employee profile; body is `{"canLink": false}` instead of the standard error shape |
+| `UNAUTHORIZED` | 401 | Missing, expired, or invalid access token |
+
+Phase 8 adds no permission seeds. It reuses `EMPLOYEE_READ`,
+`EMPLOYEE_READ_SELF`, `EMPLOYEE_READ_TEAM`, `ATTENDANCE_READ`,
+`ATTENDANCE_TEAM_READ`, `ATTENDANCE_SELF_READ`,
+`ATTENDANCE_REGULARIZATION_READ`, `LEAVE_REQUEST_READ`,
+`LEAVE_REQUEST_READ_TEAM`, `LEAVE_REQUEST_SELF_READ`,
+`LEAVE_REQUEST_SELF_CREATE`, `LEAVE_BALANCE_SELF_READ`, and
+`SHIFT_SELF_READ`.
+
 ## Error Response
 
 Errors handled by the backend use this shape:

@@ -1,6 +1,7 @@
 package com.vrevium.hris.att.repository;
 
 import com.vrevium.hris.att.entity.AttendanceHistory;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.repository.Repository;
 
 import java.util.List;
@@ -22,4 +23,10 @@ public interface AttendanceHistoryRepository extends Repository<AttendanceHistor
             """)
     List<AttendanceHistory> findForAttendance(
             @org.springframework.data.repository.query.Param("attendanceId") UUID attendanceId);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select h from AttendanceHistory h
+            order by h.createdAt desc, h.attendanceHistoryId desc
+            """)
+    List<AttendanceHistory> findRecent(Pageable pageable);
 }

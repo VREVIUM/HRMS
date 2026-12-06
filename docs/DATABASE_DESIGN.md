@@ -1048,3 +1048,34 @@ unused. No sample leave types, policies, requests, or balances are seeded.
 - **D-47:** `requires_manager_approval` and `requires_hr_final_approval` are
   decoration-only in Phase 7; the single approval stage of D-40 is always
   enforced, and the flags are reserved for deferred multi-stage approval.
+
+### Dashboard Design Rules (D-48 to D-53)
+
+Phase 8 adds **no migration, table, column, index, constraint, trigger, or RLS
+policy**. The dashboards are read-only aggregate queries over the Phase 4-7
+tables:
+
+- Employee totals group `emp_employees` by employment status, excluding
+  soft-deleted rows; the tenant boundary comes from the existing forced RLS and
+  the transaction-local `app.tenant_id`.
+- Attendance-today and monthly counts group `att_records`. Every dashboard
+  reports the same split: `present` includes `PRESENT` and `WORK_FROM_HOME`,
+  `WORK_FROM_HOME` is also exposed as its own subset, and `HALF_DAY` is its own
+  `halfDays` count rather than being folded into `present`.
+- Leave counts and the team calendar read `lev_leave_requests`; pending
+  regularization counts read `att_regularization_requests`.
+- The manager reporting chain is one recursive CTE over
+  `emp_employees.reporting_manager_id` with a depth cap of 50. There is no
+  per-employee query loop.
+- Recent activity unions `emp_employee_history`, `att_attendance_history`, and
+  `lev_leave_approvals`, newest first, capped at 20. Phase 9 replaces this with
+  the audit log (D-50); no `audit_logs` table exists in Phase 8.
+- The platform dashboard reads only `tenant_tenants` counts and recent rows; it
+  never queries tenant business tables (D-52). The `inactiveTenants` count uses
+  the same grouped `status` read as the active/suspended counts and reuses the
+  existing `tenant_tenants` status path; no new index is added.
+
+Because no schema object changed, V1-V23 remain unchanged and
+`vrevium_runtime` stays `NOBYPASSRLS`. If a dashboard query is later measured
+slow at scale, a Phase 9 V24+ migration can add a covering index or a
+materialized view; Phase 8 deliberately ships neither.

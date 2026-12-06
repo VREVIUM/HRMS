@@ -102,4 +102,38 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
             order by e.employeeCode asc
             """)
     List<Employee> findActiveEmployees();
+
+    @Query("""
+            select e.employmentStatus, count(e) from Employee e
+            where e.isDeleted = false
+            group by e.employmentStatus
+            """)
+    List<Object[]> countByEmploymentStatus();
+
+    long countByReportingManagerIdAndIsDeletedFalse(UUID reportingManagerId);
+
+    /**
+     * Resolves the full reporting chain below a manager with one recursive CTE
+     * (Phase 8 dashboard). The depth cap of 50 matches the object-level access
+     * guard so a corrupt cycle cannot run forever. The tenant predicate is
+     * redundant with RLS but keeps the native statement explicitly scoped.
+     */
+    @Query(value = """
+            WITH RECURSIVE reports AS (
+                SELECT e.employee_id, 1 AS depth
+                FROM vrmhr_emp.emp_employees e
+                WHERE e.tenant_id = current_setting('app.tenant_id')::uuid
+                  AND e.is_deleted = FALSE
+                  AND e.reporting_manager_id = :managerId
+                UNION ALL
+                SELECT e.employee_id, r.depth + 1
+                FROM vrmhr_emp.emp_employees e
+                JOIN reports r ON e.reporting_manager_id = r.employee_id
+                WHERE e.tenant_id = current_setting('app.tenant_id')::uuid
+                  AND e.is_deleted = FALSE
+                  AND r.depth < 50
+            )
+            SELECT DISTINCT employee_id FROM reports
+            """, nativeQuery = true)
+    List<UUID> findReportIdsRecursive(@Param("managerId") UUID managerId);
 }
