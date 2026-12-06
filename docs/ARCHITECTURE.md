@@ -26,7 +26,7 @@ frontend/                React application (Vite)
 
 Package root: `com.vrevium.hris`
 
-Current package layout (through Phase 7):
+Current package layout (through Phase 8):
 
 ```text
 com.vrevium.hris
@@ -63,6 +63,14 @@ com.vrevium.hris
     holiday/      HolidayProvider (cross-module holiday contract)
     persistence/  BaseTenantEntity (mandatory tenant columns)
   config/         JwtProperties, StartupConfigValidator, OpenAPI configuration
+  dashboard/
+    controller/   DashboardController (four read-only GET endpoints)
+    dto/          Admin, manager, employee, and platform dashboard responses,
+                  section records, and recent-activity/tenant DTOs
+    mapper/       DashboardMapper
+    service/      AdminDashboardService, ManagerDashboardService,
+                  EmployeeDashboardService, PlatformDashboardService,
+                  DashboardAccessGuard, EmployeeLinkRequiredException
   emp/
     controller/   EmployeeController, EmployeeAddressController,
                   EmployeeContactController, EmployeeDocumentController
@@ -141,8 +149,11 @@ configuration, regularization requests, append-only attendance history, and
 manual period locks. Phase 7 adds the `lev` module for leave types, policies,
 requests, approval, balances, and the transactional ledger, plus a shared
 `HolidayProvider` contract that keeps the leave module independent of the
-attendance holiday tables. Future business modules will be introduced when
-their phase begins: `audit/`.
+attendance holiday tables. Phase 8 adds the `dashboard` module: thin
+controllers over four read-only aggregate services, section-level permission
+gating, a shared access guard, and a tenant-scoped recursive team query. No
+new entity, table, migration, or permission belongs to this module. Future
+business modules will be introduced when their phase begins: `audit/`.
 
 A module will use a consistent internal structure when it is introduced:
 
@@ -169,7 +180,7 @@ frontend/src/
   layouts/      AuthLayout and DashboardLayout
   modules/
     auth/       Login, registration, forgot/reset password, verify email
-    dashboard/  Dashboard home and system health
+    dashboard/  Role-aware dashboards (admin, manager, employee, platform)
     employees/  Directory, create/edit, detail, self/team, subresources
     attendance/ My attendance, regularization, HR records, review, policy,
                 holidays, and period locks
@@ -188,7 +199,10 @@ protected. Dashboard navigation is permission-aware: organization and employee
 sections appear only when the user holds the matching read permission, shift
 links appear with `SHIFT_READ` / `SHIFT_SELF_READ`, attendance links appear with
 the matching attendance permission, and leave links appear with the matching
-leave permission, while platform administrators see the tenant registry.
+leave permission, while platform administrators see the tenant registry. The
+Dashboard nav item is always visible and `/` renders the highest-privilege
+dashboard for the signed-in user: platform, tenant admin/HR, manager, then
+employee. The dashboards are read-only and do not add navigation sub-items.
 Page-level route guards show an access-denied panel for direct URLs outside the
 user's permissions.
 
@@ -207,7 +221,7 @@ user's permissions.
 - PostgreSQL Row-Level Security (RLS) is applied as defense in depth, in addition
   to application-level filtering.
 
-**Current state (Phase 7 delivered):**
+**Current state (Phase 8 delivered):**
 - **Tenant-owned tables (RLS-protected):** `tenant_users`,
   `tenant_status_history`, `iam_user_role_assignments`,
   `auth_refresh_tokens`, `auth_email_verifications`, `auth_password_resets`,
@@ -229,6 +243,10 @@ user's permissions.
 The `tenant_tenants` table is a registry table accessed only by platform services
 and is not RLS-protected. All other tenant-scoped tables have RLS ENABLE + FORCE
 with policies based on `current_setting('app.tenant_id', true)::uuid`.
+
+Phase 8 adds no table, column, index, migration, or RLS policy. Dashboard
+queries run inside the same tenant transaction and therefore inherit the
+existing forced RLS and `vrevium_runtime` NOBYPASSRLS boundaries.
 
 ## Schema per Module
 
@@ -498,7 +516,10 @@ them through the shared `HolidayProvider` contract (D-43).
   `LeaveAccessGuard` enforces self, reporting-chain, and tenant-wide object
   scopes, approval additionally blocks self-approval by default, and the legacy
   `LEAVE_POLICY_MANAGE`, `LEAVE_REQUEST_APPLY`, and `OWN_LEAVE_BALANCE_VIEW`
-  codes remain unused.
+  codes remain unused. Phase 8 adds no permission seeds; the four dashboard
+  endpoints authorize with existing read codes, and each service returns only
+  the sections whose read code the caller holds. A role mismatch returns 403
+  from the endpoint rather than a partial response (D-49).
 - **Field-level visibility:** employee list and team responses omit
   `personal_email`, `contact_number`, `date_of_birth`, and emergency contacts.
   The full detail shape is returned only to `EMPLOYEE_READ`,
@@ -826,3 +847,30 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
     a request; setting `requires_hr_final_approval=true` does not add an HR final
     stage. Both are reserved for the multi-stage approval work deferred to Phase
     8, and tests pin the single-stage behavior.
+48. **Dashboards are read-only aggregates (D-48).** Phase 8 adds no table,
+    migration, RLS policy, trigger, business rule, or permission seed. Each
+    dashboard endpoint runs aggregate repository queries inside one existing
+    tenant transaction and returns DTOs; it never writes and never loops over
+    employees. There is no caching, materialized view, or scheduled refresh.
+49. **Role-to-endpoint mapping is intentional (D-49).** The four endpoints map
+    to platform, tenant admin/HR, manager, and employee scopes. A caller outside
+    an endpoint's scope receives `403`, so a manager cannot receive a filtered
+    admin payload and HR without team codes cannot receive a manager payload.
+    Inside an endpoint, only sections whose read code the caller holds are
+    populated; unpermitted sections are `null` and are never inferred from a
+    different permission.
+50. **Recent activity is a history union until the audit log (D-50).** The admin
+    dashboard unions employee history, attendance history, and leave decisions,
+    newest first, capped at 20, and batch-loads actor names. Phase 9 replaces
+    this with the dedicated append-only audit log; Phase 8 does not create a
+    parallel `audit_logs` table.
+51. **Employee dashboard reuses attendance and leave rules (D-51).** Today's
+    attendance uses the attendance module's tenant-local date derivation and
+    status rules, including overnight-shift tails. `present` counts `PRESENT`
+    plus `WORK_FROM_HOME` (manager views also count `HALF_DAY`), and monthly
+    `presentDays` includes `WORK_FROM_HOME`. The dashboard renders no separate
+    calculation and does not duplicate policy logic.
+52. **Platform dashboard shows tenant counts only (D-52).** The platform
+    administrator sees registry totals and recently created tenants, with no
+    employee, attendance, leave, or other tenant business data, consistent with
+    the Phase 4 platform isolation rule (D-24).
