@@ -110,4 +110,27 @@ public interface AttendanceRecordRepository extends JpaRepository<AttendanceReco
             @Param("employeeId") UUID employeeId,
             @Param("from") LocalDate from,
             @Param("to") LocalDate to);
+
+    /**
+     * Phase 8 dashboard aggregation: one grouped read for a date instead of a
+     * query per employee.
+     */
+    @Query("""
+            select r.attendanceStatus, count(r) from AttendanceRecord r
+            where r.isDeleted = false
+              and r.attendanceDate = :date
+            group by r.attendanceStatus
+            """)
+    List<Object[]> countByStatusForDate(@Param("date") LocalDate date);
+
+    @Query("""
+            select r.attendanceStatus, count(r) from AttendanceRecord r
+            where r.isDeleted = false
+              and r.attendanceDate = :date
+              and r.employeeId in :employeeIds
+            group by r.attendanceStatus
+            """)
+    List<Object[]> countByStatusForDateAndEmployeeIds(
+            @Param("date") LocalDate date,
+            @Param("employeeIds") Collection<UUID> employeeIds);
 }

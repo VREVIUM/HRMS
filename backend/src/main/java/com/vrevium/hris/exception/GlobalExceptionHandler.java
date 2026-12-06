@@ -1,5 +1,6 @@
 package com.vrevium.hris.exception;
 
+import com.vrevium.hris.dashboard.service.EmployeeLinkRequiredException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -31,6 +33,14 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(ex.getStatus())
                 .body(ErrorResponse.of(ex.getCode(), ex.getMessage(), correlationId));
+    }
+
+    @ExceptionHandler(EmployeeLinkRequiredException.class)
+    public ResponseEntity<Map<String, Boolean>> handleEmployeeLinkRequired(
+            EmployeeLinkRequiredException ex, HttpServletRequest request) {
+        return ResponseEntity
+                .status(HttpStatus.NOT_FOUND)
+                .body(Map.of("canLink", false));
     }
 
     @ExceptionHandler(AccessDeniedException.class)

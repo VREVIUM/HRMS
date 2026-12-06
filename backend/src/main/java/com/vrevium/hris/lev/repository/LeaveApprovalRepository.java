@@ -1,6 +1,7 @@
 package com.vrevium.hris.lev.repository;
 
 import com.vrevium.hris.lev.entity.LeaveApproval;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -16,4 +17,10 @@ public interface LeaveApprovalRepository extends JpaRepository<LeaveApproval, UU
             order by a.actedAt asc, a.leaveApprovalId asc
             """)
     List<LeaveApproval> findForRequest(@Param("leaveRequestId") UUID leaveRequestId);
+
+    @Query("""
+            select a from LeaveApproval a
+            order by a.actedAt desc, a.leaveApprovalId desc
+            """)
+    List<LeaveApproval> findRecent(Pageable pageable);
 }

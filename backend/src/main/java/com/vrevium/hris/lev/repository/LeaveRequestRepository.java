@@ -93,4 +93,42 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, UUID
             where r.leaveRequestId in :ids and r.isDeleted = false
             """)
     List<LeaveRequest> findActiveByIds(@Param("ids") Collection<UUID> ids);
+
+    long countByRequestStatusAndIsDeletedFalse(String requestStatus);
+
+    long countByRequestStatusAndIsDeletedFalseAndEmployeeIdIn(
+            String requestStatus, Collection<UUID> employeeIds);
+
+    @Query("""
+            select count(r) from LeaveRequest r
+            where r.isDeleted = false
+              and r.requestStatus = 'APPROVED'
+              and r.startDate between :from and :to
+            """)
+    long countApprovedStartingBetween(
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to);
+
+    @Query("""
+            select count(distinct r.employeeId) from LeaveRequest r
+            where r.isDeleted = false
+              and r.requestStatus = 'APPROVED'
+              and r.startDate <= :date
+              and r.endDate >= :date
+            """)
+    long countEmployeesOnLeaveOn(@Param("date") LocalDate date);
+
+    @Query("""
+            select r from LeaveRequest r
+            where r.isDeleted = false
+              and r.requestStatus = 'APPROVED'
+              and r.startDate <= :to
+              and r.endDate >= :from
+              and r.employeeId in :employeeIds
+            order by r.startDate asc, r.endDate asc
+            """)
+    List<LeaveRequest> findApprovedForEmployeesBetween(
+            @Param("employeeIds") Collection<UUID> employeeIds,
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to);
 }
