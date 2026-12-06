@@ -144,6 +144,29 @@ describe('MyRegularizationPage', () => {
     ).toBeInTheDocument()
   })
 
+  it('cancels a pending request after confirmation', async () => {
+    const user = userEvent.setup()
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    vi.mocked(api.post).mockResolvedValue({
+      data: { ...pendingRequest, status: 'CANCELLED' },
+    } as AxiosResponse)
+    renderPage()
+
+    expect(await screen.findByText('Forgot to punch out')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        '/attendance/regularization/request-1/cancel'
+      )
+    )
+    expect(confirmSpy).toHaveBeenCalled()
+    expect(
+      await screen.findByText('Regularization request cancelled.')
+    ).toBeInTheDocument()
+    confirmSpy.mockRestore()
+  })
+
   it('shows an error state when the list cannot be loaded', async () => {
     vi.mocked(api.get).mockRejectedValue(new Error('boom'))
     renderPage()

@@ -173,6 +173,15 @@ export async function rejectRegularization(
   return response.data
 }
 
+export async function cancelRegularization(
+  requestId: string
+): Promise<RegularizationRequest> {
+  const response = await api.post<RegularizationRequest>(
+    `/attendance/regularization/${requestId}/cancel`
+  )
+  return response.data
+}
+
 export async function fetchPeriodLocks(year?: number): Promise<AttendancePeriodLock[]> {
   const response = await api.get<AttendancePeriodLock[]>('/attendance/period-locks', {
     params: year ? { year } : undefined,

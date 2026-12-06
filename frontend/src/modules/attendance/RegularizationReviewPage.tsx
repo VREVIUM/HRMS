@@ -158,6 +158,7 @@ export function RegularizationReviewPage() {
                 { value: 'PENDING', label: 'Pending' },
                 { value: 'APPROVED', label: 'Approved' },
                 { value: 'REJECTED', label: 'Rejected' },
+                { value: 'CANCELLED', label: 'Cancelled' },
               ]}
               placeholder="All statuses"
             />

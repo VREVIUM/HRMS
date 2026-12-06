@@ -6,7 +6,11 @@ import { z } from 'zod'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { RequirePermission } from '../../components/RequirePermission'
 import { TextAreaField, TextField } from '../../components/FormFields'
-import { createRegularization, fetchMyRegularizations } from './api'
+import {
+  cancelRegularization,
+  createRegularization,
+  fetchMyRegularizations,
+} from './api'
 import {
   REGULARIZATION_STATUS_CLASSES,
   formatDate,
@@ -56,6 +60,8 @@ export function MyRegularizationPage() {
   const queryClient = useQueryClient()
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
+  const [cancelError, setCancelError] = useState<string | null>(null)
+  const [cancelMessage, setCancelMessage] = useState<string | null>(null)
 
   const requestsQuery = useQuery({
     queryKey: ['my-regularizations'],
@@ -97,6 +103,31 @@ export function MyRegularizationPage() {
       requestedCheckOut: values.requestedCheckOut || null,
       reason: values.reason.trim(),
     })
+  }
+
+  const cancelMutation = useMutation({
+    mutationFn: cancelRegularization,
+    onSuccess: () => {
+      setCancelError(null)
+      setCancelMessage('Regularization request cancelled.')
+      queryClient.invalidateQueries({ queryKey: ['my-regularizations'] })
+    },
+    onError: (error) => {
+      setCancelMessage(null)
+      setCancelError(apiErrorMessage(error, 'Unable to cancel the request.'))
+    },
+  })
+
+  const onCancel = (requestId: string, attendanceDate: string) => {
+    const confirmed = window.confirm(
+      `Cancel the regularization request for ${formatDate(attendanceDate)}?`
+    )
+    if (!confirmed) {
+      return
+    }
+    setCancelError(null)
+    setCancelMessage(null)
+    cancelMutation.mutate(requestId)
   }
 
   const requests = requestsQuery.data ?? []
@@ -178,6 +209,17 @@ export function MyRegularizationPage() {
             <h2 className="text-lg font-semibold text-gray-900">My requests</h2>
           </div>
 
+          {cancelError && (
+            <div className="m-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+              {cancelError}
+            </div>
+          )}
+          {cancelMessage && (
+            <div className="m-4 rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+              {cancelMessage}
+            </div>
+          )}
+
           {requestsQuery.isLoading && (
             <div className="p-6 text-sm text-gray-600">Loading your requests...</div>
           )}
@@ -212,6 +254,7 @@ export function MyRegularizationPage() {
                         'Reason',
                         'Status',
                         'Review remarks',
+                        'Actions',
                       ].map((header) => (
                         <th
                           key={header}
@@ -249,6 +292,33 @@ export function MyRegularizationPage() {
                         </td>
                         <td className="px-4 py-3 text-sm text-gray-600">
                           {request.reviewRemarks || '-'}
+                        </td>
+                        <td className="px-4 py-3 text-sm">
+                          {request.status === 'PENDING' ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onCancel(
+                                  request.regularizationRequestId,
+                                  request.attendanceDate
+                                )
+                              }
+                              disabled={
+                                cancelMutation.isPending &&
+                                cancelMutation.variables ===
+                                  request.regularizationRequestId
+                              }
+                              className="font-medium text-red-600 hover:text-red-700 disabled:opacity-60"
+                            >
+                              {cancelMutation.isPending &&
+                              cancelMutation.variables ===
+                                request.regularizationRequestId
+                                ? 'Cancelling...'
+                                : 'Cancel'}
+                            </button>
+                          ) : (
+                            <span className="text-gray-400">-</span>
+                          )}
                         </td>
                       </tr>
                     ))}

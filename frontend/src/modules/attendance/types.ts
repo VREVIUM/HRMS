@@ -177,7 +177,11 @@ export interface AttendanceHolidayRequest {
   description?: string | null
 }
 
-export type RegularizationStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
+export type RegularizationStatus =
+  | 'PENDING'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'CANCELLED'
 
 export interface RegularizationRequest {
   regularizationRequestId: string
