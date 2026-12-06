@@ -132,6 +132,65 @@ class ManagerDashboardIT extends DashboardITSupport {
     }
 
     @Test
+    void presentAndHalfDayAreSeparate() {
+        Team team = setupTeam("dash-manager-split");
+        LocalDate today = LocalDate.now();
+        insertAttendanceStamp(POSTGRES, team.admin().tenantId(), team.direct1Id(), today);
+        insertAttendancePresence(
+                POSTGRES, team.admin().tenantId(), team.direct2Id(), today, "WORK_FROM_HOME");
+        insertAttendancePresence(
+                POSTGRES, team.admin().tenantId(), team.direct3Id(), today, "HALF_DAY");
+        insertAttendanceStatus(
+                POSTGRES, team.admin().tenantId(), team.indirect1Id(), today, "WEEKLY_OFF");
+        insertAttendanceStatus(
+                POSTGRES, team.admin().tenantId(), team.indirect2Id(), today, "HOLIDAY");
+
+        JsonNode teamAttendance = managerDashboard(team.manager()).get("teamAttendanceToday");
+        assertThat(teamAttendance.get("present").asLong()).isEqualTo(2);
+        assertThat(teamAttendance.get("workFromHome").asLong()).isEqualTo(1);
+        assertThat(teamAttendance.get("halfDays").asLong()).isEqualTo(1);
+        assertThat(teamAttendance.get("weeklyOff").asLong()).isEqualTo(1);
+        assertThat(teamAttendance.get("holiday").asLong()).isEqualTo(1);
+        assertThat(teamAttendance.get("absent").asLong()).isZero();
+
+        // The tenant admin sees the same split for the same roster.
+        JsonNode adminAttendance = adminDashboard(team.admin()).get("attendanceToday");
+        assertThat(adminAttendance.get("present").asLong())
+                .isEqualTo(teamAttendance.get("present").asLong());
+        assertThat(adminAttendance.get("workFromHome").asLong())
+                .isEqualTo(teamAttendance.get("workFromHome").asLong());
+        assertThat(adminAttendance.get("halfDays").asLong())
+                .isEqualTo(teamAttendance.get("halfDays").asLong());
+    }
+
+    @Test
+    void managerDashboardUsesConstantQueries() {
+        Session admin = registerAndLogin("dash-manager-queries");
+        Session manager = createTenantUserWithRole(
+                POSTGRES, admin, "dash-query-mgr-" + admin.slug() + "@example.com",
+                "MANAGER", "Mona", "Manager");
+        String managerId = findEmployeeId(admin, manager.email());
+        for (int index = 0; index < 3; index++) {
+            createEmployeeReportingTo(
+                    admin, managerId,
+                    "dash-query-r" + index + "-" + admin.slug() + "@example.com",
+                    "Rep", "Employee" + index);
+        }
+        long withThreeReports = dashboardQueryCount(manager, "manager");
+
+        for (int index = 3; index < 15; index++) {
+            createEmployeeReportingTo(
+                    admin, managerId,
+                    "dash-query-r" + index + "-" + admin.slug() + "@example.com",
+                    "Rep", "Employee" + index);
+        }
+        long withFifteenReports = dashboardQueryCount(manager, "manager");
+
+        assertThat(withFifteenReports).isEqualTo(withThreeReports);
+        assertThat(withThreeReports).isLessThan(15);
+    }
+
+    @Test
     void managerWithoutReportsGetsEmptyButValidData() {
         Session admin = registerAndLogin("dash-manager-empty");
         Session manager = createTenantUserWithRole(

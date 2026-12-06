@@ -50,8 +50,11 @@ class PlatformDashboardIT extends DashboardITSupport {
         assertThat(dashboard.get("tenants").get("totalTenants").asLong())
                 .isEqualTo(totalTenants);
         assertThat(dashboard.get("tenants").get("activeTenants").asLong())
-                .isEqualTo(totalTenants);
-        assertThat(dashboard.get("tenants").get("suspendedTenants").asLong()).isZero();
+                .isEqualTo(tenantCountByStatus(1));
+        assertThat(dashboard.get("tenants").get("suspendedTenants").asLong())
+                .isEqualTo(tenantCountByStatus(2));
+        assertThat(dashboard.get("tenants").get("inactiveTenants").asLong())
+                .isEqualTo(tenantCountByStatus(0));
         assertThat(dashboard.get("recentTenants").size())
                 .isEqualTo((int) Math.min(5, totalTenants));
 
@@ -65,6 +68,25 @@ class PlatformDashboardIT extends DashboardITSupport {
         assertThat(dashboard.has("attendanceToday")).isFalse();
         assertThat(dashboard.has("leave")).isFalse();
         assertThat(dashboard.size()).isEqualTo(2);
+    }
+
+    @Test
+    void tenantStatusMapping() {
+        registerAndLogin("dash-status-active");
+        Session suspended = registerAndLogin("dash-status-suspended");
+        Session inactive = registerAndLogin("dash-status-inactive");
+        setTenantStatus(suspended.tenantId(), 2);
+        setTenantStatus(inactive.tenantId(), 0);
+
+        JsonNode tenants = dashboard(platformSession(), "platform").getBody().get("tenants");
+
+        assertThat(tenantCountByStatus(1)).isGreaterThanOrEqualTo(1);
+        assertThat(tenants.get("activeTenants").asLong()).isEqualTo(tenantCountByStatus(1));
+        assertThat(tenants.get("suspendedTenants").asLong())
+                .isEqualTo(tenantCountByStatus(2));
+        assertThat(tenants.get("inactiveTenants").asLong())
+                .isEqualTo(tenantCountByStatus(0));
+        assertThat(tenants.get("totalTenants").asLong()).isEqualTo(totalTenantCount());
     }
 
     @Test

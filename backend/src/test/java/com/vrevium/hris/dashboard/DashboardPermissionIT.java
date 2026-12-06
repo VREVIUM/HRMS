@@ -115,6 +115,39 @@ class DashboardPermissionIT extends DashboardITSupport {
     }
 
     @Test
+    void employeeReadOnlyAdminGetsOnlyEmployeeSections() {
+        Session admin = registerAndLogin("dash-perm-employee-only");
+        Session employeeOnly = createTenantUserWithPermissions(
+                admin,
+                "dash-perm-emp-read-" + admin.slug() + "@example.com",
+                List.of("EMPLOYEE_READ"),
+                "Elsa",
+                "EmployeeRead");
+
+        JsonNode dashboard = adminDashboard(employeeOnly);
+
+        assertThat(dashboard.get("employees")).isNotNull();
+        assertThat(dashboard.get("employees").get("totalEmployees").asLong()).isEqualTo(1);
+        assertThat(dashboard.get("recentActivity")).isNotNull();
+        assertThat(isJsonNull(dashboard.get("attendanceToday"))).isTrue();
+        assertThat(isJsonNull(dashboard.get("upcomingHolidays"))).isTrue();
+        assertThat(isJsonNull(dashboard.get("leave"))).isTrue();
+        assertThat(isJsonNull(dashboard.get("pendingRegularizations"))).isTrue();
+    }
+
+    @Test
+    void roleMismatchReturns403() {
+        Session admin = registerAndLogin("dash-perm-role-mismatch");
+        Session manager = createTenantUserWithRole(
+                POSTGRES, admin, "dash-perm-mismatch-" + admin.slug() + "@example.com",
+                "MANAGER", "Mia", "Manager");
+
+        ResponseEntity<JsonNode> response = dashboard(manager, "admin");
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
     void attendanceSelfOnlyEmployeeGetsOnlyAttendanceSections() {
         Session admin = registerAndLogin("dash-perm-self");
         Session selfOnly = createTenantUserWithPermissions(

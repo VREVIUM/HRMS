@@ -3,6 +3,10 @@ package com.vrevium.hris.dashboard;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.vrevium.hris.auth.dto.LoginResponse;
 import com.vrevium.hris.lev.LeaveITSupport;
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
@@ -13,6 +17,8 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.testcontainers.containers.PostgreSQLContainer;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +38,48 @@ public abstract class DashboardITSupport extends LeaveITSupport {
     @Value("${APP_PLATFORM_ADMIN_PASSWORD}")
     private String platformAdminPassword;
 
+    @Autowired
+    protected EntityManagerFactory entityManagerFactory;
+
     protected abstract PostgreSQLContainer<?> postgresContainer();
+
+    /**
+     * Runs a dashboard endpoint with Hibernate statistics enabled and returns
+     * the number of prepared statements the request executed.
+     */
+    protected long dashboardQueryCount(Session session, String path) {
+        Statistics stats = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+        stats.setStatisticsEnabled(true);
+        stats.clear();
+        ResponseEntity<JsonNode> response = dashboard(session, path);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return stats.getPrepareStatementCount();
+    }
+
+    /**
+     * Moves the tenant into a timezone whose current local wall-clock time
+     * satisfies the predicate, so overnight-tail assertions are deterministic.
+     */
+    protected ZoneId switchTimezone(Session admin, java.util.function.Predicate<LocalTime> predicate) {
+        ZoneId zone = ZoneId.getAvailableZoneIds().stream()
+                .map(ZoneId::of)
+                .filter(candidate -> predicate.test(LocalTime.now(candidate)))
+                .findFirst()
+                .orElseThrow();
+        JsonNode profile = exchange(
+                HttpMethod.GET, "/api/v1/org/profile", null, admin.token()).getBody();
+        Map<String, Object> update = new HashMap<>();
+        profile.fieldNames().forEachRemaining(field -> {
+            if (!profile.get(field).isNull()) {
+                update.put(field, profile.get(field).asText());
+            }
+        });
+        update.put("timezone", zone.getId());
+        assertThat(exchange(
+                HttpMethod.PUT, "/api/v1/org/profile", update, admin.token())
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+        return zone;
+    }
 
     protected ResponseEntity<JsonNode> dashboard(Session session, String path) {
         return exchange(HttpMethod.GET, "/api/v1/dashboard/" + path, null, session.token());
@@ -76,13 +123,60 @@ public abstract class DashboardITSupport extends LeaveITSupport {
     }
 
     protected JsonNode createHoliday(Session session, LocalDate date, String name) {
+        return createHoliday(session, date, name, null);
+    }
+
+    protected JsonNode createHoliday(
+            Session session, LocalDate date, String name, String workLocationId) {
         Map<String, Object> body = new HashMap<>();
         body.put("holidayDate", date.toString());
         body.put("holidayName", name);
+        if (workLocationId != null) {
+            body.put("applicableWorkLocationId", workLocationId);
+        }
         ResponseEntity<JsonNode> created = exchange(
                 HttpMethod.POST, "/api/v1/attendance/holidays", body, session.token());
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         return created.getBody();
+    }
+
+    protected String createBranch(Session session, String code, String name) {
+        ResponseEntity<JsonNode> created = exchange(
+                HttpMethod.POST,
+                "/api/v1/org/branches",
+                Map.of("branchCode", code, "branchName", name),
+                session.token());
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        return created.getBody().get("branchId").asText();
+    }
+
+    protected String createWorkLocation(
+            Session session, String branchId, String code, String name) {
+        ResponseEntity<JsonNode> created = exchange(
+                HttpMethod.POST,
+                "/api/v1/org/work-locations",
+                Map.of(
+                        "branchId", branchId,
+                        "workLocationCode", code,
+                        "workLocationName", name),
+                session.token());
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        return created.getBody().get("workLocationId").asText();
+    }
+
+    protected void setTenantStatus(UUID tenantId, int status) {
+        ownerJdbcTemplate(postgresContainer()).update("""
+                UPDATE vrmhr_tenant.tenant_tenants
+                SET status = ?, is_active = ?, updated_at = now()
+                WHERE tenant_id = ?
+                """, status, status == 1, tenantId);
+    }
+
+    protected long tenantCountByStatus(int status) {
+        return ownerJdbcTemplate(postgresContainer()).queryForObject("""
+                SELECT COUNT(*) FROM vrmhr_tenant.tenant_tenants
+                WHERE is_deleted = FALSE AND status = ?
+                """, Long.class, status);
     }
 
     protected void updateEmploymentStatus(
@@ -227,6 +321,28 @@ public abstract class DashboardITSupport extends LeaveITSupport {
                 date,
                 SYSTEM_ACTOR,
                 SYSTEM_ACTOR);
+    }
+
+    /**
+     * Inserts a presence status (PRESENT, HALF_DAY, WORK_FROM_HOME) with the
+     * check-in stamp required by {@code ck_att_records_status_times}.
+     */
+    protected void insertAttendancePresence(
+            PostgreSQLContainer<?> postgres,
+            UUID tenantId,
+            String employeeId,
+            LocalDate date,
+            String status) {
+        ownerJdbcTemplate(postgres).update("""
+                INSERT INTO vrmhr_att.att_records
+                    (attendance_id, tenant_id, employee_id, attendance_date,
+                     attendance_status, check_in_at, break_minutes, late_minutes,
+                     early_departure_minutes, status, is_active, is_deleted,
+                     created_by, updated_by)
+                VALUES
+                    (gen_random_uuid(), ?, ?::uuid, ?, ?, now(), 0, 0, 0,
+                     1, TRUE, FALSE, ?, ?)
+                """, tenantId, employeeId, date, status, SYSTEM_ACTOR, SYSTEM_ACTOR);
     }
 
     protected long attendanceCount(UUID tenantId, LocalDate date, String status) {

@@ -184,6 +184,104 @@ class AdminDashboardIT extends DashboardITSupport {
     }
 
     @Test
+    void presentAndHalfDayAreSeparate() {
+        Session admin = registerAndLogin("dash-admin-split");
+        LocalDate today = LocalDate.now();
+        String present = createEmployee(
+                admin, "dash-split-present-" + admin.slug() + "@example.com",
+                "Pat", "Present");
+        String workFromHome = createEmployee(
+                admin, "dash-split-wfh-" + admin.slug() + "@example.com",
+                "Wes", "Home");
+        String halfDay = createEmployee(
+                admin, "dash-split-half-" + admin.slug() + "@example.com",
+                "Hana", "Half");
+        insertAttendanceStamp(POSTGRES, admin.tenantId(), present, today);
+        insertAttendancePresence(
+                POSTGRES, admin.tenantId(), workFromHome, today, "WORK_FROM_HOME");
+        insertAttendancePresence(
+                POSTGRES, admin.tenantId(), halfDay, today, "HALF_DAY");
+
+        JsonNode attendance = adminDashboard(admin).get("attendanceToday");
+
+        assertThat(attendance.get("present").asLong()).isEqualTo(2);
+        assertThat(attendance.get("workFromHome").asLong()).isEqualTo(1);
+        assertThat(attendance.get("halfDays").asLong()).isEqualTo(1);
+        assertThat(attendance.get("absent").asLong()).isZero();
+    }
+
+    @Test
+    void recentActivityIsDeduplicatedByEvent() {
+        Session admin = registerAndLogin("dash-admin-activity");
+        String employeeId = createEmployee(
+                admin, "dash-activity-" + admin.slug() + "@example.com",
+                "Ada", "Activity");
+        updateEmploymentStatus(admin, employeeId, "INACTIVE");
+        updateEmploymentStatus(admin, employeeId, "ACTIVE");
+
+        JsonNode first = adminDashboard(admin).get("recentActivity");
+        long sameType = 0;
+        for (JsonNode event : first) {
+            if ("EMPLOYEE_CHANGED".equals(event.get("eventType").asText())
+                    && employeeId.equals(event.get("referenceId").asText())) {
+                sameType++;
+            }
+        }
+        // Two events of the same type in the same minute stay separate rows.
+        assertThat(sameType).isEqualTo(2);
+
+        boolean inactive = false;
+        for (int index = 0; index < 23; index++) {
+            inactive = !inactive;
+            updateEmploymentStatus(admin, employeeId, inactive ? "INACTIVE" : "ACTIVE");
+        }
+
+        JsonNode capped = adminDashboard(admin).get("recentActivity");
+        assertThat(capped.size()).isEqualTo(20);
+    }
+
+    @Test
+    void upcomingHolidaysDeduplicatedAcrossLocations() {
+        Session admin = registerAndLogin("dash-admin-holiday-dedupe");
+        String suffix = admin.tenantId().toString().substring(0, 8);
+        String branch = createBranch(admin, "HB-" + suffix, "Holiday Branch");
+        String location = createWorkLocation(
+                admin, branch, "HL-" + suffix, "Holiday Location");
+        LocalDate date = LocalDate.now().plusDays(14);
+        createHoliday(admin, date, "Global Founders Day");
+        createHoliday(admin, date, "Location Founders Day", location);
+
+        JsonNode holidays = adminDashboard(admin).get("upcomingHolidays");
+
+        long onDate = 0;
+        for (JsonNode holiday : holidays) {
+            if (date.toString().equals(holiday.get("holidayDate").asText())) {
+                onDate++;
+            }
+        }
+        assertThat(onDate).isEqualTo(1);
+    }
+
+    @Test
+    void adminDashboardUsesConstantQueries() {
+        Session admin = registerAndLogin("dash-admin-queries");
+        createEmployee(
+                admin, "dash-query-1-" + admin.slug() + "@example.com",
+                "Quinn", "One");
+        long withOneEmployee = dashboardQueryCount(admin, "admin");
+
+        for (int index = 2; index <= 50; index++) {
+            createEmployee(
+                    admin, "dash-query-" + index + "-" + admin.slug() + "@example.com",
+                    "Quinn", "Employee" + index);
+        }
+        long withFiftyEmployees = dashboardQueryCount(admin, "admin");
+
+        assertThat(withFiftyEmployees).isEqualTo(withOneEmployee);
+        assertThat(withOneEmployee).isLessThan(15);
+    }
+
+    @Test
     void platformAdminGetsForbiddenOnAdminDashboard() {
         Session platform = platformSession();
 

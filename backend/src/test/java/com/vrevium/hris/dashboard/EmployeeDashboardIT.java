@@ -15,6 +15,8 @@ import org.testcontainers.utility.DockerImageName;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 
@@ -73,6 +75,112 @@ class EmployeeDashboardIT extends DashboardITSupport {
         assertThat(dashboard.get("profile").get("employeeId").asText())
                 .isEqualTo(findEmployeeId(admin, employee.email()));
         assertThat(isJsonNull(dashboard.get("todayShift"))).isTrue();
+    }
+
+    @Test
+    void todayShiftReturnsActiveOvernightShift() {
+        Session admin = registerAndLogin("dash-emp-night-active");
+        Session employee = createTenantUserWithRole(
+                POSTGRES, admin, "dash-emp-night-" + admin.slug() + "@example.com",
+                "EMPLOYEE", "Nina", "Night");
+        String employeeId = findEmployeeId(admin, employee.email());
+        JsonNode night = createShift(
+                admin, "NIGHT", "Night Shift", "22:00:00", "06:00:00",
+                List.of(1, 2, 3, 4, 5, 6, 7));
+        JsonNode day = createShift(
+                admin, "DAY", "Day Shift", "09:00:00", "18:00:00",
+                List.of(1, 2, 3, 4, 5));
+        ZoneId zone = switchTimezone(
+                admin, time -> time.isBefore(LocalTime.of(6, 0)));
+        LocalDate today = LocalDate.now(zone);
+        assign(admin, employeeId, night.get("shiftId").asText(),
+                today.minusDays(1), today.minusDays(1));
+        assign(admin, employeeId, day.get("shiftId").asText(), today, null);
+
+        JsonNode todayShift = employeeDashboard(employee).get("todayShift");
+
+        assertThat(todayShift.get("shiftCode").asText()).isEqualTo("NIGHT");
+        assertThat(todayShift.get("isOvernight").asBoolean()).isTrue();
+        assertThat(todayShift.get("endsAtNextDay").asBoolean()).isTrue();
+        assertThat(todayShift.get("endsAtLocal").asText()).startsWith(today.toString());
+    }
+
+    @Test
+    void todayShiftReturnsTodayShiftAfterOvernight() {
+        Session admin = registerAndLogin("dash-emp-night-over");
+        Session employee = createTenantUserWithRole(
+                POSTGRES, admin, "dash-emp-night-over-" + admin.slug() + "@example.com",
+                "EMPLOYEE", "Noah", "Morning");
+        String employeeId = findEmployeeId(admin, employee.email());
+        JsonNode night = createShift(
+                admin, "NIGHT", "Night Shift", "22:00:00", "06:00:00",
+                List.of(1, 2, 3, 4, 5, 6, 7));
+        JsonNode day = createShift(
+                admin, "DAY", "Day Shift", "09:00:00", "18:00:00",
+                List.of(1, 2, 3, 4, 5));
+        ZoneId zone = switchTimezone(
+                admin, time -> !time.isBefore(LocalTime.of(6, 0)));
+        LocalDate today = LocalDate.now(zone);
+        assign(admin, employeeId, night.get("shiftId").asText(),
+                today.minusDays(1), today.minusDays(1));
+        assign(admin, employeeId, day.get("shiftId").asText(), today, null);
+
+        JsonNode todayShift = employeeDashboard(employee).get("todayShift");
+
+        assertThat(todayShift.get("shiftCode").asText()).isEqualTo("DAY");
+        assertThat(todayShift.get("isOvernight").asBoolean()).isFalse();
+        assertThat(todayShift.get("endsAtNextDay").asBoolean()).isFalse();
+        assertThat(todayShift.get("endsAtLocal").asText()).startsWith(today.toString());
+    }
+
+    @Test
+    void canCheckInDuringActiveOvernightShift() {
+        Session admin = registerAndLogin("dash-emp-night-checkin");
+        Session employee = createTenantUserWithRole(
+                POSTGRES, admin, "dash-emp-night-checkin-" + admin.slug() + "@example.com",
+                "EMPLOYEE", "Nora", "CheckIn");
+        String employeeId = findEmployeeId(admin, employee.email());
+        JsonNode night = createShift(
+                admin, "NIGHT", "Night Shift", "22:00:00", "06:00:00",
+                List.of(1, 2, 3, 4, 5, 6, 7));
+        ZoneId zone = switchTimezone(
+                admin, time -> time.isBefore(LocalTime.of(6, 0)));
+        LocalDate today = LocalDate.now(zone);
+        LocalDate yesterday = today.minusDays(1);
+        assign(admin, employeeId, night.get("shiftId").asText(), yesterday, yesterday);
+
+        ResponseEntity<JsonNode> checkedIn = exchange(
+                HttpMethod.POST, "/api/v1/attendance/check-in", Map.of(), employee.token());
+        assertThat(checkedIn.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
+        JsonNode attendance = employeeDashboard(employee).get("todayAttendance");
+        assertThat(attendance.get("attendanceDate").asText()).isEqualTo(yesterday.toString());
+        assertThat(attendance.get("status").asText()).isEqualTo("PRESENT");
+        assertThat(attendance.get("canCheckIn").asBoolean()).isFalse();
+        assertThat(attendance.get("canCheckOut").asBoolean()).isTrue();
+    }
+
+    @Test
+    void employeeDashboardUsesConstantQueries() {
+        Session admin = registerAndLogin("dash-emp-queries");
+        Session employee = createTenantUserWithRole(
+                POSTGRES, admin, "dash-emp-query-" + admin.slug() + "@example.com",
+                "EMPLOYEE", "Quinn", "History");
+        String employeeId = findEmployeeId(admin, employee.email());
+        LocalDate today = LocalDate.now();
+        insertAttendanceStamp(POSTGRES, admin.tenantId(), employeeId, today);
+        long withOneRow = dashboardQueryCount(employee, "employee");
+
+        for (int index = 1; index < 20; index++) {
+            insertAttendanceStamp(
+                    POSTGRES, admin.tenantId(), employeeId, today.minusDays(index));
+        }
+        long withTwentyRows = dashboardQueryCount(employee, "employee");
+
+        // The employee view reads profile, shift, attendance, balance, and leave
+        // sections; the count is a small constant, independent of history rows.
+        assertThat(withTwentyRows).isEqualTo(withOneRow);
+        assertThat(withOneRow).isLessThan(20);
     }
 
     @Test
