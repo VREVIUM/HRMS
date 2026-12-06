@@ -1,3 +1,5 @@
+import { Button } from './ui/Button'
+
 interface PaginationProps {
   page: number
   totalPages: number
@@ -14,27 +16,29 @@ export function Pagination({
   onPageChange,
 }: PaginationProps) {
   return (
-    <div className="flex items-center justify-between text-sm text-gray-600">
+    <div className="flex flex-col gap-3 text-sm text-text-secondary sm:flex-row sm:items-center sm:justify-between">
       <span>
         Page {page + 1} of {Math.max(totalPages, 1)} · {totalElements} {entityLabel}
       </span>
       <div className="flex gap-2">
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          size="sm"
           onClick={() => onPageChange(Math.max(page - 1, 0))}
           disabled={page === 0}
-          className="px-3 py-1.5 rounded-md border border-gray-300 disabled:opacity-50"
         >
           Previous
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant="secondary"
+          size="sm"
           onClick={() => onPageChange(page + 1)}
           disabled={page + 1 >= totalPages}
-          className="px-3 py-1.5 rounded-md border border-gray-300 disabled:opacity-50"
         >
           Next
-        </button>
+        </Button>
       </div>
     </div>
   )

@@ -1,0 +1,38 @@
+/* VREVIUM HRIS design tokens (Section 3 of docs/DESIGN_SYSTEM.md). */
+
+:root {
+  /* Brand */
+  --brand-teal: #00d2ff;
+  --brand-blue: #0052d4;
+  --brand-green: #00e676;
+  --brand-navy: #0b132b;
+
+  /* Surfaces */
+  --surface-bg: #f8fafc;
+  --surface-white: #ffffff;
+  --surface-muted: #f1f5f9;
+  --surface-hover: #f8fafc;
+
+  /* Text */
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+
+  /* Borders */
+  --border-default: #e2e8f0;
+  --border-subtle: #f1f5f9;
+
+  /* Primary brand gradient */
+  --brand-gradient: linear-gradient(90deg, #00d2ff 0%, #0052d4 100%);
+
+  /* Radius */
+  --radius-input: 8px;
+  --radius-button: 8px;
+  --radius-card: 12px;
+  --radius-modal: 12px;
+
+  /* Shadows */
+  --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.05);
+  --shadow-dropdown: 0 10px 15px -3px rgb(15 23 42 / 0.08), 0 4px 6px -4px rgb(15 23 42 / 0.08);
+  --shadow-modal: 0 25px 50px -12px rgb(15 23 42 / 0.25);
+}
