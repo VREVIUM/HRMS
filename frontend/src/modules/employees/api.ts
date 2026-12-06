@@ -64,6 +64,25 @@ export async function deleteEmployee(employeeId: string): Promise<void> {
   await api.delete(`/employees/${employeeId}`)
 }
 
+export interface EmployeeProvisionResult {
+  tenantUserId: string
+  email: string
+  onboardingEmailSent: boolean
+}
+
+export async function provisionEmployeeUser(
+  employeeId: string
+): Promise<EmployeeProvisionResult> {
+  const response = await api.post<EmployeeProvisionResult>(
+    `/employees/${employeeId}/provision-user`
+  )
+  return response.data
+}
+
+export async function deprovisionEmployeeUser(employeeId: string): Promise<void> {
+  await api.post(`/employees/${employeeId}/deprovision-user`)
+}
+
 export async function fetchEmployeeHistory(
   employeeId: string
 ): Promise<EmployeeHistoryEntry[]> {

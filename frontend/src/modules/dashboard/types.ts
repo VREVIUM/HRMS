@@ -29,13 +29,13 @@ export interface UpcomingHoliday {
 }
 
 export interface RecentActivity {
-  eventType: 'EMPLOYEE_CHANGED' | 'ATTENDANCE_CHANGED' | 'LEAVE_DECIDED'
+  eventType: string
   occurredAt: string
   actorUserId: string | null
   actorName: string | null
   summary: string
-  referenceId: string
-  referenceType: string
+  referenceId: string | null
+  referenceType: string | null
 }
 
 export interface AdminDashboard {

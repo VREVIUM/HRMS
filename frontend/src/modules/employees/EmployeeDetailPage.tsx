@@ -10,6 +10,7 @@ import { EmployeeHistoryTimeline } from './EmployeeHistoryTimeline'
 import { EmployeeProfileCard } from './EmployeeProfileCard'
 import { EmployeeSubresources } from './EmployeeSubresources'
 import { EmployeeShiftPanel } from '../shifts/EmployeeShiftPanel'
+import { EmployeeUserAccountPanel } from './EmployeeUserAccountPanel'
 
 function allowedTransitions(current: EmploymentStatus): EmploymentStatus[] {
   switch (current) {
@@ -233,6 +234,7 @@ export function EmployeeDetailPage() {
                 className="space-y-4"
               >
                 <EmployeeProfileCard employee={employeeQuery.data} />
+                <EmployeeUserAccountPanel employee={employeeQuery.data} />
                 <EmployeeSubresources
                   employeeId={employeeQuery.data.employeeId}
                   canWrite={canWrite}

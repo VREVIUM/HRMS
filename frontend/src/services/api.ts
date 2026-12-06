@@ -17,6 +17,7 @@ const AUTH_ENDPOINTS_WITHOUT_REFRESH = [
   '/auth/forgot-password',
   '/auth/reset-password',
   '/auth/verify-email',
+  '/auth/onboarding',
 ]
 
 let refreshPromise: Promise<string> | null = null

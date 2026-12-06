@@ -49,6 +49,8 @@ const employee: EmployeeDetail = {
   gender: 'FEMALE',
   personalEmail: 'asha.personal@example.com',
   officialEmail: 'asha@acme.example',
+  tenantUserId: null,
+  provisioned: false,
   contactNumber: '+91 90000 11111',
   dateOfJoining: '2026-01-05',
   departmentId: 'department-1',
