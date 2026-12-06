@@ -1,0 +1,199 @@
+import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
+import { fetchAdminDashboard } from './api'
+import {
+  EmptyState,
+  ErrorCard,
+  SectionCard,
+  SkeletonCards,
+  StatCard,
+} from './DashboardCards'
+import { formatLeaveDate, formatLeaveDateTime } from '../leave/format'
+
+const ATTENDANCE_CHIPS = [
+  { key: 'present', label: 'Present', className: 'bg-green-100 text-green-800' },
+  { key: 'absent', label: 'Absent', className: 'bg-red-100 text-red-800' },
+  { key: 'onLeave', label: 'On leave', className: 'bg-amber-100 text-amber-800' },
+  { key: 'weeklyOff', label: 'Weekly off', className: 'bg-gray-100 text-gray-700' },
+  { key: 'holiday', label: 'Holiday', className: 'bg-blue-100 text-blue-800' },
+  { key: 'notMarked', label: 'Not marked', className: 'bg-slate-100 text-slate-700' },
+] as const
+
+export function AdminDashboard() {
+  const query = useQuery({
+    queryKey: ['dashboard', 'admin'],
+    queryFn: fetchAdminDashboard,
+    retry: false,
+  })
+
+  if (query.isLoading) {
+    return (
+      <div className="max-w-6xl mx-auto space-y-4">
+        <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
+        <SkeletonCards count={8} />
+      </div>
+    )
+  }
+
+  if (query.isError) {
+    return (
+      <div className="max-w-6xl mx-auto space-y-4">
+        <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
+        <ErrorCard
+          message="Unable to load the dashboard."
+          onRetry={() => query.refetch()}
+        />
+      </div>
+    )
+  }
+
+  const dashboard = query.data
+  if (!dashboard) {
+    return null
+  }
+
+  return (
+    <div className="max-w-6xl mx-auto space-y-4">
+      <div>
+        <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
+        <p className="text-gray-600 mt-1">Today at a glance across your organisation.</p>
+      </div>
+
+      {dashboard.employees && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard label="Total employees" value={dashboard.employees.totalEmployees} />
+          <StatCard
+            label="Active"
+            value={dashboard.employees.activeEmployees}
+            tone="positive"
+          />
+          <StatCard label="Inactive" value={dashboard.employees.inactiveEmployees} />
+          <StatCard
+            label="On notice"
+            value={dashboard.employees.onNoticeEmployees}
+            tone="warning"
+          />
+        </div>
+      )}
+
+      {dashboard.attendanceToday && (
+        <SectionCard
+          title={`Attendance today · ${formatLeaveDate(dashboard.attendanceToday.date)}`}
+        >
+          <div className="flex flex-wrap gap-2">
+            {ATTENDANCE_CHIPS.map((chip) => (
+              <span
+                key={chip.key}
+                className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-medium ${chip.className}`}
+              >
+                {chip.label}
+                <span className="font-semibold">
+                  {dashboard.attendanceToday?.[chip.key] ?? 0}
+                </span>
+              </span>
+            ))}
+          </div>
+        </SectionCard>
+      )}
+
+      {(dashboard.leave || dashboard.pendingRegularizations !== null) && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {dashboard.leave && (
+            <>
+              <StatCard
+                label="Pending leave approvals"
+                value={dashboard.leave.pendingApprovals}
+                tone="warning"
+              />
+              <StatCard
+                label="Approved leave this month"
+                value={dashboard.leave.approvedThisMonth}
+              />
+              <StatCard
+                label="Employees on leave today"
+                value={dashboard.leave.employeesOnLeaveToday}
+              />
+            </>
+          )}
+          {dashboard.pendingRegularizations !== null && (
+            <StatCard
+              label="Pending regularizations"
+              value={dashboard.pendingRegularizations}
+              tone="warning"
+            />
+          )}
+        </div>
+      )}
+
+      {(dashboard.leave || dashboard.pendingRegularizations !== null) && (
+        <div className="flex flex-wrap gap-3">
+          <Link
+            to="/dashboard/leave/approvals"
+            className="text-sm font-medium text-primary-700 hover:underline"
+          >
+            Review leave approvals
+          </Link>
+          <Link
+            to="/dashboard/attendance/regularization/review"
+            className="text-sm font-medium text-primary-700 hover:underline"
+          >
+            Review regularizations
+          </Link>
+        </div>
+      )}
+
+      {dashboard.upcomingHolidays && (
+        <SectionCard title="Upcoming holidays · next 30 days">
+          {dashboard.upcomingHolidays.length === 0 ? (
+            <EmptyState message="No holidays scheduled in the next 30 days." />
+          ) : (
+            <ul className="divide-y divide-gray-100">
+              {dashboard.upcomingHolidays.map((holiday) => (
+                <li
+                  key={`${holiday.holidayDate}-${holiday.holidayName}`}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2"
+                >
+                  <span className="text-sm font-medium text-gray-900">
+                    {holiday.holidayName}
+                  </span>
+                  <span className="text-sm text-gray-600">
+                    {formatLeaveDate(holiday.holidayDate)}
+                    {holiday.applicableWorkLocationName
+                      ? ` · ${holiday.applicableWorkLocationName}`
+                      : ''}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SectionCard>
+      )}
+
+      {dashboard.recentActivity && (
+        <SectionCard title="Recent activity">
+          {dashboard.recentActivity.length === 0 ? (
+            <EmptyState message="No recent activity yet." />
+          ) : (
+            <ol className="space-y-3">
+              {dashboard.recentActivity.map((activity) => (
+                <li
+                  key={`${activity.eventType}-${activity.referenceId}-${activity.occurredAt}`}
+                  className="flex gap-3"
+                >
+                  <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary-500" />
+                  <div>
+                    <p className="text-sm text-gray-900">{activity.summary}</p>
+                    <p className="text-xs text-gray-500">
+                      {formatLeaveDateTime(activity.occurredAt)}
+                      {activity.actorName ? ` · ${activity.actorName}` : ''}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </SectionCard>
+      )}
+    </div>
+  )
+}

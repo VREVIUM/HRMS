@@ -3,7 +3,7 @@ import { AuthLayout } from '../layouts/AuthLayout'
 import { DashboardLayout } from '../layouts/DashboardLayout'
 import { ProtectedRoute } from '../auth/ProtectedRoute'
 import { RequireAnyPermission, RequirePermission } from '../components/RequirePermission'
-import { DashboardHomePage } from '../modules/dashboard/DashboardHomePage'
+import { DashboardRouter } from '../modules/dashboard/DashboardRouter'
 import { HealthPage } from '../modules/dashboard/HealthPage'
 import { ForgotPasswordPage } from '../modules/auth/ForgotPasswordPage'
 import { LoginPage } from '../modules/auth/LoginPage'
@@ -86,7 +86,7 @@ export const router = createBrowserRouter([
         children: [
           {
             index: true,
-            element: <DashboardHomePage />,
+            element: <DashboardRouter />,
           },
           {
             path: 'health',
