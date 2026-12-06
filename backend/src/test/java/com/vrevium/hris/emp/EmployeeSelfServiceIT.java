@@ -5,6 +5,8 @@ import com.vrevium.hris.audit.Phase9ITSupport;
 import com.vrevium.hris.auth.dto.LoginResponse;
 import com.vrevium.hris.auth.service.EmailService;
 import com.vrevium.hris.tenant.entity.TenantUser;
+
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -46,6 +48,81 @@ class EmployeeSelfServiceIT extends Phase9ITSupport {
     @Override
     protected PostgreSQLContainer<?> postgresContainer() {
         return POSTGRES;
+    }
+
+    @Test
+    void identityResolutionPrefersTenantUserId() {
+        Session admin = registerAndLogin("emp-identity");
+
+        // Unprovisioned: the employee row has no tenant_user_id, so the
+        // official-email fallback must resolve self-service.
+        String fallbackEmail = "fallback-" + admin.slug() + "@example.com";
+        Session fallback = createTenantUserWithRole(
+                POSTGRES, admin, fallbackEmail, "EMPLOYEE", "Fay", "Fallback");
+        ResponseEntity<JsonNode> fallbackMe = exchange(
+                HttpMethod.GET, "/api/v1/employees/me", null, fallback.token());
+        assertThat(fallbackMe.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String fallbackEmployeeId = fallbackMe.getBody().get("employeeId").asText();
+        assertThat(ownerJdbcTemplate(POSTGRES).queryForObject("""
+                SELECT tenant_user_id FROM vrmhr_emp.emp_employees
+                WHERE employee_id = ?::uuid
+                """, UUID.class, fallbackEmployeeId)).isNull();
+
+        // Provisioned: once the link exists it is authoritative.
+        String email = "identity-" + admin.slug() + "@example.com";
+        String employeeId = createEmployee(admin, email, "Ida", "Identity");
+        ResponseEntity<JsonNode> provisioned = exchange(
+                HttpMethod.POST,
+                "/api/v1/employees/" + employeeId + "/provision-user",
+                null,
+                admin.token());
+        assertThat(provisioned.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
+        ArgumentCaptor<String> tokenCaptor = ArgumentCaptor.forClass(String.class);
+        verify(emailService).sendOnboardingEmail(
+                org.mockito.ArgumentMatchers.any(TenantUser.class),
+                tokenCaptor.capture());
+        assertThat(exchange(
+                HttpMethod.POST,
+                "/api/v1/auth/onboarding",
+                Map.of("token", tokenCaptor.getValue(), "newPassword", NEW_PASSWORD),
+                null).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+
+        ResponseEntity<LoginResponse> login = restTemplate.exchange(
+                "/api/v1/auth/login",
+                HttpMethod.POST,
+                new HttpEntity<>(
+                        Map.of("email", email, "password", NEW_PASSWORD), jsonHeaders(null)),
+                LoginResponse.class);
+        assertThat(login.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String employeeToken = login.getBody().accessToken();
+
+        UUID tenantUserId = ownerJdbcTemplate(POSTGRES).queryForObject("""
+                SELECT tenant_user_id FROM vrmhr_emp.emp_employees
+                WHERE employee_id = ?::uuid
+                """, UUID.class, employeeId);
+        assertThat(tenantUserId).isNotNull();
+
+        // HR changes the official email after provisioning. The JWT still
+        // carries the old email, so only the tenant_user_id link can resolve
+        // this employee now.
+        String changedEmail = "identity-changed-" + admin.slug() + "@example.com";
+        ResponseEntity<JsonNode> updated = exchange(
+                HttpMethod.PUT,
+                "/api/v1/employees/" + employeeId,
+                Map.of(
+                        "firstName", "Ida",
+                        "lastName", "Identity",
+                        "officialEmail", changedEmail,
+                        "dateOfJoining", java.time.LocalDate.now().minusDays(30).toString()),
+                admin.token());
+        assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(updated.getBody().get("officialEmail").asText()).isEqualTo(changedEmail);
+
+        ResponseEntity<JsonNode> afterChange = exchange(
+                HttpMethod.GET, "/api/v1/employees/me", null, employeeToken);
+        assertThat(afterChange.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(afterChange.getBody().get("employeeId").asText()).isEqualTo(employeeId);
     }
 
     @Test

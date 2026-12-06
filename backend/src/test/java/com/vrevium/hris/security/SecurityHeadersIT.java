@@ -1,6 +1,7 @@
 package com.vrevium.hris.security;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -26,6 +27,30 @@ class SecurityHeadersIT {
                 .isEqualTo("strict-origin-when-cross-origin");
         assertThat(response.getHeader("Permissions-Policy"))
                 .isEqualTo("geolocation=(), microphone=(), camera=()");
+    }
+
+    @Test
+    void prodProfileEnvironmentActivatesHstsAndCsp() throws Exception {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("prod");
+
+        MockHttpServletResponse response = invoke(new SecurityHeadersFilter(environment));
+
+        assertThat(response.getHeader("Strict-Transport-Security")).isNotNull();
+        assertThat(response.getHeader("Content-Security-Policy"))
+                .contains("frame-ancestors 'none'");
+    }
+
+    @Test
+    void devProfileEnvironmentLeavesHstsOff() throws Exception {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("dev");
+
+        MockHttpServletResponse response = invoke(new SecurityHeadersFilter(environment));
+
+        assertThat(response.getHeader("Strict-Transport-Security")).isNull();
+        assertThat(response.getHeader("Content-Security-Policy")).isNull();
+        assertThat(response.getHeader("X-Frame-Options")).isEqualTo("DENY");
     }
 
     @Test
