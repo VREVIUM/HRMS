@@ -1,5 +1,6 @@
 package com.vrevium.hris.org.service;
 
+import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.common.dto.PageResponse;
 import com.vrevium.hris.org.dto.BranchRequest;
@@ -14,6 +15,7 @@ import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -23,16 +25,19 @@ public class BranchService {
     private final OrgReferenceGuard referenceGuard;
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
+    private final AuditService auditService;
 
     public BranchService(
             BranchRepository branchRepository,
             OrgReferenceGuard referenceGuard,
             TenantAwareTransactionCallback transactionCallback,
-            AuditActor auditActor) {
+            AuditActor auditActor,
+            AuditService auditService) {
         this.branchRepository = branchRepository;
         this.referenceGuard = referenceGuard;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
+        this.auditService = auditService;
     }
 
     public PageResponse<BranchResponse> list(
@@ -69,6 +74,8 @@ public class BranchService {
                     OrgValidation.normalizeOptional(request.timezone()),
                     actorId);
             branchRepository.saveAndFlush(branch);
+            auditService.record("ORG_BRANCH_CREATED", "BRANCH", branch.getBranchId(),
+                    Map.of("branchCode", branch.getBranchCode()));
             return OrgMapper.toResponse(branch);
         });
     }
@@ -95,6 +102,8 @@ public class BranchService {
                     OrgValidation.normalizeOptional(request.timezone()),
                     actorId);
             branchRepository.saveAndFlush(branch);
+            auditService.record("ORG_BRANCH_UPDATED", "BRANCH", branch.getBranchId(),
+                    Map.of("branchCode", branch.getBranchCode()));
             return OrgMapper.toResponse(branch);
         });
     }
@@ -108,6 +117,8 @@ public class BranchService {
             Branch branch = loadActive(branchId);
             branch.changeActive("ACTIVE".equals(request.status()), actorId);
             branchRepository.saveAndFlush(branch);
+            auditService.record("ORG_BRANCH_UPDATED", "BRANCH", branch.getBranchId(),
+                    Map.of("active", "ACTIVE".equals(request.status())));
             return OrgMapper.toResponse(branch);
         });
     }
@@ -121,6 +132,8 @@ public class BranchService {
             referenceGuard.assertNoActiveEmployeesForBranch(tenantId, branchId);
             branch.softDelete(actorId);
             branchRepository.saveAndFlush(branch);
+            auditService.record("ORG_BRANCH_DELETED", "BRANCH", branch.getBranchId(),
+                    Map.of("branchCode", branch.getBranchCode()));
             return null;
         });
     }

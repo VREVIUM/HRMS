@@ -94,6 +94,8 @@ public final class EmpMapper {
                 employee.getQualification(),
                 employee.getWorkExperienceYears(),
                 employee.getProfilePhotoUrl(),
+                employee.getTenantUserId(),
+                employee.getTenantUserId() != null,
                 employee.isActive(),
                 employee.getCreatedAt(),
                 employee.getUpdatedAt());

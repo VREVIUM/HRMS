@@ -1,6 +1,7 @@
 package com.vrevium.hris.lev.service;
 
 import com.vrevium.hris.att.repository.AttendanceRecordRepository;
+import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.common.dto.PageResponse;
 import com.vrevium.hris.emp.entity.Employee;
@@ -25,6 +26,7 @@ import com.vrevium.hris.lev.repository.LeaveBalanceRepository;
 import com.vrevium.hris.lev.repository.LeaveRequestRepository;
 import com.vrevium.hris.lev.repository.LeaveTypeRepository;
 import com.vrevium.hris.lev.validation.LeaveValidation;
+import com.vrevium.hris.observability.HrisMetrics;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -65,6 +67,8 @@ public class LeaveRequestService {
     private final LeaveProperties properties;
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
+    private final AuditService auditService;
+    private final HrisMetrics metrics;
 
     public LeaveRequestService(
             LeaveRequestRepository requestRepository,
@@ -80,7 +84,9 @@ public class LeaveRequestService {
             LeaveAccessGuard accessGuard,
             LeaveProperties properties,
             TenantAwareTransactionCallback transactionCallback,
-            AuditActor auditActor) {
+            AuditActor auditActor,
+            AuditService auditService,
+            HrisMetrics metrics) {
         this.requestRepository = requestRepository;
         this.typeRepository = typeRepository;
         this.balanceRepository = balanceRepository;
@@ -95,6 +101,8 @@ public class LeaveRequestService {
         this.properties = properties;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
+        this.auditService = auditService;
+        this.metrics = metrics;
     }
 
     public LeaveRequestDetailResponse apply(
@@ -148,7 +156,14 @@ public class LeaveRequestService {
                     reason,
                     actorId);
             try {
-                return detail(requestRepository.saveAndFlush(entity), self, type);
+                LeaveRequest saved = requestRepository.saveAndFlush(entity);
+                auditService.record("LEAVE_APPLIED", "LEAVE_REQUEST",
+                        saved.getLeaveRequestId(),
+                        Map.of(
+                                "employeeId", self.getEmployeeId(),
+                                "leaveTypeId", type.getLeaveTypeId(),
+                                "totalDays", saved.getTotalDays()));
+                return detail(saved, self, type);
             } catch (DataIntegrityViolationException exception) {
                 if (LeaveValidation.isExclusionViolation(exception)
                         || LeaveValidation.isUniqueViolation(exception)) {
@@ -337,6 +352,13 @@ public class LeaveRequestService {
                     actorId,
                     reviewedAt,
                     approvalRemarks(reviewRemarks, storedTotalDays, approvalTotalDays)));
+            auditService.record("LEAVE_APPROVED", "LEAVE_REQUEST",
+                    saved.getLeaveRequestId(),
+                    Map.of(
+                            "employeeId", employee.getEmployeeId(),
+                            "leaveTypeId", saved.getLeaveTypeId(),
+                            "totalDays", approvalTotalDays));
+            metrics.leaveApproved();
             return detail(saved, employee, type);
         });
     }
@@ -367,6 +389,10 @@ public class LeaveRequestService {
                     actorId,
                     reviewedAt,
                     reviewRemarks));
+            auditService.record("LEAVE_REJECTED", "LEAVE_REQUEST",
+                    saved.getLeaveRequestId(),
+                    Map.of("employeeId", employee.getEmployeeId()));
+            metrics.leaveRejected();
             return detail(saved, employee, type);
         });
     }
@@ -406,6 +432,9 @@ public class LeaveRequestService {
                     actorId,
                     cancelledAt,
                     reason));
+            auditService.record("LEAVE_CANCELLED", "LEAVE_REQUEST",
+                    saved.getLeaveRequestId(),
+                    Map.of("employeeId", saved.getEmployeeId()));
             LeaveType type = typeRepository.findActiveById(saved.getLeaveTypeId())
                     .orElse(null);
             return detail(saved, self, type);

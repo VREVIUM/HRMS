@@ -57,6 +57,9 @@ app:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
   security:
     public-api-docs: false
+    rate-limit:
+      # Per-IP in-memory fixed windows. Disable only for automated test runs.
+      enabled: ${RATE_LIMIT_ENABLED:true}
   tenant:
     # Test-only tenant header. Never enabled in prod.
     test-header:
@@ -81,6 +84,11 @@ app:
     # Reassigning a shift with a later effective-from date closes the previous
     # open assignment on the day before the new assignment starts.
     auto-close-previous-on-reassign: ${SHIFT_AUTO_CLOSE_PREVIOUS_ON_REASSIGN:true}
+  scheduler:
+    # Cron dispatch is off until backups are verified in prod (D-56).
+    enabled: ${SCHEDULER_ENABLED:false}
+    auto-absent-cron: "${SCHEDULER_AUTO_ABSENT_CRON:0 15 2 * * *}"
+    leave-accrual-cron: "${SCHEDULER_LEAVE_ACCRUAL_CRON:0 30 2 1 * *}"
   leave:
     # Maximum calendar span of a single leave application.
     max-request-days: ${LEAVE_MAX_REQUEST_DAYS:30}

@@ -6,6 +6,7 @@ import com.vrevium.hris.att.entity.AttendancePeriodLock;
 import com.vrevium.hris.att.mapper.AttendanceMapper;
 import com.vrevium.hris.att.repository.AttendancePeriodLockRepository;
 import com.vrevium.hris.att.validation.AttendanceValidation;
+import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.exception.BusinessException;
 import com.vrevium.hris.security.AuthenticatedUser;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -23,14 +25,17 @@ public class AttendancePeriodLockService {
     private final AttendancePeriodLockRepository lockRepository;
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
+    private final AuditService auditService;
 
     public AttendancePeriodLockService(
             AttendancePeriodLockRepository lockRepository,
             TenantAwareTransactionCallback transactionCallback,
-            AuditActor auditActor) {
+            AuditActor auditActor,
+            AuditService auditService) {
         this.lockRepository = lockRepository;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
+        this.auditService = auditService;
     }
 
     public List<AttendancePeriodLockResponse> list(Integer year, AuthenticatedUser principal) {
@@ -52,7 +57,11 @@ public class AttendancePeriodLockService {
             }
             AttendancePeriodLock lock = new AttendancePeriodLock(
                     tenantId, request.year(), request.month(), actorId);
-            return AttendanceMapper.toResponse(lockRepository.saveAndFlush(lock));
+            AttendancePeriodLock saved = lockRepository.saveAndFlush(lock);
+            auditService.record("ATTENDANCE_PERIOD_LOCKED", "ATTENDANCE_PERIOD_LOCK",
+                    saved.getPeriodLockId(),
+                    Map.of("year", request.year(), "month", request.month()));
+            return AttendanceMapper.toResponse(saved);
         });
     }
 
@@ -69,7 +78,11 @@ public class AttendancePeriodLockService {
                         "This attendance period is already open");
             }
             lock.reopen(actorId);
-            return AttendanceMapper.toResponse(lockRepository.saveAndFlush(lock));
+            AttendancePeriodLock saved = lockRepository.saveAndFlush(lock);
+            auditService.record("ATTENDANCE_PERIOD_REOPENED", "ATTENDANCE_PERIOD_LOCK",
+                    saved.getPeriodLockId(),
+                    Map.of("year", lock.getLockYear(), "month", lock.getLockMonth()));
+            return AttendanceMapper.toResponse(saved);
         });
     }
 

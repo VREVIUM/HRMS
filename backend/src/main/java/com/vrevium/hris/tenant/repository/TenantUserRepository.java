@@ -11,4 +11,10 @@ public interface TenantUserRepository extends JpaRepository<TenantUser, UUID> {
     boolean existsByTenantIdAndEmailIgnoreCase(UUID tenantId, String email);
 
     Optional<TenantUser> findByTenantIdAndEmailIgnoreCase(UUID tenantId, String email);
+
+    Optional<TenantUser> findByTenantIdAndTenantUserId(UUID tenantId, java.util.UUID tenantUserId);
+
+    boolean existsByTenantIdAndEmailIgnoreCaseAndIsDeletedFalse(UUID tenantId, String email);
+
+    Optional<TenantUser> findByTenantIdAndEmailIgnoreCaseAndIsDeletedFalse(UUID tenantId, String email);
 }

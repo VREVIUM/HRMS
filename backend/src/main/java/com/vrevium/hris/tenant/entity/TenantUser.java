@@ -111,6 +111,23 @@ public class TenantUser {
         this.rowVersion = this.rowVersion + 1;
     }
 
+    /**
+     * Retires a provisioned employee account. The email partial unique index
+     * excludes soft-deleted rows, but the repository-level email check remains
+     * authoritative for re-provisioning behaviour.
+     */
+    public void softDelete(UUID actorId) {
+        Instant now = Instant.now();
+        this.isDeleted = true;
+        this.isActive = false;
+        this.status = 0;
+        this.deletedBy = actorId;
+        this.deletedAt = now;
+        this.updatedBy = actorId;
+        this.updatedAt = now;
+        this.rowVersion = this.rowVersion + 1;
+    }
+
     public UUID getTenantId() {
         return tenantId;
     }

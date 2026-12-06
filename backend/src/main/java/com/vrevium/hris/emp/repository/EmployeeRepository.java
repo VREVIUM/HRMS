@@ -24,6 +24,13 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
     Optional<Employee> findActiveByOfficialEmail(@Param("email") String email);
 
     @Query("""
+            select e from Employee e
+            where e.isDeleted = false and e.tenantUserId = :tenantUserId
+            """)
+    Optional<Employee> findActiveByTenantUserId(
+            @Param("tenantUserId") UUID tenantUserId);
+
+    @Query("""
             select count(e) > 0 from Employee e
             where e.isDeleted = false and lower(e.employeeCode) = lower(:code)
             """)

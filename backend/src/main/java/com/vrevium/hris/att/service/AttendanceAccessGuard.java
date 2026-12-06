@@ -183,7 +183,15 @@ public class AttendanceAccessGuard {
     }
 
     private Optional<Employee> findSelf(AuthenticatedUser principal) {
-        if (principal == null || principal.email() == null || principal.email().isBlank()) {
+        if (principal == null) {
+            return Optional.empty();
+        }
+        Optional<Employee> linked = employeeRepository
+                .findActiveByTenantUserId(principal.userId());
+        if (linked.isPresent()) {
+            return linked;
+        }
+        if (principal.email() == null || principal.email().isBlank()) {
             return Optional.empty();
         }
         return employeeRepository.findActiveByOfficialEmail(principal.email());

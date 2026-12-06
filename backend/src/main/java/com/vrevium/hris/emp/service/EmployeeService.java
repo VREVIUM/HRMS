@@ -1,5 +1,6 @@
 package com.vrevium.hris.emp.service;
 
+import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.common.dto.PageResponse;
 import com.vrevium.hris.emp.dto.EmployeeDetailResponse;
@@ -25,6 +26,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -43,6 +45,7 @@ public class EmployeeService {
     private final EmployeeHistoryRecorder historyRecorder;
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
+    private final AuditService auditService;
     private final int joiningLookaheadDays;
 
     public EmployeeService(
@@ -57,6 +60,7 @@ public class EmployeeService {
             EmployeeHistoryRecorder historyRecorder,
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
+            AuditService auditService,
             @Value("${app.employee.date-of-joining-lookahead-days:30}") int joiningLookaheadDays) {
         this.employeeRepository = employeeRepository;
         this.departmentRepository = departmentRepository;
@@ -69,6 +73,7 @@ public class EmployeeService {
         this.historyRecorder = historyRecorder;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
+        this.auditService = auditService;
         this.joiningLookaheadDays = joiningLookaheadDays;
     }
 
@@ -172,6 +177,8 @@ public class EmployeeService {
                     actorId);
 
             employeeRepository.saveAndFlush(employee);
+            auditService.record("EMPLOYEE_CREATED", "EMPLOYEE", employee.getEmployeeId(),
+                    Map.of("employeeCode", employee.getEmployeeCode()));
             return assembler.toDetail(employee);
         });
     }
@@ -223,6 +230,8 @@ public class EmployeeService {
 
             employeeRepository.saveAndFlush(employee);
             historyRecorder.recordChanges(before, employee, actorId);
+            auditService.record("EMPLOYEE_UPDATED", "EMPLOYEE", employee.getEmployeeId(),
+                    Map.of("employeeCode", employee.getEmployeeCode()));
             return assembler.toDetail(employee);
         });
     }
@@ -243,6 +252,13 @@ public class EmployeeService {
             employee.changeEmploymentStatus(requestedStatus, actorId);
             employeeRepository.saveAndFlush(employee);
             historyRecorder.recordChanges(before, employee, actorId);
+            auditService.record(
+                    Employee.STATUS_ACTIVE.equals(requestedStatus)
+                            ? "EMPLOYEE_UPDATED"
+                            : "EMPLOYEE_DEACTIVATED",
+                    "EMPLOYEE",
+                    employee.getEmployeeId(),
+                    Map.of("employmentStatus", requestedStatus));
             return assembler.toDetail(employee);
         });
     }
@@ -255,6 +271,8 @@ public class EmployeeService {
             Employee employee = loadActive(employeeId);
             employee.softDelete(actorId);
             employeeRepository.saveAndFlush(employee);
+            auditService.record("EMPLOYEE_DEACTIVATED", "EMPLOYEE", employee.getEmployeeId(),
+                    Map.of("employmentStatus", employee.getEmploymentStatus()));
             return null;
         });
     }

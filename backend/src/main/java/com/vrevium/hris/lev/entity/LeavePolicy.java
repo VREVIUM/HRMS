@@ -63,6 +63,9 @@ public class LeavePolicy extends BaseTenantEntity {
     @Column(name = "applicable_work_location_id")
     private UUID applicableWorkLocationId;
 
+    @Column(name = "last_accrual_run_at")
+    private java.time.Instant lastAccrualRunAt;
+
     @Column(name = "effective_from", nullable = false)
     private LocalDate effectiveFrom;
 
@@ -174,6 +177,15 @@ public class LeavePolicy extends BaseTenantEntity {
 
     public BigDecimal getAnnualEntitlementDays() {
         return annualEntitlementDays;
+    }
+
+    public java.time.Instant getLastAccrualRunAt() {
+        return lastAccrualRunAt;
+    }
+
+    public void markAccrualRun(java.time.Instant at, UUID actorId) {
+        this.lastAccrualRunAt = at;
+        touch(actorId);
     }
 
     public String getAccrualFrequency() {

@@ -1,6 +1,7 @@
 package com.vrevium.hris.tenant.service;
 
 import com.vrevium.hris.att.service.AttendancePolicyService;
+import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.auth.service.AuthService;
 import com.vrevium.hris.auth.service.EmailService;
 import com.vrevium.hris.exception.BusinessException;
@@ -24,6 +25,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -42,6 +44,7 @@ public class TenantService {
     private final AuthService authService;
     private final EmailService emailService;
     private final AttendancePolicyService attendancePolicyService;
+    private final AuditService auditService;
 
     public TenantService(
             TenantRepository tenantRepository,
@@ -53,7 +56,8 @@ public class TenantService {
             EntityManager entityManager,
             AuthService authService,
             EmailService emailService,
-            AttendancePolicyService attendancePolicyService) {
+            AttendancePolicyService attendancePolicyService,
+            AuditService auditService) {
         this.tenantRepository = tenantRepository;
         this.tenantUserRepository = tenantUserRepository;
         this.tenantStatusHistoryRepository = tenantStatusHistoryRepository;
@@ -64,6 +68,7 @@ public class TenantService {
         this.authService = authService;
         this.emailService = emailService;
         this.attendancePolicyService = attendancePolicyService;
+        this.auditService = auditService;
     }
 
     /**
@@ -127,6 +132,9 @@ public class TenantService {
 
                 UUID tenantAdminRoleId = findGlobalRoleId(TENANT_ADMIN_ROLE_CODE);
                 insertRoleAssignment(tenantId, tenantUserId, tenantAdminRoleId, actorId);
+
+                auditService.recordSystem(tenantId, "TENANT_CREATED", "TENANT", tenantId,
+                        Map.of("slug", slug));
 
                 String verificationToken = authService.createVerificationToken(tenantUser);
                 return new RegistrationOutcome(

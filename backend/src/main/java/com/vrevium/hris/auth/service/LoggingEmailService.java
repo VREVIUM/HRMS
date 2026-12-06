@@ -41,4 +41,11 @@ public class LoggingEmailService implements EmailService {
         emailLinkLog.info("[PASSWORD_RESET] to={} link={}", user.getEmail(), link);
         captureService.record(user.getEmail(), "PASSWORD_RESET", rawToken, link);
     }
+
+    @Override
+    public void sendOnboardingEmail(TenantUser user, String rawToken) {
+        String link = frontendBaseUrl + "/onboarding?token=" + rawToken;
+        emailLinkLog.info("[EMPLOYEE_ONBOARDING] to={} link={}", user.getEmail(), link);
+        captureService.record(user.getEmail(), "EMPLOYEE_ONBOARDING", rawToken, link);
+    }
 }

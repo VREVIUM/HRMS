@@ -96,6 +96,18 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, UUID
 
     long countByRequestStatusAndIsDeletedFalse(String requestStatus);
 
+    @Query("""
+            select count(r) > 0 from LeaveRequest r
+            where r.employeeId = :employeeId
+              and r.isDeleted = false
+              and r.requestStatus = 'APPROVED'
+              and r.startDate <= :date
+              and r.endDate >= :date
+            """)
+    boolean existsApprovedCovering(
+            @Param("employeeId") UUID employeeId,
+            @Param("date") LocalDate date);
+
     long countByRequestStatusAndIsDeletedFalseAndEmployeeIdIn(
             String requestStatus, Collection<UUID> employeeIds);
 

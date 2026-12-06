@@ -54,7 +54,14 @@ public class DashboardAccessGuard {
     }
 
     public Employee requireSelf(AuthenticatedUser principal) {
-        if (principal == null || principal.email() == null || principal.email().isBlank()) {
+        if (principal == null) {
+            throw new EmployeeLinkRequiredException();
+        }
+        var linked = employeeRepository.findActiveByTenantUserId(principal.userId());
+        if (linked.isPresent()) {
+            return linked.get();
+        }
+        if (principal.email() == null || principal.email().isBlank()) {
             throw new EmployeeLinkRequiredException();
         }
         return employeeRepository.findActiveByOfficialEmail(principal.email())

@@ -1,5 +1,6 @@
 package com.vrevium.hris.shift.service;
 
+import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.emp.entity.Employee;
 import com.vrevium.hris.emp.repository.EmployeeRepository;
@@ -26,6 +27,7 @@ import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -45,6 +47,7 @@ public class ShiftAssignmentService {
     private final ShiftAccessGuard accessGuard;
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
+    private final AuditService auditService;
     private final boolean autoClosePreviousOnReassign;
 
     public ShiftAssignmentService(
@@ -56,6 +59,7 @@ public class ShiftAssignmentService {
             ShiftAccessGuard accessGuard,
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
+            AuditService auditService,
             @Value("${app.shift.auto-close-previous-on-reassign:true}")
             boolean autoClosePreviousOnReassign) {
         this.assignmentRepository = assignmentRepository;
@@ -66,6 +70,7 @@ public class ShiftAssignmentService {
         this.accessGuard = accessGuard;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
+        this.auditService = auditService;
         this.autoClosePreviousOnReassign = autoClosePreviousOnReassign;
     }
 
@@ -170,6 +175,12 @@ public class ShiftAssignmentService {
                 }
                 throw exception;
             }
+            auditService.record("SHIFT_ASSIGNED", "SHIFT_ASSIGNMENT",
+                    assignment.getShiftAssignmentId(),
+                    Map.of(
+                            "employeeId", employee.getEmployeeId(),
+                            "shiftId", assignment.getShiftId(),
+                            "effectiveFrom", assignment.getEffectiveFrom()));
             return assembler.toAssignmentResponse(assignment);
         });
     }
@@ -190,6 +201,11 @@ public class ShiftAssignmentService {
                     assignment.getEffectiveFrom(), request.effectiveTo());
             assignment.endOn(request.effectiveTo(), actorId);
             assignmentRepository.saveAndFlush(assignment);
+            auditService.record("SHIFT_ASSIGNMENT_ENDED", "SHIFT_ASSIGNMENT",
+                    assignment.getShiftAssignmentId(),
+                    Map.of(
+                            "employeeId", employeeId,
+                            "effectiveTo", assignment.getEffectiveTo()));
             return assembler.toAssignmentResponse(assignment);
         });
     }

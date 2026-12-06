@@ -8,19 +8,33 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        # Metrics are exposed for the reverse proxy to scrape/restrict. The
+        # application itself does not add an unauthenticated public path; see
+        # docs/OPERATIONS.md.
+        include: health,metrics,prometheus
+  endpoint:
+    health:
+      show-details: never
+  metrics:
+    tags:
+      application: vrevium-hris
 
 app:
   security:
     public-api-docs: false
+    rate-limit:
+      enabled: ${RATE_LIMIT_ENABLED:true}
   tenant:
     test-header:
       enabled: false
   email:
     provider: smtp
     capture-enabled: false
+    from: ${MAIL_FROM}
   auth:
     refresh-cookie-secure: true
+  scheduler:
+    enabled: ${SCHEDULER_ENABLED:false}
 
 spring:
   mail:
@@ -34,6 +48,16 @@ spring:
           auth: true
           starttls:
             enable: true
+
+server:
+  # TLS can terminate in Spring or at the reverse proxy. Set TLS_ENABLED=true
+  # and provide the paths when Spring terminates TLS; otherwise keep this false
+  # and let the proxy set X-Forwarded-Proto.
+  ssl:
+    enabled: ${TLS_ENABLED:false}
+    certificate: ${TLS_CERT_PATH:}
+    certificate-private-key: ${TLS_KEY_PATH:}
+  forward-headers-strategy: framework
 
 logging:
   level:

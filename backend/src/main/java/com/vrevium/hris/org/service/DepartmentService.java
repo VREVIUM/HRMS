@@ -1,5 +1,6 @@
 package com.vrevium.hris.org.service;
 
+import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.common.dto.PageResponse;
 import com.vrevium.hris.org.dto.DepartmentRequest;
@@ -28,16 +29,19 @@ public class DepartmentService {
     private final OrgReferenceGuard referenceGuard;
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
+    private final AuditService auditService;
 
     public DepartmentService(
             DepartmentRepository departmentRepository,
             OrgReferenceGuard referenceGuard,
             TenantAwareTransactionCallback transactionCallback,
-            AuditActor auditActor) {
+            AuditActor auditActor,
+            AuditService auditService) {
         this.departmentRepository = departmentRepository;
         this.referenceGuard = referenceGuard;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
+        this.auditService = auditService;
     }
 
     public PageResponse<DepartmentResponse> list(
@@ -80,6 +84,9 @@ public class DepartmentService {
                     OrgValidation.normalizeOptional(request.description()),
                     actorId);
             departmentRepository.saveAndFlush(department);
+            auditService.record("ORG_DEPARTMENT_CREATED", "DEPARTMENT",
+                    department.getDepartmentId(),
+                    Map.of("departmentCode", department.getDepartmentCode()));
             return OrgMapper.toResponse(department, parentName(department.getParentDepartmentId()));
         });
     }
@@ -104,6 +111,9 @@ public class DepartmentService {
                     OrgValidation.normalizeOptional(request.description()),
                     actorId);
             departmentRepository.saveAndFlush(department);
+            auditService.record("ORG_DEPARTMENT_UPDATED", "DEPARTMENT",
+                    department.getDepartmentId(),
+                    Map.of("departmentCode", department.getDepartmentCode()));
             return OrgMapper.toResponse(department, parentName(department.getParentDepartmentId()));
         });
     }
@@ -118,6 +128,8 @@ public class DepartmentService {
             Department department = loadActive(departmentId);
             department.changeActive(active, actorId);
             departmentRepository.saveAndFlush(department);
+            auditService.record("ORG_DEPARTMENT_UPDATED", "DEPARTMENT",
+                    department.getDepartmentId(), Map.of("active", active));
             return OrgMapper.toResponse(department, parentName(department.getParentDepartmentId()));
         });
     }
@@ -135,6 +147,9 @@ public class DepartmentService {
             referenceGuard.assertNoActiveEmployeesForDepartment(tenantId, departmentId);
             department.softDelete(actorId);
             departmentRepository.saveAndFlush(department);
+            auditService.record("ORG_DEPARTMENT_DELETED", "DEPARTMENT",
+                    department.getDepartmentId(),
+                    Map.of("departmentCode", department.getDepartmentCode()));
             return null;
         });
     }

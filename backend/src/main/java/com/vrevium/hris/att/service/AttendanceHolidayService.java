@@ -6,6 +6,7 @@ import com.vrevium.hris.att.entity.AttendanceHoliday;
 import com.vrevium.hris.att.mapper.AttendanceMapper;
 import com.vrevium.hris.att.repository.AttendanceHolidayRepository;
 import com.vrevium.hris.att.validation.AttendanceValidation;
+import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.org.entity.WorkLocation;
 import com.vrevium.hris.org.repository.WorkLocationRepository;
@@ -28,16 +29,19 @@ public class AttendanceHolidayService {
     private final WorkLocationRepository workLocationRepository;
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
+    private final AuditService auditService;
 
     public AttendanceHolidayService(
             AttendanceHolidayRepository holidayRepository,
             WorkLocationRepository workLocationRepository,
             TenantAwareTransactionCallback transactionCallback,
-            AuditActor auditActor) {
+            AuditActor auditActor,
+            AuditService auditService) {
         this.holidayRepository = holidayRepository;
         this.workLocationRepository = workLocationRepository;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
+        this.auditService = auditService;
     }
 
     public List<AttendanceHolidayResponse> list(
@@ -84,7 +88,10 @@ public class AttendanceHolidayService {
                     request.applicableWorkLocationId(),
                     AttendanceValidation.normalizeOptional(request.description()),
                     actorId);
-            return toResponse(holidayRepository.saveAndFlush(holiday));
+            AttendanceHoliday saved = holidayRepository.saveAndFlush(holiday);
+            auditService.record("HOLIDAY_CREATED", "HOLIDAY", saved.getHolidayId(),
+                    Map.of("holidayDate", saved.getHolidayDate()));
+            return toResponse(saved);
         });
     }
 
@@ -108,7 +115,10 @@ public class AttendanceHolidayService {
                     request.applicableWorkLocationId(),
                     AttendanceValidation.normalizeOptional(request.description()),
                     actorId);
-            return toResponse(holidayRepository.saveAndFlush(holiday));
+            AttendanceHoliday saved = holidayRepository.saveAndFlush(holiday);
+            auditService.record("HOLIDAY_UPDATED", "HOLIDAY", saved.getHolidayId(),
+                    Map.of("holidayDate", saved.getHolidayDate()));
+            return toResponse(saved);
         });
     }
 
@@ -120,6 +130,8 @@ public class AttendanceHolidayService {
                     .orElseThrow(() -> AttendanceValidation.notFound("Holiday"));
             holiday.softDelete(actorId);
             holidayRepository.saveAndFlush(holiday);
+            auditService.record("HOLIDAY_DELETED", "HOLIDAY", holiday.getHolidayId(),
+                    Map.of("holidayDate", holiday.getHolidayDate()));
             return null;
         });
     }

@@ -33,6 +33,7 @@ public class AttendancePolicy extends BaseTenantEntity {
     public static final int DEFAULT_FULL_DAY_MINUTES = 480;
     public static final List<Integer> DEFAULT_WEEKLY_OFF_DAYS = List.of(6, 7);
     public static final int DEFAULT_REGULARIZATION_DAYS = 30;
+    public static final int DEFAULT_AUTO_ABSENT_WINDOW_HOURS = 48;
 
     @Id
     @Column(name = "attendance_policy_id", nullable = false, updatable = false)
@@ -66,6 +67,9 @@ public class AttendancePolicy extends BaseTenantEntity {
     @Column(name = "max_regularization_days_back", nullable = false)
     private int maxRegularizationDaysBack;
 
+    @Column(name = "auto_absent_window_hours", nullable = false)
+    private int autoAbsentWindowHours;
+
     @Column(name = "description")
     private String description;
 
@@ -84,6 +88,7 @@ public class AttendancePolicy extends BaseTenantEntity {
         this.fullDayMinimumMinutes = DEFAULT_FULL_DAY_MINUTES;
         this.weeklyOffDays = DEFAULT_WEEKLY_OFF_DAYS;
         this.maxRegularizationDaysBack = DEFAULT_REGULARIZATION_DAYS;
+        this.autoAbsentWindowHours = DEFAULT_AUTO_ABSENT_WINDOW_HOURS;
     }
 
     public void update(
@@ -149,6 +154,10 @@ public class AttendancePolicy extends BaseTenantEntity {
 
     public int getMaxRegularizationDaysBack() {
         return maxRegularizationDaysBack;
+    }
+
+    public int getAutoAbsentWindowHours() {
+        return autoAbsentWindowHours;
     }
 
     public String getDescription() {

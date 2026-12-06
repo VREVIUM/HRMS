@@ -1,5 +1,6 @@
 package com.vrevium.hris.org.service;
 
+import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.common.dto.PageResponse;
 import com.vrevium.hris.org.dto.DesignationRequest;
@@ -14,6 +15,7 @@ import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -23,16 +25,19 @@ public class DesignationService {
     private final OrgReferenceGuard referenceGuard;
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
+    private final AuditService auditService;
 
     public DesignationService(
             DesignationRepository designationRepository,
             OrgReferenceGuard referenceGuard,
             TenantAwareTransactionCallback transactionCallback,
-            AuditActor auditActor) {
+            AuditActor auditActor,
+            AuditService auditService) {
         this.designationRepository = designationRepository;
         this.referenceGuard = referenceGuard;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
+        this.auditService = auditService;
     }
 
     public PageResponse<DesignationResponse> list(
@@ -64,6 +69,9 @@ public class DesignationService {
                     OrgValidation.normalizeOptional(request.description()),
                     actorId);
             designationRepository.saveAndFlush(designation);
+            auditService.record("ORG_DESIGNATION_CREATED", "DESIGNATION",
+                    designation.getDesignationId(),
+                    Map.of("designationCode", designation.getDesignationCode()));
             return OrgMapper.toResponse(designation);
         });
     }
@@ -85,6 +93,9 @@ public class DesignationService {
                     OrgValidation.normalizeOptional(request.description()),
                     actorId);
             designationRepository.saveAndFlush(designation);
+            auditService.record("ORG_DESIGNATION_UPDATED", "DESIGNATION",
+                    designation.getDesignationId(),
+                    Map.of("designationCode", designation.getDesignationCode()));
             return OrgMapper.toResponse(designation);
         });
     }
@@ -98,6 +109,9 @@ public class DesignationService {
             Designation designation = loadActive(designationId);
             designation.changeActive("ACTIVE".equals(request.status()), actorId);
             designationRepository.saveAndFlush(designation);
+            auditService.record("ORG_DESIGNATION_UPDATED", "DESIGNATION",
+                    designation.getDesignationId(),
+                    Map.of("active", "ACTIVE".equals(request.status())));
             return OrgMapper.toResponse(designation);
         });
     }
@@ -111,6 +125,9 @@ public class DesignationService {
             referenceGuard.assertNoActiveEmployeesForDesignation(tenantId, designationId);
             designation.softDelete(actorId);
             designationRepository.saveAndFlush(designation);
+            auditService.record("ORG_DESIGNATION_DELETED", "DESIGNATION",
+                    designation.getDesignationId(),
+                    Map.of("designationCode", designation.getDesignationCode()));
             return null;
         });
     }

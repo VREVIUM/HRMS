@@ -374,6 +374,63 @@ public class AuthService {
         }
     }
 
+    /**
+     * First-login employee onboarding. The verification token proves control of
+     * the official email; the same request sets the password and marks the
+     * email verified. Refresh tokens are revoked so a prior session cannot
+     * survive a credential change.
+     */
+    public void completeOnboarding(String rawToken, String newPassword) {
+        if (rawToken == null || rawToken.isBlank()) {
+            throw new InvalidTokenException();
+        }
+        passwordPolicy.validate(newPassword);
+
+        AuthLookupRepository.EmailVerificationLookupRow lookup = authLookupRepository
+                .findEmailVerification(TokenHasher.sha256Hex(rawToken))
+                .orElseThrow(InvalidTokenException::new);
+        if (lookup.verifiedAt() != null || !lookup.expiresAt().isAfter(Instant.now())) {
+            throw new InvalidTokenException();
+        }
+
+        Boolean completed = transactionCallback.executeInTenant(lookup.tenantId(), () -> {
+            EmailVerification verification = emailVerificationRepository
+                    .findByIdForUpdate(lookup.verificationId())
+                    .orElse(null);
+            if (verification == null
+                    || verification.getVerifiedAt() != null
+                    || !verification.getExpiresAt().isAfter(Instant.now())) {
+                return false;
+            }
+            TenantUser user = tenantUserRepository
+                    .findById(verification.getTenantUserId())
+                    .orElse(null);
+            Tenant tenant = tenantRepository
+                    .findById(verification.getTenantId())
+                    .orElse(null);
+            if (user == null
+                    || user.isDeleted()
+                    || !user.isActive()
+                    || tenant == null
+                    || tenant.isDeleted()
+                    || !tenant.isActive()) {
+                return false;
+            }
+            verification.markVerified();
+            emailVerificationRepository.saveAndFlush(verification);
+            user.markEmailVerified();
+            user.changePassword(passwordEncoder.encode(newPassword));
+            tenantUserRepository.saveAndFlush(user);
+            refreshTokenRepository.revokeAllForUser(
+                    user.getTenantId(), user.getTenantUserId(), Instant.now());
+            return true;
+        });
+
+        if (!Boolean.TRUE.equals(completed)) {
+            throw new InvalidTokenException();
+        }
+    }
+
     public void forgotPassword(String email) {
         String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
         AuthLookupRepository.LoginUserRow user = authLookupRepository
