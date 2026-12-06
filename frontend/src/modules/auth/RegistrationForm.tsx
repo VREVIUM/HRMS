@@ -2,7 +2,10 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useMutation } from '@tanstack/react-query'
+import { CheckCircle2 } from 'lucide-react'
 import { api } from '../../services/api'
+import { Button } from '../../components/ui/Button'
+import { fieldClasses } from '../../components/ui/fieldStyles'
 
 const registrationSchema = z.object({
   organizationName: z
@@ -89,28 +92,28 @@ export function RegistrationForm() {
   if (mutation.isSuccess && mutation.data) {
     return (
       <div className="text-center">
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-green-600 text-xl font-bold text-white">
-          ✓
+        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-green-100 text-green-700">
+          <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
         </div>
-        <h2 className="text-2xl font-bold text-gray-900 mb-2">Registration Successful!</h2>
-        <p className="text-gray-600 mb-4">
+        <h2 className="mb-2 text-2xl font-semibold text-text-primary">Registration Successful!</h2>
+        <p className="mb-4 text-sm text-text-secondary">
           Your tenant has been created successfully.
         </p>
-        <dl className="text-left text-sm text-gray-600 space-y-2 max-w-xs mx-auto">
-          <div className="flex justify-between">
+        <dl className="mx-auto max-w-xs space-y-2 rounded-lg border border-border-default bg-surface-bg p-4 text-left text-sm text-text-secondary">
+          <div className="flex justify-between gap-3">
             <dt className="font-medium">Tenant ID:</dt>
             <dd className="font-mono text-xs break-all">{mutation.data.tenantId}</dd>
           </div>
-          <div className="flex justify-between">
+          <div className="flex justify-between gap-3">
             <dt className="font-medium">Slug:</dt>
             <dd>{mutation.data.slug}</dd>
           </div>
-          <div className="flex justify-between">
+          <div className="flex justify-between gap-3">
             <dt className="font-medium">Admin Email:</dt>
             <dd>{mutation.data.tenantAdminEmail}</dd>
           </div>
         </dl>
-        <p className="text-gray-500 text-sm mt-6">
+        <p className="mt-6 text-sm text-text-muted">
           Please save these details. You will use the slug and admin email to log in.
         </p>
       </div>
@@ -119,168 +122,184 @@ export function RegistrationForm() {
 
   return (
     <form onSubmit={onSubmit} className="space-y-6" noValidate>
-      <div className="border-b border-gray-200 pb-6">
-        <h2 className="text-lg font-semibold text-gray-900 mb-4">Organization Details</h2>
+      <div>
+        <h2 className="auth-section-title">Organization Details</h2>
         <div className="space-y-4">
           <div>
-            <label htmlFor="organizationName" className="block text-sm font-medium text-gray-700 mb-1">
-              Organization Name *
+            <label
+              htmlFor="organizationName"
+              className="mb-1.5 block text-sm font-medium text-text-secondary"
+            >
+              Organization Name <span className="text-red-600">*</span>
             </label>
             <input
               {...register('organizationName')}
               id="organizationName"
               type="text"
-              className={`w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 ${
-                errors.organizationName ? 'border-red-500' : 'border-gray-300'
-              }`}
+              className={fieldClasses(Boolean(errors.organizationName))}
               placeholder="Acme Technologies"
+              aria-invalid={errors.organizationName ? true : undefined}
               disabled={isSubmitting}
             />
             {errors.organizationName && (
-              <p className="mt-1 text-sm text-red-600">{errors.organizationName.message}</p>
+              <p className="mt-1.5 text-sm text-red-600">{errors.organizationName.message}</p>
             )}
           </div>
 
           <div>
-            <label htmlFor="slug" className="block text-sm font-medium text-gray-700 mb-1">
-              Slug *
+            <label
+              htmlFor="slug"
+              className="mb-1.5 block text-sm font-medium text-text-secondary"
+            >
+              Slug <span className="text-red-600">*</span>
             </label>
             <input
               {...register('slug')}
               id="slug"
               type="text"
-              className={`w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 ${
-                errors.slug ? 'border-red-500' : 'border-gray-300'
-              }`}
+              className={fieldClasses(Boolean(errors.slug))}
               placeholder="acme-tech"
+              aria-invalid={errors.slug ? true : undefined}
               disabled={isSubmitting}
             />
             {errors.slug && (
-              <p className="mt-1 text-sm text-red-600">{errors.slug.message}</p>
+              <p className="mt-1.5 text-sm text-red-600">{errors.slug.message}</p>
             )}
-            <p className="mt-1 text-xs text-gray-500">
+            <p className="mt-1.5 text-xs text-text-muted">
               Used in your tenant URL. Letters, numbers, and hyphens only.
             </p>
           </div>
 
           <div>
-            <label htmlFor="businessEmail" className="block text-sm font-medium text-gray-700 mb-1">
-              Business Email *
+            <label
+              htmlFor="businessEmail"
+              className="mb-1.5 block text-sm font-medium text-text-secondary"
+            >
+              Business Email <span className="text-red-600">*</span>
             </label>
             <input
               {...register('businessEmail')}
               id="businessEmail"
               type="email"
-              className={`w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 ${
-                errors.businessEmail ? 'border-red-500' : 'border-gray-300'
-              }`}
+              className={fieldClasses(Boolean(errors.businessEmail))}
               placeholder="hello@acme.example"
+              aria-invalid={errors.businessEmail ? true : undefined}
               disabled={isSubmitting}
             />
             {errors.businessEmail && (
-              <p className="mt-1 text-sm text-red-600">{errors.businessEmail.message}</p>
+              <p className="mt-1.5 text-sm text-red-600">{errors.businessEmail.message}</p>
             )}
           </div>
 
           <div>
-            <label htmlFor="contactPerson" className="block text-sm font-medium text-gray-700 mb-1">
-              Contact Person *
+            <label
+              htmlFor="contactPerson"
+              className="mb-1.5 block text-sm font-medium text-text-secondary"
+            >
+              Contact Person <span className="text-red-600">*</span>
             </label>
             <input
               {...register('contactPerson')}
               id="contactPerson"
               type="text"
-              className={`w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 ${
-                errors.contactPerson ? 'border-red-500' : 'border-gray-300'
-              }`}
+              className={fieldClasses(Boolean(errors.contactPerson))}
               placeholder="Asha Rao"
+              aria-invalid={errors.contactPerson ? true : undefined}
               disabled={isSubmitting}
             />
             {errors.contactPerson && (
-              <p className="mt-1 text-sm text-red-600">{errors.contactPerson.message}</p>
+              <p className="mt-1.5 text-sm text-red-600">{errors.contactPerson.message}</p>
             )}
           </div>
 
           <div>
-            <label htmlFor="contactNumber" className="block text-sm font-medium text-gray-700 mb-1">
-              Contact Number *
+            <label
+              htmlFor="contactNumber"
+              className="mb-1.5 block text-sm font-medium text-text-secondary"
+            >
+              Contact Number <span className="text-red-600">*</span>
             </label>
             <input
               {...register('contactNumber')}
               id="contactNumber"
               type="tel"
-              className={`w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 ${
-                errors.contactNumber ? 'border-red-500' : 'border-gray-300'
-              }`}
+              className={fieldClasses(Boolean(errors.contactNumber))}
               placeholder="+91 98765 43210"
+              aria-invalid={errors.contactNumber ? true : undefined}
               disabled={isSubmitting}
             />
             {errors.contactNumber && (
-              <p className="mt-1 text-sm text-red-600">{errors.contactNumber.message}</p>
+              <p className="mt-1.5 text-sm text-red-600">{errors.contactNumber.message}</p>
             )}
           </div>
         </div>
       </div>
 
-      <div className="border-b border-gray-200 pb-6">
-        <h2 className="text-lg font-semibold text-gray-900 mb-4">Administrator Account</h2>
+      <div>
+        <h2 className="auth-section-title">Administrator Account</h2>
         <div className="space-y-4">
           <div>
-            <label htmlFor="adminFullName" className="block text-sm font-medium text-gray-700 mb-1">
-              Full Name *
+            <label
+              htmlFor="adminFullName"
+              className="mb-1.5 block text-sm font-medium text-text-secondary"
+            >
+              Full Name <span className="text-red-600">*</span>
             </label>
             <input
               {...register('adminFullName')}
               id="adminFullName"
               type="text"
-              className={`w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 ${
-                errors.adminFullName ? 'border-red-500' : 'border-gray-300'
-              }`}
+              className={fieldClasses(Boolean(errors.adminFullName))}
               placeholder="Asha Rao"
+              aria-invalid={errors.adminFullName ? true : undefined}
               disabled={isSubmitting}
             />
             {errors.adminFullName && (
-              <p className="mt-1 text-sm text-red-600">{errors.adminFullName.message}</p>
+              <p className="mt-1.5 text-sm text-red-600">{errors.adminFullName.message}</p>
             )}
           </div>
 
           <div>
-            <label htmlFor="adminEmail" className="block text-sm font-medium text-gray-700 mb-1">
-              Email *
+            <label
+              htmlFor="adminEmail"
+              className="mb-1.5 block text-sm font-medium text-text-secondary"
+            >
+              Email <span className="text-red-600">*</span>
             </label>
             <input
               {...register('adminEmail')}
               id="adminEmail"
               type="email"
-              className={`w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 ${
-                errors.adminEmail ? 'border-red-500' : 'border-gray-300'
-              }`}
+              className={fieldClasses(Boolean(errors.adminEmail))}
               placeholder="asha@acme.example"
+              aria-invalid={errors.adminEmail ? true : undefined}
               disabled={isSubmitting}
             />
             {errors.adminEmail && (
-              <p className="mt-1 text-sm text-red-600">{errors.adminEmail.message}</p>
+              <p className="mt-1.5 text-sm text-red-600">{errors.adminEmail.message}</p>
             )}
           </div>
 
           <div>
-            <label htmlFor="adminPassword" className="block text-sm font-medium text-gray-700 mb-1">
-              Password *
+            <label
+              htmlFor="adminPassword"
+              className="mb-1.5 block text-sm font-medium text-text-secondary"
+            >
+              Password <span className="text-red-600">*</span>
             </label>
             <input
               {...register('adminPassword')}
               id="adminPassword"
               type="password"
-              className={`w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 ${
-                errors.adminPassword ? 'border-red-500' : 'border-gray-300'
-              }`}
+              className={fieldClasses(Boolean(errors.adminPassword))}
               placeholder="StrongPass#2026"
+              aria-invalid={errors.adminPassword ? true : undefined}
               disabled={isSubmitting}
             />
             {errors.adminPassword && (
-              <p className="mt-1 text-sm text-red-600">{errors.adminPassword.message}</p>
+              <p className="mt-1.5 text-sm text-red-600">{errors.adminPassword.message}</p>
             )}
-            <p className="mt-1 text-xs text-gray-500">
+            <p className="mt-1.5 text-xs text-text-muted">
               Minimum 12 characters with at least one letter, one number, and one symbol.
             </p>
           </div>
@@ -288,8 +307,8 @@ export function RegistrationForm() {
       </div>
 
       {mutation.isError && (
-        <div className="p-4 bg-red-50 border border-red-200 rounded-md">
-          <p className="text-red-800 text-sm">
+        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4">
+          <p className="text-sm text-red-800">
             {mutation.error instanceof Error
               ? mutation.error.message
               : 'Registration failed. Please try again.'}
@@ -297,35 +316,9 @@ export function RegistrationForm() {
         </div>
       )}
 
-      <button
-        type="submit"
-        disabled={isSubmitting}
-        className="w-full py-3 px-4 bg-primary-600 text-white font-medium rounded-md hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        {isSubmitting ? (
-          <span className="flex items-center justify-center gap-2">
-            <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24">
-              <circle
-                className="opacity-25"
-                cx="12"
-                cy="12"
-                r="10"
-                stroke="currentColor"
-                strokeWidth="4"
-                fill="none"
-              />
-              <path
-                className="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-              />
-            </svg>
-            Creating tenant...
-          </span>
-        ) : (
-          'Create Tenant'
-        )}
-      </button>
+      <Button type="submit" variant="gradient" fullWidth loading={isSubmitting} className="py-2.5">
+        {isSubmitting ? 'Creating tenant...' : 'Create Tenant'}
+      </Button>
     </form>
   )
 }

@@ -3,7 +3,10 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Link } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
+import { CheckCircle2 } from 'lucide-react'
 import { api } from '../../services/api'
+import { Button } from '../../components/ui/Button'
+import { fieldClasses } from '../../components/ui/fieldStyles'
 
 const forgotSchema = z.object({
   email: z.string().min(1, 'Email is required').email('Email must be valid'),
@@ -30,17 +33,17 @@ export function ForgotPasswordPage() {
   if (mutation.isSuccess) {
     return (
       <div className="text-center">
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-green-600 text-white">
-          ✓
+        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-green-100 text-green-700">
+          <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
         </div>
-        <h2 className="text-xl font-semibold text-gray-900 mb-2">Check your email</h2>
-        <p className="text-gray-600 text-sm">
+        <h2 className="text-xl font-semibold text-text-primary mb-2">Check your email</h2>
+        <p className="text-sm text-text-secondary">
           If an account exists for that address, we sent a password reset link. The link expires in
           60 minutes.
         </p>
         <Link
           to="/login"
-          className="inline-block mt-6 text-sm font-medium text-primary-700 hover:text-primary-800"
+          className="mt-6 inline-block text-sm font-medium text-brand-blue hover:text-brand-blue/80"
         >
           Back to sign in
         </Link>
@@ -50,8 +53,8 @@ export function ForgotPasswordPage() {
 
   return (
     <div>
-      <h2 className="text-xl font-semibold text-gray-900 mb-2">Reset your password</h2>
-      <p className="text-sm text-gray-600 mb-6">
+      <h2 className="text-xl font-semibold text-text-primary mb-2">Reset your password</h2>
+      <p className="text-sm text-text-secondary mb-6">
         Enter the email address associated with your account and we will send a reset link.
       </p>
 
@@ -63,7 +66,7 @@ export function ForgotPasswordPage() {
         noValidate
       >
         <div>
-          <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
+          <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-text-secondary">
             Email
           </label>
           <input
@@ -71,34 +74,35 @@ export function ForgotPasswordPage() {
             id="email"
             type="email"
             autoComplete="email"
-            className={`w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 ${
-              errors.email ? 'border-red-500' : 'border-gray-300'
-            }`}
+            className={fieldClasses(Boolean(errors.email))}
             placeholder="you@company.example"
+            aria-invalid={errors.email ? true : undefined}
             disabled={isSubmitting}
           />
-          {errors.email && <p className="mt-1 text-sm text-red-600">{errors.email.message}</p>}
+          {errors.email && <p className="mt-1.5 text-sm text-red-600">{errors.email.message}</p>}
         </div>
 
         {mutation.isError && (
-          <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-md">
-            <p className="text-red-800 text-sm">
+          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3">
+            <p className="text-sm text-red-800">
               Unable to send the reset link. Please try again.
             </p>
           </div>
         )}
 
-        <button
+        <Button
           type="submit"
-          disabled={isSubmitting}
-          className="w-full py-3 px-4 bg-primary-600 text-white font-medium rounded-md hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+          variant="gradient"
+          fullWidth
+          loading={isSubmitting}
+          className="py-2.5"
         >
           {isSubmitting ? 'Sending...' : 'Send reset link'}
-        </button>
+        </Button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-gray-600">
-        <Link to="/login" className="font-medium text-primary-700 hover:text-primary-800">
+      <p className="mt-6 text-center text-sm text-text-secondary">
+        <Link to="/login" className="font-medium text-brand-blue hover:text-brand-blue/80">
           Back to sign in
         </Link>
       </p>

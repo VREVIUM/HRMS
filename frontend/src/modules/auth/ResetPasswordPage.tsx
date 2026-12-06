@@ -3,8 +3,11 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useState } from 'react'
+import { CheckCircle2 } from 'lucide-react'
 import { api } from '../../services/api'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
+import { Button } from '../../components/ui/Button'
+import { fieldClasses } from '../../components/ui/fieldStyles'
 
 const resetSchema = z
   .object({
@@ -43,13 +46,13 @@ export function ResetPasswordPage() {
   if (!token) {
     return (
       <div className="text-center">
-        <h2 className="text-xl font-semibold text-gray-900 mb-2">Invalid reset link</h2>
-        <p className="text-gray-600 text-sm">
+        <h2 className="text-xl font-semibold text-text-primary mb-2">Invalid reset link</h2>
+        <p className="text-sm text-text-secondary">
           This password reset link is missing or malformed. Request a new link to continue.
         </p>
         <Link
           to="/forgot-password"
-          className="inline-block mt-6 text-sm font-medium text-primary-700 hover:text-primary-800"
+          className="mt-6 inline-block text-sm font-medium text-brand-blue hover:text-brand-blue/80"
         >
           Request a new link
         </Link>
@@ -60,16 +63,16 @@ export function ResetPasswordPage() {
   if (success) {
     return (
       <div className="text-center">
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-green-600 text-white">
-          ✓
+        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-green-100 text-green-700">
+          <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
         </div>
-        <h2 className="text-xl font-semibold text-gray-900 mb-2">Password reset</h2>
-        <p className="text-gray-600 text-sm">
+        <h2 className="text-xl font-semibold text-text-primary mb-2">Password reset</h2>
+        <p className="text-sm text-text-secondary">
           Your password has been changed and all other sessions were signed out.
         </p>
         <Link
           to="/login"
-          className="inline-block mt-6 text-sm font-medium text-primary-700 hover:text-primary-800"
+          className="mt-6 inline-block text-sm font-medium text-brand-blue hover:text-brand-blue/80"
         >
           Sign in with your new password
         </Link>
@@ -79,7 +82,10 @@ export function ResetPasswordPage() {
 
   return (
     <div>
-      <h2 className="text-xl font-semibold text-gray-900 mb-6">Choose a new password</h2>
+      <h2 className="text-xl font-semibold text-text-primary mb-2">Choose a new password</h2>
+      <p className="mb-6 text-sm text-text-secondary">
+        Use at least 12 characters with a letter, a number and a symbol.
+      </p>
 
       <form
         onSubmit={handleSubmit(async (data) => {
@@ -98,7 +104,10 @@ export function ResetPasswordPage() {
         noValidate
       >
         <div>
-          <label htmlFor="newPassword" className="block text-sm font-medium text-gray-700 mb-1">
+          <label
+            htmlFor="newPassword"
+            className="mb-1.5 block text-sm font-medium text-text-secondary"
+          >
             New Password
           </label>
           <input
@@ -106,18 +115,20 @@ export function ResetPasswordPage() {
             id="newPassword"
             type="password"
             autoComplete="new-password"
-            className={`w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 ${
-              errors.newPassword ? 'border-red-500' : 'border-gray-300'
-            }`}
+            className={fieldClasses(Boolean(errors.newPassword))}
+            aria-invalid={errors.newPassword ? true : undefined}
             disabled={isSubmitting}
           />
           {errors.newPassword && (
-            <p className="mt-1 text-sm text-red-600">{errors.newPassword.message}</p>
+            <p className="mt-1.5 text-sm text-red-600">{errors.newPassword.message}</p>
           )}
         </div>
 
         <div>
-          <label htmlFor="confirmPassword" className="block text-sm font-medium text-gray-700 mb-1">
+          <label
+            htmlFor="confirmPassword"
+            className="mb-1.5 block text-sm font-medium text-text-secondary"
+          >
             Confirm Password
           </label>
           <input
@@ -125,33 +136,34 @@ export function ResetPasswordPage() {
             id="confirmPassword"
             type="password"
             autoComplete="new-password"
-            className={`w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 ${
-              errors.confirmPassword ? 'border-red-500' : 'border-gray-300'
-            }`}
+            className={fieldClasses(Boolean(errors.confirmPassword))}
+            aria-invalid={errors.confirmPassword ? true : undefined}
             disabled={isSubmitting}
           />
           {errors.confirmPassword && (
-            <p className="mt-1 text-sm text-red-600">{errors.confirmPassword.message}</p>
+            <p className="mt-1.5 text-sm text-red-600">{errors.confirmPassword.message}</p>
           )}
         </div>
 
         {submitError && (
-          <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-md">
-            <p className="text-red-800 text-sm">{submitError}</p>
+          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3">
+            <p className="text-sm text-red-800">{submitError}</p>
           </div>
         )}
 
-        <button
+        <Button
           type="submit"
-          disabled={isSubmitting}
-          className="w-full py-3 px-4 bg-primary-600 text-white font-medium rounded-md hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+          variant="gradient"
+          fullWidth
+          loading={isSubmitting}
+          className="py-2.5"
         >
           {isSubmitting ? 'Resetting...' : 'Reset Password'}
-        </button>
+        </Button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-gray-600">
-        <Link to="/login" className="font-medium text-primary-700 hover:text-primary-800">
+      <p className="mt-6 text-center text-sm text-text-secondary">
+        <Link to="/login" className="font-medium text-brand-blue hover:text-brand-blue/80">
           Back to sign in
         </Link>
       </p>
