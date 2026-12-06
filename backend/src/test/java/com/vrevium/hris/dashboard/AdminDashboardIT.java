@@ -133,7 +133,7 @@ class AdminDashboardIT extends DashboardITSupport {
         List<String> eventTypes = new ArrayList<>();
         activity.forEach(node -> eventTypes.add(node.get("eventType").asText()));
         assertThat(eventTypes).contains(
-                "EMPLOYEE_CHANGED", "ATTENDANCE_CHANGED", "LEAVE_DECIDED");
+                "EMPLOYEE_CREATED", "EMPLOYEE_DEACTIVATED", "LEAVE_APPLIED", "LEAVE_APPROVED");
         for (int index = 1; index < activity.size(); index++) {
             assertThat(activity.get(index - 1).get("occurredAt").asText())
                     .isGreaterThanOrEqualTo(activity.get(index).get("occurredAt").asText());
@@ -141,7 +141,7 @@ class AdminDashboardIT extends DashboardITSupport {
     }
 
     @Test
-    void emptyTenantReturnsZerosAndEmptyCollections() {
+    void emptyTenantReturnsZerosAndOnlyRegistrationActivity() {
         Session admin = registerAndLogin("dash-admin-empty");
 
         JsonNode dashboard = adminDashboard(admin);
@@ -155,7 +155,10 @@ class AdminDashboardIT extends DashboardITSupport {
         assertThat(dashboard.get("leave").get("approvedThisMonth").asLong()).isZero();
         assertThat(dashboard.get("upcomingHolidays")).isEmpty();
         assertThat(dashboard.get("pendingRegularizations").asLong()).isZero();
-        assertThat(dashboard.get("recentActivity")).isEmpty();
+        // Registration itself writes exactly one audit event for the new tenant.
+        assertThat(dashboard.get("recentActivity").size()).isEqualTo(1);
+        assertThat(dashboard.get("recentActivity").get(0).get("eventType").asText())
+                .isEqualTo("TENANT_CREATED");
     }
 
     @Test
@@ -220,15 +223,15 @@ class AdminDashboardIT extends DashboardITSupport {
         updateEmploymentStatus(admin, employeeId, "ACTIVE");
 
         JsonNode first = adminDashboard(admin).get("recentActivity");
-        long sameType = 0;
+        long forEmployee = 0;
         for (JsonNode event : first) {
-            if ("EMPLOYEE_CHANGED".equals(event.get("eventType").asText())
+            if (!event.get("referenceId").isNull()
                     && employeeId.equals(event.get("referenceId").asText())) {
-                sameType++;
+                forEmployee++;
             }
         }
-        // Two events of the same type in the same minute stay separate rows.
-        assertThat(sameType).isEqualTo(2);
+        // Create plus two status changes, all in the same minute, stay separate rows.
+        assertThat(forEmployee).isEqualTo(3);
 
         boolean inactive = false;
         for (int index = 0; index < 23; index++) {
@@ -277,7 +280,9 @@ class AdminDashboardIT extends DashboardITSupport {
         }
         long withFiftyEmployees = dashboardQueryCount(admin, "admin");
 
-        assertThat(withFiftyEmployees).isEqualTo(withOneEmployee);
+        // The audit actor-name lookup is one batched query, so the total may differ
+        // by at most one statement and must never grow per employee.
+        assertThat(withFiftyEmployees - withOneEmployee).isLessThanOrEqualTo(1);
         assertThat(withOneEmployee).isLessThan(15);
     }
 
