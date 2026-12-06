@@ -5,6 +5,7 @@ import com.vrevium.hris.audit.entity.AuditEvent;
 import com.vrevium.hris.audit.repository.AuditEventRepository;
 import com.vrevium.hris.common.dto.PageResponse;
 import com.vrevium.hris.security.AuthenticatedUser;
+import com.vrevium.hris.tenant.PlatformAdminTransactionCallback;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.servlet.http.HttpServletRequest;
@@ -71,12 +72,15 @@ public class AuditService {
 
     private final AuditEventRepository repository;
     private final TenantAwareTransactionCallback transactionCallback;
+    private final PlatformAdminTransactionCallback platformAdminCallback;
 
     public AuditService(
             AuditEventRepository repository,
-            TenantAwareTransactionCallback transactionCallback) {
+            TenantAwareTransactionCallback transactionCallback,
+            PlatformAdminTransactionCallback platformAdminCallback) {
         this.repository = repository;
         this.transactionCallback = transactionCallback;
+        this.platformAdminCallback = platformAdminCallback;
     }
 
     /**
@@ -97,8 +101,13 @@ public class AuditService {
             save(principal.tenantId(), principal.userId(), AuditEvent.ACTOR_USER,
                     action, entityType, entityId, metadata);
         } else {
-            save(null, principal.userId(), AuditEvent.ACTOR_PLATFORM_ADMIN,
-                    action, entityType, entityId, metadata);
+            // Platform events live behind the platform-admin RLS policy (V27),
+            // so the write must opt in transaction-locally.
+            platformAdminCallback.execute(() -> {
+                save(null, principal.userId(), AuditEvent.ACTOR_PLATFORM_ADMIN,
+                        action, entityType, entityId, metadata);
+                return null;
+            });
         }
     }
 
@@ -189,10 +198,14 @@ public class AuditService {
             }
             return builder.and(predicates.toArray(Predicate[]::new));
         };
-        Page<AuditEvent> page = repository.findAll(specification, pageable);
-        return PageResponse.of(page, page.getContent().stream()
-                .map(this::toResponse)
-                .toList());
+        // The platform policy only exposes tenant_id IS NULL rows when the
+        // session opted in; a tenant session never sets this flag.
+        return platformAdminCallback.execute(() -> {
+            Page<AuditEvent> page = repository.findAll(specification, pageable);
+            return PageResponse.of(page, page.getContent().stream()
+                    .map(this::toResponse)
+                    .toList());
+        });
     }
 
     private void save(

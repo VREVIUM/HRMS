@@ -41,6 +41,13 @@ class AuditRlsIT extends Phase9ITSupport {
         createEmployee(first, "audit-rls-a-" + first.slug() + "@example.com", "Ann", "A");
         createEmployee(second, "audit-rls-b-" + second.slug() + "@example.com", "Bob", "B");
 
+        ownerJdbcTemplate(POSTGRES).update("""
+                INSERT INTO vrmhr_audit.audit_events
+                    (audit_id, tenant_id, actor_type, action, entity_type, entity_id)
+                VALUES (gen_random_uuid(), NULL, 'SYSTEM', 'TENANT_CREATED', 'TENANT',
+                        gen_random_uuid())
+                """);
+
         long firstExpected = ownerJdbcTemplate(POSTGRES).queryForObject(
                 "SELECT count(*) FROM vrmhr_audit.audit_events WHERE tenant_id = ?::uuid",
                 Long.class, first.tenantId());
@@ -57,8 +64,27 @@ class AuditRlsIT extends Phase9ITSupport {
             assertThat(countVisible(connection, null)).isZero();
             assertThat(countVisible(connection, first.tenantId())).isEqualTo(firstExpected);
             assertThat(countVisible(connection, second.tenantId())).isEqualTo(secondExpected);
+            // The tenant policy must not OR in platform rows: a tenant session
+            // sees zero tenant_id IS NULL rows even without a query filter (V27).
+            assertThat(countPlatformVisible(connection, first.tenantId())).isZero();
+            assertThat(countPlatformVisible(connection, second.tenantId())).isZero();
 
             connection.rollback();
+        }
+    }
+
+    private long countPlatformVisible(Connection connection, java.util.UUID tenantId)
+            throws Exception {
+        try (PreparedStatement setting = connection.prepareStatement(
+                "SELECT set_config('app.tenant_id', ?, true)")) {
+            setting.setString(1, tenantId == null ? "" : tenantId.toString());
+            setting.execute();
+        }
+        try (PreparedStatement query = connection.prepareStatement(
+                "SELECT count(*) FROM vrmhr_audit.audit_events WHERE tenant_id IS NULL");
+             ResultSet result = query.executeQuery()) {
+            result.next();
+            return result.getLong(1);
         }
     }
 

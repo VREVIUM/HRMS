@@ -13,6 +13,8 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
+import java.util.UUID;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -73,6 +75,55 @@ class AuditAccessGuardIT extends Phase9ITSupport {
         ResponseEntity<JsonNode> tenantView = exchange(
                 HttpMethod.GET, "/api/v1/audit/events", null, platform.token());
         assertThat(tenantView.getStatusCode().is4xxClientError()).isTrue();
+    }
+
+    @Test
+    void tenantAdminCannotSeePlatformEvents() {
+        Session admin = registerAndLogin("audit-platform-boundary");
+        createEmployee(admin, "boundary-" + admin.slug() + "@example.com", "Bea", "Boundary");
+        Session hr = createTenantUserWithRole(
+                POSTGRES, admin,
+                "boundary-hr-" + admin.slug() + "@example.com",
+                "HR_ADMIN", "Hana", "Hr");
+
+        UUID platformEventId = UUID.randomUUID();
+        ownerJdbcTemplate(POSTGRES).update("""
+                INSERT INTO vrmhr_audit.audit_events
+                    (audit_id, tenant_id, actor_type, action, entity_type, entity_id)
+                VALUES (?, NULL, 'SYSTEM', 'TENANT_CREATED', 'TENANT', ?)
+                """, platformEventId, platformEventId);
+
+        JsonNode tenantPage = auditEvents(admin, "size=100");
+        assertThat(tenantPage.get("totalElements").asLong()).isGreaterThan(0);
+        for (JsonNode event : tenantPage.get("content")) {
+            assertThat(event.get("tenantId").isNull()).isFalse();
+            assertThat(event.get("auditId").asText())
+                    .isNotEqualTo(platformEventId.toString());
+        }
+
+        JsonNode hrPage = auditEvents(hr, "size=100");
+        for (JsonNode event : hrPage.get("content")) {
+            assertThat(event.get("tenantId").isNull()).isFalse();
+            assertThat(event.get("auditId").asText())
+                    .isNotEqualTo(platformEventId.toString());
+        }
+
+        // The platform audience sees the platform row and no tenant rows.
+        Session platform = platformSession();
+        JsonNode platformPage = platformAuditEvents(platform);
+        boolean seen = false;
+        for (JsonNode event : platformPage.get("content")) {
+            assertThat(event.get("tenantId").isNull()).isTrue();
+            if (platformEventId.toString().equals(event.get("auditId").asText())) {
+                seen = true;
+            }
+        }
+        assertThat(seen).isTrue();
+
+        // The tenant endpoint is not for platform administrators.
+        assertThat(exchange(
+                HttpMethod.GET, "/api/v1/audit/events", null, platform.token())
+                .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
     @Test

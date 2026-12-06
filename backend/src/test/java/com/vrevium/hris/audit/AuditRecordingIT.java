@@ -1,7 +1,12 @@
 package com.vrevium.hris.audit;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.vrevium.hris.audit.service.AuditService;
+import com.vrevium.hris.lev.entity.LeaveApproval;
+import com.vrevium.hris.lev.repository.LeaveApprovalRepository;
+import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -10,6 +15,10 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
+
+import java.time.Instant;
+import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -30,6 +39,48 @@ class AuditRecordingIT extends Phase9ITSupport {
     @Override
     protected PostgreSQLContainer<?> postgresContainer() {
         return POSTGRES;
+    }
+
+    @Autowired
+    private AuditService auditService;
+
+    @Autowired
+    private TenantAwareTransactionCallback transactionCallback;
+
+    @Autowired
+    private LeaveApprovalRepository leaveApprovalRepository;
+
+    @Test
+    void auditRowRollsBackWithFailingBusinessWrite() {
+        Session admin = registerAndLogin("audit-rollback");
+        JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
+        UUID actorId = owner.queryForObject("""
+                SELECT tenant_user_id FROM vrmhr_tenant.tenant_users
+                WHERE tenant_id = ?::uuid AND email = ?
+                """, UUID.class, admin.tenantId(), admin.email());
+        UUID marker = UUID.randomUUID();
+
+        // The audit row is written first, then the business write violates the
+        // leave-approval foreign key. The shared transaction must discard both.
+        assertThatThrownBy(() -> transactionCallback.executeInTenant(
+                admin.tenantId(), () -> {
+                    auditService.recordSystem(admin.tenantId(), "LEAVE_APPROVED",
+                            "LEAVE_REQUEST", marker, Map.of("marker", "rollback"));
+                    leaveApprovalRepository.saveAndFlush(new LeaveApproval(
+                            admin.tenantId(),
+                            UUID.randomUUID(),
+                            LeaveApproval.ACTION_APPROVED,
+                            actorId,
+                            Instant.now(),
+                            "forced business failure"));
+                    return null;
+                }))
+                .isInstanceOf(Exception.class);
+
+        Long remaining = owner.queryForObject(
+                "SELECT count(*) FROM vrmhr_audit.audit_events WHERE entity_id = ?::uuid",
+                Long.class, marker);
+        assertThat(remaining).isZero();
     }
 
     @Test
