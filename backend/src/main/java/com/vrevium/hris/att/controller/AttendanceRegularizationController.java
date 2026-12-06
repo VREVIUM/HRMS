@@ -116,4 +116,12 @@ public class AttendanceRegularizationController {
             @AuthenticationPrincipal AuthenticatedUser principal) {
         return regularizationService.reject(requestId, reviewRequest, principal);
     }
+
+    @PostMapping("/{requestId}/cancel")
+    @PreAuthorize("hasAuthority('ATTENDANCE_REGULARIZATION_SELF_CREATE')")
+    public AttendanceRegularizationResponse cancel(
+            @PathVariable UUID requestId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return regularizationService.cancel(requestId, principal);
+    }
 }

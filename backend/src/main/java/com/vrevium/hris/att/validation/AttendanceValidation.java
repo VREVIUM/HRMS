@@ -35,7 +35,7 @@ public final class AttendanceValidation {
             AttendanceRecord.STATUS_WORK_FROM_HOME);
 
     public static final Set<String> REGULARIZATION_STATUSES = Set.of(
-            "PENDING", "APPROVED", "REJECTED");
+            "PENDING", "APPROVED", "REJECTED", "CANCELLED");
 
     private AttendanceValidation() {
     }
@@ -158,7 +158,7 @@ public final class AttendanceValidation {
         return new BusinessException(
                 HttpStatus.CONFLICT,
                 "ATTENDANCE_REGULARIZATION_NOT_PENDING",
-                "Only pending regularization requests can be reviewed");
+                "Only pending regularization requests can be reviewed or cancelled");
     }
 
     public static BusinessException futureDate() {

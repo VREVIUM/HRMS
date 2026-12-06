@@ -21,6 +21,7 @@ public class AttendanceRegularizationRequest extends BaseTenantEntity {
     public static final String STATUS_PENDING = "PENDING";
     public static final String STATUS_APPROVED = "APPROVED";
     public static final String STATUS_REJECTED = "REJECTED";
+    public static final String STATUS_CANCELLED = "CANCELLED";
 
     @Id
     @Column(name = "regularization_request_id", nullable = false, updatable = false)
@@ -92,6 +93,16 @@ public class AttendanceRegularizationRequest extends BaseTenantEntity {
         this.reviewedBy = reviewerId;
         this.reviewedAt = Instant.now();
         this.reviewRemarks = reviewRemarks;
+        touch(actorId);
+    }
+
+    /**
+     * Employee withdrawal while the request is still pending. The request row
+     * is its own audit trail, so cancellation does not write attendance
+     * history and does not touch the attendance record.
+     */
+    public void cancel(UUID actorId) {
+        this.requestStatus = STATUS_CANCELLED;
         touch(actorId);
     }
 

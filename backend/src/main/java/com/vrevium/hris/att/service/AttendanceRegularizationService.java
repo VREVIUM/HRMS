@@ -249,6 +249,41 @@ public class AttendanceRegularizationService {
         });
     }
 
+    /**
+     * Employee withdrawal of a pending request. The ownership check is an
+     * object-level self check through the authenticated email (D-25). The
+     * request row is its own audit trail, so this deliberately writes no
+     * attendance history and leaves the attendance record untouched.
+     */
+    public AttendanceRegularizationResponse cancel(
+            UUID requestId, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            AttendanceRegularizationRequest request =
+                    requestRepository.findActiveByIdForUpdate(requestId)
+                            .orElseThrow(() -> AttendanceValidation.notFound(
+                                    "Attendance regularization request"));
+            if (!AttendanceRegularizationRequest.STATUS_PENDING.equals(
+                    request.getRequestStatus())) {
+                throw AttendanceValidation.regularizationNotPending();
+            }
+            Employee self = accessGuard.requireSelf(principal);
+            if (!self.getEmployeeId().equals(request.getEmployeeId())) {
+                throw new BusinessException(
+                        HttpStatus.FORBIDDEN,
+                        "FORBIDDEN",
+                        "You can only cancel your own regularization requests");
+            }
+            if (periodLockService.isLocked(request.getAttendanceDate())) {
+                throw AttendanceValidation.periodLocked(request.getAttendanceDate());
+            }
+            request.cancel(actorId);
+            return AttendanceMapper.toResponse(
+                    requestRepository.saveAndFlush(request), self);
+        });
+    }
+
     private String normalizeStatus(String status) {
         if (status == null || status.isBlank()) {
             return null;
