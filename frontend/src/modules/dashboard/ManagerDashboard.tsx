@@ -62,7 +62,7 @@ export function ManagerDashboard() {
   if (query.isLoading) {
     return (
       <div className="max-w-6xl mx-auto space-y-4">
-        <h1 className="text-2xl font-bold text-gray-900">Team dashboard</h1>
+        <h1 className="text-2xl font-semibold text-text-primary">Team dashboard</h1>
         <SkeletonCards count={4} />
       </div>
     )
@@ -71,7 +71,7 @@ export function ManagerDashboard() {
   if (query.isError) {
     return (
       <div className="max-w-6xl mx-auto space-y-4">
-        <h1 className="text-2xl font-bold text-gray-900">Team dashboard</h1>
+        <h1 className="text-2xl font-semibold text-text-primary">Team dashboard</h1>
         <ErrorCard
           message="Unable to load the team dashboard."
           onRetry={() => query.refetch()}
@@ -90,8 +90,8 @@ export function ManagerDashboard() {
   return (
     <div className="max-w-6xl mx-auto space-y-4">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Team dashboard</h1>
-        <p className="text-gray-600 mt-1">Your reporting chain at a glance.</p>
+        <h1 className="text-2xl font-semibold text-text-primary">Team dashboard</h1>
+        <p className="text-text-secondary mt-1">Your reporting chain at a glance.</p>
       </div>
 
       {dashboard.team && (
@@ -141,13 +141,13 @@ export function ManagerDashboard() {
         <div className="flex flex-wrap gap-3">
           <Link
             to="/dashboard/leave/approvals"
-            className="text-sm font-medium text-primary-700 hover:underline"
+            className="text-sm font-medium text-brand-blue hover:underline"
           >
             Review team leave
           </Link>
           <Link
             to="/dashboard/attendance/regularization/review"
-            className="text-sm font-medium text-primary-700 hover:underline"
+            className="text-sm font-medium text-brand-blue hover:underline"
           >
             Review regularizations
           </Link>
@@ -163,13 +163,13 @@ export function ManagerDashboard() {
               <table className="min-w-full text-xs">
                 <thead>
                   <tr>
-                    <th className="sticky left-0 bg-white px-2 py-2 text-left font-semibold text-gray-600">
+                    <th className="sticky left-0 bg-white px-2 py-2 text-left font-semibold text-text-secondary">
                       Employee
                     </th>
                     {days.map((day) => (
                       <th
                         key={day.iso}
-                        className="px-1 py-2 text-center font-medium text-gray-500"
+                        className="px-1 py-2 text-center font-medium text-text-muted"
                       >
                         {day.label}
                       </th>
@@ -178,10 +178,10 @@ export function ManagerDashboard() {
                 </thead>
                 <tbody>
                   {groupByEmployee(dashboard.teamLeaveCalendar).map(([employeeId, entries]) => (
-                    <tr key={employeeId} className="border-t border-gray-100">
-                      <td className="sticky left-0 bg-white px-2 py-2 text-sm font-medium text-gray-900 whitespace-nowrap">
+                    <tr key={employeeId} className="border-t border-border-subtle">
+                      <td className="sticky left-0 bg-white px-2 py-2 text-sm font-medium text-text-primary whitespace-nowrap">
                         {entries[0]?.employeeName ?? entries[0]?.employeeCode ?? 'Employee'}
-                        <span className="ml-1 text-xs text-gray-500">
+                        <span className="ml-1 text-xs text-text-muted">
                           {entries[0]?.leaveTypeCode}
                         </span>
                       </td>
@@ -199,7 +199,7 @@ export function ManagerDashboard() {
                                   : undefined
                               }
                               className={`h-4 rounded ${
-                                covering ? 'bg-primary-500' : 'bg-gray-100'
+                                covering ? 'bg-brand-blue' : 'bg-surface-muted'
                               }`}
                             />
                           </td>

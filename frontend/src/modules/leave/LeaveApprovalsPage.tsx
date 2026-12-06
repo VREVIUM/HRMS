@@ -64,37 +64,37 @@ export function LeaveApprovalsPage() {
     <RequirePermission permission="LEAVE_REQUEST_APPROVE">
       <div className="max-w-6xl mx-auto space-y-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Leave Approvals</h1>
-          <p className="text-gray-600 mt-1">
+          <h1 className="text-2xl font-semibold text-text-primary">Leave Approvals</h1>
+          <p className="text-text-secondary mt-1">
             Review pending leave requests for your team or the tenant. Approval deducts the
             ledger balance and marks attendance as on leave.
           </p>
         </div>
 
         {message && (
-          <div className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+          <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
             {message}
           </div>
         )}
         {actionError && (
-          <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
             {actionError}
           </div>
         )}
 
         {pendingQuery.isLoading && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-sm text-gray-600">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-sm text-text-secondary">
             Loading pending leave requests...
           </div>
         )}
 
         {pendingQuery.isError && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
             <p className="text-sm text-red-700">Unable to load pending leave requests.</p>
             <button
               type="button"
               onClick={() => pendingQuery.refetch()}
-              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
             >
               Retry
             </button>
@@ -102,16 +102,16 @@ export function LeaveApprovalsPage() {
         )}
 
         {pendingQuery.isSuccess && requests.length === 0 && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-sm text-gray-600">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-sm text-text-secondary">
             No pending leave requests need review.
           </div>
         )}
 
         {pendingQuery.isSuccess && requests.length > 0 && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200">
-                <thead className="bg-gray-50">
+              <table className="min-w-full divide-y divide-border-default">
+                <thead className="bg-surface-bg">
                   <tr>
                     {[
                       'Employee',
@@ -125,32 +125,32 @@ export function LeaveApprovalsPage() {
                       <th
                         key={header || 'actions'}
                         scope="col"
-                        className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500"
+                        className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
                       >
                         {header}
                       </th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-border-subtle">
                   {requests.map((request) => (
                     <tr key={request.leaveRequestId}>
-                      <td className="px-4 py-3 text-sm font-medium text-gray-900">
+                      <td className="px-4 py-3 text-sm font-medium text-text-primary">
                         {request.employeeName ?? request.employeeCode ?? 'Employee'}
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-700">
+                      <td className="px-4 py-3 text-sm text-text-secondary">
                         {request.leaveTypeName ?? request.leaveTypeCode ?? 'Leave'}
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-700">
+                      <td className="px-4 py-3 text-sm text-text-secondary">
                         {formatLeaveDate(request.startDate)} –{' '}
                         {formatLeaveDate(request.endDate)}
                         {request.halfDay ? ` (${request.halfDaySide?.toLowerCase()})` : ''}
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-700">
+                      <td className="px-4 py-3 text-sm text-text-secondary">
                         {formatDays(request.totalDays)}
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-600">{request.reason}</td>
-                      <td className="px-4 py-3 text-sm text-gray-600">
+                      <td className="px-4 py-3 text-sm text-text-secondary">{request.reason}</td>
+                      <td className="px-4 py-3 text-sm text-text-secondary">
                         {formatLeaveDateTime(request.appliedAt)}
                       </td>
                       <td className="px-4 py-3 text-right text-sm">
@@ -162,7 +162,7 @@ export function LeaveApprovalsPage() {
                             setMessage(null)
                             setActionError(null)
                           }}
-                          className="text-primary-700 hover:underline"
+                          className="text-brand-blue hover:underline"
                         >
                           Review
                         </button>
@@ -176,13 +176,13 @@ export function LeaveApprovalsPage() {
         )}
 
         {selected && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 space-y-4">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-4 space-y-4">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
               <div>
-                <h2 className="text-lg font-semibold text-gray-900">
+                <h2 className="text-lg font-semibold text-text-primary">
                   Review · {selected.employeeName ?? selected.employeeCode ?? 'Employee'}
                 </h2>
-                <p className="text-sm text-gray-600">
+                <p className="text-sm text-text-secondary">
                   {selected.leaveTypeName ?? selected.leaveTypeCode} ·{' '}
                   {formatLeaveDate(selected.startDate)} –{' '}
                   {formatLeaveDate(selected.endDate)} · {formatDays(selected.totalDays)}{' '}
@@ -192,12 +192,12 @@ export function LeaveApprovalsPage() {
               <button
                 type="button"
                 onClick={() => setSelected(null)}
-                className="text-sm text-gray-600 hover:underline"
+                className="text-sm text-text-secondary hover:underline"
               >
                 Close
               </button>
             </div>
-            <p className="text-sm text-gray-700">
+            <p className="text-sm text-text-secondary">
               <span className="font-medium">Reason:</span> {selected.reason}
             </p>
             <TextAreaField
@@ -217,7 +217,7 @@ export function LeaveApprovalsPage() {
                     reviewRemarks: remarks,
                   })
                 }}
-                className="px-4 py-2 text-sm font-medium text-white bg-green-600 rounded-md hover:bg-green-700 disabled:opacity-60"
+                className="px-4 py-2 text-sm font-medium text-white bg-green-600 rounded-lg hover:bg-green-700 disabled:opacity-60"
               >
                 Approve
               </button>
@@ -230,7 +230,7 @@ export function LeaveApprovalsPage() {
                     reviewRemarks: remarks,
                   })
                 }}
-                className="px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-md hover:bg-red-700 disabled:opacity-60"
+                className="px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-60"
               >
                 Reject
               </button>

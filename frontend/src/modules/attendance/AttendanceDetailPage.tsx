@@ -162,25 +162,25 @@ export function AttendanceDetailPage() {
         <div>
           <Link
             to="/dashboard/attendance/records"
-            className="text-sm text-primary-700 hover:underline"
+            className="text-sm text-brand-blue hover:underline"
           >
             Back to attendance records
           </Link>
         </div>
 
         {recordQuery.isLoading && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-gray-600">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
             Loading attendance record...
           </div>
         )}
 
         {recordQuery.isError && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
             <p className="text-sm text-red-700">Unable to load this attendance record.</p>
             <button
               type="button"
               onClick={() => recordQuery.refetch()}
-              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
             >
               Retry
             </button>
@@ -189,13 +189,13 @@ export function AttendanceDetailPage() {
 
         {record && (
           <>
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
+            <div className="bg-white rounded-xl border border-border-default shadow-sm p-4">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <h1 className="text-2xl font-bold text-gray-900">
+                  <h1 className="text-2xl font-semibold text-text-primary">
                     {record.employeeName ?? 'Attendance record'}
                   </h1>
-                  <p className="text-sm text-gray-500">
+                  <p className="text-sm text-text-muted">
                     <span className="font-mono text-xs">{record.employeeCode}</span> ·{' '}
                     {formatDate(record.attendanceDate)}
                   </p>
@@ -238,31 +238,31 @@ export function AttendanceDetailPage() {
               ].map((item) => (
                 <div
                   key={item.label}
-                  className="bg-white rounded-lg shadow-sm border border-gray-200 p-4"
+                  className="bg-white rounded-xl border border-border-default shadow-sm p-4"
                 >
-                  <p className="text-xs uppercase tracking-wider text-gray-500">
+                  <p className="text-xs uppercase tracking-wider text-text-muted">
                     {item.label}
                   </p>
-                  <p className="mt-1 text-sm font-medium text-gray-900 break-words">
+                  <p className="mt-1 text-sm font-medium text-text-primary break-words">
                     {item.value}
                   </p>
                 </div>
               ))}
             </div>
 
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
-              <h2 className="text-sm font-semibold text-gray-900">Remarks</h2>
-              <p className="mt-1 text-sm text-gray-700">{record.remarks || 'No remarks.'}</p>
+            <div className="bg-white rounded-xl border border-border-default shadow-sm p-4">
+              <h2 className="text-sm font-semibold text-text-primary">Remarks</h2>
+              <p className="mt-1 text-sm text-text-secondary">{record.remarks || 'No remarks.'}</p>
             </div>
 
             {canWrite && (
               <form
                 onSubmit={handleSubmit(onSubmit)}
-                className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 space-y-4"
+                className="bg-white rounded-xl border border-border-default shadow-sm p-4 space-y-4"
               >
                 <div>
-                  <h2 className="text-lg font-semibold text-gray-900">HR correction</h2>
-                  <p className="text-sm text-gray-600 mt-1">
+                  <h2 className="text-lg font-semibold text-text-primary">HR correction</h2>
+                  <p className="text-sm text-text-secondary mt-1">
                     Changes are appended to the attendance history with the reason below.
                   </p>
                 </div>
@@ -323,31 +323,31 @@ export function AttendanceDetailPage() {
                   </div>
                 </div>
                 {submitError && (
-                  <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                  <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
                     {submitError}
                   </div>
                 )}
                 {successMessage && (
-                  <div className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+                  <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
                     {successMessage}
                   </div>
                 )}
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700 disabled:opacity-60"
+                  className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-60"
                 >
                   Save correction
                 </button>
               </form>
             )}
 
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-              <div className="px-4 py-3 border-b border-gray-200">
-                <h2 className="text-lg font-semibold text-gray-900">History</h2>
+            <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-hidden">
+              <div className="px-4 py-3 border-b border-border-default">
+                <h2 className="text-lg font-semibold text-text-primary">History</h2>
               </div>
               {historyQuery.isLoading && (
-                <div className="p-6 text-sm text-gray-600">Loading history...</div>
+                <div className="p-6 text-sm text-text-secondary">Loading history...</div>
               )}
               {historyQuery.isError && (
                 <div className="p-6">
@@ -355,7 +355,7 @@ export function AttendanceDetailPage() {
                   <button
                     type="button"
                     onClick={() => historyQuery.refetch()}
-                    className="mt-3 px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+                    className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
                   >
                     Retry
                   </button>
@@ -363,20 +363,20 @@ export function AttendanceDetailPage() {
               )}
               {historyQuery.isSuccess &&
                 (historyQuery.data.length === 0 ? (
-                  <div className="p-6 text-center text-sm text-gray-600">
+                  <div className="p-6 text-center text-sm text-text-secondary">
                     No corrections recorded yet.
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="min-w-full divide-y divide-gray-200">
-                      <thead className="bg-gray-50">
+                    <table className="min-w-full divide-y divide-border-default">
+                      <thead className="bg-surface-bg">
                         <tr>
                           {['Changed at', 'Type', 'Old status', 'New status', 'Reason'].map(
                             (header) => (
                               <th
                                 key={header}
                                 scope="col"
-                                className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500"
+                                className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
                               >
                                 {header}
                               </th>
@@ -384,22 +384,22 @@ export function AttendanceDetailPage() {
                           )}
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-gray-100">
+                      <tbody className="divide-y divide-border-subtle">
                         {historyQuery.data.map((entry) => (
                           <tr key={entry.attendanceHistoryId}>
-                            <td className="px-4 py-3 text-sm text-gray-700">
+                            <td className="px-4 py-3 text-sm text-text-secondary">
                               {formatDateTime(entry.effectiveFrom)}
                             </td>
-                            <td className="px-4 py-3 text-xs font-mono text-gray-700">
+                            <td className="px-4 py-3 text-xs font-mono text-text-secondary">
                               {entry.changeType}
                             </td>
-                            <td className="px-4 py-3 text-sm text-gray-700">
+                            <td className="px-4 py-3 text-sm text-text-secondary">
                               {String(entry.oldValue?.attendanceStatus ?? '-')}
                             </td>
-                            <td className="px-4 py-3 text-sm text-gray-700">
+                            <td className="px-4 py-3 text-sm text-text-secondary">
                               {String(entry.newValue?.attendanceStatus ?? '-')}
                             </td>
-                            <td className="px-4 py-3 text-sm text-gray-600">
+                            <td className="px-4 py-3 text-sm text-text-secondary">
                               {entry.changeReason || '-'}
                             </td>
                           </tr>

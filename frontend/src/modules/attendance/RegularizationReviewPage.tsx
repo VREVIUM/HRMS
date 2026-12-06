@@ -125,20 +125,20 @@ export function RegularizationReviewPage() {
     <RequirePermission permission="ATTENDANCE_REGULARIZATION_REVIEW">
       <div className="max-w-6xl mx-auto space-y-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Regularization Requests</h1>
-          <p className="text-gray-600 mt-1">
+          <h1 className="text-2xl font-semibold text-text-primary">Regularization Requests</h1>
+          <p className="text-text-secondary mt-1">
             Review missed or incorrect punches submitted by employees.
           </p>
         </div>
 
         {successMessage && (
-          <div className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+          <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
             {successMessage}
           </div>
         )}
 
         <form
-          className="bg-white rounded-lg shadow-sm border border-gray-200 p-4"
+          className="bg-white rounded-xl border border-border-default shadow-sm p-4"
           onSubmit={(event) => {
             event.preventDefault()
             setPage(0)
@@ -162,7 +162,7 @@ export function RegularizationReviewPage() {
               ]}
               placeholder="All statuses"
             />
-            <label className="block text-sm font-medium text-gray-700">
+            <label className="block text-sm font-medium text-text-secondary">
               From
               <input
                 type="date"
@@ -171,10 +171,10 @@ export function RegularizationReviewPage() {
                   setFrom(event.target.value)
                   setPage(0)
                 }}
-                className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm"
+                className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
               />
             </label>
-            <label className="block text-sm font-medium text-gray-700">
+            <label className="block text-sm font-medium text-text-secondary">
               To
               <input
                 type="date"
@@ -183,10 +183,10 @@ export function RegularizationReviewPage() {
                   setTo(event.target.value)
                   setPage(0)
                 }}
-                className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm"
+                className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
               />
             </label>
-            <label className="block text-sm font-medium text-gray-700">
+            <label className="block text-sm font-medium text-text-secondary">
               Employee
               <select
                 value={employeeId}
@@ -195,7 +195,7 @@ export function RegularizationReviewPage() {
                   setPage(0)
                 }}
                 disabled={!canReadEmployees}
-                className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm"
+                className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
               >
                 <option value="">All employees</option>
                 {employeeOptions.map((option) => (
@@ -208,7 +208,7 @@ export function RegularizationReviewPage() {
             <div className="flex items-end">
               <button
                 type="submit"
-                className="w-full px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+                className="w-full px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
               >
                 Apply filters
               </button>
@@ -217,18 +217,18 @@ export function RegularizationReviewPage() {
         </form>
 
         {requestsQuery.isLoading && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-gray-600">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
             Loading regularization requests...
           </div>
         )}
 
         {requestsQuery.isError && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
             <p className="text-sm text-red-700">Unable to load regularization requests.</p>
             <button
               type="button"
               onClick={() => requestsQuery.refetch()}
-              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
             >
               Retry
             </button>
@@ -236,15 +236,15 @@ export function RegularizationReviewPage() {
         )}
 
         {requestsQuery.isSuccess && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-hidden">
             {requests.length === 0 ? (
-              <div className="p-6 text-center text-sm text-gray-600">
+              <div className="p-6 text-center text-sm text-text-secondary">
                 No regularization requests match these filters.
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50">
+                <table className="min-w-full divide-y divide-border-default">
+                  <thead className="bg-surface-bg">
                     <tr>
                       {[
                         'Date',
@@ -258,32 +258,32 @@ export function RegularizationReviewPage() {
                         <th
                           key={header || 'actions'}
                           scope="col"
-                          className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500"
+                          className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
                         >
                           {header}
                         </th>
                       ))}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100">
+                  <tbody className="divide-y divide-border-subtle">
                     {requests.map((request) => (
                       <tr key={request.regularizationRequestId}>
-                        <td className="px-4 py-3 text-sm text-gray-900">
+                        <td className="px-4 py-3 text-sm text-text-primary">
                           {formatDate(request.attendanceDate)}
                         </td>
-                        <td className="px-4 py-3 text-sm text-gray-900">
+                        <td className="px-4 py-3 text-sm text-text-primary">
                           {request.employeeName ?? '-'}
-                          <span className="ml-2 font-mono text-xs text-gray-500">
+                          <span className="ml-2 font-mono text-xs text-text-muted">
                             {request.employeeCode}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-sm text-gray-700">
+                        <td className="px-4 py-3 text-sm text-text-secondary">
                           {formatDateTime(request.requestedCheckInAt)}
                         </td>
-                        <td className="px-4 py-3 text-sm text-gray-700">
+                        <td className="px-4 py-3 text-sm text-text-secondary">
                           {formatDateTime(request.requestedCheckOutAt)}
                         </td>
-                        <td className="px-4 py-3 text-sm text-gray-700">{request.reason}</td>
+                        <td className="px-4 py-3 text-sm text-text-secondary">{request.reason}</td>
                         <td className="px-4 py-3 text-sm">
                           <span
                             className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full ${
@@ -302,7 +302,7 @@ export function RegularizationReviewPage() {
                               setSuccessMessage(null)
                               reset({ reviewRemarks: request.reviewRemarks ?? '' })
                             }}
-                            className="text-primary-700 hover:underline"
+                            className="text-brand-blue hover:underline"
                           >
                             Review
                           </button>
@@ -315,8 +315,8 @@ export function RegularizationReviewPage() {
             )}
 
             {totalPages > 1 && (
-              <div className="flex items-center justify-between px-4 py-3 border-t border-gray-200">
-                <p className="text-sm text-gray-600">
+              <div className="flex items-center justify-between px-4 py-3 border-t border-border-default">
+                <p className="text-sm text-text-secondary">
                   Page {page + 1} of {totalPages}
                 </p>
                 <div className="flex gap-2">
@@ -324,7 +324,7 @@ export function RegularizationReviewPage() {
                     type="button"
                     disabled={page === 0}
                     onClick={() => setPage((current) => Math.max(current - 1, 0))}
-                    className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50"
+                    className="px-3 py-1.5 text-sm font-medium text-text-secondary bg-white border border-border-default rounded-lg hover:bg-surface-hover disabled:opacity-50"
                   >
                     Previous
                   </button>
@@ -332,7 +332,7 @@ export function RegularizationReviewPage() {
                     type="button"
                     disabled={page + 1 >= totalPages}
                     onClick={() => setPage((current) => current + 1)}
-                    className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50"
+                    className="px-3 py-1.5 text-sm font-medium text-text-secondary bg-white border border-border-default rounded-lg hover:bg-surface-hover disabled:opacity-50"
                   >
                     Next
                   </button>
@@ -349,22 +349,22 @@ export function RegularizationReviewPage() {
                 ? approveMutation.mutate(values)
                 : rejectMutation.mutate(values)
             )}
-            className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 space-y-4"
+            className="bg-white rounded-xl border border-border-default shadow-sm p-4 space-y-4"
           >
             <div>
-              <h2 className="text-lg font-semibold text-gray-900">
+              <h2 className="text-lg font-semibold text-text-primary">
                 Review request · {formatDate(selected.attendanceDate)}
               </h2>
-              <p className="text-sm text-gray-600 mt-1">
+              <p className="text-sm text-text-secondary mt-1">
                 {selected.employeeName} ({selected.employeeCode}) requested{' '}
                 {formatDateTime(selected.requestedCheckInAt)} to{' '}
                 {formatDateTime(selected.requestedCheckOutAt)}.
               </p>
-              <p className="text-sm text-gray-700 mt-2">{selected.reason}</p>
+              <p className="text-sm text-text-secondary mt-2">{selected.reason}</p>
             </div>
 
             {selected.status !== 'PENDING' ? (
-              <div className="rounded-md border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700">
+              <div className="rounded-lg border border-border-default bg-surface-bg px-4 py-3 text-sm text-text-secondary">
                 This request is already {selected.status.toLowerCase()}.
                 {selected.reviewRemarks ? ` Remarks: ${selected.reviewRemarks}` : ''}
               </div>
@@ -386,7 +386,7 @@ export function RegularizationReviewPage() {
                   )}
                 />
                 {actionError && (
-                  <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                  <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
                     {actionError}
                   </div>
                 )}
@@ -394,7 +394,7 @@ export function RegularizationReviewPage() {
                   <button
                     type="submit"
                     disabled={pending}
-                    className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700 disabled:opacity-60"
+                    className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-60"
                   >
                     Approve
                   </button>
@@ -402,7 +402,7 @@ export function RegularizationReviewPage() {
                     type="button"
                     disabled={pending}
                     onClick={handleSubmit((values) => rejectMutation.mutate(values))}
-                    className="px-4 py-2 text-sm font-medium text-red-700 bg-white border border-red-300 rounded-md hover:bg-red-50 disabled:opacity-60"
+                    className="px-4 py-2 text-sm font-medium text-red-700 bg-white border border-red-300 rounded-lg hover:bg-red-50 disabled:opacity-60"
                   >
                     Reject
                   </button>
@@ -412,7 +412,7 @@ export function RegularizationReviewPage() {
                       setSelected(null)
                       setActionError(null)
                     }}
-                    className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
+                    className="px-4 py-2 text-sm font-medium text-text-secondary bg-white border border-border-default rounded-lg hover:bg-surface-hover"
                   >
                     Close
                   </button>

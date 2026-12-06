@@ -183,22 +183,22 @@ export function MyLeavePage() {
     >
       <div className="max-w-6xl mx-auto space-y-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">My Leave</h1>
-          <p className="text-gray-600 mt-1">
+          <h1 className="text-2xl font-semibold text-text-primary">My Leave</h1>
+          <p className="text-text-secondary mt-1">
             Apply for leave, track approvals, and review your balances and ledger-backed
             entitlement.
           </p>
         </div>
 
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
+        <div className="bg-white rounded-xl border border-border-default shadow-sm p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h2 className="text-lg font-semibold text-gray-900">Balances</h2>
-              <p className="text-sm text-gray-600">
+              <h2 className="text-lg font-semibold text-text-primary">Balances</h2>
+              <p className="text-sm text-text-secondary">
                 Available days are derived from transactional ledger entries.
               </p>
             </div>
-            <label className="block text-sm font-medium text-gray-700">
+            <label className="block text-sm font-medium text-text-secondary">
               Balance year
               <input
                 type="number"
@@ -206,13 +206,13 @@ export function MyLeavePage() {
                 min={2000}
                 max={2100}
                 onChange={(event) => setYear(Number(event.target.value))}
-                className="mt-1 block w-32 rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm"
+                className="mt-1 block w-32 rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
               />
             </label>
           </div>
 
           {balancesQuery.isLoading && (
-            <p className="mt-4 text-sm text-gray-600">Loading leave balances...</p>
+            <p className="mt-4 text-sm text-text-secondary">Loading leave balances...</p>
           )}
           {balancesQuery.isError && (
             <div className="mt-4">
@@ -220,28 +220,28 @@ export function MyLeavePage() {
               <button
                 type="button"
                 onClick={() => balancesQuery.refetch()}
-                className="mt-2 px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+                className="mt-2 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
               >
                 Retry
               </button>
             </div>
           )}
           {balancesQuery.isSuccess && balances.length === 0 && (
-            <p className="mt-4 text-sm text-gray-600">
+            <p className="mt-4 text-sm text-text-secondary">
               No leave balances are configured for {year}.
             </p>
           )}
           {balancesQuery.isSuccess && balances.length > 0 && (
             <div className="mt-4 overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200">
-                <thead className="bg-gray-50">
+              <table className="min-w-full divide-y divide-border-default">
+                <thead className="bg-surface-bg">
                   <tr>
                     {['Leave type', 'Opening', 'Used', 'Adjusted', 'Available'].map(
                       (header) => (
                         <th
                           key={header}
                           scope="col"
-                          className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500"
+                          className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
                         >
                           {header}
                         </th>
@@ -249,22 +249,22 @@ export function MyLeavePage() {
                     )}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-border-subtle">
                   {balances.map((balance) => (
                     <tr key={balance.leaveBalanceId}>
-                      <td className="px-4 py-3 text-sm font-medium text-gray-900">
+                      <td className="px-4 py-3 text-sm font-medium text-text-primary">
                         {balance.leaveTypeName ?? balance.leaveTypeCode ?? 'Leave'}
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-700">
+                      <td className="px-4 py-3 text-sm text-text-secondary">
                         {formatDays(balance.openingDays)}
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-700">
+                      <td className="px-4 py-3 text-sm text-text-secondary">
                         {formatDays(balance.usedDays)}
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-700">
+                      <td className="px-4 py-3 text-sm text-text-secondary">
                         {formatDays(balance.adjustedDays)}
                       </td>
-                      <td className="px-4 py-3 text-sm font-semibold text-gray-900">
+                      <td className="px-4 py-3 text-sm font-semibold text-text-primary">
                         {formatDays(balance.balanceDays)}
                       </td>
                     </tr>
@@ -282,10 +282,10 @@ export function MyLeavePage() {
               setSuccessMessage(null)
               applyMutation.mutate(values)
             })}
-            className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 space-y-4"
+            className="bg-white rounded-xl border border-border-default shadow-sm p-4 space-y-4"
             noValidate
           >
-            <h2 className="text-lg font-semibold text-gray-900">Apply for leave</h2>
+            <h2 className="text-lg font-semibold text-text-primary">Apply for leave</h2>
             <div className="grid gap-4 sm:grid-cols-2">
               <Controller
                 control={control}
@@ -322,10 +322,10 @@ export function MyLeavePage() {
                   onChange: () => setPreviewEnabled(false),
                 })}
               />
-              <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
+              <label className="flex items-center gap-2 text-sm font-medium text-text-secondary">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 rounded border-gray-300 text-primary-600"
+                  className="h-4 w-4 rounded border-border-default text-brand-blue"
                   {...register('halfDay', {
                     onChange: () => setPreviewEnabled(false),
                   })}
@@ -374,22 +374,22 @@ export function MyLeavePage() {
               <button
                 type="button"
                 onClick={() => setPreviewEnabled(true)}
-                className="px-4 py-2 text-sm font-medium text-primary-700 bg-primary-50 rounded-md hover:bg-primary-100"
+                className="px-4 py-2 text-sm font-medium text-brand-blue bg-brand-blue/5 rounded-lg hover:bg-brand-blue/10"
               >
                 Calculate working days
               </button>
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700 disabled:opacity-60"
+                className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-60"
               >
                 Submit leave request
               </button>
               {previewQuery.isFetching && (
-                <span className="text-sm text-gray-600">Calculating...</span>
+                <span className="text-sm text-text-secondary">Calculating...</span>
               )}
               {previewQuery.isSuccess && (
-                <span className="text-sm text-gray-700">
+                <span className="text-sm text-text-secondary">
                   {formatDays(previewQuery.data.totalDays)} working day(s):{' '}
                   {previewQuery.data.workingDates.map(formatLeaveDate).join(', ')}
                 </span>
@@ -402,32 +402,32 @@ export function MyLeavePage() {
             </div>
 
             {formError && (
-              <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+              <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
                 {formError}
               </div>
             )}
             {successMessage && (
-              <div className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+              <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
                 {successMessage}
               </div>
             )}
           </form>
         )}
 
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
+        <div className="bg-white rounded-xl border border-border-default shadow-sm p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h2 className="text-lg font-semibold text-gray-900">My requests</h2>
-              <p className="text-sm text-gray-600">
+              <h2 className="text-lg font-semibold text-text-primary">My requests</h2>
+              <p className="text-sm text-text-secondary">
                 Pending requests can be cancelled before approval.
               </p>
             </div>
-            <label className="block text-sm font-medium text-gray-700">
+            <label className="block text-sm font-medium text-text-secondary">
               Status
               <select
                 value={status}
                 onChange={(event) => setStatus(event.target.value)}
-                className="mt-1 block w-40 rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm"
+                className="mt-1 block w-40 rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
               >
                 <option value="">All statuses</option>
                 {LEAVE_STATUSES.map((value) => (
@@ -440,7 +440,7 @@ export function MyLeavePage() {
           </div>
 
           {requestsQuery.isLoading && (
-            <p className="mt-4 text-sm text-gray-600">Loading leave requests...</p>
+            <p className="mt-4 text-sm text-text-secondary">Loading leave requests...</p>
           )}
           {requestsQuery.isError && (
             <div className="mt-4">
@@ -448,19 +448,19 @@ export function MyLeavePage() {
               <button
                 type="button"
                 onClick={() => requestsQuery.refetch()}
-                className="mt-2 px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+                className="mt-2 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
               >
                 Retry
               </button>
             </div>
           )}
           {requestsQuery.isSuccess && requests.length === 0 && (
-            <p className="mt-4 text-sm text-gray-600">You have no leave requests yet.</p>
+            <p className="mt-4 text-sm text-text-secondary">You have no leave requests yet.</p>
           )}
           {requestsQuery.isSuccess && requests.length > 0 && (
             <div className="mt-4 overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200">
-                <thead className="bg-gray-50">
+              <table className="min-w-full divide-y divide-border-default">
+                <thead className="bg-surface-bg">
                   <tr>
                     {[
                       'Type',
@@ -474,40 +474,40 @@ export function MyLeavePage() {
                       <th
                         key={header || 'actions'}
                         scope="col"
-                        className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500"
+                        className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
                       >
                         {header}
                       </th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-border-subtle">
                   {requests.map((request) => (
                     <tr key={request.leaveRequestId}>
-                      <td className="px-4 py-3 text-sm font-medium text-gray-900">
+                      <td className="px-4 py-3 text-sm font-medium text-text-primary">
                         {request.leaveTypeName ?? request.leaveTypeCode ?? 'Leave'}
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-700">
+                      <td className="px-4 py-3 text-sm text-text-secondary">
                         {formatLeaveDate(request.startDate)} –{' '}
                         {formatLeaveDate(request.endDate)}
                         {request.halfDay ? ` (${request.halfDaySide?.toLowerCase()})` : ''}
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-700">
+                      <td className="px-4 py-3 text-sm text-text-secondary">
                         {formatDays(request.totalDays)}
                       </td>
                       <td className="px-4 py-3 text-sm">
                         <span
                           className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${
                             LEAVE_STATUS_CLASSES[request.status as LeaveRequestStatus] ??
-                            'bg-gray-100 text-gray-700'
+                            'bg-surface-muted text-text-secondary'
                           }`}
                         >
                           {LEAVE_STATUS_LABELS[request.status as LeaveRequestStatus] ??
                             request.status}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-600">{request.reason}</td>
-                      <td className="px-4 py-3 text-sm text-gray-600">
+                      <td className="px-4 py-3 text-sm text-text-secondary">{request.reason}</td>
+                      <td className="px-4 py-3 text-sm text-text-secondary">
                         {formatLeaveDate(request.appliedAt)}
                       </td>
                       <td className="px-4 py-3 text-right text-sm">

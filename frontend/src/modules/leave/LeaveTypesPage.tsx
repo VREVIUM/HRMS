@@ -126,8 +126,8 @@ export function LeaveTypesPage() {
     <RequirePermission permission="LEAVE_TYPE_READ">
       <div className="max-w-5xl mx-auto space-y-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Leave Types</h1>
-          <p className="text-gray-600 mt-1">
+          <h1 className="text-2xl font-semibold text-text-primary">Leave Types</h1>
+          <p className="text-text-secondary mt-1">
             Configure the leave categories available to employees, including paid and unpaid
             classifications.
           </p>
@@ -140,11 +140,11 @@ export function LeaveTypesPage() {
               setSuccessMessage(null)
               saveMutation.mutate(values)
             })}
-            className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 space-y-4"
+            className="bg-white rounded-xl border border-border-default shadow-sm p-4 space-y-4"
             noValidate
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-gray-900">
+              <h2 className="text-lg font-semibold text-text-primary">
                 {editing ? `Edit leave type · ${editing.leaveTypeCode}` : 'New leave type'}
               </h2>
               {editing && (
@@ -154,7 +154,7 @@ export function LeaveTypesPage() {
                     setEditing(null)
                     setFormError(null)
                   }}
-                  className="text-sm text-gray-600 hover:underline"
+                  className="text-sm text-text-secondary hover:underline"
                 >
                   Cancel edit
                 </button>
@@ -173,18 +173,18 @@ export function LeaveTypesPage() {
                 error={errors.leaveTypeName?.message}
                 {...register('leaveTypeName')}
               />
-              <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
+              <label className="flex items-center gap-2 text-sm font-medium text-text-secondary">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 rounded border-gray-300 text-primary-600"
+                  className="h-4 w-4 rounded border-border-default text-brand-blue"
                   {...register('paid')}
                 />
                 Paid leave
               </label>
-              <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
+              <label className="flex items-center gap-2 text-sm font-medium text-text-secondary">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 rounded border-gray-300 text-primary-600"
+                  className="h-4 w-4 rounded border-border-default text-brand-blue"
                   {...register('active')}
                 />
                 Active
@@ -208,19 +208,19 @@ export function LeaveTypesPage() {
               </div>
             </div>
             {formError && (
-              <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+              <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
                 {formError}
               </div>
             )}
             {successMessage && (
-              <div className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+              <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
                 {successMessage}
               </div>
             )}
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700 disabled:opacity-60"
+              className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-60"
             >
               {editing ? 'Save changes' : 'Create leave type'}
             </button>
@@ -228,18 +228,18 @@ export function LeaveTypesPage() {
         )}
 
         {typesQuery.isLoading && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-sm text-gray-600">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-sm text-text-secondary">
             Loading leave types...
           </div>
         )}
 
         {typesQuery.isError && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
             <p className="text-sm text-red-700">Unable to load leave types.</p>
             <button
               type="button"
               onClick={() => typesQuery.refetch()}
-              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
             >
               Retry
             </button>
@@ -247,23 +247,23 @@ export function LeaveTypesPage() {
         )}
 
         {typesQuery.isSuccess && types.length === 0 && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-sm text-gray-600">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-sm text-text-secondary">
             No leave types configured yet.
           </div>
         )}
 
         {typesQuery.isSuccess && types.length > 0 && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200">
-                <thead className="bg-gray-50">
+              <table className="min-w-full divide-y divide-border-default">
+                <thead className="bg-surface-bg">
                   <tr>
                     {['Code', 'Name', 'Paid', 'Status', 'Description', ''].map(
                       (header) => (
                         <th
                           key={header || 'actions'}
                           scope="col"
-                          className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500"
+                          className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
                         >
                           {header}
                         </th>
@@ -271,16 +271,16 @@ export function LeaveTypesPage() {
                     )}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-border-subtle">
                   {types.map((type) => (
                     <tr key={type.leaveTypeId}>
-                      <td className="px-4 py-3 text-sm font-medium text-gray-900">
+                      <td className="px-4 py-3 text-sm font-medium text-text-primary">
                         {type.leaveTypeCode}
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-900">
+                      <td className="px-4 py-3 text-sm text-text-primary">
                         {type.leaveTypeName}
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-700">
+                      <td className="px-4 py-3 text-sm text-text-secondary">
                         {type.paid ? 'Paid' : 'Unpaid'}
                       </td>
                       <td className="px-4 py-3 text-sm">
@@ -288,13 +288,13 @@ export function LeaveTypesPage() {
                           className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${
                             type.active
                               ? 'bg-green-100 text-green-800'
-                              : 'bg-gray-100 text-gray-700'
+                              : 'bg-surface-muted text-text-secondary'
                           }`}
                         >
                           {type.active ? 'Active' : 'Inactive'}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-600">
+                      <td className="px-4 py-3 text-sm text-text-secondary">
                         {type.description || '-'}
                       </td>
                       <td className="px-4 py-3 text-right text-sm">
@@ -307,7 +307,7 @@ export function LeaveTypesPage() {
                                 setFormError(null)
                                 setSuccessMessage(null)
                               }}
-                              className="text-primary-700 hover:underline"
+                              className="text-brand-blue hover:underline"
                             >
                               Edit
                             </button>

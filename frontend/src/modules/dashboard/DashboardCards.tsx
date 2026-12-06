@@ -10,9 +10,9 @@ export function SectionCard({
   children: ReactNode
 }) {
   return (
-    <section className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6">
+    <section className="bg-white rounded-xl border border-border-default shadow-sm p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
+        <h2 className="text-lg font-semibold text-text-primary">{title}</h2>
         {action}
       </div>
       <div className="mt-4">{children}</div>
@@ -38,12 +38,12 @@ export function StatCard({
         ? 'text-amber-700'
         : tone === 'danger'
           ? 'text-red-700'
-          : 'text-gray-900'
+          : 'text-text-primary'
   return (
-    <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
-      <p className="text-sm text-gray-500">{label}</p>
+    <div className="bg-white rounded-xl border border-border-default shadow-sm p-4">
+      <p className="text-sm text-text-muted">{label}</p>
       <p className={`mt-1 text-2xl font-semibold ${toneClass}`}>{value}</p>
-      {hint && <p className="mt-1 text-xs text-gray-500">{hint}</p>}
+      {hint && <p className="mt-1 text-xs text-text-muted">{hint}</p>}
     </div>
   )
 }
@@ -54,10 +54,10 @@ export function SkeletonCards({ count = 4 }: { count?: number }) {
       {Array.from({ length: count }).map((_, index) => (
         <div
           key={index}
-          className="bg-white rounded-lg shadow-sm border border-gray-200 p-4"
+          className="bg-white rounded-xl border border-border-default shadow-sm p-4"
         >
-          <div className="h-3 w-24 animate-pulse rounded bg-gray-200" />
-          <div className="mt-3 h-7 w-12 animate-pulse rounded bg-gray-200" />
+          <div className="h-3 w-24 animate-pulse rounded bg-surface-muted" />
+          <div className="mt-3 h-7 w-12 animate-pulse rounded bg-surface-muted" />
         </div>
       ))}
     </div>
@@ -77,7 +77,7 @@ export function ErrorCard({
       <button
         type="button"
         onClick={onRetry}
-        className="mt-3 px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+        className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
       >
         Retry
       </button>
@@ -86,5 +86,5 @@ export function ErrorCard({
 }
 
 export function EmptyState({ message }: { message: string }) {
-  return <p className="text-sm text-gray-600">{message}</p>
+  return <p className="text-sm text-text-secondary">{message}</p>
 }

@@ -15,7 +15,7 @@ const ATTENDANCE_CHIPS = [
   { key: 'present', label: 'Present', className: 'bg-green-100 text-green-800' },
   { key: 'absent', label: 'Absent', className: 'bg-red-100 text-red-800' },
   { key: 'onLeave', label: 'On leave', className: 'bg-amber-100 text-amber-800' },
-  { key: 'weeklyOff', label: 'Weekly off', className: 'bg-gray-100 text-gray-700' },
+  { key: 'weeklyOff', label: 'Weekly off', className: 'bg-surface-muted text-text-secondary' },
   { key: 'holiday', label: 'Holiday', className: 'bg-blue-100 text-blue-800' },
   { key: 'notMarked', label: 'Not marked', className: 'bg-slate-100 text-slate-700' },
 ] as const
@@ -33,7 +33,7 @@ export function AdminDashboard() {
   if (query.isLoading) {
     return (
       <div className="max-w-6xl mx-auto space-y-4">
-        <h1 className="text-2xl font-bold text-gray-900">{welcome}</h1>
+        <h1 className="text-2xl font-semibold text-text-primary">{welcome}</h1>
         <SkeletonCards count={8} />
       </div>
     )
@@ -42,7 +42,7 @@ export function AdminDashboard() {
   if (query.isError) {
     return (
       <div className="max-w-6xl mx-auto space-y-4">
-        <h1 className="text-2xl font-bold text-gray-900">{welcome}</h1>
+        <h1 className="text-2xl font-semibold text-text-primary">{welcome}</h1>
         <ErrorCard
           message="Unable to load the dashboard."
           onRetry={() => query.refetch()}
@@ -59,8 +59,8 @@ export function AdminDashboard() {
   return (
     <div className="max-w-6xl mx-auto space-y-4">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">{welcome}</h1>
-        <p className="text-gray-600 mt-1">Today at a glance across your organisation.</p>
+        <h1 className="text-2xl font-semibold text-text-primary">{welcome}</h1>
+        <p className="text-text-secondary mt-1">Today at a glance across your organisation.</p>
       </div>
 
       {dashboard.employees && (
@@ -133,13 +133,13 @@ export function AdminDashboard() {
         <div className="flex flex-wrap gap-3">
           <Link
             to="/dashboard/leave/approvals"
-            className="text-sm font-medium text-primary-700 hover:underline"
+            className="text-sm font-medium text-brand-blue hover:underline"
           >
             Review leave approvals
           </Link>
           <Link
             to="/dashboard/attendance/regularization/review"
-            className="text-sm font-medium text-primary-700 hover:underline"
+            className="text-sm font-medium text-brand-blue hover:underline"
           >
             Review regularizations
           </Link>
@@ -151,16 +151,16 @@ export function AdminDashboard() {
           {dashboard.upcomingHolidays.length === 0 ? (
             <EmptyState message="No holidays scheduled in the next 30 days." />
           ) : (
-            <ul className="divide-y divide-gray-100">
+            <ul className="divide-y divide-border-subtle">
               {dashboard.upcomingHolidays.map((holiday) => (
                 <li
                   key={`${holiday.holidayDate}-${holiday.holidayName}`}
                   className="flex flex-wrap items-center justify-between gap-2 py-2"
                 >
-                  <span className="text-sm font-medium text-gray-900">
+                  <span className="text-sm font-medium text-text-primary">
                     {holiday.holidayName}
                   </span>
-                  <span className="text-sm text-gray-600">
+                  <span className="text-sm text-text-secondary">
                     {formatLeaveDate(holiday.holidayDate)}
                     {holiday.applicableWorkLocationName
                       ? ` · ${holiday.applicableWorkLocationName}`
@@ -184,10 +184,10 @@ export function AdminDashboard() {
                   key={`${activity.eventType}-${activity.referenceId}-${activity.occurredAt}`}
                   className="flex gap-3"
                 >
-                  <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary-500" />
+                  <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand-blue" />
                   <div>
-                    <p className="text-sm text-gray-900">{activity.summary}</p>
-                    <p className="text-xs text-gray-500">
+                    <p className="text-sm text-text-primary">{activity.summary}</p>
+                    <p className="text-xs text-text-muted">
                       {formatLeaveDateTime(activity.occurredAt)}
                       {activity.actorName ? ` · ${activity.actorName}` : ''}
                     </p>

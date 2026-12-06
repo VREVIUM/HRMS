@@ -48,21 +48,21 @@ export function EmployeeUserAccountPanel({ employee }: { employee: EmployeeDetai
   })
 
   return (
-    <section className="rounded-lg border border-gray-200 bg-white p-4">
-      <h2 className="text-sm font-semibold text-gray-900">User account</h2>
-      <p className="mt-1 text-sm text-gray-600">
+    <section className="rounded-lg border border-border-default bg-white p-4">
+      <h2 className="text-sm font-semibold text-text-primary">User account</h2>
+      <p className="mt-1 text-sm text-text-secondary">
         {employee.provisioned
           ? `Provisioned (${employee.tenantUserId ?? 'linked'}). The employee signs in with their official email.`
           : 'No login account. Provision one when the employee should use self-service.'}
       </p>
 
       {message && (
-        <p role="status" className="mt-3 rounded-md bg-green-50 p-2 text-sm text-green-800">
+        <p role="status" className="mt-3 rounded-lg bg-green-50 p-2 text-sm text-green-800">
           {message}
         </p>
       )}
       {error && (
-        <p role="alert" className="mt-3 rounded-md bg-red-50 p-2 text-sm text-red-800">
+        <p role="alert" className="mt-3 rounded-lg bg-red-50 p-2 text-sm text-red-800">
           {error}
         </p>
       )}
@@ -74,7 +74,7 @@ export function EmployeeUserAccountPanel({ employee }: { employee: EmployeeDetai
               type="button"
               onClick={() => provisionMutation.mutate()}
               disabled={provisionMutation.isPending}
-              className="rounded-md bg-primary-600 px-3 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50"
+              className="rounded-lg bg-brand-blue px-3 py-2 text-sm font-medium text-white hover:bg-brand-blue/90 disabled:opacity-50"
             >
               {provisionMutation.isPending ? 'Provisioning...' : 'Provision user'}
             </button>
@@ -87,7 +87,7 @@ export function EmployeeUserAccountPanel({ employee }: { employee: EmployeeDetai
                 }
               }}
               disabled={deprovisionMutation.isPending}
-              className="rounded-md bg-red-50 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
+              className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
             >
               {deprovisionMutation.isPending ? 'Deprovisioning...' : 'Deprovision user'}
             </button>

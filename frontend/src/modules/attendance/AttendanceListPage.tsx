@@ -176,8 +176,8 @@ export function AttendanceListPage() {
       <div className="max-w-6xl mx-auto space-y-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">Attendance Records</h1>
-            <p className="text-gray-600 mt-1">
+            <h1 className="text-2xl font-semibold text-text-primary">Attendance Records</h1>
+            <p className="text-text-secondary mt-1">
               Review attendance and record manual entries or corrections.
             </p>
           </div>
@@ -185,7 +185,7 @@ export function AttendanceListPage() {
             <button
               type="button"
               onClick={() => setShowEntry((current) => !current)}
-              className="inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+              className="inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
             >
               {showEntry ? 'Hide manual entry' : 'Manual entry'}
             </button>
@@ -195,9 +195,9 @@ export function AttendanceListPage() {
         {showEntry && canWrite && (
           <form
             onSubmit={handleSubmit(onSubmit)}
-            className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 space-y-4"
+            className="bg-white rounded-xl border border-border-default shadow-sm p-4 space-y-4"
           >
-            <h2 className="text-lg font-semibold text-gray-900">Manual attendance entry</h2>
+            <h2 className="text-lg font-semibold text-text-primary">Manual attendance entry</h2>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <SelectField
                 label="Employee"
@@ -257,19 +257,19 @@ export function AttendanceListPage() {
               </div>
             </div>
             {submitError && (
-              <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+              <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
                 {submitError}
               </div>
             )}
             {successMessage && (
-              <div className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+              <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
                 {successMessage}
               </div>
             )}
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700 disabled:opacity-60"
+              className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-60"
             >
               Save record
             </button>
@@ -277,7 +277,7 @@ export function AttendanceListPage() {
         )}
 
         <form
-          className="bg-white rounded-lg shadow-sm border border-gray-200 p-4"
+          className="bg-white rounded-xl border border-border-default shadow-sm p-4"
           onSubmit={(event) => {
             event.preventDefault()
             setPage(0)
@@ -285,7 +285,7 @@ export function AttendanceListPage() {
           }}
         >
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            <label className="block text-sm font-medium text-gray-700">
+            <label className="block text-sm font-medium text-text-secondary">
               From
               <input
                 type="date"
@@ -294,10 +294,10 @@ export function AttendanceListPage() {
                   setFrom(event.target.value)
                   setPage(0)
                 }}
-                className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm"
+                className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
               />
             </label>
-            <label className="block text-sm font-medium text-gray-700">
+            <label className="block text-sm font-medium text-text-secondary">
               To
               <input
                 type="date"
@@ -306,10 +306,10 @@ export function AttendanceListPage() {
                   setTo(event.target.value)
                   setPage(0)
                 }}
-                className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm"
+                className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
               />
             </label>
-            <label className="block text-sm font-medium text-gray-700">
+            <label className="block text-sm font-medium text-text-secondary">
               Employee
               <select
                 value={employeeFilter}
@@ -318,7 +318,7 @@ export function AttendanceListPage() {
                   setPage(0)
                 }}
                 disabled={!canReadEmployees}
-                className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm"
+                className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
               >
                 <option value="">All employees</option>
                 {employeeOptions.map((option) => (
@@ -328,7 +328,7 @@ export function AttendanceListPage() {
                 ))}
               </select>
             </label>
-            <label className="block text-sm font-medium text-gray-700">
+            <label className="block text-sm font-medium text-text-secondary">
               Status
               <select
                 value={statusFilter}
@@ -336,7 +336,7 @@ export function AttendanceListPage() {
                   setStatusFilter(event.target.value)
                   setPage(0)
                 }}
-                className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm"
+                className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
               >
                 <option value="">All statuses</option>
                 {ATTENDANCE_STATUSES.map((status) => (
@@ -349,7 +349,7 @@ export function AttendanceListPage() {
             <div className="flex items-end">
               <button
                 type="submit"
-                className="w-full px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+                className="w-full px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
               >
                 Apply filters
               </button>
@@ -358,18 +358,18 @@ export function AttendanceListPage() {
         </form>
 
         {recordsQuery.isLoading && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-gray-600">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
             Loading attendance records...
           </div>
         )}
 
         {recordsQuery.isError && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
             <p className="text-red-700 text-sm">Unable to load attendance records.</p>
             <button
               type="button"
               onClick={() => recordsQuery.refetch()}
-              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
             >
               Retry
             </button>
@@ -377,15 +377,15 @@ export function AttendanceListPage() {
         )}
 
         {recordsQuery.isSuccess && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-hidden">
             {records.length === 0 ? (
-              <div className="p-6 text-center text-sm text-gray-600">
+              <div className="p-6 text-center text-sm text-text-secondary">
                 No attendance records match these filters.
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50">
+                <table className="min-w-full divide-y divide-border-default">
+                  <thead className="bg-surface-bg">
                     <tr>
                       {[
                         'Date',
@@ -400,22 +400,22 @@ export function AttendanceListPage() {
                         <th
                           key={header || 'actions'}
                           scope="col"
-                          className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500"
+                          className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
                         >
                           {header}
                         </th>
                       ))}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100">
+                  <tbody className="divide-y divide-border-subtle">
                     {records.map((record) => (
                       <tr key={record.attendanceId}>
-                        <td className="px-4 py-3 text-sm text-gray-900">
+                        <td className="px-4 py-3 text-sm text-text-primary">
                           {formatDate(record.attendanceDate)}
                         </td>
-                        <td className="px-4 py-3 text-sm text-gray-900">
+                        <td className="px-4 py-3 text-sm text-text-primary">
                           {record.employeeName ?? '-'}
-                          <span className="ml-2 font-mono text-xs text-gray-500">
+                          <span className="ml-2 font-mono text-xs text-text-muted">
                             {record.employeeCode}
                           </span>
                         </td>
@@ -428,22 +428,22 @@ export function AttendanceListPage() {
                             {statusLabel(record.status)}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-sm text-gray-700">
+                        <td className="px-4 py-3 text-sm text-text-secondary">
                           {formatTime(record.checkInAt)}
                         </td>
-                        <td className="px-4 py-3 text-sm text-gray-700">
+                        <td className="px-4 py-3 text-sm text-text-secondary">
                           {formatTime(record.checkOutAt)}
                         </td>
-                        <td className="px-4 py-3 text-sm text-gray-700">
+                        <td className="px-4 py-3 text-sm text-text-secondary">
                           {formatMinutes(record.workedMinutes)}
                         </td>
-                        <td className="px-4 py-3 text-xs text-gray-600">
+                        <td className="px-4 py-3 text-xs text-text-secondary">
                           {record.checkInSource ?? '-'}
                         </td>
                         <td className="px-4 py-3 text-right text-sm">
                           <Link
                             to={`/dashboard/attendance/records/${record.attendanceId}`}
-                            className="text-primary-700 hover:underline"
+                            className="text-brand-blue hover:underline"
                           >
                             View
                           </Link>
@@ -456,8 +456,8 @@ export function AttendanceListPage() {
             )}
 
             {totalPages > 1 && (
-              <div className="flex items-center justify-between px-4 py-3 border-t border-gray-200">
-                <p className="text-sm text-gray-600">
+              <div className="flex items-center justify-between px-4 py-3 border-t border-border-default">
+                <p className="text-sm text-text-secondary">
                   Page {page + 1} of {totalPages}
                 </p>
                 <div className="flex gap-2">
@@ -465,7 +465,7 @@ export function AttendanceListPage() {
                     type="button"
                     disabled={page === 0}
                     onClick={() => setPage((current) => Math.max(current - 1, 0))}
-                    className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50"
+                    className="px-3 py-1.5 text-sm font-medium text-text-secondary bg-white border border-border-default rounded-lg hover:bg-surface-hover disabled:opacity-50"
                   >
                     Previous
                   </button>
@@ -473,7 +473,7 @@ export function AttendanceListPage() {
                     type="button"
                     disabled={page + 1 >= totalPages}
                     onClick={() => setPage((current) => current + 1)}
-                    className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50"
+                    className="px-3 py-1.5 text-sm font-medium text-text-secondary bg-white border border-border-default rounded-lg hover:bg-surface-hover disabled:opacity-50"
                   >
                     Next
                   </button>

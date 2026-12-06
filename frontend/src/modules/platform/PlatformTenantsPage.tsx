@@ -23,7 +23,7 @@ function statusClasses(status: number): string {
   if (status === 2) {
     return 'bg-red-50 text-red-700'
   }
-  return 'bg-gray-100 text-gray-700'
+  return 'bg-surface-muted text-text-secondary'
 }
 
 export function PlatformTenantsPage() {
@@ -61,9 +61,9 @@ export function PlatformTenantsPage() {
 
   if (!isPlatformAdmin) {
     return (
-      <div className="max-w-2xl mx-auto bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-        <h1 className="text-lg font-semibold text-gray-900">Access denied</h1>
-        <p className="text-sm text-gray-600 mt-2">
+      <div className="max-w-2xl mx-auto bg-white rounded-xl border border-border-default shadow-sm p-6">
+        <h1 className="text-lg font-semibold text-text-primary">Access denied</h1>
+        <p className="text-sm text-text-secondary mt-2">
           This area requires the PLATFORM_ADMIN role.
         </p>
       </div>
@@ -73,28 +73,28 @@ export function PlatformTenantsPage() {
   return (
     <div className="max-w-5xl mx-auto space-y-4">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Tenants</h1>
-        <p className="text-gray-600 mt-1">Platform-wide tenant registry.</p>
+        <h1 className="text-2xl font-semibold text-text-primary">Tenants</h1>
+        <p className="text-text-secondary mt-1">Platform-wide tenant registry.</p>
       </div>
 
       {actionError && (
-        <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-md">
+        <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg">
           <p className="text-red-800 text-sm">{actionError}</p>
         </div>
       )}
 
       {tenantsQuery.isLoading && (
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-gray-600">
+        <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
           Loading tenants...
         </div>
       )}
 
       {tenantsQuery.isError && (
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+        <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
           <p className="text-red-700 text-sm">Unable to load tenants.</p>
           <button
             onClick={() => tenantsQuery.refetch()}
-            className="mt-3 px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+            className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
           >
             Retry
           </button>
@@ -103,21 +103,21 @@ export function PlatformTenantsPage() {
 
       {tenantsQuery.data && (
         <>
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-            <table className="min-w-full divide-y divide-gray-200 text-sm">
-              <thead className="bg-gray-50">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-hidden">
+            <table className="min-w-full divide-y divide-border-default text-sm">
+              <thead className="bg-surface-bg">
                 <tr>
-                  <th className="px-4 py-3 text-left font-medium text-gray-600">Tenant</th>
-                  <th className="px-4 py-3 text-left font-medium text-gray-600">Business email</th>
-                  <th className="px-4 py-3 text-left font-medium text-gray-600">Status</th>
-                  <th className="px-4 py-3 text-left font-medium text-gray-600">Created</th>
-                  <th className="px-4 py-3 text-right font-medium text-gray-600">Actions</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Tenant</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Business email</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Status</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Created</th>
+                  <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-text-muted">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100">
+              <tbody className="divide-y divide-border-subtle">
                 {tenantsQuery.data.content.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-6 text-center text-gray-500">
+                    <td colSpan={5} className="px-4 py-6 text-center text-text-muted">
                       No tenants found.
                     </td>
                   </tr>
@@ -125,10 +125,10 @@ export function PlatformTenantsPage() {
                   tenantsQuery.data.content.map((tenant) => (
                     <tr key={tenant.tenantId}>
                       <td className="px-4 py-3">
-                        <div className="font-medium text-gray-900">{tenant.displayName}</div>
-                        <div className="text-gray-500 font-mono text-xs">{tenant.slug}</div>
+                        <div className="font-medium text-text-primary">{tenant.displayName}</div>
+                        <div className="text-text-muted font-mono text-xs">{tenant.slug}</div>
                       </td>
-                      <td className="px-4 py-3 text-gray-700">{tenant.businessEmail}</td>
+                      <td className="px-4 py-3 text-text-secondary">{tenant.businessEmail}</td>
                       <td className="px-4 py-3">
                         <span
                           className={`px-2 py-1 rounded-full text-xs font-medium ${statusClasses(
@@ -138,7 +138,7 @@ export function PlatformTenantsPage() {
                           {statusLabel(tenant.status)}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-gray-700">
+                      <td className="px-4 py-3 text-text-secondary">
                         {new Date(tenant.createdAt).toLocaleDateString()}
                       </td>
                       <td className="px-4 py-3 text-right">
@@ -151,7 +151,7 @@ export function PlatformTenantsPage() {
                               })
                             }
                             disabled={statusMutation.isPending}
-                            className="px-3 py-1.5 text-xs font-medium text-red-700 bg-red-50 rounded-md hover:bg-red-100 disabled:opacity-50"
+                            className="px-3 py-1.5 text-xs font-medium text-red-700 bg-red-50 rounded-lg hover:bg-red-100 disabled:opacity-50"
                           >
                             Suspend
                           </button>
@@ -164,7 +164,7 @@ export function PlatformTenantsPage() {
                               })
                             }
                             disabled={statusMutation.isPending}
-                            className="px-3 py-1.5 text-xs font-medium text-green-700 bg-green-50 rounded-md hover:bg-green-100 disabled:opacity-50"
+                            className="px-3 py-1.5 text-xs font-medium text-green-700 bg-green-50 rounded-lg hover:bg-green-100 disabled:opacity-50"
                           >
                             Activate
                           </button>
@@ -177,7 +177,7 @@ export function PlatformTenantsPage() {
             </table>
           </div>
 
-          <div className="flex items-center justify-between text-sm text-gray-600">
+          <div className="flex items-center justify-between text-sm text-text-secondary">
             <span>
               Page {tenantsQuery.data.page + 1} of {Math.max(tenantsQuery.data.totalPages, 1)} ·{' '}
               {tenantsQuery.data.totalElements} tenants
@@ -186,14 +186,14 @@ export function PlatformTenantsPage() {
               <button
                 onClick={() => setPage((current) => Math.max(current - 1, 0))}
                 disabled={page === 0}
-                className="px-3 py-1.5 rounded-md border border-gray-300 disabled:opacity-50"
+                className="px-3 py-1.5 rounded-lg border border-border-default disabled:opacity-50"
               >
                 Previous
               </button>
               <button
                 onClick={() => setPage((current) => current + 1)}
                 disabled={page + 1 >= tenantsQuery.data.totalPages}
-                className="px-3 py-1.5 rounded-md border border-gray-300 disabled:opacity-50"
+                className="px-3 py-1.5 rounded-lg border border-border-default disabled:opacity-50"
               >
                 Next
               </button>

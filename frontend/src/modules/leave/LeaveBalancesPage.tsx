@@ -145,13 +145,13 @@ export function LeaveBalancesPage() {
       <div className="max-w-6xl mx-auto space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">Leave Balances</h1>
-            <p className="text-gray-600 mt-1">
+            <h1 className="text-2xl font-semibold text-text-primary">Leave Balances</h1>
+            <p className="text-text-secondary mt-1">
               Review ledger-backed balances, initialize a year, and record auditable
               adjustments.
             </p>
           </div>
-          <label className="block text-sm font-medium text-gray-700">
+          <label className="block text-sm font-medium text-text-secondary">
             Balance year
             <input
               type="number"
@@ -159,17 +159,17 @@ export function LeaveBalancesPage() {
               min={2000}
               max={2100}
               onChange={(event) => setYear(Number(event.target.value))}
-              className="mt-1 block w-32 rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm"
+              className="mt-1 block w-32 rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
             />
           </label>
         </div>
 
         {canInitialize && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="text-lg font-semibold text-gray-900">Initialize year</h2>
-                <p className="text-sm text-gray-600">
+                <h2 className="text-lg font-semibold text-text-primary">Initialize year</h2>
+                <p className="text-sm text-text-secondary">
                   Creates opening balances from the applicable policy for every active
                   employee. Existing balances are skipped.
                 </p>
@@ -182,7 +182,7 @@ export function LeaveBalancesPage() {
                   setActionError(null)
                   initializeMutation.mutate()
                 }}
-                className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700 disabled:opacity-60"
+                className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-60"
               >
                 Initialize {year}
               </button>
@@ -191,29 +191,29 @@ export function LeaveBalancesPage() {
         )}
 
         {message && (
-          <div className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+          <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
             {message}
           </div>
         )}
         {actionError && (
-          <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
             {actionError}
           </div>
         )}
 
         {balancesQuery.isLoading && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-sm text-gray-600">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-sm text-text-secondary">
             Loading leave balances...
           </div>
         )}
 
         {balancesQuery.isError && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
             <p className="text-sm text-red-700">Unable to load leave balances.</p>
             <button
               type="button"
               onClick={() => balancesQuery.refetch()}
-              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
             >
               Retry
             </button>
@@ -221,16 +221,16 @@ export function LeaveBalancesPage() {
         )}
 
         {balancesQuery.isSuccess && balances.length === 0 && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-sm text-gray-600">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-sm text-text-secondary">
             No leave balances recorded for {year}.
           </div>
         )}
 
         {balancesQuery.isSuccess && balances.length > 0 && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200">
-                <thead className="bg-gray-50">
+              <table className="min-w-full divide-y divide-border-default">
+                <thead className="bg-surface-bg">
                   <tr>
                     {[
                       'Employee',
@@ -244,32 +244,32 @@ export function LeaveBalancesPage() {
                       <th
                         key={header || 'actions'}
                         scope="col"
-                        className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500"
+                        className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
                       >
                         {header}
                       </th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-border-subtle">
                   {balances.map((balance) => (
                     <tr key={balance.leaveBalanceId}>
-                      <td className="px-4 py-3 text-sm font-medium text-gray-900">
+                      <td className="px-4 py-3 text-sm font-medium text-text-primary">
                         {balance.employeeName ?? balance.employeeCode ?? 'Employee'}
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-700">
+                      <td className="px-4 py-3 text-sm text-text-secondary">
                         {balance.leaveTypeName ?? balance.leaveTypeCode ?? 'Leave'}
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-700">
+                      <td className="px-4 py-3 text-sm text-text-secondary">
                         {formatDays(balance.openingDays)}
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-700">
+                      <td className="px-4 py-3 text-sm text-text-secondary">
                         {formatDays(balance.usedDays)}
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-700">
+                      <td className="px-4 py-3 text-sm text-text-secondary">
                         {formatDays(balance.adjustedDays)}
                       </td>
-                      <td className="px-4 py-3 text-sm font-semibold text-gray-900">
+                      <td className="px-4 py-3 text-sm font-semibold text-text-primary">
                         {formatDays(balance.balanceDays)}
                       </td>
                       <td className="px-4 py-3 text-right text-sm">
@@ -281,7 +281,7 @@ export function LeaveBalancesPage() {
                               setMessage(null)
                               setActionError(null)
                             }}
-                            className="text-primary-700 hover:underline"
+                            className="text-brand-blue hover:underline"
                           >
                             Ledger
                           </button>
@@ -293,7 +293,7 @@ export function LeaveBalancesPage() {
                                 setMessage(null)
                                 setActionError(null)
                               }}
-                              className="text-primary-700 hover:underline"
+                              className="text-brand-blue hover:underline"
                             >
                               Adjust
                             </button>
@@ -315,23 +315,23 @@ export function LeaveBalancesPage() {
               setActionError(null)
               adjustMutation.mutate(values)
             })}
-            className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 space-y-4"
+            className="bg-white rounded-xl border border-border-default shadow-sm p-4 space-y-4"
             noValidate
           >
             <div className="flex items-start justify-between">
               <div>
-                <h2 className="text-lg font-semibold text-gray-900">
+                <h2 className="text-lg font-semibold text-text-primary">
                   Adjust balance ·{' '}
                   {adjusting.employeeName ?? adjusting.employeeCode ?? 'Employee'}
                 </h2>
-                <p className="text-sm text-gray-600">
+                <p className="text-sm text-text-secondary">
                   {adjusting.leaveTypeName ?? adjusting.leaveTypeCode} · {adjusting.balanceYear}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setAdjusting(null)}
-                className="text-sm text-gray-600 hover:underline"
+                className="text-sm text-text-secondary hover:underline"
               >
                 Close
               </button>
@@ -371,7 +371,7 @@ export function LeaveBalancesPage() {
             <button
               type="submit"
               disabled={isSubmitting || adjustMutation.isPending}
-              className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700 disabled:opacity-60"
+              className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-60"
             >
               Save adjustment
             </button>
@@ -379,14 +379,14 @@ export function LeaveBalancesPage() {
         )}
 
         {ledgerBalance && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 space-y-3">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-4 space-y-3">
             <div className="flex items-start justify-between">
               <div>
-                <h2 className="text-lg font-semibold text-gray-900">
+                <h2 className="text-lg font-semibold text-text-primary">
                   Ledger ·{' '}
                   {ledgerBalance.employeeName ?? ledgerBalance.employeeCode ?? 'Employee'}
                 </h2>
-                <p className="text-sm text-gray-600">
+                <p className="text-sm text-text-secondary">
                   {ledgerBalance.leaveTypeName ?? ledgerBalance.leaveTypeCode} ·{' '}
                   {ledgerBalance.balanceYear}
                 </p>
@@ -394,14 +394,14 @@ export function LeaveBalancesPage() {
               <button
                 type="button"
                 onClick={() => setLedgerBalance(null)}
-                className="text-sm text-gray-600 hover:underline"
+                className="text-sm text-text-secondary hover:underline"
               >
                 Close
               </button>
             </div>
 
             {ledgerQuery.isLoading && (
-              <p className="text-sm text-gray-600">Loading ledger entries...</p>
+              <p className="text-sm text-text-secondary">Loading ledger entries...</p>
             )}
             {ledgerQuery.isError && (
               <div>
@@ -409,26 +409,26 @@ export function LeaveBalancesPage() {
                 <button
                   type="button"
                   onClick={() => ledgerQuery.refetch()}
-                  className="mt-2 px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+                  className="mt-2 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
                 >
                   Retry
                 </button>
               </div>
             )}
             {ledgerQuery.isSuccess && ledger.length === 0 && (
-              <p className="text-sm text-gray-600">No ledger entries recorded yet.</p>
+              <p className="text-sm text-text-secondary">No ledger entries recorded yet.</p>
             )}
             {ledgerQuery.isSuccess && ledger.length > 0 && (
               <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50">
+                <table className="min-w-full divide-y divide-border-default">
+                  <thead className="bg-surface-bg">
                     <tr>
                       {['Entry', 'Amount', 'Effective', 'Reference', 'Notes', 'Created'].map(
                         (header) => (
                           <th
                             key={header}
                             scope="col"
-                            className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500"
+                            className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
                           >
                             {header}
                           </th>
@@ -436,25 +436,25 @@ export function LeaveBalancesPage() {
                       )}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100">
+                  <tbody className="divide-y divide-border-subtle">
                     {ledger.map((entry) => (
                       <tr key={entry.leaveLedgerId}>
-                        <td className="px-4 py-3 text-sm font-medium text-gray-900">
+                        <td className="px-4 py-3 text-sm font-medium text-text-primary">
                           {entry.entryType}
                         </td>
-                        <td className="px-4 py-3 text-sm text-gray-700">
+                        <td className="px-4 py-3 text-sm text-text-secondary">
                           {formatDays(entry.amountDays)}
                         </td>
-                        <td className="px-4 py-3 text-sm text-gray-700">
+                        <td className="px-4 py-3 text-sm text-text-secondary">
                           {formatLeaveDate(entry.effectiveDate)}
                         </td>
-                        <td className="px-4 py-3 text-sm text-gray-700">
+                        <td className="px-4 py-3 text-sm text-text-secondary">
                           {entry.referenceType}
                         </td>
-                        <td className="px-4 py-3 text-sm text-gray-600">
+                        <td className="px-4 py-3 text-sm text-text-secondary">
                           {entry.notes || '-'}
                         </td>
-                        <td className="px-4 py-3 text-sm text-gray-600">
+                        <td className="px-4 py-3 text-sm text-text-secondary">
                           {formatLeaveDateTime(entry.createdAt)}
                         </td>
                       </tr>

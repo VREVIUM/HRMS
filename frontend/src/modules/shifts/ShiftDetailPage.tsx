@@ -68,24 +68,24 @@ export function ShiftDetailPage() {
     <RequirePermission permission="SHIFT_READ">
       <div className="max-w-5xl mx-auto space-y-4">
         <div>
-          <Link to="/dashboard/shifts" className="text-sm text-primary-700 hover:underline">
+          <Link to="/dashboard/shifts" className="text-sm text-brand-blue hover:underline">
             Back to shifts
           </Link>
         </div>
 
         {shiftQuery.isLoading && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-gray-600">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
             Loading shift...
           </div>
         )}
 
         {shiftQuery.isError && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
             <p className="text-red-700 text-sm">Unable to load this shift.</p>
             <button
               type="button"
               onClick={() => shiftQuery.refetch()}
-              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
             >
               Retry
             </button>
@@ -97,20 +97,20 @@ export function ShiftDetailPage() {
             <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <div className="flex items-center gap-2">
-                  <h1 className="text-2xl font-bold text-gray-900">
+                  <h1 className="text-2xl font-semibold text-text-primary">
                     {shiftQuery.data.shiftName}
                   </h1>
                   <span
                     className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full ${
                       shiftQuery.data.active
                         ? 'bg-green-100 text-green-800'
-                        : 'bg-gray-100 text-gray-600'
+                        : 'bg-surface-muted text-text-secondary'
                     }`}
                   >
                     {shiftQuery.data.active ? 'Active' : 'Inactive'}
                   </span>
                 </div>
-                <p className="text-gray-600 mt-1 font-mono text-sm">
+                <p className="text-text-secondary mt-1 font-mono text-sm">
                   {shiftQuery.data.shiftCode}
                 </p>
               </div>
@@ -119,7 +119,7 @@ export function ShiftDetailPage() {
                 <div className="flex flex-wrap gap-2">
                   <Link
                     to={`/dashboard/shifts/${shiftId}/edit`}
-                    className="px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+                    className="px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
                   >
                     Edit shift
                   </Link>
@@ -127,7 +127,7 @@ export function ShiftDetailPage() {
                     type="button"
                     disabled={statusMutation.isPending}
                     onClick={() => statusMutation.mutate(!shiftQuery.data.active)}
-                    className="px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50"
+                    className="px-3 py-2 text-sm font-medium text-text-secondary bg-white border border-border-default rounded-lg hover:bg-surface-hover disabled:opacity-50"
                   >
                     {shiftQuery.data.active ? 'Deactivate' : 'Activate'}
                   </button>
@@ -143,7 +143,7 @@ export function ShiftDetailPage() {
                         deleteMutation.mutate()
                       }
                     }}
-                    className="px-3 py-2 text-sm font-medium text-red-700 bg-red-50 rounded-md hover:bg-red-100 disabled:opacity-50"
+                    className="px-3 py-2 text-sm font-medium text-red-700 bg-red-50 rounded-lg hover:bg-red-100 disabled:opacity-50"
                   >
                     Delete shift
                   </button>
@@ -152,59 +152,59 @@ export function ShiftDetailPage() {
             </div>
 
             {actionError && (
-              <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-md">
+              <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg">
                 <p className="text-red-800 text-sm">{actionError}</p>
               </div>
             )}
 
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+            <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
               <dl className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <dt className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+                  <dt className="text-xs font-semibold uppercase tracking-wider text-text-muted">
                     Timing
                   </dt>
-                  <dd className="mt-1 text-sm text-gray-900">
+                  <dd className="mt-1 text-sm text-text-primary">
                     {formatShiftWindow(shiftQuery.data)}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+                  <dt className="text-xs font-semibold uppercase tracking-wider text-text-muted">
                     Working days
                   </dt>
-                  <dd className="mt-1 text-sm text-gray-900">
+                  <dd className="mt-1 text-sm text-text-primary">
                     {dayLabels(shiftQuery.data.workingDays)}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+                  <dt className="text-xs font-semibold uppercase tracking-wider text-text-muted">
                     Weekly off
                   </dt>
-                  <dd className="mt-1 text-sm text-gray-900">
+                  <dd className="mt-1 text-sm text-text-primary">
                     {shiftQuery.data.weeklyOffSummary || '-'}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+                  <dt className="text-xs font-semibold uppercase tracking-wider text-text-muted">
                     Applicable work location
                   </dt>
-                  <dd className="mt-1 text-sm text-gray-900">
+                  <dd className="mt-1 text-sm text-text-primary">
                     {shiftQuery.data.applicableWorkLocationName ?? 'All work locations'}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+                  <dt className="text-xs font-semibold uppercase tracking-wider text-text-muted">
                     Break / grace
                   </dt>
-                  <dd className="mt-1 text-sm text-gray-900">
+                  <dd className="mt-1 text-sm text-text-primary">
                     {shiftQuery.data.breakDurationMinutes} min break,{' '}
                     {shiftQuery.data.gracePeriodMinutes} min grace
                   </dd>
                 </div>
                 <div className="sm:col-span-2">
-                  <dt className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+                  <dt className="text-xs font-semibold uppercase tracking-wider text-text-muted">
                     Description
                   </dt>
-                  <dd className="mt-1 text-sm text-gray-900">
+                  <dd className="mt-1 text-sm text-text-primary">
                     {shiftQuery.data.description || 'No description provided.'}
                   </dd>
                 </div>
@@ -212,14 +212,14 @@ export function ShiftDetailPage() {
             </div>
 
             {canReadAssignments && (
-              <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 space-y-3">
+              <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 space-y-3">
                 <div>
-                  <h2 className="text-lg font-semibold text-gray-900">Assignments</h2>
-                  <p className="text-sm text-gray-600">
+                  <h2 className="text-lg font-semibold text-text-primary">Assignments</h2>
+                  <p className="text-sm text-text-secondary">
                     Employees currently or previously assigned to this shift.
                   </p>
                   {shiftQuery.data.applicableWorkLocationName && (
-                    <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-sm text-amber-800">
+                    <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2 text-sm text-amber-800">
                       This shift applies only to{' '}
                       {shiftQuery.data.applicableWorkLocationName}. Employees at other
                       work locations will be rejected.
@@ -228,7 +228,7 @@ export function ShiftDetailPage() {
                 </div>
 
                 {assignmentsQuery.isLoading && (
-                  <p className="text-sm text-gray-600">Loading assignments...</p>
+                  <p className="text-sm text-text-secondary">Loading assignments...</p>
                 )}
 
                 {assignmentsQuery.isError && (
@@ -237,7 +237,7 @@ export function ShiftDetailPage() {
                     <button
                       type="button"
                       onClick={() => assignmentsQuery.refetch()}
-                      className="mt-2 px-3 py-1.5 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+                      className="mt-2 px-3 py-1.5 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
                     >
                       Retry
                     </button>
@@ -245,22 +245,22 @@ export function ShiftDetailPage() {
                 )}
 
                 {assignmentsQuery.isSuccess && assignmentsQuery.data.length === 0 && (
-                  <p className="text-sm text-gray-600">
+                  <p className="text-sm text-text-secondary">
                     No employees are assigned to this shift.
                   </p>
                 )}
 
                 {assignmentsQuery.isSuccess && assignmentsQuery.data.length > 0 && (
                   <div className="overflow-x-auto">
-                    <table className="min-w-full divide-y divide-gray-200">
-                      <thead className="bg-gray-50">
+                    <table className="min-w-full divide-y divide-border-default">
+                      <thead className="bg-surface-bg">
                         <tr>
                           {['Employee', 'Effective from', 'Effective to', 'Reason'].map(
                             (header) => (
                               <th
                                 key={header}
                                 scope="col"
-                                className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-gray-500"
+                                className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
                               >
                                 {header}
                               </th>
@@ -268,26 +268,26 @@ export function ShiftDetailPage() {
                           )}
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-gray-100">
+                      <tbody className="divide-y divide-border-subtle">
                         {assignmentsQuery.data.map((assignment) => (
                           <tr key={assignment.shiftAssignmentId}>
-                            <td className="px-3 py-2 text-sm text-gray-900">
+                            <td className="px-3 py-2 text-sm text-text-primary">
                               {assignment.employeeName ?? '-'}
                               {assignment.employeeCode && (
-                                <span className="ml-2 font-mono text-xs text-gray-500">
+                                <span className="ml-2 font-mono text-xs text-text-muted">
                                   {assignment.employeeCode}
                                 </span>
                               )}
                             </td>
-                            <td className="px-3 py-2 text-sm text-gray-700">
+                            <td className="px-3 py-2 text-sm text-text-secondary">
                               {formatDate(assignment.effectiveFrom)}
                             </td>
-                            <td className="px-3 py-2 text-sm text-gray-700">
+                            <td className="px-3 py-2 text-sm text-text-secondary">
                               {assignment.effectiveTo
                                 ? formatDate(assignment.effectiveTo)
                                 : 'Open'}
                             </td>
-                            <td className="px-3 py-2 text-sm text-gray-700">
+                            <td className="px-3 py-2 text-sm text-text-secondary">
                               {assignment.changeReason || '-'}
                             </td>
                           </tr>

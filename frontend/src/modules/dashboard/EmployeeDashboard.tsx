@@ -52,7 +52,7 @@ export function EmployeeDashboard() {
   if (query.isLoading) {
     return (
       <div className="max-w-6xl mx-auto space-y-4">
-        <h1 className="text-2xl font-bold text-gray-900">My dashboard</h1>
+        <h1 className="text-2xl font-semibold text-text-primary">My dashboard</h1>
         <SkeletonCards count={6} />
       </div>
     )
@@ -61,7 +61,7 @@ export function EmployeeDashboard() {
   if (query.isError) {
     return (
       <div className="max-w-6xl mx-auto space-y-4">
-        <h1 className="text-2xl font-bold text-gray-900">My dashboard</h1>
+        <h1 className="text-2xl font-semibold text-text-primary">My dashboard</h1>
         <ErrorCard
           message="Unable to load your dashboard."
           onRetry={() => query.refetch()}
@@ -83,48 +83,48 @@ export function EmployeeDashboard() {
   return (
     <div className="max-w-6xl mx-auto space-y-4">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">
+        <h1 className="text-2xl font-semibold text-text-primary">
           {dashboard.profile ? `Welcome, ${dashboard.profile.fullName}` : 'My dashboard'}
         </h1>
-        <p className="text-gray-600 mt-1">Your shift, attendance, and leave at a glance.</p>
+        <p className="text-text-secondary mt-1">Your shift, attendance, and leave at a glance.</p>
       </div>
 
       {dashboard.profile && (
         <SectionCard title="Profile">
           <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
             <div>
-              <dt className="text-gray-500">Employee code</dt>
-              <dd className="font-medium text-gray-900">
+              <dt className="text-text-muted">Employee code</dt>
+              <dd className="font-medium text-text-primary">
                 {dashboard.profile.employeeCode}
               </dd>
             </div>
             <div>
-              <dt className="text-gray-500">Designation</dt>
-              <dd className="font-medium text-gray-900">
+              <dt className="text-text-muted">Designation</dt>
+              <dd className="font-medium text-text-primary">
                 {dashboard.profile.designationName ?? '-'}
               </dd>
             </div>
             <div>
-              <dt className="text-gray-500">Department</dt>
-              <dd className="font-medium text-gray-900">
+              <dt className="text-text-muted">Department</dt>
+              <dd className="font-medium text-text-primary">
                 {dashboard.profile.departmentName ?? '-'}
               </dd>
             </div>
             <div>
-              <dt className="text-gray-500">Work location</dt>
-              <dd className="font-medium text-gray-900">
+              <dt className="text-text-muted">Work location</dt>
+              <dd className="font-medium text-text-primary">
                 {dashboard.profile.workLocationName ?? '-'}
               </dd>
             </div>
             <div>
-              <dt className="text-gray-500">Employment status</dt>
-              <dd className="font-medium text-gray-900">
+              <dt className="text-text-muted">Employment status</dt>
+              <dd className="font-medium text-text-primary">
                 {dashboard.profile.employmentStatus}
               </dd>
             </div>
             <div>
-              <dt className="text-gray-500">Reporting manager</dt>
-              <dd className="font-medium text-gray-900">
+              <dt className="text-text-muted">Reporting manager</dt>
+              <dd className="font-medium text-text-primary">
                 {dashboard.profile.reportingManagerName ?? '-'}
               </dd>
             </div>
@@ -136,10 +136,10 @@ export function EmployeeDashboard() {
         {dashboard.todayShift && (
           <SectionCard title="Today's shift">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-lg font-semibold text-gray-900">
+              <span className="text-lg font-semibold text-text-primary">
                 {dashboard.todayShift.shiftName}
               </span>
-              <span className="rounded bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700">
+              <span className="rounded bg-surface-muted px-2 py-0.5 text-xs font-medium text-text-secondary">
                 {dashboard.todayShift.shiftCode}
               </span>
               {dashboard.todayShift.isOvernight && (
@@ -148,7 +148,7 @@ export function EmployeeDashboard() {
                 </span>
               )}
             </div>
-            <p className="mt-2 text-sm text-gray-600">
+            <p className="mt-2 text-sm text-text-secondary">
               {formatTime(dashboard.todayShift.startTime)} –{' '}
               {formatTime(dashboard.todayShift.endTime)}
             </p>
@@ -157,32 +157,32 @@ export function EmployeeDashboard() {
 
         {dashboard.todayAttendance && (
           <SectionCard title="Today's attendance">
-            <p className="text-sm text-gray-600">
+            <p className="text-sm text-text-secondary">
               Status:{' '}
-              <span className="font-medium text-gray-900">
+              <span className="font-medium text-text-primary">
                 {dashboard.todayAttendance.status}
               </span>
             </p>
             <dl className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
               <div>
-                <dt className="text-gray-500">Check in</dt>
-                <dd className="font-medium text-gray-900">
+                <dt className="text-text-muted">Check in</dt>
+                <dd className="font-medium text-text-primary">
                   {dashboard.todayAttendance.checkInAt
                     ? formatLeaveDateTime(dashboard.todayAttendance.checkInAt)
                     : '-'}
                 </dd>
               </div>
               <div>
-                <dt className="text-gray-500">Check out</dt>
-                <dd className="font-medium text-gray-900">
+                <dt className="text-text-muted">Check out</dt>
+                <dd className="font-medium text-text-primary">
                   {dashboard.todayAttendance.checkOutAt
                     ? formatLeaveDateTime(dashboard.todayAttendance.checkOutAt)
                     : '-'}
                 </dd>
               </div>
               <div>
-                <dt className="text-gray-500">Worked</dt>
-                <dd className="font-medium text-gray-900">
+                <dt className="text-text-muted">Worked</dt>
+                <dd className="font-medium text-text-primary">
                   {formatMinutes(dashboard.todayAttendance.workedMinutes)}
                 </dd>
               </div>
@@ -193,7 +193,7 @@ export function EmployeeDashboard() {
                   type="button"
                   disabled={checkInMutation.isPending}
                   onClick={() => checkInMutation.mutate()}
-                  className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700 disabled:opacity-60"
+                  className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-60"
                 >
                   Check in
                 </button>
@@ -203,7 +203,7 @@ export function EmployeeDashboard() {
                   type="button"
                   disabled={checkOutMutation.isPending}
                   onClick={() => checkOutMutation.mutate()}
-                  className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700 disabled:opacity-60"
+                  className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-60"
                 >
                   Check out
                 </button>
@@ -232,13 +232,13 @@ export function EmployeeDashboard() {
               ['Holiday', month.holidayDays],
               ['Not marked', month.notMarkedDays],
             ].map(([label, value]) => (
-              <div key={label} className="rounded-md border border-gray-100 p-2">
-                <p className="text-xs text-gray-500">{label}</p>
-                <p className="text-lg font-semibold text-gray-900">{value}</p>
+              <div key={label} className="rounded-lg border border-border-subtle p-2">
+                <p className="text-xs text-text-muted">{label}</p>
+                <p className="text-lg font-semibold text-text-primary">{value}</p>
               </div>
             ))}
           </div>
-          <p className="mt-3 text-sm text-gray-600">
+          <p className="mt-3 text-sm text-text-secondary">
             Worked: {formatMinutes(month.totalWorkedMinutes)}
           </p>
         </SectionCard>
@@ -253,15 +253,15 @@ export function EmployeeDashboard() {
               {dashboard.leaveBalances.map((balance) => (
                 <div
                   key={balance.leaveTypeId}
-                  className="rounded-lg border border-gray-200 p-4"
+                  className="rounded-lg border border-border-default p-4"
                 >
-                  <p className="text-sm font-medium text-gray-900">
+                  <p className="text-sm font-medium text-text-primary">
                     {balance.leaveTypeName ?? balance.leaveTypeCode ?? 'Leave'}
                   </p>
-                  <p className="mt-1 text-2xl font-semibold text-gray-900">
+                  <p className="mt-1 text-2xl font-semibold text-text-primary">
                     {formatDays(balance.balanceDays)}
                   </p>
-                  <p className="text-xs text-gray-500">
+                  <p className="text-xs text-text-muted">
                     Used {formatDays(balance.usedDays)}
                     {balance.annualEntitlementDays !== null
                       ? ` of ${formatDays(balance.annualEntitlementDays)}`
@@ -289,24 +289,24 @@ export function EmployeeDashboard() {
           {dashboard.recentLeaveRequests.length === 0 ? (
             <EmptyState message="You have no leave requests yet." />
           ) : (
-            <ul className="divide-y divide-gray-100">
+            <ul className="divide-y divide-border-subtle">
               {dashboard.recentLeaveRequests.map((request) => (
                 <li
                   key={request.leaveRequestId}
                   className="flex flex-wrap items-center justify-between gap-2 py-2"
                 >
                   <div>
-                    <p className="text-sm font-medium text-gray-900">
+                    <p className="text-sm font-medium text-text-primary">
                       {request.leaveTypeCode ?? 'Leave'} ·{' '}
                       {formatLeaveDate(request.startDate)} –{' '}
                       {formatLeaveDate(request.endDate)}
                     </p>
-                    <p className="text-xs text-gray-500">
+                    <p className="text-xs text-text-muted">
                       {formatDays(request.totalDays)} day(s) · applied{' '}
                       {formatLeaveDate(request.appliedAt)}
                     </p>
                   </div>
-                  <span className="rounded-full bg-gray-100 px-2 py-1 text-xs font-medium text-gray-700">
+                  <span className="rounded-full bg-surface-muted px-2 py-1 text-xs font-medium text-text-secondary">
                     {request.status}
                   </span>
                 </li>

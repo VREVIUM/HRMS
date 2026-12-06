@@ -181,35 +181,35 @@ export function ShiftFormPage() {
         <div>
           <Link
             to={isEdit ? `/dashboard/shifts/${shiftId}` : '/dashboard/shifts'}
-            className="text-sm text-primary-700 hover:underline"
+            className="text-sm text-brand-blue hover:underline"
           >
             Back to shifts
           </Link>
         </div>
 
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">
+          <h1 className="text-2xl font-semibold text-text-primary">
             {isEdit ? 'Edit shift' : 'New shift'}
           </h1>
-          <p className="text-gray-600 mt-1">
+          <p className="text-text-secondary mt-1">
             Times are wall-clock values in the organization timezone. An end time at or
             before the start time marks an overnight shift.
           </p>
         </div>
 
         {shiftQuery.isLoading && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-gray-600">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
             Loading shift...
           </div>
         )}
 
         {shiftQuery.isError && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
             <p className="text-red-700 text-sm">Unable to load this shift.</p>
             <button
               type="button"
               onClick={() => shiftQuery.refetch()}
-              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
             >
               Retry
             </button>
@@ -219,11 +219,11 @@ export function ShiftFormPage() {
         {(!isEdit || shiftQuery.data) && (
           <form
             onSubmit={handleSubmit(onSubmit)}
-            className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 space-y-4"
+            className="bg-white rounded-xl border border-border-default shadow-sm p-6 space-y-4"
             noValidate
           >
             {submitError && (
-              <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-md">
+              <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg">
                 <p className="text-red-800 text-sm">{submitError}</p>
               </div>
             )}
@@ -291,7 +291,7 @@ export function ShiftFormPage() {
             />
 
             <fieldset>
-              <legend className="block text-sm font-medium text-gray-700">Working days</legend>
+              <legend className="block text-sm font-medium text-text-secondary">Working days</legend>
               <div className="mt-2 flex flex-wrap gap-2">
                 {DAY_OPTIONS.map((day) => {
                   const selected = workingDays.includes(day.value)
@@ -301,10 +301,10 @@ export function ShiftFormPage() {
                       type="button"
                       aria-pressed={selected}
                       onClick={() => toggleDay(day.value)}
-                      className={`px-3 py-1.5 text-sm font-medium rounded-md border ${
+                      className={`px-3 py-1.5 text-sm font-medium rounded-lg border ${
                         selected
-                          ? 'bg-primary-50 border-primary-300 text-primary-700'
-                          : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'
+                          ? 'bg-brand-blue/5 border-brand-blue/40 text-brand-blue'
+                          : 'bg-white border-border-default text-text-secondary hover:bg-surface-hover'
                       }`}
                     >
                       {day.label}
@@ -329,14 +329,14 @@ export function ShiftFormPage() {
               placeholder="Optional notes about this shift"
             />
 
-            <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
+            <label className="flex items-center gap-2 text-sm font-medium text-text-secondary">
               <input
                 type="checkbox"
                 checked={active}
                 onChange={(event) =>
                   setValue('active', event.target.checked, { shouldValidate: true })
                 }
-                className="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                className="h-4 w-4 rounded border-border-default text-brand-blue focus:ring-brand-blue"
               />
               Active
             </label>
@@ -344,14 +344,14 @@ export function ShiftFormPage() {
             <div className="flex justify-end gap-2 pt-2">
               <Link
                 to={isEdit ? `/dashboard/shifts/${shiftId}` : '/dashboard/shifts'}
-                className="px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
+                className="px-3 py-2 text-sm font-medium text-text-secondary bg-white border border-border-default rounded-lg hover:bg-surface-hover"
               >
                 Cancel
               </Link>
               <button
                 type="submit"
                 disabled={isSubmitting || mutation.isPending}
-                className="px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700 disabled:opacity-50"
+                className="px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-50"
               >
                 {isEdit ? 'Save changes' : 'Create shift'}
               </button>

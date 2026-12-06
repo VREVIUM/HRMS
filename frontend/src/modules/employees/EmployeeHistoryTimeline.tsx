@@ -70,28 +70,28 @@ export function EmployeeHistoryTimeline({ employeeId }: { employeeId: string }) 
   return (
     <section
       aria-label="Employee history"
-      className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 space-y-4"
+      className="bg-white rounded-xl border border-border-default shadow-sm p-6 space-y-4"
     >
       <div>
-        <h2 className="text-lg font-semibold text-gray-900">History</h2>
-        <p className="text-sm text-gray-600">
+        <h2 className="text-lg font-semibold text-text-primary">History</h2>
+        <p className="text-sm text-text-secondary">
           Read-only record of employment changes retained for this employee.
         </p>
       </div>
 
       {historyQuery.isLoading && (
-        <p role="status" className="text-sm text-gray-600">
+        <p role="status" className="text-sm text-text-secondary">
           Loading history...
         </p>
       )}
 
       {historyQuery.isError && (
-        <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-md">
+        <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg">
           <p className="text-red-800 text-sm">Unable to load the employee history.</p>
           <button
             type="button"
             onClick={() => historyQuery.refetch()}
-            className="mt-3 px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+            className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
           >
             Retry
           </button>
@@ -99,11 +99,11 @@ export function EmployeeHistoryTimeline({ employeeId }: { employeeId: string }) 
       )}
 
       {historyQuery.data && historyQuery.data.length === 0 && (
-        <p className="text-sm text-gray-600">No history recorded yet.</p>
+        <p className="text-sm text-text-secondary">No history recorded yet.</p>
       )}
 
       {historyQuery.data && historyQuery.data.length > 0 && (
-        <ol className="relative space-y-5 border-l border-gray-200 pl-5">
+        <ol className="relative space-y-5 border-l border-border-default pl-5">
           {historyQuery.data.map((entry) => {
             const oldLabel = valueLabel(entry, entry.oldValue)
             const newLabel = valueLabel(entry, entry.newValue)
@@ -111,29 +111,29 @@ export function EmployeeHistoryTimeline({ employeeId }: { employeeId: string }) 
               <li key={entry.employeeHistoryId} className="relative">
                 <span
                   aria-hidden="true"
-                  className="absolute -left-[26px] top-1.5 h-2.5 w-2.5 rounded-full bg-primary-600"
+                  className="absolute -left-[26px] top-1.5 h-2.5 w-2.5 rounded-full bg-brand-blue"
                 />
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-gray-900">
+                  <h3 className="text-sm font-semibold text-text-primary">
                     {changeLabels[entry.changeType]}
                   </h3>
                   <time
                     dateTime={entry.effectiveFrom}
-                    className="text-xs text-gray-500"
+                    className="text-xs text-text-muted"
                   >
                     {formatEffectiveFrom(entry.effectiveFrom)}
                   </time>
                 </div>
-                <p className="mt-1 text-sm text-gray-700">
-                  <span className="text-gray-500">{oldLabel ?? 'Not set'}</span>
+                <p className="mt-1 text-sm text-text-secondary">
+                  <span className="text-text-muted">{oldLabel ?? 'Not set'}</span>
                   <span aria-hidden="true"> → </span>
-                  <span className="font-medium text-gray-900">{newLabel ?? 'Not set'}</span>
+                  <span className="font-medium text-text-primary">{newLabel ?? 'Not set'}</span>
                 </p>
-                <p className="mt-1 text-xs text-gray-500">
+                <p className="mt-1 text-xs text-text-muted">
                   Changed by <span title={entry.changedBy}>{shortId(entry.changedBy)}</span>
                 </p>
                 {entry.changeReason && (
-                  <p className="mt-1 text-xs text-gray-600">{entry.changeReason}</p>
+                  <p className="mt-1 text-xs text-text-secondary">{entry.changeReason}</p>
                 )}
               </li>
             )

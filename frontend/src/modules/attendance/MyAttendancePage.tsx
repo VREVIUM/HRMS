@@ -66,19 +66,19 @@ export function MyAttendancePage() {
       <div className="max-w-6xl mx-auto space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">My Attendance</h1>
-            <p className="text-gray-600 mt-1">
+            <h1 className="text-2xl font-semibold text-text-primary">My Attendance</h1>
+            <p className="text-text-secondary mt-1">
               Check in, check out, and review your monthly attendance.
             </p>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-            <label className="block text-sm font-medium text-gray-700">
+            <label className="block text-sm font-medium text-text-secondary">
               Month
               <input
                 type="month"
                 value={month}
                 onChange={(event) => setMonth(event.target.value)}
-                className="mt-1 block rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm"
+                className="mt-1 block rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
               />
             </label>
             {canCheckIn && !openRecord && (
@@ -86,7 +86,7 @@ export function MyAttendancePage() {
                 type="button"
                 disabled={checkInMutation.isPending}
                 onClick={() => checkInMutation.mutate()}
-                className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700 disabled:opacity-60"
+                className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-60"
               >
                 Check in
               </button>
@@ -96,7 +96,7 @@ export function MyAttendancePage() {
                 type="button"
                 disabled={checkOutMutation.isPending}
                 onClick={() => checkOutMutation.mutate()}
-                className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700 disabled:opacity-60"
+                className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-60"
               >
                 Check out
               </button>
@@ -105,24 +105,24 @@ export function MyAttendancePage() {
         </div>
 
         {actionError && (
-          <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
             {actionError}
           </div>
         )}
 
         {attendanceQuery.isLoading && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-gray-600">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
             Loading your attendance...
           </div>
         )}
 
         {attendanceQuery.isError && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
             <p className="text-red-700 text-sm">Unable to load your attendance.</p>
             <button
               type="button"
               onClick={() => attendanceQuery.refetch()}
-              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
             >
               Retry
             </button>
@@ -131,14 +131,14 @@ export function MyAttendancePage() {
 
         {attendanceQuery.data && summary && (
           <>
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
-              <p className="text-sm text-gray-600">
-                <span className="font-medium text-gray-900">
+            <div className="bg-white rounded-xl border border-border-default shadow-sm p-4">
+              <p className="text-sm text-text-secondary">
+                <span className="font-medium text-text-primary">
                   {attendanceQuery.data.employeeName}
                 </span>{' '}
                 <span className="font-mono text-xs">{attendanceQuery.data.employeeCode}</span>
               </p>
-              <p className="text-xs text-gray-500 mt-1">
+              <p className="text-xs text-text-muted mt-1">
                 {formatDate(attendanceQuery.data.from)} to{' '}
                 {formatDate(attendanceQuery.data.to)}
               </p>
@@ -155,34 +155,34 @@ export function MyAttendancePage() {
               ].map((card) => (
                 <div
                   key={card.label}
-                  className="bg-white rounded-lg shadow-sm border border-gray-200 p-4"
+                  className="bg-white rounded-xl border border-border-default shadow-sm p-4"
                 >
-                  <p className="text-xs uppercase tracking-wider text-gray-500">
+                  <p className="text-xs uppercase tracking-wider text-text-muted">
                     {card.label}
                   </p>
-                  <p className="mt-1 text-xl font-semibold text-gray-900">{card.value}</p>
+                  <p className="mt-1 text-xl font-semibold text-text-primary">{card.value}</p>
                 </div>
               ))}
             </div>
 
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-              <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between">
-                <h2 className="text-lg font-semibold text-gray-900">Attendance records</h2>
+            <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-hidden">
+              <div className="px-4 py-3 border-b border-border-default flex items-center justify-between">
+                <h2 className="text-lg font-semibold text-text-primary">Attendance records</h2>
                 <Link
                   to="/dashboard/attendance/regularization"
-                  className="text-sm text-primary-700 hover:underline"
+                  className="text-sm text-brand-blue hover:underline"
                 >
                   Request regularization
                 </Link>
               </div>
               {records.length === 0 ? (
-                <div className="p-6 text-center text-sm text-gray-600">
+                <div className="p-6 text-center text-sm text-text-secondary">
                   No attendance records for this month yet.
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-gray-200">
-                    <thead className="bg-gray-50">
+                  <table className="min-w-full divide-y divide-border-default">
+                    <thead className="bg-surface-bg">
                       <tr>
                         {[
                           'Date',
@@ -196,17 +196,17 @@ export function MyAttendancePage() {
                           <th
                             key={header}
                             scope="col"
-                            className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500"
+                            className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
                           >
                             {header}
                           </th>
                         ))}
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-100">
+                    <tbody className="divide-y divide-border-subtle">
                       {records.map((record) => (
                         <tr key={record.attendanceId}>
-                          <td className="px-4 py-3 text-sm text-gray-900">
+                          <td className="px-4 py-3 text-sm text-text-primary">
                             {formatDate(record.attendanceDate)}
                           </td>
                           <td className="px-4 py-3 text-sm">
@@ -218,19 +218,19 @@ export function MyAttendancePage() {
                               {statusLabel(record.status)}
                             </span>
                           </td>
-                          <td className="px-4 py-3 text-sm text-gray-700">
+                          <td className="px-4 py-3 text-sm text-text-secondary">
                             {formatTime(record.checkInAt)}
                           </td>
-                          <td className="px-4 py-3 text-sm text-gray-700">
+                          <td className="px-4 py-3 text-sm text-text-secondary">
                             {formatTime(record.checkOutAt)}
                           </td>
-                          <td className="px-4 py-3 text-sm text-gray-700">
+                          <td className="px-4 py-3 text-sm text-text-secondary">
                             {formatMinutes(record.workedMinutes)}
                           </td>
-                          <td className="px-4 py-3 text-sm text-gray-700">
+                          <td className="px-4 py-3 text-sm text-text-secondary">
                             {record.lateMinutes}m / {record.earlyDepartureMinutes}m
                           </td>
-                          <td className="px-4 py-3 text-sm text-gray-600">
+                          <td className="px-4 py-3 text-sm text-text-secondary">
                             {record.remarks || '-'}
                           </td>
                         </tr>

@@ -17,9 +17,9 @@ interface EmployeeShiftPanelProps {
   employeeWorkLocationName?: string | null
 }
 
-const cardClasses = 'bg-white rounded-lg shadow-sm border border-gray-200 p-6 space-y-4'
+const cardClasses = 'bg-white rounded-xl border border-border-default shadow-sm p-6 space-y-4'
 const inputClasses =
-  'mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500'
+  'mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm focus:border-transparent focus:outline-none focus:ring-1 focus:ring-brand-blue'
 
 export function EmployeeShiftPanel({ employeeId, employeeWorkLocationId, employeeWorkLocationName }: EmployeeShiftPanelProps) {
   const { user } = useAuth()
@@ -118,25 +118,25 @@ export function EmployeeShiftPanel({ employeeId, employeeWorkLocationId, employe
     <div className={cardClasses}>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-lg font-semibold text-gray-900">Shift</h2>
-          <p className="text-sm text-gray-600">
+          <h2 className="text-lg font-semibold text-text-primary">Shift</h2>
+          <p className="text-sm text-text-secondary">
             Current schedule and assignment history for this employee.
           </p>
         </div>
       </div>
 
       {message && (
-        <div role="status" className="p-3 bg-green-50 border border-green-200 rounded-md">
+        <div role="status" className="p-3 bg-green-50 border border-green-200 rounded-lg">
           <p className="text-green-800 text-sm">{message}</p>
         </div>
       )}
       {error && (
-        <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-md">
+        <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg">
           <p className="text-red-800 text-sm">{error}</p>
         </div>
       )}
 
-      {currentQuery.isLoading && <p className="text-sm text-gray-600">Loading current shift...</p>}
+      {currentQuery.isLoading && <p className="text-sm text-text-secondary">Loading current shift...</p>}
 
       {currentQuery.isError && (
         <div>
@@ -144,7 +144,7 @@ export function EmployeeShiftPanel({ employeeId, employeeWorkLocationId, employe
           <button
             type="button"
             onClick={() => currentQuery.refetch()}
-            className="mt-2 px-3 py-1.5 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+            className="mt-2 px-3 py-1.5 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
           >
             Retry
           </button>
@@ -152,32 +152,32 @@ export function EmployeeShiftPanel({ employeeId, employeeWorkLocationId, employe
       )}
 
       {currentQuery.isSuccess && !current && (
-        <div className="rounded-md border border-dashed border-gray-300 p-4">
-          <p className="text-sm text-gray-600">No shift is currently effective.</p>
+        <div className="rounded-lg border border-dashed border-border-default p-4">
+          <p className="text-sm text-text-secondary">No shift is currently effective.</p>
         </div>
       )}
 
       {current && (
-        <div className="rounded-md border border-primary-200 bg-primary-50 p-4">
+        <div className="rounded-lg border border-brand-blue/30 bg-brand-blue/5 p-4">
           <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p className="text-base font-semibold text-gray-900">
+              <p className="text-base font-semibold text-text-primary">
                 {current.shiftName ?? 'Shift'}
                 {current.shiftCode && (
-                  <span className="ml-2 font-mono text-xs text-gray-600">
+                  <span className="ml-2 font-mono text-xs text-text-secondary">
                     {current.shiftCode}
                   </span>
                 )}
               </p>
-              <p className="text-sm text-gray-700">{formatShiftWindow(current)}</p>
+              <p className="text-sm text-text-secondary">{formatShiftWindow(current)}</p>
             </div>
-            <p className="text-sm text-gray-700">
+            <p className="text-sm text-text-secondary">
               {formatDate(current.effectiveFrom)} -{' '}
               {current.effectiveTo ? formatDate(current.effectiveTo) : 'Open'}
             </p>
           </div>
           {current.isOvernight && (
-            <p className="mt-2 text-xs text-gray-700">
+            <p className="mt-2 text-xs text-text-secondary">
               Ends next day{current.endsAtLocal ? ` at ${current.endsAtLocal.slice(11, 16)}` : ''}.
             </p>
           )}
@@ -186,9 +186,9 @@ export function EmployeeShiftPanel({ employeeId, employeeWorkLocationId, employe
 
       {canWrite && (
         <div className="grid gap-4 lg:grid-cols-2">
-          <form onSubmit={handleAssign} className="space-y-3 border-t border-gray-200 pt-4">
-            <h3 className="text-sm font-semibold text-gray-900">Assign a shift</h3>
-            <label className="block text-sm font-medium text-gray-700">
+          <form onSubmit={handleAssign} className="space-y-3 border-t border-border-default pt-4">
+            <h3 className="text-sm font-semibold text-text-primary">Assign a shift</h3>
+            <label className="block text-sm font-medium text-text-secondary">
               Shift
               <select
                 value={shiftId}
@@ -206,7 +206,7 @@ export function EmployeeShiftPanel({ employeeId, employeeWorkLocationId, employe
             {selectedShiftMismatch && (
               <p
                 role="status"
-                className="rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800"
+                className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800"
               >
                 This shift applies to {selectedShift?.applicableWorkLocationName}.
                 {employeeWorkLocationName
@@ -216,7 +216,7 @@ export function EmployeeShiftPanel({ employeeId, employeeWorkLocationId, employe
               </p>
             )}
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block text-sm font-medium text-gray-700">
+              <label className="block text-sm font-medium text-text-secondary">
                 Effective from
                 <input
                   type="date"
@@ -226,7 +226,7 @@ export function EmployeeShiftPanel({ employeeId, employeeWorkLocationId, employe
                   required
                 />
               </label>
-              <label className="block text-sm font-medium text-gray-700">
+              <label className="block text-sm font-medium text-text-secondary">
                 Effective to (optional)
                 <input
                   type="date"
@@ -236,7 +236,7 @@ export function EmployeeShiftPanel({ employeeId, employeeWorkLocationId, employe
                 />
               </label>
             </div>
-            <label className="block text-sm font-medium text-gray-700">
+            <label className="block text-sm font-medium text-text-secondary">
               Reason (optional)
               <input
                 type="text"
@@ -250,17 +250,17 @@ export function EmployeeShiftPanel({ employeeId, employeeWorkLocationId, employe
             <button
               type="submit"
               disabled={assignMutation.isPending || shiftOptionsQuery.isLoading}
-              className="px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700 disabled:opacity-50"
+              className="px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-50"
             >
               Assign shift
             </button>
           </form>
 
-          <div className="space-y-3 border-t border-gray-200 pt-4">
-            <h3 className="text-sm font-semibold text-gray-900">End current assignment</h3>
+          <div className="space-y-3 border-t border-border-default pt-4">
+            <h3 className="text-sm font-semibold text-text-primary">End current assignment</h3>
             {current ? (
               <>
-                <label className="block text-sm font-medium text-gray-700">
+                <label className="block text-sm font-medium text-text-secondary">
                   Effective to
                   <input
                     type="date"
@@ -274,13 +274,13 @@ export function EmployeeShiftPanel({ employeeId, employeeWorkLocationId, employe
                   type="button"
                   disabled={endMutation.isPending}
                   onClick={() => endMutation.mutate()}
-                  className="px-3 py-2 text-sm font-medium text-red-700 bg-red-50 rounded-md hover:bg-red-100 disabled:opacity-50"
+                  className="px-3 py-2 text-sm font-medium text-red-700 bg-red-50 rounded-lg hover:bg-red-100 disabled:opacity-50"
                 >
                   End assignment
                 </button>
               </>
             ) : (
-              <p className="text-sm text-gray-600">
+              <p className="text-sm text-text-secondary">
                 There is no active assignment to end.
               </p>
             )}
@@ -288,10 +288,10 @@ export function EmployeeShiftPanel({ employeeId, employeeWorkLocationId, employe
         </div>
       )}
 
-      <div className="border-t border-gray-200 pt-4">
-        <h3 className="text-sm font-semibold text-gray-900">Assignment history</h3>
+      <div className="border-t border-border-default pt-4">
+        <h3 className="text-sm font-semibold text-text-primary">Assignment history</h3>
         {historyQuery.isLoading && (
-          <p className="mt-2 text-sm text-gray-600">Loading history...</p>
+          <p className="mt-2 text-sm text-text-secondary">Loading history...</p>
         )}
         {historyQuery.isError && (
           <div className="mt-2">
@@ -299,44 +299,44 @@ export function EmployeeShiftPanel({ employeeId, employeeWorkLocationId, employe
             <button
               type="button"
               onClick={() => historyQuery.refetch()}
-              className="mt-2 px-3 py-1.5 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+              className="mt-2 px-3 py-1.5 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
             >
               Retry
             </button>
           </div>
         )}
         {historyQuery.isSuccess && historyQuery.data.length === 0 && (
-          <p className="mt-2 text-sm text-gray-600">No shift assignments recorded.</p>
+          <p className="mt-2 text-sm text-text-secondary">No shift assignments recorded.</p>
         )}
         {historyQuery.isSuccess && historyQuery.data.length > 0 && (
           <div className="mt-2 overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200">
-              <thead className="bg-gray-50">
+            <table className="min-w-full divide-y divide-border-default">
+              <thead className="bg-surface-bg">
                 <tr>
                   {['Shift', 'From', 'To', 'Reason'].map((header) => (
                     <th
                       key={header}
                       scope="col"
-                      className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-gray-500"
+                      className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
                     >
                       {header}
                     </th>
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100">
+              <tbody className="divide-y divide-border-subtle">
                 {historyQuery.data.map((assignment) => (
                   <tr key={assignment.shiftAssignmentId}>
-                    <td className="px-3 py-2 text-sm text-gray-900">
+                    <td className="px-3 py-2 text-sm text-text-primary">
                       {assignment.shiftName ?? '-'}
                     </td>
-                    <td className="px-3 py-2 text-sm text-gray-700">
+                    <td className="px-3 py-2 text-sm text-text-secondary">
                       {formatDate(assignment.effectiveFrom)}
                     </td>
-                    <td className="px-3 py-2 text-sm text-gray-700">
+                    <td className="px-3 py-2 text-sm text-text-secondary">
                       {assignment.effectiveTo ? formatDate(assignment.effectiveTo) : 'Open'}
                     </td>
-                    <td className="px-3 py-2 text-sm text-gray-700">
+                    <td className="px-3 py-2 text-sm text-text-secondary">
                       {assignment.changeReason || '-'}
                     </td>
                   </tr>

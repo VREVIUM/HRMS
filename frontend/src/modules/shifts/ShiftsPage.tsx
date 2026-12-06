@@ -20,7 +20,7 @@ function StatusBadge({ active }: { active: boolean }) {
   return (
     <span
       className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full ${
-        active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'
+        active ? 'bg-green-100 text-green-800' : 'bg-surface-muted text-text-secondary'
       }`}
     >
       {active ? 'Active' : 'Inactive'}
@@ -81,15 +81,15 @@ export function ShiftsPage() {
     <div className="max-w-6xl mx-auto space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Shifts</h1>
-          <p className="text-gray-600 mt-1">
+          <h1 className="text-2xl font-semibold text-text-primary">Shifts</h1>
+          <p className="text-text-secondary mt-1">
             Define working hours and weekly patterns used for employee scheduling.
           </p>
         </div>
         {canWrite && (
           <Link
             to="/dashboard/shifts/new"
-            className="inline-flex items-center justify-center px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+            className="inline-flex items-center justify-center px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
           >
             New shift
           </Link>
@@ -98,33 +98,33 @@ export function ShiftsPage() {
 
       <form
         onSubmit={handleSearch}
-        className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 flex flex-col gap-3 sm:flex-row sm:items-end"
+        className="bg-white rounded-xl border border-border-default shadow-sm p-4 flex flex-col gap-3 sm:flex-row sm:items-end"
       >
-        <label className="block text-sm font-medium text-gray-700 flex-1">
+        <label className="block text-sm font-medium text-text-secondary flex-1">
           Search
           <input
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search by code or name"
-            className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+            className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm focus:border-transparent focus:outline-none focus:ring-1 focus:ring-brand-blue"
           />
         </label>
-        <label className="block text-sm font-medium text-gray-700 sm:w-44">
+        <label className="block text-sm font-medium text-text-secondary sm:w-44">
           Status
           <select
             value={activeFilter}
             onChange={(event) =>
               handleActiveFilter(event.target.value as 'all' | 'true' | 'false')
             }
-            className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm"
+            className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
           >
             <option value="all">All shifts</option>
             <option value="true">Active only</option>
             <option value="false">Inactive only</option>
           </select>
         </label>
-        <label className="block text-sm font-medium text-gray-700 sm:w-52">
+        <label className="block text-sm font-medium text-text-secondary sm:w-52">
           Work location
           <select
             value={locationFilter}
@@ -133,7 +133,7 @@ export function ShiftsPage() {
               setPage(0)
             }}
             disabled={!canReadLocations}
-            className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm"
+            className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
           >
             <option value="">All locations</option>
             {(workLocationsQuery.data?.content ?? []).map((location) => (
@@ -145,25 +145,25 @@ export function ShiftsPage() {
         </label>
         <button
           type="submit"
-          className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+          className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
         >
           Apply
         </button>
       </form>
 
       {shiftsQuery.isLoading && (
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-gray-600">
+        <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
           Loading shifts...
         </div>
       )}
 
       {shiftsQuery.isError && (
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+        <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
           <p className="text-red-700 text-sm">Unable to load shifts.</p>
           <button
             type="button"
             onClick={() => shiftsQuery.refetch()}
-            className="mt-3 px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+            className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
           >
             Retry
           </button>
@@ -171,14 +171,14 @@ export function ShiftsPage() {
       )}
 
       {shiftsQuery.isSuccess && (
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+        <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-hidden">
           {shifts.length === 0 ? (
             <div className="p-6 text-center">
-              <p className="text-gray-600">No shifts found.</p>
+              <p className="text-text-secondary">No shifts found.</p>
               {canWrite && (
                 <Link
                   to="/dashboard/shifts/new"
-                  className="mt-3 inline-flex items-center justify-center px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+                  className="mt-3 inline-flex items-center justify-center px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
                 >
                   Create the first shift
                 </Link>
@@ -186,8 +186,8 @@ export function ShiftsPage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200">
-                <thead className="bg-gray-50">
+              <table className="min-w-full divide-y divide-border-default">
+                <thead className="bg-surface-bg">
                   <tr>
                     {[
                       'Code',
@@ -203,7 +203,7 @@ export function ShiftsPage() {
                         <th
                           key={header || 'actions'}
                           scope="col"
-                          className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500"
+                          className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
                         >
                           {header}
                         </th>
@@ -211,23 +211,23 @@ export function ShiftsPage() {
                     )}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-border-subtle">
                   {shifts.map((shift: Shift) => (
                     <tr key={shift.shiftId}>
-                      <td className="px-4 py-3 text-sm font-mono text-gray-700">
+                      <td className="px-4 py-3 text-sm font-mono text-text-secondary">
                         {shift.shiftCode}
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-900">{shift.shiftName}</td>
-                      <td className="px-4 py-3 text-sm text-gray-700">
+                      <td className="px-4 py-3 text-sm text-text-primary">{shift.shiftName}</td>
+                      <td className="px-4 py-3 text-sm text-text-secondary">
                         {shift.applicableWorkLocationName ?? 'All locations'}
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-700">
+                      <td className="px-4 py-3 text-sm text-text-secondary">
                         {formatShiftWindow(shift)}
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-700">
+                      <td className="px-4 py-3 text-sm text-text-secondary">
                         {dayLabels(shift.workingDays)}
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-700">
+                      <td className="px-4 py-3 text-sm text-text-secondary">
                         {shift.weeklyOffSummary || '-'}
                       </td>
                       <td className="px-4 py-3 text-sm">
@@ -236,7 +236,7 @@ export function ShiftsPage() {
                       <td className="px-4 py-3 text-right text-sm">
                         <Link
                           to={`/dashboard/shifts/${shift.shiftId}`}
-                          className="text-primary-700 hover:underline"
+                          className="text-brand-blue hover:underline"
                         >
                           View
                         </Link>
@@ -249,8 +249,8 @@ export function ShiftsPage() {
           )}
 
           {totalPages > 1 && (
-            <div className="flex items-center justify-between px-4 py-3 border-t border-gray-200">
-              <p className="text-sm text-gray-600">
+            <div className="flex items-center justify-between px-4 py-3 border-t border-border-default">
+              <p className="text-sm text-text-secondary">
                 Page {page + 1} of {totalPages}
               </p>
               <div className="flex gap-2">
@@ -258,7 +258,7 @@ export function ShiftsPage() {
                   type="button"
                   disabled={page === 0}
                   onClick={() => setPage((current) => Math.max(current - 1, 0))}
-                  className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50"
+                  className="px-3 py-1.5 text-sm font-medium text-text-secondary bg-white border border-border-default rounded-lg hover:bg-surface-hover disabled:opacity-50"
                 >
                   Previous
                 </button>
@@ -266,7 +266,7 @@ export function ShiftsPage() {
                   type="button"
                   disabled={page + 1 >= totalPages}
                   onClick={() => setPage((current) => current + 1)}
-                  className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50"
+                  className="px-3 py-1.5 text-sm font-medium text-text-secondary bg-white border border-border-default rounded-lg hover:bg-surface-hover disabled:opacity-50"
                 >
                   Next
                 </button>
