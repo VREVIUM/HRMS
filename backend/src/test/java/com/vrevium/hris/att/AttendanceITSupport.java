@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Shared HTTP and database helpers for the Phase 6 attendance integration
  * tests. Each concrete test class owns its PostgreSQL 17 container.
  */
-abstract class AttendanceITSupport extends AbstractPostgresIT {
+public abstract class AttendanceITSupport extends AbstractPostgresIT {
 
     protected static final String PASSWORD = "StrongPass#2026";
     protected static final UUID SYSTEM_ACTOR =
