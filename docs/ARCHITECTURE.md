@@ -328,7 +328,10 @@ Phase 6 attendance is built around one live `att_records` row per employee per
 attendance date. The attendance date is the date the shift starts (D-33): an
 overnight shift that starts on 2026-01-01 and ends on 2026-01-02 is stored with
 `attendance_date = 2026-01-01`, and a 00:30 check-in during the tail of
-yesterday's overnight shift is attributed to yesterday.
+yesterday's overnight shift is attributed to yesterday. The derivation reads the
+shift assignment in force on the *previous* calendar day (not the current day),
+so a night-to-day shift switch or a check-in immediately after a weekly off is
+attributed correctly.
 
 1. **Check-in** resolves the employee from the JWT email, derives the attendance
    date, rejects a locked period or an existing live record, snapshots the
@@ -347,13 +350,14 @@ yesterday's overnight shift is attributed to yesterday.
    `NOT_MARKED` (D-34/D-35). `NOT_MARKED` cannot be set manually and a conflict
    with an existing non-placeholder record directs the caller to correction.
 4. **Regularization** lets an employee request a missing/incorrect stamp within
-   the policy look-back window. HR or an authorized manager reviews it; approval
-   updates or creates the record and writes history in the same transaction,
-   while rejection leaves attendance untouched.
+   the policy look-back window and cancel their own pending request. HR or an
+   authorized manager reviews it; approval updates or creates the record and
+   writes history in the same transaction, while rejection and cancellation
+   leave attendance untouched (D-38).
 5. **Period locks** are manual month-level episodes (D-36). An active lock blocks
-   employee self check-in/check-out and self-service regularization creation,
-   and blocks regularization approval. HR `ATTENDANCE_WRITE` may still enter or
-   correct records in a locked month, with history.
+   employee self check-in/check-out, self-service regularization creation, and
+   cancellation, and blocks regularization approval. HR `ATTENDANCE_WRITE` may
+   still enter or correct records in a locked month, with history.
 6. **History** is append-only (D-37). `att_attendance_history` stores JSONB
    old/new snapshots, `effective_from`, `changed_by`, and an optional reason; a
    trigger rejects `UPDATE` and `DELETE`, and the repository exposes insert/read
@@ -620,6 +624,14 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
     window is the fallback. Each record snapshots the shift window and metrics
     so later shift edits never rewrite history.
 
+    Each attendance record snapshots the shift id, code, name, wall-clock
+    window, overnight flag, expected start/end instants, break minutes, and
+    calculated metrics at check-in time. The shift's live definition is used
+    only to populate the snapshot at the moment of first check-in (or HR
+    entry). Later shift edits do not rewrite the snapshot. This is the Phase 6
+    equivalent of D-28 for assignments: history is preserved by what was
+    applied, not by what the shift definition says today.
+
 34. **Holiday and weekly-off statuses never overwrite presence (D-34).**
     `HOLIDAY` and `WEEKLY_OFF` are explicit non-presence statuses only when the
     employee has no check-in. A manual presence record always wins, and the
@@ -636,6 +648,14 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
     scheduled batch. One active lock exists per tenant per month, reopened
     episodes remain as history, and employee self-service writes and
     regularization approval are blocked while the month is locked.
+
+    Locked periods block self-service check-in/check-out and self-service
+    regularization creation, and block regularization approval. HR holders of
+    ATTENDANCE_WRITE may still enter or correct records in a locked period;
+    every such change is written to att_attendance_history. This reading of
+    README §8.7 keeps HR operations smooth without exposing locked data to
+    employee edits, and the append-only history makes every HR override
+    auditable.
 
 37. **Attendance history is append-only (D-37).** `att_attendance_history`
     stores JSONB old/new snapshots, `effective_from`, `changed_by`, and an

@@ -234,11 +234,18 @@ an empty tenant setting.
   access: tenant-wide review for `ATTENDANCE_READ`, otherwise only requests
   from direct/indirect reports. Approval is blocked while the period is locked
   and writes a `REGULARIZATION_APPROVED` history row atomically.
+- Cancellation requires `ATTENDANCE_REGULARIZATION_SELF_CREATE` plus the same
+  object-level self check as check-in, so an employee can cancel only their own
+  `PENDING` request. A non-pending request returns `409
+  ATTENDANCE_REGULARIZATION_NOT_PENDING`; cancellation writes no history and
+  never touches the attendance record.
 - Period locks are manual month-level episodes. While a month is locked,
-  employee self check-in/check-out and self-service regularization creation are
-  rejected with `409 ATTENDANCE_PERIOD_LOCKED`, and approval is blocked.
-  Authorized HR corrections remain possible and are fully audited; this is an
-  intentional exception for `ATTENDANCE_WRITE`, not a bypass of RLS.
+  employee self check-in/check-out, self-service regularization creation, and
+  regularization cancellation are rejected with `409
+  ATTENDANCE_PERIOD_LOCKED`, and approval is blocked. Authorized HR corrections
+  remain possible and are fully audited; this is an intentional exception for
+  `ATTENDANCE_WRITE`, not a bypass of RLS. The code checks the `att_period_locks`
+  table per mutation; no cached `is_locked` flag exists on attendance rows.
 - `att_attendance_history` is append-only. The repository exposes insert/read
   only and a database trigger rejects `UPDATE` and `DELETE`, so history cannot
   be rewritten or removed even by the table owner.

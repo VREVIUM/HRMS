@@ -844,10 +844,13 @@ status.
 Attendance date derivation (D-33): if the employee's shift assignment on the
 previous calendar day is overnight and the current local time is before that
 shift's end time, the check-in belongs to the previous day's shift. Otherwise
-it belongs to today. With no previous shift, the policy standard window is used
-as the same fallback. Each record snapshots the shift id/code/name, wall-clock
-times, overnight flag, expected instants, break minutes, and the calculated
-metrics, so a later shift edit cannot rewrite historical attendance.
+it belongs to today. The derivation uses the shift assignment in force on the
+*previous* calendar day (not the current day), so a night-to-day shift switch or
+a check-in immediately after a weekly off is attributed correctly. With no
+previous shift, the policy standard window is used as the same fallback. Each
+record snapshots the shift id/code/name, wall-clock times, overnight flag,
+expected instants, break minutes, and the calculated metrics, so a later shift
+edit cannot rewrite historical attendance.
 
 Manual entry payload:
 
@@ -912,6 +915,11 @@ Attendance record response:
   "updatedAt": "2026-03-10T12:40:00Z"
 }
 ```
+
+`checkInSource` and `checkOutSource` are tracked independently because the two
+stamps can originate from different flows (for example a `SELF` check-in followed
+by a `REGULARIZATION` check-out). Each is `SELF` or `HR`, and each is null
+exactly when its matching timestamp is null.
 
 My attendance response adds the employee identity, the effective range, the
 record list, and this summary:
@@ -984,6 +992,7 @@ the record change.
 | `GET /api/v1/attendance/regularization/{requestId}` | `ATTENDANCE_REGULARIZATION_SELF_CREATE`, `ATTENDANCE_REGULARIZATION_READ`, or `ATTENDANCE_REGULARIZATION_REVIEW` | Object-level self/team check |
 | `POST /api/v1/attendance/regularization/{requestId}/approve` | `ATTENDANCE_REGULARIZATION_REVIEW` | `200 OK` |
 | `POST /api/v1/attendance/regularization/{requestId}/reject` | `ATTENDANCE_REGULARIZATION_REVIEW` | `200 OK` |
+| `POST /api/v1/attendance/regularization/{requestId}/cancel` | `ATTENDANCE_REGULARIZATION_SELF_CREATE` | Cancel own pending request, `200 OK` |
 
 Create payload:
 
@@ -1001,7 +1010,8 @@ must be after check-in. The reason is 5-2000 characters. The date cannot be in
 the future and must fall within the policy
 `maxRegularizationDaysBack` window. One pending request per employee per date is
 allowed (`409 ATTENDANCE_REGULARIZATION_PENDING`). Self-service creation is
-blocked while the period is locked.
+blocked while the period is locked. The list `status` filter accepts `PENDING`,
+`APPROVED`, `REJECTED`, or `CANCELLED`.
 
 Optional review payload:
 
@@ -1018,6 +1028,15 @@ same transaction. Reject only records the reviewer, timestamp, and remarks.
 Both actions require a `PENDING` request (`409
 ATTENDANCE_REGULARIZATION_NOT_PENDING` otherwise), and approval is blocked while
 the period is locked.
+
+Cancel lets the owning employee withdraw a `PENDING` request and sets its status
+to `CANCELLED`. It requires the `ATTENDANCE_REGULARIZATION_SELF_CREATE`
+permission plus the object-level self check, so another employee receives `403
+FORBIDDEN`. A non-pending request returns `409
+ATTENDANCE_REGULARIZATION_NOT_PENDING`, and cancellation is blocked while the
+period is locked (`409 ATTENDANCE_PERIOD_LOCKED`). Cancellation writes no
+attendance history and does not modify the attendance record; the request row is
+its own audit trail, mirroring rejection.
 
 Regularization response:
 
@@ -1173,9 +1192,9 @@ not used by Phase 6 endpoints.
 | `ATTENDANCE_ALREADY_EXISTS` | 409 | A non-placeholder record already exists for the date; use correction |
 | `ATTENDANCE_NO_OPEN_CHECK_IN` | 409 | Check-out without an open check-in |
 | `ATTENDANCE_REGULARIZATION_PENDING` | 409 | A pending request already exists for the date |
-| `ATTENDANCE_REGULARIZATION_NOT_PENDING` | 409 | Reviewing a request that is not pending |
+| `ATTENDANCE_REGULARIZATION_NOT_PENDING` | 409 | Reviewing or cancelling a request that is not pending |
 | `ATTENDANCE_HOLIDAY_DUPLICATE` | 409 | Holiday already exists for the date and scope |
-| `ATTENDANCE_PERIOD_LOCKED` | 409 | Self-service write in a locked period |
+| `ATTENDANCE_PERIOD_LOCKED` | 409 | Self-service write, cancellation, or approval in a locked period |
 | `ATTENDANCE_PERIOD_ALREADY_LOCKED` | 409 | The month already has an active lock |
 | `ATTENDANCE_PERIOD_NOT_LOCKED` | 409 | Reopening a month that is already open |
 | `ATTENDANCE_EMPLOYEE_NOT_FOUND` | 404 | Employee does not exist in the tenant |

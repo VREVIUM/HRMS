@@ -655,9 +655,9 @@ catalog untouched; Phase 5 authorizes only the five codes above.
 Phase 6 adds daily attendance, configurable policy and holidays, employee
 regularization requests, append-only attendance history, and manual period locks
 in `vrmhr_att`. Migration V17 creates the core tables and history trigger, V18
-creates the workflow tables, and V19 adds runtime grants, forced RLS, the
-default-policy backfill, and 13 attendance permission seeds. V1-V16 are
-unchanged.
+creates the workflow tables, V19 adds runtime grants, forced RLS, the
+default-policy backfill, and 13 attendance permission seeds, and V20 extends the
+regularization request-state constraints with `CANCELLED`. V1-V16 are unchanged.
 
 ### Attendance Table Inventory (Phase 6)
 
@@ -675,7 +675,7 @@ tables carry the mandatory common columns and their standard checks;
 `att_attendance_history` intentionally omits the update/delete/active columns
 because it is append-only.
 
-### Attendance Constraints (V17-V18)
+### Attendance Constraints (V17-V20)
 
 - **Status vocabulary:** `attendance_status` is restricted to `PRESENT`,
   `ABSENT`, `HALF_DAY`, `WEEKLY_OFF`, `HOLIDAY`, `ON_LEAVE`,
@@ -700,12 +700,15 @@ because it is append-only.
 - **Holidays:** a partial unique index with `NULLS NOT DISTINCT` on
   `(tenant_id, holiday_date, applicable_work_location_id) WHERE is_deleted =
   FALSE` allows one tenant-wide holiday or one holiday per location for a date.
-- **Regularization:** `request_status` is `PENDING`, `APPROVED`, or `REJECTED`;
-  at least one requested timestamp is required; when both exist checkout must
-  be later; the reason is 5-2000 trimmed characters. Pending requests have no
-  review outcome and a null `attendance_id`; approved requests must point at the
-  record they applied to; rejected requests never do. A partial unique index
-  allows at most one pending request per employee per date.
+- **Regularization:** `request_status` is `PENDING`, `APPROVED`, `REJECTED`, or
+  `CANCELLED`; at least one requested timestamp is required; when both exist
+  checkout must be later; the reason is 5-2000 trimmed characters. Pending and
+  cancelled requests have no review outcome and a null `attendance_id`;
+  approved requests must point at the record they applied to; rejected requests
+  never do. A partial unique index allows at most one pending request per
+  employee per date. V20 replaces the V18 column checks to add `CANCELLED`
+  without changing the other states; cancellation is a terminal withdrawal and
+  writes no attendance history.
 - **Period locks:** `lock_year` 2000-2100, `lock_month` 1-12, and the row must
   be either locked with no reopen fields or reopened with both reopen fields and
   `reopened_at >= locked_at`. A partial unique index allows at most one active
@@ -817,7 +820,7 @@ Phase 2 codes `ATTENDANCE_MANAGE`, `TEAM_ATTENDANCE_VIEW`, and
 `OWN_ATTENDANCE_VIEW` remain untouched and unused by Phase 6 endpoints. No
 sample attendance records, holidays, or locks are seeded.
 
-### Attendance Design Rules (D-33 to D-37)
+### Attendance Design Rules (D-33 to D-38)
 
 - **D-33:** attendance date is the shift start date. Overnight-tail check-ins
   belong to the previous day's shift; the expected window and metrics are
@@ -831,3 +834,6 @@ sample attendance records, holidays, or locks are seeded.
   lock or batch job, and reopen closes the episode without deleting it.
 - **D-37:** attendance history is append-only with JSONB snapshots and a
   database trigger that rejects update and delete.
+- **D-38:** cancellation is an employee-owned, `PENDING`-only withdrawal that
+  sets `CANCELLED`, writes no attendance history, and is blocked while the
+  period is locked.

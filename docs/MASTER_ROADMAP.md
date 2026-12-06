@@ -11,7 +11,7 @@ a living reference for the team and future contributors.
 
 **Branch:** `feat/phase-6-attendance` (Phase 6 complete)
 **Last completed phase:** Phase 6 - Attendance Management
-**Active work:** None - Phase 6 verification and documentation sync complete; ready for review and merge
+**Active work:** None - Phase 6 recheck complete (2026-12-06); ready for review and merge
 **Next phase:** Phase 7 - Leave Management
 
 ## Phase Progress
@@ -24,7 +24,7 @@ a living reference for the team and future contributors.
 | 4 | Organization and Core HR | Done | `feat/phase-4-org-corehr` | Organization profile, departments, designations, branches, work locations, employment types, employee CRUD with generated tenant-scoped codes, reporting managers, status transitions, addresses/contacts/documents, field-level visibility, permission-aware UI, 29 backend tests + 46 frontend tests |
 | 4.5 | Core HR Hardening | Done | `feat/phase-4.5-corehr-hardening` | Append-only employee history (V13), transactional history writes, read-only history endpoint and timeline, 2 backend ITs |
 | 5 | Shift Management | Done | `feat/phase-5-shift` | Shift CRUD with working days, optional applicable work location, grace period, break duration, generated overnight flag, effective-dated assignments with GiST overlap guard, work-location match enforcement, auto-close on reassignment, employee shift panel, My Shift self-service, 18 backend ITs + 21 frontend tests |
-| 6 | Attendance Management | Done | `feat/phase-6-attendance` | Tenant policy and holiday calendar, daily records with overnight shift support, server-timed check-in/out, monthly summary, late/early identification, HR entry/correction with append-only history, employee regularization workflow, manual period locks, permission-aware frontend, 38 backend ITs + 28 frontend tests |
+| 6 | Attendance Management | Done | `feat/phase-6-attendance` | Tenant policy and holiday calendar, daily records with overnight shift support, server-timed check-in/out, monthly summary, late/early identification, HR entry/correction with append-only history, employee regularization workflow with cancellation, manual period locks, permission-aware frontend, 45 backend ITs + 29 frontend tests |
 | 7 | Leave Management | Planned | — | Leave types, policies, entitlement, balances, ledger, application, approval (manager + optional HR), cancellation, holiday calendar, carry-forward rules |
 | 8 | Dashboards and Final Integration | Planned | — | Tenant admin dashboard, HR dashboard, manager dashboard, employee dashboard, attendance/leave summaries, pending approvals, recent activity, responsive UI |
 | 9 | Security and Production Readiness | Planned | — | Security testing, tenant isolation testing, API validation, DB backup procedures, logging, monitoring, production config, deployment docs, recovery procedures |
@@ -89,11 +89,11 @@ a living reference for the team and future contributors.
 
 ### Phase 6 — Attendance Management (Delivered)
 
-- **Database (V17-V19):** `att_policies`, `att_holidays`, `att_records`, `att_attendance_history`, `att_regularization_requests`, and `att_period_locks`; status matrix checks, one-record-per-employee-per-date uniqueness, holiday null-safe uniqueness, pending-request and active-lock partial unique indexes, composite tenant FKs to employees/shifts/locations/users, tenant-leading indexes, append-only history trigger, `ENABLE` + `FORCE` RLS on all six tables, runtime grants, default-policy backfill, and 13 attendance permission seeds.
-- **Backend:** `att` module with policy/holiday/record/regularization/period-lock services, `AttendanceCalculationService` for D-33 derivation and monthly summaries, `AttendanceAccessGuard` for self/team object checks, five controllers, DTO/mapper/validation layers, and transactional history writes; `TenantService.registerTenant` creates the default policy in the same transaction.
-- **Frontend:** My Attendance, My Regularization, HR attendance list/detail with history, regularization review queue, attendance policy, holidays, and period locks; React Hook Form + Zod; loading/empty/error states; permission-aware Attendance navigation; no new UI libraries.
-- **Tests:** 38 backend attendance ITs across 4 classes (`AttendanceSelfServiceIT` 9, `AttendanceHrIT` 15, `AttendanceRegularizationIT` 9, `AttendanceRlsIT` 5); 28 frontend attendance tests across 5 files; full suites 96 frontend tests; Playwright `attendance-smoke.spec.ts` @smoke executed locally.
-- **Docs updated:** API_DESIGN.md, ARCHITECTURE.md, DATABASE_DESIGN.md, SECURITY.md, PHASE_6_REPORT.md, MASTER_ROADMAP.md; V1-V16 unchanged.
+- **Database (V17-V20):** `att_policies`, `att_holidays`, `att_records`, `att_attendance_history`, `att_regularization_requests`, and `att_period_locks`; status matrix checks, one-record-per-employee-per-date uniqueness, holiday null-safe uniqueness, pending-request and active-lock partial unique indexes, composite tenant FKs to employees/shifts/locations/users, tenant-leading indexes, append-only history trigger, `ENABLE` + `FORCE` RLS on all six tables, runtime grants, default-policy backfill, and 13 attendance permission seeds. V20 adds the `CANCELLED` regularization state without weakening the state checks.
+- **Backend:** `att` module with policy/holiday/record/regularization/period-lock services, `AttendanceCalculationService` for D-33 derivation and monthly summaries, `AttendanceAccessGuard` for self/team object checks, five controllers, DTO/mapper/validation layers, and transactional history writes; `TenantService.registerTenant` creates the default policy in the same transaction. The recheck adds employee cancellation of own pending requests (D-38).
+- **Frontend:** My Attendance, My Regularization (with cancel action), HR attendance list/detail with history, regularization review queue, attendance policy, holidays, and period locks; React Hook Form + Zod; loading/empty/error states; permission-aware Attendance navigation; no new UI libraries.
+- **Tests:** 45 backend attendance ITs across 7 classes (`AttendanceSelfServiceIT` 9, `AttendanceHrIT` 15, `AttendanceRegularizationIT` 12, `AttendanceRlsIT` 5, `AttendanceOvernightIT` 2, `AttendanceHolidayIT` 1, `AttendancePeriodLockIT` 1); 29 frontend attendance tests across 5 files; full suites 94 backend and 97 frontend tests; Playwright `attendance-smoke.spec.ts` @smoke executed locally.
+- **Docs updated:** API_DESIGN.md, ARCHITECTURE.md, DATABASE_DESIGN.md, SECURITY.md, PHASE_6_REPORT.md, MASTER_ROADMAP.md; V1-V16 unchanged, V20 added in the recheck.
 
 ### Phase 7 — Leave Management (Planned)
 
@@ -148,6 +148,7 @@ Security testing, tenant isolation testing, API validation, DB backup/restore pr
 | D-35 | `ON_LEAVE` is manually set by HR in Phase 6; Phase 7 will wire approved leave to attendance | 6 | Accepted |
 | D-36 | Period locks are manual month-level episodes; there is no automatic lock or batch job, and reopen ends the episode while preserving the lock/reopen trail | 6 | Accepted |
 | D-37 | Attendance history is append-only with JSONB old/new snapshots, `effective_from`, and `changed_by`; the repository exposes insert/read only and a trigger rejects update/delete | 6 | Accepted |
+| D-38 | Regularization cancellation is an employee-owned `PENDING`-only withdrawal; it sets `CANCELLED`, writes no attendance history, and is blocked by an active period lock | 6 | Accepted |
 
 ## Outstanding / Deferred
 
