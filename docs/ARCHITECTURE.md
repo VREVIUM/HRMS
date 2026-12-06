@@ -864,9 +864,9 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
     different permission.
 50. **Recent activity is a history union until the audit log (D-50).** The admin
     dashboard unions employee history, attendance history, and leave decisions,
-    newest first, capped at 20, and batch-loads actor names. Phase 9 replaces
-    this with the dedicated append-only audit log; Phase 8 does not create a
-    parallel `audit_logs` table.
+    newest first, capped at 20, and batch-loads actor names. Phase 9 delivers
+    the dedicated append-only audit log (D-54/D-55) and switches this feed to
+    `vrmhr_audit.audit_events`; the Phase 8 history union is gone.
 51. **Employee dashboard reuses attendance and leave rules (D-51).** Today's
     attendance uses the attendance module's tenant-local date derivation and
     status rules, including overnight-shift tails. All dashboard status counts
@@ -889,3 +889,88 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
     returned with `endsAtLocal` on today's date and `endsAtNextDay=true`; once
     the shift ends, today's assignment applies. The lookup lives in the shared
     `EmployeeShiftLookup` helper used by both attendance and the dashboard.
+
+## Phase 9 - Security and Production Readiness
+
+Phase 9 keeps the modular monolith and adds no new business module beyond
+audit reads, employee account provisioning/deprovisioning, and the manual
+scheduler trigger. It introduces the following decisions.
+
+54. **Audit is append-only and transactional (D-54).** Every state-changing
+    service writes `vrmhr_audit.audit_events` inside its existing business
+    transaction, so the business row and its audit row commit or roll back
+    together. A database trigger rejects `UPDATE` and `DELETE` for every role.
+    `safe_metadata` carries only the smallest useful snapshot; the audit
+    service filters credential, token, contact, address, birth-date, salary,
+    and government-identifier keys. The tenant feed and the platform feed share
+    one table but not one audience.
+
+55. **Audit RLS separates tenant and platform rows (D-55).** Tenant rows
+    (`tenant_id IS NOT NULL`) require the transaction-local `app.tenant_id`;
+    platform rows (`tenant_id IS NULL`) are visible without a tenant setting.
+    The tenant endpoint requires `AUDIT_LOG_READ` and filters its tenant
+    explicitly; the platform endpoint requires `PLATFORM_ADMIN` and filters
+    `tenant_id IS NULL`. Reads run inside `TenantAwareTransactionCallback` so
+    forced RLS sees the tenant setting; writes inherit the business
+    transaction. Cross-audience reads are rejected at both layers.
+
+56. **Scheduled work is isolated per tenant (D-56).** `TenantJobRunner` creates
+    the `sys_job_runs` row in one committed tenant transaction, executes the
+    job in a second tenant transaction, and records `FAILED` in a third if the
+    work throws. One tenant's failure cannot roll back another tenant's rows or
+    stop the dispatcher loop. Cron dispatch is wired but disabled by default
+    (`SCHEDULER_ENABLED=false`) until an operator verifies backups. Tenant
+    administrators can trigger a job manually through
+    `POST /api/v1/scheduler/jobs/{jobName}/run`, which is audited.
+
+57. **Auto-absent uses the policy window and skips protected days (D-57).**
+    `AutoAbsentJob` marks only unmarked working days strictly older than
+    `att_policies.auto_absent_window_hours` (1-168, default 48). It skips locked
+    periods, existing records, holidays, weekly offs, and approved leave. The
+    synthetic record has no check-in/out stamps or sources and is written with
+    the system actor; the database CHECK therefore remains satisfied.
+
+58. **Leave accrual is a period post with a database idempotency marker
+    (D-58).** `LeaveAccrualJob` posts one `ACCRUAL` ledger entry per applicable
+    monthly/quarterly/yearly policy period, using
+    `lev_leave_policies.last_accrual_run_at` to make a second run in the same
+    period a no-op. Accrual policies open at zero; a zero-amount opening ledger
+    row is not written because the ledger rejects zero amounts. The balance
+    remains a cache of the append-only ledger (D-42).
+
+59. **Provisioning links an employee to one tenant user (D-59).** HR with
+    `EMPLOYEE_PROVISION_USER` creates the tenant user, assigns `EMPLOYEE`,
+    links `emp_employees.tenant_user_id`, and writes
+    `EMPLOYEE_USER_PROVISIONED` in one tenant transaction. The placeholder
+    password is random and never returned. Email delivery happens after commit,
+    so SMTP failure does not roll back a valid account; the response reports
+    `onboardingEmailSent`. Deprovisioning soft-deletes the user, revokes all
+    refresh tokens, clears the link, and audits the change. Existing
+    unprovisioned employees still resolve self-service identity by
+    `official_email`; guards try `tenant_user_id` first, then that fallback.
+
+60. **Onboarding reuses the one-time email token (D-60).**
+    `POST /api/v1/auth/onboarding` accepts the provisioning token plus a new
+    password, marks the email verified, sets the password, and revokes existing
+    refresh tokens in one tenant transaction. The token is single-use and
+    expiry-checked; reuse returns `400 INVALID_TOKEN`.
+
+61. **HTTP hardening is layered, with TLS at the edge or in Spring (D-61).**
+    `SecurityHeadersFilter` adds CSP, frame, referrer, content-type, and
+    permissions headers; HSTS is added only in the `prod` profile.
+    `RateLimitFilter` applies per-IP fixed windows to login (10/60s),
+    forgot-password (5/300s), and register (3/3600s), while tests disable it.
+    The prod profile rejects both tenant headers, disables API docs, sets
+    secure refresh cookies, and requires SMTP/TLS settings. CI adds dependency
+    review, secret-pattern scanning, and Dependabot updates.
+
+62. **Observability and recovery are first-class (D-62).**
+    `CorrelationIdFilter` puts a request id in MDC, responses, and audit rows;
+    `logback-spring.xml` emits structured logs and JSON in prod. Micrometer
+    exposes check-in, check-out, leave-approved, leave-rejected, and tagged
+    scheduler counters; `ScheduledJobsHealthIndicator` reports `DOWN` when an
+    active tenant has no successful run inside roughly twice the cron window.
+    `database/backup.sh` writes a verified compressed custom-format dump and
+    `database/restore.sh` restores into a fresh database and runs a smoke
+    query. `docs/DEPLOYMENT.md` and `docs/OPERATIONS.md` document the release,
+    backup, restore, and incident procedures.

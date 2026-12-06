@@ -1067,9 +1067,9 @@ tables:
 - The manager reporting chain is one recursive CTE over
   `emp_employees.reporting_manager_id` with a depth cap of 50. There is no
   per-employee query loop.
-- Recent activity unions `emp_employee_history`, `att_attendance_history`, and
-  `lev_leave_approvals`, newest first, capped at 20. Phase 9 replaces this with
-  the audit log (D-50); no `audit_logs` table exists in Phase 8.
+- Recent activity reads the dedicated `vrmhr_audit.audit_events` log newest
+  first, capped at 20 (D-50, delivered in Phase 9). The Phase 8 history union
+  is no longer used.
 - The platform dashboard reads only `tenant_tenants` counts and recent rows; it
   never queries tenant business tables (D-52). The `inactiveTenants` count uses
   the same grouped `status` read as the active/suspended counts and reuses the
@@ -1079,3 +1079,117 @@ Because no schema object changed, V1-V23 remain unchanged and
 `vrevium_runtime` stays `NOBYPASSRLS`. If a dashboard query is later measured
 slow at scale, a Phase 9 V24+ migration can add a covering index or a
 materialized view; Phase 8 deliberately ships neither.
+
+## Phase 9: Audit, Provisioning, and Scheduled Jobs
+
+Phase 9 adds three migrations. V1-V23 remain unchanged, PostgreSQL stays at 17,
+Flyway remains the only migration mechanism, and `vrevium_runtime` remains
+`NOBYPASSRLS`. Every new tenant-owned table uses `ENABLE` + `FORCE` RLS,
+tenant-leading indexes, and composite tenant foreign keys where a parent row
+exists.
+
+### V24 - `vrmhr_audit.audit_events`
+
+`audit_events` is the dedicated append-only audit log. It uses the reduced
+common-column set (`created_by`, `created_at`, `row_version`, `remarks`) and
+deliberately has no `updated_*`, `deleted_*`, or `is_active` columns.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `audit_id` | UUID PK | `gen_random_uuid()` |
+| `tenant_id` | UUID, nullable | `NULL` only for platform events; FK to `tenant_tenants` |
+| `actor_user_id` | UUID, nullable | Tenant user or platform user; `NULL` for system actors |
+| `actor_type` | VARCHAR(20) | `USER`, `SYSTEM`, `PLATFORM_ADMIN` |
+| `action` | VARCHAR(80) | Explicit CHECK catalogue of Phase 9 actions |
+| `entity_type` | VARCHAR(60), nullable | For example `EMPLOYEE`, `LEAVE_REQUEST`, `JOB_RUN` |
+| `entity_id` | UUID, nullable | Target row |
+| `request_id` | VARCHAR(100), nullable | Correlation id from the request/filter |
+| `ip_address` | VARCHAR(45), nullable | IPv4/IPv6 text |
+| `user_agent` | VARCHAR(500), nullable | Truncated client user agent |
+| `safe_metadata` | JSONB, nullable | Sanitised snapshot; no PII or secrets |
+| `occurred_at` | TIMESTAMPTZ | Business event time |
+
+Constraints: `pk_audit_events`, `ck_audit_events_actor_type`,
+`ck_audit_events_action`, `ck_audit_events_row_version`, and
+`fk_audit_events_tenant`. The action CHECK keeps every wired action string in
+one reviewable catalogue; adding an action requires a migration.
+
+`trg_audit_events_append_only` calls
+`vrmhr_audit.fn_audit_events_append_only()` and rejects `UPDATE` and `DELETE`
+for every role, including the owner. Writes happen in the business
+transaction, so a failed business write also discards its audit row.
+
+Indexes:
+
+- `ix_audit_events_tenant_occurred (tenant_id, occurred_at DESC)`
+- `ix_audit_events_tenant_action_occurred (tenant_id, action, occurred_at DESC)`
+- `ix_audit_events_tenant_entity (tenant_id, entity_type, entity_id)`
+- `ix_audit_events_platform_occurred (occurred_at DESC) WHERE tenant_id IS NULL`
+
+RLS has two policies: tenant rows require `app.tenant_id` to match, while
+platform rows (`tenant_id IS NULL`) are visible without a tenant setting. The
+application also enforces the audience split: the tenant endpoint filters the
+tenant and requires `AUDIT_LOG_READ`; the platform endpoint requires
+`PLATFORM_ADMIN` and filters `tenant_id IS NULL`. Audit reads run inside
+`TenantAwareTransactionCallback`, because the reading connection needs the
+transaction-local tenant setting for forced RLS.
+
+Runtime grants are `SELECT, INSERT` on the table plus execute on the trigger
+function. There is no `UPDATE` or `DELETE` grant.
+
+### V25 - Employee account link
+
+`vrmhr_emp.emp_employees` gains `tenant_user_id UUID` and
+`fk_emp_employees_tenant_user (tenant_id, tenant_user_id)` referencing
+`vrmhr_tenant.tenant_users (tenant_id, tenant_user_id)`.
+
+`uq_emp_employees_tenant_user` is a partial unique index on
+`(tenant_id, tenant_user_id)` where `tenant_user_id IS NOT NULL AND
+is_deleted = FALSE`, so one tenant user backs at most one active employee.
+`ix_emp_employees_tenant_user` is the tenant-leading lookup index. Existing
+rows keep `tenant_user_id = NULL` and continue to resolve self-service
+identity by `official_email` until HR provisions an account.
+
+V25 seeds `EMPLOYEE_PROVISION_USER` (TENANT_ADMIN, HR_ADMIN) and
+`EMPLOYEE_SELF_PROFILE_WRITE` (EMPLOYEE). `EMPLOYEE_READ_SELF` remains the
+Phase 4 self-read permission; no duplicate code is created.
+
+### V26 - Scheduled jobs and policy columns
+
+`vrmhr_sys.sys_job_runs` records one row per tenant per job execution.
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `job_run_id` | UUID PK | |
+| `tenant_id` | UUID, nullable | FK to `tenant_tenants`; both Phase 9 jobs are tenant jobs |
+| `job_name` | VARCHAR(80) | CHECK `AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL` |
+| `started_at` / `finished_at` | TIMESTAMPTZ | `finished_at` is null only while RUNNING |
+| `status` | VARCHAR(20) | `RUNNING`, `COMPLETED`, `FAILED`, `SKIPPED` |
+| `processed_count` | INT | CHECK `>= 0` |
+| `error_message` | TEXT | Bounded by the entity before write |
+| `created_by`, `created_at`, `row_version`, `remarks` | | Reduced common set |
+
+`trg_sys_job_runs_transition_only` permits exactly one transition out of
+`RUNNING` to `COMPLETED`, `FAILED`, or `SKIPPED`; it rejects `DELETE`, any
+second transition, and changes to identity columns. The runner inserts the
+`RUNNING` row in its own committed tenant transaction, then executes the work
+in a second tenant transaction so a failure can still be recorded as `FAILED`.
+
+Indexes: `ix_sys_job_runs_tenant_started (tenant_id, started_at DESC)` and
+`ix_sys_job_runs_job_started (job_name, started_at DESC)`. RLS mirrors the
+audit split: tenant rows require `app.tenant_id`; platform rows
+(`tenant_id IS NULL`) are visible without one. Runtime grants are `SELECT,
+INSERT, UPDATE` because the row transitions once, plus execute on the trigger.
+
+`vrmhr_att.att_policies` gains `auto_absent_window_hours INT NOT NULL DEFAULT
+48` with `ck_att_policies_auto_absent_window` (1-168). `vrmhr_lev.lev_leave_policies`
+gains `last_accrual_run_at TIMESTAMPTZ`, the idempotency marker used by the
+monthly/quarterly/yearly accrual job. V26 seeds `SCHEDULER_JOB_RUN`
+(TENANT_ADMIN, HR_ADMIN).
+
+### Dashboard read rule update
+
+The Phase 8 admin dashboard recent-activity union is gone. `recentActivity`
+now reads `vrmhr_audit.audit_events` newest first, capped at 20, with the
+tenant filter explicit in the query in addition to RLS. Actor display names
+are batch-loaded once. No legacy history table is queried for the feed.
