@@ -34,6 +34,11 @@ import { RegularizationReviewPage } from '../modules/attendance/RegularizationRe
 import { AttendancePolicyPage } from '../modules/attendance/AttendancePolicyPage'
 import { HolidaysPage } from '../modules/attendance/HolidaysPage'
 import { PeriodLocksPage } from '../modules/attendance/PeriodLocksPage'
+import { MyLeavePage } from '../modules/leave/MyLeavePage'
+import { LeaveApprovalsPage } from '../modules/leave/LeaveApprovalsPage'
+import { LeaveTypesPage } from '../modules/leave/LeaveTypesPage'
+import { LeavePoliciesPage } from '../modules/leave/LeavePoliciesPage'
+import { LeaveBalancesPage } from '../modules/leave/LeaveBalancesPage'
 
 const EMPLOYEE_READ_PERMISSIONS = [
   'EMPLOYEE_READ',
@@ -185,6 +190,55 @@ export const router = createBrowserRouter([
               <RequirePermission permission="ATTENDANCE_PERIOD_LOCK_WRITE">
                 <PeriodLocksPage />
               </RequirePermission>
+            ),
+          },
+          {
+            path: 'leave/my',
+            element: (
+              <RequireAnyPermission
+                permissions={['LEAVE_REQUEST_SELF_READ', 'LEAVE_REQUEST_SELF_CREATE']}
+              >
+                <MyLeavePage />
+              </RequireAnyPermission>
+            ),
+          },
+          {
+            path: 'leave/approvals',
+            element: (
+              <RequirePermission permission="LEAVE_REQUEST_APPROVE">
+                <LeaveApprovalsPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'leave/types',
+            element: (
+              <RequirePermission permission="LEAVE_TYPE_READ">
+                <LeaveTypesPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'leave/policies',
+            element: (
+              <RequirePermission permission="LEAVE_POLICY_READ">
+                <LeavePoliciesPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'leave/balances',
+            element: (
+              <RequireAnyPermission
+                permissions={[
+                  'LEAVE_BALANCE_READ',
+                  'LEAVE_BALANCE_READ_TEAM',
+                  'LEAVE_BALANCE_ADJUST',
+                  'LEAVE_BALANCE_INITIALIZE',
+                ]}
+              >
+                <LeaveBalancesPage />
+              </RequireAnyPermission>
             ),
           },
           {
