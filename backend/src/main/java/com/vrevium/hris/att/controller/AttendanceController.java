@@ -1,0 +1,153 @@
+package com.vrevium.hris.att.controller;
+
+import com.vrevium.hris.att.dto.AttendanceCheckInRequest;
+import com.vrevium.hris.att.dto.AttendanceCheckOutRequest;
+import com.vrevium.hris.att.dto.AttendanceCorrectionRequest;
+import com.vrevium.hris.att.dto.AttendanceHistoryResponse;
+import com.vrevium.hris.att.dto.AttendanceManualEntryRequest;
+import com.vrevium.hris.att.dto.AttendanceRecordResponse;
+import com.vrevium.hris.att.dto.AttendanceSummaryResponse;
+import com.vrevium.hris.att.dto.MyAttendanceResponse;
+import com.vrevium.hris.att.service.AttendanceRecordService;
+import com.vrevium.hris.common.dto.PageResponse;
+import com.vrevium.hris.security.AuthenticatedUser;
+import jakarta.validation.Valid;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/attendance")
+public class AttendanceController {
+
+    private static final int MAX_PAGE_SIZE = 100;
+
+    private final AttendanceRecordService recordService;
+
+    public AttendanceController(AttendanceRecordService recordService) {
+        this.recordService = recordService;
+    }
+
+    @PostMapping("/check-in")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('ATTENDANCE_CHECK_IN')")
+    public AttendanceRecordResponse checkIn(
+            @Valid @RequestBody AttendanceCheckInRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return recordService.checkIn(request, principal);
+    }
+
+    @PostMapping("/check-out")
+    @PreAuthorize("hasAuthority('ATTENDANCE_CHECK_OUT')")
+    public AttendanceRecordResponse checkOut(
+            @Valid @RequestBody AttendanceCheckOutRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return recordService.checkOut(request, principal);
+    }
+
+    @GetMapping("/me")
+    @PreAuthorize("hasAuthority('ATTENDANCE_SELF_READ')")
+    public MyAttendanceResponse my(
+            @RequestParam(required = false) LocalDate from,
+            @RequestParam(required = false) LocalDate to,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return recordService.my(from, to, principal);
+    }
+
+    @GetMapping("/summary")
+    @PreAuthorize("""
+            hasAnyAuthority(
+                'ATTENDANCE_SELF_READ',
+                'ATTENDANCE_READ',
+                'ATTENDANCE_TEAM_READ')
+            """)
+    public AttendanceSummaryResponse summary(
+            @RequestParam(required = false) UUID employeeId,
+            @RequestParam(required = false) LocalDate from,
+            @RequestParam(required = false) LocalDate to,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return recordService.summary(employeeId, from, to, principal);
+    }
+
+    @GetMapping
+    @PreAuthorize("hasAnyAuthority('ATTENDANCE_READ', 'ATTENDANCE_TEAM_READ')")
+    public PageResponse<AttendanceRecordResponse> list(
+            @RequestParam(required = false) LocalDate from,
+            @RequestParam(required = false) LocalDate to,
+            @RequestParam(required = false) UUID employeeId,
+            @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return recordService.list(
+                from,
+                to,
+                employeeId,
+                status,
+                PageRequest.of(
+                        Math.max(page, 0),
+                        Math.min(Math.max(size, 1), MAX_PAGE_SIZE),
+                        Sort.by(Sort.Direction.DESC, "attendanceDate")
+                                .and(Sort.by(Sort.Direction.DESC, "createdAt"))),
+                principal);
+    }
+
+    @GetMapping("/{attendanceId}")
+    @PreAuthorize("""
+            hasAnyAuthority(
+                'ATTENDANCE_SELF_READ',
+                'ATTENDANCE_READ',
+                'ATTENDANCE_TEAM_READ')
+            """)
+    public AttendanceRecordResponse get(
+            @PathVariable UUID attendanceId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return recordService.get(attendanceId, principal);
+    }
+
+    @GetMapping("/{attendanceId}/history")
+    @PreAuthorize("""
+            hasAnyAuthority(
+                'ATTENDANCE_SELF_READ',
+                'ATTENDANCE_READ',
+                'ATTENDANCE_TEAM_READ')
+            """)
+    public List<AttendanceHistoryResponse> history(
+            @PathVariable UUID attendanceId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return recordService.history(attendanceId, principal);
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('ATTENDANCE_WRITE')")
+    public AttendanceRecordResponse manualEntry(
+            @Valid @RequestBody AttendanceManualEntryRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return recordService.manualEntry(request, principal);
+    }
+
+    @PutMapping("/{attendanceId}")
+    @PreAuthorize("hasAuthority('ATTENDANCE_WRITE')")
+    public AttendanceRecordResponse correct(
+            @PathVariable UUID attendanceId,
+            @Valid @RequestBody AttendanceCorrectionRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return recordService.correct(attendanceId, request, principal);
+    }
+}

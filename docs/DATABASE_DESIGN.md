@@ -59,6 +59,16 @@ migration tracking.
 - Current-shift responses resolve `endsAtLocal` from `asOfDate` plus
   `is_overnight`, so consumers receive the concrete next-day end instant without
   the database rewriting shift history.
+- Attendance calendar fields (`att_records.attendance_date`,
+  `att_regularization_requests.attendance_date`, `att_holidays.holiday_date`)
+  are `DATE` values in the tenant timezone. Attendance check-in/check-out and
+  expected-window columns are `TIMESTAMPTZ`; the API renders them as instants.
+- `att_records.attendance_date` is the date the shift starts (D-33). An
+  overnight shift that starts on 2026-01-01 and ends on 2026-01-02 is stored on
+  2026-01-01, and the early-morning check-in tail belongs to that row.
+- `att_records` snapshots the shift wall-clock times, expected instants, break
+  minutes, and calculated metrics, so editing a shift definition never rewrites
+  historical attendance.
 
 ## Naming Conventions
 
@@ -639,3 +649,191 @@ catalog untouched; Phase 5 authorizes only the five codes above.
   range on `new.effective_from - 1 day` in the same transaction. The GiST
   exclusion constraint is re-checked before commit and is never disabled or
   weakened.
+
+## Phase 6: Attendance Management (Delivered)
+
+Phase 6 adds daily attendance, configurable policy and holidays, employee
+regularization requests, append-only attendance history, and manual period locks
+in `vrmhr_att`. Migration V17 creates the core tables and history trigger, V18
+creates the workflow tables, V19 adds runtime grants, forced RLS, the
+default-policy backfill, and 13 attendance permission seeds, and V20 extends the
+regularization request-state constraints with `CANCELLED`. V1-V16 are unchanged.
+
+### Attendance Table Inventory (Phase 6)
+
+| Table | Purpose | Key columns |
+|-------|---------|-------------|
+| `att_policies` | One attendance policy per tenant | `attendance_policy_id`, `tenant_id`, `policy_name`, `standard_start_time`, `standard_end_time`, `grace_period_minutes`, `early_departure_grace_minutes`, `half_day_minimum_minutes`, `full_day_minimum_minutes`, `weekly_off_days` (`INT[]`), `max_regularization_days_back`, common columns |
+| `att_holidays` | Tenant-wide or location-scoped holidays | `holiday_id`, `tenant_id`, `holiday_date`, `holiday_name`, nullable `applicable_work_location_id`, common columns |
+| `att_records` | One live record per employee per attendance date | `attendance_id`, `tenant_id`, `employee_id`, `attendance_date`, `attendance_status`, shift snapshot, expected/check-in/check-out instants, sources, break/worked/late/early minutes, common columns |
+| `att_attendance_history` | Append-only attendance audit trail | `attendance_history_id`, `tenant_id`, `attendance_id`, `change_type`, JSONB `old_value`/`new_value`, `effective_from`, `changed_by`, `change_reason`, `created_by`, `created_at`, `row_version`, `remarks` |
+| `att_regularization_requests` | Employee correction workflow | `regularization_request_id`, `tenant_id`, `employee_id`, `attendance_date`, requested instants, `request_status`, `reason`, reviewer fields, `attendance_id`, common columns |
+| `att_period_locks` | Manual month lock episodes | `period_lock_id`, `tenant_id`, `lock_year`, `lock_month`, `locked`, `locked_at`, `locked_by`, `reopened_at`, `reopened_by`, common columns |
+
+All six tables use UUID primary keys and `vrmhr_att`. The five ordinary mutable
+tables carry the mandatory common columns and their standard checks;
+`att_attendance_history` intentionally omits the update/delete/active columns
+because it is append-only.
+
+### Attendance Constraints (V17-V20)
+
+- **Status vocabulary:** `attendance_status` is restricted to `PRESENT`,
+  `ABSENT`, `HALF_DAY`, `WEEKLY_OFF`, `HOLIDAY`, `ON_LEAVE`,
+  `WORK_FROM_HOME`, and `NOT_MARKED`.
+- **Status matrix:** `ck_att_records_status_times` requires a check-in for
+  `PRESENT`, `HALF_DAY`, and `WORK_FROM_HOME`, and forbids both timestamps for
+  `ABSENT`, `WEEKLY_OFF`, `HOLIDAY`, `ON_LEAVE`, and `NOT_MARKED` (D-34/D-35).
+  `ck_att_records_checkout_requires_checkin` and
+  `ck_att_records_checkout_after_checkin` keep the pair ordered.
+- **Sources:** `check_in_source`/`check_out_source` are `SELF` or `HR` and must
+  be null exactly when the matching timestamp is null.
+- **Numeric ranges:** break minutes 0-240; worked minutes null or non-negative;
+  late and early-departure minutes non-negative.
+- **One record per employee per date:** `UNIQUE (tenant_id, employee_id,
+  attendance_date)` is the duplicate check-in guard and the parent key for
+  history. Soft-deleted rows still occupy the key, so a record is corrected
+  rather than re-created.
+- **Policy:** one row per tenant via `UNIQUE (tenant_id)`, start and end times
+  must differ, grace values 0-120, half/full-day thresholds 1-1440 with
+  full-day at least half-day, `weekly_off_days` has 1-7 values in 1-7, and the
+  regularization window is 0-365.
+- **Holidays:** a partial unique index with `NULLS NOT DISTINCT` on
+  `(tenant_id, holiday_date, applicable_work_location_id) WHERE is_deleted =
+  FALSE` allows one tenant-wide holiday or one holiday per location for a date.
+- **Regularization:** `request_status` is `PENDING`, `APPROVED`, `REJECTED`, or
+  `CANCELLED`; at least one requested timestamp is required; when both exist
+  checkout must be later; the reason is 5-2000 trimmed characters. Pending and
+  cancelled requests have no review outcome and a null `attendance_id`;
+  approved requests must point at the record they applied to; rejected requests
+  never do. A partial unique index allows at most one pending request per
+  employee per date. V20 replaces the V18 column checks to add `CANCELLED`
+  without changing the other states; cancellation is a terminal withdrawal and
+  writes no attendance history.
+- **Period locks:** `lock_year` 2000-2100, `lock_month` 1-12, and the row must
+  be either locked with no reopen fields or reopened with both reopen fields and
+  `reopened_at >= locked_at`. A partial unique index allows at most one active
+  lock per tenant per month; reopened episodes remain as history.
+- **Composite tenant foreign keys:**
+  - `att_holidays (tenant_id, applicable_work_location_id)` ->
+    `vrmhr_org.org_work_locations (tenant_id, work_location_id)`;
+  - `att_records (tenant_id, employee_id)` ->
+    `vrmhr_emp.emp_employees (tenant_id, employee_id)`;
+  - `att_records (tenant_id, shift_id)` ->
+    `vrmhr_shift.shift_shifts (tenant_id, shift_id)`;
+  - `att_attendance_history (tenant_id, attendance_id)` ->
+    `att_records (tenant_id, attendance_id)`;
+  - `att_attendance_history (tenant_id, changed_by)`,
+    `att_regularization_requests (tenant_id, reviewed_by)`, and
+    `att_period_locks (tenant_id, locked_by/reopened_by)` ->
+    `vrmhr_tenant.tenant_users (tenant_id, tenant_user_id)`;
+  - `att_regularization_requests (tenant_id, employee_id)` ->
+    `emp_employees`, and `(tenant_id, attendance_id)` -> `att_records`.
+- All tables reference `vrmhr_tenant.tenant_tenants (tenant_id)`.
+
+### Attendance Indexes (V17-V18)
+
+- `ix_att_holidays_tenant_date` - partial `(tenant_id, holiday_date) WHERE
+  is_deleted = FALSE`.
+- `ix_att_holidays_tenant_location_date` - partial `(tenant_id,
+  applicable_work_location_id, holiday_date) WHERE
+  applicable_work_location_id IS NOT NULL AND is_deleted = FALSE`.
+- `ix_att_records_tenant_date_status` - `(tenant_id, attendance_date,
+  attendance_status)`.
+- `ix_att_records_tenant_employee_date` - `(tenant_id, employee_id,
+  attendance_date DESC)`.
+- `ix_att_records_tenant_employee_open` - partial `(tenant_id, employee_id)
+  WHERE check_in_at IS NOT NULL AND check_out_at IS NULL AND is_deleted =
+  FALSE` for the open check-in lookup.
+- `ix_att_attendance_history_tenant_record` - `(tenant_id, attendance_id,
+  effective_from DESC, attendance_history_id)`.
+- `ix_att_regularization_requests_tenant_status_date` - `(tenant_id,
+  request_status, attendance_date DESC, created_at DESC)`.
+- `ix_att_regularization_requests_tenant_employee_date` - `(tenant_id,
+  employee_id, attendance_date DESC, created_at DESC)`.
+- `ix_att_period_locks_tenant_month` - `(tenant_id, lock_year DESC, lock_month
+  DESC, locked_at DESC)`.
+- `uq_att_policies_tenant` is also the tenant-leading index for the policy
+  lookup.
+
+### Append-Only Attendance History (D-37)
+
+`att_attendance_history` follows the Phase 4.5 employee-history pattern. It has
+no `updated_by`, `updated_at`, `deleted_by`, `deleted_at`, `is_deleted`, or
+`is_active` columns. The `BEFORE UPDATE OR DELETE` trigger
+`trg_att_attendance_history_append_only` raises unconditionally, so rows cannot
+be rewritten even by the table owner. The repository exposes insert/read only.
+`change_type` is restricted to `CHECK_IN`, `CHECK_OUT`, `HR_ENTRY`,
+`HR_CORRECTION`, and `REGULARIZATION_APPROVED`. Self check-in/check-out, HR
+entry/correction, and regularization approval write history in the same
+transaction as the attendance record change.
+
+### RLS Classification (Phase 6)
+
+All six attendance tables use `ENABLE` + `FORCE ROW LEVEL SECURITY` with the
+standard policy:
+
+```sql
+tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid
+```
+
+The same expression is used for `WITH CHECK`, so cross-tenant inserts and
+updates fail even when the runtime role holds DML grants.
+
+### Runtime Grants (V19)
+
+`vrevium_runtime` receives `USAGE` on `vrmhr_att`, `SELECT`, `INSERT`,
+`UPDATE`, `DELETE` on all tables in the schema, `USAGE` on sequences, `EXECUTE`
+on the append-only trigger function, and matching default privileges for future
+tables and sequences. The runtime role remains `NOBYPASSRLS`; the grants do not
+weaken RLS.
+
+### Default Policy Backfill (V19)
+
+V19 loops over non-deleted tenants and inserts `Default Attendance Policy` with
+the column defaults when a policy does not already exist
+(`ON CONFLICT (tenant_id) DO NOTHING`). FORCE RLS applies to the migration
+owner, so the loop sets `app.tenant_id` per tenant and clears it afterwards.
+`TenantService.registerTenant` creates the same default policy inside the new
+tenant's provisioning transaction.
+
+### Phase 6 Permission Seeds (V19)
+
+| Permission ID | Code | Assigned to |
+|---------------|------|-------------|
+| `...245` | `ATTENDANCE_SELF_READ` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER`, `EMPLOYEE` |
+| `...246` | `ATTENDANCE_CHECK_IN` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER`, `EMPLOYEE` |
+| `...247` | `ATTENDANCE_CHECK_OUT` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER`, `EMPLOYEE` |
+| `...248` | `ATTENDANCE_READ` | `TENANT_ADMIN`, `HR_ADMIN` |
+| `...249` | `ATTENDANCE_TEAM_READ` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER` |
+| `...250` | `ATTENDANCE_WRITE` | `TENANT_ADMIN`, `HR_ADMIN` |
+| `...251` | `ATTENDANCE_REGULARIZATION_SELF_CREATE` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER`, `EMPLOYEE` |
+| `...252` | `ATTENDANCE_REGULARIZATION_READ` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER` |
+| `...253` | `ATTENDANCE_REGULARIZATION_REVIEW` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER` |
+| `...254` | `ATTENDANCE_POLICY_READ` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER` |
+| `...255` | `ATTENDANCE_POLICY_WRITE` | `TENANT_ADMIN`, `HR_ADMIN` |
+| `...256` | `ATTENDANCE_HOLIDAY_WRITE` | `TENANT_ADMIN`, `HR_ADMIN` |
+| `...257` | `ATTENDANCE_PERIOD_LOCK_WRITE` | `TENANT_ADMIN`, `HR_ADMIN` |
+
+`TENANT_ADMIN` and `HR_ADMIN` receive 13 codes, `MANAGER` 8, and `EMPLOYEE` 4.
+`PLATFORM_ADMIN` receives none because it has no tenant context. The legacy
+Phase 2 codes `ATTENDANCE_MANAGE`, `TEAM_ATTENDANCE_VIEW`, and
+`OWN_ATTENDANCE_VIEW` remain untouched and unused by Phase 6 endpoints. No
+sample attendance records, holidays, or locks are seeded.
+
+### Attendance Design Rules (D-33 to D-38)
+
+- **D-33:** attendance date is the shift start date. Overnight-tail check-ins
+  belong to the previous day's shift; the expected window and metrics are
+  snapshotted into the record.
+- **D-34:** `HOLIDAY` and `WEEKLY_OFF` are non-presence statuses only when no
+  check-in exists; explicit presence records are never overwritten by derived
+  calendar statuses.
+- **D-35:** `ON_LEAVE` is manually set by HR in Phase 6; Phase 7 will wire
+  approved leave to attendance.
+- **D-36:** period locks are manual month-level episodes; there is no automatic
+  lock or batch job, and reopen closes the episode without deleting it.
+- **D-37:** attendance history is append-only with JSONB snapshots and a
+  database trigger that rejects update and delete.
+- **D-38:** cancellation is an employee-owned, `PENDING`-only withdrawal that
+  sets `CANCELLED`, writes no attendance history, and is blocked while the
+  period is locked.

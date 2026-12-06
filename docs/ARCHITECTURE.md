@@ -26,11 +26,28 @@ frontend/                React application (Vite)
 
 Package root: `com.vrevium.hris`
 
-Current package layout (through Phase 5):
+Current package layout (through Phase 6):
 
 ```text
 com.vrevium.hris
   VreviumHRISApplication.java
+  att/
+    controller/   AttendanceController, AttendanceRegularizationController,
+                  AttendancePolicyController, AttendanceHolidayController,
+                  AttendancePeriodLockController
+    dto/          Check-in/out, manual entry, correction, record, summary,
+                  regularization, policy, holiday, lock, and history DTOs
+    entity/       AttendanceRecord, AttendancePolicy, AttendanceHoliday,
+                  AttendanceRegularizationRequest, AttendancePeriodLock,
+                  AttendanceHistory
+    mapper/       AttendanceMapper
+    repository/   Spring Data repositories; the history repository is
+                  insert/read only
+    service/      AttendanceRecordService, AttendanceRegularizationService,
+                  AttendancePolicyService, AttendanceHolidayService,
+                  AttendancePeriodLockService, AttendanceCalculationService,
+                  AttendanceAccessGuard
+    validation/   AttendanceValidation
   auth/
     controller/   TenantRegistrationController, AuthController, DevEmailCaptureController
     dto/          Registration, login, refresh, me, verification, reset DTOs
@@ -103,8 +120,10 @@ the auth module, JWT security, platform tenant administration, and the
 pre-authentication lookup path. Phase 4 adds the `org` and `emp` modules plus
 shared tenant persistence helpers. Phase 5 adds the `shift` module for shift
 definitions, weekly working days, and effective-dated employee assignments.
-Future business modules will be introduced when their phase begins:
-`attendance/`, `leave/`, and `audit/`.
+Phase 6 adds the `att` module for daily attendance, policy and holiday
+configuration, regularization requests, append-only attendance history, and
+manual period locks. Future business modules will be introduced when their
+phase begins: `leave/` and `audit/`.
 
 A module will use a consistent internal structure when it is introduced:
 
@@ -133,6 +152,8 @@ frontend/src/
     auth/       Login, registration, forgot/reset password, verify email
     dashboard/  Dashboard home and system health
     employees/  Directory, create/edit, detail, self/team, subresources
+    attendance/ My attendance, regularization, HR records, review, policy,
+                holidays, and period locks
     org/        Organization profile and master-data pages
     platform/   Platform tenant administration
     shifts/     Shift list/create/edit/detail, employee panel, My Shift
@@ -145,9 +166,10 @@ Public routes are `/login`, `/register`, `/forgot-password`,
 `/reset-password`, and `/verify-email`. Everything under `/dashboard` is
 protected. Dashboard navigation is permission-aware: organization and employee
 sections appear only when the user holds the matching read permission, shift
-links appear with `SHIFT_READ` / `SHIFT_SELF_READ`, while platform
-administrators see the tenant registry. Page-level route guards show an
-access-denied panel for direct URLs outside the user's permissions.
+links appear with `SHIFT_READ` / `SHIFT_SELF_READ`, attendance links appear with
+the matching attendance permission, while platform administrators see the
+tenant registry. Page-level route guards show an access-denied panel for direct
+URLs outside the user's permissions.
 
 ## Tenant Strategy
 
@@ -164,7 +186,7 @@ access-denied panel for direct URLs outside the user's permissions.
 - PostgreSQL Row-Level Security (RLS) is applied as defense in depth, in addition
   to application-level filtering.
 
-**Current state (Phase 5 delivered):**
+**Current state (Phase 6 delivered):**
 - **Tenant-owned tables (RLS-protected):** `tenant_users`,
   `tenant_status_history`, `iam_user_role_assignments`,
   `auth_refresh_tokens`, `auth_email_verifications`, `auth_password_resets`,
@@ -172,7 +194,9 @@ access-denied panel for direct URLs outside the user's permissions.
   `org_branches`, `org_work_locations`, `org_employment_types`,
   `emp_employees`, `emp_employee_addresses`, `emp_employee_contacts`,
   `emp_employee_documents`, `emp_employee_history`, `shift_shifts`,
-  `shift_working_days`, `shift_assignments`
+  `shift_working_days`, `shift_assignments`, `att_policies`, `att_holidays`,
+  `att_records`, `att_attendance_history`, `att_regularization_requests`,
+  `att_period_locks`
 - **Global tables (no RLS, shared across tenants):** `iam_roles`,
   `iam_permissions`, `iam_role_permissions`
 - **Platform-scoped tables (no RLS, platform service only):**
@@ -230,7 +254,8 @@ constraint rules.
 
 Phase 2 delivered RLS on the tenant/user/role tables; Phase 3 extended the same
 model to the auth tables, Phase 4 applies it to all organization and employee
-tables, and Phase 5 applies it to the three shift tables:
+tables, Phase 5 applies it to the three shift tables, and Phase 6 applies it to
+the six attendance tables:
 
 1. `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY` on every tenant-owned table.
 2. Tenant policy uses `tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid`.
@@ -297,6 +322,47 @@ Three components manage tenant context end-to-end:
    **transaction-locally** (the `true` flag means `is_local = true`), so it
    never leaks across transactions or connections.
 
+## Attendance Flow
+
+Phase 6 attendance is built around one live `att_records` row per employee per
+attendance date. The attendance date is the date the shift starts (D-33): an
+overnight shift that starts on 2026-01-01 and ends on 2026-01-02 is stored with
+`attendance_date = 2026-01-01`, and a 00:30 check-in during the tail of
+yesterday's overnight shift is attributed to yesterday. The derivation reads the
+shift assignment in force on the *previous* calendar day (not the current day),
+so a night-to-day shift switch or a check-in immediately after a weekly off is
+attributed correctly.
+
+1. **Check-in** resolves the employee from the JWT email, derives the attendance
+   date, rejects a locked period or an existing live record, snapshots the
+   expected shift window and break minutes, and records the server time with
+   source `SELF`. A second check-in with an open record returns `409
+   ATTENDANCE_ALREADY_CHECKED_IN`; a completed record for the date returns `409
+   ATTENDANCE_ALREADY_EXISTS`.
+2. **Check-out** finds the employee's open check-in, recomputes worked minutes as
+   elapsed minutes minus the snapshotted break, and derives `PRESENT` /
+   `WORK_FROM_HOME` at or above the policy full-day threshold or `HALF_DAY`
+   below it. Late and early-departure minutes use the shift/policy grace
+   thresholds.
+3. **HR entry and correction** accept an explicit status and optional local
+   timestamps. The status matrix requires a check-in for presence statuses and
+   forbids timestamps for `ABSENT`, `WEEKLY_OFF`, `HOLIDAY`, `ON_LEAVE`, and
+   `NOT_MARKED` (D-34/D-35). `NOT_MARKED` cannot be set manually and a conflict
+   with an existing non-placeholder record directs the caller to correction.
+4. **Regularization** lets an employee request a missing/incorrect stamp within
+   the policy look-back window and cancel their own pending request. HR or an
+   authorized manager reviews it; approval updates or creates the record and
+   writes history in the same transaction, while rejection and cancellation
+   leave attendance untouched (D-38).
+5. **Period locks** are manual month-level episodes (D-36). An active lock blocks
+   employee self check-in/check-out, self-service regularization creation, and
+   cancellation, and blocks regularization approval. HR `ATTENDANCE_WRITE` may
+   still enter or correct records in a locked month, with history.
+6. **History** is append-only (D-37). `att_attendance_history` stores JSONB
+   old/new snapshots, `effective_from`, `changed_by`, and an optional reason; a
+   trigger rejects `UPDATE` and `DELETE`, and the repository exposes insert/read
+   only.
+
 ## Authentication and Authorization
 
 - **Access tokens:** HS256 JWT, 15-minute lifetime, issuer `vrevium-hris`.
@@ -327,6 +393,12 @@ Three components manage tenant context end-to-end:
   `SHIFT_READ`, `SHIFT_WRITE`, `SHIFT_ASSIGNMENT_READ`,
   `SHIFT_ASSIGNMENT_WRITE`, and `SHIFT_SELF_READ`; employee-scoped assignment
   reads allow `SHIFT_ASSIGNMENT_READ` or self access through `SHIFT_SELF_READ`.
+  Phase 6 adds 13 attendance codes covering self read/check-in/check-out,
+  tenant and team reads, HR writes, self-service and reviewed regularization,
+  policy/holiday configuration, and period locks. Attendance detail, summary,
+  and regularization reads run an object-level self/team check in
+  `AttendanceAccessGuard`, and platform administrators are rejected by the
+  tenant check even if a code is granted.
 - **Field-level visibility:** employee list and team responses omit
   `personal_email`, `contact_number`, `date_of_birth`, and emergency contacts.
   The full detail shape is returned only to `EMPLOYEE_READ`,
@@ -543,3 +615,50 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
     SHIFT_ASSIGNMENT_OVERLAP` because it would create an empty previous range.
     The GiST exclusion constraint stays authoritative, and the behaviour is
     controlled by `app.shift.auto-close-previous-on-reassign` (default `true`).
+
+33. **Attendance date is the shift start date (D-33).** One live record exists
+    per employee per attendance date. A check-in during the early-morning tail
+    of yesterday's overnight shift is attributed to yesterday; otherwise it is
+    attributed to the current tenant date. The shift assignment effective on
+    the attendance date supplies the expected window, and the policy standard
+    window is the fallback. Each record snapshots the shift window and metrics
+    so later shift edits never rewrite history.
+
+    Each attendance record snapshots the shift id, code, name, wall-clock
+    window, overnight flag, expected start/end instants, break minutes, and
+    calculated metrics at check-in time. The shift's live definition is used
+    only to populate the snapshot at the moment of first check-in (or HR
+    entry). Later shift edits do not rewrite the snapshot. This is the Phase 6
+    equivalent of D-28 for assignments: history is preserved by what was
+    applied, not by what the shift definition says today.
+
+34. **Holiday and weekly-off statuses never overwrite presence (D-34).**
+    `HOLIDAY` and `WEEKLY_OFF` are explicit non-presence statuses only when the
+    employee has no check-in. A manual presence record always wins, and the
+    monthly summary unions explicit records with derived calendar days without
+    losing either.
+
+35. **`ON_LEAVE` is an HR-managed status in Phase 6 (D-35).** HR may set
+    `ON_LEAVE` through manual entry or correction. Phase 6 does not create
+    leave integration, leave balances, or automatic leave status; Phase 7 wires
+    approved leave to attendance.
+
+36. **Period locks are manual month-level episodes (D-36).** HR locks or
+    reopens a year/month explicitly; there is no automatic month-end lock and no
+    scheduled batch. One active lock exists per tenant per month, reopened
+    episodes remain as history, and employee self-service writes and
+    regularization approval are blocked while the month is locked.
+
+    Locked periods block self-service check-in/check-out and self-service
+    regularization creation, and block regularization approval. HR holders of
+    ATTENDANCE_WRITE may still enter or correct records in a locked period;
+    every such change is written to att_attendance_history. This reading of
+    README §8.7 keeps HR operations smooth without exposing locked data to
+    employee edits, and the append-only history makes every HR override
+    auditable.
+
+37. **Attendance history is append-only (D-37).** `att_attendance_history`
+    stores JSONB old/new snapshots, `effective_from`, `changed_by`, and an
+    optional reason. The repository exposes insert/read only and a database
+    trigger rejects `UPDATE` and `DELETE`, matching the Phase 4 employee-history
+    pattern.

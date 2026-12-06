@@ -38,6 +38,10 @@ Thumbs.db
 /frontend/test-results/
 /frontend/playwright-report/
 
+# Local tooling / secrets
+.opencode/
+opencode.json
+
 # Misc
 *.tmp
 *.temp

@@ -778,6 +778,430 @@ catalog but are not used by Phase 5 endpoints.
 | `NOT_FOUND` | 404 | Shift, employee, assignment, or linked employee profile missing |
 | `FORBIDDEN` | 403 | Caller lacks the required permission or self object access |
 
+## Phase 6 Endpoints
+
+Phase 6 adds attendance records, regularization, the tenant attendance policy,
+the holiday calendar, and manual period locks. Every endpoint requires a tenant
+access token; the tenant comes from the JWT `tenant_id` claim only. Platform
+administrators have no tenant claim and receive `403 FORBIDDEN`. List responses
+use the standard `content`, `page`, `size`, `totalElements`, `totalPages` shape
+and clamp `size` to 1-100.
+
+Attendance dates are tenant-local calendar dates. Shift times are wall-clock
+values interpreted in the organization-profile timezone, and response
+timestamps (`checkInAt`, `checkOutAt`, history `effectiveFrom`) are ISO-8601
+instants. Manual-entry and correction requests accept `LocalDateTime` values,
+which the backend interprets in the tenant timezone; self check-in/check-out
+always uses server time.
+
+The supported attendance statuses are `PRESENT`, `ABSENT`, `HALF_DAY`,
+`WEEKLY_OFF`, `HOLIDAY`, `ON_LEAVE`, `WORK_FROM_HOME`, and `NOT_MARKED`.
+`NOT_MARKED` is the initial/placeholder state and cannot be set through manual
+entry or correction. `ON_LEAVE` is set manually by HR in Phase 6; Phase 7 will
+wire it to approved leave.
+
+### Attendance Self-Service and Records
+
+| Endpoint | Permission | Notes |
+|----------|------------|-------|
+| `POST /api/v1/attendance/check-in` | `ATTENDANCE_CHECK_IN` | `201 Created`; server time is the check-in |
+| `POST /api/v1/attendance/check-out` | `ATTENDANCE_CHECK_OUT` | `200 OK`; server time is the check-out |
+| `GET /api/v1/attendance/me?from&to` | `ATTENDANCE_SELF_READ` | Own records plus monthly summary |
+| `GET /api/v1/attendance/summary?employeeId&from&to` | `ATTENDANCE_SELF_READ`, `ATTENDANCE_READ`, or `ATTENDANCE_TEAM_READ` | Self when `employeeId` omitted; object-level check otherwise |
+| `GET /api/v1/attendance?from&to&employeeId&status&page&size` | `ATTENDANCE_READ` or `ATTENDANCE_TEAM_READ` | Tenant-wide for `ATTENDANCE_READ`; direct/indirect reports for team readers |
+| `GET /api/v1/attendance/{attendanceId}` | `ATTENDANCE_SELF_READ`, `ATTENDANCE_READ`, or `ATTENDANCE_TEAM_READ` | Object-level self/team check |
+| `GET /api/v1/attendance/{attendanceId}/history` | Same as detail | Read-only append-only timeline |
+| `POST /api/v1/attendance` | `ATTENDANCE_WRITE` | HR manual entry, `201 Created` |
+| `PUT /api/v1/attendance/{attendanceId}` | `ATTENDANCE_WRITE` | HR correction, writes history |
+
+`from` defaults to the first day of the current tenant month and `to` defaults
+to today. Supplied ranges are inclusive and limited to 366 days. List sorting is
+`attendanceDate DESC, createdAt DESC`.
+
+Check-in payload:
+
+```json
+{
+  "workFromHome": false,
+  "remarks": "Reached office"
+}
+```
+
+`workFromHome` defaults to `false`. A check-in records `PRESENT` or
+`WORK_FROM_HOME`. Check-out payload:
+
+```json
+{
+  "remarks": "Leaving after handover"
+}
+```
+
+A completed presence under the policy full-day threshold becomes `HALF_DAY`;
+at or above the threshold it stays `PRESENT`/`WORK_FROM_HOME`. A very short
+pair is never silently rewritten to `ABSENT`; `ABSENT` remains an explicit HR
+status.
+
+Attendance date derivation (D-33): if the employee's shift assignment on the
+previous calendar day is overnight and the current local time is before that
+shift's end time, the check-in belongs to the previous day's shift. Otherwise
+it belongs to today. The derivation uses the shift assignment in force on the
+*previous* calendar day (not the current day), so a night-to-day shift switch or
+a check-in immediately after a weekly off is attributed correctly. With no
+previous shift, the policy standard window is used as the same fallback. Each
+record snapshots the shift id/code/name, wall-clock times, overnight flag,
+expected instants, break minutes, and the calculated metrics, so a later shift
+edit cannot rewrite historical attendance.
+
+Manual entry payload:
+
+```json
+{
+  "employeeId": "uuid",
+  "attendanceDate": "2026-03-10",
+  "status": "PRESENT",
+  "checkInAt": "2026-03-10T09:05:00",
+  "checkOutAt": "2026-03-10T18:10:00",
+  "remarks": "Badge reader outage"
+}
+```
+
+Correction payload:
+
+```json
+{
+  "status": "PRESENT",
+  "checkInAt": "2026-03-10T09:00:00",
+  "checkOutAt": "2026-03-10T18:00:00",
+  "changeReason": "Correcting the recorded check-in",
+  "remarks": "Verified with the employee"
+}
+```
+
+Status matrix (D-34/D-35): `PRESENT`, `HALF_DAY`, and `WORK_FROM_HOME` require a
+check-in and may carry a check-out. `ABSENT`, `WEEKLY_OFF`, `HOLIDAY`,
+`ON_LEAVE`, and `NOT_MARKED` cannot carry either timestamp. Manual entry for a
+future date returns `400 ATTENDANCE_FUTURE_DATE`. Manual entry that conflicts
+with an existing non-`NOT_MARKED` record returns `409
+ATTENDANCE_ALREADY_EXISTS` and directs the caller to the correction endpoint.
+
+Attendance record response:
+
+```json
+{
+  "attendanceId": "uuid",
+  "employeeId": "uuid",
+  "employeeCode": "VRE-0001",
+  "employeeName": "Asha Rao",
+  "attendanceDate": "2026-03-10",
+  "status": "PRESENT",
+  "shiftId": "uuid-or-null",
+  "shiftCode": "GENERAL",
+  "shiftName": "General Shift",
+  "shiftStartTime": "09:00:00",
+  "shiftEndTime": "18:00:00",
+  "shiftOvernight": false,
+  "expectedStartAt": "2026-03-10T03:30:00Z",
+  "expectedEndAt": "2026-03-10T12:30:00Z",
+  "checkInAt": "2026-03-10T03:35:00Z",
+  "checkOutAt": "2026-03-10T12:40:00Z",
+  "checkInSource": "SELF",
+  "checkOutSource": "SELF",
+  "breakMinutes": 45,
+  "workedMinutes": 480,
+  "lateMinutes": 0,
+  "earlyDepartureMinutes": 0,
+  "remarks": "Reached office",
+  "createdAt": "2026-03-10T03:35:00Z",
+  "updatedAt": "2026-03-10T12:40:00Z"
+}
+```
+
+`checkInSource` and `checkOutSource` are tracked independently because the two
+stamps can originate from different flows (for example a `SELF` check-in followed
+by a `REGULARIZATION` check-out). Each is `SELF` or `HR`, and each is null
+exactly when its matching timestamp is null.
+
+My attendance response adds the employee identity, the effective range, the
+record list, and this summary:
+
+```json
+{
+  "employeeId": "uuid",
+  "employeeCode": "VRE-0001",
+  "employeeName": "Asha Rao",
+  "from": "2026-03-01",
+  "to": "2026-03-31",
+  "totalDays": 31,
+  "expectedWorkingDays": 22,
+  "presentDays": 15,
+  "workFromHomeDays": 2,
+  "halfDays": 1,
+  "absentDays": 1,
+  "weeklyOffDays": 8,
+  "holidayDays": 1,
+  "onLeaveDays": 1,
+  "notMarkedDays": 2,
+  "totalWorkedMinutes": 8160,
+  "lateCount": 3,
+  "earlyDepartureCount": 1
+}
+```
+
+The summary derives calendar holidays and weekly offs from the holiday
+calendar, active shift pattern (or policy weekly offs when no shift applies),
+and the policy, up to today. Explicit records are counted by their stored
+status, so manual `ON_LEAVE`, `ABSENT`, `HOLIDAY`, and `WEEKLY_OFF` rows are not
+lost. Future dates are excluded from derived counts.
+
+Attendance history entries use the same shape as employee history:
+
+```json
+[
+  {
+    "attendanceHistoryId": "uuid",
+    "changeType": "CHECK_IN",
+    "oldValue": null,
+    "newValue": {
+      "attendanceStatus": "PRESENT",
+      "checkInAt": "2026-03-10T03:35:00Z",
+      "checkOutAt": null,
+      "workedMinutes": null,
+      "lateMinutes": 0,
+      "earlyDepartureMinutes": 0
+    },
+    "effectiveFrom": "2026-03-10T03:35:00Z",
+    "changedBy": "uuid",
+    "changeReason": null
+  }
+]
+```
+
+`changeType` is one of `CHECK_IN`, `CHECK_OUT`, `HR_ENTRY`, `HR_CORRECTION`,
+or `REGULARIZATION_APPROVED`. History rows are append-only; the database
+rejects `UPDATE` and `DELETE` (D-37). Manual entry, correction, regularization
+approval, and self check-in/check-out write history in the same transaction as
+the record change.
+
+### Attendance Regularization
+
+| Endpoint | Permission | Notes |
+|----------|------------|-------|
+| `POST /api/v1/attendance/regularization` | `ATTENDANCE_REGULARIZATION_SELF_CREATE` | Submit own request, `201 Created` |
+| `GET /api/v1/attendance/regularization/me` | `ATTENDANCE_REGULARIZATION_SELF_CREATE`, `ATTENDANCE_REGULARIZATION_READ`, or `ATTENDANCE_REGULARIZATION_REVIEW` | Own request history |
+| `GET /api/v1/attendance/regularization?status&employeeId&from&to&page&size` | `ATTENDANCE_REGULARIZATION_READ` or `ATTENDANCE_REGULARIZATION_REVIEW` | Tenant-wide for HR; direct/indirect reports for managers |
+| `GET /api/v1/attendance/regularization/{requestId}` | `ATTENDANCE_REGULARIZATION_SELF_CREATE`, `ATTENDANCE_REGULARIZATION_READ`, or `ATTENDANCE_REGULARIZATION_REVIEW` | Object-level self/team check |
+| `POST /api/v1/attendance/regularization/{requestId}/approve` | `ATTENDANCE_REGULARIZATION_REVIEW` | `200 OK` |
+| `POST /api/v1/attendance/regularization/{requestId}/reject` | `ATTENDANCE_REGULARIZATION_REVIEW` | `200 OK` |
+| `POST /api/v1/attendance/regularization/{requestId}/cancel` | `ATTENDANCE_REGULARIZATION_SELF_CREATE` | Cancel own pending request, `200 OK` |
+
+Create payload:
+
+```json
+{
+  "attendanceDate": "2026-03-09",
+  "requestedCheckIn": "2026-03-09T09:00:00",
+  "requestedCheckOut": "2026-03-09T18:00:00",
+  "reason": "Forgot to check out before leaving"
+}
+```
+
+At least one requested timestamp is required; when both are present, checkout
+must be after check-in. The reason is 5-2000 characters. The date cannot be in
+the future and must fall within the policy
+`maxRegularizationDaysBack` window. One pending request per employee per date is
+allowed (`409 ATTENDANCE_REGULARIZATION_PENDING`). Self-service creation is
+blocked while the period is locked. The list `status` filter accepts `PENDING`,
+`APPROVED`, `REJECTED`, or `CANCELLED`.
+
+Optional review payload:
+
+```json
+{
+  "reviewRemarks": "Verified against the access log"
+}
+```
+
+Approve applies the requested stamps to the attendance record (creating it if
+needed), recalculates worked/late/early metrics, writes a
+`REGULARIZATION_APPROVED` history row, and marks the request `APPROVED` in the
+same transaction. Reject only records the reviewer, timestamp, and remarks.
+Both actions require a `PENDING` request (`409
+ATTENDANCE_REGULARIZATION_NOT_PENDING` otherwise), and approval is blocked while
+the period is locked.
+
+Cancel lets the owning employee withdraw a `PENDING` request and sets its status
+to `CANCELLED`. It requires the `ATTENDANCE_REGULARIZATION_SELF_CREATE`
+permission plus the object-level self check, so another employee receives `403
+FORBIDDEN`. A non-pending request returns `409
+ATTENDANCE_REGULARIZATION_NOT_PENDING`, and cancellation is blocked while the
+period is locked (`409 ATTENDANCE_PERIOD_LOCKED`). Cancellation writes no
+attendance history and does not modify the attendance record; the request row is
+its own audit trail, mirroring rejection.
+
+Regularization response:
+
+```json
+{
+  "regularizationRequestId": "uuid",
+  "employeeId": "uuid",
+  "employeeCode": "VRE-0001",
+  "employeeName": "Asha Rao",
+  "attendanceDate": "2026-03-09",
+  "requestedCheckInAt": "2026-03-09T03:30:00Z",
+  "requestedCheckOutAt": "2026-03-09T12:30:00Z",
+  "status": "PENDING",
+  "reason": "Forgot to check out before leaving",
+  "reviewedBy": null,
+  "reviewedAt": null,
+  "reviewRemarks": null,
+  "attendanceId": null,
+  "createdAt": "2026-03-10T04:00:00Z",
+  "updatedAt": "2026-03-10T04:00:00Z"
+}
+```
+
+### Attendance Policy and Holidays
+
+| Endpoint | Permission | Notes |
+|----------|------------|-------|
+| `GET /api/v1/attendance/policies/current` | `ATTENDANCE_POLICY_READ`, `ATTENDANCE_SELF_READ`, `ATTENDANCE_READ`, or `ATTENDANCE_TEAM_READ` | Tenant policy |
+| `PUT /api/v1/attendance/policies/current` | `ATTENDANCE_POLICY_WRITE` | Full update |
+| `GET /api/v1/attendance/holidays?from&to&workLocationId` | Policy/self/tenant/team attendance read | Holiday calendar |
+| `POST /api/v1/attendance/holidays` | `ATTENDANCE_HOLIDAY_WRITE` | `201 Created` |
+| `PUT /api/v1/attendance/holidays/{holidayId}` | `ATTENDANCE_HOLIDAY_WRITE` | Update |
+| `DELETE /api/v1/attendance/holidays/{holidayId}` | `ATTENDANCE_HOLIDAY_WRITE` | Soft delete, `204 No Content` |
+
+Policy payload:
+
+```json
+{
+  "policyName": "Default Attendance Policy",
+  "standardStartTime": "09:00",
+  "standardEndTime": "18:00",
+  "gracePeriodMinutes": 10,
+  "earlyDepartureGraceMinutes": 0,
+  "halfDayMinimumMinutes": 240,
+  "fullDayMinimumMinutes": 480,
+  "weeklyOffDays": [6, 7],
+  "maxRegularizationDaysBack": 30,
+  "description": "Tenant-wide attendance rules"
+}
+```
+
+`standardStartTime` and `standardEndTime` must differ; `weeklyOffDays` uses 1
+(Monday) through 7 (Sunday), must contain 1-7 unique days, and is returned
+sorted ascending. `halfDayMinimumMinutes` is 1-1440 and
+`fullDayMinimumMinutes` must be at least the half-day value and at most 1440.
+Each tenant has exactly one policy; registration creates the default and V19
+backfills existing tenants.
+
+Holiday payload:
+
+```json
+{
+  "holidayDate": "2026-03-14",
+  "holidayName": "Holi",
+  "applicableWorkLocationId": null,
+  "description": "Tenant-wide holiday"
+}
+```
+
+`applicableWorkLocationId` is optional; `null` means the holiday applies to
+every work location. A location-scoped holiday must belong to the tenant. One
+holiday per date per scope is allowed (`409 ATTENDANCE_HOLIDAY_DUPLICATE`).
+Holiday list responses include `applicableWorkLocationName`.
+
+### Attendance Period Locks
+
+| Endpoint | Permission | Notes |
+|----------|------------|-------|
+| `GET /api/v1/attendance/period-locks?year` | `ATTENDANCE_PERIOD_LOCK_WRITE` | Lock episodes, newest first |
+| `POST /api/v1/attendance/period-locks` | `ATTENDANCE_PERIOD_LOCK_WRITE` | Lock a month, `201 Created` |
+| `POST /api/v1/attendance/period-locks/{periodLockId}/reopen` | `ATTENDANCE_PERIOD_LOCK_WRITE` | Reopen an active lock |
+
+Lock payload:
+
+```json
+{
+  "year": 2026,
+  "month": 3
+}
+```
+
+`year` is 2000-2100 and `month` is 1-12. At most one active lock exists per
+tenant per month (`409 ATTENDANCE_PERIOD_ALREADY_LOCKED`). Reopening closes the
+episode; a later re-lock inserts a new row, so the lock/reopen trail is
+preserved. Period locks are manual only (D-36); there is no automatic month-end
+lock.
+
+While a month is locked, employee self check-in/check-out and self-service
+regularization creation are rejected with `409 ATTENDANCE_PERIOD_LOCKED`, and
+regularization approval is blocked. HR holders of `ATTENDANCE_WRITE` may still
+enter or correct records in a locked period, and every change is written to the
+append-only history.
+
+Lock response:
+
+```json
+{
+  "periodLockId": "uuid",
+  "year": 2026,
+  "month": 3,
+  "locked": true,
+  "lockedAt": "2026-04-01T04:00:00Z",
+  "lockedBy": "uuid",
+  "reopenedAt": null,
+  "reopenedBy": null,
+  "createdAt": "2026-04-01T04:00:00Z"
+}
+```
+
+### Phase 6 Permissions
+
+| ID | Code | Assigned to |
+|----|------|-------------|
+| `...245` | `ATTENDANCE_SELF_READ` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER`, `EMPLOYEE` |
+| `...246` | `ATTENDANCE_CHECK_IN` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER`, `EMPLOYEE` |
+| `...247` | `ATTENDANCE_CHECK_OUT` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER`, `EMPLOYEE` |
+| `...248` | `ATTENDANCE_READ` | `TENANT_ADMIN`, `HR_ADMIN` |
+| `...249` | `ATTENDANCE_TEAM_READ` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER` |
+| `...250` | `ATTENDANCE_WRITE` | `TENANT_ADMIN`, `HR_ADMIN` |
+| `...251` | `ATTENDANCE_REGULARIZATION_SELF_CREATE` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER`, `EMPLOYEE` |
+| `...252` | `ATTENDANCE_REGULARIZATION_READ` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER` |
+| `...253` | `ATTENDANCE_REGULARIZATION_REVIEW` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER` |
+| `...254` | `ATTENDANCE_POLICY_READ` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER` |
+| `...255` | `ATTENDANCE_POLICY_WRITE` | `TENANT_ADMIN`, `HR_ADMIN` |
+| `...256` | `ATTENDANCE_HOLIDAY_WRITE` | `TENANT_ADMIN`, `HR_ADMIN` |
+| `...257` | `ATTENDANCE_PERIOD_LOCK_WRITE` | `TENANT_ADMIN`, `HR_ADMIN` |
+
+`TENANT_ADMIN` and `HR_ADMIN` receive all 13 codes; `MANAGER` receives 8
+(self read/check-in/check-out, team read, self-create, regularization read and
+review, policy read); `EMPLOYEE` receives 4 (self read, check-in, check-out,
+self-create). The legacy Phase 2 codes `ATTENDANCE_MANAGE`,
+`TEAM_ATTENDANCE_VIEW`, and `OWN_ATTENDANCE_VIEW` remain in the catalog but are
+not used by Phase 6 endpoints.
+
+### Phase 6 Error Codes
+
+| Code | HTTP | Meaning |
+|------|------|---------|
+| `VALIDATION_ERROR` | 400 | Invalid status, timestamps, range greater than 366 days, reason, or policy values |
+| `ATTENDANCE_FUTURE_DATE` | 400 | Manual entry or regularization for a future date |
+| `ATTENDANCE_REGULARIZATION_WINDOW` | 400 | Request outside the policy look-back window |
+| `ATTENDANCE_ALREADY_CHECKED_IN` | 409 | The employee already has an open check-in |
+| `ATTENDANCE_ALREADY_EXISTS` | 409 | A non-placeholder record already exists for the date; use correction |
+| `ATTENDANCE_NO_OPEN_CHECK_IN` | 409 | Check-out without an open check-in |
+| `ATTENDANCE_REGULARIZATION_PENDING` | 409 | A pending request already exists for the date |
+| `ATTENDANCE_REGULARIZATION_NOT_PENDING` | 409 | Reviewing or cancelling a request that is not pending |
+| `ATTENDANCE_HOLIDAY_DUPLICATE` | 409 | Holiday already exists for the date and scope |
+| `ATTENDANCE_PERIOD_LOCKED` | 409 | Self-service write, cancellation, or approval in a locked period |
+| `ATTENDANCE_PERIOD_ALREADY_LOCKED` | 409 | The month already has an active lock |
+| `ATTENDANCE_PERIOD_NOT_LOCKED` | 409 | Reopening a month that is already open |
+| `ATTENDANCE_EMPLOYEE_NOT_FOUND` | 404 | Employee does not exist in the tenant |
+| `NOT_FOUND` | 404 | Attendance record, request, holiday, lock, or linked employee profile missing |
+| `ATTENDANCE_POLICY_MISSING` | 500 | Tenant has no attendance policy (V19 normally backfills it) |
+| `FORBIDDEN` | 403 | Caller lacks the required permission or object-level self/team access |
+
 ## Error Response
 
 Errors handled by the backend use this shape:
@@ -800,5 +1224,6 @@ Phase 2 delivered only the public tenant registration endpoint
 endpoints. No authentication, employee, attendance, leave, shift, or other
 business endpoints existed in Phase 2. Phase 3 supersedes the authentication
 restriction with the endpoints documented above. Phase 4 adds the organization
-and core-HR endpoints documented above, and Phase 5 adds the shift endpoints
-documented above. Attendance and leave endpoints do not exist yet.
+and core-HR endpoints documented above, Phase 5 adds the shift endpoints, and
+Phase 6 adds the attendance, regularization, policy, holiday, and period-lock
+endpoints documented above. Leave endpoints do not exist yet.
