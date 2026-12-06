@@ -1,0 +1,96 @@
+package com.vrevium.hris.lev.repository;
+
+import com.vrevium.hris.lev.entity.LeaveRequest;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, UUID> {
+
+    @Query("""
+            select r from LeaveRequest r
+            where r.leaveRequestId = :id and r.isDeleted = false
+            """)
+    Optional<LeaveRequest> findActiveById(@Param("id") UUID id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select r from LeaveRequest r
+            where r.leaveRequestId = :id and r.isDeleted = false
+            """)
+    Optional<LeaveRequest> findActiveByIdForUpdate(@Param("id") UUID id);
+
+    @Query("""
+            select r from LeaveRequest r
+            where r.employeeId = :employeeId and r.isDeleted = false
+            order by r.appliedAt desc, r.startDate desc
+            """)
+    List<LeaveRequest> findForEmployee(@Param("employeeId") UUID employeeId);
+
+    @Query("""
+            select r from LeaveRequest r
+            where r.isDeleted = false
+              and (cast(:status as string) is null or r.requestStatus = :status)
+              and (cast(:employeeId as uuid) is null or r.employeeId = :employeeId)
+              and (cast(:leaveTypeId as uuid) is null or r.leaveTypeId = :leaveTypeId)
+              and (cast(:from as date) is null or r.endDate >= :from)
+              and (cast(:to as date) is null or r.startDate <= :to)
+            """)
+    Page<LeaveRequest> searchTenant(
+            @Param("status") String status,
+            @Param("employeeId") UUID employeeId,
+            @Param("leaveTypeId") UUID leaveTypeId,
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to,
+            Pageable pageable);
+
+    @Query("""
+            select r from LeaveRequest r
+            where r.isDeleted = false
+              and r.employeeId in :employeeIds
+              and (cast(:status as string) is null or r.requestStatus = :status)
+              and (cast(:employeeId as uuid) is null or r.employeeId = :employeeId)
+              and (cast(:leaveTypeId as uuid) is null or r.leaveTypeId = :leaveTypeId)
+              and (cast(:from as date) is null or r.endDate >= :from)
+              and (cast(:to as date) is null or r.startDate <= :to)
+            """)
+    Page<LeaveRequest> searchScoped(
+            @Param("employeeIds") Collection<UUID> employeeIds,
+            @Param("status") String status,
+            @Param("employeeId") UUID employeeId,
+            @Param("leaveTypeId") UUID leaveTypeId,
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to,
+            Pageable pageable);
+
+    @Query("""
+            select count(r) > 0 from LeaveRequest r
+            where r.employeeId = :employeeId
+              and r.isDeleted = false
+              and r.requestStatus in ('PENDING', 'APPROVED')
+              and r.startDate <= :endDate
+              and r.endDate >= :startDate
+              and (cast(:excludedId as uuid) is null or r.leaveRequestId <> :excludedId)
+            """)
+    boolean existsOverlapping(
+            @Param("employeeId") UUID employeeId,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate,
+            @Param("excludedId") UUID excludedId);
+
+    @Query("""
+            select r from LeaveRequest r
+            where r.leaveRequestId in :ids and r.isDeleted = false
+            """)
+    List<LeaveRequest> findActiveByIds(@Param("ids") Collection<UUID> ids);
+}

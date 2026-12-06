@@ -9,10 +9,10 @@ a living reference for the team and future contributors.
 
 ## Current State
 
-**Branch:** `feat/phase-6-attendance` (Phase 6 complete)
-**Last completed phase:** Phase 6 - Attendance Management
-**Active work:** None - Phase 6 recheck complete (2026-12-06); ready for review and merge
-**Next phase:** Phase 7 - Leave Management
+**Branch:** `feat/phase-7-leave` (Phase 7 complete)
+**Last completed phase:** Phase 7 - Leave Management
+**Active work:** None - Phase 7 recheck complete (2026-12-06); ready for review and merge
+**Next phase:** Phase 8 - Dashboards and Final Integration
 
 ## Phase Progress
 
@@ -25,7 +25,7 @@ a living reference for the team and future contributors.
 | 4.5 | Core HR Hardening | Done | `feat/phase-4.5-corehr-hardening` | Append-only employee history (V13), transactional history writes, read-only history endpoint and timeline, 2 backend ITs |
 | 5 | Shift Management | Done | `feat/phase-5-shift` | Shift CRUD with working days, optional applicable work location, grace period, break duration, generated overnight flag, effective-dated assignments with GiST overlap guard, work-location match enforcement, auto-close on reassignment, employee shift panel, My Shift self-service, 18 backend ITs + 21 frontend tests |
 | 6 | Attendance Management | Done | `feat/phase-6-attendance` | Tenant policy and holiday calendar, daily records with overnight shift support, server-timed check-in/out, monthly summary, late/early identification, HR entry/correction with append-only history, employee regularization workflow with cancellation, manual period locks, permission-aware frontend, 45 backend ITs + 29 frontend tests |
-| 7 | Leave Management | Planned | — | Leave types, policies, entitlement, balances, ledger, application, approval (manager + optional HR), cancellation, holiday calendar, carry-forward rules |
+| 7 | Leave Management | Done | `feat/phase-7-leave` | Leave types and effective-dated policies, employee requests with a single approval stage and HR fallback, self-approval blocked by default, yearly balances, append-only ledger and approval trail, atomic `ON_LEAVE` attendance sync with `LEAVE_APPROVED` history, holiday consumption through `HolidayProvider`, permission-aware frontend, 48 backend ITs + 25 frontend tests |
 | 8 | Dashboards and Final Integration | Planned | — | Tenant admin dashboard, HR dashboard, manager dashboard, employee dashboard, attendance/leave summaries, pending approvals, recent activity, responsive UI |
 | 9 | Security and Production Readiness | Planned | — | Security testing, tenant isolation testing, API validation, DB backup procedures, logging, monitoring, production config, deployment docs, recovery procedures |
 
@@ -95,9 +95,15 @@ a living reference for the team and future contributors.
 - **Tests:** 45 backend attendance ITs across 7 classes (`AttendanceSelfServiceIT` 9, `AttendanceHrIT` 15, `AttendanceRegularizationIT` 12, `AttendanceRlsIT` 5, `AttendanceOvernightIT` 2, `AttendanceHolidayIT` 1, `AttendancePeriodLockIT` 1); 29 frontend attendance tests across 5 files; full suites 94 backend and 97 frontend tests; Playwright `attendance-smoke.spec.ts` @smoke executed locally.
 - **Docs updated:** API_DESIGN.md, ARCHITECTURE.md, DATABASE_DESIGN.md, SECURITY.md, PHASE_6_REPORT.md, MASTER_ROADMAP.md; V1-V16 unchanged, V20 added in the recheck.
 
-### Phase 7 — Leave Management (Planned)
+### Phase 7 — Leave Management (Delivered ✅)
 
-Leave types, policies, entitlement, balances, transactional ledger, application, approval (manager + optional HR), cancellation, holiday calendar, carry-forward rules, negative balance prevention.
+Branch: `feat/phase-7-leave` — evidence and verification: [PHASE_7_REPORT.md](PHASE_7_REPORT.md).
+
+- **Database (V21-V23):** `lev_leave_types`, `lev_leave_policies`, `lev_leave_requests`, `lev_leave_balances`, `lev_leave_ledger`, and `lev_leave_approvals`; mandatory common columns on the four mutable tables, append-only ledger and approval triggers, composite tenant FKs to employees/types/locations/users, tenant-leading indexes, `NULLS NOT DISTINCT` active-policy uniqueness, GiST date-overlap exclusion for pending/approved requests, partial duplicate-deduction index, formula check on balances, `ENABLE` + `FORCE` RLS on all six tables, runtime grants, and 13 permission seeds plus the reused `LEAVE_REQUEST_APPROVE`. V23 also extends the authorized attendance-history change types with `LEAVE_APPROVED` and `LEAVE_CANCELLED`.
+- **Backend:** `lev` module with type/policy/request/balance services, `LeaveWorkingDayService` for holiday-aware totals, `LeaveAttendanceSyncService` for atomic `ON_LEAVE` sync and lock checks, `LeaveAccessGuard` for self/team/tenant scope, four controllers under `/api/v1/leave`, DTO/mapper/validation layers, `LeaveProperties` for request windows and self-approval, and a shared `HolidayProvider` contract implemented by attendance.
+- **Frontend:** My Leave (preview, apply, cancel, ledger-aware balances), Leave Approvals, Leave Types, Leave Policies, and Leave Balances pages; React Hook Form + Zod; loading/empty/error states; permission-filtered Leave navigation and routes; tenant balance actions gated by adjust/initialize permissions; no new UI libraries.
+- **Tests:** 55 backend leave ITs across 5 classes (`LeaveRequestIT` 16, `LeaveApprovalIT` 16, `LeaveTypePolicyIT` 10, `LeaveBalanceIT` 9, `LeaveRlsIT` 4), including cross-year, approval-time recompute, balance recheck, initialization ordering, and policy-flag coverage; 25 frontend leave tests across 5 files; Playwright `leave-smoke.spec.ts` @smoke executed locally and passing.
+- **Docs updated:** API_DESIGN.md, ARCHITECTURE.md, DATABASE_DESIGN.md, SECURITY.md, PHASE_7_REPORT.md, MASTER_ROADMAP.md; V1-V20 unchanged except the authorized V23 attendance-history change-type extension.
 
 ### Phase 8 — Dashboards and Final Integration (Planned)
 
@@ -145,10 +151,19 @@ Security testing, tenant isolation testing, API validation, DB backup/restore pr
 | D-32 | Reassigning with a later effective-from auto-closes the previous open assignment on the day before; same-start-date requests remain 409 `SHIFT_ASSIGNMENT_OVERLAP`, and the GiST constraint stays authoritative | 5 | Accepted |
 | D-33 | Attendance date is the shift start date; an overnight-tail check-in belongs to yesterday's shift, the expected window and metrics are snapshotted into the record, and the policy standard window is the no-shift fallback | 6 | Accepted |
 | D-34 | `HOLIDAY` and `WEEKLY_OFF` are non-presence statuses only when no check-in exists; explicit presence records are never overwritten, and the summary unions explicit records with derived calendar days | 6 | Accepted |
-| D-35 | `ON_LEAVE` is manually set by HR in Phase 6; Phase 7 will wire approved leave to attendance | 6 | Accepted |
+| D-35 | `ON_LEAVE` was manual in Phase 6; Phase 7 approval now writes it automatically as part of the atomic leave approval (D-41), while HR manual entry remains available | 6 | Accepted |
 | D-36 | Period locks are manual month-level episodes; there is no automatic lock or batch job, and reopen ends the episode while preserving the lock/reopen trail | 6 | Accepted |
 | D-37 | Attendance history is append-only with JSONB old/new snapshots, `effective_from`, and `changed_by`; the repository exposes insert/read only and a trigger rejects update/delete | 6 | Accepted |
 | D-38 | Regularization cancellation is an employee-owned `PENDING`-only withdrawal; it sets `CANCELLED`, writes no attendance history, and is blocked by an active period lock | 6 | Accepted |
+| D-39 | Leave working dates exclude holidays (via `HolidayProvider`) and non-working days from the active shift assignment or attendance-policy weekly offs; full-day totals are the working-date count and a half-day is 0.5 | 7 | Accepted |
+| D-40 | One leave approval stage: an assigned manager in the reporting chain or tenant-wide HR read; self-approval is blocked unless `app.leave.allow-self-approval=true`; multi-stage approval is deferred | 7 | Accepted |
+| D-41 | Approval writes the ledger deduction, balance update, `ON_LEAVE` attendance rows, `LEAVE_APPROVED` history, request status, and approval row in one transaction; locked periods reject the whole approval and `ON_LEAVE` never carries check-in/out stamps | 7 | Accepted |
+| D-42 | `lev_leave_balances` is a cache of the append-only ledger; `balance_days` is recomputed from ledger amounts, the formula is a database check, and a partial unique index prevents duplicate deductions per request | 7 | Accepted |
+| D-43 | The attendance module owns the holiday calendar; leave consumes it only through the `HolidayProvider` contract and never queries `att_holidays` directly | 7 | Accepted |
+| D-44 | Accrual frequency, carry-forward, expiry, encashment, and loss-of-pay are configuration only; Phase 7 runs no batch and initialization writes an opening entitlement only | 7 | Accepted |
+| D-45 | Leave cancellation is an employee-owned `PENDING`-only withdrawal; approved cancellation is deferred because it would require a refund and attendance reversal | 7 | Accepted |
+| D-46 | Leave requests must start and end in the same calendar year; a cross-year range is rejected with `400 LEAVE_CROSS_YEAR_NOT_ALLOWED` instead of splitting across two yearly balances | 7 | Accepted |
+| D-47 | `requires_manager_approval` and `requires_hr_final_approval` are decoration-only in Phase 7; the single approval stage is always enforced and multi-stage routing is deferred | 7 | Accepted |
 
 ## Outstanding / Deferred
 
@@ -188,25 +203,38 @@ Security testing, tenant isolation testing, API validation, DB backup/restore pr
 - **Playwright Phase 5 smoke is local-only** - `frontend/e2e/shift-smoke.spec.ts` was executed against the dev stack but is not CI-gated.
 
 ### Phase 6 Carry-over
-- **`ON_LEAVE` is manual** - HR sets it through attendance entry/correction. Approved leave does not yet update attendance automatically; Phase 7 will wire the leave workflow (D-35).
+- **`ON_LEAVE` was manual in Phase 6** - HR could set it through attendance entry/correction. Phase 7 approval now writes it automatically (D-35/D-41).
 - **Employee accounts are still not provisioned** - attendance self-service maps the authenticated email to `official_email` (D-25). Tenant-user provisioning for employees remains deferred.
 - **No biometric, GPS, selfie, device, or third-party attendance capture** - check-in/check-out uses server time, and HR entry is explicit. These integrations remain out of scope.
 - **One session per day** - a single check-in/check-out pair per employee per attendance date is supported; multiple sessions/splits are deferred.
 - **No overtime or payroll calculation** - Phase 6 stores worked/late/early minutes only; overtime, penalties, and payroll integration are deferred.
 - **No automatic absence or period locking** - absence is an explicit HR status and locks are manual month-level actions (D-34/D-36).
-- **No leave integration yet** - Phase 7 will consume attendance and provide approved-leave status.
+- **Leave integration arrived in Phase 7** - approved leave writes `ON_LEAVE` attendance and `LEAVE_APPROVED` history atomically (D-41).
 - **Legacy attendance permissions remain unused** - `ATTENDANCE_MANAGE`, `TEAM_ATTENDANCE_VIEW`, and `OWN_ATTENDANCE_VIEW` stay in the Phase 2 catalog; Phase 6 uses the 13 new codes.
 - **Playwright Phase 6 smoke is local-only** - `frontend/e2e/attendance-smoke.spec.ts` was executed against the dev stack but is not CI-gated.
+
+### Phase 7 Carry-over
+- **No payroll, loss-of-pay, or encashment** - balances and the ledger are operational data only; payroll integration and LOP calculations are deferred.
+- **No accrual, carry-forward, or expiry execution** - policies store the configuration, but Phase 7 runs no batch job and initialization writes an opening entitlement only (D-44).
+- **No multi-stage approval or comp-off** - Phase 7 ships one approval stage with an HR fallback; multi-stage routing and compensatory leave are deferred (D-40).
+- **Approved cancellation and HR revoke are deferred** - only pending requests can be withdrawn; cancelling or revoking an approved request would need a refund and attendance reversal (D-45).
+- **No leave notifications** - apply, approval, rejection, and cancellation do not send email or in-app notifications; the Phase 6 email plumbing is not wired to leave yet.
+- **Half-day analytics are deferred** - half-day requests are stored and deducted correctly, but reporting and dashboard aggregates for half-days arrive with the Phase 8 dashboards.
+- **No CSV import or bulk entitlement upload** - types, policies, and balances are managed through the API and UI one row at a time.
+- **Holiday calendar is not duplicated** - leave consumes attendance holidays through `HolidayProvider`; there is no separate leave holiday table (D-43).
+- **Employee accounts are still not provisioned** - leave self-service maps the authenticated email to `official_email` (D-25). Tenant-user provisioning for employees remains deferred.
+- **Legacy leave permissions remain unused** - `LEAVE_POLICY_MANAGE`, `LEAVE_REQUEST_APPLY`, and `OWN_LEAVE_BALANCE_VIEW` stay in the Phase 2 catalog; Phase 7 uses the 13 new codes plus the reused `LEAVE_REQUEST_APPROVE`.
+- **Playwright Phase 7 smoke is local-only** - `frontend/e2e/leave-smoke.spec.ts` is available for the dev stack but is not CI-gated.
 
 ## Documentation Index
 
 | Document | Purpose | Last Sync |
 |----------|---------|-----------|
 | README.md | Product requirements (PRD) — **do not modify** | Phase 0 |
-| ARCHITECTURE.md | System shape, package layout, tenant strategy, RLS, auth flow, attendance flow, commands, decisions | Phase 6 |
-| DATABASE_DESIGN.md | Schemas, tables, columns, constraints, RLS classification, auth tables, attendance tables, runtime role, time handling | Phase 6 |
-| API_DESIGN.md | Base URL, endpoints per phase, auth surface, error shape, scope | Phase 6 |
-| SECURITY.md | Password hashing, JWT, refresh rotation, lockout, tenant isolation, attendance locks, DB roles, secrets | Phase 6 |
+| ARCHITECTURE.md | System shape, package layout, tenant strategy, RLS, auth flow, attendance and leave flows, commands, decisions | Phase 7 |
+| DATABASE_DESIGN.md | Schemas, tables, columns, constraints, RLS classification, auth tables, attendance and leave tables, runtime role, time handling | Phase 7 |
+| API_DESIGN.md | Base URL, endpoints per phase, auth surface, error shape, scope | Phase 7 |
+| SECURITY.md | Password hashing, JWT, refresh rotation, lockout, tenant isolation, attendance locks, leave integration, DB roles, secrets | Phase 7 |
 | PHASE_1_REPORT.md | Historical evidence - **do not modify** | Phase 1 |
 | PHASE_2_REPORT.md | Historical evidence + decisions recorded during Phase 2 | Phase 2 |
 | PHASE_3_REPORT.md | Phase 3 evidence, verification, decisions, and known limitations | Phase 3 |
@@ -214,7 +242,8 @@ Security testing, tenant isolation testing, API validation, DB backup/restore pr
 | PHASE_4.5_REPORT.md | Phase 4.5 evidence, verification, decisions, and known limitations | Phase 4.5 |
 | PHASE_5_REPORT.md | Phase 5 evidence, verification, decisions, and known limitations | Phase 5 |
 | PHASE_6_REPORT.md | Phase 6 evidence, verification, decisions, and known limitations | Phase 6 |
-| MASTER_ROADMAP.md | This file - phase progress, decisions log, outstanding work | Phase 6 |
+| PHASE_7_REPORT.md | Phase 7 evidence, verification, recheck corrections, and known limitations | Phase 7 |
+| MASTER_ROADMAP.md | This file - phase progress, decisions log, outstanding work | Phase 7 |
 
 ## Phase Close Checklist
 

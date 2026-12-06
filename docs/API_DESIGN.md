@@ -797,8 +797,8 @@ always uses server time.
 The supported attendance statuses are `PRESENT`, `ABSENT`, `HALF_DAY`,
 `WEEKLY_OFF`, `HOLIDAY`, `ON_LEAVE`, `WORK_FROM_HOME`, and `NOT_MARKED`.
 `NOT_MARKED` is the initial/placeholder state and cannot be set through manual
-entry or correction. `ON_LEAVE` is set manually by HR in Phase 6; Phase 7 will
-wire it to approved leave.
+entry or correction. `ON_LEAVE` is written by approved leave and can also be set
+manually by HR; leave approval performs the write atomically (D-41).
 
 ### Attendance Self-Service and Records
 
@@ -977,10 +977,11 @@ Attendance history entries use the same shape as employee history:
 ```
 
 `changeType` is one of `CHECK_IN`, `CHECK_OUT`, `HR_ENTRY`, `HR_CORRECTION`,
-or `REGULARIZATION_APPROVED`. History rows are append-only; the database
-rejects `UPDATE` and `DELETE` (D-37). Manual entry, correction, regularization
-approval, and self check-in/check-out write history in the same transaction as
-the record change.
+`REGULARIZATION_APPROVED`, or `LEAVE_APPROVED`. `LEAVE_CANCELLED` is reserved for
+the deferred HR revoke flow and is not written by Phase 7 endpoints. History rows
+are append-only; the database rejects `UPDATE` and `DELETE` (D-37). Manual entry,
+correction, regularization approval, leave approval, and self
+check-in/check-out write history in the same transaction as the record change.
 
 ### Attendance Regularization
 
@@ -1202,6 +1203,396 @@ not used by Phase 6 endpoints.
 | `ATTENDANCE_POLICY_MISSING` | 500 | Tenant has no attendance policy (V19 normally backfills it) |
 | `FORBIDDEN` | 403 | Caller lacks the required permission or object-level self/team access |
 
+## Phase 7 Endpoints
+
+Phase 7 adds leave types, leave policies, employee leave requests with a single
+approval stage, yearly balances, and the append-only ledger. Every endpoint
+requires a tenant access token; the tenant comes from the JWT `tenant_id` claim
+only. Platform administrators have no tenant claim and receive `403 FORBIDDEN`.
+List responses use the standard `content`, `page`, `size`, `totalElements`,
+`totalPages` shape and clamp `size` to 1-100.
+
+Leave dates are tenant-local calendar dates. Response timestamps (`appliedAt`,
+`reviewedAt`, `cancelledAt`, `actedAt`, `createdAt`, `updatedAt`) are ISO-8601
+instants. Total days exclude holidays and non-working days: the backend resolves
+working dates from the shared holiday calendar, the employee's active shift
+assignment, and the attendance policy weekly offs as the fallback. A full-day
+request stores `totalDays` as the working-date count; a half-day request is a
+single working date worth `0.50`.
+
+Applications are limited to `app.leave.max-request-days` calendar days (default
+30) and may not start more than `app.leave.max-lookback-days` days in the past
+(default 90). A request must also start and end in the same tenant-local
+calendar year; a range that crosses 31 December / 1 January is rejected with
+`400 LEAVE_CROSS_YEAR_NOT_ALLOWED` because balances are keyed per
+(employee, type, year) and Phase 7 does not split a request across two yearly
+balance rows (D-46). Self-approval is disabled unless
+`app.leave.allow-self-approval=true`. No new required environment variable is
+introduced.
+
+### Leave Types
+
+| Endpoint | Permission | Notes |
+|----------|------------|-------|
+| `GET /api/v1/leave/types?activeOnly=false` | `LEAVE_TYPE_READ` | List tenant leave types |
+| `POST /api/v1/leave/types` | `LEAVE_TYPE_WRITE` | `201 Created` |
+| `PUT /api/v1/leave/types/{leaveTypeId}` | `LEAVE_TYPE_WRITE` | Update |
+| `DELETE /api/v1/leave/types/{leaveTypeId}` | `LEAVE_TYPE_WRITE` | Soft delete, `204 No Content` |
+
+Type payload:
+
+```json
+{
+  "leaveTypeCode": "CL",
+  "leaveTypeName": "Casual Leave",
+  "paid": true,
+  "description": "Short personal leave",
+  "active": true
+}
+```
+
+The code is trimmed and normalized to uppercase; the name is 1-100 characters.
+An active duplicate code returns `409 LEAVE_TYPE_CODE_DUPLICATE`. A type with
+active policies cannot be deleted (`409 LEAVE_TYPE_IN_USE`).
+
+### Leave Policies
+
+| Endpoint | Permission | Notes |
+|----------|------------|-------|
+| `GET /api/v1/leave/policies?leaveTypeId&workLocationId` | `LEAVE_POLICY_READ` | List policies |
+| `POST /api/v1/leave/policies` | `LEAVE_POLICY_WRITE` | `201 Created` |
+| `PUT /api/v1/leave/policies/{leavePolicyId}` | `LEAVE_POLICY_WRITE` | Update |
+| `DELETE /api/v1/leave/policies/{leavePolicyId}` | `LEAVE_POLICY_WRITE` | Soft delete, `204 No Content` |
+
+Policy payload:
+
+```json
+{
+  "leaveTypeId": "uuid",
+  "annualEntitlementDays": 12.0,
+  "accrualFrequency": "NONE",
+  "carryForwardEnabled": false,
+  "maxCarryForwardDays": null,
+  "maxConsecutiveDays": null,
+  "halfDayAllowed": true,
+  "allowsNegativeBalance": false,
+  "requiresManagerApproval": true,
+  "requiresHrFinalApproval": false,
+  "applicableWorkLocationId": null,
+  "effectiveFrom": "2026-01-01",
+  "effectiveTo": null,
+  "active": true
+}
+```
+
+`annualEntitlementDays` supports at most two decimals, is greater than 0, and is
+at most 365. `accrualFrequency` is `NONE`, `MONTHLY`, `QUARTERLY`, or `YEARLY`.
+Carry-forward requires `maxCarryForwardDays` when enabled, and the maximum is
+cleared when disabled. `maxConsecutiveDays` is positive when present.
+`applicableWorkLocationId` is optional; `null` means every work location. Only
+one active policy may cover the same type, location scope, and effective range
+(`409 LEAVE_POLICY_OVERLAP`), and a policy cannot be moved to another leave
+type. Accrual and carry-forward fields are configuration only; Phase 7 does not
+run accrual, carry-forward, expiry, encashment, or loss-of-pay calculations.
+
+### Leave Requests
+
+| Endpoint | Permission | Notes |
+|----------|------------|-------|
+| `POST /api/v1/leave/requests` | `LEAVE_REQUEST_SELF_CREATE` | Apply for own leave, `201 Created` |
+| `GET /api/v1/leave/requests/preview?leaveTypeId&startDate&endDate&halfDay&halfDaySide` | `LEAVE_REQUEST_SELF_CREATE` | Read-only working-day preview |
+| `GET /api/v1/leave/requests?status&employeeId&leaveTypeId&from&to&page&size` | `LEAVE_REQUEST_SELF_READ`, `LEAVE_REQUEST_READ`, `LEAVE_REQUEST_READ_TEAM`, or `LEAVE_REQUEST_APPROVE` | Scope checked below |
+| `GET /api/v1/leave/requests/{requestId}` | Same as list | Object-level self/team/tenant check |
+| `POST /api/v1/leave/requests/{requestId}/approve` | `LEAVE_REQUEST_APPROVE` | `200 OK` |
+| `POST /api/v1/leave/requests/{requestId}/reject` | `LEAVE_REQUEST_APPROVE` | `200 OK` |
+| `POST /api/v1/leave/requests/{requestId}/cancel` | `LEAVE_REQUEST_SELF_CREATE` | Cancel own pending request |
+
+Apply payload:
+
+```json
+{
+  "leaveTypeId": "uuid",
+  "startDate": "2026-03-09",
+  "endDate": "2026-03-10",
+  "halfDay": false,
+  "halfDaySide": null,
+  "reason": "Family event"
+}
+```
+
+The reason is 5-2000 trimmed characters. A half-day request must use the same
+start and end date with `halfDaySide` `MORNING` or `AFTERNOON`; a full-day
+request must omit the side. A range with no working days returns `400
+LEAVE_NO_WORKING_DAYS`, and a policy that forbids half-days returns `400
+LEAVE_HALF_DAY_NOT_ALLOWED`. The request is rejected with `409
+LEAVE_ATTENDANCE_CONFLICT` when attendance already has a stamp (or an approved
+presence row) in the range, and with `409 LEAVE_REQUEST_OVERLAP` when it
+overlaps another pending or approved request. A locked attendance period returns
+`409 ATTENDANCE_PERIOD_LOCKED` before any write. A request that exceeds a
+non-negative balance returns `409 LEAVE_INSUFFICIENT_BALANCE`.
+
+Approval resolves the working dates again instead of trusting the apply-time
+snapshot. If a shift assignment or holiday changed in between, the request's
+`totalDays` is updated to the approval-time count, the ledger deduction uses
+that value, and the approval row records the delta (D-39 extension). Approval
+also re-checks that the balance can still cover that amount; if another request
+was approved first and consumed the balance, the approval fails with `409
+LEAVE_INSUFFICIENT_BALANCE` and rolls back without a ledger entry or
+`ON_LEAVE` attendance (D-41 extension).
+
+Preview response:
+
+```json
+{
+  "leaveTypeId": "uuid",
+  "startDate": "2026-03-09",
+  "endDate": "2026-03-10",
+  "halfDay": false,
+  "halfDaySide": null,
+  "totalDays": 2.00,
+  "workingDates": ["2026-03-09", "2026-03-10"]
+}
+```
+
+Request list scoping: a self-only reader sees own requests, `LEAVE_REQUEST_READ`
+sees the whole tenant, and `LEAVE_REQUEST_READ_TEAM` sees direct and indirect
+reports. When `employeeId` is supplied, the caller must hold object access to
+that employee. The `status` filter accepts `PENDING`, `APPROVED`, `REJECTED`, or
+`CANCELLED`. List sorting is `appliedAt DESC, createdAt DESC`. Request detail
+wraps the request and its approval trail:
+
+```json
+{
+  "request": {
+    "leaveRequestId": "uuid",
+    "employeeId": "uuid",
+    "employeeCode": "VRE-0001",
+    "employeeName": "Asha Rao",
+    "leaveTypeId": "uuid",
+    "leaveTypeCode": "CL",
+    "leaveTypeName": "Casual Leave",
+    "paid": true,
+    "startDate": "2026-03-09",
+    "endDate": "2026-03-10",
+    "halfDay": false,
+    "halfDaySide": null,
+    "totalDays": 2.00,
+    "status": "PENDING",
+    "reason": "Family event",
+    "appliedAt": "2026-03-01T04:00:00Z",
+    "reviewedBy": null,
+    "reviewedAt": null,
+    "reviewRemarks": null,
+    "cancelledAt": null,
+    "cancelledBy": null,
+    "cancellationReason": null,
+    "createdAt": "2026-03-01T04:00:00Z",
+    "updatedAt": "2026-03-01T04:00:00Z"
+  },
+  "approvals": []
+}
+```
+
+Optional review payload:
+
+```json
+{
+  "reviewRemarks": "Approved against the team calendar"
+}
+```
+
+Approval requires a `PENDING` request, an assigned manager relationship in the
+reporting chain (or tenant-wide request read for HR), and `LEAVE_REQUEST_APPROVE`.
+Self-approval returns `403 LEAVE_SELF_APPROVAL_FORBIDDEN` unless explicitly
+enabled. In one transaction approval deducts the ledger, updates the balance,
+writes `ON_LEAVE` attendance for every approved working date with a
+`LEAVE_APPROVED` history row, marks the request `APPROVED`, and appends the
+approval. A locked period or an existing presence stamp rolls the whole approval
+back. `ON_LEAVE` rows never carry check-in or check-out stamps.
+
+Cancellation payload:
+
+```json
+{
+  "cancellationReason": "Plans changed"
+}
+```
+
+Cancellation is limited to the employee's own `PENDING` request; another
+employee receives `403 FORBIDDEN`, and an approved or rejected request returns
+`409 LEAVE_REQUEST_NOT_PENDING`. Cancellation writes an append-only approval row
+but does not touch balances or attendance. Rejection records the reviewer,
+timestamp, remarks, and an approval row without touching balances or attendance.
+Approved cancellation (refund and attendance reversal) is deferred.
+
+### Leave Balances and Ledger
+
+| Endpoint | Permission | Notes |
+|----------|------------|-------|
+| `GET /api/v1/leave/balances?year&employeeId&leaveTypeId` | Balance read authorities | Tenant/team/self scope checked |
+| `GET /api/v1/leave/balances/me?year` | `LEAVE_BALANCE_SELF_READ` | Own balances |
+| `GET /api/v1/leave/balances/{leaveBalanceId}` | Balance read authorities | Object-level self/team/tenant check |
+| `GET /api/v1/leave/balances/{leaveBalanceId}/ledger` | Balance read authorities | Append-only ledger, newest first |
+| `POST /api/v1/leave/balances/initialize` | `LEAVE_BALANCE_INITIALIZE` | Create yearly opening balances |
+| `POST /api/v1/leave/balances/{leaveBalanceId}/adjust` | `LEAVE_BALANCE_ADJUST` | Manual ledger adjustment |
+
+Balance read authorities are `LEAVE_BALANCE_SELF_READ`, `LEAVE_BALANCE_READ`,
+`LEAVE_BALANCE_READ_TEAM`, `LEAVE_BALANCE_ADJUST`, and
+`LEAVE_BALANCE_INITIALIZE`. The default `year` is the current tenant year.
+Initialization payload and response:
+
+```json
+{
+  "year": 2026
+}
+```
+
+```json
+{
+  "year": 2026,
+  "created": 12,
+  "skipped": 3
+}
+```
+
+Initialization walks active employees and active leave types with an applicable
+policy for the year, creates the balance and its `OPENING` ledger entry when
+missing, and skips rows that already exist. It is not an accrual run. `year` is
+2000-2100.
+
+Adjustment payload:
+
+```json
+{
+  "days": 2.0,
+  "reason": "Carry-over correction",
+  "effectiveDate": "2026-04-01"
+}
+```
+
+The amount is non-zero with at most two decimals. `effectiveDate` defaults to
+today and must fall in the balance year. A negative adjustment that would take
+the balance below zero is rejected unless the applicable policy allows a
+negative balance. Every adjustment appends an `ADJUSTMENT` ledger row, updates
+`adjustedDays`, and recomputes `balanceDays` from the ledger.
+
+Balance response:
+
+```json
+{
+  "leaveBalanceId": "uuid",
+  "employeeId": "uuid",
+  "employeeCode": "VRE-0001",
+  "employeeName": "Asha Rao",
+  "leaveTypeId": "uuid",
+  "leaveTypeCode": "CL",
+  "leaveTypeName": "Casual Leave",
+  "balanceYear": 2026,
+  "openingDays": 12.00,
+  "accruedDays": 0.00,
+  "usedDays": 2.00,
+  "adjustedDays": 0.00,
+  "carriedForwardDays": 0.00,
+  "balanceDays": 10.00,
+  "updatedAt": "2026-03-01T04:00:00Z"
+}
+```
+
+Ledger entry response:
+
+```json
+{
+  "leaveLedgerId": "uuid",
+  "employeeId": "uuid",
+  "leaveTypeId": "uuid",
+  "balanceYear": 2026,
+  "entryType": "DEDUCTION",
+  "amountDays": -2.00,
+  "referenceType": "LEAVE_REQUEST",
+  "referenceId": "uuid",
+  "effectiveDate": "2026-03-09",
+  "notes": "Approved leave request uuid",
+  "createdAt": "2026-03-01T04:00:00Z"
+}
+```
+
+`entryType` is `OPENING`, `ACCRUAL`, `DEDUCTION`, `REFUND`, `ADJUSTMENT`,
+`CARRY_FORWARD_IN`, `CARRY_FORWARD_OUT`, or `EXPIRY`; Phase 7 writes only
+`OPENING`, `DEDUCTION`, and `ADJUSTMENT`. Deductions are negative and adjustments
+carry their signed amount. The ledger and approval trail are append-only; the
+database rejects `UPDATE` and `DELETE`.
+
+### Phase 7 Permissions
+
+| ID | Code | Assigned to |
+|----|------|-------------|
+| `...258` | `LEAVE_TYPE_READ` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER`, `EMPLOYEE` |
+| `...259` | `LEAVE_TYPE_WRITE` | `TENANT_ADMIN`, `HR_ADMIN` |
+| `...260` | `LEAVE_POLICY_READ` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER`, `EMPLOYEE` |
+| `...261` | `LEAVE_POLICY_WRITE` | `TENANT_ADMIN`, `HR_ADMIN` |
+| `...262` | `LEAVE_REQUEST_SELF_CREATE` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER`, `EMPLOYEE` |
+| `...263` | `LEAVE_REQUEST_SELF_READ` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER`, `EMPLOYEE` |
+| `...264` | `LEAVE_REQUEST_READ` | `TENANT_ADMIN`, `HR_ADMIN` |
+| `...265` | `LEAVE_REQUEST_READ_TEAM` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER` |
+| `...266` | `LEAVE_BALANCE_SELF_READ` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER`, `EMPLOYEE` |
+| `...267` | `LEAVE_BALANCE_READ` | `TENANT_ADMIN`, `HR_ADMIN` |
+| `...268` | `LEAVE_BALANCE_READ_TEAM` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER` |
+| `...269` | `LEAVE_BALANCE_ADJUST` | `TENANT_ADMIN`, `HR_ADMIN` |
+| `...270` | `LEAVE_BALANCE_INITIALIZE` | `TENANT_ADMIN`, `HR_ADMIN` |
+| `...211` | `LEAVE_REQUEST_APPROVE` | Reused from Phase 2; `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER` |
+
+`TENANT_ADMIN` and `HR_ADMIN` receive all 14 codes; `MANAGER` receives 8 (type
+read, policy read, self create/read, team request read, approve, self balance
+read, team balance read); `EMPLOYEE` receives 5 (type read, policy read, self
+create/read, self balance read). The legacy Phase 2 codes
+`LEAVE_POLICY_MANAGE`, `LEAVE_REQUEST_APPLY`, and `OWN_LEAVE_BALANCE_VIEW`
+remain in the catalog but are not used by Phase 7 endpoints.
+
+### Phase 7 Error Codes
+
+| Code | HTTP | Meaning |
+|------|------|---------|
+| `VALIDATION_ERROR` | 400 | Invalid type, policy, request, adjustment, or date range |
+| `LEAVE_NO_WORKING_DAYS` | 400 | The range contains no working days after offs and holidays |
+| `LEAVE_HALF_DAY_INVALID` | 400 | A half-day request is not a single date with a side |
+| `LEAVE_CROSS_YEAR_NOT_ALLOWED` | 400 | The request starts and ends in different calendar years |
+| `LEAVE_HALF_DAY_NOT_ALLOWED` | 400 | The applicable policy forbids half-days |
+| `LEAVE_REQUEST_WINDOW` | 400 | The request exceeds the calendar span or look-back window |
+| `LEAVE_MAX_CONSECUTIVE_DAYS` | 400 | The policy maximum consecutive days was exceeded |
+| `LEAVE_BALANCE_ADJUSTMENT_INVALID` | 400 | The adjustment amount is zero |
+| `LEAVE_SELF_APPROVAL_FORBIDDEN` | 403 | The reviewer owns the request and self-approval is disabled |
+| `FORBIDDEN` | 403 | Caller lacks the permission or object-level self/team/tenant access |
+| `LEAVE_TYPE_CODE_DUPLICATE` | 409 | An active leave type already uses the code |
+| `LEAVE_TYPE_IN_USE` | 409 | The type has active policies and cannot be deleted |
+| `LEAVE_POLICY_OVERLAP` | 409 | An active policy already covers the scope and range |
+| `LEAVE_POLICY_NOT_CONFIGURED` | 409 | No active policy applies to the employee, type, and date |
+| `LEAVE_REQUEST_OVERLAP` | 409 | The dates overlap another pending or approved request |
+| `LEAVE_REQUEST_NOT_PENDING` | 409 | The request is not pending and cannot be reviewed or cancelled |
+| `LEAVE_ATTENDANCE_CONFLICT` | 409 | Attendance already exists for the requested dates |
+| `LEAVE_INSUFFICIENT_BALANCE` | 409 | The balance is insufficient and negative balance is not allowed |
+| `ATTENDANCE_PERIOD_LOCKED` | 409 | The request dates fall in a locked attendance period |
+| `NOT_FOUND` | 404 | Leave type, policy, request, balance, employee, or location missing |
+
+#### Naming notes
+
+These are the delivered Phase 7 codes and supersede the earlier internal
+vocabulary used while drafting the phase:
+
+- `LEAVE_POLICY_NOT_CONFIGURED` (409) replaces the draft
+  `LEAVE_POLICY_MISSING`. Missing configuration blocks the operation like a
+  conflict rather than describing a malformed request, so it is a 409.
+- `LEAVE_HALF_DAY_INVALID` (400) is the structural half-day check (single date
+  plus `MORNING`/`AFTERNOON` side). It is distinct from
+  `LEAVE_HALF_DAY_NOT_ALLOWED` (400), which means the applicable policy forbids
+  half-days.
+- `LEAVE_BALANCE_ADJUSTMENT_INVALID` (400) covers an adjustment amount that is
+  zero or exceeds two decimal places.
+- `LEAVE_REQUEST_WINDOW` (400) covers a request longer than
+  `app.leave.max-request-days` or one that starts before
+  `app.leave.max-lookback-days`.
+- `LEAVE_CROSS_YEAR_NOT_ALLOWED` (400) is the Phase 7 recheck addition for a
+  range that crosses a calendar-year boundary (D-46).
+
 ## Error Response
 
 Errors handled by the backend use this shape:
@@ -1224,6 +1615,8 @@ Phase 2 delivered only the public tenant registration endpoint
 endpoints. No authentication, employee, attendance, leave, shift, or other
 business endpoints existed in Phase 2. Phase 3 supersedes the authentication
 restriction with the endpoints documented above. Phase 4 adds the organization
-and core-HR endpoints documented above, Phase 5 adds the shift endpoints, and
-Phase 6 adds the attendance, regularization, policy, holiday, and period-lock
-endpoints documented above. Leave endpoints do not exist yet.
+and core-HR endpoints documented above, Phase 5 adds the shift endpoints, Phase
+6 adds the attendance, regularization, policy, holiday, and period-lock
+endpoints documented above, and Phase 7 adds the leave type, policy, request,
+balance, ledger, and approval endpoints documented above. Phase 7 requests are
+single-calendar-year only (D-46).

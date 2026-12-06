@@ -1,0 +1,403 @@
+package com.vrevium.hris.lev.service;
+
+import com.vrevium.hris.common.audit.AuditActor;
+import com.vrevium.hris.emp.entity.Employee;
+import com.vrevium.hris.emp.repository.EmployeeRepository;
+import com.vrevium.hris.lev.dto.LeaveBalanceAdjustRequest;
+import com.vrevium.hris.lev.dto.LeaveBalanceInitializeResponse;
+import com.vrevium.hris.lev.dto.LeaveBalanceResponse;
+import com.vrevium.hris.lev.dto.LeaveLedgerResponse;
+import com.vrevium.hris.lev.entity.LeaveBalance;
+import com.vrevium.hris.lev.entity.LeaveLedger;
+import com.vrevium.hris.lev.entity.LeavePolicy;
+import com.vrevium.hris.lev.entity.LeaveType;
+import com.vrevium.hris.lev.mapper.LeaveMapper;
+import com.vrevium.hris.lev.repository.LeaveBalanceRepository;
+import com.vrevium.hris.lev.repository.LeaveLedgerRepository;
+import com.vrevium.hris.lev.repository.LeaveTypeRepository;
+import com.vrevium.hris.lev.validation.LeaveValidation;
+import com.vrevium.hris.security.AuthenticatedUser;
+import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+@Service
+public class LeaveBalanceService {
+
+    private final LeaveBalanceRepository balanceRepository;
+    private final LeaveLedgerRepository ledgerRepository;
+    private final LeaveTypeRepository typeRepository;
+    private final EmployeeRepository employeeRepository;
+    private final LeavePolicyService policyService;
+    private final LeaveAccessGuard accessGuard;
+    private final TenantAwareTransactionCallback transactionCallback;
+    private final AuditActor auditActor;
+
+    public LeaveBalanceService(
+            LeaveBalanceRepository balanceRepository,
+            LeaveLedgerRepository ledgerRepository,
+            LeaveTypeRepository typeRepository,
+            EmployeeRepository employeeRepository,
+            LeavePolicyService policyService,
+            LeaveAccessGuard accessGuard,
+            TenantAwareTransactionCallback transactionCallback,
+            AuditActor auditActor) {
+        this.balanceRepository = balanceRepository;
+        this.ledgerRepository = ledgerRepository;
+        this.typeRepository = typeRepository;
+        this.employeeRepository = employeeRepository;
+        this.policyService = policyService;
+        this.accessGuard = accessGuard;
+        this.transactionCallback = transactionCallback;
+        this.auditActor = auditActor;
+    }
+
+    public List<LeaveBalanceResponse> my(int year, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        validateYear(year);
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Employee self = accessGuard.requireSelf(principal);
+            List<LeaveBalance> balances =
+                    balanceRepository.findForEmployeeYear(self.getEmployeeId(), year);
+            Map<UUID, LeaveType> types = typeMap(
+                    balances.stream().map(LeaveBalance::getLeaveTypeId).toList());
+            return balances.stream()
+                    .map(balance -> LeaveMapper.toResponse(
+                            balance, self, types.get(balance.getLeaveTypeId())))
+                    .toList();
+        });
+    }
+
+    public List<LeaveBalanceResponse> list(
+            int year,
+            UUID employeeId,
+            UUID leaveTypeId,
+            AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        validateYear(year);
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            List<LeaveBalance> balances;
+            if (employeeId != null) {
+                Employee target = employeeRepository.findActiveById(employeeId)
+                        .orElseThrow(() -> LeaveValidation.notFound("Employee"));
+                accessGuard.requireBalanceRead(target, principal);
+                balances = balanceRepository.searchTenant(
+                        year, employeeId, leaveTypeId);
+            } else if (accessGuard.hasAuthority(LeaveAccessGuard.BALANCE_READ)
+                    || accessGuard.hasAuthority(LeaveAccessGuard.BALANCE_ADJUST)) {
+                balances = balanceRepository.searchTenant(year, null, leaveTypeId);
+            } else if (accessGuard.hasAuthority(LeaveAccessGuard.BALANCE_TEAM_READ)) {
+                Set<UUID> scoped = accessGuard.balanceEmployeeIds(principal);
+                balances = scoped == null || scoped.isEmpty()
+                        ? List.of()
+                        : balanceRepository.searchScoped(year, scoped, leaveTypeId);
+            } else {
+                Employee self = accessGuard.requireSelf(principal);
+                balances = balanceRepository.searchTenant(
+                        year, self.getEmployeeId(), leaveTypeId);
+            }
+            Map<UUID, Employee> employees = employeeMap(balances);
+            Map<UUID, LeaveType> types = typeMap(
+                    balances.stream().map(LeaveBalance::getLeaveTypeId).toList());
+            return balances.stream()
+                    .map(balance -> LeaveMapper.toResponse(
+                            balance,
+                            employees.get(balance.getEmployeeId()),
+                            types.get(balance.getLeaveTypeId())))
+                    .toList();
+        });
+    }
+
+    public LeaveBalanceResponse get(UUID leaveBalanceId, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            LeaveBalance balance = loadBalance(leaveBalanceId);
+            Employee employee = loadEmployee(balance.getEmployeeId());
+            accessGuard.requireBalanceRead(employee, principal);
+            LeaveType type = typeRepository.findActiveById(balance.getLeaveTypeId())
+                    .orElse(null);
+            return LeaveMapper.toResponse(balance, employee, type);
+        });
+    }
+
+    public List<LeaveLedgerResponse> ledger(
+            UUID leaveBalanceId, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            LeaveBalance balance = loadBalance(leaveBalanceId);
+            Employee employee = loadEmployee(balance.getEmployeeId());
+            accessGuard.requireBalanceRead(employee, principal);
+            return ledgerRepository.findForBalance(
+                            balance.getEmployeeId(),
+                            balance.getLeaveTypeId(),
+                            balance.getBalanceYear())
+                    .stream()
+                    .map(LeaveMapper::toResponse)
+                    .toList();
+        });
+    }
+
+    public LeaveBalanceInitializeResponse initialize(
+            int year, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        validateYear(year);
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            List<Employee> employees = employeeRepository.findActiveEmployees();
+            List<LeaveType> types = typeRepository.findAllVisible(true);
+            int created = 0;
+            int skipped = 0;
+            for (Employee employee : employees) {
+                for (LeaveType type : types) {
+                    LeavePolicy policy = policyService.applicablePolicyForYear(
+                            type.getLeaveTypeId(), employee.getWorkLocationId(), year);
+                    if (policy == null) {
+                        continue;
+                    }
+                    if (balanceRepository.existsActiveByKey(
+                            employee.getEmployeeId(), type.getLeaveTypeId(), year)) {
+                        skipped++;
+                        continue;
+                    }
+                    createBalance(
+                            tenantId,
+                            employee,
+                            type.getLeaveTypeId(),
+                            year,
+                            policy.getAnnualEntitlementDays(),
+                            actorId);
+                    created++;
+                }
+            }
+            return new LeaveBalanceInitializeResponse(year, created, skipped);
+        });
+    }
+
+    public LeaveBalanceResponse adjust(
+            UUID leaveBalanceId,
+            LeaveBalanceAdjustRequest request,
+            AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        BigDecimal days = LeaveValidation.normalizeDays(request.days(), "Adjustment amount");
+        if (days.compareTo(BigDecimal.ZERO) == 0) {
+            throw LeaveValidation.balanceAdjustmentZero();
+        }
+        String reason = LeaveValidation.requireReason(request.reason());
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            LeaveBalance balance = balanceRepository.findActiveByIdForUpdate(leaveBalanceId)
+                    .orElseThrow(() -> LeaveValidation.notFound("Leave balance"));
+            Employee employee = loadEmployee(balance.getEmployeeId());
+            LeaveType type = typeRepository.findActiveById(balance.getLeaveTypeId())
+                    .orElseThrow(() -> LeaveValidation.notFound("Leave type"));
+            LocalDate effectiveDate = request.effectiveDate() == null
+                    ? LocalDate.now()
+                    : request.effectiveDate();
+            if (effectiveDate.getYear() != balance.getBalanceYear()) {
+                throw LeaveValidation.validationError(
+                        "Adjustment effective date must be in the balance year");
+            }
+            BigDecimal newBalance = balance.getBalanceDays().add(days);
+            if (newBalance.compareTo(BigDecimal.ZERO) < 0) {
+                LeavePolicy policy = policyService.applicablePolicyForYear(
+                        balance.getLeaveTypeId(),
+                        employee.getWorkLocationId(),
+                        balance.getBalanceYear());
+                if (policy == null) {
+                    policy = policyService.applicablePolicy(
+                            balance.getLeaveTypeId(),
+                            employee.getWorkLocationId(),
+                            effectiveDate);
+                }
+                if (!policy.isAllowsNegativeBalance()) {
+                    throw LeaveValidation.insufficientBalance(
+                            balance.getBalanceDays(), days.negate());
+                }
+            }
+
+            LeaveLedger ledger = new LeaveLedger(
+                    tenantId,
+                    balance.getEmployeeId(),
+                    balance.getLeaveTypeId(),
+                    balance.getBalanceYear(),
+                    LeaveLedger.ENTRY_ADJUSTMENT,
+                    days,
+                    LeaveLedger.REFERENCE_MANUAL,
+                    balance.getLeaveBalanceId(),
+                    effectiveDate,
+                    reason,
+                    actorId);
+            ledgerRepository.saveAndFlush(ledger);
+            balance.addAdjustedDays(days, actorId);
+            balance.setBalanceFromLedger(
+                    ledgerRepository.sumAmounts(
+                            balance.getEmployeeId(),
+                            balance.getLeaveTypeId(),
+                            balance.getBalanceYear()),
+                    actorId);
+            return LeaveMapper.toResponse(
+                    balanceRepository.saveAndFlush(balance), employee, type);
+        });
+    }
+
+    /**
+     * Ensures a yearly balance row exists. Called inside the request and
+     * approval transactions; creating the balance is not an accrual run, it
+     * simply records the applicable policy entitlement as the opening ledger
+     * entry for the year.
+     */
+    public LeaveBalance ensureBalance(
+            UUID tenantId,
+            Employee employee,
+            UUID leaveTypeId,
+            LeavePolicy policy,
+            int year,
+            UUID actorId) {
+        return balanceRepository.findActiveByKey(
+                        employee.getEmployeeId(), leaveTypeId, year)
+                .orElseGet(() -> createBalance(
+                        tenantId,
+                        employee,
+                        leaveTypeId,
+                        year,
+                        policy.getAnnualEntitlementDays(),
+                        actorId));
+    }
+
+    public LeaveBalance deduct(
+            UUID tenantId,
+            Employee employee,
+            UUID leaveTypeId,
+            LeavePolicy policy,
+            int year,
+            UUID leaveRequestId,
+            BigDecimal days,
+            LocalDate effectiveDate,
+            UUID actorId) {
+        ensureBalance(tenantId, employee, leaveTypeId, policy, year, actorId);
+        LeaveBalance balance = balanceRepository.findActiveByKeyForUpdate(
+                        employee.getEmployeeId(), leaveTypeId, year)
+                .orElseThrow(() -> LeaveValidation.notFound("Leave balance"));
+        BigDecimal newBalance = balance.getBalanceDays().subtract(days);
+        if (newBalance.compareTo(BigDecimal.ZERO) < 0
+                && !policy.isAllowsNegativeBalance()) {
+            throw LeaveValidation.insufficientBalance(balance.getBalanceDays(), days);
+        }
+
+        LeaveLedger ledger = new LeaveLedger(
+                tenantId,
+                employee.getEmployeeId(),
+                leaveTypeId,
+                year,
+                LeaveLedger.ENTRY_DEDUCTION,
+                days.negate(),
+                LeaveLedger.REFERENCE_LEAVE_REQUEST,
+                leaveRequestId,
+                effectiveDate,
+                "Approved leave request " + leaveRequestId,
+                actorId);
+        ledgerRepository.saveAndFlush(ledger);
+        balance.addUsedDays(days, actorId);
+        balance.setBalanceFromLedger(
+                ledgerRepository.sumAmounts(
+                        employee.getEmployeeId(), leaveTypeId, year),
+                actorId);
+        return balanceRepository.saveAndFlush(balance);
+    }
+
+    private LeaveBalance createBalance(
+            UUID tenantId,
+            Employee employee,
+            UUID leaveTypeId,
+            int year,
+            BigDecimal openingDays,
+            UUID actorId) {
+        LeaveBalance balance = new LeaveBalance(
+                tenantId,
+                employee.getEmployeeId(),
+                leaveTypeId,
+                year,
+                openingDays,
+                actorId);
+        LeaveBalance saved = balanceRepository.saveAndFlush(balance);
+        LeaveLedger ledger = new LeaveLedger(
+                tenantId,
+                employee.getEmployeeId(),
+                leaveTypeId,
+                year,
+                LeaveLedger.ENTRY_OPENING,
+                openingDays,
+                LeaveLedger.REFERENCE_SYSTEM,
+                saved.getLeaveBalanceId(),
+                LocalDate.of(year, 1, 1),
+                "Opening entitlement for " + year,
+                actorId);
+        ledgerRepository.saveAndFlush(ledger);
+        return balanceRepository.saveAndFlush(recomputeFromLedger(saved, actorId));
+    }
+
+    /**
+     * The balance row is only a cache of the append-only ledger (D-42). Even a
+     * freshly initialized row is reconciled, so an opening entry can never
+     * overwrite deductions that already exist for the year.
+     */
+    private LeaveBalance recomputeFromLedger(LeaveBalance balance, UUID actorId) {
+        balance.setBalanceFromLedger(
+                ledgerRepository.sumAmounts(
+                        balance.getEmployeeId(),
+                        balance.getLeaveTypeId(),
+                        balance.getBalanceYear()),
+                actorId);
+        return balance;
+    }
+
+    private LeaveBalance loadBalance(UUID leaveBalanceId) {
+        return balanceRepository.findActiveById(leaveBalanceId)
+                .orElseThrow(() -> LeaveValidation.notFound("Leave balance"));
+    }
+
+    private Employee loadEmployee(UUID employeeId) {
+        return employeeRepository.findActiveById(employeeId)
+                .orElseThrow(() -> LeaveValidation.notFound("Employee"));
+    }
+
+    private Map<UUID, Employee> employeeMap(List<LeaveBalance> balances) {
+        Set<UUID> ids = balances.stream()
+                .map(LeaveBalance::getEmployeeId)
+                .collect(Collectors.toCollection(HashSet::new));
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return employeeRepository.findActiveByIds(ids).stream()
+                .collect(Collectors.toMap(Employee::getEmployeeId, Function.identity()));
+    }
+
+    private Map<UUID, LeaveType> typeMap(Collection<UUID> typeIds) {
+        List<UUID> distinct = typeIds.stream().distinct().toList();
+        if (distinct.isEmpty()) {
+            return Map.of();
+        }
+        return typeRepository.findAllById(distinct).stream()
+                .collect(Collectors.toMap(LeaveType::getLeaveTypeId, Function.identity()));
+    }
+
+    private void validateYear(int year) {
+        if (year < 2000 || year > 2100) {
+            throw LeaveValidation.validationError("Year must be between 2000 and 2100");
+        }
+    }
+}

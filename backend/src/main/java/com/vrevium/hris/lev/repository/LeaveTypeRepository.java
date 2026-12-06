@@ -1,0 +1,49 @@
+package com.vrevium.hris.lev.repository;
+
+import com.vrevium.hris.lev.entity.LeaveType;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface LeaveTypeRepository extends JpaRepository<LeaveType, UUID> {
+
+    @Query("""
+            select t from LeaveType t
+            where t.leaveTypeId = :id and t.isDeleted = false
+            """)
+    Optional<LeaveType> findActiveById(@Param("id") UUID id);
+
+    @Query("""
+            select t from LeaveType t
+            where t.isDeleted = false
+              and (:activeOnly = false or t.isActive = true)
+            order by t.leaveTypeName asc, t.leaveTypeCode asc
+            """)
+    List<LeaveType> findAllVisible(@Param("activeOnly") boolean activeOnly);
+
+    @Query("""
+            select count(t) > 0 from LeaveType t
+            where t.isDeleted = false and lower(t.leaveTypeCode) = lower(:code)
+            """)
+    boolean existsActiveCode(@Param("code") String code);
+
+    @Query("""
+            select count(t) > 0 from LeaveType t
+            where t.isDeleted = false
+              and lower(t.leaveTypeCode) = lower(:code)
+              and t.leaveTypeId <> :excludedId
+            """)
+    boolean existsActiveCodeExcluding(
+            @Param("code") String code,
+            @Param("excludedId") UUID excludedId);
+
+    @Query("""
+            select count(t) > 0 from LeaveType t
+            where t.leaveTypeId = :id and t.isDeleted = false
+            """)
+    boolean existsActiveById(@Param("id") UUID id);
+}

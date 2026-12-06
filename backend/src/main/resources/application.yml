@@ -81,6 +81,14 @@ app:
     # Reassigning a shift with a later effective-from date closes the previous
     # open assignment on the day before the new assignment starts.
     auto-close-previous-on-reassign: ${SHIFT_AUTO_CLOSE_PREVIOUS_ON_REASSIGN:true}
+  leave:
+    # Maximum calendar span of a single leave application.
+    max-request-days: ${LEAVE_MAX_REQUEST_DAYS:30}
+    # A leave request may not start further than this many days in the past.
+    max-lookback-days: ${LEAVE_MAX_LOOKBACK_DAYS:90}
+    # Self-approval is disabled by default; enabling it must be a deliberate
+    # environment decision, never a side effect of a missing value.
+    allow-self-approval: ${LEAVE_ALLOW_SELF_APPROVAL:false}
 
 logging:
   level:

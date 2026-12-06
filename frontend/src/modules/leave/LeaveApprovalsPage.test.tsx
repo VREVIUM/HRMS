@@ -1,0 +1,178 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import type { AxiosResponse } from 'axios'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { LeaveApprovalsPage } from './LeaveApprovalsPage'
+import { api } from '../../services/api'
+import type { LeaveRequest } from './types'
+
+vi.mock('../../services/api', () => ({
+  api: {
+    get: vi.fn(),
+    post: vi.fn(),
+    put: vi.fn(),
+    delete: vi.fn(),
+  },
+}))
+
+const authState = vi.hoisted(() => ({
+  permissions: [] as string[],
+}))
+
+vi.mock('../../auth/AuthContext', () => ({
+  useAuth: () => ({
+    user: {
+      userId: 'user-1',
+      tenantId: 'tenant-1',
+      tenantSlug: 'acme',
+      email: 'manager@example.com',
+      fullName: 'Mira Manager',
+      roles: ['MANAGER'],
+      permissions: authState.permissions,
+      emailVerified: true,
+    },
+    status: 'authenticated',
+    login: vi.fn(),
+    logout: vi.fn(),
+    refreshUser: vi.fn(),
+  }),
+}))
+
+const pendingRequest: LeaveRequest = {
+  leaveRequestId: 'req-1',
+  employeeId: 'employee-1',
+  employeeCode: 'EMP-001',
+  employeeName: 'Eli Employee',
+  leaveTypeId: 'type-1',
+  leaveTypeCode: 'CL',
+  leaveTypeName: 'Casual Leave',
+  paid: true,
+  startDate: '2026-01-05',
+  endDate: '2026-01-06',
+  halfDay: false,
+  halfDaySide: null,
+  totalDays: 2,
+  status: 'PENDING',
+  reason: 'Family function',
+  appliedAt: '2026-01-02T09:00:00Z',
+  reviewedBy: null,
+  reviewedAt: null,
+  reviewRemarks: null,
+  cancelledAt: null,
+  cancelledBy: null,
+  cancellationReason: null,
+  createdAt: '2026-01-02T09:00:00Z',
+  updatedAt: '2026-01-02T09:00:00Z',
+}
+
+function pageResponse<T>(content: T[]) {
+  return {
+    content,
+    page: 0,
+    size: 50,
+    totalElements: content.length,
+    totalPages: 1,
+  }
+}
+
+function renderPage() {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, gcTime: 0 },
+      mutations: { retry: false },
+    },
+  })
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <LeaveApprovalsPage />
+      </MemoryRouter>
+    </QueryClientProvider>
+  )
+}
+
+describe('LeaveApprovalsPage', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    authState.permissions = ['LEAVE_REQUEST_APPROVE']
+    vi.mocked(api.get).mockResolvedValue({
+      data: pageResponse([pendingRequest]),
+    } as AxiosResponse)
+    vi.mocked(api.post).mockResolvedValue({
+      data: { request: pendingRequest, approvals: [] },
+    } as AxiosResponse)
+  })
+
+  it('lists pending requests for review', async () => {
+    renderPage()
+
+    expect(await screen.findByText('Eli Employee')).toBeInTheDocument()
+    expect(screen.getByText('Casual Leave')).toBeInTheDocument()
+    expect(screen.getByText('Family function')).toBeInTheDocument()
+    expect(screen.getByText('2')).toBeInTheDocument()
+  })
+
+  it('approves a request with review remarks', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    await screen.findByText('Eli Employee')
+    await user.click(screen.getByRole('button', { name: 'Review' }))
+    await user.type(screen.getByLabelText('Review remarks'), 'Approved')
+    await user.click(screen.getByRole('button', { name: 'Approve' }))
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/leave/requests/req-1/approve', {
+        reviewRemarks: 'Approved',
+      })
+    )
+    expect(
+      await screen.findByText('Leave request approved.')
+    ).toBeInTheDocument()
+  })
+
+  it('rejects a request with review remarks', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    await screen.findByText('Eli Employee')
+    await user.click(screen.getByRole('button', { name: 'Review' }))
+    await user.type(screen.getByLabelText('Review remarks'), 'Team is at capacity')
+    await user.click(screen.getByRole('button', { name: 'Reject' }))
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/leave/requests/req-1/reject', {
+        reviewRemarks: 'Team is at capacity',
+      })
+    )
+    expect(
+      await screen.findByText('Leave request rejected.')
+    ).toBeInTheDocument()
+  })
+
+  it('shows the API error when approval fails', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.post).mockRejectedValue({
+      isAxiosError: true,
+      response: { data: { message: 'Attendance period is locked.' } },
+    })
+    renderPage()
+
+    await screen.findByText('Eli Employee')
+    await user.click(screen.getByRole('button', { name: 'Review' }))
+    await user.click(screen.getByRole('button', { name: 'Approve' }))
+
+    expect(
+      await screen.findByText('Attendance period is locked.')
+    ).toBeInTheDocument()
+  })
+
+  it('denies users without approval permission', async () => {
+    authState.permissions = []
+    renderPage()
+
+    expect(await screen.findByText('Access denied')).toBeInTheDocument()
+  })
+})

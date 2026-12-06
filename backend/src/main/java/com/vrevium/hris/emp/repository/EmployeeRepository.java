@@ -93,4 +93,13 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
 
     @Query("select e from Employee e where e.isDeleted = false and e.employeeId in :ids")
     List<Employee> findActiveByIds(@Param("ids") Collection<UUID> ids);
+
+    @Query("""
+            select e from Employee e
+            where e.isDeleted = false
+              and e.isActive = true
+              and e.employmentStatus = 'ACTIVE'
+            order by e.employeeCode asc
+            """)
+    List<Employee> findActiveEmployees();
 }

@@ -1,0 +1,119 @@
+package com.vrevium.hris.lev.service;
+
+import com.vrevium.hris.common.audit.AuditActor;
+import com.vrevium.hris.lev.dto.LeaveTypeRequest;
+import com.vrevium.hris.lev.dto.LeaveTypeResponse;
+import com.vrevium.hris.lev.entity.LeaveType;
+import com.vrevium.hris.lev.mapper.LeaveMapper;
+import com.vrevium.hris.lev.repository.LeavePolicyRepository;
+import com.vrevium.hris.lev.repository.LeaveTypeRepository;
+import com.vrevium.hris.lev.validation.LeaveValidation;
+import com.vrevium.hris.security.AuthenticatedUser;
+import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.UUID;
+
+@Service
+public class LeaveTypeService {
+
+    private final LeaveTypeRepository typeRepository;
+    private final LeavePolicyRepository policyRepository;
+    private final TenantAwareTransactionCallback transactionCallback;
+    private final AuditActor auditActor;
+
+    public LeaveTypeService(
+            LeaveTypeRepository typeRepository,
+            LeavePolicyRepository policyRepository,
+            TenantAwareTransactionCallback transactionCallback,
+            AuditActor auditActor) {
+        this.typeRepository = typeRepository;
+        this.policyRepository = policyRepository;
+        this.transactionCallback = transactionCallback;
+        this.auditActor = auditActor;
+    }
+
+    public List<LeaveTypeResponse> list(boolean activeOnly, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        return transactionCallback.executeInTenant(tenantId, () ->
+                typeRepository.findAllVisible(activeOnly).stream()
+                        .map(LeaveMapper::toResponse)
+                        .toList());
+    }
+
+    public LeaveTypeResponse create(LeaveTypeRequest request, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        String code = LeaveValidation.requireCode(request.leaveTypeCode());
+        String name = LeaveValidation.requireName(
+                request.leaveTypeName(), "Leave type name", 100);
+        String description = LeaveValidation.normalizeOptional(request.description());
+
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            if (typeRepository.existsActiveCode(code)) {
+                throw LeaveValidation.leaveTypeCodeDuplicate(code);
+            }
+            try {
+                LeaveType type = new LeaveType(
+                        tenantId,
+                        code,
+                        name,
+                        request.paid() == null || request.paid(),
+                        description,
+                        actorId);
+                return LeaveMapper.toResponse(typeRepository.saveAndFlush(type));
+            } catch (DataIntegrityViolationException exception) {
+                if (LeaveValidation.isUniqueViolation(exception)) {
+                    throw LeaveValidation.leaveTypeCodeDuplicate(code);
+                }
+                throw exception;
+            }
+        });
+    }
+
+    public LeaveTypeResponse update(
+            UUID leaveTypeId, LeaveTypeRequest request, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        String code = LeaveValidation.requireCode(request.leaveTypeCode());
+        String name = LeaveValidation.requireName(
+                request.leaveTypeName(), "Leave type name", 100);
+        String description = LeaveValidation.normalizeOptional(request.description());
+
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            LeaveType type = typeRepository.findActiveById(leaveTypeId)
+                    .orElseThrow(() -> LeaveValidation.notFound("Leave type"));
+            if (typeRepository.existsActiveCodeExcluding(code, leaveTypeId)) {
+                throw LeaveValidation.leaveTypeCodeDuplicate(code);
+            }
+            boolean paid = request.paid() == null ? type.isPaid() : request.paid();
+            boolean active = request.active() == null ? type.isActive() : request.active();
+            type.update(code, name, paid, description, active, actorId);
+            try {
+                return LeaveMapper.toResponse(typeRepository.saveAndFlush(type));
+            } catch (DataIntegrityViolationException exception) {
+                if (LeaveValidation.isUniqueViolation(exception)) {
+                    throw LeaveValidation.leaveTypeCodeDuplicate(code);
+                }
+                throw exception;
+            }
+        });
+    }
+
+    public void delete(UUID leaveTypeId, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        transactionCallback.executeInTenant(tenantId, () -> {
+            LeaveType type = typeRepository.findActiveById(leaveTypeId)
+                    .orElseThrow(() -> LeaveValidation.notFound("Leave type"));
+            if (policyRepository.existsActiveForLeaveType(leaveTypeId)) {
+                throw LeaveValidation.leaveTypeInUse();
+            }
+            type.softDelete(actorId);
+            typeRepository.saveAndFlush(type);
+            return null;
+        });
+    }
+}

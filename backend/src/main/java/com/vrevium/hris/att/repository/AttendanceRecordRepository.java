@@ -91,4 +91,23 @@ public interface AttendanceRecordRepository extends JpaRepository<AttendanceReco
             @Param("status") String status,
             @Param("employeeIds") Collection<UUID> employeeIds,
             Pageable pageable);
+
+    /**
+     * Phase 7 apply guard: any attendance row with a stamp or a presence
+     * status in the requested range means the employee already worked and
+     * cannot take leave for that range.
+     */
+    @Query("""
+            select count(r) > 0 from AttendanceRecord r
+            where r.employeeId = :employeeId
+              and r.isDeleted = false
+              and r.attendanceDate between :from and :to
+              and (r.checkInAt is not null
+                   or r.checkOutAt is not null
+                   or r.attendanceStatus in ('PRESENT', 'HALF_DAY', 'WORK_FROM_HOME'))
+            """)
+    boolean existsStampInRange(
+            @Param("employeeId") UUID employeeId,
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to);
 }

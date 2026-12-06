@@ -26,7 +26,7 @@ frontend/                React application (Vite)
 
 Package root: `com.vrevium.hris`
 
-Current package layout (through Phase 6):
+Current package layout (through Phase 7):
 
 ```text
 com.vrevium.hris
@@ -60,6 +60,7 @@ com.vrevium.hris
   common/
     audit/        AuditActor
     dto/          PageResponse
+    holiday/      HolidayProvider (cross-module holiday contract)
     persistence/  BaseTenantEntity (mandatory tenant columns)
   config/         JwtProperties, StartupConfigValidator, OpenAPI configuration
   emp/
@@ -75,6 +76,21 @@ com.vrevium.hris
                   EmployeeCodeGenerator, EmployeeViewAssembler
     validation/   EmpValidation
   exception/      Global exception handling and error responses
+  lev/
+    config/       LeaveProperties (request window and self-approval)
+    controller/   LeaveTypeController, LeavePolicyController,
+                  LeaveRequestController, LeaveBalanceController
+    dto/          Leave type/policy/apply/preview/request/review/cancel,
+                  balance, ledger, approval, and initialize DTOs
+    entity/       LeaveType, LeavePolicy, LeaveRequest, LeaveBalance,
+                  LeaveLedger, LeaveApproval
+    mapper/       LeaveMapper
+    repository/   Spring Data repositories; ledger and approval repositories
+                  are insert/read only
+    service/      LeaveTypeService, LeavePolicyService, LeaveRequestService,
+                  LeaveBalanceService, LeaveWorkingDayService,
+                  LeaveAttendanceSyncService, LeaveAccessGuard
+    validation/   LeaveValidation
   org/
     controller/   OrganizationProfileController, DepartmentController,
                   DesignationController, BranchController, WorkLocationController,
@@ -122,8 +138,11 @@ shared tenant persistence helpers. Phase 5 adds the `shift` module for shift
 definitions, weekly working days, and effective-dated employee assignments.
 Phase 6 adds the `att` module for daily attendance, policy and holiday
 configuration, regularization requests, append-only attendance history, and
-manual period locks. Future business modules will be introduced when their
-phase begins: `leave/` and `audit/`.
+manual period locks. Phase 7 adds the `lev` module for leave types, policies,
+requests, approval, balances, and the transactional ledger, plus a shared
+`HolidayProvider` contract that keeps the leave module independent of the
+attendance holiday tables. Future business modules will be introduced when
+their phase begins: `audit/`.
 
 A module will use a consistent internal structure when it is introduced:
 
@@ -154,6 +173,7 @@ frontend/src/
     employees/  Directory, create/edit, detail, self/team, subresources
     attendance/ My attendance, regularization, HR records, review, policy,
                 holidays, and period locks
+    leave/      My leave, approvals, leave types, policies, and balances
     org/        Organization profile and master-data pages
     platform/   Platform tenant administration
     shifts/     Shift list/create/edit/detail, employee panel, My Shift
@@ -167,9 +187,10 @@ Public routes are `/login`, `/register`, `/forgot-password`,
 protected. Dashboard navigation is permission-aware: organization and employee
 sections appear only when the user holds the matching read permission, shift
 links appear with `SHIFT_READ` / `SHIFT_SELF_READ`, attendance links appear with
-the matching attendance permission, while platform administrators see the
-tenant registry. Page-level route guards show an access-denied panel for direct
-URLs outside the user's permissions.
+the matching attendance permission, and leave links appear with the matching
+leave permission, while platform administrators see the tenant registry.
+Page-level route guards show an access-denied panel for direct URLs outside the
+user's permissions.
 
 ## Tenant Strategy
 
@@ -186,7 +207,7 @@ URLs outside the user's permissions.
 - PostgreSQL Row-Level Security (RLS) is applied as defense in depth, in addition
   to application-level filtering.
 
-**Current state (Phase 6 delivered):**
+**Current state (Phase 7 delivered):**
 - **Tenant-owned tables (RLS-protected):** `tenant_users`,
   `tenant_status_history`, `iam_user_role_assignments`,
   `auth_refresh_tokens`, `auth_email_verifications`, `auth_password_resets`,
@@ -196,7 +217,9 @@ URLs outside the user's permissions.
   `emp_employee_documents`, `emp_employee_history`, `shift_shifts`,
   `shift_working_days`, `shift_assignments`, `att_policies`, `att_holidays`,
   `att_records`, `att_attendance_history`, `att_regularization_requests`,
-  `att_period_locks`
+  `att_period_locks`, `lev_leave_types`, `lev_leave_policies`,
+  `lev_leave_requests`, `lev_leave_balances`, `lev_leave_ledger`,
+  `lev_leave_approvals`
 - **Global tables (no RLS, shared across tenants):** `iam_roles`,
   `iam_permissions`, `iam_role_permissions`
 - **Platform-scoped tables (no RLS, platform service only):**
@@ -227,6 +250,7 @@ Examples:
 | Auth | `VRMHR_AUTH` | `AUTH_REFRESH_TOKENS` | `TOKEN_ID` |
 | Shift | `VRMHR_SHIFT` | `SHIFT_SHIFTS` | `SHIFT_ID` |
 | Attendance | `VRMHR_ATT` | `ATT_RECORDS` | `ATTENDANCE_ID` |
+| Leave | `VRMHR_LEV` | `LEV_LEAVE_REQUESTS` | `LEAVE_REQUEST_ID` |
 
 See [DATABASE_DESIGN.md](DATABASE_DESIGN.md) for the mandatory common columns and
 constraint rules.
@@ -363,6 +387,75 @@ attributed correctly.
    trigger rejects `UPDATE` and `DELETE`, and the repository exposes insert/read
    only.
 
+## Leave Flow
+
+Phase 7 leave builds on the attendance calendar without duplicating it. The
+attendance module remains the owner of holidays, and the leave module consumes
+them through the shared `HolidayProvider` contract (D-43).
+
+1. **Configuration.** A tenant defines leave types and one or more effective
+   dated policies per type. A policy with a null location applies tenant-wide; a
+   non-null location narrows it to that work location. Only one active policy
+   may cover the same type, location scope, and date range. Accrual frequency,
+   carry-forward, and negative-balance flags are stored configuration only;
+   Phase 7 does not run an accrual or carry-forward batch (D-44).
+2. **Application.** An employee applies for a type and inclusive date range.
+   Working dates exclude holidays from `HolidayProvider` and non-working days
+   from the active shift assignment, falling back to the attendance policy
+   weekly offs (or Monday-Friday when neither exists). Full-day `totalDays` is
+   the count of working dates; a half-day request is a single working date worth
+   0.5. A request may span at most `app.leave.max-request-days` calendar days
+   (default 30) and may not start more than
+   `app.leave.max-lookback-days` days in the past (default 90). A request must
+   start and end in the same calendar year; a range crossing 31 December / 1
+   January is rejected with `400 LEAVE_CROSS_YEAR_NOT_ALLOWED` because yearly
+   balances are keyed per (employee, type, year) and Phase 7 does not split one
+   request across two balance rows (D-46). The preview endpoint performs the
+   same calculation without writing or checking locks.
+3. **Validation.** The application is rejected when the range has no working
+   days, exceeds the policy maximum consecutive days, overlaps another pending
+   or approved request (database GiST exclusion constraint), conflicts with an
+   existing attendance stamp, or would exceed a non-negative balance. The
+   database remains authoritative for overlap and duplicate-deduction guards.
+4. **Approval.** Phase 7 ships one approval stage (D-40). A reviewer needs
+   `LEAVE_REQUEST_APPROVE` plus an assigned manager relationship in the
+   reporting chain, or tenant-wide request read for HR. Self-approval is blocked
+   by default (`app.leave.allow-self-approval=false`) and returns `403
+   LEAVE_SELF_APPROVAL_FORBIDDEN`. `app.leave.allow-self-approval=true` exists
+   only for tenants whose HR team is a single person; it is not the default and
+   is not recommended. Approval resolves the working dates again, so a shift or
+   holiday change between apply and approve is settled in favor of the
+   approval-time calendar: the request's `totalDays`, ledger deduction, and
+   `ON_LEAVE` rows use the recomputed value, and the delta is recorded in the
+   approval row (D-39 extension). Approval also re-verifies that the current
+   balance can cover that value; a concurrent approval that consumed it fails
+   the whole transaction with `409 LEAVE_INSUFFICIENT_BALANCE` (D-41 extension).
+5. **Atomic approval write.** Approval checks period locks and attendance
+   conflicts before writing, then in one tenant transaction writes the negative
+   ledger `DEDUCTION`, updates the balance cache, converts or creates one
+   `ON_LEAVE` attendance row per approved working date, writes a `LEAVE_APPROVED`
+   history row for each attendance change, marks the request `APPROVED`, and
+   appends the approval row (D-41). A locked month returns `409
+   ATTENDANCE_PERIOD_LOCKED` and rolls the whole approval back. `ON_LEAVE` rows
+   never carry check-in or check-out stamps, and an existing presence stamp is
+   rejected with `409 LEAVE_ATTENDANCE_CONFLICT` instead of being overwritten.
+6. **Rejection and cancellation.** Rejection records the reviewer, timestamp,
+   remarks, and an append-only approval row without touching balances or
+   attendance. Cancellation is an employee-owned, `PENDING`-only withdrawal; an
+   approved request cannot be cancelled because that would require a refund and
+   attendance reversal (D-45).
+7. **Balances and ledger.** `lev_leave_balances` is a cache of
+   `lev_leave_ledger` (D-42). The balance formula is enforced by a database check
+   and recomputed from the ledger after every opening, adjustment, or deduction.
+   Initialization creates a yearly opening entry for each active employee and
+   type with an applicable policy; it is not an accrual run. A balance row can
+   also be created implicitly by the first approval in a year (entitlement as
+   the opening entry), so initialization skips that row instead of double
+   counting it. Initialization always recomputes `balance_days` from the ledger
+   sum, never from the opening amount alone (D-42 extension). Manual adjustments
+   are effective-dated within the balance year and require a non-zero amount and
+   a reason.
+
 ## Authentication and Authorization
 
 - **Access tokens:** HS256 JWT, 15-minute lifetime, issuer `vrevium-hris`.
@@ -398,7 +491,14 @@ attributed correctly.
   policy/holiday configuration, and period locks. Attendance detail, summary,
   and regularization reads run an object-level self/team check in
   `AttendanceAccessGuard`, and platform administrators are rejected by the
-  tenant check even if a code is granted.
+  tenant check even if a code is granted. Phase 7 adds 13 new leave codes for
+  type and policy read/write, self and reviewed requests, tenant and team
+  reads, approval, and self/tenant/team balance reads plus adjustment and
+  initialization; approval reuses the Phase 2 `LEAVE_REQUEST_APPROVE` code.
+  `LeaveAccessGuard` enforces self, reporting-chain, and tenant-wide object
+  scopes, approval additionally blocks self-approval by default, and the legacy
+  `LEAVE_POLICY_MANAGE`, `LEAVE_REQUEST_APPLY`, and `OWN_LEAVE_BALANCE_VIEW`
+  codes remain unused.
 - **Field-level visibility:** employee list and team responses omit
   `personal_email`, `contact_number`, `date_of_birth`, and emergency contacts.
   The full detail shape is returned only to `EMPLOYEE_READ`,
@@ -662,3 +762,67 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
     optional reason. The repository exposes insert/read only and a database
     trigger rejects `UPDATE` and `DELETE`, matching the Phase 4 employee-history
     pattern.
+38. **Regularization cancellation is pending-only (D-38).** An employee may
+    withdraw only their own `PENDING` request. Cancellation sets `CANCELLED`,
+    writes no attendance history, and is blocked while the attendance period is
+    locked.
+39. **Leave days exclude holidays and non-working days (D-39).** The working
+    dates of a leave request are resolved from the holiday contract, the active
+    shift assignment's working days, and the attendance policy weekly offs as a
+    fallback. Full-day `totalDays` is the working-date count and a half-day is a
+    single working date worth 0.5. The request record stores the apply-time
+    count, but the balance deduction and `ON_LEAVE` attendance writes use the
+    working dates resolved again at approval time. A discrepancy (for example a
+    shift change between apply and approve) is resolved in favor of
+    approval-time truth; the request's `total_days` is updated to that value and
+    the delta is recorded in the approval row.
+40. **One leave approval stage with HR fallback (D-40).** A reviewer is an
+    assigned manager in the reporting chain or an HR user holding tenant-wide
+    leave read. Self-approval is disabled by default through
+    `app.leave.allow-self-approval`; multi-stage approval is deferred.
+41. **Leave approval and attendance sync are atomic (D-41).** The ledger
+    deduction, balance update, `ON_LEAVE` attendance rows, `LEAVE_APPROVED`
+    history rows, request status, and approval row commit in one tenant
+    transaction. Locked periods are rejected before any write with `409
+    ATTENDANCE_PERIOD_LOCKED`, and `ON_LEAVE` never carries check-in/check-out
+    stamps. Approval re-verifies balance sufficiency at write time: if another
+    request was approved first and the balance no longer covers the
+    recomputed total, the approval fails with `409 LEAVE_INSUFFICIENT_BALANCE`
+    and rolls back cleanly.
+42. **The balance row is a ledger cache (D-42).** `balance_days` is recomputed
+    from the sum of ledger amounts after every write, and a database check
+    enforces the formula. The ledger is append-only and a partial unique index
+    prevents a second `DEDUCTION` for the same request. Ordering is explicit:
+    apply does not create a balance row, the first approval in an uninitialized
+    year creates it with the policy entitlement as the opening entry and then
+    deducts, and a later `initialize` run skips the existing row. Initialization
+    also recomputes the cache from the ledger, so an opening entitlement can
+    never overwrite existing deductions.
+43. **Leave consumes holidays through `HolidayProvider` (D-43).** The attendance
+    module remains the holiday-calendar owner. The leave module never queries
+    `att_holidays` directly and receives only the holiday dates for an
+    employee's work location.
+44. **Accrual and carry-forward are configured, not executed (D-44).** Policies
+    store accrual frequency, carry-forward limits, and negative-balance flags,
+    but Phase 7 runs no accrual batch, carry-forward, expiry, encashment, or
+    loss-of-pay calculation. Yearly initialization writes an opening entitlement
+    only.
+45. **Leave cancellation is pending-only (D-45).** Employees withdraw their own
+    `PENDING` requests. Approving then cancelling would require a ledger refund
+    and attendance reversal, so approved cancellation is deliberately rejected
+    and remains deferred.
+46. **Leave requests are single-calendar-year (D-46).** A request whose start
+    and end dates fall in different years is rejected with `400
+    LEAVE_CROSS_YEAR_NOT_ALLOWED`. Yearly balances are keyed per (employee,
+    type, year); splitting a range into a December deduction and a January
+    deduction would require cross-year policy resolution and two balance
+    writes, which is deferred. Until then, employees submit one request per
+    year. This also keeps all working dates and the deduction on the start
+    date's policy and balance row.
+47. **Policy approval flags are decoration-only in Phase 7 (D-47).**
+    `requires_manager_approval` and `requires_hr_final_approval` are stored and
+    editable but do not change routing: Phase 7 always has exactly one approval
+    stage (D-40). Setting `requires_manager_approval=false` does not auto-approve
+    a request; setting `requires_hr_final_approval=true` does not add an HR final
+    stage. Both are reserved for the multi-stage approval work deferred to Phase
+    8, and tests pin the single-stage behavior.
