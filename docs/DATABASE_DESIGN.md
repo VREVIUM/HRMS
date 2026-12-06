@@ -894,7 +894,10 @@ matching `emp_employee_history` and `att_attendance_history`.
   `ex_lev_leave_requests_no_overlap` prevents two `PENDING` or `APPROVED`
   requests for the same employee whose inclusive date ranges overlap. The
   service translates SQLState `23P01` (and unique violations) to `409
-  LEAVE_REQUEST_OVERLAP`.
+  LEAVE_REQUEST_OVERLAP`. The exclusion constraint is intentionally
+  year-agnostic; the single-calendar-year rule is a service check (D-46),
+  because a range that crosses 31 December / 1 January is rejected with `400
+  LEAVE_CROSS_YEAR_NOT_ALLOWED` before any balance or attendance write.
 - **Balances:** `balance_year` is 2000-2100, `used_days >= 0`, and
   `balance_days = opening_days + accrued_days + carried_forward_days +
   adjusted_days - used_days`. Negative remaining balances are permitted only
@@ -1019,7 +1022,7 @@ because it has no tenant context. The legacy `LEAVE_POLICY_MANAGE`,
 `LEAVE_REQUEST_APPLY`, and `OWN_LEAVE_BALANCE_VIEW` codes remain untouched and
 unused. No sample leave types, policies, requests, or balances are seeded.
 
-### Leave Design Rules (D-39 to D-45)
+### Leave Design Rules (D-39 to D-47)
 
 - **D-39:** leave days exclude holidays and non-working days resolved from the
   holiday contract, the active shift assignment, and policy weekly offs.
@@ -1038,3 +1041,10 @@ unused. No sample leave types, policies, requests, or balances are seeded.
 - **D-45:** cancellation is an employee-owned `PENDING`-only withdrawal; approved
   cancellation is deferred because it would require a refund and attendance
   reversal.
+- **D-46:** leave requests are single-calendar-year. A range crossing 31
+  December / 1 January is rejected with `400 LEAVE_CROSS_YEAR_NOT_ALLOWED`
+  because balances are keyed per (employee, type, year) and Phase 7 does not
+  split one request across two balance rows.
+- **D-47:** `requires_manager_approval` and `requires_hr_final_approval` are
+  decoration-only in Phase 7; the single approval stage of D-40 is always
+  enforced, and the flags are reserved for deferred multi-stage approval.

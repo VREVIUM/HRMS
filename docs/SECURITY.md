@@ -272,9 +272,11 @@ an empty tenant setting.
 - Application validates the calendar span (`app.leave.max-request-days`, default
   30), the look-back window (`app.leave.max-lookback-days`, default 90), working
   days after holidays and weekly offs, policy half-day and consecutive-day
-  rules, overlapping pending/approved requests, existing attendance stamps, and
-  non-negative balance. The database GiST exclusion constraint and duplicate
-  deduction index remain authoritative fallbacks.
+  rules, a same-calendar-year range (cross-year requests return `400
+  LEAVE_CROSS_YEAR_NOT_ALLOWED`, D-46), overlapping pending/approved requests,
+  existing attendance stamps, and non-negative balance. The database GiST
+  exclusion constraint and duplicate deduction index remain authoritative
+  fallbacks.
 - Approval requires `LEAVE_REQUEST_APPROVE` plus object access: tenant-wide for
   HR holders of `LEAVE_REQUEST_READ`, otherwise only requests from direct or
   indirect reports. Self-approval is rejected with `403

@@ -406,8 +406,12 @@ them through the shared `HolidayProvider` contract (D-43).
    the count of working dates; a half-day request is a single working date worth
    0.5. A request may span at most `app.leave.max-request-days` calendar days
    (default 30) and may not start more than
-   `app.leave.max-lookback-days` days in the past (default 90). The preview
-   endpoint performs the same calculation without writing or checking locks.
+   `app.leave.max-lookback-days` days in the past (default 90). A request must
+   start and end in the same calendar year; a range crossing 31 December / 1
+   January is rejected with `400 LEAVE_CROSS_YEAR_NOT_ALLOWED` because yearly
+   balances are keyed per (employee, type, year) and Phase 7 does not split one
+   request across two balance rows (D-46). The preview endpoint performs the
+   same calculation without writing or checking locks.
 3. **Validation.** The application is rejected when the range has no working
    days, exceeds the policy maximum consecutive days, overlaps another pending
    or approved request (database GiST exclusion constraint), conflicts with an
@@ -417,7 +421,15 @@ them through the shared `HolidayProvider` contract (D-43).
    `LEAVE_REQUEST_APPROVE` plus an assigned manager relationship in the
    reporting chain, or tenant-wide request read for HR. Self-approval is blocked
    by default (`app.leave.allow-self-approval=false`) and returns `403
-   LEAVE_SELF_APPROVAL_FORBIDDEN`.
+   LEAVE_SELF_APPROVAL_FORBIDDEN`. `app.leave.allow-self-approval=true` exists
+   only for tenants whose HR team is a single person; it is not the default and
+   is not recommended. Approval resolves the working dates again, so a shift or
+   holiday change between apply and approve is settled in favor of the
+   approval-time calendar: the request's `totalDays`, ledger deduction, and
+   `ON_LEAVE` rows use the recomputed value, and the delta is recorded in the
+   approval row (D-39 extension). Approval also re-verifies that the current
+   balance can cover that value; a concurrent approval that consumed it fails
+   the whole transaction with `409 LEAVE_INSUFFICIENT_BALANCE` (D-41 extension).
 5. **Atomic approval write.** Approval checks period locks and attendance
    conflicts before writing, then in one tenant transaction writes the negative
    ledger `DEDUCTION`, updates the balance cache, converts or creates one
@@ -436,7 +448,11 @@ them through the shared `HolidayProvider` contract (D-43).
    `lev_leave_ledger` (D-42). The balance formula is enforced by a database check
    and recomputed from the ledger after every opening, adjustment, or deduction.
    Initialization creates a yearly opening entry for each active employee and
-   type with an applicable policy; it is not an accrual run. Manual adjustments
+   type with an applicable policy; it is not an accrual run. A balance row can
+   also be created implicitly by the first approval in a year (entitlement as
+   the opening entry), so initialization skips that row instead of double
+   counting it. Initialization always recomputes `balance_days` from the ledger
+   sum, never from the opening amount alone (D-42 extension). Manual adjustments
    are effective-dated within the balance year and require a non-zero amount and
    a reason.
 
@@ -754,7 +770,12 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
     dates of a leave request are resolved from the holiday contract, the active
     shift assignment's working days, and the attendance policy weekly offs as a
     fallback. Full-day `totalDays` is the working-date count and a half-day is a
-    single working date worth 0.5.
+    single working date worth 0.5. The request record stores the apply-time
+    count, but the balance deduction and `ON_LEAVE` attendance writes use the
+    working dates resolved again at approval time. A discrepancy (for example a
+    shift change between apply and approve) is resolved in favor of
+    approval-time truth; the request's `total_days` is updated to that value and
+    the delta is recorded in the approval row.
 40. **One leave approval stage with HR fallback (D-40).** A reviewer is an
     assigned manager in the reporting chain or an HR user holding tenant-wide
     leave read. Self-approval is disabled by default through
@@ -764,11 +785,19 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
     history rows, request status, and approval row commit in one tenant
     transaction. Locked periods are rejected before any write with `409
     ATTENDANCE_PERIOD_LOCKED`, and `ON_LEAVE` never carries check-in/check-out
-    stamps.
+    stamps. Approval re-verifies balance sufficiency at write time: if another
+    request was approved first and the balance no longer covers the
+    recomputed total, the approval fails with `409 LEAVE_INSUFFICIENT_BALANCE`
+    and rolls back cleanly.
 42. **The balance row is a ledger cache (D-42).** `balance_days` is recomputed
     from the sum of ledger amounts after every write, and a database check
     enforces the formula. The ledger is append-only and a partial unique index
-    prevents a second `DEDUCTION` for the same request.
+    prevents a second `DEDUCTION` for the same request. Ordering is explicit:
+    apply does not create a balance row, the first approval in an uninitialized
+    year creates it with the policy entitlement as the opening entry and then
+    deducts, and a later `initialize` run skips the existing row. Initialization
+    also recomputes the cache from the ledger, so an opening entitlement can
+    never overwrite existing deductions.
 43. **Leave consumes holidays through `HolidayProvider` (D-43).** The attendance
     module remains the holiday-calendar owner. The leave module never queries
     `att_holidays` directly and receives only the holiday dates for an
@@ -782,3 +811,18 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
     `PENDING` requests. Approving then cancelling would require a ledger refund
     and attendance reversal, so approved cancellation is deliberately rejected
     and remains deferred.
+46. **Leave requests are single-calendar-year (D-46).** A request whose start
+    and end dates fall in different years is rejected with `400
+    LEAVE_CROSS_YEAR_NOT_ALLOWED`. Yearly balances are keyed per (employee,
+    type, year); splitting a range into a December deduction and a January
+    deduction would require cross-year policy resolution and two balance
+    writes, which is deferred. Until then, employees submit one request per
+    year. This also keeps all working dates and the deduction on the start
+    date's policy and balance row.
+47. **Policy approval flags are decoration-only in Phase 7 (D-47).**
+    `requires_manager_approval` and `requires_hr_final_approval` are stored and
+    editable but do not change routing: Phase 7 always has exactly one approval
+    stage (D-40). Setting `requires_manager_approval=false` does not auto-approve
+    a request; setting `requires_hr_final_approval=true` does not add an HR final
+    stage. Both are reserved for the multi-stage approval work deferred to Phase
+    8, and tests pin the single-stage behavior.

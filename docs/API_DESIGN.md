@@ -1222,7 +1222,11 @@ single working date worth `0.50`.
 
 Applications are limited to `app.leave.max-request-days` calendar days (default
 30) and may not start more than `app.leave.max-lookback-days` days in the past
-(default 90). Self-approval is disabled unless
+(default 90). A request must also start and end in the same tenant-local
+calendar year; a range that crosses 31 December / 1 January is rejected with
+`400 LEAVE_CROSS_YEAR_NOT_ALLOWED` because balances are keyed per
+(employee, type, year) and Phase 7 does not split a request across two yearly
+balance rows (D-46). Self-approval is disabled unless
 `app.leave.allow-self-approval=true`. No new required environment variable is
 introduced.
 
@@ -1326,6 +1330,15 @@ presence row) in the range, and with `409 LEAVE_REQUEST_OVERLAP` when it
 overlaps another pending or approved request. A locked attendance period returns
 `409 ATTENDANCE_PERIOD_LOCKED` before any write. A request that exceeds a
 non-negative balance returns `409 LEAVE_INSUFFICIENT_BALANCE`.
+
+Approval resolves the working dates again instead of trusting the apply-time
+snapshot. If a shift assignment or holiday changed in between, the request's
+`totalDays` is updated to the approval-time count, the ledger deduction uses
+that value, and the approval row records the delta (D-39 extension). Approval
+also re-checks that the balance can still cover that amount; if another request
+was approved first and consumed the balance, the approval fails with `409
+LEAVE_INSUFFICIENT_BALANCE` and rolls back without a ledger entry or
+`ON_LEAVE` attendance (D-41 extension).
 
 Preview response:
 
@@ -1542,6 +1555,7 @@ remain in the catalog but are not used by Phase 7 endpoints.
 | `VALIDATION_ERROR` | 400 | Invalid type, policy, request, adjustment, or date range |
 | `LEAVE_NO_WORKING_DAYS` | 400 | The range contains no working days after offs and holidays |
 | `LEAVE_HALF_DAY_INVALID` | 400 | A half-day request is not a single date with a side |
+| `LEAVE_CROSS_YEAR_NOT_ALLOWED` | 400 | The request starts and ends in different calendar years |
 | `LEAVE_HALF_DAY_NOT_ALLOWED` | 400 | The applicable policy forbids half-days |
 | `LEAVE_REQUEST_WINDOW` | 400 | The request exceeds the calendar span or look-back window |
 | `LEAVE_MAX_CONSECUTIVE_DAYS` | 400 | The policy maximum consecutive days was exceeded |
@@ -1558,6 +1572,26 @@ remain in the catalog but are not used by Phase 7 endpoints.
 | `LEAVE_INSUFFICIENT_BALANCE` | 409 | The balance is insufficient and negative balance is not allowed |
 | `ATTENDANCE_PERIOD_LOCKED` | 409 | The request dates fall in a locked attendance period |
 | `NOT_FOUND` | 404 | Leave type, policy, request, balance, employee, or location missing |
+
+#### Naming notes
+
+These are the delivered Phase 7 codes and supersede the earlier internal
+vocabulary used while drafting the phase:
+
+- `LEAVE_POLICY_NOT_CONFIGURED` (409) replaces the draft
+  `LEAVE_POLICY_MISSING`. Missing configuration blocks the operation like a
+  conflict rather than describing a malformed request, so it is a 409.
+- `LEAVE_HALF_DAY_INVALID` (400) is the structural half-day check (single date
+  plus `MORNING`/`AFTERNOON` side). It is distinct from
+  `LEAVE_HALF_DAY_NOT_ALLOWED` (400), which means the applicable policy forbids
+  half-days.
+- `LEAVE_BALANCE_ADJUSTMENT_INVALID` (400) covers an adjustment amount that is
+  zero or exceeds two decimal places.
+- `LEAVE_REQUEST_WINDOW` (400) covers a request longer than
+  `app.leave.max-request-days` or one that starts before
+  `app.leave.max-lookback-days`.
+- `LEAVE_CROSS_YEAR_NOT_ALLOWED` (400) is the Phase 7 recheck addition for a
+  range that crosses a calendar-year boundary (D-46).
 
 ## Error Response
 
@@ -1584,4 +1618,5 @@ restriction with the endpoints documented above. Phase 4 adds the organization
 and core-HR endpoints documented above, Phase 5 adds the shift endpoints, Phase
 6 adds the attendance, regularization, policy, holiday, and period-lock
 endpoints documented above, and Phase 7 adds the leave type, policy, request,
-balance, ledger, and approval endpoints documented above.
+balance, ledger, and approval endpoints documented above. Phase 7 requests are
+single-calendar-year only (D-46).
