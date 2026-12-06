@@ -18,11 +18,13 @@ import com.vrevium.hris.att.repository.AttendanceHistoryRepository;
 import com.vrevium.hris.att.repository.AttendancePolicyRepository;
 import com.vrevium.hris.att.repository.AttendanceRecordRepository;
 import com.vrevium.hris.att.validation.AttendanceValidation;
+import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.common.dto.PageResponse;
 import com.vrevium.hris.emp.entity.Employee;
 import com.vrevium.hris.emp.repository.EmployeeRepository;
 import com.vrevium.hris.exception.BusinessException;
+import com.vrevium.hris.observability.HrisMetrics;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.data.domain.Page;
@@ -55,6 +57,8 @@ public class AttendanceRecordService {
     private final AttendanceAccessGuard accessGuard;
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
+    private final AuditService auditService;
+    private final HrisMetrics metrics;
     private final ObjectMapper objectMapper;
 
     public AttendanceRecordService(
@@ -67,6 +71,8 @@ public class AttendanceRecordService {
             AttendanceAccessGuard accessGuard,
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
+            AuditService auditService,
+            HrisMetrics metrics,
             ObjectMapper objectMapper) {
         this.recordRepository = recordRepository;
         this.historyRepository = historyRepository;
@@ -77,6 +83,8 @@ public class AttendanceRecordService {
         this.accessGuard = accessGuard;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
+        this.auditService = auditService;
+        this.metrics = metrics;
         this.objectMapper = objectMapper;
     }
 
@@ -143,6 +151,7 @@ public class AttendanceRecordService {
                     snapshot(saved),
                     actorId,
                     remarks);
+            metrics.checkIn();
             return AttendanceMapper.toResponse(saved, self);
         });
     }
@@ -199,6 +208,7 @@ public class AttendanceRecordService {
                     snapshot(saved),
                     actorId,
                     remarks);
+            metrics.checkOut();
             return AttendanceMapper.toResponse(saved, self);
         });
     }
@@ -401,6 +411,12 @@ public class AttendanceRecordService {
                     snapshot(saved),
                     actorId,
                     request.remarks());
+            auditService.record("ATTENDANCE_MANUAL_ENTRY", "ATTENDANCE",
+                    saved.getAttendanceId(),
+                    Map.of(
+                            "employeeId", employee.getEmployeeId(),
+                            "attendanceDate", saved.getAttendanceDate(),
+                            "status", saved.getAttendanceStatus()));
             return AttendanceMapper.toResponse(saved, employee);
         });
     }
@@ -454,6 +470,12 @@ public class AttendanceRecordService {
                     snapshot(saved),
                     actorId,
                     changeReason);
+            auditService.record("ATTENDANCE_CORRECTED", "ATTENDANCE",
+                    saved.getAttendanceId(),
+                    Map.of(
+                            "employeeId", employee.getEmployeeId(),
+                            "attendanceDate", saved.getAttendanceDate(),
+                            "status", saved.getAttendanceStatus()));
             return AttendanceMapper.toResponse(saved, employee);
         });
     }

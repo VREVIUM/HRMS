@@ -1,5 +1,6 @@
 package com.vrevium.hris.platform.service;
 
+import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.exception.BusinessException;
 import com.vrevium.hris.platform.dto.PlatformTenantSummary;
 import com.vrevium.hris.platform.entity.PlatformUser;
@@ -14,6 +15,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -30,16 +32,19 @@ public class PlatformTenantService {
     private final TenantStatusHistoryRepository tenantStatusHistoryRepository;
     private final PlatformUserRepository platformUserRepository;
     private final TenantAwareTransactionCallback transactionCallback;
+    private final AuditService auditService;
 
     public PlatformTenantService(
             TenantRepository tenantRepository,
             TenantStatusHistoryRepository tenantStatusHistoryRepository,
             PlatformUserRepository platformUserRepository,
-            TenantAwareTransactionCallback transactionCallback) {
+            TenantAwareTransactionCallback transactionCallback,
+            AuditService auditService) {
         this.tenantRepository = tenantRepository;
         this.tenantStatusHistoryRepository = tenantStatusHistoryRepository;
         this.platformUserRepository = platformUserRepository;
         this.transactionCallback = transactionCallback;
+        this.auditService = auditService;
     }
 
     public Page<PlatformTenantSummary> listTenants(Pageable pageable) {
@@ -79,6 +84,15 @@ public class PlatformTenantService {
                     newStatus,
                     reason == null || reason.isBlank() ? defaultReason(newStatus) : reason.trim(),
                     resolvedActorId));
+            auditService.recordPlatformTenantEvent(
+                    tenantId,
+                    resolvedActorId,
+                    newStatus == Tenant.STATUS_SUSPENDED
+                            ? "TENANT_SUSPENDED"
+                            : "TENANT_ACTIVATED",
+                    "TENANT",
+                    tenantId,
+                    Map.of("status", newStatus));
             return toSummary(tenant);
         });
     }

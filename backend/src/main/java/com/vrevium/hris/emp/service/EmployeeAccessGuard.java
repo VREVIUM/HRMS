@@ -61,7 +61,17 @@ public class EmployeeAccessGuard {
     }
 
     private Optional<Employee> findSelf(AuthenticatedUser principal) {
-        if (principal == null || principal.email() == null || principal.email().isBlank()) {
+        if (principal == null) {
+            return Optional.empty();
+        }
+        // D-59: the provisioned tenant_user mapping is authoritative; only an
+        // unprovisioned employee falls back to the official email match.
+        Optional<Employee> linked = employeeRepository
+                .findActiveByTenantUserId(principal.userId());
+        if (linked.isPresent()) {
+            return linked;
+        }
+        if (principal.email() == null || principal.email().isBlank()) {
             return Optional.empty();
         }
         return employeeRepository.findActiveByOfficialEmail(principal.email());

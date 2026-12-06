@@ -46,6 +46,16 @@ public class SmtpEmailService implements EmailService {
                         + "This link expires in 60 minutes. If you did not request this, ignore this email.\n");
     }
 
+    @Override
+    public void sendOnboardingEmail(TenantUser user, String rawToken) {
+        String link = frontendBaseUrl + "/onboarding?token=" + rawToken;
+        send(user.getEmail(), "Welcome to Vrevium HRIS - set your password",
+                "Hello " + user.getDisplayName() + ",\n\n"
+                        + "Your employee account has been created. Set your password and verify your email by opening this link:\n"
+                        + link + "\n\n"
+                        + "This link expires in 24 hours.\n");
+    }
+
     private void send(String to, String subject, String body) {
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(fromAddress);

@@ -1,0 +1,137 @@
+# Deployment
+
+This guide covers the initial production release of Vrevium HRIS: one Spring
+Boot backend, one React/Vite frontend, and one PostgreSQL 17 database. The
+architecture is a modular monolith; there is no Kubernetes, Helm, cloud
+template, cache, or message broker in this release.
+
+## Prerequisites
+
+- Java 21
+- Node.js 22 for building the frontend
+- PostgreSQL 17 with `pg_dump` and `pg_restore` on the operator host
+- A reverse proxy that terminates TLS (recommended) or certificate/key files
+  for Spring TLS
+- SMTP credentials for transactional email
+- A strong `APP_PLATFORM_ADMIN_PASSWORD` supplied as a runtime secret
+
+## Database roles
+
+Two roles are required:
+
+- `vrevium_app` - Flyway and administrative migration role. It owns the
+  schemas and seeds reference data.
+- `vrevium_runtime` - the application connection. It is `NOSUPERUSER
+  NOBYPASSRLS`; forced row-level security applies to every tenant table.
+
+`APP_DB_RUNTIME_PASSWORD` must match the password set for `vrevium_runtime` by
+the migrations and must not be reused for `vrevium_app`.
+
+## Configuration
+
+Start from `backend/.env.example` and set production values in the process
+environment or a secret manager. Do not commit a real `.env`.
+
+Required production values:
+
+```text
+SPRING_PROFILES_ACTIVE=prod
+DB_URL=jdbc:postgresql://<host>:5432/vrevium_hris?stringtype=unspecified&TimeZone=Asia%2FKolkata
+DB_USERNAME=vrevium_app
+DB_PASSWORD=<migration-role-password>
+APP_DB_RUNTIME_USERNAME=vrevium_runtime
+APP_DB_RUNTIME_PASSWORD=<runtime-password>
+JWT_SECRET=<at-least-32-bytes-of-random-material>
+APP_PLATFORM_ADMIN_PASSWORD=<strong-secret>
+CORS_ALLOWED_ORIGINS=https://hris.example.com
+FRONTEND_BASE_URL=https://hris.example.com
+MAIL_FROM=no-reply@example.com
+MAIL_HOST=smtp.example.com
+MAIL_PORT=587
+MAIL_USERNAME=<smtp-user>
+MAIL_PASSWORD=<smtp-password>
+```
+
+Optional values:
+
+```text
+TLS_ENABLED=false                 # true only when Spring terminates TLS
+TLS_CERT_PATH=/etc/vrevium/tls/fullchain.pem
+TLS_KEY_PATH=/etc/vrevium/tls/privkey.pem
+SCHEDULER_ENABLED=false           # enable after a verified backup
+RATE_LIMIT_ENABLED=true
+LOG_LEVEL=INFO
+```
+
+The `prod` profile rejects `X-Tenant-ID` and `X-Test-Tenant-Id`, disables API
+docs, sets `Secure` on the refresh cookie, requires SMTP settings, and emits
+HSTS. If TLS terminates at the proxy, keep `TLS_ENABLED=false` and ensure the
+proxy sets `X-Forwarded-Proto: https`; `forward-headers-strategy=framework` is
+already configured.
+
+## Build
+
+Backend:
+
+```bash
+cd backend
+mvn -DskipTests package
+```
+
+Frontend:
+
+```bash
+cd frontend
+npm ci
+npm run build
+```
+
+Serve `frontend/dist` as static files through the reverse proxy and proxy
+`/api` to the backend. The frontend contains no secrets.
+
+## Migrations
+
+Flyway runs on application startup using the `DB_*` migration credentials.
+Migrations V1-V27 must apply in order on an empty PostgreSQL 17 database.
+Never edit an applied migration; add a new one.
+
+Before the first production start:
+
+1. Create the database and roles.
+2. Take a baseline backup if the database is not empty.
+3. Start the backend once with `SCHEDULER_ENABLED=false`.
+4. Confirm `flyway_schema_history` shows V27 as the latest successful version.
+5. Sign in as the platform administrator and verify the platform dashboard.
+
+## First-run checklist
+
+- [ ] `/actuator/health` returns `UP`
+- [ ] Platform administrator login succeeds
+- [ ] Tenant registration/login succeeds
+- [ ] A test employee can be created
+- [ ] SMTP delivers a registration or onboarding email
+- [ ] Audit log shows the test changes at `/dashboard/audit-log`
+- [ ] `database/backup.sh` produces a dump and `pg_restore --list` succeeds
+- [ ] Metrics are reachable only through the authenticated/proxied path
+- [ ] Scheduler remains disabled until the restore drill passes
+
+## Rollout
+
+1. Put the application behind the proxy with TLS.
+2. Deploy the backend with the production environment.
+3. Deploy the frontend build.
+4. Run the first-run checklist.
+5. Enable `SCHEDULER_ENABLED=true` only after a verified backup and restore
+   drill. The manual trigger remains available regardless.
+6. Monitor logs by `requestId` and the Prometheus counters for the first day.
+
+## Rollback
+
+- Application rollback: redeploy the previous backend JAR and frontend build.
+- Database rollback: Flyway migrations are forward-only. Restore the last
+  verified dump into a fresh database, point `DB_URL` at it, and restart.
+- Do not delete audit or job-run rows to "fix" a rollback; they are append-only
+  evidence.
+
+See [OPERATIONS.md](OPERATIONS.md) for backup, restore, scheduling, and incident
+procedures.

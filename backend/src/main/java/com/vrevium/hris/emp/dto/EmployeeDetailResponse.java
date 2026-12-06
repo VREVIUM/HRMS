@@ -38,6 +38,8 @@ public record EmployeeDetailResponse(
         String qualification,
         BigDecimal workExperienceYears,
         String profilePhotoUrl,
+        UUID tenantUserId,
+        boolean provisioned,
         boolean active,
         Instant createdAt,
         Instant updatedAt

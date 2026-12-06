@@ -9,10 +9,36 @@ a living reference for the team and future contributors.
 
 ## Current State
 
-**Branch:** `feat/phase-8-dashboards` (Phase 8 complete)
-**Last completed phase:** Phase 8 - Dashboards and Final Integration
-**Active work:** None - Phase 8 verification complete (2026-12-06); ready for review and merge
-**Next phase:** Phase 9 - Security and Production Readiness
+**Branch:** `feat/phase-9-production-readiness` (Phase 9 complete)
+**Last completed phase:** Phase 9 - Security and Production Readiness
+**Active work:** None - Phase 9 verification complete (2026-12-06); initial release complete
+**Next phase:** None - post-release enhancements only
+
+## Release 1.0 Complete
+
+The initial release defined by README §25 is complete on
+`feat/phase-9-production-readiness`. What shipped:
+
+- **Platform:** SaaS tenant registration, email/password authentication with
+  JWT access and rotating refresh tokens, role-based authorization by
+  permission code, forced-RLS tenant isolation, and organization settings.
+- **Core HR:** departments, designations, branches, work locations, employment
+  types, employee management, employee profiles, and reporting-manager
+  assignment.
+- **Attendance:** check-in/check-out in the tenant timezone (including
+  overnight shifts), monthly history and summary, HR correction, append-only
+  history, regularization, and manual period locks.
+- **Leave:** types, effective-dated policies, application, one approval stage,
+  balances and ledger, history, and atomic `ON_LEAVE` attendance sync.
+- **Shifts:** shift creation, effective-dated assignment, working days, weekly
+  offs, and overnight support.
+- **Security and operations:** append-only audit log with a tenant/platform RLS
+  boundary, input validation, database role separation, security headers, rate
+  limits, full integration test coverage, Playwright full-workflow coverage,
+  backup/restore scripts, and deployment/operations runbooks.
+
+Evidence for every capability is in [PHASE_9_REPORT.md](PHASE_9_REPORT.md)
+under "Release 1.0 Certification".
 
 ## Phase Progress
 
@@ -27,7 +53,7 @@ a living reference for the team and future contributors.
 | 6 | Attendance Management | Done | `feat/phase-6-attendance` | Tenant policy and holiday calendar, daily records with overnight shift support, server-timed check-in/out, monthly summary, late/early identification, HR entry/correction with append-only history, employee regularization workflow with cancellation, manual period locks, permission-aware frontend, 45 backend ITs + 29 frontend tests |
 | 7 | Leave Management | Done | `feat/phase-7-leave` | Leave types and effective-dated policies, employee requests with a single approval stage and HR fallback, self-approval blocked by default, yearly balances, append-only ledger and approval trail, atomic `ON_LEAVE` attendance sync with `LEAVE_APPROVED` history, holiday consumption through `HolidayProvider`, permission-aware frontend, 48 backend ITs + 25 frontend tests |
 | 8 | Dashboards and Final Integration | Done | `feat/phase-8-dashboards` | Four read-only, permission-gated dashboards (admin, manager, employee, platform), section-level null gating, recursive team aggregate, recent-activity union, role-aware frontend with no new library, 25 backend ITs + 13 frontend tests + local Playwright smoke, no migration or new permission |
-| 9 | Security and Production Readiness | Planned | — | Security testing, tenant isolation testing, API validation, DB backup procedures, logging, monitoring, production config, deployment docs, recovery procedures |
+| 9 | Security and Production Readiness | Done ✅ | `feat/phase-9-production-readiness` | Append-only audit log with dual-audience RLS (V24, hardened by V27), employee account provisioning/onboarding, per-tenant scheduled jobs, SMTP email, security headers/rate limiting, Prometheus metrics and correlation logging, backup/restore scripts, deployment and operations docs, full test sweep, Playwright full-workflow coverage, [PHASE_9_REPORT.md](PHASE_9_REPORT.md) |
 
 ## Per-Phase Summary
 
@@ -116,9 +142,15 @@ Branch: `feat/phase-8-dashboards` — evidence and verification: [PHASE_8_REPORT
 - **Recheck corrections:** admin and manager dashboards now report the same status set and definition (`present = PRESENT + WORK_FROM_HOME`, `HALF_DAY` as its own `halfDays`, `WORK_FROM_HOME` as its own subset); `todayShift` resolves the currently-active shift, including the tail of yesterday's overnight shift (D-53); upcoming holidays deduplicate by calendar date; the platform dashboard exposes `inactiveTenants`; query-count constancy is asserted with Hibernate statistics; and the edge-case tests listed in the decisions log were added.
 - **Docs updated:** API_DESIGN.md, ARCHITECTURE.md, DATABASE_DESIGN.md, SECURITY.md, PHASE_8_REPORT.md, MASTER_ROADMAP.md; README.md, PHASE_1-7_REPORT.md, and V1-V23 untouched.
 
-### Phase 9 — Security and Production Readiness (🔄 Next)
+### Phase 9 — Security and Production Readiness (Delivered ✅)
 
-Security testing, tenant isolation testing, API validation, DB backup/restore procedures, logging, monitoring, production configuration, deployment documentation, recovery procedures.
+Branch: `feat/phase-9-production-readiness` — evidence and verification: [PHASE_9_REPORT.md](PHASE_9_REPORT.md).
+
+- **Database (V24-V27):** append-only `vrmhr_audit.audit_events` with an explicit action catalogue, dual tenant/platform RLS (platform rows gated by the `app.is_platform_admin` flag in V27), tenant-leading indexes, and no update/delete grants; `emp_employees.tenant_user_id` with a composite tenant FK and partial unique link index; `vrmhr_sys.sys_job_runs` with a one-way status trigger and forced RLS; `att_policies.auto_absent_window_hours`; `lev_leave_policies.last_accrual_run_at`; permissions `AUDIT_LOG_READ`, `EMPLOYEE_PROVISION_USER`, `EMPLOYEE_SELF_PROFILE_WRITE`, and `SCHEDULER_JOB_RUN`.
+- **Backend:** transactional audit writes across employee, attendance, leave, shift, organization, tenant, and platform services; tenant and platform audit reads; employee provision/deprovision with onboarding tokens; auto-absent and leave-accrual jobs with per-tenant run rows and failure isolation; manual scheduler trigger; SMTP email with TLS; security headers, rate limiting, CSRF-resistant bearer/refresh design; correlation ids, Micrometer counters, health indicator, and structured logging; verified backup/restore scripts.
+- **Frontend:** tenant Audit Log viewer with filters and pagination, platform audit view, employee "User account" provision/deprovision panel, public onboarding page, audit-backed dashboard recent activity, permission-gated navigation and routes, unit tests for the audit viewer.
+- **Tests:** new audit recording/access/RLS/platform-boundary, safe-metadata, employee provisioning/self-service identity, auto-absent/accrual/isolation, metrics, health, auth/SQL-injection, security-header, rate-limit, SMTP, recovery, and tenant-table RLS sweep suites, plus the full backend and frontend sweeps and the executed Playwright full workflow.
+- **Docs updated:** API_DESIGN.md, ARCHITECTURE.md, DATABASE_DESIGN.md, SECURITY.md, MASTER_ROADMAP.md, PHASE_9_REPORT.md, OPERATIONS.md, DEPLOYMENT.md; README.md receives only the deployment/operations links. V1-V23 and PHASE_1-8_REPORT.md are untouched.
 
 ## Decisions Log
 
@@ -177,6 +209,15 @@ Security testing, tenant isolation testing, API validation, DB backup/restore pr
 | D-51 | Employee and manager dashboards reuse attendance/leave rules: all dashboards report the same status set; `present` counts `PRESENT` + `WORK_FROM_HOME`, `WORK_FROM_HOME` is also its own subset, `HALF_DAY` is its own `halfDays` count and is not folded into `present`, monthly present includes WFH, and today's attendance uses the attendance date derivation | 8 | Accepted |
 | D-52 | The platform dashboard exposes tenant registry counts (active, suspended, inactive) and recent tenants only, never tenant business data | 8 | Accepted |
 | D-53 | The employee dashboard's `todayShift` resolves the shift active at the current instant, applying the same D-33 derivation as attendance; during yesterday's overnight tail it returns that shift with `endsAtLocal` today and `endsAtNextDay=true` | 8 | Accepted |
+| D-54 | Audit events are append-only and written in the same transaction as the business write; `safe_metadata` excludes credentials, tokens, contacts, addresses, birth dates, salary, Aadhaar, and PAN | 9 | Accepted |
+| D-55 | Audit RLS separates audiences: tenant rows require `app.tenant_id`; platform rows require both `tenant_id IS NULL` and the transaction-local `app.is_platform_admin = 'true'` flag (V27), set only by the platform read path; the tenant endpoint requires `AUDIT_LOG_READ` and the platform endpoint requires `PLATFORM_ADMIN` | 9 | Accepted |
+| D-56 | Scheduled jobs run once per tenant in isolated transactions with a `sys_job_runs` row per attempt; one tenant's failure is recorded as `FAILED` and never rolls back another tenant; cron is disabled until backups are verified and manual triggers are audited | 9 | Accepted |
+| D-57 | Auto-absent marks only unmarked working days older than `att_policies.auto_absent_window_hours`, skipping locked periods, existing records, holidays, weekly offs, and approved leave; synthetic records carry no stamps or sources | 9 | Accepted |
+| D-58 | Leave accrual posts one ledger entry per monthly/quarterly/yearly period and is idempotent through `lev_leave_policies.last_accrual_run_at`; accrual policies open at zero and no zero-amount opening ledger row is written | 9 | Accepted |
+| D-59 | Employee provisioning creates and links exactly one tenant user per employee with a random unreturned placeholder password; email delivery happens after commit and the response reports whether it was sent; self-service identity resolves `tenant_user_id` first and falls back to `official_email` only for unprovisioned employees | 9 | Accepted |
+| D-60 | First-login onboarding reuses the single-use email-verification token, sets the password, marks the email verified, and revokes existing refresh tokens | 9 | Accepted |
+| D-61 | Security headers, per-IP rate limit windows, prod-only HSTS, prod tenant-header rejection, secure cookies, SMTP/TLS configuration, dependency review, and secret scanning form the Phase 9 hardening baseline | 9 | Accepted |
+| D-62 | Correlation ids, structured logs, Micrometer Prometheus counters, a scheduled-jobs health indicator, and verified backup/restore scripts complete operational readiness | 9 | Accepted |
 
 ## Outstanding / Deferred
 
@@ -228,11 +269,11 @@ Security testing, tenant isolation testing, API validation, DB backup/restore pr
 
 ### Phase 8 Carry-over
 - **Dashboard data is not cached** - every mount refetches with `staleTime: 0`; there is no cache, materialized view, or scheduled aggregate. If a dashboard query is measured slow at scale, Phase 9 can add caching or a Phase 9 V24+ covering index/materialized view.
-- **Recent activity is a history union** - it reads employee history, attendance history, and leave decisions until Phase 9 adds the dedicated append-only audit log (D-50).
+- **Recent activity was a history union** - resolved in Phase 9: the feed now reads the append-only `vrmhr_audit.audit_events` table (D-50 delivered).
 - **No platform-level recent activity feed** - the platform dashboard lists recently created tenants only; a platform-wide recent-activity view is deferred to Phase 9.
 - **No charts, trend visualizations, exports, or dashboard notifications** - views use cards, small CSS bars, and tables only; charts/trends, CSV/PDF export, and dashboard notifications are deferred.
-- **Employee and manager role provisioning is still manual** - there is no UI or tenant endpoint to mint employee or manager logins, so the local Playwright smoke covers admin and platform dashboards while manager/employee views are covered by Vitest and backend ITs (D-25). Phase 9 delivers employee account provisioning and will add the employee/manager Playwright paths then.
-- **Approval notification emails are not wired to dashboards** - leave apply/approve/reject and attendance decisions send no email; Phase 9 covers notification delivery.
+- **Employee and manager role provisioning was manual** - resolved for employees in Phase 9: HR provisions a linked tenant user and the employee completes onboarding (D-25/D-59). The Playwright full workflow now exercises that employee path end to end; manager logins still come from the seeded role model.
+- **Approval notification emails are not wired to dashboards** - Phase 9 delivers SMTP and onboarding/verification email, but leave apply/approve/reject and attendance decisions still send no email; they remain post-release work.
 - **Playwright Phase 8 smoke is local-only** - `frontend/e2e/dashboard-smoke.spec.ts` is available for the dev stack but is not CI-gated.
 - **Half-day reporting remains limited** - half-days are reported as their own `halfDays` count but there is no separate half-day trend or report.
 
@@ -249,15 +290,29 @@ Security testing, tenant isolation testing, API validation, DB backup/restore pr
 - **Legacy leave permissions remain unused** - `LEAVE_POLICY_MANAGE`, `LEAVE_REQUEST_APPLY`, and `OWN_LEAVE_BALANCE_VIEW` stay in the Phase 2 catalog; Phase 7 uses the 13 new codes plus the reused `LEAVE_REQUEST_APPROVE`.
 - **Playwright Phase 7 smoke is local-only** - `frontend/e2e/leave-smoke.spec.ts` is available for the dev stack but is not CI-gated.
 
+### Phase 9 Carry-over
+- **Rate limiting is per instance** - `RateLimitFilter` uses in-memory fixed windows, so a multi-instance deployment must enforce equivalent limits at the proxy or a shared edge.
+- **Scheduler cron is opt-in** - dispatch stays disabled (`SCHEDULER_ENABLED=false`) until operators verify backups; manual triggers cover emergency runs. Jobs are simple per-tenant posts, not a durable queue, and have no retry/backoff.
+- **Onboarding email is not retried** - SMTP delivery happens after commit and the API reports `onboardingEmailSent`; there is no outbox or automatic resend. HR can deprovision and reprovision to issue a new link.
+- **Audit is query-only** - there is no export, retention policy, archival job, or cross-tenant analytics. The UI shows actor ids and sanitised metadata; it does not resolve every actor to a display name.
+- **Backup encryption and off-host retention remain operator duties** - the scripts verify dump readability but do not encrypt, upload, or schedule themselves.
+- **Playwright Phase 9 flows are local-only but executed** - the full 14-test suite, including `full-workflow.spec.ts`, passes against the local dev stack. It is not CI-gated, and the local run disables the auth rate limiter because the suite creates several tenants; the limiter is covered by `RateLimitFilterTest`.
+- **Distributed rate limiting is post-1.0** - the in-memory limiter is single-node; a shared store or edge limiter is deferred.
+- **Cloud deployment artifacts are post-1.0** - the release ships Docker for PostgreSQL and host/JAR deployment guidance; Kubernetes/Helm/Terraform artifacts are not part of the initial release.
+- **OAuth/SSO is post-1.0** - only email/password authentication with JWT and refresh rotation is implemented.
+- **Payroll, recruitment, performance, expense, asset, project, biometrics/GPS, and AI/BI remain out of scope** - no module, table, endpoint, permission, or UI was added (see PHASE_9_REPORT.md "Scope Verification").
+- **Approved-leave cancellation with refund remains deferred (D-45)** - employees can cancel only `PENDING` requests; reversing an approved request needs a ledger refund and attendance reversal.
+- **The mobile app and charts are post-1.0** - the frontend is a responsive web app with cards and CSS bars only; no native app or chart library is included.
+
 ## Documentation Index
 
 | Document | Purpose | Last Sync |
 |----------|---------|-----------|
 | README.md | Product requirements (PRD) — **do not modify** | Phase 0 |
-| ARCHITECTURE.md | System shape, package layout, tenant strategy, RLS, auth flow, attendance and leave flows, dashboards, commands, decisions | Phase 8 |
-| DATABASE_DESIGN.md | Schemas, tables, columns, constraints, RLS classification, auth tables, attendance and leave tables, dashboard read rules, runtime role, time handling | Phase 8 |
-| API_DESIGN.md | Base URL, endpoints per phase, auth surface, dashboard gating, error shape, scope | Phase 8 |
-| SECURITY.md | Password hashing, JWT, refresh rotation, lockout, tenant isolation, attendance locks, leave integration, dashboard isolation, DB roles, secrets | Phase 8 |
+| ARCHITECTURE.md | System shape, package layout, tenant strategy, RLS, auth flow, attendance and leave flows, dashboards, audit/provisioning/scheduler decisions, commands | Phase 9 |
+| DATABASE_DESIGN.md | Schemas, tables, columns, constraints, RLS classification, audit/provisioning/job tables, dashboard read rules, runtime role, time handling | Phase 9 |
+| API_DESIGN.md | Base URL, endpoints per phase, auth surface, audit/provisioning/scheduler APIs, error shape, scope | Phase 9 |
+| SECURITY.md | Password hashing, JWT, refresh rotation, lockout, tenant isolation, audit RLS, headers, rate limits, SMTP/TLS, DB roles, secrets | Phase 9 |
 | PHASE_1_REPORT.md | Historical evidence - **do not modify** | Phase 1 |
 | PHASE_2_REPORT.md | Historical evidence + decisions recorded during Phase 2 | Phase 2 |
 | PHASE_3_REPORT.md | Phase 3 evidence, verification, decisions, and known limitations | Phase 3 |
@@ -267,7 +322,10 @@ Security testing, tenant isolation testing, API validation, DB backup/restore pr
 | PHASE_6_REPORT.md | Phase 6 evidence, verification, decisions, and known limitations | Phase 6 |
 | PHASE_7_REPORT.md | Phase 7 evidence, verification, recheck corrections, and known limitations | Phase 7 |
 | PHASE_8_REPORT.md | Phase 8 evidence, verification, gating transcript, and known limitations | Phase 8 |
-| MASTER_ROADMAP.md | This file - phase progress, decisions log, outstanding work | Phase 8 |
+| PHASE_9_REPORT.md | Phase 9 evidence, verification, DoD transcript, and known limitations | Phase 9 |
+| DEPLOYMENT.md | Production prerequisites, configuration, build, migration, and rollout procedure | Phase 9 |
+| OPERATIONS.md | Scheduling, backups, restore drills, monitoring, rate limits, SMTP, and incident runbooks | Phase 9 |
+| MASTER_ROADMAP.md | This file - phase progress, decisions log, outstanding work | Phase 9 |
 
 ## Phase Close Checklist
 

@@ -1,5 +1,6 @@
 package com.vrevium.hris.lev.service;
 
+import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.lev.dto.LeaveTypeRequest;
 import com.vrevium.hris.lev.dto.LeaveTypeResponse;
@@ -14,6 +15,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -23,16 +25,19 @@ public class LeaveTypeService {
     private final LeavePolicyRepository policyRepository;
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
+    private final AuditService auditService;
 
     public LeaveTypeService(
             LeaveTypeRepository typeRepository,
             LeavePolicyRepository policyRepository,
             TenantAwareTransactionCallback transactionCallback,
-            AuditActor auditActor) {
+            AuditActor auditActor,
+            AuditService auditService) {
         this.typeRepository = typeRepository;
         this.policyRepository = policyRepository;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
+        this.auditService = auditService;
     }
 
     public List<LeaveTypeResponse> list(boolean activeOnly, AuthenticatedUser principal) {
@@ -63,7 +68,10 @@ public class LeaveTypeService {
                         request.paid() == null || request.paid(),
                         description,
                         actorId);
-                return LeaveMapper.toResponse(typeRepository.saveAndFlush(type));
+                LeaveType saved = typeRepository.saveAndFlush(type);
+                auditService.record("LEAVE_TYPE_CREATED", "LEAVE_TYPE",
+                        saved.getLeaveTypeId(), Map.of("leaveTypeCode", saved.getLeaveTypeCode()));
+                return LeaveMapper.toResponse(saved);
             } catch (DataIntegrityViolationException exception) {
                 if (LeaveValidation.isUniqueViolation(exception)) {
                     throw LeaveValidation.leaveTypeCodeDuplicate(code);
@@ -92,7 +100,10 @@ public class LeaveTypeService {
             boolean active = request.active() == null ? type.isActive() : request.active();
             type.update(code, name, paid, description, active, actorId);
             try {
-                return LeaveMapper.toResponse(typeRepository.saveAndFlush(type));
+                LeaveType saved = typeRepository.saveAndFlush(type);
+                auditService.record("LEAVE_TYPE_UPDATED", "LEAVE_TYPE",
+                        saved.getLeaveTypeId(), Map.of("leaveTypeCode", saved.getLeaveTypeCode()));
+                return LeaveMapper.toResponse(saved);
             } catch (DataIntegrityViolationException exception) {
                 if (LeaveValidation.isUniqueViolation(exception)) {
                     throw LeaveValidation.leaveTypeCodeDuplicate(code);
@@ -113,6 +124,8 @@ public class LeaveTypeService {
             }
             type.softDelete(actorId);
             typeRepository.saveAndFlush(type);
+            auditService.record("LEAVE_TYPE_DELETED", "LEAVE_TYPE",
+                    type.getLeaveTypeId(), Map.of("leaveTypeCode", type.getLeaveTypeCode()));
             return null;
         });
     }

@@ -47,6 +47,10 @@ public class Employee extends BaseTenantEntity {
     @Column(name = "official_email", nullable = false, length = 255)
     private String officialEmail;
 
+    /** Provisioned tenant user. Null until HR explicitly provisions access. */
+    @Column(name = "tenant_user_id")
+    private UUID tenantUserId;
+
     @Column(name = "contact_number", length = 30)
     private String contactNumber;
 
@@ -173,6 +177,16 @@ public class Employee extends BaseTenantEntity {
         touch(actorId);
     }
 
+    public void linkTenantUser(UUID tenantUserId, UUID actorId) {
+        this.tenantUserId = tenantUserId;
+        touch(actorId);
+    }
+
+    public void clearTenantUser(UUID actorId) {
+        this.tenantUserId = null;
+        touch(actorId);
+    }
+
     public UUID getEmployeeId() {
         return employeeId;
     }
@@ -207,6 +221,10 @@ public class Employee extends BaseTenantEntity {
 
     public String getOfficialEmail() {
         return officialEmail;
+    }
+
+    public UUID getTenantUserId() {
+        return tenantUserId;
     }
 
     public String getContactNumber() {

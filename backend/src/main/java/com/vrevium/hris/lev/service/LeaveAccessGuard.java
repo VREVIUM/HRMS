@@ -195,7 +195,8 @@ public class LeaveAccessGuard {
         if (principal == null || principal.email() == null || principal.email().isBlank()) {
             return Optional.empty();
         }
-        return employeeRepository.findActiveByOfficialEmail(principal.email());
+        return employeeRepository.findActiveByTenantUserId(principal.userId())
+                .or(() -> employeeRepository.findActiveByOfficialEmail(principal.email()));
     }
 
     private BusinessException forbidden(String message) {

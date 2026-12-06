@@ -46,6 +46,32 @@ jobs:
           SPRING_PROFILES_ACTIVE: dev
         run: mvn -B -ntp -DskipTests=false test
 
+  dependency-review:
+    name: Dependency review
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Fail on new high or critical vulnerabilities
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+
+  secret-pattern-scan:
+    name: Secret pattern scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Reject committed private keys and AWS access keys
+        run: |
+          if grep -rInE "(-----BEGIN (RSA|EC|OPENSSH|DSA) PRIVATE KEY-----|AKIA[0-9A-Z]{16})" \
+              backend/src frontend/src database scripts --exclude-dir=node_modules; then
+            echo "Potential committed secret found. Rotate it and remove it from history."
+            exit 1
+          fi
+
   frontend:
     name: Frontend
     runs-on: ubuntu-latest

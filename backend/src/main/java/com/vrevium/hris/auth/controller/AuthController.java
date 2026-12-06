@@ -4,6 +4,7 @@ import com.vrevium.hris.auth.dto.ForgotPasswordRequest;
 import com.vrevium.hris.auth.dto.LoginRequest;
 import com.vrevium.hris.auth.dto.LoginResponse;
 import com.vrevium.hris.auth.dto.MeResponse;
+import com.vrevium.hris.auth.dto.OnboardingRequest;
 import com.vrevium.hris.auth.dto.RefreshResponse;
 import com.vrevium.hris.auth.dto.ResetPasswordRequest;
 import com.vrevium.hris.auth.dto.VerifyEmailRequest;
@@ -91,6 +92,12 @@ public class AuthController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
         authService.verifyEmail(request.token());
+    }
+
+    @PostMapping("/onboarding")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void onboarding(@Valid @RequestBody OnboardingRequest request) {
+        authService.completeOnboarding(request.token(), request.newPassword());
     }
 
     @PostMapping("/forgot-password")

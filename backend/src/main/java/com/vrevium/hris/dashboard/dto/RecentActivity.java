@@ -4,8 +4,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * One event from the append-only employee, attendance, or leave history
- * tables. Phase 9 replaces this union with a dedicated audit log.
+ * One recent audit event shown on the administration dashboard. Phase 9
+ * (D-50/D-62) sources this from vrmhr_audit.audit_events.
  */
 public record RecentActivity(
         String eventType,

@@ -1,5 +1,42 @@
 # Security
 
+## Phase 9 Status
+
+Phase 9 turns the security baseline into production readiness:
+
+- **Audit log.** `vrmhr_audit.audit_events` is append-only (database trigger),
+  written in the same transaction as the business change, with request id, IP,
+  user agent, actor type, action, entity, and sanitised metadata. Tenant and
+  platform audiences are separated by forced RLS: tenant rows require
+  `app.tenant_id`, and platform rows require the transaction-local
+  `app.is_platform_admin` flag (V27) plus an explicit query filter.
+  `safe_metadata` filters credential, token, contact, address, birth-date,
+  salary, Aadhaar, and PAN keys; employees' names and emails are never placed
+  in it.
+- **Account provisioning.** HR with `EMPLOYEE_PROVISION_USER` can create one
+  linked tenant user per employee. The placeholder password is random and is
+  never returned or logged. The employee receives a single-use onboarding
+  token, sets their own password, verifies their email, and existing refresh
+  tokens are revoked. Deprovisioning soft-deletes the user and revokes all
+  refresh tokens.
+- **HTTP hardening.** `SecurityHeadersFilter` sets CSP, X-Frame-Options,
+  X-Content-Type-Options, Referrer-Policy, Permissions-Policy, and (prod only)
+  HSTS. `RateLimitFilter` applies per-IP fixed windows to login (10/60s),
+  forgot-password (5/300s), and registration (3/3600s). The production profile
+  rejects both tenant headers, disables API docs, sets secure cookies, and
+  requires SMTP/TLS configuration. API TLS may terminate at the proxy or in
+  Spring via `TLS_ENABLED` and the certificate paths.
+- **Supply chain and secrets.** CI adds dependency review, secret-pattern
+  scanning, and Dependabot update PRs. `.gitignore` excludes certificates,
+  keys, and local environment files; `.env.example` contains placeholders only.
+- **Verification.** `AuthSecurityIT`, `SecurityHeadersIT`, `RateLimitFilterTest`,
+  `TenantHeaderRejectionFilterTest`, `AuditAccessGuardIT`, `AuditRlsIT`,
+  `AuditRecordingIT`, `AuditSafeMetadataIT`, and `TenantIsolationSweepIT`
+  cover missing/tampered tokens, CSRF resistance, SQL injection as literal
+  text, audit audience separation (including the platform-admin flag),
+  append-only rows, PII-free metadata, and forced RLS with cross-tenant reads
+  on every tenant table.
+
 ## Phase 8 Status
 
 Phase 8 adds four read-only dashboard endpoints under `/api/v1/dashboard`:
@@ -501,17 +538,42 @@ in every other environment. It is never enabled in production.
 
 ## Transport and Production Hardening
 
-- Development uses HTTP on localhost.
-- Production requires HTTPS and sets `Secure` on the refresh cookie.
-- Phase 9 covers secure headers, broader rate limiting, dependency scanning,
-  least privilege, encryption at rest/in transit, and production security
-  testing.
+- Development uses HTTP on localhost. Production requires HTTPS and sets
+  `Secure` on the refresh cookie.
+- `SecurityHeadersFilter` is always active. It sets a restrictive CSP,
+  `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: no-referrer`, and a minimal `Permissions-Policy`. HSTS is
+  emitted only when the `prod` profile is active.
+- TLS can terminate at the reverse proxy (recommended) or in Spring. In Spring,
+  set `TLS_ENABLED=true`, `TLS_CERT_PATH`, and `TLS_KEY_PATH`; otherwise leave
+  `TLS_ENABLED=false` and let the proxy set `X-Forwarded-Proto`.
+- `RateLimitFilter` is in-memory and per instance. A multi-instance deployment
+  must enforce an equivalent limit at the proxy or shared edge; see
+  `docs/OPERATIONS.md`.
+- The production mail provider requires `MAIL_HOST`, `MAIL_PORT`,
+  `MAIL_USERNAME`, `MAIL_PASSWORD`, and `MAIL_FROM`; SMTP auth and STARTTLS are
+  enabled. Startup fails fast when required values are missing.
+- Backups are compressed custom-format dumps produced and verified by
+  `database/backup.sh`. Encryption at rest and off-host retention remain
+  operator responsibilities; the scripts never print credentials.
 
-## Audit Logging (Planned)
+## Audit Logging
 
-- Security-relevant actions will be recorded in `VRMHR_AUDIT`.
-- Audit records are append-only and not editable through tenant interfaces.
-- Audit metadata must not contain unnecessary sensitive data.
+- Security- and business-relevant actions are recorded in
+  `vrmhr_audit.audit_events`.
+- Audit rows are append-only; a trigger rejects `UPDATE` and `DELETE`, and no
+  tenant interface exposes either operation.
+- Each row records `actor_type` as `USER` (tenant user), `SYSTEM` (scheduled
+  job or system bootstrap), or `PLATFORM_ADMIN`, plus the actor id when one
+  exists.
+- Tenant events require `app.tenant_id`. Platform events carry
+  `tenant_id = NULL` and are visible only when the transaction sets
+  `app.is_platform_admin = 'true'`, which only the `PLATFORM_ADMIN` read path
+  does (V27). Neither audience can read the other's rows, at the API or the
+  database layer.
+- Metadata is a small snapshot. Password, token, cookie, secret, email, phone,
+  address, birth-date, salary, Aadhaar, and PAN keys are filtered before the
+  insert; callers must still pass the minimum necessary.
 
 ## Security Rules
 

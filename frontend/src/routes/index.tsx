@@ -7,10 +7,12 @@ import { DashboardRouter } from '../modules/dashboard/DashboardRouter'
 import { HealthPage } from '../modules/dashboard/HealthPage'
 import { ForgotPasswordPage } from '../modules/auth/ForgotPasswordPage'
 import { LoginPage } from '../modules/auth/LoginPage'
+import { OnboardingPage } from '../modules/auth/OnboardingPage'
 import { RegistrationPage } from '../modules/auth/RegistrationPage'
 import { ResetPasswordPage } from '../modules/auth/ResetPasswordPage'
 import { VerifyEmailPage } from '../modules/auth/VerifyEmailPage'
 import { PlatformTenantsPage } from '../modules/platform/PlatformTenantsPage'
+import { AuditLogPage, PlatformAuditPage } from '../modules/audit/AuditLogPage'
 import { OrgProfilePage } from '../modules/org/OrgProfilePage'
 import { DepartmentsPage } from '../modules/org/DepartmentsPage'
 import { DesignationsPage } from '../modules/org/DesignationsPage'
@@ -75,6 +77,10 @@ export const router = createBrowserRouter([
         path: 'verify-email',
         element: <VerifyEmailPage />,
       },
+      {
+        path: 'onboarding',
+        element: <OnboardingPage />,
+      },
     ],
   },
   {
@@ -95,6 +101,18 @@ export const router = createBrowserRouter([
           {
             path: 'platform/tenants',
             element: <PlatformTenantsPage />,
+          },
+          {
+            path: 'platform/audit',
+            element: <PlatformAuditPage />,
+          },
+          {
+            path: 'audit-log',
+            element: (
+              <RequirePermission permission="AUDIT_LOG_READ">
+                <AuditLogPage />
+              </RequirePermission>
+            ),
           },
           {
             path: 'my-profile',

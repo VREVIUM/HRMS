@@ -1637,10 +1637,10 @@ is also exposed as its own `workFromHome` count (a subset of `present`), and
 `present`. `upcomingHolidays` covers the next 30 tenant-local days and includes
 global holidays plus holidays for the employee's applicable work locations. The
 same holiday on multiple locations (or a global and location holiday on the
-same date) is returned once per calendar date. `recentActivity` unions
-employee history, attendance history, and leave decisions, newest first, capped
-at 20 events; actor display names are batch-loaded. Phase 9 replaces this union
-with the dedicated audit log (D-50).
+same date) is returned once per calendar date. `recentActivity` reads the
+dedicated append-only audit log (`vrmhr_audit.audit_events`), newest first,
+capped at 20 events; actor display names are batch-loaded (D-50 delivered in
+Phase 9).
 
 ### Manager dashboard
 
@@ -1750,3 +1750,147 @@ and core-HR endpoints documented above, Phase 5 adds the shift endpoints, Phase
 endpoints documented above, and Phase 7 adds the leave type, policy, request,
 balance, ledger, and approval endpoints documented above. Phase 7 requests are
 single-calendar-year only (D-46).
+
+## Phase 9 Endpoints
+
+Phase 9 adds audit reads, employee account provisioning, onboarding, and the
+manual scheduler trigger. All business paths remain under `/api/v1`; the
+tenant always comes from the JWT `tenant_id` claim, never from a request body,
+query parameter, or header.
+
+### Audit Log (Tenant)
+
+**GET** `/api/v1/audit/events`
+
+Requires `AUDIT_LOG_READ` (`TENANT_ADMIN`, `HR_ADMIN`). Returns the caller's
+tenant events newest first. The query is tenant-filtered explicitly and also
+runs inside a tenant transaction so forced RLS applies to `vrmhr_audit.audit_events`.
+
+Query parameters (all optional):
+
+| Parameter | Type | Meaning |
+|-----------|------|---------|
+| `action` | string | Exact audit action, for example `LEAVE_APPROVED` |
+| `entityType` | string | Exact entity type, for example `EMPLOYEE` |
+| `entityId` | UUID | Entity identifier |
+| `from` | ISO-8601 instant | `occurredAt >= from` |
+| `to` | ISO-8601 instant | `occurredAt <= to` |
+| `page` | int, default 0 | Zero-based page |
+| `size` | int, default 20, max 100 | Page size |
+
+Response `200 OK`:
+
+```json
+{
+  "content": [
+    {
+      "auditId": "b1f6c0f0-5d38-4a2b-9f7a-1a4f2f6c7d10",
+      "tenantId": "11111111-1111-1111-1111-111111111111",
+      "actorUserId": "22222222-2222-2222-2222-222222222222",
+      "actorType": "USER",
+      "action": "EMPLOYEE_CREATED",
+      "entityType": "EMPLOYEE",
+      "entityId": "33333333-3333-3333-3333-333333333333",
+      "requestId": "5d2b0f5e-4c7a-4f4b-9a6e-2f1d7c8b9e01",
+      "ipAddress": "203.0.113.10",
+      "userAgent": "Mozilla/5.0",
+      "safeMetadata": { "employeeCode": "VRE-0001" },
+      "occurredAt": "2026-12-06T09:00:00Z"
+    }
+  ],
+  "page": 0,
+  "size": 20,
+  "totalElements": 1,
+  "totalPages": 1
+}
+```
+
+`safeMetadata` never contains passwords, tokens, email addresses, phone
+numbers, postal addresses, dates of birth, salary, Aadhaar, or PAN. Callers pass
+only the smallest useful snapshot, and the audit service filters forbidden
+keys as a second line of defence. The table is append-only: no update or delete
+endpoint exists.
+
+### Platform Audit
+
+**GET** `/api/v1/platform/audit/events`
+
+Requires `hasRole('PLATFORM_ADMIN')`. Returns only events with
+`tenantId = null`; tenant events are never visible through this endpoint.
+Filters are `from`, `to`, `page`, and `size`; the response shape is the same.
+
+### Employee Account Provisioning
+
+**POST** `/api/v1/employees/{employeeId}/provision-user`
+
+Requires `EMPLOYEE_PROVISION_USER` (`TENANT_ADMIN`, `HR_ADMIN`). Creates a
+tenant user for the employee's official email, assigns the `EMPLOYEE` role,
+links `emp_employees.tenant_user_id`, and writes `EMPLOYEE_USER_PROVISIONED` in
+the same tenant transaction. The generated placeholder password is random and
+never returned; the employee receives an onboarding link after commit.
+
+Response `201 Created`:
+
+```json
+{
+  "tenantUserId": "44444444-4444-4444-4444-444444444444",
+  "email": "asha@acme.example",
+  "onboardingEmailSent": true
+}
+```
+
+Conflicts: `409 EMPLOYEE_ALREADY_PROVISIONED` when the employee is already
+linked, `409 USER_EMAIL_TAKEN` when another active tenant user already owns the
+email.
+
+**POST** `/api/v1/employees/{employeeId}/deprovision-user`
+
+Requires `EMPLOYEE_PROVISION_USER`. Soft-deletes the linked tenant user,
+revokes all refresh tokens, clears the link, and writes
+`EMPLOYEE_USER_DEPROVISIONED` in one tenant transaction. Returns
+`204 No Content`; `409 EMPLOYEE_NOT_PROVISIONED` when no account is linked.
+
+`GET /api/v1/employees/{employeeId}` now includes `tenantUserId` (nullable) and
+`provisioned` (boolean).
+
+### Employee Onboarding
+
+**POST** `/api/v1/auth/onboarding`
+
+Public. Completes first-login setup using the onboarding token from the
+provisioning email. The token is a one-time email-verification token; success
+sets the chosen password, marks the email verified, and revokes existing
+refresh tokens.
+
+```json
+{
+  "token": "raw-onboarding-token",
+  "newPassword": "FreshPass#2026"
+}
+```
+
+Returns `204 No Content`. Invalid, expired, or already-used tokens return
+`400 INVALID_TOKEN`. Password rules match registration/reset: 12-72
+characters with at least one letter, one digit, and one symbol.
+
+### Scheduler Manual Trigger
+
+**POST** `/api/v1/scheduler/jobs/{jobName}/run`
+
+Requires `SCHEDULER_JOB_RUN` (`TENANT_ADMIN`, `HR_ADMIN`). Supported names are
+`AUTO_ABSENT_MARKER` and `LEAVE_ACCRUAL`. Runs only for the caller's tenant and
+writes `SCHEDULER_JOB_TRIGGERED` before executing. Response `200 OK`:
+
+```json
+{
+  "tenantId": "11111111-1111-1111-1111-111111111111",
+  "jobName": "AUTO_ABSENT_MARKER",
+  "status": "COMPLETED",
+  "processedCount": 14,
+  "errorMessage": null
+}
+```
+
+A failing job is recorded as `FAILED` with a bounded `errorMessage`; it does
+not roll back other tenants or the run row. Cron dispatch stays disabled until
+`SCHEDULER_ENABLED=true` is set by an operator after backup verification.

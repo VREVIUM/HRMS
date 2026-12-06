@@ -1,5 +1,6 @@
 package com.vrevium.hris.org.service;
 
+import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.exception.BusinessException;
 import com.vrevium.hris.org.dto.OrganizationProfileResponse;
@@ -14,6 +15,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -22,14 +24,17 @@ public class OrganizationProfileService {
     private final OrganizationProfileRepository profileRepository;
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
+    private final AuditService auditService;
 
     public OrganizationProfileService(
             OrganizationProfileRepository profileRepository,
             TenantAwareTransactionCallback transactionCallback,
-            AuditActor auditActor) {
+            AuditActor auditActor,
+            AuditService auditService) {
         this.profileRepository = profileRepository;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
+        this.auditService = auditService;
     }
 
     public OrganizationProfileResponse get(AuthenticatedUser principal) {
@@ -68,6 +73,9 @@ public class OrganizationProfileService {
                     actorId);
 
             profileRepository.saveAndFlush(profile);
+            auditService.record("ORG_SETTINGS_CHANGED", "ORGANIZATION_PROFILE",
+                    profile.getOrganizationProfileId(),
+                    Map.of("timezone", profile.getTimezone()));
             return OrgMapper.toResponse(profile);
         });
     }

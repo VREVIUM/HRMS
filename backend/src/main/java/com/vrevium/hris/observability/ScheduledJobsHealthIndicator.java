@@ -1,0 +1,79 @@
+package com.vrevium.hris.observability;
+
+import com.vrevium.hris.scheduler.config.ScheduledJobsProperties;
+import com.vrevium.hris.scheduler.entity.JobRun;
+import com.vrevium.hris.scheduler.repository.JobRunRepository;
+import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
+import com.vrevium.hris.tenant.entity.Tenant;
+import com.vrevium.hris.tenant.repository.TenantRepository;
+import org.springframework.boot.actuate.health.Health;
+import org.springframework.boot.actuate.health.HealthIndicator;
+import org.springframework.stereotype.Component;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Reports DOWN when any active tenant has not had a successful run of a job
+ * within roughly twice its cron window. Thresholds are deliberately coarse
+ * because cron expressions are configurable; OPERATIONS.md documents the
+ * approximation.
+ */
+@Component("scheduledJobs")
+public class ScheduledJobsHealthIndicator implements HealthIndicator {
+
+    private static final Map<String, Duration> MAX_AGE = Map.of(
+            JobRun.AUTO_ABSENT_MARKER, Duration.ofHours(48),
+            JobRun.LEAVE_ACCRUAL, Duration.ofDays(62));
+
+    private final ScheduledJobsProperties properties;
+    private final TenantRepository tenantRepository;
+    private final JobRunRepository jobRunRepository;
+    private final TenantAwareTransactionCallback transactionCallback;
+
+    public ScheduledJobsHealthIndicator(
+            ScheduledJobsProperties properties,
+            TenantRepository tenantRepository,
+            JobRunRepository jobRunRepository,
+            TenantAwareTransactionCallback transactionCallback) {
+        this.properties = properties;
+        this.tenantRepository = tenantRepository;
+        this.jobRunRepository = jobRunRepository;
+        this.transactionCallback = transactionCallback;
+    }
+
+    @Override
+    public Health health() {
+        if (!properties.isEnabled()) {
+            return Health.up()
+                    .withDetail("scheduler", "disabled")
+                    .build();
+        }
+        Instant now = Instant.now();
+        Map<String, String> overdue = new LinkedHashMap<>();
+        for (Tenant tenant : tenantRepository.findActiveByStatus(Tenant.STATUS_ACTIVE)) {
+            for (String job : MAX_AGE.keySet()) {
+                Optional<JobRun> last = lastSuccessful(tenant.getTenantId(), job);
+                Instant finishedAt = last.map(JobRun::getFinishedAt).orElse(null);
+                if (finishedAt == null
+                        || Duration.between(finishedAt, now).compareTo(MAX_AGE.get(job)) > 0) {
+                    overdue.put(
+                            tenant.getTenantId() + ":" + job,
+                            finishedAt == null ? "never succeeded" : finishedAt.toString());
+                }
+            }
+        }
+        Health.Builder builder = overdue.isEmpty() ? Health.up() : Health.down();
+        return builder.withDetail("overdue", overdue).build();
+    }
+
+    private Optional<JobRun> lastSuccessful(UUID tenantId, String job) {
+        return transactionCallback.executeInTenant(tenantId, () ->
+                jobRunRepository.findTopByTenantIdAndJobNameAndStatusOrderByFinishedAtDesc(
+                        tenantId, job, JobRun.STATUS_COMPLETED));
+    }
+}

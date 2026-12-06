@@ -9,6 +9,7 @@ import com.vrevium.hris.att.entity.AttendanceRegularizationRequest;
 import com.vrevium.hris.att.mapper.AttendanceMapper;
 import com.vrevium.hris.att.repository.AttendanceRegularizationRequestRepository;
 import com.vrevium.hris.att.validation.AttendanceValidation;
+import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.common.dto.PageResponse;
 import com.vrevium.hris.emp.entity.Employee;
@@ -44,6 +45,7 @@ public class AttendanceRegularizationService {
     private final AttendanceAccessGuard accessGuard;
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
+    private final AuditService auditService;
 
     public AttendanceRegularizationService(
             AttendanceRegularizationRequestRepository requestRepository,
@@ -53,7 +55,8 @@ public class AttendanceRegularizationService {
             AttendanceCalculationService calculation,
             AttendanceAccessGuard accessGuard,
             TenantAwareTransactionCallback transactionCallback,
-            AuditActor auditActor) {
+            AuditActor auditActor,
+            AuditService auditService) {
         this.requestRepository = requestRepository;
         this.employeeRepository = employeeRepository;
         this.recordService = recordService;
@@ -62,6 +65,7 @@ public class AttendanceRegularizationService {
         this.accessGuard = accessGuard;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
+        this.auditService = auditService;
     }
 
     public AttendanceRegularizationResponse create(
@@ -218,8 +222,16 @@ public class AttendanceRegularizationService {
                     actorId,
                     reviewRemarks == null ? request.getReason() : reviewRemarks);
             request.approve(record.getAttendanceId(), actorId, reviewRemarks, actorId);
-            return AttendanceMapper.toResponse(
-                    requestRepository.saveAndFlush(request), employee);
+            AttendanceRegularizationRequest saved = requestRepository.saveAndFlush(request);
+            auditService.record(
+                    "ATTENDANCE_REGULARIZATION_APPROVED",
+                    "ATTENDANCE_REGULARIZATION",
+                    saved.getRegularizationRequestId(),
+                    Map.of(
+                            "employeeId", employee.getEmployeeId(),
+                            "attendanceId", record.getAttendanceId(),
+                            "attendanceDate", record.getAttendanceDate()));
+            return AttendanceMapper.toResponse(saved, employee);
         });
     }
 
@@ -244,8 +256,15 @@ public class AttendanceRegularizationService {
             Employee employee = loadEmployee(request.getEmployeeId());
             accessGuard.requireRegularizationReview(employee, principal);
             request.reject(actorId, reviewRemarks, actorId);
-            return AttendanceMapper.toResponse(
-                    requestRepository.saveAndFlush(request), employee);
+            AttendanceRegularizationRequest saved = requestRepository.saveAndFlush(request);
+            auditService.record(
+                    "ATTENDANCE_REGULARIZATION_REJECTED",
+                    "ATTENDANCE_REGULARIZATION",
+                    saved.getRegularizationRequestId(),
+                    Map.of(
+                            "employeeId", employee.getEmployeeId(),
+                            "attendanceDate", request.getAttendanceDate()));
+            return AttendanceMapper.toResponse(saved, employee);
         });
     }
 

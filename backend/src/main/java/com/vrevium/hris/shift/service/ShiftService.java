@@ -1,5 +1,6 @@
 package com.vrevium.hris.shift.service;
 
+import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.common.dto.PageResponse;
 import com.vrevium.hris.org.entity.WorkLocation;
@@ -24,6 +25,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -36,6 +38,7 @@ public class ShiftService {
     private final ShiftViewAssembler assembler;
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
+    private final AuditService auditService;
 
     public ShiftService(
             ShiftRepository shiftRepository,
@@ -44,7 +47,8 @@ public class ShiftService {
             WorkLocationRepository workLocationRepository,
             ShiftViewAssembler assembler,
             TenantAwareTransactionCallback transactionCallback,
-            AuditActor auditActor) {
+            AuditActor auditActor,
+            AuditService auditService) {
         this.shiftRepository = shiftRepository;
         this.workingDayRepository = workingDayRepository;
         this.assignmentRepository = assignmentRepository;
@@ -52,6 +56,7 @@ public class ShiftService {
         this.assembler = assembler;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
+        this.auditService = auditService;
     }
 
     public PageResponse<ShiftResponse> list(
@@ -106,6 +111,8 @@ public class ShiftService {
             }
             saveShift(shift);
             saveWorkingDays(tenantId, shift.getShiftId(), workingDays, actorId);
+            auditService.record("SHIFT_CREATED", "SHIFT", shift.getShiftId(),
+                    Map.of("shiftCode", shift.getShiftCode()));
             return ShiftMapper.toResponse(
                     shift, workingDays, locationName(applicableLocation));
         });
@@ -147,6 +154,8 @@ public class ShiftService {
 
             workingDayRepository.deleteByShiftId(shiftId);
             saveWorkingDays(tenantId, shiftId, workingDays, actorId);
+            auditService.record("SHIFT_UPDATED", "SHIFT", shift.getShiftId(),
+                    Map.of("shiftCode", shift.getShiftCode()));
             return ShiftMapper.toResponse(
                     shift, workingDays, locationName(applicableLocation));
         });
@@ -162,6 +171,8 @@ public class ShiftService {
             Shift shift = loadActive(shiftId);
             shift.changeActive(active, actorId);
             shiftRepository.saveAndFlush(shift);
+            auditService.record("SHIFT_STATUS_CHANGED", "SHIFT", shift.getShiftId(),
+                    Map.of("active", active));
             return assembler.toResponse(shift);
         });
     }
@@ -177,6 +188,8 @@ public class ShiftService {
             }
             shift.softDelete(actorId);
             shiftRepository.saveAndFlush(shift);
+            auditService.record("SHIFT_DELETED", "SHIFT", shift.getShiftId(),
+                    Map.of("shiftCode", shift.getShiftCode()));
             return null;
         });
     }

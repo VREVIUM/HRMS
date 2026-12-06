@@ -25,4 +25,13 @@ public interface TenantRepository extends JpaRepository<Tenant, UUID> {
             order by t.createdAt desc
             """)
     List<Tenant> findRecent(Pageable pageable);
+
+    @Query("""
+            select t from Tenant t
+            where t.isDeleted = false
+              and t.isActive = true
+              and t.status = :status
+            order by t.tenantId asc
+            """)
+    List<Tenant> findActiveByStatus(@org.springframework.data.repository.query.Param("status") short status);
 }

@@ -1,5 +1,6 @@
 package com.vrevium.hris.org.service;
 
+import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.common.dto.PageResponse;
 import com.vrevium.hris.org.dto.EmploymentTypeRequest;
@@ -14,6 +15,7 @@ import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -23,16 +25,19 @@ public class EmploymentTypeService {
     private final OrgReferenceGuard referenceGuard;
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
+    private final AuditService auditService;
 
     public EmploymentTypeService(
             EmploymentTypeRepository employmentTypeRepository,
             OrgReferenceGuard referenceGuard,
             TenantAwareTransactionCallback transactionCallback,
-            AuditActor auditActor) {
+            AuditActor auditActor,
+            AuditService auditService) {
         this.employmentTypeRepository = employmentTypeRepository;
         this.referenceGuard = referenceGuard;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
+        this.auditService = auditService;
     }
 
     public PageResponse<EmploymentTypeResponse> list(
@@ -65,6 +70,9 @@ public class EmploymentTypeService {
                     OrgValidation.normalizeOptional(request.description()),
                     actorId);
             employmentTypeRepository.saveAndFlush(employmentType);
+            auditService.record("ORG_EMPLOYMENT_TYPE_CREATED", "EMPLOYMENT_TYPE",
+                    employmentType.getEmploymentTypeId(),
+                    Map.of("employmentTypeCode", employmentType.getEmploymentTypeCode()));
             return OrgMapper.toResponse(employmentType);
         });
     }
@@ -88,6 +96,9 @@ public class EmploymentTypeService {
                     OrgValidation.normalizeOptional(request.description()),
                     actorId);
             employmentTypeRepository.saveAndFlush(employmentType);
+            auditService.record("ORG_EMPLOYMENT_TYPE_UPDATED", "EMPLOYMENT_TYPE",
+                    employmentType.getEmploymentTypeId(),
+                    Map.of("employmentTypeCode", employmentType.getEmploymentTypeCode()));
             return OrgMapper.toResponse(employmentType);
         });
     }
@@ -103,6 +114,9 @@ public class EmploymentTypeService {
             EmploymentType employmentType = loadActive(employmentTypeId);
             employmentType.changeActive("ACTIVE".equals(request.status()), actorId);
             employmentTypeRepository.saveAndFlush(employmentType);
+            auditService.record("ORG_EMPLOYMENT_TYPE_UPDATED", "EMPLOYMENT_TYPE",
+                    employmentType.getEmploymentTypeId(),
+                    Map.of("active", "ACTIVE".equals(request.status())));
             return OrgMapper.toResponse(employmentType);
         });
     }
@@ -116,6 +130,9 @@ public class EmploymentTypeService {
             referenceGuard.assertNoActiveEmployeesForEmploymentType(tenantId, employmentTypeId);
             employmentType.softDelete(actorId);
             employmentTypeRepository.saveAndFlush(employmentType);
+            auditService.record("ORG_EMPLOYMENT_TYPE_DELETED", "EMPLOYMENT_TYPE",
+                    employmentType.getEmploymentTypeId(),
+                    Map.of("employmentTypeCode", employmentType.getEmploymentTypeCode()));
             return null;
         });
     }

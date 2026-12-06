@@ -1,0 +1,69 @@
+package com.vrevium.hris.scheduler.controller;
+
+import com.vrevium.hris.audit.service.AuditService;
+import com.vrevium.hris.common.audit.AuditActor;
+import com.vrevium.hris.scheduler.entity.JobRun;
+import com.vrevium.hris.scheduler.service.TenantJobRunner;
+import com.vrevium.hris.security.AuthenticatedUser;
+import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Emergency/testing trigger. Runs only for the caller's tenant and is
+ * audited. The scheduled dispatcher remains the normal execution path.
+ */
+@RestController
+@RequestMapping("/api/v1/scheduler")
+public class SchedulerController {
+
+    private final TenantJobRunner runner;
+    private final AuditActor auditActor;
+    private final AuditService auditService;
+    private final TenantAwareTransactionCallback transactionCallback;
+
+    public SchedulerController(
+            TenantJobRunner runner,
+            AuditActor auditActor,
+            AuditService auditService,
+            TenantAwareTransactionCallback transactionCallback) {
+        this.runner = runner;
+        this.auditActor = auditActor;
+        this.auditService = auditService;
+        this.transactionCallback = transactionCallback;
+    }
+
+    @PostMapping("/jobs/{jobName}/run")
+    @PreAuthorize("hasAuthority('SCHEDULER_JOB_RUN')")
+    public TenantJobRunner.JobRunResult run(
+            @PathVariable String jobName,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        String normalized = normalize(jobName);
+        transactionCallback.executeInTenant(tenantId, () -> {
+            auditService.record("SCHEDULER_JOB_TRIGGERED", "JOB_RUN", null,
+                    Map.of("jobName", normalized));
+            return null;
+        });
+        return runner.runForTenant(tenantId, normalized);
+    }
+
+    private String normalize(String jobName) {
+        if (jobName == null) {
+            throw new IllegalArgumentException("Job name is required");
+        }
+        String normalized = jobName.trim().toUpperCase();
+        if (!JobRun.AUTO_ABSENT_MARKER.equals(normalized)
+                && !JobRun.LEAVE_ACCRUAL.equals(normalized)) {
+            throw new IllegalArgumentException("Unknown scheduled job: " + jobName);
+        }
+        return normalized;
+    }
+}

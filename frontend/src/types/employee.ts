@@ -45,6 +45,8 @@ export interface EmployeeSummary {
 }
 
 export interface EmployeeDetail extends EmployeeSummary {
+  tenantUserId: string | null
+  provisioned: boolean
   dateOfBirth: string | null
   gender: string | null
   personalEmail: string | null

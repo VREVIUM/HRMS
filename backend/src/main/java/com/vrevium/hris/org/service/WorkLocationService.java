@@ -1,5 +1,6 @@
 package com.vrevium.hris.org.service;
 
+import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.common.dto.PageResponse;
 import com.vrevium.hris.org.dto.OrgStatusUpdateRequest;
@@ -28,18 +29,21 @@ public class WorkLocationService {
     private final OrgReferenceGuard referenceGuard;
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
+    private final AuditService auditService;
 
     public WorkLocationService(
             WorkLocationRepository workLocationRepository,
             BranchRepository branchRepository,
             OrgReferenceGuard referenceGuard,
             TenantAwareTransactionCallback transactionCallback,
-            AuditActor auditActor) {
+            AuditActor auditActor,
+            AuditService auditService) {
         this.workLocationRepository = workLocationRepository;
         this.branchRepository = branchRepository;
         this.referenceGuard = referenceGuard;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
+        this.auditService = auditService;
     }
 
     public PageResponse<WorkLocationResponse> list(
@@ -84,6 +88,9 @@ public class WorkLocationService {
                     OrgValidation.normalizeOptional(request.pinCode()),
                     actorId);
             workLocationRepository.saveAndFlush(location);
+            auditService.record("ORG_WORK_LOCATION_CREATED", "WORK_LOCATION",
+                    location.getWorkLocationId(),
+                    Map.of("workLocationCode", location.getWorkLocationCode()));
             return OrgMapper.toResponse(location, branch.getBranchName());
         });
     }
@@ -111,6 +118,9 @@ public class WorkLocationService {
                     OrgValidation.normalizeOptional(request.pinCode()),
                     actorId);
             workLocationRepository.saveAndFlush(location);
+            auditService.record("ORG_WORK_LOCATION_UPDATED", "WORK_LOCATION",
+                    location.getWorkLocationId(),
+                    Map.of("workLocationCode", location.getWorkLocationCode()));
             return OrgMapper.toResponse(location, branch.getBranchName());
         });
     }
@@ -124,6 +134,9 @@ public class WorkLocationService {
             WorkLocation location = loadActive(workLocationId);
             location.changeActive("ACTIVE".equals(request.status()), actorId);
             workLocationRepository.saveAndFlush(location);
+            auditService.record("ORG_WORK_LOCATION_UPDATED", "WORK_LOCATION",
+                    location.getWorkLocationId(),
+                    Map.of("active", "ACTIVE".equals(request.status())));
             return OrgMapper.toResponse(location, branchName(location.getBranchId()));
         });
     }
@@ -137,6 +150,9 @@ public class WorkLocationService {
             referenceGuard.assertNoActiveEmployeesForWorkLocation(tenantId, workLocationId);
             location.softDelete(actorId);
             workLocationRepository.saveAndFlush(location);
+            auditService.record("ORG_WORK_LOCATION_DELETED", "WORK_LOCATION",
+                    location.getWorkLocationId(),
+                    Map.of("workLocationCode", location.getWorkLocationCode()));
             return null;
         });
     }

@@ -70,7 +70,10 @@ test.describe('@smoke Phase 8 dashboards', () => {
     await expect(page.locator('text=Total employees')).toBeVisible({ timeout: 10000 })
     await expect(page.locator('text=Pending leave approvals')).toBeVisible()
     await expect(page.locator('text=Attendance today')).toBeVisible()
-    await expect(page.locator('text=No recent activity yet.')).toBeVisible()
+    // Registration writes a TENANT_CREATED audit row, so the Phase 9 feed is
+    // already populated rather than empty.
+    await expect(page.locator('text=Recent activity')).toBeVisible()
+    await expect(page.locator('text=Tenant created')).toBeVisible()
 
     // Creating an employee refreshes the counts and the activity feed.
     await page.getByRole('link', { name: 'Employees', exact: true }).click()

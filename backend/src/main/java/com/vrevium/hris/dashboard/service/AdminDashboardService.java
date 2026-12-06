@@ -1,11 +1,11 @@
 package com.vrevium.hris.dashboard.service;
 
-import com.vrevium.hris.att.entity.AttendanceHistory;
-import com.vrevium.hris.att.repository.AttendanceHistoryRepository;
 import com.vrevium.hris.att.repository.AttendanceHolidayRepository;
 import com.vrevium.hris.att.repository.AttendanceRecordRepository;
 import com.vrevium.hris.att.repository.AttendanceRegularizationRequestRepository;
 import com.vrevium.hris.att.service.AttendanceCalculationService;
+import com.vrevium.hris.audit.entity.AuditEvent;
+import com.vrevium.hris.audit.repository.AuditEventRepository;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.dashboard.dto.AdminDashboardResponse;
 import com.vrevium.hris.dashboard.dto.AttendanceToday;
@@ -15,11 +15,7 @@ import com.vrevium.hris.dashboard.dto.RecentActivity;
 import com.vrevium.hris.dashboard.dto.UpcomingHoliday;
 import com.vrevium.hris.dashboard.mapper.DashboardMapper;
 import com.vrevium.hris.emp.entity.Employee;
-import com.vrevium.hris.emp.entity.EmployeeHistory;
-import com.vrevium.hris.emp.repository.EmployeeHistoryRepository;
 import com.vrevium.hris.emp.repository.EmployeeRepository;
-import com.vrevium.hris.lev.entity.LeaveApproval;
-import com.vrevium.hris.lev.repository.LeaveApprovalRepository;
 import com.vrevium.hris.lev.repository.LeaveRequestRepository;
 import com.vrevium.hris.org.repository.WorkLocationRepository;
 import com.vrevium.hris.security.AuthenticatedUser;
@@ -27,6 +23,7 @@ import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import com.vrevium.hris.tenant.entity.TenantUser;
 import com.vrevium.hris.tenant.repository.TenantUserRepository;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -59,9 +56,7 @@ public class AdminDashboardService {
     private final AttendanceHolidayRepository attendanceHolidayRepository;
     private final AttendanceRegularizationRequestRepository regularizationRepository;
     private final LeaveRequestRepository leaveRequestRepository;
-    private final EmployeeHistoryRepository employeeHistoryRepository;
-    private final AttendanceHistoryRepository attendanceHistoryRepository;
-    private final LeaveApprovalRepository leaveApprovalRepository;
+    private final AuditEventRepository auditEventRepository;
     private final WorkLocationRepository workLocationRepository;
     private final TenantUserRepository tenantUserRepository;
     private final AttendanceCalculationService calculation;
@@ -75,9 +70,7 @@ public class AdminDashboardService {
             AttendanceHolidayRepository attendanceHolidayRepository,
             AttendanceRegularizationRequestRepository regularizationRepository,
             LeaveRequestRepository leaveRequestRepository,
-            EmployeeHistoryRepository employeeHistoryRepository,
-            AttendanceHistoryRepository attendanceHistoryRepository,
-            LeaveApprovalRepository leaveApprovalRepository,
+            AuditEventRepository auditEventRepository,
             WorkLocationRepository workLocationRepository,
             TenantUserRepository tenantUserRepository,
             AttendanceCalculationService calculation,
@@ -89,9 +82,7 @@ public class AdminDashboardService {
         this.attendanceHolidayRepository = attendanceHolidayRepository;
         this.regularizationRepository = regularizationRepository;
         this.leaveRequestRepository = leaveRequestRepository;
-        this.employeeHistoryRepository = employeeHistoryRepository;
-        this.attendanceHistoryRepository = attendanceHistoryRepository;
-        this.leaveApprovalRepository = leaveApprovalRepository;
+        this.auditEventRepository = auditEventRepository;
         this.workLocationRepository = workLocationRepository;
         this.tenantUserRepository = tenantUserRepository;
         this.calculation = calculation;
@@ -118,7 +109,7 @@ public class AdminDashboardService {
                     regularizationRead
                             ? regularizationRepository.countByRequestStatusAndIsDeletedFalse(PENDING)
                             : null,
-                    employeeRead ? recentActivity() : null);
+                    employeeRead ? recentActivity(tenantId) : null);
         });
     }
 
@@ -190,64 +181,42 @@ public class AdminDashboardService {
     }
 
     /**
-     * Unions the three append-only history tables, newest first, capped at 20
-     * events. Phase 9 replaces this with the dedicated audit log (D-50).
+     * Phase 9 D-50 delivery: reads the newest audit events instead of the
+     * Phase 8 history union. The audit query is tenant-filtered explicitly
+     * in addition to RLS.
      */
-    private List<RecentActivity> recentActivity() {
-        PageRequest limit = PageRequest.of(0, RECENT_ACTIVITY_LIMIT);
-        List<RecentActivity> events = new ArrayList<>();
-
-        for (EmployeeHistory history : employeeHistoryRepository.findRecent(limit)) {
-            events.add(new RecentActivity(
-                    "EMPLOYEE_CHANGED",
-                    history.getCreatedAt(),
-                    history.getChangedBy(),
-                    null,
-                    "Employee record changed (" + history.getChangeType() + ")",
-                    history.getEmployeeId(),
-                    "EMPLOYEE"));
-        }
-        for (AttendanceHistory history : attendanceHistoryRepository.findRecent(limit)) {
-            events.add(new RecentActivity(
-                    "ATTENDANCE_CHANGED",
-                    history.getCreatedAt(),
-                    history.getChangedBy(),
-                    null,
-                    "Attendance changed (" + history.getChangeType() + ")",
-                    history.getAttendanceId(),
-                    "ATTENDANCE"));
-        }
-        for (LeaveApproval approval : leaveApprovalRepository.findRecent(limit)) {
-            events.add(new RecentActivity(
-                    "LEAVE_DECIDED",
-                    approval.getActedAt(),
-                    approval.getActedBy(),
-                    null,
-                    "Leave request " + approval.getAction().toLowerCase(),
-                    approval.getLeaveRequestId(),
-                    "LEAVE_REQUEST"));
-        }
-
+    private List<RecentActivity> recentActivity(UUID tenantId) {
+        PageRequest limit = PageRequest.of(0, RECENT_ACTIVITY_LIMIT,
+                Sort.by(Sort.Direction.DESC, "occurredAt"));
+        List<AuditEvent> events = auditEventRepository
+                .findByTenantId(tenantId, limit)
+                .getContent();
         Map<UUID, String> actorNames = actorNames(events);
         return events.stream()
                 .map(event -> new RecentActivity(
-                        event.eventType(),
-                        event.occurredAt(),
-                        event.actorUserId(),
-                        actorNames.get(event.actorUserId()),
-                        event.summary(),
-                        event.referenceId(),
-                        event.referenceType()))
-                .sorted(Comparator.comparing(
-                        RecentActivity::occurredAt,
-                        Comparator.nullsLast(Comparator.reverseOrder())))
-                .limit(RECENT_ACTIVITY_LIMIT)
+                        event.getAction(),
+                        event.getOccurredAt(),
+                        event.getActorUserId(),
+                        event.getActorUserId() == null
+                                ? null
+                                : actorNames.get(event.getActorUserId()),
+                        summary(event),
+                        event.getEntityId(),
+                        event.getEntityType()))
                 .toList();
     }
 
-    private Map<UUID, String> actorNames(List<RecentActivity> events) {
+    private String summary(AuditEvent event) {
+        String words = event.getAction().replace('_', ' ').toLowerCase(java.util.Locale.ROOT);
+        String sentence = Character.toUpperCase(words.charAt(0)) + words.substring(1);
+        return event.getEntityType() == null
+                ? sentence
+                : sentence + " (" + event.getEntityType() + ")";
+    }
+
+    private Map<UUID, String> actorNames(List<AuditEvent> events) {
         Set<UUID> actorIds = events.stream()
-                .map(RecentActivity::actorUserId)
+                .map(AuditEvent::getActorUserId)
                 .filter(java.util.Objects::nonNull)
                 .collect(Collectors.toCollection(HashSet::new));
         if (actorIds.isEmpty()) {

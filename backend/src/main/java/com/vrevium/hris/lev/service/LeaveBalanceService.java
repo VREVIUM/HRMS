@@ -1,5 +1,6 @@
 package com.vrevium.hris.lev.service;
 
+import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.emp.entity.Employee;
 import com.vrevium.hris.emp.repository.EmployeeRepository;
@@ -22,6 +23,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -29,6 +31,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -46,6 +49,7 @@ public class LeaveBalanceService {
     private final LeaveAccessGuard accessGuard;
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
+    private final AuditService auditService;
 
     public LeaveBalanceService(
             LeaveBalanceRepository balanceRepository,
@@ -55,7 +59,8 @@ public class LeaveBalanceService {
             LeavePolicyService policyService,
             LeaveAccessGuard accessGuard,
             TenantAwareTransactionCallback transactionCallback,
-            AuditActor auditActor) {
+            AuditActor auditActor,
+            AuditService auditService) {
         this.balanceRepository = balanceRepository;
         this.ledgerRepository = ledgerRepository;
         this.typeRepository = typeRepository;
@@ -64,6 +69,7 @@ public class LeaveBalanceService {
         this.accessGuard = accessGuard;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
+        this.auditService = auditService;
     }
 
     public List<LeaveBalanceResponse> my(int year, AuthenticatedUser principal) {
@@ -178,7 +184,7 @@ public class LeaveBalanceService {
                             employee,
                             type.getLeaveTypeId(),
                             year,
-                            policy.getAnnualEntitlementDays(),
+                            openingDays(policy),
                             actorId);
                     created++;
                 }
@@ -249,8 +255,14 @@ public class LeaveBalanceService {
                             balance.getLeaveTypeId(),
                             balance.getBalanceYear()),
                     actorId);
-            return LeaveMapper.toResponse(
-                    balanceRepository.saveAndFlush(balance), employee, type);
+            LeaveBalance saved = balanceRepository.saveAndFlush(balance);
+            auditService.record("LEAVE_BALANCE_ADJUSTED", "LEAVE_BALANCE",
+                    saved.getLeaveBalanceId(),
+                    Map.of(
+                            "employeeId", employee.getEmployeeId(),
+                            "leaveTypeId", saved.getLeaveTypeId(),
+                            "days", days));
+            return LeaveMapper.toResponse(saved, employee, type);
         });
     }
 
@@ -274,8 +286,80 @@ public class LeaveBalanceService {
                         employee,
                         leaveTypeId,
                         year,
-                        policy.getAnnualEntitlementDays(),
+                        openingDays(policy),
                         actorId));
+    }
+
+    /**
+     * Accrual policies start from zero and build the entitlement over time;
+     * non-accrual policies post the full entitlement as the opening entry, as
+     * in Phase 7.
+     */
+    private BigDecimal openingDays(LeavePolicy policy) {
+        return LeavePolicy.ACCRUAL_NONE.equals(policy.getAccrualFrequency())
+                ? policy.getAnnualEntitlementDays()
+                : BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY);
+    }
+
+    /**
+     * Posts one scheduled accrual for the policy's current period. Called
+     * inside the tenant job transaction. Returns 1 when a ledger entry was
+     * written and 0 when the annual entitlement is already fully accrued.
+     */
+    public int postAccrual(
+            UUID tenantId,
+            Employee employee,
+            LeavePolicy policy,
+            int year,
+            LocalDate effectiveDate,
+            UUID actorId) {
+        ensureBalance(
+                tenantId, employee, policy.getLeaveTypeId(), policy, year, actorId);
+        LeaveBalance balance = balanceRepository.findActiveByKeyForUpdate(
+                        employee.getEmployeeId(), policy.getLeaveTypeId(), year)
+                .orElseThrow(() -> LeaveValidation.notFound("Leave balance"));
+        BigDecimal amount = accrualAmount(policy);
+        if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+            return 0;
+        }
+        if (balance.getAccruedDays().add(amount)
+                .compareTo(policy.getAnnualEntitlementDays()) > 0) {
+            return 0;
+        }
+        LeaveLedger ledger = new LeaveLedger(
+                tenantId,
+                employee.getEmployeeId(),
+                policy.getLeaveTypeId(),
+                year,
+                LeaveLedger.ENTRY_ACCRUAL,
+                amount,
+                LeaveLedger.REFERENCE_SYSTEM,
+                balance.getLeaveBalanceId(),
+                effectiveDate,
+                "Scheduled " + policy.getAccrualFrequency().toLowerCase(Locale.ROOT) + " accrual",
+                actorId);
+        ledgerRepository.saveAndFlush(ledger);
+        balance.addAccruedDays(amount, actorId);
+        balance.setBalanceFromLedger(
+                ledgerRepository.sumAmounts(
+                        employee.getEmployeeId(), policy.getLeaveTypeId(), year),
+                actorId);
+        balanceRepository.saveAndFlush(balance);
+        return 1;
+    }
+
+    public BigDecimal accrualAmount(LeavePolicy policy) {
+        int divisor = switch (policy.getAccrualFrequency()) {
+            case LeavePolicy.ACCRUAL_MONTHLY -> 12;
+            case LeavePolicy.ACCRUAL_QUARTERLY -> 4;
+            case LeavePolicy.ACCRUAL_YEARLY -> 1;
+            default -> 0;
+        };
+        if (divisor == 0) {
+            return BigDecimal.ZERO;
+        }
+        return policy.getAnnualEntitlementDays()
+                .divide(BigDecimal.valueOf(divisor), 2, RoundingMode.HALF_UP);
     }
 
     public LeaveBalance deduct(
@@ -334,19 +418,23 @@ public class LeaveBalanceService {
                 openingDays,
                 actorId);
         LeaveBalance saved = balanceRepository.saveAndFlush(balance);
-        LeaveLedger ledger = new LeaveLedger(
-                tenantId,
-                employee.getEmployeeId(),
-                leaveTypeId,
-                year,
-                LeaveLedger.ENTRY_OPENING,
-                openingDays,
-                LeaveLedger.REFERENCE_SYSTEM,
-                saved.getLeaveBalanceId(),
-                LocalDate.of(year, 1, 1),
-                "Opening entitlement for " + year,
-                actorId);
-        ledgerRepository.saveAndFlush(ledger);
+        // Accrual policies open at zero. The ledger rejects zero-amount rows,
+        // and there is nothing to record until the first accrual posts.
+        if (openingDays.compareTo(BigDecimal.ZERO) != 0) {
+            LeaveLedger ledger = new LeaveLedger(
+                    tenantId,
+                    employee.getEmployeeId(),
+                    leaveTypeId,
+                    year,
+                    LeaveLedger.ENTRY_OPENING,
+                    openingDays,
+                    LeaveLedger.REFERENCE_SYSTEM,
+                    saved.getLeaveBalanceId(),
+                    LocalDate.of(year, 1, 1),
+                    "Opening entitlement for " + year,
+                    actorId);
+            ledgerRepository.saveAndFlush(ledger);
+        }
         return balanceRepository.saveAndFlush(recomputeFromLedger(saved, actorId));
     }
 

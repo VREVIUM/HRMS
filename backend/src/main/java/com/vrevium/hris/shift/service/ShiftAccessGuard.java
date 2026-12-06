@@ -60,7 +60,8 @@ public class ShiftAccessGuard {
         if (principal == null || principal.email() == null || principal.email().isBlank()) {
             return Optional.empty();
         }
-        return employeeRepository.findActiveByOfficialEmail(principal.email());
+        return employeeRepository.findActiveByTenantUserId(principal.userId())
+                .or(() -> employeeRepository.findActiveByOfficialEmail(principal.email()));
     }
 
     private boolean hasAuthority(String authority) {

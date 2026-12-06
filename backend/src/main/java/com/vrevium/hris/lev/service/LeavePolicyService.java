@@ -1,5 +1,6 @@
 package com.vrevium.hris.lev.service;
 
+import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.lev.dto.LeavePolicyRequest;
 import com.vrevium.hris.lev.dto.LeavePolicyResponse;
@@ -34,18 +35,21 @@ public class LeavePolicyService {
     private final WorkLocationRepository workLocationRepository;
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
+    private final AuditService auditService;
 
     public LeavePolicyService(
             LeavePolicyRepository policyRepository,
             LeaveTypeRepository typeRepository,
             WorkLocationRepository workLocationRepository,
             TenantAwareTransactionCallback transactionCallback,
-            AuditActor auditActor) {
+            AuditActor auditActor,
+            AuditService auditService) {
         this.policyRepository = policyRepository;
         this.typeRepository = typeRepository;
         this.workLocationRepository = workLocationRepository;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
+        this.auditService = auditService;
     }
 
     public List<LeavePolicyResponse> list(
@@ -91,8 +95,11 @@ public class LeavePolicyService {
                 policy.changeActive(false, actorId);
             }
             try {
-                return LeaveMapper.toResponse(
-                        policyRepository.saveAndFlush(policy), type);
+                LeavePolicy saved = policyRepository.saveAndFlush(policy);
+                auditService.record("LEAVE_POLICY_CREATED", "LEAVE_POLICY",
+                        saved.getLeavePolicyId(),
+                        Map.of("leaveTypeId", saved.getLeaveTypeId()));
+                return LeaveMapper.toResponse(saved, type);
             } catch (DataIntegrityViolationException exception) {
                 if (LeaveValidation.isUniqueViolation(exception)) {
                     throw LeaveValidation.leavePolicyOverlap();
@@ -134,8 +141,11 @@ public class LeavePolicyService {
                     active,
                     actorId);
             try {
-                return LeaveMapper.toResponse(
-                        policyRepository.saveAndFlush(policy), type);
+                LeavePolicy saved = policyRepository.saveAndFlush(policy);
+                auditService.record("LEAVE_POLICY_UPDATED", "LEAVE_POLICY",
+                        saved.getLeavePolicyId(),
+                        Map.of("leaveTypeId", saved.getLeaveTypeId()));
+                return LeaveMapper.toResponse(saved, type);
             } catch (DataIntegrityViolationException exception) {
                 if (LeaveValidation.isUniqueViolation(exception)) {
                     throw LeaveValidation.leavePolicyOverlap();
@@ -153,6 +163,8 @@ public class LeavePolicyService {
                     .orElseThrow(() -> LeaveValidation.notFound("Leave policy"));
             policy.softDelete(actorId);
             policyRepository.saveAndFlush(policy);
+            auditService.record("LEAVE_POLICY_DELETED", "LEAVE_POLICY",
+                    policy.getLeavePolicyId(), Map.of("leaveTypeId", policy.getLeaveTypeId()));
             return null;
         });
     }

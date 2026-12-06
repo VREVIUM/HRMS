@@ -26,7 +26,7 @@ frontend/                React application (Vite)
 
 Package root: `com.vrevium.hris`
 
-Current package layout (through Phase 8):
+Current package layout (through Phase 9):
 
 ```text
 com.vrevium.hris
@@ -48,9 +48,18 @@ com.vrevium.hris
                   AttendancePeriodLockService, AttendanceCalculationService,
                   AttendanceAccessGuard
     validation/   AttendanceValidation
+  audit/
+    controller/   AuditController (tenant and platform audit reads)
+    dto/          AuditEventResponse
+    entity/       AuditEvent
+    repository/   AuditEventRepository (insert/read only)
+    service/      AuditService (transactional append-only writes and
+                  safe-metadata filtering)
   auth/
-    controller/   TenantRegistrationController, AuthController, DevEmailCaptureController
-    dto/          Registration, login, refresh, me, verification, reset DTOs
+    controller/   TenantRegistrationController, AuthController (including
+                  POST /auth/onboarding), DevEmailCaptureController
+    dto/          Registration, login, refresh, me, verification, reset, and
+                  onboarding DTOs
     entity/       RefreshToken, EmailVerification, PasswordReset, LoginAttempt
     exception/    Auth-specific error codes
     repository/   JPA repositories + AuthLookupRepository (pre-auth functions)
@@ -81,7 +90,9 @@ com.vrevium.hris
     repository/   Spring Data repositories
     service/      EmployeeService, EmployeeAddressService, EmployeeContactService,
                   EmployeeDocumentService, EmployeeAccessGuard,
-                  EmployeeCodeGenerator, EmployeeViewAssembler
+                  EmployeeCodeGenerator, EmployeeViewAssembler,
+                  EmployeeUserProvisioningService, EmployeeHistoryRecorder,
+                  EmployeeHistoryService
     validation/   EmpValidation
   exception/      Global exception handling and error responses
   lev/
@@ -112,6 +123,8 @@ com.vrevium.hris
                   DesignationService, BranchService, WorkLocationService,
                   EmploymentTypeService, OrgReferenceGuard
     validation/   OrgValidation
+  observability/
+    CorrelationIdFilter, HrisMetrics, ScheduledJobsHealthIndicator
   platform/
     config/       PlatformAdminSeedGuard
     controller/   PlatformTenantController
@@ -120,7 +133,8 @@ com.vrevium.hris
     repository/   PlatformUserRepository
     service/      PlatformTenantService, PlatformAdminPasswordBootstrap
   security/
-    SecurityConfig, AuthenticatedUser, TokenHasher, TenantHeaderRejectionFilter
+    SecurityConfig, AuthenticatedUser, TokenHasher, TenantHeaderRejectionFilter,
+    SecurityHeadersFilter, RateLimitFilter
     jwt/          JwtService, JwtAuthenticationFilter, JwtValidationException
   shift/
     controller/   ShiftController, EmployeeShiftAssignmentController
@@ -131,12 +145,20 @@ com.vrevium.hris
     repository/   Spring Data repositories
     service/      ShiftService, ShiftAssignmentService, ShiftAccessGuard
     validation/   ShiftValidation
+  scheduler/
+    config/       ScheduledJobsProperties, SchedulerConfig
+    controller/   SchedulerController (manual per-tenant trigger)
+    entity/       JobRun
+    repository/   JobRunRepository
+    service/      TenantJobRunner, TenantJob, ScheduledJobTrigger,
+                  AutoAbsentJob, LeaveAccrualJob
   tenant/
     dto/          Registration request/response DTOs
     entity/       Tenant, TenantUser, TenantStatusHistory
     repository/   Spring Data repositories
     service/      TenantService (registration + provisioning)
-    TenantContext, TenantContextFilter, TenantAwareTransactionCallback
+    TenantContext, TenantContextFilter, TenantAwareTransactionCallback,
+    PlatformAdminTransactionCallback
 ```
 
 Phase 2 added tenant registration and the tenant/user/role model. Phase 3 adds
@@ -149,11 +171,14 @@ configuration, regularization requests, append-only attendance history, and
 manual period locks. Phase 7 adds the `lev` module for leave types, policies,
 requests, approval, balances, and the transactional ledger, plus a shared
 `HolidayProvider` contract that keeps the leave module independent of the
-attendance holiday tables. Phase 8 adds the `dashboard` module: thin
-controllers over four read-only aggregate services, section-level permission
-gating, a shared access guard, and a tenant-scoped recursive team query. No
-new entity, table, migration, or permission belongs to this module. Future
-business modules will be introduced when their phase begins: `audit/`.
+attendance holiday tables. Phase 8 adds the `dashboard` module of read-only,
+permission-gated aggregate endpoints. Phase 9 adds the `audit` module
+(append-only events with separate tenant and platform reads), the `scheduler` module (per-tenant auto-absent and
+leave-accrual jobs), employee account provisioning in `emp`, the onboarding
+endpoint in `auth`, and the observability helpers. The audit module and
+scheduler module were added in Phase 9. No further business modules are
+planned for the initial release; the out-of-scope items in README §1.3 remain
+out of scope.
 
 A module will use a consistent internal structure when it is introduced:
 
@@ -221,7 +246,7 @@ user's permissions.
 - PostgreSQL Row-Level Security (RLS) is applied as defense in depth, in addition
   to application-level filtering.
 
-**Current state (Phase 8 delivered):**
+**Current state (Phase 9 delivered):**
 - **Tenant-owned tables (RLS-protected):** `tenant_users`,
   `tenant_status_history`, `iam_user_role_assignments`,
   `auth_refresh_tokens`, `auth_email_verifications`, `auth_password_resets`,
@@ -233,7 +258,13 @@ user's permissions.
   `att_records`, `att_attendance_history`, `att_regularization_requests`,
   `att_period_locks`, `lev_leave_types`, `lev_leave_policies`,
   `lev_leave_requests`, `lev_leave_balances`, `lev_leave_ledger`,
-  `lev_leave_approvals`
+  `lev_leave_approvals`, `audit_events` (tenant rows), `sys_job_runs` (tenant
+  rows)
+- **Nullable-tenant exceptions (RLS-protected):** `audit_events` and
+  `sys_job_runs` also hold platform rows where `tenant_id IS NULL`. Audit
+  platform rows require the transaction-local `app.is_platform_admin` flag;
+  job-run platform rows remain visible without a tenant setting. Tenant
+  sessions never see platform rows from either table.
 - **Global tables (no RLS, shared across tenants):** `iam_roles`,
   `iam_permissions`, `iam_role_permissions`
 - **Platform-scoped tables (no RLS, platform service only):**
@@ -244,9 +275,16 @@ The `tenant_tenants` table is a registry table accessed only by platform service
 and is not RLS-protected. All other tenant-scoped tables have RLS ENABLE + FORCE
 with policies based on `current_setting('app.tenant_id', true)::uuid`.
 
-Phase 8 adds no table, column, index, migration, or RLS policy. Dashboard
-queries run inside the same tenant transaction and therefore inherit the
-existing forced RLS and `vrevium_runtime` NOBYPASSRLS boundaries.
+Phase 9 adds two new tables (`vrmhr_audit.audit_events`,
+`vrmhr_sys.sys_job_runs`) and three new columns
+(`emp_employees.tenant_user_id`, `att_policies.auto_absent_window_hours`,
+`lev_leave_policies.last_accrual_run_at`) via migrations V24–V26. V27 hardens
+the audit platform policy. Audit events are append-only. `sys_job_runs` rows are
+mutable exactly once, from `RUNNING` to a terminal status, and append-only
+after that. All new tenant-owned tables carry the standard RLS policy. The
+audit table has an additional policy for platform events (`tenant_id IS NULL`)
+that requires the transaction-local `app.is_platform_admin` flag, as described
+in the Audit Module section below.
 
 ## Schema per Module
 
@@ -474,6 +512,115 @@ them through the shared `HolidayProvider` contract (D-43).
    are effective-dated within the balance year and require a non-zero amount and
    a reason.
 
+
+## Audit Module
+
+Every state-changing backend action writes exactly one append-only row to
+`vrmhr_audit.audit_events` (D-54).
+
+- **Transactional.** `AuditService.record*` is called inside the same tenant
+  transaction as the business write. A failed business write rolls back its
+  audit row and a failed audit insert fails the business operation.
+- **Append-only.** The table has no `updated_*`, `deleted_*`, or `is_active`
+  columns and a database trigger rejects `UPDATE` and `DELETE` for every role.
+  `AuditEventRepository` exposes insert/read only.
+- **Actor types.** `USER` (tenant user), `PLATFORM_ADMIN`, and `SYSTEM`
+  (scheduled jobs and system bootstrap such as tenant registration).
+- **Action catalogue.** The `ck_audit_events_action` CHECK is the single
+  reviewable list: tenant lifecycle (`TENANT_CREATED`, `TENANT_SUSPENDED`,
+  `TENANT_ACTIVATED`, `TENANT_DELETED`), employee
+  (`EMPLOYEE_CREATED/UPDATED/DEACTIVATED`, `EMPLOYEE_USER_PROVISIONED`,
+  `EMPLOYEE_USER_DEPROVISIONED`), attendance
+  (`ATTENDANCE_MANUAL_ENTRY`, `ATTENDANCE_CORRECTED`,
+  `ATTENDANCE_REGULARIZATION_APPROVED/REJECTED`,
+  `ATTENDANCE_PERIOD_LOCKED/REOPENED`, `PERIOD_ABSENT_JOB_RUN`), leave
+  (`LEAVE_TYPE_*`, `LEAVE_POLICY_*`, `LEAVE_APPLIED/APPROVED/REJECTED/CANCELLED`,
+  `LEAVE_BALANCE_ADJUSTED`, `LEAVE_ACCRUAL_JOB_RUN`), shift (`SHIFT_*`,
+  `SHIFT_ASSIGNED`, `SHIFT_ASSIGNMENT_ENDED`), organization
+  (`ORG_SETTINGS_CHANGED`, `ORG_*_CREATED/UPDATED/DELETED`, `HOLIDAY_*`),
+  `ROLE_CHANGED`, and `SCHEDULER_JOB_TRIGGERED`.
+- **`safe_metadata`.** A JSONB snapshot filtered by
+  `AuditService.sanitizeMetadata`. Keys that match credential, token, secret,
+  cookie, email, phone, contact, address, birth-date, salary, Aadhaar, or PAN
+  patterns are silently dropped, including inside nested maps. Values are
+  truncated to 500 characters; a null map becomes `{}`. Filtering is
+  intentionally permissive: an unrecognised key that merely contains one of
+  those words is also dropped rather than risking a leak.
+- **RLS boundary.** Tenant rows require the transaction-local `app.tenant_id`.
+  Platform rows (`tenant_id IS NULL`) require `app.is_platform_admin = 'true'`,
+  set only by `PlatformAdminTransactionCallback` in the platform audit read
+  path (V27). The tenant endpoint requires `AUDIT_LOG_READ` and additionally
+  filters its tenant in the query; the platform endpoint requires
+  `PLATFORM_ADMIN` and filters `tenant_id IS NULL`. A tenant session sees zero
+  platform rows even with a raw `SELECT`, and a platform read never returns
+  tenant rows.
+- **Wiring.** Employee, attendance (records, regularization, holidays, period
+  locks), leave (types, policies, requests, balances), shift and assignment,
+  organization profile and catalogs, tenant registration, employee
+  provisioning/deprovisioning, platform tenant status changes, and the manual
+  scheduler trigger all call `AuditService.record`/`recordSystem`/
+  `recordPlatformTenantEvent` in their existing transaction. The admin
+  dashboard's `recentActivity` reads this table instead of the Phase 8
+  history union.
+
+## Scheduled Jobs
+
+The `scheduler` module runs tenant-scoped background jobs (D-56/D-57/D-58).
+
+- **Per-tenant isolation.** `TenantJobRunner` creates the `sys_job_runs` row in
+  one committed tenant transaction, executes the job in a second tenant
+  transaction, and records `FAILED` in a third if the work throws. Each tenant
+  gets its own `app.tenant_id`, so a job for tenant A cannot read tenant B and
+  a failure in A does not stop B.
+- **Configuration.** `ScheduledJobsProperties` maps `app.scheduler.enabled`,
+  `app.scheduler.auto-absent-cron`, and `app.scheduler.leave-accrual-cron`.
+  Cron dispatch is disabled by default (`SCHEDULER_ENABLED=false`) and must be
+  opted into after backups are verified.
+- **`AutoAbsentJob`.** Marks unmarked working days strictly older than
+  `att_policies.auto_absent_window_hours` (1–168, default 48). It skips locked
+  periods, weekly offs, holidays, approved leave, existing records, and records
+  that are already `ABSENT`. Synthetic absences carry no check-in/check-out
+  stamps or sources.
+- **`LeaveAccrualJob`.** Posts one `ACCRUAL` ledger entry per applicable
+  MONTHLY/QUARTERLY/YEARLY policy period and recomputes the balance cache. It is
+  idempotent per period through `lev_leave_policies.last_accrual_run_at`; a
+  second run in the same period is a no-op. Accrual policies open at zero and
+  no zero-amount ledger row is written.
+- **`sys_job_runs`.** One row per tenant per run with `RUNNING` →
+  `COMPLETED`, `FAILED`, or `SKIPPED`. A trigger permits exactly that one
+  transition, rejects `DELETE`, and rejects changes to identity columns.
+- **Manual trigger.** `POST /api/v1/scheduler/jobs/{jobName}/run` requires
+  `SCHEDULER_JOB_RUN`, accepts `AUTO_ABSENT_MARKER` or `LEAVE_ACCRUAL`, runs
+  only for the caller's tenant, and writes `SCHEDULER_JOB_TRIGGERED` to the
+  audit log.
+
+## Employee Provisioning
+
+Phase 9 links an employee to an optional tenant user (D-59).
+
+- **Link.** `emp_employees.tenant_user_id` is a nullable UUID with a
+  tenant-leading composite FK to `vrmhr_tenant.tenant_users
+  (tenant_id, tenant_user_id)`. A partial unique index allows at most one
+  active employee per tenant user.
+- **Provisioning.** `EmployeeUserProvisioningService` requires
+  `EMPLOYEE_PROVISION_USER`. In one tenant transaction it creates the
+  `tenant_user`, assigns the global `EMPLOYEE` role, links the employee, and
+  writes `EMPLOYEE_USER_PROVISIONED`. The placeholder password is random and
+  never returned. The onboarding email is sent after commit, so an SMTP failure
+  does not roll back a valid account; the response reports
+  `onboardingEmailSent`.
+- **Deprovisioning.** Soft-deletes the user, revokes all refresh tokens, clears
+  the employee link, and writes `EMPLOYEE_USER_DEPROVISIONED` in one
+  transaction.
+- **Identity resolution precedence.** Self-service guards resolve
+  `tenant_user_id` first. Only an unprovisioned employee falls back to
+  `official_email`. Once linked, changing `official_email` no longer changes
+  which employee the account resolves to (D-59).
+- **Onboarding.** `POST /api/v1/auth/onboarding` is public. It consumes the
+  single-use provisioning token, sets the employee's password, marks the email
+  verified, and revokes existing refresh tokens in one tenant transaction
+  (D-60). Reuse or expiry returns `400 INVALID_TOKEN`.
+
 ## Authentication and Authorization
 
 - **Access tokens:** HS256 JWT, 15-minute lifetime, issuer `vrevium-hris`.
@@ -526,6 +673,45 @@ them through the shared `HolidayProvider` contract (D-43).
   `EMPLOYEE_READ_SELF`, or `EMPLOYEE_READ_TEAM` after an object-level self/team
   check. Platform administrators have no tenant context and are rejected with
   `403` from `/api/v1/employees/**` (D-22, D-24).
+
+### Security headers
+
+`SecurityHeadersFilter` runs first on every response and sets
+`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+`Referrer-Policy: strict-origin-when-cross-origin`, and
+`Permissions-Policy: geolocation=(), microphone=(), camera=()`. In the `prod`
+profile it additionally sets HSTS (`max-age=31536000; includeSubDomains`) and a
+restrictive CSP (`default-src 'self'; frame-ancestors 'none'; object-src
+'none'`). HSTS and CSP are relaxed in dev because Vite serves HMR over HTTP and
+needs inline/eval allowances; sending HSTS over plain HTTP would be wrong and
+the production CSP would break the dev server.
+
+### Rate limiting
+
+`RateLimitFilter` applies per-IP fixed windows to the three public auth
+endpoints: login 10 requests per 60 seconds, forgot-password 5 per 300 seconds,
+and registration 3 per 3600 seconds. A blocked request returns `429` with a
+`Retry-After` header and a `RATE_LIMITED` error body. The first
+`X-Forwarded-For` entry is used only because the deployment documentation
+requires the reverse proxy to set it. The window map is in-memory, so limits
+are per instance: a multi-instance deployment must enforce equivalent limits at
+the proxy or shared edge (D-61).
+
+### Observability
+
+- `CorrelationIdFilter` accepts `X-Request-Id` or generates one, puts it in the
+  MDC, echoes it in the response header, and the audit service copies it into
+  `audit_events.request_id`.
+- Logging is human-readable in dev and structured JSON in `prod`
+  (`logback-spring.xml`); log lines carry the correlation id.
+- Actuator exposes `/actuator/health` and the authenticated Prometheus endpoint
+  `/actuator/prometheus` with JVM, HTTP, and business meters.
+- `HrisMetrics` adds counters for check-in, check-out, leave approved, leave
+  rejected, and scheduler runs tagged by job name and status.
+- `ScheduledJobsHealthIndicator` contributes a `scheduledJobs` health component.
+  It is `DOWN` when an active tenant has no successful run of a job inside
+  roughly twice its cron window, which surfaces a stalled dispatcher or a
+  tenant whose jobs keep failing.
 
 ## API Conventions
 
@@ -864,9 +1050,9 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
     different permission.
 50. **Recent activity is a history union until the audit log (D-50).** The admin
     dashboard unions employee history, attendance history, and leave decisions,
-    newest first, capped at 20, and batch-loads actor names. Phase 9 replaces
-    this with the dedicated append-only audit log; Phase 8 does not create a
-    parallel `audit_logs` table.
+    newest first, capped at 20, and batch-loads actor names. Phase 9 delivers
+    the dedicated append-only audit log (D-54/D-55) and switches this feed to
+    `vrmhr_audit.audit_events`; the Phase 8 history union is gone.
 51. **Employee dashboard reuses attendance and leave rules (D-51).** Today's
     attendance uses the attendance module's tenant-local date derivation and
     status rules, including overnight-shift tails. All dashboard status counts
@@ -889,3 +1075,92 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
     returned with `endsAtLocal` on today's date and `endsAtNextDay=true`; once
     the shift ends, today's assignment applies. The lookup lives in the shared
     `EmployeeShiftLookup` helper used by both attendance and the dashboard.
+
+## Phase 9 - Security and Production Readiness
+
+Phase 9 keeps the modular monolith and adds no new business module beyond
+audit reads, employee account provisioning/deprovisioning, and the manual
+scheduler trigger. It introduces the following decisions.
+
+54. **Audit is append-only and transactional (D-54).** Every state-changing
+    service writes `vrmhr_audit.audit_events` inside its existing business
+    transaction, so the business row and its audit row commit or roll back
+    together. A database trigger rejects `UPDATE` and `DELETE` for every role.
+    `safe_metadata` carries only the smallest useful snapshot; the audit
+    service filters credential, token, contact, address, birth-date, salary,
+    and government-identifier keys. The tenant feed and the platform feed share
+    one table but not one audience.
+
+55. **Audit RLS separates tenant and platform rows (D-55).** Tenant rows
+    (`tenant_id IS NOT NULL`) require the transaction-local `app.tenant_id`.
+    Platform rows (`tenant_id IS NULL`) require the transaction-local
+    `app.is_platform_admin = 'true'` flag (V27), set only by
+    `PlatformAdminTransactionCallback` in the platform read path. PostgreSQL
+    ORs permissive policies, so the flag is what prevents a tenant session from
+    seeing platform events at the database layer rather than relying on the
+    application filter alone. The tenant endpoint requires `AUDIT_LOG_READ`
+    and filters its tenant explicitly; the platform endpoint requires
+    `PLATFORM_ADMIN` and filters `tenant_id IS NULL`. Tenant reads run inside
+    `TenantAwareTransactionCallback`; writes inherit the business transaction.
+    Cross-audience reads are rejected at both layers.
+
+56. **Scheduled work is isolated per tenant (D-56).** `TenantJobRunner` creates
+    the `sys_job_runs` row in one committed tenant transaction, executes the
+    job in a second tenant transaction, and records `FAILED` in a third if the
+    work throws. One tenant's failure cannot roll back another tenant's rows or
+    stop the dispatcher loop. Cron dispatch is wired but disabled by default
+    (`SCHEDULER_ENABLED=false`) until an operator verifies backups. Tenant
+    administrators can trigger a job manually through
+    `POST /api/v1/scheduler/jobs/{jobName}/run`, which is audited.
+
+57. **Auto-absent uses the policy window and skips protected days (D-57).**
+    `AutoAbsentJob` marks only unmarked working days strictly older than
+    `att_policies.auto_absent_window_hours` (1-168, default 48). It skips locked
+    periods, existing records, holidays, weekly offs, and approved leave. The
+    synthetic record has no check-in/out stamps or sources and is written with
+    the system actor; the database CHECK therefore remains satisfied.
+
+58. **Leave accrual is a period post with a database idempotency marker
+    (D-58).** `LeaveAccrualJob` posts one `ACCRUAL` ledger entry per applicable
+    monthly/quarterly/yearly policy period, using
+    `lev_leave_policies.last_accrual_run_at` to make a second run in the same
+    period a no-op. Accrual policies open at zero; a zero-amount opening ledger
+    row is not written because the ledger rejects zero amounts. The balance
+    remains a cache of the append-only ledger (D-42).
+
+59. **Provisioning links an employee to one tenant user (D-59).** HR with
+    `EMPLOYEE_PROVISION_USER` creates the tenant user, assigns `EMPLOYEE`,
+    links `emp_employees.tenant_user_id`, and writes
+    `EMPLOYEE_USER_PROVISIONED` in one tenant transaction. The placeholder
+    password is random and never returned. Email delivery happens after commit,
+    so SMTP failure does not roll back a valid account; the response reports
+    `onboardingEmailSent`. Deprovisioning soft-deletes the user, revokes all
+    refresh tokens, clears the link, and audits the change. Existing
+    unprovisioned employees still resolve self-service identity by
+    `official_email`; guards try `tenant_user_id` first, then that fallback.
+
+60. **Onboarding reuses the one-time email token (D-60).**
+    `POST /api/v1/auth/onboarding` accepts the provisioning token plus a new
+    password, marks the email verified, sets the password, and revokes existing
+    refresh tokens in one tenant transaction. The token is single-use and
+    expiry-checked; reuse returns `400 INVALID_TOKEN`.
+
+61. **HTTP hardening is layered, with TLS at the edge or in Spring (D-61).**
+    `SecurityHeadersFilter` adds CSP, frame, referrer, content-type, and
+    permissions headers; HSTS is added only in the `prod` profile.
+    `RateLimitFilter` applies per-IP fixed windows to login (10/60s),
+    forgot-password (5/300s), and register (3/3600s), while tests disable it.
+    The prod profile rejects both tenant headers, disables API docs, sets
+    secure refresh cookies, and requires SMTP/TLS settings. CI adds dependency
+    review, secret-pattern scanning, and Dependabot updates.
+
+62. **Observability and recovery are first-class (D-62).**
+    `CorrelationIdFilter` puts a request id in MDC, responses, and audit rows;
+    `logback-spring.xml` emits structured logs and JSON in prod. Micrometer
+    exposes check-in, check-out, leave-approved, leave-rejected, and tagged
+    scheduler counters; `ScheduledJobsHealthIndicator` reports `DOWN` when an
+    active tenant has no successful run inside roughly twice the cron window.
+    `database/backup.sh` writes a verified compressed custom-format dump and
+    `database/restore.sh` restores into a fresh database and runs a smoke
+    query. `docs/DEPLOYMENT.md` and `docs/OPERATIONS.md` document the release,
+    backup, restore, and incident procedures.

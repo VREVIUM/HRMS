@@ -1752,3 +1752,10 @@ Vrevium HRIS will follow the following fixed initial architecture:
 **Primary objective: Build a simple, secure, reliable and scalable HR management platform for Indian businesses.**
 
 No unnecessary complexity. No premature enterprise features. No scope expansion without a clear business requirement.
+
+---
+
+## Deployment and Operations
+
+- [Deployment guide](docs/DEPLOYMENT.md)
+- [Operations runbook](docs/OPERATIONS.md)

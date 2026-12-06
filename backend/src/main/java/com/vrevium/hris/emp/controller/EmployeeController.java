@@ -2,10 +2,12 @@ package com.vrevium.hris.emp.controller;
 
 import com.vrevium.hris.common.dto.PageResponse;
 import com.vrevium.hris.emp.dto.EmployeeDetailResponse;
+import com.vrevium.hris.emp.dto.EmployeeProvisionResponse;
 import com.vrevium.hris.emp.dto.EmployeeRequest;
 import com.vrevium.hris.emp.dto.EmployeeStatusUpdateRequest;
 import com.vrevium.hris.emp.dto.EmployeeSummaryResponse;
 import com.vrevium.hris.emp.service.EmployeeService;
+import com.vrevium.hris.emp.service.EmployeeUserProvisioningService;
 import com.vrevium.hris.security.AuthenticatedUser;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.PageRequest;
@@ -35,9 +37,13 @@ public class EmployeeController {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final EmployeeService employeeService;
+    private final EmployeeUserProvisioningService provisioningService;
 
-    public EmployeeController(EmployeeService employeeService) {
+    public EmployeeController(
+            EmployeeService employeeService,
+            EmployeeUserProvisioningService provisioningService) {
         this.employeeService = employeeService;
+        this.provisioningService = provisioningService;
     }
 
     @GetMapping
@@ -121,5 +127,23 @@ public class EmployeeController {
             @PathVariable UUID employeeId,
             @AuthenticationPrincipal AuthenticatedUser principal) {
         employeeService.delete(employeeId, principal);
+    }
+
+    @PostMapping("/{employeeId}/provision-user")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('EMPLOYEE_PROVISION_USER')")
+    public EmployeeProvisionResponse provisionUser(
+            @PathVariable UUID employeeId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return provisioningService.provision(employeeId, principal);
+    }
+
+    @PostMapping("/{employeeId}/deprovision-user")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAuthority('EMPLOYEE_PROVISION_USER')")
+    public void deprovisionUser(
+            @PathVariable UUID employeeId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        provisioningService.deprovision(employeeId, principal);
     }
 }
