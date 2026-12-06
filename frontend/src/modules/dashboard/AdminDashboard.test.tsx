@@ -7,6 +7,25 @@ import { AdminDashboard } from './AdminDashboard'
 import { api } from '../../services/api'
 import type { AdminDashboard as AdminDashboardData } from './types'
 
+vi.mock('../../auth/AuthContext', () => ({
+  useAuth: () => ({
+    user: {
+      userId: 'user-1',
+      tenantId: 'tenant-1',
+      tenantSlug: 'acme',
+      email: 'hr@example.com',
+      fullName: 'Hana Hr',
+      roles: ['HR_ADMIN'],
+      permissions: [],
+      emailVerified: true,
+    },
+    status: 'authenticated',
+    login: vi.fn(),
+    logout: vi.fn(),
+    refreshUser: vi.fn(),
+  }),
+}))
+
 vi.mock('../../services/api', () => ({
   api: {
     get: vi.fn(),

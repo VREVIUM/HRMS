@@ -35,6 +35,7 @@ export function EmployeeDashboard() {
     queryKey: ['dashboard', 'employee'],
     queryFn: fetchEmployeeDashboard,
     retry: false,
+    staleTime: 0,
   })
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: ['dashboard', 'employee'] })

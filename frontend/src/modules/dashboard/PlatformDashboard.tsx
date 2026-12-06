@@ -24,6 +24,7 @@ export function PlatformDashboard() {
     queryKey: ['dashboard', 'platform'],
     queryFn: fetchPlatformDashboard,
     retry: false,
+    staleTime: 0,
   })
 
   if (query.isLoading) {

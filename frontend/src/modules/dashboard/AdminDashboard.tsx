@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import { useAuth } from '../../auth/AuthContext'
 import { fetchAdminDashboard } from './api'
 import {
   EmptyState,
@@ -20,16 +21,19 @@ const ATTENDANCE_CHIPS = [
 ] as const
 
 export function AdminDashboard() {
+  const { user } = useAuth()
+  const welcome = `Welcome, ${user?.fullName ?? 'there'}`
   const query = useQuery({
     queryKey: ['dashboard', 'admin'],
     queryFn: fetchAdminDashboard,
     retry: false,
+    staleTime: 0,
   })
 
   if (query.isLoading) {
     return (
       <div className="max-w-6xl mx-auto space-y-4">
-        <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
+        <h1 className="text-2xl font-bold text-gray-900">{welcome}</h1>
         <SkeletonCards count={8} />
       </div>
     )
@@ -38,7 +42,7 @@ export function AdminDashboard() {
   if (query.isError) {
     return (
       <div className="max-w-6xl mx-auto space-y-4">
-        <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
+        <h1 className="text-2xl font-bold text-gray-900">{welcome}</h1>
         <ErrorCard
           message="Unable to load the dashboard."
           onRetry={() => query.refetch()}
@@ -55,7 +59,7 @@ export function AdminDashboard() {
   return (
     <div className="max-w-6xl mx-auto space-y-4">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
+        <h1 className="text-2xl font-bold text-gray-900">{welcome}</h1>
         <p className="text-gray-600 mt-1">Today at a glance across your organisation.</p>
       </div>
 

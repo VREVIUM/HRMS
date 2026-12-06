@@ -56,6 +56,7 @@ export function ManagerDashboard() {
     queryKey: ['dashboard', 'manager'],
     queryFn: fetchManagerDashboard,
     retry: false,
+    staleTime: 0,
   })
 
   if (query.isLoading) {
