@@ -347,7 +347,22 @@ public class LeaveBalanceService {
                 "Opening entitlement for " + year,
                 actorId);
         ledgerRepository.saveAndFlush(ledger);
-        return saved;
+        return balanceRepository.saveAndFlush(recomputeFromLedger(saved, actorId));
+    }
+
+    /**
+     * The balance row is only a cache of the append-only ledger (D-42). Even a
+     * freshly initialized row is reconciled, so an opening entry can never
+     * overwrite deductions that already exist for the year.
+     */
+    private LeaveBalance recomputeFromLedger(LeaveBalance balance, UUID actorId) {
+        balance.setBalanceFromLedger(
+                ledgerRepository.sumAmounts(
+                        balance.getEmployeeId(),
+                        balance.getLeaveTypeId(),
+                        balance.getBalanceYear()),
+                actorId);
+        return balance;
     }
 
     private LeaveBalance loadBalance(UUID leaveBalanceId) {
