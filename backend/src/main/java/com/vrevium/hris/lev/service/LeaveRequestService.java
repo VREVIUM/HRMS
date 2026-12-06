@@ -300,6 +300,11 @@ public class LeaveRequestService {
             if (workingDates.isEmpty()) {
                 throw LeaveValidation.noWorkingDays();
             }
+            BigDecimal storedTotalDays = request.getTotalDays();
+            BigDecimal approvalTotalDays = request.isHalfDay()
+                    ? HALF_DAY
+                    : BigDecimal.valueOf(workingDates.size())
+                            .setScale(2, RoundingMode.UNNECESSARY);
             attendanceSyncService.ensurePeriodsOpen(workingDates);
             if (attendanceRecordRepository.existsStampInRange(
                     employee.getEmployeeId(),
@@ -315,13 +320,14 @@ public class LeaveRequestService {
                     policy,
                     request.getStartDate().getYear(),
                     request.getLeaveRequestId(),
-                    request.getTotalDays(),
+                    approvalTotalDays,
                     request.getStartDate(),
                     actorId);
             attendanceSyncService.markOnLeave(
                     tenantId, employee, request, type, workingDates, actorId);
 
             Instant reviewedAt = Instant.now();
+            request.updateTotalDays(approvalTotalDays, actorId);
             request.approve(actorId, reviewedAt, reviewRemarks, actorId);
             LeaveRequest saved = requestRepository.saveAndFlush(request);
             approvalRepository.saveAndFlush(new LeaveApproval(
@@ -330,7 +336,7 @@ public class LeaveRequestService {
                     LeaveApproval.ACTION_APPROVED,
                     actorId,
                     reviewedAt,
-                    reviewRemarks));
+                    approvalRemarks(reviewRemarks, storedTotalDays, approvalTotalDays)));
             return detail(saved, employee, type);
         });
     }
@@ -440,6 +446,9 @@ public class LeaveRequestService {
         if (span > properties.getMaxRequestDays()) {
             throw LeaveValidation.maxRequestDays(properties.getMaxRequestDays());
         }
+        if (startDate.getYear() != endDate.getYear()) {
+            throw LeaveValidation.crossYearNotAllowed();
+        }
 
         LeavePolicy policy = policyService.applicablePolicy(
                 type.getLeaveTypeId(), employee.getWorkLocationId(), startDate);
@@ -473,6 +482,21 @@ public class LeaveRequestService {
                 totalDays,
                 workingDates,
                 policy);
+    }
+
+    private String approvalRemarks(
+            String reviewRemarks,
+            BigDecimal storedTotalDays,
+            BigDecimal approvalTotalDays) {
+        if (storedTotalDays.compareTo(approvalTotalDays) == 0) {
+            return reviewRemarks;
+        }
+        String delta = "Total days adjusted from "
+                + storedTotalDays.toPlainString()
+                + " to "
+                + approvalTotalDays.toPlainString()
+                + " at approval";
+        return reviewRemarks == null ? delta : reviewRemarks + " (" + delta + ")";
     }
 
     private LeaveType requireActiveType(UUID leaveTypeId) {

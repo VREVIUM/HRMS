@@ -106,6 +106,16 @@ public class LeaveRequest extends BaseTenantEntity {
         this.appliedAt = Instant.now();
     }
 
+    /**
+     * Approval resolves the working dates again, so the stored total can drift
+     * when a shift or holiday changes between apply and approve. The approval
+     * value is authoritative and overwrites the apply-time snapshot.
+     */
+    public void updateTotalDays(BigDecimal totalDays, UUID actorId) {
+        this.totalDays = totalDays;
+        touch(actorId);
+    }
+
     public void approve(UUID reviewerId, Instant reviewedAt, String reviewRemarks, UUID actorId) {
         this.requestStatus = STATUS_APPROVED;
         this.reviewedBy = reviewerId;

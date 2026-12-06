@@ -177,6 +177,13 @@ public final class LeaveValidation {
                 "Attendance for " + date + " belongs to a locked period; reopen the period first");
     }
 
+    public static BusinessException crossYearNotAllowed() {
+        return new BusinessException(
+                HttpStatus.BAD_REQUEST,
+                "LEAVE_CROSS_YEAR_NOT_ALLOWED",
+                "A leave request must start and end in the same calendar year");
+    }
+
     public static BusinessException noWorkingDays() {
         return new BusinessException(
                 HttpStatus.BAD_REQUEST,
