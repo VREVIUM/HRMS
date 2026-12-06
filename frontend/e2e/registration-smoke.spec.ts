@@ -16,9 +16,9 @@ test.describe('@smoke Registration Page', () => {
     await expect(page.locator('label:has-text("Business Email")')).toBeVisible()
     await expect(page.locator('label:has-text("Contact Person")')).toBeVisible()
     await expect(page.locator('label:has-text("Contact Number")')).toBeVisible()
-    await expect(page.locator('label:has-text("Full Name")')).toBeVisible()
-    await expect(page.locator('label:has-text("Email")')).toBeVisible()
-    await expect(page.locator('label:has-text("Password")')).toBeVisible()
+    await expect(page.locator('label[for="adminFullName"]')).toBeVisible()
+    await expect(page.locator('label[for="adminEmail"]')).toBeVisible()
+    await expect(page.locator('label[for="adminPassword"]')).toBeVisible()
     await expect(page.locator('button:has-text("Create Tenant")')).toBeVisible()
   })
 
@@ -36,22 +36,22 @@ test.describe('@smoke Registration Page', () => {
   })
 
   test('shows slug format error for invalid slug', async ({ page }) => {
-    await page.fill('label:has-text("Slug") >> input', 'invalid slug!')
-    await page.click('label:has-text("Organization Name") >> input')
+    await page.fill('#slug', 'invalid slug!')
+    await page.locator('#organizationName').click()
 
     await expect(page.locator('text=Slug may contain letters, numbers, and hyphens')).toBeVisible()
   })
 
   test('shows email format error for invalid email', async ({ page }) => {
-    await page.fill('label:has-text("Business Email") >> input', 'invalid-email')
-    await page.click('label:has-text("Organization Name") >> input')
+    await page.fill('#businessEmail', 'invalid-email')
+    await page.locator('#organizationName').click()
 
     await expect(page.locator('text=Business email must be valid')).toBeVisible()
   })
 
   test('shows password complexity error for weak password', async ({ page }) => {
-    await page.fill('label:has-text("Password") >> input', 'weakpassword')
-    await page.click('label:has-text("Organization Name") >> input')
+    await page.fill('#adminPassword', 'weakpassword')
+    await page.locator('#organizationName').click()
 
     await expect(page.locator('text=Password must contain at least one letter, one number, and one symbol')).toBeVisible()
   })
@@ -71,14 +71,14 @@ test.describe('@smoke Registration Page', () => {
     })
 
     // Fill valid form data
-    await page.fill('label:has-text("Organization Name") >> input', 'Acme Technologies')
-    await page.fill('label:has-text("Slug") >> input', 'acme-tech')
-    await page.fill('label:has-text("Business Email") >> input', 'hello@acme.example')
-    await page.fill('label:has-text("Contact Person") >> input', 'Asha Rao')
-    await page.fill('label:has-text("Contact Number") >> input', '+91 98765 43210')
-    await page.fill('label:has-text("Full Name") >> input', 'Asha Rao')
-    await page.fill('label:has-text("Email") >> input', 'asha@acme.example')
-    await page.fill('label:has-text("Password") >> input', 'StrongPass#2026')
+    await page.fill('#organizationName', 'Acme Technologies')
+    await page.fill('#slug', 'acme-tech')
+    await page.fill('#businessEmail', 'hello@acme.example')
+    await page.fill('#contactPerson', 'Asha Rao')
+    await page.fill('#contactNumber', '+91 98765 43210')
+    await page.fill('#adminFullName', 'Asha Rao')
+    await page.fill('#adminEmail', 'asha@acme.example')
+    await page.fill('#adminPassword', 'StrongPass#2026')
 
     await page.click('button:has-text("Create Tenant")')
 
