@@ -1,0 +1,265 @@
+package com.vrevium.hris.dashboard;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.vrevium.hris.auth.dto.LoginResponse;
+import com.vrevium.hris.lev.LeaveITSupport;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.testcontainers.containers.PostgreSQLContainer;
+
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Shared HTTP and SQL helpers for the Phase 8 dashboard integration tests.
+ * Session, employee, shift, leave-type, and leave-policy helpers are inherited
+ * from the Phase 6/7 support classes.
+ */
+public abstract class DashboardITSupport extends LeaveITSupport {
+
+    private static final BCryptPasswordEncoder PASSWORD_ENCODER = new BCryptPasswordEncoder(4);
+
+    @Value("${APP_PLATFORM_ADMIN_PASSWORD}")
+    private String platformAdminPassword;
+
+    protected abstract PostgreSQLContainer<?> postgresContainer();
+
+    protected ResponseEntity<JsonNode> dashboard(Session session, String path) {
+        return exchange(HttpMethod.GET, "/api/v1/dashboard/" + path, null, session.token());
+    }
+
+    protected JsonNode adminDashboard(Session session) {
+        ResponseEntity<JsonNode> response = dashboard(session, "admin");
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return response.getBody();
+    }
+
+    protected JsonNode managerDashboard(Session session) {
+        ResponseEntity<JsonNode> response = dashboard(session, "manager");
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return response.getBody();
+    }
+
+    protected JsonNode employeeDashboard(Session session) {
+        ResponseEntity<JsonNode> response = dashboard(session, "employee");
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return response.getBody();
+    }
+
+    protected Session platformSession() {
+        ResponseEntity<LoginResponse> response = restTemplate.exchange(
+                "/api/v1/auth/login",
+                HttpMethod.POST,
+                new HttpEntity<>(
+                        Map.of(
+                                "email", "platform.admin@vrevium.local",
+                                "password", platformAdminPassword),
+                        jsonHeaders(null)),
+                LoginResponse.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return new Session(
+                response.getBody().accessToken(),
+                response.getBody().tenantId(),
+                "platform.admin@vrevium.local",
+                null,
+                null);
+    }
+
+    protected JsonNode createHoliday(Session session, LocalDate date, String name) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("holidayDate", date.toString());
+        body.put("holidayName", name);
+        ResponseEntity<JsonNode> created = exchange(
+                HttpMethod.POST, "/api/v1/attendance/holidays", body, session.token());
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        return created.getBody();
+    }
+
+    protected void updateEmploymentStatus(
+            Session session, String employeeId, String status) {
+        ResponseEntity<JsonNode> updated = exchange(
+                HttpMethod.PATCH,
+                "/api/v1/employees/" + employeeId + "/status",
+                Map.of("employmentStatus", status),
+                session.token());
+        assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    protected boolean isJsonNull(JsonNode node) {
+        return node == null || node.isNull();
+    }
+
+    protected long totalTenantCount() {
+        return ownerJdbcTemplate(postgresContainer()).queryForObject(
+                "SELECT COUNT(*) FROM vrmhr_tenant.tenant_tenants WHERE is_deleted = FALSE",
+                Long.class);
+    }
+
+    protected ResponseEntity<JsonNode> initializeLeaveBalances(Session session, int year) {
+        return exchange(
+                HttpMethod.POST,
+                "/api/v1/leave/balances/initialize",
+                Map.of("year", year),
+                session.token());
+    }
+
+    /**
+     * Creates a tenant user whose authority comes from a tenant-scoped role
+     * holding exactly the supplied permission codes. Used to prove server-side
+     * section gating instead of relying on a seeded role mix.
+     */
+    protected Session createTenantUserWithPermissions(
+            Session admin,
+            String email,
+            List<String> permissions,
+            String firstName,
+            String lastName) {
+        UUID tenantUserId = insertTenantUser(admin, email, firstName, lastName);
+        UUID roleId = UUID.randomUUID();
+        JdbcTemplate owner = ownerJdbcTemplate(postgresContainer());
+        owner.update("""
+                INSERT INTO vrmhr_iam.iam_roles
+                    (role_id, tenant_id, code, name, created_by, updated_by)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                roleId,
+                admin.tenantId(),
+                "DASH_" + roleId.toString().substring(0, 8),
+                "Dashboard test role",
+                SYSTEM_ACTOR,
+                SYSTEM_ACTOR);
+        for (String permission : permissions) {
+            owner.update("""
+                    INSERT INTO vrmhr_iam.iam_role_permissions
+                        (role_id, permission_id, created_by, updated_by)
+                    SELECT ?, permission_id, ?, ?
+                    FROM vrmhr_iam.iam_permissions
+                    WHERE code = ? AND is_deleted = FALSE
+                    """,
+                    roleId, SYSTEM_ACTOR, SYSTEM_ACTOR, permission);
+        }
+        owner.update("""
+                INSERT INTO vrmhr_iam.iam_user_role_assignments
+                    (user_role_assignment_id, tenant_id, tenant_user_id, role_id,
+                     created_by, updated_by)
+                VALUES (gen_random_uuid(), ?, ?, ?, ?, ?)
+                """,
+                admin.tenantId(),
+                tenantUserId,
+                roleId,
+                SYSTEM_ACTOR,
+                SYSTEM_ACTOR);
+        createEmployee(admin, email, firstName, lastName);
+        return login(email);
+    }
+
+    /**
+     * Creates a tenant user with a role but no linked employee row, for the
+     * {@code canLink:false} path.
+     */
+    protected Session createTenantUserWithoutEmployee(
+            Session admin, String email, String roleCode, String firstName, String lastName) {
+        UUID tenantUserId = insertTenantUser(admin, email, firstName, lastName);
+        JdbcTemplate owner = ownerJdbcTemplate(postgresContainer());
+        UUID roleId = owner.queryForObject("""
+                SELECT role_id FROM vrmhr_iam.iam_roles
+                WHERE code = ? AND tenant_id IS NULL
+                """, UUID.class, roleCode);
+        owner.update("""
+                INSERT INTO vrmhr_iam.iam_user_role_assignments
+                    (user_role_assignment_id, tenant_id, tenant_user_id, role_id,
+                     created_by, updated_by)
+                VALUES (gen_random_uuid(), ?, ?, ?, ?, ?)
+                """,
+                admin.tenantId(),
+                tenantUserId,
+                roleId,
+                SYSTEM_ACTOR,
+                SYSTEM_ACTOR);
+        return login(email);
+    }
+
+    private UUID insertTenantUser(
+            Session admin, String email, String firstName, String lastName) {
+        JdbcTemplate owner = ownerJdbcTemplate(postgresContainer());
+        UUID tenantUserId = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO vrmhr_tenant.tenant_users
+                    (tenant_user_id, tenant_id, email, password_hash, display_name,
+                     is_tenant_admin, email_verified, status, is_active, is_deleted,
+                     created_by, updated_by)
+                VALUES (?, ?, ?, ?, ?, FALSE, TRUE, 1, TRUE, FALSE, ?, ?)
+                """,
+                tenantUserId,
+                admin.tenantId(),
+                email,
+                PASSWORD_ENCODER.encode(PASSWORD),
+                firstName + " " + lastName,
+                SYSTEM_ACTOR,
+                SYSTEM_ACTOR);
+        return tenantUserId;
+    }
+
+    protected void insertRegularization(
+            Session admin, String employeeId, LocalDate date) {
+        JdbcTemplate owner = ownerJdbcTemplate(postgresContainer());
+        owner.update("""
+                INSERT INTO vrmhr_att.att_regularization_requests
+                    (regularization_request_id, tenant_id, employee_id, attendance_date,
+                     requested_check_in_at, request_status, reason,
+                     status, is_active, is_deleted, created_by, updated_by)
+                VALUES
+                    (gen_random_uuid(), ?, ?::uuid, ?, now(), 'PENDING', 'Dashboard test',
+                     1, TRUE, FALSE, ?, ?)
+                """,
+                admin.tenantId(),
+                employeeId,
+                date,
+                SYSTEM_ACTOR,
+                SYSTEM_ACTOR);
+    }
+
+    protected long attendanceCount(UUID tenantId, LocalDate date, String status) {
+        return ownerJdbcTemplate(postgresContainer()).queryForObject("""
+                SELECT COUNT(*) FROM vrmhr_att.att_records
+                WHERE tenant_id = ? AND attendance_date = ?
+                  AND attendance_status = ? AND is_deleted = FALSE
+                """, Long.class, tenantId, date, status);
+    }
+
+    protected long pendingLeaveCount(UUID tenantId) {
+        return ownerJdbcTemplate(postgresContainer()).queryForObject("""
+                SELECT COUNT(*) FROM vrmhr_lev.lev_leave_requests
+                WHERE tenant_id = ? AND request_status = 'PENDING'
+                  AND is_deleted = FALSE
+                """, Long.class, tenantId);
+    }
+
+    protected long employeesOnLeaveTodayCount(UUID tenantId, LocalDate date) {
+        return ownerJdbcTemplate(postgresContainer()).queryForObject("""
+                SELECT COUNT(DISTINCT employee_id) FROM vrmhr_lev.lev_leave_requests
+                WHERE tenant_id = ? AND request_status = 'APPROVED'
+                  AND start_date <= ? AND end_date >= ? AND is_deleted = FALSE
+                """, Long.class, tenantId, date, date);
+    }
+
+    protected long approvedLeaveStartingInMonthCount(UUID tenantId, LocalDate date) {
+        LocalDate from = date.withDayOfMonth(1);
+        LocalDate to = date.withDayOfMonth(date.lengthOfMonth());
+        return ownerJdbcTemplate(postgresContainer()).queryForObject("""
+                SELECT COUNT(*) FROM vrmhr_lev.lev_leave_requests
+                WHERE tenant_id = ? AND request_status = 'APPROVED'
+                  AND start_date BETWEEN ? AND ? AND is_deleted = FALSE
+                """, Long.class, tenantId, from, to);
+    }
+}

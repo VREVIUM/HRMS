@@ -1,0 +1,215 @@
+package com.vrevium.hris.dashboard;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.DockerImageName;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Testcontainers
+class AdminDashboardIT extends DashboardITSupport {
+
+    @Container
+    protected static final PostgreSQLContainer<?> POSTGRES =
+            new PostgreSQLContainer<>(DockerImageName.parse("postgres:17"));
+
+    @DynamicPropertySource
+    static void databaseProperties(DynamicPropertyRegistry registry) {
+        databaseProperties(registry, POSTGRES);
+    }
+
+    @Override
+    protected PostgreSQLContainer<?> postgresContainer() {
+        return POSTGRES;
+    }
+
+    @Test
+    void fullTenantAdminDashboardAggregatesEverySection() {
+        Session admin = registerAndLogin("dash-admin-full");
+        LocalDate today = LocalDate.now();
+
+        Session present = createTenantUserWithRole(
+                POSTGRES, admin, "dash-e1-" + admin.slug() + "@example.com",
+                "EMPLOYEE", "Eva", "One");
+        Session wfh = createTenantUserWithRole(
+                POSTGRES, admin, "dash-e2-" + admin.slug() + "@example.com",
+                "EMPLOYEE", "Wes", "Two");
+        assertThat(exchange(HttpMethod.POST, "/api/v1/attendance/check-in",
+                Map.of(), present.token()).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(exchange(HttpMethod.POST, "/api/v1/attendance/check-in",
+                Map.of("workFromHome", true), wfh.token()).getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+
+        String inactive = createEmployee(
+                admin, "dash-e3-" + admin.slug() + "@example.com", "Ina", "Three");
+        updateEmploymentStatus(admin, inactive, "INACTIVE");
+        String notice = createEmployee(
+                admin, "dash-e4-" + admin.slug() + "@example.com", "Nate", "Four");
+        updateEmploymentStatus(admin, notice, "ON_NOTICE");
+
+        String notMarked = createEmployee(
+                admin, "dash-e5-" + admin.slug() + "@example.com", "Nora", "Five");
+        String weeklyOff = createEmployee(
+                admin, "dash-e6-" + admin.slug() + "@example.com", "Wade", "Six");
+        String holiday = createEmployee(
+                admin, "dash-e7-" + admin.slug() + "@example.com", "Hana", "Seven");
+        String absent = createEmployee(
+                admin, "dash-e8-" + admin.slug() + "@example.com", "Abe", "Eight");
+        insertAttendanceStatus(POSTGRES, admin.tenantId(), notMarked, today, "NOT_MARKED");
+        insertAttendanceStatus(POSTGRES, admin.tenantId(), weeklyOff, today, "WEEKLY_OFF");
+        insertAttendanceStatus(POSTGRES, admin.tenantId(), holiday, today, "HOLIDAY");
+        insertAttendanceStatus(POSTGRES, admin.tenantId(), absent, today, "ABSENT");
+
+        createHoliday(admin, today.plusDays(3), "Dashboard Day");
+
+        JsonNode type = createLeaveType(admin, "CL", "Casual Leave", true);
+        String leaveTypeId = type.get("leaveTypeId").asText();
+        createLeavePolicy(
+                admin, leaveTypeId, new java.math.BigDecimal("12.00"), true, null, null);
+
+        ResponseEntity<JsonNode> pending = applyLeave(
+                present, leaveTypeId, nextWorkingDay(), nextWorkingDay(),
+                false, null, "Pending dashboard leave");
+        assertThat(pending.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<JsonNode> approved = applyLeave(
+                wfh, leaveTypeId, nextWorkingDay().plusWeeks(3),
+                nextWorkingDay().plusWeeks(3), false, null, "Approved dashboard leave");
+        assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(approveLeave(admin, requestId(approved), "Approved").getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        JsonNode dashboard = adminDashboard(admin);
+
+        assertThat(dashboard.get("employees").get("totalEmployees").asLong()).isEqualTo(8);
+        assertThat(dashboard.get("employees").get("activeEmployees").asLong()).isEqualTo(6);
+        assertThat(dashboard.get("employees").get("inactiveEmployees").asLong()).isEqualTo(1);
+        assertThat(dashboard.get("employees").get("onNoticeEmployees").asLong()).isEqualTo(1);
+
+        JsonNode attendance = dashboard.get("attendanceToday");
+        assertThat(attendance.get("date").asText()).isEqualTo(today.toString());
+        assertThat(attendance.get("present").asLong())
+                .isEqualTo(attendanceCount(admin.tenantId(), today, "PRESENT")
+                        + attendanceCount(admin.tenantId(), today, "WORK_FROM_HOME"));
+        assertThat(attendance.get("present").asLong()).isEqualTo(2);
+        assertThat(attendance.get("absent").asLong()).isEqualTo(1);
+        assertThat(attendance.get("onLeave").asLong()).isZero();
+        assertThat(attendance.get("weeklyOff").asLong()).isEqualTo(1);
+        assertThat(attendance.get("holiday").asLong()).isEqualTo(1);
+        assertThat(attendance.get("notMarked").asLong()).isEqualTo(1);
+
+        JsonNode leave = dashboard.get("leave");
+        assertThat(leave.get("pendingApprovals").asLong())
+                .isEqualTo(pendingLeaveCount(admin.tenantId()));
+        assertThat(leave.get("pendingApprovals").asLong()).isEqualTo(1);
+        assertThat(leave.get("approvedThisMonth").asLong())
+                .isEqualTo(approvedLeaveStartingInMonthCount(admin.tenantId(), today));
+        assertThat(leave.get("employeesOnLeaveToday").asLong())
+                .isEqualTo(employeesOnLeaveTodayCount(admin.tenantId(), today));
+
+        List<String> holidayNames = new ArrayList<>();
+        dashboard.get("upcomingHolidays").forEach(node ->
+                holidayNames.add(node.get("holidayName").asText()));
+        assertThat(holidayNames).contains("Dashboard Day");
+
+        assertThat(dashboard.get("pendingRegularizations").asLong()).isZero();
+
+        JsonNode activity = dashboard.get("recentActivity");
+        assertThat(activity.size()).isBetween(1, 20);
+        List<String> eventTypes = new ArrayList<>();
+        activity.forEach(node -> eventTypes.add(node.get("eventType").asText()));
+        assertThat(eventTypes).contains(
+                "EMPLOYEE_CHANGED", "ATTENDANCE_CHANGED", "LEAVE_DECIDED");
+        for (int index = 1; index < activity.size(); index++) {
+            assertThat(activity.get(index - 1).get("occurredAt").asText())
+                    .isGreaterThanOrEqualTo(activity.get(index).get("occurredAt").asText());
+        }
+    }
+
+    @Test
+    void emptyTenantReturnsZerosAndEmptyCollections() {
+        Session admin = registerAndLogin("dash-admin-empty");
+
+        JsonNode dashboard = adminDashboard(admin);
+
+        assertThat(dashboard.get("employees").get("totalEmployees").asLong()).isZero();
+        assertThat(dashboard.get("employees").get("activeEmployees").asLong()).isZero();
+        assertThat(dashboard.get("attendanceToday").get("present").asLong()).isZero();
+        assertThat(dashboard.get("attendanceToday").get("absent").asLong()).isZero();
+        assertThat(dashboard.get("attendanceToday").get("notMarked").asLong()).isZero();
+        assertThat(dashboard.get("leave").get("pendingApprovals").asLong()).isZero();
+        assertThat(dashboard.get("leave").get("approvedThisMonth").asLong()).isZero();
+        assertThat(dashboard.get("upcomingHolidays")).isEmpty();
+        assertThat(dashboard.get("pendingRegularizations").asLong()).isZero();
+        assertThat(dashboard.get("recentActivity")).isEmpty();
+    }
+
+    @Test
+    void presentTodayMatchesRawRecordsIncludingWeeklyOffAndHoliday() {
+        Session admin = registerAndLogin("dash-admin-present");
+        LocalDate today = LocalDate.now();
+        String presentEmployee = createEmployee(
+                admin, "dash-present-" + admin.slug() + "@example.com", "Pat", "Present");
+        String offEmployee = createEmployee(
+                admin, "dash-off-" + admin.slug() + "@example.com", "Wendy", "Off");
+        String holidayEmployee = createEmployee(
+                admin, "dash-holiday-" + admin.slug() + "@example.com", "Holly", "Day");
+        insertAttendanceStamp(POSTGRES, admin.tenantId(), presentEmployee, today);
+        insertAttendanceStatus(POSTGRES, admin.tenantId(), offEmployee, today, "WEEKLY_OFF");
+        insertAttendanceStatus(POSTGRES, admin.tenantId(), holidayEmployee, today, "HOLIDAY");
+
+        JsonNode attendance = adminDashboard(admin).get("attendanceToday");
+
+        assertThat(attendance.get("present").asLong())
+                .isEqualTo(attendanceCount(admin.tenantId(), today, "PRESENT"));
+        assertThat(attendance.get("present").asLong()).isEqualTo(1);
+        assertThat(attendance.get("weeklyOff").asLong())
+                .isEqualTo(attendanceCount(admin.tenantId(), today, "WEEKLY_OFF"));
+        assertThat(attendance.get("holiday").asLong())
+                .isEqualTo(attendanceCount(admin.tenantId(), today, "HOLIDAY"));
+    }
+
+    @Test
+    void platformAdminGetsForbiddenOnAdminDashboard() {
+        Session platform = platformSession();
+
+        ResponseEntity<JsonNode> response = dashboard(platform, "admin");
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void crossTenantAdminCannotSeeAnotherTenantData() {
+        Session adminA = registerAndLogin("dash-tenant-a");
+        createEmployee(adminA, "dash-a-" + adminA.slug() + "@example.com", "Ann", "Alpha");
+        LocalDate today = LocalDate.now();
+
+        Session adminB = registerAndLogin("dash-tenant-b");
+        String bEmployee = createEmployee(
+                adminB, "dash-b-" + adminB.slug() + "@example.com", "Bob", "Beta");
+        insertAttendanceStatus(POSTGRES, adminB.tenantId(), bEmployee, today, "ABSENT");
+
+        JsonNode dashboardA = adminDashboard(adminA);
+        JsonNode dashboardB = adminDashboard(adminB);
+
+        assertThat(dashboardA.get("employees").get("totalEmployees").asLong()).isEqualTo(1);
+        assertThat(dashboardB.get("employees").get("totalEmployees").asLong()).isEqualTo(1);
+        assertThat(dashboardA.get("attendanceToday").get("absent").asLong()).isZero();
+        assertThat(dashboardB.get("attendanceToday").get("absent").asLong()).isEqualTo(1);
+        assertThat(dashboardA.get("attendanceToday").get("present").asLong()).isZero();
+    }
+}

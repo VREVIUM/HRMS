@@ -1,0 +1,165 @@
+package com.vrevium.hris.dashboard;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.DockerImageName;
+
+import java.time.LocalDate;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Testcontainers
+class DashboardPermissionIT extends DashboardITSupport {
+
+    @Container
+    protected static final PostgreSQLContainer<?> POSTGRES =
+            new PostgreSQLContainer<>(DockerImageName.parse("postgres:17"));
+
+    @DynamicPropertySource
+    static void databaseProperties(DynamicPropertyRegistry registry) {
+        databaseProperties(registry, POSTGRES);
+    }
+
+    @Override
+    protected PostgreSQLContainer<?> postgresContainer() {
+        return POSTGRES;
+    }
+
+    @Test
+    void everyEndpointRejectsCallersMissingTheRequiredAuthorities() {
+        Session admin = registerAndLogin("dash-perm-roles");
+        Session manager = createTenantUserWithRole(
+                POSTGRES, admin, "dash-perm-mgr-" + admin.slug() + "@example.com",
+                "MANAGER", "Mo", "Manager");
+        Session hr = createTenantUserWithRole(
+                POSTGRES, admin, "dash-perm-hr-" + admin.slug() + "@example.com",
+                "HR_ADMIN", "Hana", "Hr");
+        Session employee = createTenantUserWithRole(
+                POSTGRES, admin, "dash-perm-emp-" + admin.slug() + "@example.com",
+                "EMPLOYEE", "Eli", "Employee");
+        Session noPermissions = createTenantUserWithPermissions(
+                admin,
+                "dash-perm-none-" + admin.slug() + "@example.com",
+                List.of(),
+                "Nina",
+                "None");
+
+        // The seeded admin and HR roles also hold the team read codes, but
+        // neither has an employee row, so the manager dashboard is a 404 link
+        // response rather than an authority failure.
+        ResponseEntity<JsonNode> adminWithoutEmployee = dashboard(admin, "employee");
+        assertThat(adminWithoutEmployee.getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(adminWithoutEmployee.getBody().get("canLink").asBoolean()).isFalse();
+        // The seeded HR role holds the team read codes and has an employee row,
+        // so it reaches the manager endpoint and sees an empty team.
+        ResponseEntity<JsonNode> hrManager = dashboard(hr, "manager");
+        assertThat(hrManager.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(hrManager.getBody().get("team").get("teamSize").asLong()).isZero();
+
+        Session employeeReadOnly = createTenantUserWithPermissions(
+                admin,
+                "dash-perm-readonly-" + admin.slug() + "@example.com",
+                List.of("EMPLOYEE_READ"),
+                "Rhea",
+                "ReadOnly");
+        assertThat(dashboard(employeeReadOnly, "manager").getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(dashboard(admin, "platform").getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(dashboard(manager, "admin").getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(dashboard(employee, "admin").getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(dashboard(employee, "manager").getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(dashboard(noPermissions, "employee").getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void attendanceOnlyAdminGetsOnlyAttendanceAndHolidaySections() {
+        Session admin = registerAndLogin("dash-perm-partial");
+        Session attendanceOnly = createTenantUserWithPermissions(
+                admin,
+                "dash-perm-att-" + admin.slug() + "@example.com",
+                List.of("ATTENDANCE_READ"),
+                "Att",
+                "Only");
+        String employeeId = createEmployee(
+                admin, "dash-perm-att-emp-" + admin.slug() + "@example.com",
+                "Pearl", "Present");
+        insertAttendanceStamp(POSTGRES, admin.tenantId(), employeeId, LocalDate.now());
+        createHoliday(admin, LocalDate.now().plusDays(2), "Partial Day");
+
+        JsonNode dashboard = adminDashboard(attendanceOnly);
+
+        assertThat(dashboard.get("attendanceToday")).isNotNull();
+        assertThat(dashboard.get("attendanceToday").get("present").asLong()).isEqualTo(1);
+        assertThat(dashboard.get("upcomingHolidays")).isNotNull();
+        assertThat(dashboard.get("upcomingHolidays").size()).isEqualTo(1);
+        assertThat(isJsonNull(dashboard.get("employees"))).isTrue();
+        assertThat(isJsonNull(dashboard.get("leave"))).isTrue();
+        assertThat(isJsonNull(dashboard.get("pendingRegularizations"))).isTrue();
+        assertThat(isJsonNull(dashboard.get("recentActivity"))).isTrue();
+    }
+
+    @Test
+    void attendanceSelfOnlyEmployeeGetsOnlyAttendanceSections() {
+        Session admin = registerAndLogin("dash-perm-self");
+        Session selfOnly = createTenantUserWithPermissions(
+                admin,
+                "dash-perm-self-" + admin.slug() + "@example.com",
+                List.of("ATTENDANCE_SELF_READ"),
+                "Sam",
+                "Self");
+
+        JsonNode dashboard = employeeDashboard(selfOnly);
+
+        assertThat(dashboard.get("todayAttendance")).isNotNull();
+        assertThat(dashboard.get("monthAttendance")).isNotNull();
+        assertThat(isJsonNull(dashboard.get("profile"))).isTrue();
+        assertThat(isJsonNull(dashboard.get("todayShift"))).isTrue();
+        assertThat(isJsonNull(dashboard.get("leaveBalances"))).isTrue();
+        assertThat(isJsonNull(dashboard.get("pendingLeaveRequests"))).isTrue();
+        assertThat(isJsonNull(dashboard.get("recentLeaveRequests"))).isTrue();
+    }
+
+    @Test
+    void partialPermissionDashboardIsStillTenantScopedByRls() {
+        Session adminA = registerAndLogin("dash-perm-tenant-a");
+        Session attendanceOnly = createTenantUserWithPermissions(
+                adminA,
+                "dash-perm-a-" + adminA.slug() + "@example.com",
+                List.of("ATTENDANCE_READ"),
+                "Ava",
+                "Alpha");
+        String aEmployee = createEmployee(
+                adminA, "dash-perm-a-emp-" + adminA.slug() + "@example.com",
+                "Aria", "Present");
+        insertAttendanceStamp(POSTGRES, adminA.tenantId(), aEmployee, LocalDate.now());
+
+        Session adminB = registerAndLogin("dash-perm-tenant-b");
+        String bEmployee = createEmployee(
+                adminB, "dash-perm-b-emp-" + adminB.slug() + "@example.com",
+                "Bory", "Absent");
+        insertAttendanceStatus(
+                POSTGRES, adminB.tenantId(), bEmployee, LocalDate.now(), "ABSENT");
+
+        JsonNode dashboard = adminDashboard(attendanceOnly);
+
+        assertThat(dashboard.get("attendanceToday").get("present").asLong()).isEqualTo(1);
+        assertThat(dashboard.get("attendanceToday").get("absent").asLong()).isZero();
+        assertThat(isJsonNull(dashboard.get("employees"))).isTrue();
+    }
+}

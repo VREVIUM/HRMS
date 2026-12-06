@@ -263,7 +263,7 @@ public abstract class AttendanceITSupport extends AbstractPostgresIT {
         return headers;
     }
 
-    protected record Session(
+    public record Session(
             String token,
             UUID tenantId,
             String email,
