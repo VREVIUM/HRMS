@@ -1,0 +1,222 @@
+package com.vrevium.hris.lev.entity;
+
+import com.vrevium.hris.common.persistence.BaseTenantEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.UUID;
+
+/**
+ * Entitlement and eligibility configuration for a leave type.
+ *
+ * <p>A null applicable work location means the policy applies to every
+ * location. Accrual frequency and carry-forward settings are stored for
+ * future phases; Phase 7 does not execute them (D-44).</p>
+ */
+@Entity
+@Table(name = "lev_leave_policies", schema = "vrmhr_lev")
+public class LeavePolicy extends BaseTenantEntity {
+
+    public static final String ACCRUAL_NONE = "NONE";
+    public static final String ACCRUAL_MONTHLY = "MONTHLY";
+    public static final String ACCRUAL_QUARTERLY = "QUARTERLY";
+    public static final String ACCRUAL_YEARLY = "YEARLY";
+
+    @Id
+    @Column(name = "leave_policy_id", nullable = false, updatable = false)
+    private UUID leavePolicyId;
+
+    @Column(name = "leave_type_id", nullable = false, updatable = false)
+    private UUID leaveTypeId;
+
+    @Column(name = "annual_entitlement_days", nullable = false, precision = 5, scale = 2)
+    private BigDecimal annualEntitlementDays;
+
+    @Column(name = "accrual_frequency", nullable = false, length = 20)
+    private String accrualFrequency;
+
+    @Column(name = "carry_forward_enabled", nullable = false)
+    private boolean carryForwardEnabled;
+
+    @Column(name = "max_carry_forward_days", precision = 5, scale = 2)
+    private BigDecimal maxCarryForwardDays;
+
+    @Column(name = "max_consecutive_days")
+    private Integer maxConsecutiveDays;
+
+    @Column(name = "half_day_allowed", nullable = false)
+    private boolean halfDayAllowed;
+
+    @Column(name = "allows_negative_balance", nullable = false)
+    private boolean allowsNegativeBalance;
+
+    @Column(name = "requires_manager_approval", nullable = false)
+    private boolean requiresManagerApproval;
+
+    @Column(name = "requires_hr_final_approval", nullable = false)
+    private boolean requiresHrFinalApproval;
+
+    @Column(name = "applicable_work_location_id")
+    private UUID applicableWorkLocationId;
+
+    @Column(name = "effective_from", nullable = false)
+    private LocalDate effectiveFrom;
+
+    @Column(name = "effective_to")
+    private LocalDate effectiveTo;
+
+    protected LeavePolicy() {
+    }
+
+    public LeavePolicy(
+            UUID tenantId,
+            UUID leaveTypeId,
+            BigDecimal annualEntitlementDays,
+            String accrualFrequency,
+            boolean carryForwardEnabled,
+            BigDecimal maxCarryForwardDays,
+            Integer maxConsecutiveDays,
+            boolean halfDayAllowed,
+            boolean allowsNegativeBalance,
+            boolean requiresManagerApproval,
+            boolean requiresHrFinalApproval,
+            UUID applicableWorkLocationId,
+            LocalDate effectiveFrom,
+            LocalDate effectiveTo,
+            UUID actorId) {
+        this.leavePolicyId = UUID.randomUUID();
+        initializeCommon(tenantId, actorId);
+        this.leaveTypeId = leaveTypeId;
+        apply(
+                annualEntitlementDays,
+                accrualFrequency,
+                carryForwardEnabled,
+                maxCarryForwardDays,
+                maxConsecutiveDays,
+                halfDayAllowed,
+                allowsNegativeBalance,
+                requiresManagerApproval,
+                requiresHrFinalApproval,
+                applicableWorkLocationId,
+                effectiveFrom,
+                effectiveTo);
+    }
+
+    public void update(
+            BigDecimal annualEntitlementDays,
+            String accrualFrequency,
+            boolean carryForwardEnabled,
+            BigDecimal maxCarryForwardDays,
+            Integer maxConsecutiveDays,
+            boolean halfDayAllowed,
+            boolean allowsNegativeBalance,
+            boolean requiresManagerApproval,
+            boolean requiresHrFinalApproval,
+            UUID applicableWorkLocationId,
+            LocalDate effectiveFrom,
+            LocalDate effectiveTo,
+            boolean active,
+            UUID actorId) {
+        apply(
+                annualEntitlementDays,
+                accrualFrequency,
+                carryForwardEnabled,
+                maxCarryForwardDays,
+                maxConsecutiveDays,
+                halfDayAllowed,
+                allowsNegativeBalance,
+                requiresManagerApproval,
+                requiresHrFinalApproval,
+                applicableWorkLocationId,
+                effectiveFrom,
+                effectiveTo);
+        changeActive(active, actorId);
+    }
+
+    private void apply(
+            BigDecimal annualEntitlementDays,
+            String accrualFrequency,
+            boolean carryForwardEnabled,
+            BigDecimal maxCarryForwardDays,
+            Integer maxConsecutiveDays,
+            boolean halfDayAllowed,
+            boolean allowsNegativeBalance,
+            boolean requiresManagerApproval,
+            boolean requiresHrFinalApproval,
+            UUID applicableWorkLocationId,
+            LocalDate effectiveFrom,
+            LocalDate effectiveTo) {
+        this.annualEntitlementDays = annualEntitlementDays;
+        this.accrualFrequency = accrualFrequency;
+        this.carryForwardEnabled = carryForwardEnabled;
+        this.maxCarryForwardDays = maxCarryForwardDays;
+        this.maxConsecutiveDays = maxConsecutiveDays;
+        this.halfDayAllowed = halfDayAllowed;
+        this.allowsNegativeBalance = allowsNegativeBalance;
+        this.requiresManagerApproval = requiresManagerApproval;
+        this.requiresHrFinalApproval = requiresHrFinalApproval;
+        this.applicableWorkLocationId = applicableWorkLocationId;
+        this.effectiveFrom = effectiveFrom;
+        this.effectiveTo = effectiveTo;
+    }
+
+    public UUID getLeavePolicyId() {
+        return leavePolicyId;
+    }
+
+    public UUID getLeaveTypeId() {
+        return leaveTypeId;
+    }
+
+    public BigDecimal getAnnualEntitlementDays() {
+        return annualEntitlementDays;
+    }
+
+    public String getAccrualFrequency() {
+        return accrualFrequency;
+    }
+
+    public boolean isCarryForwardEnabled() {
+        return carryForwardEnabled;
+    }
+
+    public BigDecimal getMaxCarryForwardDays() {
+        return maxCarryForwardDays;
+    }
+
+    public Integer getMaxConsecutiveDays() {
+        return maxConsecutiveDays;
+    }
+
+    public boolean isHalfDayAllowed() {
+        return halfDayAllowed;
+    }
+
+    public boolean isAllowsNegativeBalance() {
+        return allowsNegativeBalance;
+    }
+
+    public boolean isRequiresManagerApproval() {
+        return requiresManagerApproval;
+    }
+
+    public boolean isRequiresHrFinalApproval() {
+        return requiresHrFinalApproval;
+    }
+
+    public UUID getApplicableWorkLocationId() {
+        return applicableWorkLocationId;
+    }
+
+    public LocalDate getEffectiveFrom() {
+        return effectiveFrom;
+    }
+
+    public LocalDate getEffectiveTo() {
+        return effectiveTo;
+    }
+}
