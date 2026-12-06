@@ -1,21 +1,21 @@
 # Security
 
-## Phase 6 Status
+## Phase 7 Status
 
-Phase 6 adds daily attendance, attendance policy and holiday configuration,
-employee regularization requests, append-only attendance history, and manual
-period locks on top of the Phase 4 organization/core-HR data and Phase 5 shift
-assignments. The six attendance tables are tenant-owned and protected by forced
-RLS. Tenant endpoints authorize with 13 attendance permission codes; self and
-team reads use object-level checks, platform administrators remain outside
-tenant data entirely, and period locks block employee self-service writes while
-leaving authorized HR corrections possible. Phase 6 does not add biometrics,
-GPS, selfies, face recognition, device or third-party integrations, multiple
-sessions per day, overtime, automatic absence marking, automatic period
-locking, leave integration, payroll or penalties, QR/kiosk flows, or browser
-file uploads. Phase 5 remains the source of the shift and work-location rules,
-and Phase 4 remains the source of employee field visibility and self-service
-email mapping.
+Phase 7 adds leave types, effective-dated policies, employee leave requests, a
+single approval stage, yearly balances, and an append-only ledger and approval
+trail on top of the Phase 6 attendance calendar and Phase 5 shift assignments.
+The six leave tables are tenant-owned and protected by forced RLS. Tenant
+endpoints authorize with 13 new leave permission codes plus the reused
+`LEAVE_REQUEST_APPROVE` code; self, reporting-chain, and tenant-wide object
+scopes are checked in `LeaveAccessGuard`. Self-approval is blocked by default,
+approval is an atomic balance/attendance write that rejects locked periods, and
+the attendance module remains the only owner of the holiday calendar. Phase 7
+does not add payroll, loss-of-pay, encashment, accrual or carry-forward batch
+execution, multi-stage approval, comp-off, CSV import, or a duplicate holiday
+calendar. Phase 6 remains the source of attendance and period-lock rules, Phase
+5 the source of shift and work-location rules, and Phase 4 the source of
+employee field visibility and self-service email mapping.
 
 ## Authentication Flow
 
@@ -253,6 +253,57 @@ an empty tenant setting.
   third-party integrations by design. Check-in/check-out time is server time;
   clients cannot submit an arbitrary self-service timestamp.
 
+## Leave and Attendance Integration
+
+- Leave types, policies, requests, balances, ledger, and approvals are
+  tenant-owned. All six tables use ENABLE + FORCE RLS with the standard tenant
+  policy, and composite tenant foreign keys stop leave from referencing another
+  tenant's employee, leave type, work location, or reviewing user.
+- Employee self-service resolves the employee from the authenticated email to
+  `emp_employees.official_email`, exactly like attendance and shifts. A
+  different employee ID is checked with `LeaveAccessGuard` and returns
+  `403 FORBIDDEN`.
+- `LEAVE_REQUEST_READ` is the tenant-wide HR scope, `LEAVE_REQUEST_READ_TEAM`
+  walks the reporting-manager chain for direct and indirect reports, and
+  `LEAVE_REQUEST_SELF_READ` permits only the caller's requests. Balance reads
+  apply the same self/team/tenant checks through
+  `LEAVE_BALANCE_SELF_READ`, `LEAVE_BALANCE_READ`, and
+  `LEAVE_BALANCE_READ_TEAM`.
+- Application validates the calendar span (`app.leave.max-request-days`, default
+  30), the look-back window (`app.leave.max-lookback-days`, default 90), working
+  days after holidays and weekly offs, policy half-day and consecutive-day
+  rules, overlapping pending/approved requests, existing attendance stamps, and
+  non-negative balance. The database GiST exclusion constraint and duplicate
+  deduction index remain authoritative fallbacks.
+- Approval requires `LEAVE_REQUEST_APPROVE` plus object access: tenant-wide for
+  HR holders of `LEAVE_REQUEST_READ`, otherwise only requests from direct or
+  indirect reports. Self-approval is rejected with `403
+  LEAVE_SELF_APPROVAL_FORBIDDEN` unless
+  `app.leave.allow-self-approval=true` is a deliberate environment decision.
+  Multi-stage approval is deferred.
+- Approval is atomic. After checking period locks and attendance conflicts, one
+  tenant transaction writes the negative ledger deduction, updates the balance
+  cache, converts or creates `ON_LEAVE` attendance rows, writes a
+  `LEAVE_APPROVED` history row for each change, marks the request `APPROVED`, and
+  appends the approval row. A locked attendance period returns `409
+  ATTENDANCE_PERIOD_LOCKED` and rolls back the whole approval. `ON_LEAVE` rows
+  never carry check-in or check-out stamps; an existing presence stamp is
+  rejected with `409 LEAVE_ATTENDANCE_CONFLICT` rather than overwritten.
+- Cancellation requires the same self object check and is limited to a
+  `PENDING` request. Rejection and cancellation append an approval row but do not
+  touch balances or attendance. Approved cancellation, which would require a
+  refund and attendance reversal, is deferred.
+- `lev_leave_ledger` and `lev_leave_approvals` are append-only. The repositories
+  expose insert/read only and database triggers reject `UPDATE` and `DELETE`.
+  Balance rows are a cache recomputed from the ledger, and a database check
+  enforces the balance formula.
+- Holiday lookup goes exclusively through `HolidayProvider`, implemented by the
+  attendance module. Leave never queries `att_holidays` directly, so the tenant
+  holiday calendar remains single-sourced.
+- Leave does not implement payroll, loss-of-pay, encashment, accrual or
+  carry-forward batch execution, expiry, comp-off, multi-stage approval, CSV
+  import, or a duplicate holiday calendar.
+
 ## Pre-Authentication Lookup Functions
 
 Login, refresh, email verification, and password reset arrive before a tenant
@@ -273,7 +324,7 @@ row required by the caller.
 
 ## Database Roles
 
-Phase 3 introduced three PostgreSQL roles, still used unchanged in Phase 6:
+Phase 3 introduced three PostgreSQL roles, still used unchanged in Phase 7:
 
 - **`vrevium_app`** — Flyway migration owner. Creates schemas, tables, roles,
   and grants. Used only at startup for migrations. Has full DDL rights.

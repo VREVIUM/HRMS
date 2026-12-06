@@ -763,9 +763,10 @@ no `updated_by`, `updated_at`, `deleted_by`, `deleted_at`, `is_deleted`, or
 `trg_att_attendance_history_append_only` raises unconditionally, so rows cannot
 be rewritten even by the table owner. The repository exposes insert/read only.
 `change_type` is restricted to `CHECK_IN`, `CHECK_OUT`, `HR_ENTRY`,
-`HR_CORRECTION`, and `REGULARIZATION_APPROVED`. Self check-in/check-out, HR
-entry/correction, and regularization approval write history in the same
-transaction as the attendance record change.
+`HR_CORRECTION`, and `REGULARIZATION_APPROVED`. V23 extends the check with
+`LEAVE_APPROVED` (written by leave approval) and the reserved `LEAVE_CANCELLED`.
+Self check-in/check-out, HR entry/correction, regularization approval, and leave
+approval write history in the same transaction as the attendance record change.
 
 ### RLS Classification (Phase 6)
 
@@ -828,8 +829,9 @@ sample attendance records, holidays, or locks are seeded.
 - **D-34:** `HOLIDAY` and `WEEKLY_OFF` are non-presence statuses only when no
   check-in exists; explicit presence records are never overwritten by derived
   calendar statuses.
-- **D-35:** `ON_LEAVE` is manually set by HR in Phase 6; Phase 7 will wire
-  approved leave to attendance.
+- **D-35:** `ON_LEAVE` was manual in Phase 6; Phase 7 approval now writes it
+  automatically from approved leave (D-41), while HR manual entry remains
+  available.
 - **D-36:** period locks are manual month-level episodes; there is no automatic
   lock or batch job, and reopen closes the episode without deleting it.
 - **D-37:** attendance history is append-only with JSONB snapshots and a
@@ -837,3 +839,202 @@ sample attendance records, holidays, or locks are seeded.
 - **D-38:** cancellation is an employee-owned, `PENDING`-only withdrawal that
   sets `CANCELLED`, writes no attendance history, and is blocked while the
   period is locked.
+
+## Phase 7: Leave Management (Delivered)
+
+Phase 7 adds configurable leave types and policies, employee leave requests with
+a single approval stage, yearly balances, an append-only transactional ledger,
+and an append-only approval trail in `vrmhr_lev`. Migration V21 creates types and
+policies, V22 creates requests, balances, ledger, and approvals plus their
+append-only triggers, and V23 adds runtime grants, forced RLS, 13 new permission
+seeds, and the authorized `LEAVE_APPROVED`/`LEAVE_CANCELLED` extension of the
+attendance history change-type domain. V1-V20 are unchanged except that V23
+replaces the attendance history change-type check as explicitly authorized for
+Phase 7.
+
+### Leave Table Inventory (Phase 7)
+
+| Table | Purpose | Key columns |
+|-------|---------|-------------|
+| `lev_leave_types` | Tenant leave categories | `leave_type_id`, `tenant_id`, `leave_type_code`, `leave_type_name`, `is_paid`, `description`, common columns |
+| `lev_leave_policies` | Effective-dated entitlement and eligibility per type/location | `leave_policy_id`, `tenant_id`, `leave_type_id`, `annual_entitlement_days`, `accrual_frequency`, carry-forward fields, `max_consecutive_days`, `half_day_allowed`, `allows_negative_balance`, approval flags, nullable `applicable_work_location_id`, `effective_from`, `effective_to`, common columns |
+| `lev_leave_requests` | Employee leave application | `leave_request_id`, `tenant_id`, `employee_id`, `leave_type_id`, `start_date`, `end_date`, `half_day`, `half_day_side`, `total_days`, `reason`, `request_status`, `applied_at`, reviewer/cancellation fields, common columns |
+| `lev_leave_balances` | Yearly per-employee/type balance cache | `leave_balance_id`, `tenant_id`, `employee_id`, `leave_type_id`, `balance_year`, opening/accrued/used/adjusted/carried-forward and `balance_days`, common columns |
+| `lev_leave_ledger` | Append-only leave movement trail | `leave_ledger_id`, `tenant_id`, `employee_id`, `leave_type_id`, `balance_year`, `entry_type`, `amount_days`, `reference_type`, `reference_id`, `effective_date`, `notes`, `created_by`, `created_at`, `row_version`, `remarks` |
+| `lev_leave_approvals` | Append-only approval/rejection/cancellation trail | `leave_approval_id`, `tenant_id`, `leave_request_id`, `action`, `acted_by`, `acted_at`, `created_by`, `created_at`, `row_version`, `remarks` |
+
+All six tables use UUID primary keys in `vrmhr_lev`. The four ordinary mutable
+tables carry the mandatory common columns and their standard status/active/
+deleted/row-version checks. `lev_leave_ledger` and `lev_leave_approvals`
+intentionally omit update/delete/active columns because they are append-only,
+matching `emp_employee_history` and `att_attendance_history`.
+
+### Leave Constraints (V21-V23)
+
+- **Types:** `status` is 0/1/2, `is_active` matches `status = 1` with a
+  non-deleted row, soft-delete columns are set together, and
+  `row_version >= 1`. A partial unique index on `(tenant_id, leave_type_code)
+  WHERE is_deleted = FALSE` is the duplicate-code guard.
+- **Policies:** entitlement is greater than 0 and at most 365 days;
+  `accrual_frequency` is `NONE`, `MONTHLY`, `QUARTERLY`, or `YEARLY`;
+  carry-forward requires a maximum and the maximum is non-negative; maximum
+  consecutive days is positive when present; `effective_to >= effective_from`.
+  A partial unique index with `NULLS NOT DISTINCT` on `(tenant_id,
+  leave_type_id, applicable_work_location_id) WHERE is_deleted = FALSE AND
+  is_active = TRUE` allows one active policy per type and location scope, with
+  NULL representing the tenant-wide scope. The service also rejects overlapping
+  effective ranges.
+- **Requests:** `start_date <= end_date`; half-day rows must be single-day with
+  either `MORNING` or `AFTERNOON`, and full-day rows must not set a side;
+  `total_days > 0`; the trimmed reason is 5-2000 characters. `request_status` is
+  `PENDING`, `APPROVED`, `REJECTED`, or `CANCELLED`. Approved and rejected rows
+  require `reviewed_by` and `reviewed_at`; cancelled rows require
+  `cancelled_at` and `cancelled_by`.
+- **Request overlap:** the GiST exclusion constraint
+  `ex_lev_leave_requests_no_overlap` prevents two `PENDING` or `APPROVED`
+  requests for the same employee whose inclusive date ranges overlap. The
+  service translates SQLState `23P01` (and unique violations) to `409
+  LEAVE_REQUEST_OVERLAP`.
+- **Balances:** `balance_year` is 2000-2100, `used_days >= 0`, and
+  `balance_days = opening_days + accrued_days + carried_forward_days +
+  adjusted_days - used_days`. Negative remaining balances are permitted only
+  when the applicable policy allows them; the service enforces that rule and the
+  database does not force `balance_days >= 0`. A unique key on `(tenant_id,
+  employee_id, leave_type_id, balance_year)` allows one balance per
+  employee/type/year.
+- **Ledger:** `entry_type` is `OPENING`, `ACCRUAL`, `DEDUCTION`, `REFUND`,
+  `ADJUSTMENT`, `CARRY_FORWARD_IN`, `CARRY_FORWARD_OUT`, or `EXPIRY`;
+  `amount_days <> 0`; `reference_type` is `LEAVE_REQUEST`, `MANUAL`, or
+  `SYSTEM`, and the reference type/id pair is both set or both null;
+  `balance_year` is 2000-2100. A partial unique index on `(tenant_id,
+  reference_id, entry_type) WHERE reference_type = 'LEAVE_REQUEST' AND
+  entry_type = 'DEDUCTION' prevents a duplicate ledger deduction for one
+  request.
+- **Approvals:** `action` is `APPROVED`, `REJECTED`, or `CANCELLED`;
+  `row_version >= 1`; `acted_by` references a tenant user.
+- **Composite tenant foreign keys:**
+  - `lev_leave_types (tenant_id)` and every leave table reference
+    `vrmhr_tenant.tenant_tenants (tenant_id)`;
+  - `lev_leave_policies (tenant_id, leave_type_id)` and all request/balance/
+    ledger type references point at `lev_leave_types (tenant_id,
+    leave_type_id)`;
+  - `lev_leave_policies (tenant_id, applicable_work_location_id)` ->
+    `vrmhr_org.org_work_locations (tenant_id, work_location_id)`;
+  - request/balance/ledger `(tenant_id, employee_id)` ->
+    `vrmhr_emp.emp_employees (tenant_id, employee_id)`;
+  - request `reviewed_by`/`cancelled_by` and approval `acted_by` ->
+    `vrmhr_tenant.tenant_users (tenant_id, tenant_user_id)`;
+  - `lev_leave_approvals (tenant_id, leave_request_id)` ->
+    `lev_leave_requests (tenant_id, leave_request_id)`.
+
+### Leave Indexes (V21-V22)
+
+- `uq_lev_leave_types_tenant_code` - partial `(tenant_id, leave_type_code)
+  WHERE is_deleted = FALSE`.
+- `ix_lev_leave_types_tenant_active` - `(tenant_id, is_active, is_deleted)`.
+- `uq_lev_leave_policies_tenant_type_location_active` - partial unique with
+  `NULLS NOT DISTINCT` for the active policy scope.
+- `ix_lev_leave_policies_tenant_type` - `(tenant_id, leave_type_id, is_active,
+  is_deleted)`.
+- `ix_lev_leave_policies_tenant_location` - partial `(tenant_id,
+  applicable_work_location_id, effective_from DESC)`.
+- `ix_lev_leave_requests_tenant_employee_start` - `(tenant_id, employee_id,
+  start_date DESC)`.
+- `ix_lev_leave_requests_tenant_status_applied` - `(tenant_id, request_status,
+  applied_at DESC)`.
+- `ix_lev_leave_balances_tenant_employee_year` - `(tenant_id, employee_id,
+  balance_year)`.
+- `ix_lev_leave_balances_tenant_type_year` - `(tenant_id, leave_type_id,
+  balance_year)`.
+- `ix_lev_leave_ledger_tenant_employee_type_year_date` - `(tenant_id,
+  employee_id, leave_type_id, balance_year, effective_date DESC)`.
+- `ix_lev_leave_ledger_tenant_reference` - `(tenant_id, reference_type,
+  reference_id)`.
+- `uq_lev_leave_ledger_request_deduction` - partial duplicate-deduction guard.
+- `ix_lev_leave_approvals_tenant_request_acted` - `(tenant_id,
+  leave_request_id, acted_at DESC)`.
+
+### Append-Only Leave Ledger and Approvals (D-42)
+
+`lev_leave_ledger` and `lev_leave_approvals` follow the Phase 4.5/6 append-only
+pattern. The `BEFORE UPDATE OR DELETE` triggers
+`trg_lev_leave_ledger_append_only` and `trg_lev_leave_approvals_append_only`
+raise unconditionally, so rows cannot be rewritten even by the table owner. The
+repositories expose insert/read only. The balance row is a cache of the ledger:
+`balance_days` is recomputed from the ledger sum after every opening,
+adjustment, or deduction, and the `ck_lev_leave_balances_balance` check enforces
+the same formula in the database.
+
+### Attendance History Extension (V23)
+
+V17 restricted `att_attendance_history.change_type` to five values. V23 replaces
+that check with the original five plus `LEAVE_APPROVED` and `LEAVE_CANCELLED`.
+`LEAVE_APPROVED` is written by leave approval for each converted or created
+`ON_LEAVE` row. `LEAVE_CANCELLED` is reserved for the deferred HR revoke flow
+and is not written by Phase 7 endpoints.
+
+### RLS Classification (Phase 7)
+
+All six leave tables use `ENABLE` + `FORCE ROW LEVEL SECURITY` with the standard
+policy and `WITH CHECK`:
+
+```sql
+tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid
+```
+
+The runtime role stays `NOBYPASSRLS`, and composite tenant foreign keys prevent
+cross-tenant references even when DML grants are present.
+
+### Runtime Grants (V23)
+
+`vrevium_runtime` receives `USAGE` on `vrmhr_lev`, `SELECT`, `INSERT`, `UPDATE`,
+`DELETE` on all tables in the schema, `USAGE` on sequences, `EXECUTE` on both
+append-only trigger functions, and matching default privileges for future tables
+and sequences. The grants do not weaken RLS.
+
+### Phase 7 Permission Seeds (V23)
+
+| Permission ID | Code | Assigned to |
+|---------------|------|-------------|
+| `...258` | `LEAVE_TYPE_READ` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER`, `EMPLOYEE` |
+| `...259` | `LEAVE_TYPE_WRITE` | `TENANT_ADMIN`, `HR_ADMIN` |
+| `...260` | `LEAVE_POLICY_READ` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER`, `EMPLOYEE` |
+| `...261` | `LEAVE_POLICY_WRITE` | `TENANT_ADMIN`, `HR_ADMIN` |
+| `...262` | `LEAVE_REQUEST_SELF_CREATE` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER`, `EMPLOYEE` |
+| `...263` | `LEAVE_REQUEST_SELF_READ` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER`, `EMPLOYEE` |
+| `...264` | `LEAVE_REQUEST_READ` | `TENANT_ADMIN`, `HR_ADMIN` |
+| `...265` | `LEAVE_REQUEST_READ_TEAM` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER` |
+| `...266` | `LEAVE_BALANCE_SELF_READ` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER`, `EMPLOYEE` |
+| `...267` | `LEAVE_BALANCE_READ` | `TENANT_ADMIN`, `HR_ADMIN` |
+| `...268` | `LEAVE_BALANCE_READ_TEAM` | `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER` |
+| `...269` | `LEAVE_BALANCE_ADJUST` | `TENANT_ADMIN`, `HR_ADMIN` |
+| `...270` | `LEAVE_BALANCE_INITIALIZE` | `TENANT_ADMIN`, `HR_ADMIN` |
+| `...211` | `LEAVE_REQUEST_APPROVE` | Reused from the Phase 2 catalog; `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER` |
+
+`TENANT_ADMIN` and `HR_ADMIN` receive all 14 codes above, `MANAGER` receives 8
+(type read, policy read, self create/read, team request read, approve, self
+balance read, team balance read), and `EMPLOYEE` receives 5 (type read, policy
+read, self create/read, self balance read). `PLATFORM_ADMIN` receives none
+because it has no tenant context. The legacy `LEAVE_POLICY_MANAGE`,
+`LEAVE_REQUEST_APPLY`, and `OWN_LEAVE_BALANCE_VIEW` codes remain untouched and
+unused. No sample leave types, policies, requests, or balances are seeded.
+
+### Leave Design Rules (D-39 to D-45)
+
+- **D-39:** leave days exclude holidays and non-working days resolved from the
+  holiday contract, the active shift assignment, and policy weekly offs.
+- **D-40:** one approval stage with an assigned manager or tenant-wide HR
+  fallback; self-approval is disabled by default and multi-stage approval is
+  deferred.
+- **D-41:** approval deducts the ledger, updates the balance cache, writes
+  `ON_LEAVE` attendance and `LEAVE_APPROVED` history, and appends the approval
+  row atomically; locked periods reject the whole approval.
+- **D-42:** the yearly balance row is a cache of the append-only ledger, and a
+  partial unique index prevents a second deduction for the same request.
+- **D-43:** the attendance module owns the holiday calendar; leave consumes it
+  only through `HolidayProvider`.
+- **D-44:** accrual, carry-forward, expiry, encashment, and loss-of-pay
+  execution are out of scope; initialization writes an opening entitlement only.
+- **D-45:** cancellation is an employee-owned `PENDING`-only withdrawal; approved
+  cancellation is deferred because it would require a refund and attendance
+  reversal.
