@@ -1623,16 +1623,21 @@ means "not permitted" and never "no data".
 | Section | Fields | Gated by |
 |---------|--------|----------|
 | `employees` | `totalEmployees`, `activeEmployees`, `inactiveEmployees`, `onNoticeEmployees` | `EMPLOYEE_READ` |
-| `attendanceToday` | `date`, `present`, `absent`, `onLeave`, `weeklyOff`, `holiday`, `notMarked` | `ATTENDANCE_READ` |
+| `attendanceToday` | `date`, `present`, `workFromHome`, `halfDays`, `absent`, `onLeave`, `weeklyOff`, `holiday`, `notMarked` | `ATTENDANCE_READ` |
 | `leave` | `pendingApprovals`, `approvedThisMonth`, `employeesOnLeaveToday` | `LEAVE_REQUEST_READ` |
 | `upcomingHolidays` | `holidayDate`, `holidayName`, `applicableWorkLocationId`, `applicableWorkLocationName` | `ATTENDANCE_READ` |
 | `pendingRegularizations` | Count | `ATTENDANCE_REGULARIZATION_READ` |
 | `recentActivity` | `eventType`, `occurredAt`, `actorUserId`, `actorName`, `summary`, `referenceId`, `referenceType` | `EMPLOYEE_READ` |
 
-`attendanceToday.present` counts `PRESENT` plus `WORK_FROM_HOME`.
-`upcomingHolidays` covers the next 30 tenant-local days and includes global
-holidays plus holidays for the employee's applicable work locations. The same
-holiday on multiple locations is returned once. `recentActivity` unions
+`attendanceToday` reports the same status set on every dashboard: `present`,
+`workFromHome`, `halfDays`, `absent`, `onLeave`, `weeklyOff`, `holiday`, and
+`notMarked`. `present` counts `PRESENT` plus `WORK_FROM_HOME`; `WORK_FROM_HOME`
+is also exposed as its own `workFromHome` count (a subset of `present`), and
+`HALF_DAY` is reported separately as `halfDays` and is not folded into
+`present`. `upcomingHolidays` covers the next 30 tenant-local days and includes
+global holidays plus holidays for the employee's applicable work locations. The
+same holiday on multiple locations (or a global and location holiday on the
+same date) is returned once per calendar date. `recentActivity` unions
 employee history, attendance history, and leave decisions, newest first, capped
 at 20 events; actor display names are batch-loaded. Phase 9 replaces this union
 with the dedicated audit log (D-50).
@@ -1644,7 +1649,7 @@ with the dedicated audit log (D-50).
 | Section | Fields | Gated by |
 |---------|--------|----------|
 | `team` | `teamSize`, `directReports` | `EMPLOYEE_READ_TEAM` |
-| `teamAttendanceToday` | `date`, `present`, `absent`, `onLeave`, `notMarked` | `ATTENDANCE_TEAM_READ` |
+| `teamAttendanceToday` | `date`, `present`, `workFromHome`, `halfDays`, `absent`, `onLeave`, `weeklyOff`, `holiday`, `notMarked` | `ATTENDANCE_TEAM_READ` |
 | `pendingTeamApprovals` | `leaveRequests`, `regularizations` | `LEAVE_REQUEST_READ_TEAM` / `ATTENDANCE_REGULARIZATION_READ` |
 | `teamLeaveCalendar` | `employeeId`, `employeeCode`, `employeeName`, `leaveTypeCode`, `leaveTypeName`, `startDate`, `endDate`, `halfDay` | `LEAVE_REQUEST_READ_TEAM` |
 
@@ -1653,8 +1658,12 @@ caller's linked employee. The caller is excluded from `team`; `directReports`
 counts only depth 1 and `teamSize` counts the whole chain. A user with team
 permissions but no linked employee receives `404` with `{"canLink": false}`. A
 caller with no team scope returns a permitted but empty team rather than a
-failure. `teamAttendanceToday.present` counts `PRESENT`, `WORK_FROM_HOME`, and
-`HALF_DAY`; the absent count includes `NOT_MARKED`.
+failure. `teamAttendanceToday` uses exactly the same status set and definition
+as the admin `attendanceToday`: `present` counts `PRESENT` plus `WORK_FROM_HOME`,
+`workFromHome` is a separate subset, `HALF_DAY` is reported only as `halfDays`,
+and `absent`, `onLeave`, `weeklyOff`, `holiday`, and `notMarked` are their own
+counts. The same roster therefore produces the same present/work-from-home/
+half-day split on both dashboards.
 
 ### Employee dashboard
 
@@ -1673,7 +1682,12 @@ failure. `teamAttendanceToday.present` counts `PRESENT`, `WORK_FROM_HOME`, and
 Self-service identity maps the authenticated email to
 `emp_employees.official_email` (D-25). When no employee is linked, the endpoint
 returns `404` with `{"canLink": false}` so the UI can offer linking instead of a
-generic error. Today's attendance reuses the attendance module's tenant-local
+generic error. `todayShift` returns the shift assignment active at the current
+instant, not merely the assignment whose effective range covers today's calendar
+date. If the current instant is inside yesterday's overnight shift, that shift
+is returned with `endsAtLocal` on today's date and `endsAtNextDay=true`; after
+the overnight shift ends, today's assignment is returned (D-53). Today's
+attendance reuses the attendance module's tenant-local
 date derivation and status rules (D-51); `monthAttendance.presentDays` includes
 `WORK_FROM_HOME`, and no per-employee loop is used. Check-in and check-out stay
 on the existing attendance endpoints; the dashboard only reports
@@ -1686,7 +1700,7 @@ on the existing attendance endpoints; the dashboard only reports
 
 | Section | Fields |
 |---------|--------|
-| `tenants` | `totalTenants`, `activeTenants`, `suspendedTenants` |
+| `tenants` | `totalTenants`, `activeTenants`, `suspendedTenants`, `inactiveTenants` |
 | `recentTenants` | `tenantId`, `slug`, `displayName`, `status`, `createdAt` |
 
 This is a tenant registry overview only (D-52). It returns no employee,

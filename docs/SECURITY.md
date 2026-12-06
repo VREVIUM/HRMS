@@ -12,8 +12,12 @@ service returns only sections the caller may read; other sections are `null`.
 The platform dashboard reads only tenant registry counts and never exposes
 tenant business data. Self-service dashboards resolve the employee from the
 authenticated email and return `404 {"canLink": false}` when no profile is
-linked. Phase 8 does not add caching, materialized views, audit logs, CSV/PDF
-exports, notifications, or Phase 9 hardening.
+linked. Dashboards surface no PII beyond what the corresponding existing
+endpoints already return: the admin/manager views expose aggregate counts and
+display names only, and the employee view exposes the caller's own profile.
+Recent activity is capped at 20 events per dashboard and batch-loads actor
+display names. Phase 8 does not add caching, materialized views, audit logs,
+CSV/PDF exports, notifications, or Phase 9 hardening.
 
 ## Phase 7 Status
 

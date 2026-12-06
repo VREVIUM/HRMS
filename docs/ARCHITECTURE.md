@@ -852,6 +852,9 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
     dashboard endpoint runs aggregate repository queries inside one existing
     tenant transaction and returns DTOs; it never writes and never loops over
     employees. There is no caching, materialized view, or scheduled refresh.
+    Each dashboard makes a constant number of queries regardless of tenant size;
+    this is verified by an IT assertion on Hibernate statistics, not just by
+    inspection.
 49. **Role-to-endpoint mapping is intentional (D-49).** The four endpoints map
     to platform, tenant admin/HR, manager, and employee scopes. A caller outside
     an endpoint's scope receives `403`, so a manager cannot receive a filtered
@@ -866,11 +869,23 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
     parallel `audit_logs` table.
 51. **Employee dashboard reuses attendance and leave rules (D-51).** Today's
     attendance uses the attendance module's tenant-local date derivation and
-    status rules, including overnight-shift tails. `present` counts `PRESENT`
-    plus `WORK_FROM_HOME` (manager views also count `HALF_DAY`), and monthly
+    status rules, including overnight-shift tails. All dashboard status counts
+    use the same definition: `present` counts `PRESENT` plus `WORK_FROM_HOME`,
+    `workFromHome` is exposed as its own subset, and `HALF_DAY` is reported as
+    its own `halfDays` count and is not folded into `present`. Monthly
     `presentDays` includes `WORK_FROM_HOME`. The dashboard renders no separate
     calculation and does not duplicate policy logic.
 52. **Platform dashboard shows tenant counts only (D-52).** The platform
     administrator sees registry totals and recently created tenants, with no
     employee, attendance, leave, or other tenant business data, consistent with
-    the Phase 4 platform isolation rule (D-24).
+    the Phase 4 platform isolation rule (D-24). Counts follow the Phase 3 status
+    mapping (`1` active, `2` suspended, everything else inactive), and
+    `inactiveTenants` makes the residual explicit rather than silently dropping
+    those rows.
+53. **Employee dashboard uses the currently-active shift (D-53).** The employee
+    dashboard's `todayShift` resolves the shift assignment active at the current
+    instant, applying the same D-33 derivation as attendance: while the current
+    tenant-local time is inside yesterday's overnight shift, that shift is
+    returned with `endsAtLocal` on today's date and `endsAtNextDay=true`; once
+    the shift ends, today's assignment applies. The lookup lives in the shared
+    `EmployeeShiftLookup` helper used by both attendance and the dashboard.

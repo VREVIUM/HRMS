@@ -112,10 +112,11 @@ Branch: `feat/phase-8-dashboards` — evidence and verification: [PHASE_8_REPORT
 - **Database:** no migration, table, column, index, constraint, trigger, or RLS policy. Dashboard reads use the existing tenant transactions, forced RLS, and `vrevium_runtime` NOBYPASSRLS boundary.
 - **Backend:** `dashboard` module with four `GET /api/v1/dashboard/{admin,manager,employee,platform}` endpoints, DTOs/mapper, section-level permission gating, a shared access guard, a tenant-scoped recursive reporting-chain CTE (depth cap 50), aggregate counts only, recent-activity union capped at 20, and `404 {"canLink": false}` for unlinked self-service accounts.
 - **Frontend:** role-aware `/` route (platform, tenant admin/HR, manager, employee), admin/manager/employee/platform views with loading, error, and clean empty states, simple cards and CSS bars only (no chart library), employee check-in/out reusing the existing attendance API, responsive layout, no new dependency.
-- **Tests:** 25 backend dashboard ITs across 5 classes (`AdminDashboardIT` 5, `ManagerDashboardIT` 6, `EmployeeDashboardIT` 7, `PlatformDashboardIT` 3, `DashboardPermissionIT` 4) covering aggregate correctness, role/endpoint 403s, partial section nulls, cross-tenant isolation, and the recursive chain; 13 frontend dashboard tests across 5 files; Playwright `dashboard-smoke.spec.ts` @smoke executed locally and passing.
+- **Tests:** 38 backend dashboard ITs across 5 classes (`AdminDashboardIT` 9, `ManagerDashboardIT` 8, `EmployeeDashboardIT` 11, `PlatformDashboardIT` 4, `DashboardPermissionIT` 6) covering aggregate correctness, present/work-from-home/half-day consistency, role/endpoint 403s, partial section nulls, cross-tenant isolation, the recursive chain, overnight-shift `todayShift`/check-in semantics, constant query counts, holiday and activity edge cases, and tenant status mapping; 13 frontend dashboard tests across 5 files; Playwright `dashboard-smoke.spec.ts` @smoke executed locally and passing.
+- **Recheck corrections:** admin and manager dashboards now report the same status set and definition (`present = PRESENT + WORK_FROM_HOME`, `HALF_DAY` as its own `halfDays`, `WORK_FROM_HOME` as its own subset); `todayShift` resolves the currently-active shift, including the tail of yesterday's overnight shift (D-53); upcoming holidays deduplicate by calendar date; the platform dashboard exposes `inactiveTenants`; query-count constancy is asserted with Hibernate statistics; and the edge-case tests listed in the decisions log were added.
 - **Docs updated:** API_DESIGN.md, ARCHITECTURE.md, DATABASE_DESIGN.md, SECURITY.md, PHASE_8_REPORT.md, MASTER_ROADMAP.md; README.md, PHASE_1-7_REPORT.md, and V1-V23 untouched.
 
-### Phase 9 — Security and Production Readiness (Planned)
+### Phase 9 — Security and Production Readiness (🔄 Next)
 
 Security testing, tenant isolation testing, API validation, DB backup/restore procedures, logging, monitoring, production configuration, deployment documentation, recovery procedures.
 
@@ -173,8 +174,9 @@ Security testing, tenant isolation testing, API validation, DB backup/restore pr
 | D-48 | Dashboards are read-only aggregates over existing tables; Phase 8 adds no migration, table, RLS policy, permission, cache, materialized view, or write path | 8 | Accepted |
 | D-49 | Role-to-endpoint mapping is intentional: out-of-scope callers receive 403, while permitted endpoints return only the sections whose read code the caller holds and `null` for the rest | 8 | Accepted |
 | D-50 | Recent activity unions employee history, attendance history, and leave decisions, newest first, capped at 20; the dedicated audit log is deferred to Phase 9 | 8 | Accepted |
-| D-51 | Employee and manager dashboards reuse attendance/leave rules: present counts `PRESENT` + `WORK_FROM_HOME` (plus `HALF_DAY` for teams), monthly present includes WFH, and today's attendance uses the attendance date derivation | 8 | Accepted |
-| D-52 | The platform dashboard exposes tenant registry counts and recent tenants only, never tenant business data | 8 | Accepted |
+| D-51 | Employee and manager dashboards reuse attendance/leave rules: all dashboards report the same status set; `present` counts `PRESENT` + `WORK_FROM_HOME`, `WORK_FROM_HOME` is also its own subset, `HALF_DAY` is its own `halfDays` count and is not folded into `present`, monthly present includes WFH, and today's attendance uses the attendance date derivation | 8 | Accepted |
+| D-52 | The platform dashboard exposes tenant registry counts (active, suspended, inactive) and recent tenants only, never tenant business data | 8 | Accepted |
+| D-53 | The employee dashboard's `todayShift` resolves the shift active at the current instant, applying the same D-33 derivation as attendance; during yesterday's overnight tail it returns that shift with `endsAtLocal` today and `endsAtNextDay=true` | 8 | Accepted |
 
 ## Outstanding / Deferred
 
@@ -225,12 +227,14 @@ Security testing, tenant isolation testing, API validation, DB backup/restore pr
 - **Playwright Phase 6 smoke is local-only** - `frontend/e2e/attendance-smoke.spec.ts` was executed against the dev stack but is not CI-gated.
 
 ### Phase 8 Carry-over
-- **Dashboard data is not cached** - every mount refetches with `staleTime: 0`; there is no cache, materialized view, or scheduled aggregate.
-- **Recent activity is a history union** - it reads employee history, attendance history, and leave decisions until Phase 9 adds the dedicated audit log (D-50).
-- **No charts, exports, or notifications** - views use cards, small CSS bars, and tables only; CSV/PDF export and dashboard notifications are deferred.
-- **Employee and manager role provisioning is still manual** - there is no UI to mint employee or manager logins, so the local Playwright smoke covers admin and platform dashboards while manager/employee views are covered by Vitest and backend ITs (D-25).
+- **Dashboard data is not cached** - every mount refetches with `staleTime: 0`; there is no cache, materialized view, or scheduled aggregate. If a dashboard query is measured slow at scale, Phase 9 can add caching or a Phase 9 V24+ covering index/materialized view.
+- **Recent activity is a history union** - it reads employee history, attendance history, and leave decisions until Phase 9 adds the dedicated append-only audit log (D-50).
+- **No platform-level recent activity feed** - the platform dashboard lists recently created tenants only; a platform-wide recent-activity view is deferred to Phase 9.
+- **No charts, trend visualizations, exports, or dashboard notifications** - views use cards, small CSS bars, and tables only; charts/trends, CSV/PDF export, and dashboard notifications are deferred.
+- **Employee and manager role provisioning is still manual** - there is no UI or tenant endpoint to mint employee or manager logins, so the local Playwright smoke covers admin and platform dashboards while manager/employee views are covered by Vitest and backend ITs (D-25). Phase 9 delivers employee account provisioning and will add the employee/manager Playwright paths then.
+- **Approval notification emails are not wired to dashboards** - leave apply/approve/reject and attendance decisions send no email; Phase 9 covers notification delivery.
 - **Playwright Phase 8 smoke is local-only** - `frontend/e2e/dashboard-smoke.spec.ts` is available for the dev stack but is not CI-gated.
-- **Half-day reporting remains limited** - half-days are counted in attendance/manager totals but there is no separate half-day trend or report.
+- **Half-day reporting remains limited** - half-days are reported as their own `halfDays` count but there is no separate half-day trend or report.
 
 ### Phase 7 Carry-over
 - **No payroll, loss-of-pay, or encashment** - balances and the ledger are operational data only; payroll integration and LOP calculations are deferred.
