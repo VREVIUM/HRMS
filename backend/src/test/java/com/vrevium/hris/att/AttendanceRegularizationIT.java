@@ -13,6 +13,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
@@ -340,6 +341,117 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
                 Map.of(),
                 admin.token());
         assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void cancelPendingRequestSucceeds() {
+        Session admin = registerAndLogin("reg-cancel");
+        Session employee = createTenantUserWithRole(
+                POSTGRES, admin, "reg-cancel-" + admin.slug() + "@example.com",
+                "EMPLOYEE", "Reg", "Cancel");
+
+        ResponseEntity<JsonNode> checkIn = exchange(
+                HttpMethod.POST, "/api/v1/attendance/check-in", Map.of(), employee.token());
+        assertThat(checkIn.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        JsonNode record = checkIn.getBody();
+        String attendanceId = record.get("attendanceId").asText();
+        String originalCheckIn = record.get("checkInAt").asText();
+        LocalDate date = LocalDate.parse(record.get("attendanceDate").asText());
+
+        JsonNode created = submit(
+                employee, date, date + "T09:00:00", date + "T18:00:00").getBody();
+        String requestId = created.get("regularizationRequestId").asText();
+        assertThat(created.get("status").asText()).isEqualTo("PENDING");
+
+        ResponseEntity<JsonNode> cancelled = exchange(
+                HttpMethod.POST,
+                "/api/v1/attendance/regularization/" + requestId + "/cancel",
+                null,
+                employee.token());
+        assertThat(cancelled.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(cancelled.getBody().get("status").asText()).isEqualTo("CANCELLED");
+        assertThat(cancelled.getBody().get("attendanceId").isNull()).isTrue();
+        assertThat(cancelled.getBody().get("reviewedAt").isNull()).isTrue();
+
+        ResponseEntity<JsonNode> mine = exchange(
+                HttpMethod.GET, "/api/v1/attendance/regularization/me", null, employee.token());
+        assertThat(mine.getBody()).hasSize(1);
+        assertThat(mine.getBody().get(0).get("status").asText()).isEqualTo("CANCELLED");
+
+        ResponseEntity<JsonNode> unchanged = exchange(
+                HttpMethod.GET, "/api/v1/attendance/" + attendanceId, null, employee.token());
+        assertThat(unchanged.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(unchanged.getBody().get("status").asText()).isEqualTo("PRESENT");
+        assertThat(Instant.parse(unchanged.getBody().get("checkInAt").asText()).toEpochMilli())
+                .isEqualTo(Instant.parse(originalCheckIn).toEpochMilli());
+        assertThat(unchanged.getBody().get("checkOutAt").isNull()).isTrue();
+
+        ResponseEntity<JsonNode> history = exchange(
+                HttpMethod.GET,
+                "/api/v1/attendance/" + attendanceId + "/history",
+                null,
+                employee.token());
+        assertThat(history.getBody()).hasSize(1);
+        assertThat(history.getBody().get(0).get("changeType").asText())
+                .isEqualTo("CHECK_IN");
+    }
+
+    @Test
+    void cancelNonPendingRequestReturns409() {
+        Session admin = registerAndLogin("reg-cancel-approved");
+        Session employee = createTenantUserWithRole(
+                POSTGRES, admin, "reg-cancel-approved-" + admin.slug() + "@example.com",
+                "EMPLOYEE", "Reg", "Approved");
+        LocalDate date = LocalDate.now().minusDays(1);
+        String requestId = submit(
+                employee, date, date + "T09:00:00", null)
+                .getBody().get("regularizationRequestId").asText();
+
+        ResponseEntity<JsonNode> approved = exchange(
+                HttpMethod.POST,
+                "/api/v1/attendance/regularization/" + requestId + "/approve",
+                Map.of(),
+                admin.token());
+        assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        ResponseEntity<JsonNode> cancelled = exchange(
+                HttpMethod.POST,
+                "/api/v1/attendance/regularization/" + requestId + "/cancel",
+                null,
+                employee.token());
+        assertThat(cancelled.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(cancelled.getBody().get("code").asText())
+                .isEqualTo("ATTENDANCE_REGULARIZATION_NOT_PENDING");
+    }
+
+    @Test
+    void cancelOtherEmployeesRequestReturns403() {
+        Session admin = registerAndLogin("reg-cancel-other");
+        Session owner = createTenantUserWithRole(
+                POSTGRES, admin, "reg-cancel-owner-" + admin.slug() + "@example.com",
+                "EMPLOYEE", "Reg", "Owner");
+        Session other = createTenantUserWithRole(
+                POSTGRES, admin, "reg-cancel-other-" + admin.slug() + "@example.com",
+                "EMPLOYEE", "Reg", "Other");
+        LocalDate date = LocalDate.now().minusDays(1);
+        String requestId = submit(
+                owner, date, date + "T09:00:00", null)
+                .getBody().get("regularizationRequestId").asText();
+
+        ResponseEntity<JsonNode> denied = exchange(
+                HttpMethod.POST,
+                "/api/v1/attendance/regularization/" + requestId + "/cancel",
+                null,
+                other.token());
+        assertThat(denied.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(denied.getBody().get("code").asText()).isEqualTo("FORBIDDEN");
+
+        ResponseEntity<JsonNode> stillPending = exchange(
+                HttpMethod.GET,
+                "/api/v1/attendance/regularization/" + requestId,
+                null,
+                owner.token());
+        assertThat(stillPending.getBody().get("status").asText()).isEqualTo("PENDING");
     }
 
     @Test
