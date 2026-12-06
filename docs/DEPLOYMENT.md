@@ -92,7 +92,7 @@ Serve `frontend/dist` as static files through the reverse proxy and proxy
 ## Migrations
 
 Flyway runs on application startup using the `DB_*` migration credentials.
-Migrations V1-V26 must apply in order on an empty PostgreSQL 17 database.
+Migrations V1-V27 must apply in order on an empty PostgreSQL 17 database.
 Never edit an applied migration; add a new one.
 
 Before the first production start:
@@ -100,7 +100,7 @@ Before the first production start:
 1. Create the database and roles.
 2. Take a baseline backup if the database is not empty.
 3. Start the backend once with `SCHEDULER_ENABLED=false`.
-4. Confirm `flyway_schema_history` shows V26 as the latest successful version.
+4. Confirm `flyway_schema_history` shows V27 as the latest successful version.
 5. Sign in as the platform administrator and verify the platform dashboard.
 
 ## First-run checklist

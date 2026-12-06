@@ -7,7 +7,9 @@ Phase 9 turns the security baseline into production readiness:
 - **Audit log.** `vrmhr_audit.audit_events` is append-only (database trigger),
   written in the same transaction as the business change, with request id, IP,
   user agent, actor type, action, entity, and sanitised metadata. Tenant and
-  platform audiences are separated by forced RLS plus explicit query filters.
+  platform audiences are separated by forced RLS: tenant rows require
+  `app.tenant_id`, and platform rows require the transaction-local
+  `app.is_platform_admin` flag (V27) plus an explicit query filter.
   `safe_metadata` filters credential, token, contact, address, birth-date,
   salary, Aadhaar, and PAN keys; employees' names and emails are never placed
   in it.
@@ -29,9 +31,11 @@ Phase 9 turns the security baseline into production readiness:
   keys, and local environment files; `.env.example` contains placeholders only.
 - **Verification.** `AuthSecurityIT`, `SecurityHeadersIT`, `RateLimitFilterTest`,
   `TenantHeaderRejectionFilterTest`, `AuditAccessGuardIT`, `AuditRlsIT`,
-  `AuditRecordingIT`, and `TenantIsolationSweepIT` cover missing/tampered
-  tokens, CSRF resistance, SQL injection as literal text, audit audience
-  separation, append-only rows, and forced RLS on every tenant table.
+  `AuditRecordingIT`, `AuditSafeMetadataIT`, and `TenantIsolationSweepIT`
+  cover missing/tampered tokens, CSRF resistance, SQL injection as literal
+  text, audit audience separation (including the platform-admin flag),
+  append-only rows, PII-free metadata, and forced RLS with cross-tenant reads
+  on every tenant table.
 
 ## Phase 8 Status
 
@@ -559,9 +563,14 @@ in every other environment. It is never enabled in production.
   `vrmhr_audit.audit_events`.
 - Audit rows are append-only; a trigger rejects `UPDATE` and `DELETE`, and no
   tenant interface exposes either operation.
-- Tenant events require `app.tenant_id`; platform events are visible only to
-  `PLATFORM_ADMIN` and carry `tenant_id = NULL`. Neither audience can read the
-  other's rows.
+- Each row records `actor_type` as `USER` (tenant user), `SYSTEM` (scheduled
+  job or system bootstrap), or `PLATFORM_ADMIN`, plus the actor id when one
+  exists.
+- Tenant events require `app.tenant_id`. Platform events carry
+  `tenant_id = NULL` and are visible only when the transaction sets
+  `app.is_platform_admin = 'true'`, which only the `PLATFORM_ADMIN` read path
+  does (V27). Neither audience can read the other's rows, at the API or the
+  database layer.
 - Metadata is a small snapshot. Password, token, cookie, secret, email, phone,
   address, birth-date, salary, Aadhaar, and PAN keys are filtered before the
   insert; callers must still pass the minimum necessary.

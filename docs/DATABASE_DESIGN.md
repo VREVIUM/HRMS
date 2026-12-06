@@ -1126,13 +1126,16 @@ Indexes:
 - `ix_audit_events_tenant_entity (tenant_id, entity_type, entity_id)`
 - `ix_audit_events_platform_occurred (occurred_at DESC) WHERE tenant_id IS NULL`
 
-RLS has two policies: tenant rows require `app.tenant_id` to match, while
-platform rows (`tenant_id IS NULL`) are visible without a tenant setting. The
-application also enforces the audience split: the tenant endpoint filters the
-tenant and requires `AUDIT_LOG_READ`; the platform endpoint requires
-`PLATFORM_ADMIN` and filters `tenant_id IS NULL`. Audit reads run inside
-`TenantAwareTransactionCallback`, because the reading connection needs the
-transaction-local tenant setting for forced RLS.
+RLS has two policies. Tenant rows require `app.tenant_id` to match. Platform
+rows (`tenant_id IS NULL`) require the transaction-local
+`app.is_platform_admin = 'true'` flag introduced by V27; without it a tenant
+session sees zero platform rows even in a raw `SELECT`. The application also
+enforces the audience split: the tenant endpoint filters the tenant and
+requires `AUDIT_LOG_READ`; the platform endpoint requires `PLATFORM_ADMIN`,
+filters `tenant_id IS NULL`, and reads through
+`PlatformAdminTransactionCallback` so the flag is set for the transaction.
+Tenant reads run inside `TenantAwareTransactionCallback`, because the reading
+connection needs the transaction-local tenant setting for forced RLS.
 
 Runtime grants are `SELECT, INSERT` on the table plus execute on the trigger
 function. There is no `UPDATE` or `DELETE` grant.
@@ -1186,6 +1189,27 @@ INSERT, UPDATE` because the row transitions once, plus execute on the trigger.
 gains `last_accrual_run_at TIMESTAMPTZ`, the idempotency marker used by the
 monthly/quarterly/yearly accrual job. V26 seeds `SCHEDULER_JOB_RUN`
 (TENANT_ADMIN, HR_ADMIN).
+
+### V27 - Platform audit RLS hardening
+
+V24's platform policy made `tenant_id IS NULL` rows visible to any session;
+PostgreSQL ORs permissive policies, so a tenant session could read platform
+events at the database layer even though the tenant endpoint filtered them out.
+V27 drops and recreates `audit_events_platform_policy` with an additional
+`current_setting('app.is_platform_admin', true) = 'true'` condition in both
+`USING` and `WITH CHECK`. The flag is set transaction-locally only by
+`PlatformAdminTransactionCallback` in the platform audit read and platform
+event write paths. It is cleared at transaction end and can never leak through
+a pooled connection. The tenant policy is unchanged.
+
+### Backup and restore
+
+`database/backup.sh` writes a compressed custom-format `pg_dump` and verifies
+that it can be listed; `database/restore.sh` restores into a fresh database and
+runs a smoke query. `DatabaseRecoveryIT` proves the procedure by dumping a
+running PostgreSQL 17 Testcontainer, restoring into a second container, and
+comparing row counts. Retention, encryption, and off-host storage are
+operator-managed and are documented in OPERATIONS.md.
 
 ### Dashboard read rule update
 
