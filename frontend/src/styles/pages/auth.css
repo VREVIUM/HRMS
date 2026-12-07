@@ -2,6 +2,37 @@
    Split-screen structure lives in layouts/AuthLayout.tsx; only the
    pieces that Tailwind utilities do not express cleanly live here. */
 
+/* Slow ambient breathing for the marketing panel's decorative glows.
+   Kept subtle so the foreground copy stays the focus. */
+@keyframes auth-ambient-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.6;
+  }
+
+  50% {
+    transform: translate3d(0, -16px, 0) scale(1.06);
+    opacity: 1;
+  }
+}
+
+.auth-glow {
+  animation: auth-ambient-float 14s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.auth-glow-delayed {
+  animation-delay: -7s;
+  animation-duration: 18s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-glow {
+    animation: none;
+  }
+}
+
 .auth-section-title {
   font-size: 16px;
   font-weight: 600;

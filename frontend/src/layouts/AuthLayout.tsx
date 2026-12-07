@@ -51,11 +51,15 @@ export function AuthLayout({ children }: AuthLayoutProps) {
       {/* Form column */}
       <div className="relative z-10 flex w-full flex-col items-center justify-center p-6 pb-20 sm:p-12 sm:pb-24 lg:w-1/2">
         <div className="w-full max-w-md">
-          <img
-            src="/brand/vrevium-hris-logo.png"
-            className="mb-8 h-10 w-auto object-contain"
-            alt="VREVIUM HRIS"
-          />
+          {/* The HRIS lockup ships on an opaque navy plate with white type, so it
+              is presented as a deliberate brand badge rather than blended. */}
+          <div className="mb-8 inline-flex items-center rounded-xl bg-brand-navy px-4 py-3">
+            <img
+              src="/brand/vrevium-hris-logo.png"
+              className="h-9 w-auto object-contain"
+              alt="VREVIUM HRIS"
+            />
+          </div>
           {children ?? <Outlet />}
         </div>
 
@@ -65,11 +69,11 @@ export function AuthLayout({ children }: AuthLayoutProps) {
       </div>
 
       {/* Marketing / branding column */}
-      <aside className="relative hidden w-1/2 flex-col justify-between overflow-hidden bg-brand-navy p-12 lg:sticky lg:top-0 lg:flex lg:h-screen">
+      <aside className="relative hidden w-1/2 flex-col justify-between overflow-hidden bg-gradient-to-br from-brand-navy to-[#0a1124] p-12 lg:sticky lg:top-0 lg:flex lg:h-screen">
         {/* Decorative background */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-          <div className="absolute -top-32 -right-32 h-96 w-96 rounded-full bg-brand-blue/20 blur-3xl" />
-          <div className="absolute -bottom-40 -left-24 h-96 w-96 rounded-full bg-brand-teal/10 blur-3xl" />
+          <div className="auth-glow absolute -top-32 -right-32 h-96 w-96 rounded-full bg-brand-blue/20 blur-3xl" />
+          <div className="auth-glow auth-glow-delayed absolute -bottom-40 -left-24 h-96 w-96 rounded-full bg-brand-teal/10 blur-3xl" />
           <div className="absolute inset-y-0 left-12 right-12 border-x border-white/10" />
           <div className="absolute inset-x-0 top-24 bottom-24 border-y border-white/10" />
         </div>
