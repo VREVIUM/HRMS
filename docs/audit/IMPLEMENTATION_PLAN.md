@@ -62,11 +62,11 @@ The product target is a multi-tenant HRIS that an Indian HR administrator can ru
 | Tests | `GlobalErrorIT`: 401 body shape, `correlationId == X-Request-Id`, 400 on unknown job. Extend `AuthSecurityIT` for the hashed attempt row. |
 
 **Exit criteria**
-- [ ] `GET /api/v1/employees` without a token returns `401` with `{"code":"UNAUTHORIZED",…,"correlationId":"<same as X-Request-Id>"}` (API-004).
-- [ ] Any 4xx/5xx body's `correlationId` equals the response `X-Request-Id` (BE-003).
-- [ ] `POST /api/v1/scheduler/jobs/nope/run` returns 400, not 500 (BE-004).
-- [ ] `SELECT email FROM vrmhr_auth.auth_login_attempts` returns no readable address in a seeded run (SEC-001).
-- [ ] Metrics are reachable by the documented mechanism in a prod-profile smoke run (SEC-004).
+- [x] `GET /api/v1/employees` without a token returns `401` with `{"code":"UNAUTHORIZED",…,"correlationId":"<same as X-Request-Id>"}` (API-004).
+- [x] Any 4xx/5xx body's `correlationId` equals the response `X-Request-Id` (BE-003).
+- [x] `POST /api/v1/scheduler/jobs/nope/run` returns 400, not 500 (BE-004).
+- [x] `SELECT email FROM vrmhr_auth.auth_login_attempts` returns no readable address in a seeded run (SEC-001).
+- [x] Metrics are reachable by the documented mechanism in a prod-profile smoke run (SEC-004).
 - [x] Backend suite green; no frontend file changed.
 
 **Outcome:** API-004, BE-003, BE-004, SEC-001 and SEC-004 closed; SEC-006 closed early (root template replaced). SEC-005 recorded as a deployment precondition with the startup assertion deferred to Phase F. Full backend suite after the combined A+B tree: 48 IT classes, 233 tests, 0 failures, 0 errors, 0 skipped (was 226; Phase A added 7 tests). No frontend file changed. Evidence: `docs/PHASE_10_A_REPORT.md`.
@@ -98,11 +98,11 @@ The product target is a multi-tenant HRIS that an Indian HR administrator can ru
 | Tests | `AdminDashboardIT`: not-marked is derived from roster; totals reconcile; `SECURITY`/`EMPLOYEE` role nulls. `ManagerDashboardIT`: independently-null approvals. `PlatformDashboardIT`: `inactive` arithmetic. Contract test: a JSON snapshot of all four dashboard payloads (API-005 groundwork). |
 
 **Exit criteria**
-- [ ] On a tenant with 40 active employees and zero attendance rows, `/dashboard/admin` returns `notMarked = 40` and `present = 0` (BE-001).
-- [ ] `totalEmployees == activeEmployees + inactiveEmployees + onNoticeEmployees + terminatedEmployees` for seeded data (BE-002).
-- [ ] A manager without `ATTENDANCE_REGULARIZATION_READ` receives `regularizations: null`, not `0` (API-003).
-- [ ] `types.ts` fields are a super-set-equal match of every dashboard record (API-001); a TypeScript `satisfies` assertion against a checked-in payload fixture fails on any drift.
-- [ ] `MASTER_ROADMAP.md` names the current branch and contains a Phase 10 entry.
+- [x] On a tenant with 40 active employees and zero attendance rows, `/dashboard/admin` returns `notMarked = 40` and `present = 0` (BE-001).
+- [x] `totalEmployees == activeEmployees + inactiveEmployees + onNoticeEmployees + terminatedEmployees` for seeded data (BE-002).
+- [x] A manager without `ATTENDANCE_REGULARIZATION_READ` receives `regularizations: null`, not `0` (API-003).
+- [x] `types.ts` fields are a super-set-equal match of every dashboard record (API-001); a TypeScript `satisfies` assertion against a checked-in payload fixture fails on any drift.
+- [x] `MASTER_ROADMAP.md` names the current branch and contains a Phase 10 entry.
 - [x] No dashboard link is rendered for a section the user cannot read (API-002).
 
 **Outcome:** API-001, API-002, API-003, BE-001, BE-002, BE-005 and DB-001 closed; DOC-001, DOC-002, DOC-004, DOC-006 and DOC-007 closed. API-005 is BLOCKED (deferred to Phase F, not waived) and recorded in `BUGS_AND_GAPS.md`. Backend: 233 tests green; frontend `tsc`, lint 0/0, 183 tests and build green at the Phase C gate. Evidence: `docs/PHASE_10_B_REPORT.md`.
@@ -132,12 +132,12 @@ The product target is a multi-tenant HRIS that an Indian HR administrator can ru
 | Tests | `DashboardLayout.test.tsx` with four roles (NAV-001, NAV-006). `ConfirmDialog`/`Toast`/`DataTable` unit tests. Keyboard test for the drawer (Escape returns focus to trigger). |
 
 **Exit criteria**
-- [ ] `grep -rho "bg-white rounded-xl" frontend/src` → 0 for new code; the primitive adoption table in the phase report lists every migrated file (DS-001).
-- [ ] An `EMPLOYEE` user's sidebar contains no `Audit Log`, no `System Health`, no `Organization` group (NAV-001, SEC-002).
-- [ ] Tab order on a 390 px viewport never enters the closed drawer; Escape closes it and returns focus to the trigger (NAV-004).
-- [ ] Every nav link has an accessible name in both expanded and collapsed states (NAV-005).
-- [ ] All 12 `window.confirm` call sites replaced; `grep -c window.confirm` → 0 (FE-002).
-- [ ] One `ErrorBoundary` renders a recoverable panel instead of a white screen (FE-006).
+- [x] `grep -rho "bg-white rounded-xl" frontend/src` → 0 for new code; the primitive adoption table in the phase report lists every migrated file (DS-001).
+- [x] An `EMPLOYEE` user's sidebar contains no `Audit Log`, no `System Health`, no `Organization` group (NAV-001, SEC-002).
+- [x] Tab order on a 390 px viewport never enters the closed drawer; Escape closes it and returns focus to the trigger (NAV-004).
+- [x] Every nav link has an accessible name in both expanded and collapsed states (NAV-005).
+- [x] All 12 `window.confirm` call sites replaced; `grep -c window.confirm` → 0 (FE-002).
+- [x] One `ErrorBoundary` renders a recoverable panel instead of a white screen (FE-006).
 - [x] Header exposes an account menu with a working Sign out flow (NAV-002).
 
 **Outcome:** 15 primitives shipped with unit tests; the shell was rebuilt (permission-filtered groups, drawer, account menu, breadcrumbs, skip link, persisted collapse, tenant display name) and all 12 `window.confirm` sites replaced. DS-002/DataTable adoption is deferred to Phase 10-E per this phase's own risk register ("module-by-module adoption happens in Phase E"); DS-004 and DS-005 are Phase E by the traceability matrix. Frontend gate: `tsc` 0, lint 0/0 on 170 files, 48 test files / 187 tests, build 876.19 kB (230.27 kB gzip). Evidence: `docs/PHASE_10_C_REPORT.md`.
