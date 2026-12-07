@@ -72,7 +72,13 @@ cp .env.example .env
 #   DB_URL, DB_USERNAME, DB_PASSWORD,
 #   APP_DB_RUNTIME_USERNAME, APP_DB_RUNTIME_PASSWORD, JWT_SECRET
 #   (plus optional: APP_PLATFORM_ADMIN_PASSWORD, FRONTEND_BASE_URL, CORS_ALLOWED_ORIGINS)
+#
+# Generate JWT_SECRET (must be >= 32 bytes):
+#   Linux/macOS:  openssl rand -base64 48
+#   PowerShell:   $b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
 ```
+
+`DB_PASSWORD` in `backend/.env` must match `DB_PASSWORD` in `database/.env`.
 
 ### 3. Frontend Configuration (optional)
 ```bash
@@ -211,6 +217,42 @@ Backups stored in `backups/` directory (auto-created):
 ---
 
 ## Troubleshooting
+
+### Missing required env vars
+
+If startup stops with `Missing required env vars: JWT_SECRET`:
+
+1. Generate a secret of at least 32 bytes:
+   ```powershell
+   $b = New-Object byte[] 48
+   [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+   [Convert]::ToBase64String($b)
+   ```
+2. Add it to `backend/.env`:
+   ```dotenv
+   JWT_SECRET=<generated-value>
+   ```
+3. Confirm `DB_PASSWORD` is identical in `backend/.env` and `database/.env`, then rerun the launcher.
+
+### Database password authentication failed
+
+PostgreSQL only applies `DB_PASSWORD` the first time the data volume is initialized.
+If you change `DB_PASSWORD` later, the running container keeps the old password and
+the backend fails with `password authentication failed for user "vrevium_app"`.
+
+Choose one:
+
+1. Restore the previous `DB_PASSWORD` in `backend/.env` and `database/.env`.
+2. Reset the roles to the new password (requires the current/old password or a
+   superuser connection; running `psql` inside the container uses the local
+   trusted socket):
+   ```bash
+   docker exec -it vrevium-hris-postgres psql -U vrevium_app -d vrevium_hris \
+     -c "ALTER ROLE vrevium_app WITH PASSWORD '<new-password>';" \
+     -c "ALTER ROLE vrevium_runtime WITH PASSWORD '<new-runtime-password>';"
+   ```
+3. Recreate the development database (menu option 3, or `--action remove-db`).
+   **This deletes all local data.**
 
 ### Port Conflicts
 ```bash
