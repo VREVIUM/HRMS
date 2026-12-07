@@ -51,15 +51,11 @@ export function AuthLayout({ children }: AuthLayoutProps) {
       {/* Form column */}
       <div className="relative z-10 flex w-full flex-col items-center justify-center p-6 pb-20 sm:p-12 sm:pb-24 lg:w-1/2">
         <div className="w-full max-w-md">
-          {/* The HRIS lockup ships on an opaque navy plate with white type, so it
-              is presented as a deliberate brand badge rather than blended. */}
-          <div className="mb-8 inline-flex items-center rounded-xl bg-brand-navy px-4 py-3">
-            <img
-              src="/brand/vrevium-hris-logo.png"
-              className="h-9 w-auto object-contain"
-              alt="VREVIUM HRIS"
-            />
-          </div>
+          <img
+            src="/brand/vrevium-hris-logo-on-light.png"
+            className="mb-8 h-10 w-auto object-contain"
+            alt="VREVIUM HRIS"
+          />
           {children ?? <Outlet />}
         </div>
 
