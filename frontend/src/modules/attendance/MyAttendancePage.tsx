@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { useAuth } from '../../auth/AuthContext'
 import { RequirePermission } from '../../components/RequirePermission'
+import { StatusBadge } from '../../components/StatusBadge'
 import { checkIn, checkOut, fetchMyAttendance } from './api'
 import {
   currentMonthValue,
@@ -11,7 +12,6 @@ import {
   formatMinutes,
   formatTime,
   monthRange,
-  statusClass,
   statusLabel,
 } from './format'
 
@@ -210,13 +210,10 @@ export function MyAttendancePage() {
                             {formatDate(record.attendanceDate)}
                           </td>
                           <td className="px-4 py-3 text-sm">
-                            <span
-                              className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full ${statusClass(
-                                record.status
-                              )}`}
-                            >
-                              {statusLabel(record.status)}
-                            </span>
+                            <StatusBadge
+                              status={record.status}
+                              label={statusLabel(record.status)}
+                            />
                           </td>
                           <td className="px-4 py-3 text-sm text-text-secondary">
                             {formatTime(record.checkInAt)}

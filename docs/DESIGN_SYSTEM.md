@@ -2188,3 +2188,34 @@ The objective is not to build the most visually complicated HRMS.
 The objective is to build a product that Indian businesses can use confidently every day.
 
 **No unnecessary complexity. No inconsistent interfaces. No decorative functionality. No compromise on usability, security or data accuracy.**
+
+---
+
+## Appendix A — Component implementation status (Phase 10-C)
+
+React primitives are canonical (Section 7). The legacy `.card`, `.btn-*` and
+`.badge-*` CSS classes had zero usages and were removed in Phase 10-C.
+
+| Component | File | Status |
+|---|---|---|
+| Button (incl. `gradient`) | `components/ui/Button.tsx` | Shipped (forwardRef) |
+| Card | `components/ui/Card.tsx` | Shipped |
+| Badge / StatusBadge | `components/ui/Badge.tsx`, `components/StatusBadge.tsx` | Shipped; one status→tone map (`LATE`, `HALF_DAY`, `ON_LEAVE`, `HOLIDAY`, `WEEKLY_OFF` included) |
+| PageHeader | `components/ui/PageHeader.tsx` | Shipped; adoption tracked per module in Phase 10-E |
+| DataTable | `components/ui/DataTable.tsx` | Shipped (loading/empty/error/sort/pagination) |
+| EmptyState / ErrorState | `components/ui/{EmptyState,ErrorState}.tsx` | Shipped |
+| Skeleton / SkeletonText / SkeletonTable / SkeletonCards | `components/ui/Skeleton.tsx` | Shipped |
+| Toast | `components/ui/Toast.tsx` + `toastContext.ts` | Shipped; module adoption in Phase 10-E |
+| ConfirmDialog + `useConfirm` | `components/ui/ConfirmDialog.tsx`, `useConfirm.tsx` | Shipped; all 12 `window.confirm` sites replaced |
+| Tabs | `components/ui/Tabs.tsx` | Shipped; employee-detail split in Phase 10-E (DS-005) |
+| Drawer | `components/ui/Drawer.tsx` | Shipped (Escape, focus trap, scroll lock, hidden when closed) |
+| Tooltip | `components/ui/Tooltip.tsx` | Shipped |
+| Menu (dropdown) | `components/ui/Menu.tsx` | Shipped; used by the header account menu |
+| Avatar | `components/ui/Avatar.tsx` | Shipped |
+| SearchInput | `components/ui/SearchInput.tsx` | Shipped (debounced) |
+| StatCard | `components/ui/StatCard.tsx` | Shipped |
+| ChartCard | `components/ui/ChartCard.tsx` | Shipped (required text summary) |
+| AppErrorBoundary | `components/AppErrorBoundary.tsx` | Shipped around the shell outlet |
+
+Route-state matrix (loading / empty / error / denied) per route is recorded in
+`docs/PHASE_10_C_REPORT.md`; modules adopt the primitives in Phase 10-E.

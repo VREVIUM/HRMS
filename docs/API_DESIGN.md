@@ -226,6 +226,7 @@ Requires `Authorization: Bearer <accessToken>`. Response `200 OK`:
   "userId": "uuid",
   "tenantId": "uuid",
   "tenantSlug": "acme",
+  "tenantDisplayName": "Acme Pvt Ltd",
   "email": "admin@acme.example",
   "fullName": "Asha Rao",
   "roles": ["TENANT_ADMIN"],
@@ -234,7 +235,10 @@ Requires `Authorization: Bearer <accessToken>`. Response `200 OK`:
 }
 ```
 
-For platform administrators, `tenantId` and `tenantSlug` are `null`.
+For platform administrators, `tenantId`, `tenantSlug` and `tenantDisplayName` are `null`.
+
+`tenantDisplayName` is `tenant_tenants.display_name`; the UI renders it as the
+organisation context (the slug remains available for support and links).
 
 #### Verify Email
 
@@ -1622,7 +1626,7 @@ means "not permitted" and never "no data".
 
 | Section | Fields | Gated by |
 |---------|--------|----------|
-| `employees` | `totalEmployees`, `activeEmployees`, `inactiveEmployees`, `onNoticeEmployees` | `EMPLOYEE_READ` |
+| `employees` | `totalEmployees`, `activeEmployees`, `inactiveEmployees`, `onNoticeEmployees`, `terminatedEmployees` | `EMPLOYEE_READ` |
 | `attendanceToday` | `date`, `present`, `workFromHome`, `halfDays`, `absent`, `onLeave`, `weeklyOff`, `holiday`, `notMarked` | `ATTENDANCE_READ` |
 | `leave` | `pendingApprovals`, `approvedThisMonth`, `employeesOnLeaveToday` | `LEAVE_REQUEST_READ` |
 | `upcomingHolidays` | `holidayDate`, `holidayName`, `applicableWorkLocationId`, `applicableWorkLocationName` | `ATTENDANCE_READ` |
@@ -1634,7 +1638,15 @@ means "not permitted" and never "no data".
 `notMarked`. `present` counts `PRESENT` plus `WORK_FROM_HOME`; `WORK_FROM_HOME`
 is also exposed as its own `workFromHome` count (a subset of `present`), and
 `HALF_DAY` is reported separately as `halfDays` and is not folded into
-`present`. `upcomingHolidays` covers the next 30 tenant-local days and includes
+`present`. `notMarked` is **derived from the active roster**, not from stored
+`NOT_MARKED` rows (BE-001): it is the active headcount minus the sum of
+`present`, `halfDays`, `absent`, `onLeave`, `weeklyOff`, and `holiday` for the
+day, floored at zero. A working morning with no attendance rows therefore reads
+as the full active headcount not marked, which is different from (and never
+labelled) absent. The four `employees` buckets always sum to `totalEmployees`
+(BE-002); `terminatedEmployees` is the remainder after `active`, `inactive`,
+and `onNotice`, matched to the closed status set in README §7.3.
+`upcomingHolidays` covers the next 30 tenant-local days and includes
 global holidays plus holidays for the employee's applicable work locations. The
 same holiday on multiple locations (or a global and location holiday on the
 same date) is returned once per calendar date. `recentActivity` reads the
@@ -1650,20 +1662,25 @@ Phase 9).
 |---------|--------|----------|
 | `team` | `teamSize`, `directReports` | `EMPLOYEE_READ_TEAM` |
 | `teamAttendanceToday` | `date`, `present`, `workFromHome`, `halfDays`, `absent`, `onLeave`, `weeklyOff`, `holiday`, `notMarked` | `ATTENDANCE_TEAM_READ` |
-| `pendingTeamApprovals` | `leaveRequests`, `regularizations` | `LEAVE_REQUEST_READ_TEAM` / `ATTENDANCE_REGULARIZATION_READ` |
+| `pendingTeamApprovals` | `leaveRequests` (`number` or `null`), `regularizations` (`number` or `null`) | `LEAVE_REQUEST_READ_TEAM` / `ATTENDANCE_REGULARIZATION_READ`, each independently |
 | `teamLeaveCalendar` | `employeeId`, `employeeCode`, `employeeName`, `leaveTypeCode`, `leaveTypeName`, `startDate`, `endDate`, `halfDay` | `LEAVE_REQUEST_READ_TEAM` |
 
 Team membership is resolved with one recursive CTE (depth cap 50) from the
 caller's linked employee. The caller is excluded from `team`; `directReports`
 counts only depth 1 and `teamSize` counts the whole chain. A user with team
-permissions but no linked employee receives `404` with `{"canLink": false}`. A
+permissions but no linked employee receives `404` with
+`{"canLink": false, "correlationId": "<request id>"}`. A
 caller with no team scope returns a permitted but empty team rather than a
 failure. `teamAttendanceToday` uses exactly the same status set and definition
 as the admin `attendanceToday`: `present` counts `PRESENT` plus `WORK_FROM_HOME`,
 `workFromHome` is a separate subset, `HALF_DAY` is reported only as `halfDays`,
 and `absent`, `onLeave`, `weeklyOff`, `holiday`, and `notMarked` are their own
 counts. The same roster therefore produces the same present/work-from-home/
-half-day split on both dashboards.
+half-day split on both dashboards. Each `pendingTeamApprovals` sub-field is
+`null` on its own when the caller may not read that section (API-003): a
+manager with `LEAVE_REQUEST_READ_TEAM` but without
+`ATTENDANCE_REGULARIZATION_READ` receives a numeric `leaveRequests` and a `null`
+`regularizations`, never a zero.
 
 ### Employee dashboard
 
@@ -1674,14 +1691,15 @@ half-day split on both dashboards.
 | `profile` | `employeeId`, `employeeCode`, `fullName`, `designationName`, `departmentName`, `workLocationName`, `employmentStatus`, `dateOfJoining`, `reportingManagerName` | `EMPLOYEE_READ_SELF` |
 | `todayShift` | `shiftId`, `shiftCode`, `shiftName`, `startTime`, `endTime`, `isOvernight`, `endsAtLocal`, `endsAtNextDay` | `SHIFT_SELF_READ` |
 | `todayAttendance` | `attendanceId`, `attendanceDate`, `status`, `checkInAt`, `checkOutAt`, `workedMinutes`, `canCheckIn`, `canCheckOut` | `ATTENDANCE_SELF_READ` |
-| `monthAttendance` | `year`, `month`, `presentDays`, `halfDays`, `absentDays`, `onLeaveDays`, `weeklyOffDays`, `holidayDays`, `notMarkedDays`, `totalWorkedMinutes` | `ATTENDANCE_SELF_READ` |
+| `monthAttendance` | `year`, `month`, `presentDays`, `halfDays`, `absentDays`, `onLeaveDays`, `weeklyOffDays`, `holidayDays`, `notMarkedDays`, `totalWorkedMinutes`, `lateDays`, `earlyDepartures` | `ATTENDANCE_SELF_READ` |
 | `leaveBalances` | `leaveTypeId`, `leaveTypeCode`, `leaveTypeName`, `balanceDays`, `usedDays`, `annualEntitlementDays` | `LEAVE_BALANCE_SELF_READ` |
 | `pendingLeaveRequests` | Count | `LEAVE_REQUEST_SELF_READ` or `LEAVE_REQUEST_SELF_CREATE` |
 | `recentLeaveRequests` | `leaveRequestId`, `leaveTypeCode`, `startDate`, `endDate`, `totalDays`, `status`, `appliedAt` | `LEAVE_REQUEST_SELF_READ` or `LEAVE_REQUEST_SELF_CREATE` |
 
 Self-service identity maps the authenticated email to
 `emp_employees.official_email` (D-25). When no employee is linked, the endpoint
-returns `404` with `{"canLink": false}` so the UI can offer linking instead of a
+returns `404` with `{"canLink": false, "correlationId": "<request id>"}` so the
+UI can offer linking instead of a
 generic error. `todayShift` returns the shift assignment active at the current
 instant, not merely the assignment whose effective range covers today's calendar
 date. If the current instant is inside yesterday's overnight shift, that shift
@@ -1706,13 +1724,16 @@ on the existing attendance endpoints; the dashboard only reports
 This is a tenant registry overview only (D-52). It returns no employee,
 attendance, leave, or other tenant business data. Tenant counts follow the
 Phase 3 status mapping: `1` active, `2` suspended, everything else inactive.
+`inactiveTenants` is computed as `totalTenants - activeTenants -
+suspendedTenants`, so the four counters always reconcile even if a new status
+value is introduced (DB-001).
 
 ### Phase 8 Errors
 
 | Code | HTTP | Meaning |
 |------|------|---------|
 | `FORBIDDEN` | 403 | Caller lacks every authority required by the endpoint, or the endpoint does not match the caller's role scope |
-| _(no error code)_ | 404 | The caller has no linked employee profile; body is `{"canLink": false}` instead of the standard error shape |
+| _(no error code)_ | 404 | The caller has no linked employee profile; body is `{"canLink": false, "correlationId": "<request id>"}` instead of the standard error shape |
 | `UNAUTHORIZED` | 401 | Missing, expired, or invalid access token |
 
 Phase 8 adds no permission seeds. It reuses `EMPLOYEE_READ`,
@@ -1722,6 +1743,25 @@ Phase 8 adds no permission seeds. It reuses `EMPLOYEE_READ`,
 `LEAVE_REQUEST_READ_TEAM`, `LEAVE_REQUEST_SELF_READ`,
 `LEAVE_REQUEST_SELF_CREATE`, `LEAVE_BALANCE_SELF_READ`, and
 `SHIFT_SELF_READ`.
+
+## README §16 Deviations (DOC-004)
+
+`README.md` §16 is the original API contract proposal and is not edited (it is
+the PRD). `API_DESIGN.md` is the implemented contract. Where the two differ,
+the implemented path below is authoritative:
+
+| README §16 proposal | Implemented | Reason |
+|---|---|---|
+| `GET/PUT /api/v1/tenant/profile` | `GET/PUT /api/v1/org/profile` | Organisation data moved to its own module in Phase 4; `tenant` is the platform registry, not the tenant's own profile. |
+| `GET/POST /api/v1/departments` | `GET/POST /api/v1/org/departments` | All organisation master data is namespaced under `/org`. |
+| `GET/POST /api/v1/designations` | `/api/v1/org/designations` | Same namespacing rule. |
+| `GET/POST /api/v1/branches` | `/api/v1/org/branches` | Same namespacing rule. |
+| `POST /api/v1/employees/{id}/status` | `PATCH /api/v1/employees/{employeeId}/status` | Status is a partial update; the parameter is named for the resource. |
+| `GET /api/v1/employees/{id}` | `GET /api/v1/employees/{employeeId}` | Consistent path-variable naming. |
+
+No other README §16 path is used by the frontend or implemented by a
+controller. Permissions, DTO fields, and error codes follow the tables in this
+document.
 
 ## Error Response
 

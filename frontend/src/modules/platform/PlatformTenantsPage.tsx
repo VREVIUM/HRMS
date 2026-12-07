@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../services/api'
 import { useAuth } from '../../auth/AuthContext'
+import { Badge, type BadgeTone } from '../../components/ui/Badge'
 import type { PageResponse, PlatformTenantSummary } from '../../types/auth'
 
 const PAGE_SIZE = 10
@@ -16,14 +17,14 @@ function statusLabel(status: number): string {
   return 'Inactive'
 }
 
-function statusClasses(status: number): string {
+function statusTone(status: number): BadgeTone {
   if (status === 1) {
-    return 'bg-green-50 text-green-700'
+    return 'success'
   }
   if (status === 2) {
-    return 'bg-red-50 text-red-700'
+    return 'error'
   }
-  return 'bg-surface-muted text-text-secondary'
+  return 'neutral'
 }
 
 export function PlatformTenantsPage() {
@@ -130,13 +131,9 @@ export function PlatformTenantsPage() {
                       </td>
                       <td className="px-4 py-3 text-text-secondary">{tenant.businessEmail}</td>
                       <td className="px-4 py-3">
-                        <span
-                          className={`px-2 py-1 rounded-full text-xs font-medium ${statusClasses(
-                            tenant.status
-                          )}`}
-                        >
+                        <Badge tone={statusTone(tenant.status)}>
                           {statusLabel(tenant.status)}
-                        </span>
+                        </Badge>
                       </td>
                       <td className="px-4 py-3 text-text-secondary">
                         {new Date(tenant.createdAt).toLocaleDateString()}

@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
+import { useConfirm } from '../../components/ui/useConfirm'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { SelectField, TextField } from '../../components/FormFields'
@@ -121,6 +122,7 @@ export function EmployeeAddressesSection({
   const [values, setValues] = useState<Record<string, string>>({ ...emptyAddress })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [actionError, setActionError] = useState<string | null>(null)
+  const { confirm, dialog } = useConfirm()
 
   const query = useQuery({
     queryKey: ['employee-addresses', employeeId],
@@ -205,6 +207,7 @@ export function EmployeeAddressesSection({
 
   return (
     <section className={cardClasses} aria-label="Employee addresses">
+      {dialog}
       <SectionHeader
         title="Addresses"
         description="Current and permanent address records."
@@ -330,8 +333,14 @@ export function EmployeeAddressesSection({
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (window.confirm('Delete this address?')) {
+                    onClick={async () => {
+                      const confirmed = await confirm({
+                        title: 'Delete address?',
+                        description: 'This removes the address from the employee record.',
+                        confirmLabel: 'Delete',
+                        tone: 'destructive',
+                      })
+                      if (confirmed) {
                         deleteMutation.mutate(address.employeeAddressId)
                       }
                     }}
@@ -375,6 +384,7 @@ export function EmployeeContactsSection({
   const [values, setValues] = useState<Record<string, string>>({ ...emptyContact })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [actionError, setActionError] = useState<string | null>(null)
+  const { confirm, dialog } = useConfirm()
 
   const query = useQuery({
     queryKey: ['employee-contacts', employeeId],
@@ -462,6 +472,7 @@ export function EmployeeContactsSection({
 
   return (
     <section className={cardClasses} aria-label="Employee contacts">
+      {dialog}
       <SectionHeader
         title="Contacts"
         description="Personal email, phone, and emergency contacts."
@@ -558,8 +569,14 @@ export function EmployeeContactsSection({
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (window.confirm('Delete this contact?')) {
+                    onClick={async () => {
+                      const confirmed = await confirm({
+                        title: 'Delete contact?',
+                        description: 'This removes the emergency contact from the employee record.',
+                        confirmLabel: 'Delete',
+                        tone: 'destructive',
+                      })
+                      if (confirmed) {
                         deleteMutation.mutate(contact.employeeContactId)
                       }
                     }}
@@ -598,6 +615,7 @@ export function EmployeeDocumentsSection({
   const [values, setValues] = useState<Record<string, string>>({ ...emptyDocument })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [actionError, setActionError] = useState<string | null>(null)
+  const { confirm, dialog } = useConfirm()
 
   const query = useQuery({
     queryKey: ['employee-documents', employeeId],
@@ -682,6 +700,7 @@ export function EmployeeDocumentsSection({
 
   return (
     <section className={cardClasses} aria-label="Employee documents">
+      {dialog}
       <SectionHeader
         title="Documents"
         description="Metadata and links for employee documents. Files are stored externally."
@@ -800,8 +819,14 @@ export function EmployeeDocumentsSection({
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (window.confirm('Delete this document?')) {
+                    onClick={async () => {
+                      const confirmed = await confirm({
+                        title: 'Delete document?',
+                        description: 'This permanently removes the document from the employee record.',
+                        confirmLabel: 'Delete',
+                        tone: 'destructive',
+                      })
+                      if (confirmed) {
                         deleteMutation.mutate(document.employeeDocumentId)
                       }
                     }}

@@ -2,6 +2,8 @@ export interface AuthUser {
   userId: string
   tenantId: string | null
   tenantSlug: string | null
+  /** Organisation display name from `tenant_tenants.display_name` (NAV-010). */
+  tenantDisplayName?: string | null
   email: string
   fullName: string
   roles: string[]

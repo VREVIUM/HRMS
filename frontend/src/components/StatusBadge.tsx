@@ -6,6 +6,11 @@ const STATUS_TONES: Record<string, BadgeTone> = {
   APPROVED: 'success',
   ON_NOTICE: 'warning',
   PENDING: 'warning',
+  LATE: 'warning',
+  HALF_DAY: 'warning',
+  ON_LEAVE: 'info',
+  HOLIDAY: 'info',
+  WEEKLY_OFF: 'neutral',
   INACTIVE: 'neutral',
   TERMINATED: 'error',
   ABSENT: 'error',
@@ -20,10 +25,10 @@ const STATUS_LABELS: Record<string, string> = {
   TERMINATED: 'Terminated',
 }
 
-export function StatusBadge({ status }: { status: string }) {
-  const label = STATUS_LABELS[status] ?? status
+export function StatusBadge({ status, label }: { status: string; label?: string }) {
+  const text = label ?? STATUS_LABELS[status] ?? status
   const tone = STATUS_TONES[status] ?? 'neutral'
-  return <Badge tone={tone}>{label}</Badge>
+  return <Badge tone={tone}>{text}</Badge>
 }
 
 export function ActiveBadge({ active }: { active: boolean }) {

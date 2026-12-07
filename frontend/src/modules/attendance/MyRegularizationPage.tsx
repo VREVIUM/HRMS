@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { RequirePermission } from '../../components/RequirePermission'
+import { useConfirm } from '../../components/ui/useConfirm'
 import { TextAreaField, TextField } from '../../components/FormFields'
 import {
   cancelRegularization,
@@ -58,6 +59,7 @@ const emptyForm: RegularizationFormValues = {
 
 export function MyRegularizationPage() {
   const queryClient = useQueryClient()
+  const { confirm, dialog } = useConfirm()
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
   const [cancelError, setCancelError] = useState<string | null>(null)
@@ -118,10 +120,12 @@ export function MyRegularizationPage() {
     },
   })
 
-  const onCancel = (requestId: string, attendanceDate: string) => {
-    const confirmed = window.confirm(
-      `Cancel the regularization request for ${formatDate(attendanceDate)}?`
-    )
+  const onCancel = async (requestId: string, attendanceDate: string) => {
+    const confirmed = await confirm({
+      title: 'Cancel regularization request?',
+      description: `Cancel the regularization request for ${formatDate(attendanceDate)}?`,
+      confirmLabel: 'Cancel request',
+    })
     if (!confirmed) {
       return
     }
@@ -135,6 +139,7 @@ export function MyRegularizationPage() {
   return (
     <RequirePermission permission="ATTENDANCE_REGULARIZATION_SELF_CREATE">
       <div className="max-w-5xl mx-auto space-y-4">
+        {dialog}
         <div>
           <h1 className="text-2xl font-semibold text-text-primary">My Regularizations</h1>
           <p className="text-text-secondary mt-1">

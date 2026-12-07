@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { useAuth } from '../../auth/AuthContext'
 import { RequirePermission } from '../../components/RequirePermission'
+import { useConfirm } from '../../components/ui/useConfirm'
 import {
   deleteShift,
   fetchShift,
@@ -27,6 +28,7 @@ export function ShiftDetailPage() {
   const canWrite = user?.permissions.includes('SHIFT_WRITE') ?? false
   const canReadAssignments =
     user?.permissions.includes('SHIFT_ASSIGNMENT_READ') ?? false
+  const { confirm, dialog } = useConfirm()
   const [actionError, setActionError] = useState<string | null>(null)
 
   const shiftQuery = useQuery({
@@ -134,12 +136,15 @@ export function ShiftDetailPage() {
                   <button
                     type="button"
                     disabled={deleteMutation.isPending}
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          'Delete this shift? Shifts with assignment history cannot be deleted.'
-                        )
-                      ) {
+                    onClick={async () => {
+                      const confirmed = await confirm({
+                        title: 'Delete shift?',
+                        description:
+                          'Shifts with assignment history cannot be deleted; deactivate them instead.',
+                        confirmLabel: 'Delete shift',
+                        tone: 'destructive',
+                      })
+                      if (confirmed) {
                         deleteMutation.mutate()
                       }
                     }}
@@ -147,6 +152,7 @@ export function ShiftDetailPage() {
                   >
                     Delete shift
                   </button>
+                  {dialog}
                 </div>
               )}
             </div>

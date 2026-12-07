@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { useAuth } from '../../auth/AuthContext'
 import { RequireAnyPermission } from '../../components/RequirePermission'
+import { useConfirm } from '../../components/ui/useConfirm'
 import { SelectField, TextAreaField, TextField } from '../../components/FormFields'
 import {
   applyLeave,
@@ -59,6 +60,7 @@ const emptyForm: ApplyFormValues = {
 export function MyLeavePage() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
+  const { confirm, dialog } = useConfirm()
   const [year, setYear] = useState(currentYear)
   const [status, setStatus] = useState('')
   const [previewEnabled, setPreviewEnabled] = useState(false)
@@ -182,6 +184,7 @@ export function MyLeavePage() {
       permissions={['LEAVE_REQUEST_SELF_READ', 'LEAVE_REQUEST_SELF_CREATE']}
     >
       <div className="max-w-6xl mx-auto space-y-4">
+        {dialog}
         <div>
           <h1 className="text-2xl font-semibold text-text-primary">My Leave</h1>
           <p className="text-text-secondary mt-1">
@@ -514,8 +517,14 @@ export function MyLeavePage() {
                         {request.status === 'PENDING' && (
                           <button
                             type="button"
-                            onClick={() => {
-                              if (window.confirm('Cancel this leave request?')) {
+                            onClick={async () => {
+                              const confirmed = await confirm({
+                                title: 'Cancel leave request?',
+                                description: 'The request is withdrawn and the reserved days are released.',
+                                confirmLabel: 'Cancel request',
+                                tone: 'destructive',
+                              })
+                              if (confirmed) {
                                 cancelMutation.mutate(request.leaveRequestId)
                               }
                             }}

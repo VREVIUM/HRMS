@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { useAuth } from '../../auth/AuthContext'
 import { RequirePermission } from '../../components/RequirePermission'
+import { useConfirm } from '../../components/ui/useConfirm'
 import { SelectField, TextField } from '../../components/FormFields'
 import { api } from '../../services/api'
 import type { PageResponse } from '../../types/auth'
@@ -104,6 +105,7 @@ const emptyPolicy: PolicyFormValues = {
 export function LeavePoliciesPage() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
+  const { confirm, dialog } = useConfirm()
   const [editing, setEditing] = useState<LeavePolicy | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
@@ -249,6 +251,7 @@ export function LeavePoliciesPage() {
   return (
     <RequirePermission permission="LEAVE_POLICY_READ">
       <div className="max-w-6xl mx-auto space-y-4">
+        {dialog}
         <div>
           <h1 className="text-2xl font-semibold text-text-primary">Leave Policies</h1>
           <p className="text-text-secondary mt-1">
@@ -553,8 +556,14 @@ export function LeavePoliciesPage() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => {
-                                if (window.confirm('Delete this leave policy?')) {
+                              onClick={async () => {
+                                const confirmed = await confirm({
+                                  title: 'Delete leave policy?',
+                                  description: 'Employees will no longer accrue leave under this policy.',
+                                  confirmLabel: 'Delete',
+                                  tone: 'destructive',
+                                })
+                                if (confirmed) {
                                   deleteMutation.mutate(policy.leavePolicyId)
                                 }
                               }}

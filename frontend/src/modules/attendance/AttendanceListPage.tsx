@@ -8,6 +8,7 @@ import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { useAuth } from '../../auth/AuthContext'
 import { RequireAnyPermission } from '../../components/RequirePermission'
 import { SelectField, TextAreaField, TextField } from '../../components/FormFields'
+import { StatusBadge } from '../../components/StatusBadge'
 import { api } from '../../services/api'
 import type { PageResponse } from '../../types/auth'
 import type { EmployeeSummary } from '../../types/employee'
@@ -22,7 +23,6 @@ import {
   formatMinutes,
   formatTime,
   monthRange,
-  statusClass,
   statusLabel,
   todayIsoDate,
 } from './format'
@@ -420,13 +420,10 @@ export function AttendanceListPage() {
                           </span>
                         </td>
                         <td className="px-4 py-3 text-sm">
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full ${statusClass(
-                              record.status
-                            )}`}
-                          >
-                            {statusLabel(record.status)}
-                          </span>
+                          <StatusBadge
+                            status={record.status}
+                            label={statusLabel(record.status)}
+                          />
                         </td>
                         <td className="px-4 py-3 text-sm text-text-secondary">
                           {formatTime(record.checkInAt)}

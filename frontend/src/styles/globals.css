@@ -2,12 +2,6 @@
 @import './typography.css';
 @import './components.css';
 @import './pages/auth.css';
-@import './pages/dashboard.css';
-@import './pages/employees.css';
-@import './pages/organization.css';
-@import './pages/attendance.css';
-@import './pages/leave.css';
-@import './pages/shifts.css';
 
 @tailwind base;
 @tailwind components;

@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { useAuth } from '../../auth/AuthContext'
 import { RequirePermission } from '../../components/RequirePermission'
+import { useConfirm } from '../../components/ui/useConfirm'
 import { TextAreaField, TextField } from '../../components/FormFields'
 import { createLeaveType, deleteLeaveType, fetchLeaveTypes, updateLeaveType } from './api'
 import type { LeaveType } from './types'
@@ -42,6 +43,7 @@ const emptyType: TypeFormValues = {
 
 export function LeaveTypesPage() {
   const { user } = useAuth()
+  const { confirm, dialog } = useConfirm()
   const queryClient = useQueryClient()
   const [editing, setEditing] = useState<LeaveType | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
@@ -125,6 +127,7 @@ export function LeaveTypesPage() {
   return (
     <RequirePermission permission="LEAVE_TYPE_READ">
       <div className="max-w-5xl mx-auto space-y-4">
+        {dialog}
         <div>
           <h1 className="text-2xl font-semibold text-text-primary">Leave Types</h1>
           <p className="text-text-secondary mt-1">
@@ -313,8 +316,14 @@ export function LeaveTypesPage() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => {
-                                if (window.confirm(`Delete ${type.leaveTypeName}?`)) {
+                              onClick={async () => {
+                                const confirmed = await confirm({
+                                  title: 'Delete leave type?',
+                                  description: `Delete ${type.leaveTypeName}? Existing requests keep their history.`,
+                                  confirmLabel: 'Delete',
+                                  tone: 'destructive',
+                                })
+                                if (confirmed) {
                                   deleteMutation.mutate(type.leaveTypeId)
                                 }
                               }}

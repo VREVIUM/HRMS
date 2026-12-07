@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { useAuth } from '../../auth/AuthContext'
 import { RequirePermission } from '../../components/RequirePermission'
+import { useConfirm } from '../../components/ui/useConfirm'
 import { SelectField, TextAreaField, TextField } from '../../components/FormFields'
 import { api } from '../../services/api'
 import type { PageResponse } from '../../types/auth'
@@ -37,6 +38,7 @@ const emptyHoliday: HolidayFormValues = {
 export function HolidaysPage() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
+  const { confirm, dialog } = useConfirm()
   const [year, setYear] = useState(() => new Date().getFullYear())
   const [editing, setEditing] = useState<AttendanceHoliday | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
@@ -142,6 +144,7 @@ export function HolidaysPage() {
   return (
     <RequirePermission permission="ATTENDANCE_POLICY_READ">
       <div className="max-w-5xl mx-auto space-y-4">
+        {dialog}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="text-2xl font-semibold text-text-primary">Holidays</h1>
@@ -328,8 +331,14 @@ export function HolidaysPage() {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => {
-                                  if (window.confirm(`Delete ${holiday.holidayName}?`)) {
+                                onClick={async () => {
+                                  const confirmed = await confirm({
+                                    title: 'Delete holiday?',
+                                    description: `Delete ${holiday.holidayName}? This cannot be undone.`,
+                                    confirmLabel: 'Delete',
+                                    tone: 'destructive',
+                                  })
+                                  if (confirmed) {
                                     deleteMutation.mutate(holiday.holidayId)
                                   }
                                 }}

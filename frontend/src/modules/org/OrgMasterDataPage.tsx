@@ -5,6 +5,7 @@ import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import type { PageResponse } from '../../types/auth'
 import { useAuth } from '../../auth/AuthContext'
 import { RequirePermission } from '../../components/RequirePermission'
+import { useConfirm } from '../../components/ui/useConfirm'
 import { Pagination } from '../../components/Pagination'
 import { ActiveBadge } from '../../components/StatusBadge'
 import { SelectField, TextAreaField, TextField } from '../../components/FormFields'
@@ -71,6 +72,7 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
   onAfterMutation,
 }: OrgMasterDataPageProps<T>) {
   const { user } = useAuth()
+  const { confirm, dialog } = useConfirm()
   const queryClient = useQueryClient()
   const canWrite = user?.permissions.includes(writePermission) ?? false
 
@@ -198,12 +200,14 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
     saveMutation.mutate(values)
   }
 
-  const handleDelete = (item: T) => {
-    if (
-      window.confirm(
-        `Delete this ${entityLabel.toLowerCase()}? This action cannot be undone from the UI.`
-      )
-    ) {
+  const handleDelete = async (item: T) => {
+    const confirmed = await confirm({
+      title: `Delete ${entityLabel.toLowerCase()}?`,
+      description: 'This action cannot be undone from the UI.',
+      confirmLabel: 'Delete',
+      tone: 'destructive',
+    })
+    if (confirmed) {
       deleteMutation.mutate(item)
     }
   }
@@ -472,6 +476,7 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
             />
           </>
         )}
+        {dialog}
       </div>
     </RequirePermission>
   )

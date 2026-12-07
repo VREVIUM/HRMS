@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { useAuth } from '../../auth/AuthContext'
 import type { EmployeeDetail } from '../../types/employee'
+import { useConfirm } from '../../components/ui/useConfirm'
 import { deprovisionEmployeeUser, provisionEmployeeUser } from './api'
 
 /**
@@ -14,6 +15,7 @@ export function EmployeeUserAccountPanel({ employee }: { employee: EmployeeDetai
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const canProvision = user?.permissions.includes('EMPLOYEE_PROVISION_USER') ?? false
+  const { confirm, dialog } = useConfirm()
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -81,8 +83,15 @@ export function EmployeeUserAccountPanel({ employee }: { employee: EmployeeDetai
           ) : (
             <button
               type="button"
-              onClick={() => {
-                if (window.confirm('Deprovision this user account and revoke sessions?')) {
+              onClick={async () => {
+                const confirmed = await confirm({
+                  title: 'Deprovision user account?',
+                  description:
+                    'This revokes the account and all active sessions. The employee record stays.',
+                  confirmLabel: 'Deprovision',
+                  tone: 'destructive',
+                })
+                if (confirmed) {
                   deprovisionMutation.mutate()
                 }
               }}
@@ -94,6 +103,7 @@ export function EmployeeUserAccountPanel({ employee }: { employee: EmployeeDetai
           )}
         </div>
       )}
+      {dialog}
     </section>
   )
 }

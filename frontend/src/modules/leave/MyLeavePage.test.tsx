@@ -174,7 +174,6 @@ describe('MyLeavePage', () => {
     vi.mocked(api.post).mockResolvedValue({
       data: { request: pendingRequest, approvals: [] },
     } as AxiosResponse)
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
   })
 
   it('shows balances and own requests', async () => {
@@ -237,6 +236,9 @@ describe('MyLeavePage', () => {
 
     await screen.findByText('Family function')
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel request' })
+    )
 
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith('/leave/requests/req-1/cancel', {

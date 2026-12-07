@@ -5,6 +5,7 @@ import { useAuth } from '../../auth/AuthContext'
 import { api } from '../../services/api'
 import type { PageResponse } from '../../types/auth'
 import type { WorkLocation } from '../../types/org'
+import { ActiveBadge } from '../../components/StatusBadge'
 import { fetchShifts } from './api'
 import { DAY_OPTIONS, formatShiftWindow } from './format'
 import type { Shift } from './types'
@@ -14,18 +15,6 @@ function dayLabels(days: number[]): string {
     .map((day) => DAY_OPTIONS.find((option) => option.value === day)?.short)
     .filter((label): label is string => Boolean(label))
     .join(', ')
-}
-
-function StatusBadge({ active }: { active: boolean }) {
-  return (
-    <span
-      className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full ${
-        active ? 'bg-green-100 text-green-800' : 'bg-surface-muted text-text-secondary'
-      }`}
-    >
-      {active ? 'Active' : 'Inactive'}
-    </span>
-  )
 }
 
 export function ShiftsPage() {
@@ -231,7 +220,7 @@ export function ShiftsPage() {
                         {shift.weeklyOffSummary || '-'}
                       </td>
                       <td className="px-4 py-3 text-sm">
-                        <StatusBadge active={shift.active} />
+                        <ActiveBadge active={shift.active} />
                       </td>
                       <td className="px-4 py-3 text-right text-sm">
                         <Link

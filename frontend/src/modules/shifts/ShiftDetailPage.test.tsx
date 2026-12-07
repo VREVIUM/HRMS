@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import type { AxiosResponse } from 'axios'
@@ -134,7 +134,6 @@ describe('ShiftDetailPage', () => {
 
   it('reports a blocked delete when the shift has assignment history', async () => {
     const user = userEvent.setup()
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     vi.mocked(api.delete).mockRejectedValue(
       Object.assign(new Error('Conflict'), {
         isAxiosError: true,
@@ -152,6 +151,9 @@ describe('ShiftDetailPage', () => {
 
     await screen.findByText('Night Shift')
     await user.click(screen.getByRole('button', { name: 'Delete shift' }))
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete shift' })
+    )
 
     expect(
       await screen.findByText(

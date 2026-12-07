@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { useAuth } from '../../auth/AuthContext'
 import { RequireAnyPermission } from '../../components/RequirePermission'
+import { useConfirm } from '../../components/ui/useConfirm'
 import type { EmploymentStatus } from '../../types/employee'
 import { deleteEmployee, fetchEmployee, updateEmployeeStatus } from './api'
 import { EmployeeHistoryTimeline } from './EmployeeHistoryTimeline'
@@ -36,6 +37,7 @@ export function EmployeeDetailPage() {
     (user?.permissions.includes('SHIFT_ASSIGNMENT_READ') ?? false) ||
     (user?.permissions.includes('SHIFT_SELF_READ') ?? false)
 
+  const { confirm, dialog } = useConfirm()
   const [activeTab, setActiveTab] = useState<'overview' | 'history' | 'shift'>('overview')
   const [nextStatus, setNextStatus] = useState('')
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
@@ -125,12 +127,15 @@ export function EmployeeDetailPage() {
                 </Link>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        'Delete this employee? The record will be soft-deleted and hidden from the directory.'
-                      )
-                    ) {
+                  onClick={async () => {
+                    const confirmed = await confirm({
+                      title: 'Delete employee?',
+                      description:
+                        'The record will be soft-deleted and hidden from the directory. Historical data is retained.',
+                      confirmLabel: 'Delete employee',
+                      tone: 'destructive',
+                    })
+                    if (confirmed) {
                       deleteMutation.mutate()
                     }
                   }}
@@ -139,6 +144,7 @@ export function EmployeeDetailPage() {
                 >
                   Delete employee
                 </button>
+                {dialog}
               </div>
             )}
 

@@ -2,7 +2,7 @@ import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { AuthLayout } from '../layouts/AuthLayout'
 import { DashboardLayout } from '../layouts/DashboardLayout'
 import { ProtectedRoute } from '../auth/ProtectedRoute'
-import { RequireAnyPermission, RequirePermission } from '../components/RequirePermission'
+import { RequireAnyPermission, RequirePermission, RequireRole } from '../components/RequirePermission'
 import { DashboardRouter } from '../modules/dashboard/DashboardRouter'
 import { HealthPage } from '../modules/dashboard/HealthPage'
 import { ForgotPasswordPage } from '../modules/auth/ForgotPasswordPage'
@@ -96,15 +96,27 @@ export const router = createBrowserRouter([
           },
           {
             path: 'health',
-            element: <HealthPage />,
+            element: (
+              <RequireRole role="PLATFORM_ADMIN">
+                <HealthPage />
+              </RequireRole>
+            ),
           },
           {
             path: 'platform/tenants',
-            element: <PlatformTenantsPage />,
+            element: (
+              <RequireRole role="PLATFORM_ADMIN">
+                <PlatformTenantsPage />
+              </RequireRole>
+            ),
           },
           {
             path: 'platform/audit',
-            element: <PlatformAuditPage />,
+            element: (
+              <RequireRole role="PLATFORM_ADMIN">
+                <PlatformAuditPage />
+              </RequireRole>
+            ),
           },
           {
             path: 'audit-log',

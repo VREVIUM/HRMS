@@ -7,6 +7,7 @@ public record MeResponse(
         UUID userId,
         UUID tenantId,
         String tenantSlug,
+        String tenantDisplayName,
         String email,
         String fullName,
         List<String> roles,

@@ -8,6 +8,7 @@ import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { useAuth } from '../../auth/AuthContext'
 import { RequireAnyPermission } from '../../components/RequirePermission'
 import { SelectField, TextAreaField, TextField } from '../../components/FormFields'
+import { StatusBadge } from '../../components/StatusBadge'
 import { correctAttendanceRecord, fetchAttendanceHistory, fetchAttendanceRecord } from './api'
 import { ATTENDANCE_STATUSES, PRESENCE_STATUSES } from './types'
 import {
@@ -15,7 +16,6 @@ import {
   formatDateTime,
   formatMinutes,
   formatTime,
-  statusClass,
   statusLabel,
   toDateTimeInput,
 } from './format'
@@ -200,13 +200,7 @@ export function AttendanceDetailPage() {
                     {formatDate(record.attendanceDate)}
                   </p>
                 </div>
-                <span
-                  className={`inline-flex items-center px-3 py-1 text-sm font-medium rounded-full ${statusClass(
-                    record.status
-                  )}`}
-                >
-                  {statusLabel(record.status)}
-                </span>
+                <StatusBadge status={record.status} label={statusLabel(record.status)} />
               </div>
             </div>
 
