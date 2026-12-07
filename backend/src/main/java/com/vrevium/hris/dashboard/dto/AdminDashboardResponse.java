@@ -9,8 +9,11 @@ import java.util.List;
  */
 public record AdminDashboardResponse(
         EmployeeTotals employees,
+        SetupProgress setupProgress,
         AttendanceToday attendanceToday,
+        List<AttendanceTrendPoint> attendanceTrend,
         LeaveSummary leave,
+        List<LeaveByType> leaveByType,
         List<UpcomingHoliday> upcomingHolidays,
         Long pendingRegularizations,
         List<RecentActivity> recentActivity) {

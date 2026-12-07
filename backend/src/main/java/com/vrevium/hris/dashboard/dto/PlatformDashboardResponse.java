@@ -8,5 +8,6 @@ import java.util.List;
  */
 public record PlatformDashboardResponse(
         TenantTotals tenants,
-        List<RecentTenant> recentTenants) {
+        List<RecentTenant> recentTenants,
+        List<RecentTenant> suspendedTenants) {
 }

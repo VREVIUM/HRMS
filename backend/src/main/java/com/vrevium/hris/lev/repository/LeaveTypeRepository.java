@@ -46,4 +46,7 @@ public interface LeaveTypeRepository extends JpaRepository<LeaveType, UUID> {
             where t.leaveTypeId = :id and t.isDeleted = false
             """)
     boolean existsActiveById(@Param("id") UUID id);
+
+    /** Dashboard setup checklist (DASH-005): configured, active leave types. */
+    long countByIsDeletedFalseAndIsActiveTrue();
 }

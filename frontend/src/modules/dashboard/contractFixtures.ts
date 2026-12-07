@@ -21,6 +21,12 @@ export const adminDashboardFixture = {
     onNoticeEmployees: 1,
     terminatedEmployees: 1,
   },
+  setupProgress: {
+    employees: 40,
+    departments: 4,
+    leaveTypes: 3,
+    shifts: 2,
+  },
   attendanceToday: {
     date: '2026-12-07',
     present: 30,
@@ -32,6 +38,19 @@ export const adminDashboardFixture = {
     holiday: 0,
     notMarked: 5,
   },
+  attendanceTrend: [
+    { date: '2026-12-06', present: 28, absent: 2, onLeave: 3, notMarked: 7 },
+    { date: '2026-12-07', present: 30, absent: 1, onLeave: 2, notMarked: 5 },
+  ],
+  leaveByType: [
+    {
+      leaveTypeId: '00000000-0000-0000-0000-000000000004',
+      leaveTypeCode: 'CL',
+      leaveTypeName: 'Casual Leave',
+      requests: 7,
+      days: 9.5,
+    },
+  ],
   leave: {
     pendingApprovals: 3,
     approvedThisMonth: 7,
@@ -52,7 +71,7 @@ export const adminDashboardFixture = {
       occurredAt: '2026-12-07T09:00:00Z',
       actorUserId: '00000000-0000-0000-0000-000000000001',
       actorName: 'Asha Admin',
-      summary: 'Employee created (EMPLOYEE)',
+      summary: 'Employee created',
       referenceId: null,
       referenceType: 'EMPLOYEE',
     },
@@ -60,6 +79,7 @@ export const adminDashboardFixture = {
 } satisfies AdminDashboard
 
 export const managerDashboardFixture = {
+  today: '2026-12-07',
   team: { teamSize: 8, directReports: 5 },
   teamAttendanceToday: {
     date: '2026-12-07',
@@ -162,6 +182,15 @@ export const platformDashboardFixture = {
       displayName: 'Acme Pvt Ltd',
       status: 1,
       createdAt: '2026-12-01T10:00:00Z',
+    },
+  ],
+  suspendedTenants: [
+    {
+      tenantId: '00000000-0000-0000-0000-000000000006',
+      slug: 'dormant',
+      displayName: 'Dormant Pvt Ltd',
+      status: 2,
+      createdAt: '2026-11-01T10:00:00Z',
     },
   ],
 } satisfies PlatformDashboard

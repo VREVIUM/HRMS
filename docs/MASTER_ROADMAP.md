@@ -10,9 +10,9 @@ a living reference for the team and future contributors.
 ## Current State
 
 **Branch:** `feat/frontend-design-overhaul`
-**Last completed phase:** Phase 10-C — Frontend foundation (2026-12-07)
+**Last completed phase:** Phase 10-D — Dashboard v2 (2026-12-08)
 **Active work:** Phase 10 — Frontend Design & Module Polish (audit remediation)
-**Next phase:** Phase 10-D — Dashboard v2
+**Next phase:** Phase 10-E — Module polish
 
 Phase 10 closes the findings in
 [`audit/BUGS_AND_GAPS.md`](audit/BUGS_AND_GAPS.md) using the order in
@@ -276,7 +276,7 @@ Branch: `feat/phase-9-production-readiness` — evidence and verification: [PHAS
 - **Dashboard data is not cached** - every mount refetches with `staleTime: 0`; there is no cache, materialized view, or scheduled aggregate. If a dashboard query is measured slow at scale, Phase 9 can add caching or a Phase 9 V24+ covering index/materialized view.
 - **Recent activity was a history union** - resolved in Phase 9: the feed now reads the append-only `vrmhr_audit.audit_events` table (D-50 delivered).
 - **No platform-level recent activity feed** - the platform dashboard lists recently created tenants only; a platform-wide recent-activity view is deferred to Phase 9.
-- **No charts, trend visualizations, exports, or dashboard notifications** - views use cards, small CSS bars, and tables only; charts/trends, CSV/PDF export, and dashboard notifications are deferred.
+- **Charts and dashboard actions** - Phase 10-D delivered a seven-day attendance trend and a leave-by-type distribution as dependency-free CSS bars (DASH-006), together with a freshness line and Refresh control. The earlier claim that views already used "small CSS bars" was inaccurate and is corrected: before Phase 10-D there were no bars on any dashboard. The chart library, interactive tooltips/zoom, CSV/PDF export, and dashboard notifications remain deferred.
 - **Employee and manager role provisioning was manual** - resolved for employees in Phase 9: HR provisions a linked tenant user and the employee completes onboarding (D-25/D-59). The Playwright full workflow now exercises that employee path end to end; manager logins still come from the seeded role model.
 - **Approval notification emails are not wired to dashboards** - Phase 9 delivers SMTP and onboarding/verification email, but leave apply/approve/reject and attendance decisions still send no email; they remain post-release work.
 - **Playwright Phase 8 smoke is local-only** - `frontend/e2e/dashboard-smoke.spec.ts` is available for the dev stack but is not CI-gated.
@@ -305,7 +305,7 @@ scheduled by `docs/audit/IMPLEMENTATION_PLAN.md`:
 - **Navigation** — permission-filtered groups, account menu, drawer keyboard support, accessible collapsed labels, route breadcrumbs, skip link (NAV-001…NAV-010).
 - **Design system adoption** — `DataTable`, `PageHeader`, `Toast`, `ConfirmDialog`, `EmptyState`, `ErrorState`, skeletons, `Tabs`, `Drawer`, `Tooltip`, `StatCard`, `ChartCard`; the unused CSS component layer is retired (DS-001, DS-003, FE-002, FE-003, FE-005, FE-006).
 - **Module polish** — toasts on every mutation, searchable employee picker, server-side sorting, employee-detail tabs, one form library (FE-001, FE-004, FE-007, DS-004, DS-005).
-- **Charts** — deferred to Phase 10-D as two dependency-free CSS/SVG charts; the roadmap's "small CSS bars" claim is corrected at the same time (DASH-006, DOC-005).
+- **Charts** — delivered in Phase 10-D as two dependency-free CSS/SVG charts (DASH-006); DOC-005 corrected the roadmap's "small CSS bars" claim. Interactive chart features and exports remain deferred.
 
 ### Phase 9 Carry-over
 - **Rate limiting is per instance** - `RateLimitFilter` uses in-memory fixed windows, so a multi-instance deployment must enforce equivalent limits at the proxy or a shared edge.

@@ -46,14 +46,27 @@ public class PlatformDashboardService {
 
         List<RecentTenant> recent = tenantRepository
                 .findRecent(PageRequest.of(0, RECENT_TENANT_LIMIT)).stream()
-                .map(tenant -> new RecentTenant(
-                        tenant.getTenantId(),
-                        tenant.getSlug(),
-                        tenant.getDisplayName(),
-                        tenant.getStatus(),
-                        tenant.getCreatedAt()))
+                .map(this::toRecentTenant)
+                .toList();
+        // DASH-009: suspended tenants are the population that needs an
+        // operator action, so the dashboard lists them instead of only
+        // counting them.
+        List<RecentTenant> suspendedTenants = tenantRepository
+                .findByStatusNewestFirst(
+                        Tenant.STATUS_SUSPENDED, PageRequest.of(0, RECENT_TENANT_LIMIT))
+                .stream()
+                .map(this::toRecentTenant)
                 .toList();
 
-        return new PlatformDashboardResponse(totals, recent);
+        return new PlatformDashboardResponse(totals, recent, suspendedTenants);
+    }
+
+    private RecentTenant toRecentTenant(Tenant tenant) {
+        return new RecentTenant(
+                tenant.getTenantId(),
+                tenant.getSlug(),
+                tenant.getDisplayName(),
+                tenant.getStatus(),
+                tenant.getCreatedAt());
     }
 }

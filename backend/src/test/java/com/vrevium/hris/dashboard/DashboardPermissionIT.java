@@ -109,7 +109,11 @@ class DashboardPermissionIT extends DashboardITSupport {
         assertThat(dashboard.get("upcomingHolidays")).isNotNull();
         assertThat(dashboard.get("upcomingHolidays").size()).isEqualTo(1);
         assertThat(isJsonNull(dashboard.get("employees"))).isTrue();
+        assertThat(isJsonNull(dashboard.get("setupProgress"))).isTrue();
+        assertThat(dashboard.get("attendanceTrend")).isNotNull();
+        assertThat(dashboard.get("attendanceTrend").size()).isEqualTo(7);
         assertThat(isJsonNull(dashboard.get("leave"))).isTrue();
+        assertThat(isJsonNull(dashboard.get("leaveByType"))).isTrue();
         assertThat(isJsonNull(dashboard.get("pendingRegularizations"))).isTrue();
         assertThat(isJsonNull(dashboard.get("recentActivity"))).isTrue();
     }
@@ -128,7 +132,10 @@ class DashboardPermissionIT extends DashboardITSupport {
 
         assertThat(dashboard.get("employees")).isNotNull();
         assertThat(dashboard.get("employees").get("totalEmployees").asLong()).isEqualTo(1);
+        assertThat(dashboard.get("setupProgress").get("employees").asLong()).isEqualTo(1);
         assertThat(dashboard.get("recentActivity")).isNotNull();
+        assertThat(isJsonNull(dashboard.get("attendanceTrend"))).isTrue();
+        assertThat(isJsonNull(dashboard.get("leaveByType"))).isTrue();
         assertThat(isJsonNull(dashboard.get("attendanceToday"))).isTrue();
         assertThat(isJsonNull(dashboard.get("upcomingHolidays"))).isTrue();
         assertThat(isJsonNull(dashboard.get("leave"))).isTrue();

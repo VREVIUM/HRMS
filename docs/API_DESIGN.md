@@ -1627,8 +1627,11 @@ means "not permitted" and never "no data".
 | Section | Fields | Gated by |
 |---------|--------|----------|
 | `employees` | `totalEmployees`, `activeEmployees`, `inactiveEmployees`, `onNoticeEmployees`, `terminatedEmployees` | `EMPLOYEE_READ` |
+| `setupProgress` | `employees`, `departments`, `leaveTypes`, `shifts` | `EMPLOYEE_READ` |
 | `attendanceToday` | `date`, `present`, `workFromHome`, `halfDays`, `absent`, `onLeave`, `weeklyOff`, `holiday`, `notMarked` | `ATTENDANCE_READ` |
+| `attendanceTrend` | Seven entries of `date`, `present`, `absent`, `onLeave`, `notMarked` | `ATTENDANCE_READ` |
 | `leave` | `pendingApprovals`, `approvedThisMonth`, `employeesOnLeaveToday` | `LEAVE_REQUEST_READ` |
+| `leaveByType` | `leaveTypeId`, `leaveTypeCode`, `leaveTypeName`, `requests`, `days` | `LEAVE_REQUEST_READ` |
 | `upcomingHolidays` | `holidayDate`, `holidayName`, `applicableWorkLocationId`, `applicableWorkLocationName` | `ATTENDANCE_READ` |
 | `pendingRegularizations` | Count | `ATTENDANCE_REGULARIZATION_READ` |
 | `recentActivity` | `eventType`, `occurredAt`, `actorUserId`, `actorName`, `summary`, `referenceId`, `referenceType` | `EMPLOYEE_READ` |
@@ -1652,7 +1655,21 @@ same holiday on multiple locations (or a global and location holiday on the
 same date) is returned once per calendar date. `recentActivity` reads the
 dedicated append-only audit log (`vrmhr_audit.audit_events`), newest first,
 capped at 20 events; actor display names are batch-loaded (D-50 delivered in
-Phase 9).
+Phase 9). The actor name plus `entityType`/`entityId` are what the client uses
+to render a human phrase and a link to the referenced record (DASH-012).
+
+`setupProgress` is four scalar counts used only to decide whether the new-tenant
+checklist is complete: employee records, non-deleted departments, active leave
+types, and non-deleted shifts. `complete` is not a response field; the client
+marks each step from its count and hides the checklist when all four are
+non-zero (DASH-005). `attendanceTrend` covers the seven tenant-local days
+ending today, oldest first, and every day is present even when no attendance
+was recorded. Its counts use the `attendanceToday` definitions, and `notMarked`
+uses the same active-roster remainder, so the last point reconciles with the
+headline figures (DASH-006). `leaveByType` groups approved requests that start
+in the current tenant-local month, using the same window as
+`leave.approvedThisMonth`; `days` is the sum of `totalDays` and `requests` is
+the number of requests, so the request counts sum to `approvedThisMonth`.
 
 ### Manager dashboard
 
@@ -1660,13 +1677,17 @@ Phase 9).
 
 | Section | Fields | Gated by |
 |---------|--------|----------|
+| `today` | Tenant-local business date (`YYYY-MM-DD`) | Always present |
 | `team` | `teamSize`, `directReports` | `EMPLOYEE_READ_TEAM` |
 | `teamAttendanceToday` | `date`, `present`, `workFromHome`, `halfDays`, `absent`, `onLeave`, `weeklyOff`, `holiday`, `notMarked` | `ATTENDANCE_TEAM_READ` |
 | `pendingTeamApprovals` | `leaveRequests` (`number` or `null`), `regularizations` (`number` or `null`) | `LEAVE_REQUEST_READ_TEAM` / `ATTENDANCE_REGULARIZATION_READ`, each independently |
 | `teamLeaveCalendar` | `employeeId`, `employeeCode`, `employeeName`, `leaveTypeCode`, `leaveTypeName`, `startDate`, `endDate`, `halfDay` | `LEAVE_REQUEST_READ_TEAM` |
 
-Team membership is resolved with one recursive CTE (depth cap 50) from the
-caller's linked employee. The caller is excluded from `team`; `directReports`
+`today` is always returned, even when every section is `null`, so the client
+never derives "today" from the browser clock. This is what keeps the 14-day
+leave calendar correctly dated for a manager who has `LEAVE_REQUEST_READ_TEAM`
+but not `ATTENDANCE_TEAM_READ` (DASH-007). Team membership is resolved with one
+recursive CTE (depth cap 50) from the caller's linked employee. The caller is excluded from `team`; `directReports`
 counts only depth 1 and `teamSize` counts the whole chain. A user with team
 permissions but no linked employee receives `404` with
 `{"canLink": false, "correlationId": "<request id>"}`. A
@@ -1720,13 +1741,18 @@ on the existing attendance endpoints; the dashboard only reports
 |---------|--------|
 | `tenants` | `totalTenants`, `activeTenants`, `suspendedTenants`, `inactiveTenants` |
 | `recentTenants` | `tenantId`, `slug`, `displayName`, `status`, `createdAt` |
+| `suspendedTenants` | `tenantId`, `slug`, `displayName`, `status`, `createdAt` (newest first, max 5) |
 
 This is a tenant registry overview only (D-52). It returns no employee,
 attendance, leave, or other tenant business data. Tenant counts follow the
 Phase 3 status mapping: `1` active, `2` suspended, everything else inactive.
 `inactiveTenants` is computed as `totalTenants - activeTenants -
 suspendedTenants`, so the four counters always reconcile even if a new status
-value is introduced (DB-001).
+value is introduced (DB-001). `suspendedTenants` lists up to five tenants with
+status `2` for the operator action panel (DASH-009). It deliberately does not
+reuse the active-only lookup, because a suspended tenant has `is_active=false`
+by design. The client links a row to the registry at
+`/dashboard/platform/tenants?tenant=<slug>`, which filters the registry view.
 
 ### Phase 8 Errors
 

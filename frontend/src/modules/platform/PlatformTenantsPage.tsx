@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router-dom'
 import { api } from '../../services/api'
 import { useAuth } from '../../auth/AuthContext'
 import { Badge, type BadgeTone } from '../../components/ui/Badge'
@@ -32,14 +33,20 @@ export function PlatformTenantsPage() {
   const queryClient = useQueryClient()
   const [page, setPage] = useState(0)
   const [actionError, setActionError] = useState<string | null>(null)
+  // DASH-009 drill-down: the dashboard links a tenant row here with
+  // ?tenant=<slug>. The registry loads one wide page and shows that row.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tenantFilter = searchParams.get('tenant')
 
   const isPlatformAdmin = user?.roles.includes('PLATFORM_ADMIN') ?? false
 
   const tenantsQuery = useQuery({
-    queryKey: ['platform-tenants', page],
+    queryKey: ['platform-tenants', tenantFilter, page],
     queryFn: async () => {
       const response = await api.get<PageResponse<PlatformTenantSummary>>('/platform/tenants', {
-        params: { page, size: PAGE_SIZE },
+        params: tenantFilter
+          ? { page: 0, size: 100 }
+          : { page, size: PAGE_SIZE },
       })
       return response.data
     },
@@ -71,12 +78,33 @@ export function PlatformTenantsPage() {
     )
   }
 
+  const visibleTenants = tenantsQuery.data
+    ? tenantFilter
+      ? tenantsQuery.data.content.filter((tenant) => tenant.slug === tenantFilter)
+      : tenantsQuery.data.content
+    : []
+
   return (
-    <div className="max-w-5xl mx-auto space-y-4">
+    <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-semibold text-text-primary">Tenants</h1>
         <p className="text-text-secondary mt-1">Platform-wide tenant registry.</p>
       </div>
+
+      {tenantFilter && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-default bg-surface-muted px-4 py-2 text-sm">
+          <span className="text-text-secondary">
+            Showing tenant <span className="font-mono text-text-primary">{tenantFilter}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setSearchParams({})}
+            className="font-medium text-brand-blue hover:underline"
+          >
+            Show all tenants
+          </button>
+        </div>
+      )}
 
       {actionError && (
         <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg">
@@ -116,14 +144,14 @@ export function PlatformTenantsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border-subtle">
-                {tenantsQuery.data.content.length === 0 ? (
+                {visibleTenants.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="px-4 py-6 text-center text-text-muted">
                       No tenants found.
                     </td>
                   </tr>
                 ) : (
-                  tenantsQuery.data.content.map((tenant) => (
+                  visibleTenants.map((tenant) => (
                     <tr key={tenant.tenantId}>
                       <td className="px-4 py-3">
                         <div className="font-medium text-text-primary">{tenant.displayName}</div>
@@ -176,10 +204,14 @@ export function PlatformTenantsPage() {
 
           <div className="flex items-center justify-between text-sm text-text-secondary">
             <span>
-              Page {tenantsQuery.data.page + 1} of {Math.max(tenantsQuery.data.totalPages, 1)} ·{' '}
-              {tenantsQuery.data.totalElements} tenants
+              {tenantFilter
+                ? `${visibleTenants.length} matching tenant`
+                : `Page ${tenantsQuery.data.page + 1} of ${Math.max(
+                    tenantsQuery.data.totalPages,
+                    1
+                  )} · ${tenantsQuery.data.totalElements} tenants`}
             </span>
-            <div className="flex gap-2">
+            <div className={`flex gap-2 ${tenantFilter ? 'invisible' : ''}`}>
               <button
                 onClick={() => setPage((current) => Math.max(current - 1, 0))}
                 disabled={page === 0}

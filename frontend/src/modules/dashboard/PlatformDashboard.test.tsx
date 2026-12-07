@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import type { AxiosResponse } from 'axios'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PlatformDashboard } from './PlatformDashboard'
@@ -16,7 +17,7 @@ vi.mock('../../services/api', () => ({
 }))
 
 const dashboard: PlatformDashboardData = {
-  tenants: { totalTenants: 3, activeTenants: 2, suspendedTenants: 1, inactiveTenants: 0 },
+  tenants: { totalTenants: 3, activeTenants: 1, suspendedTenants: 1, inactiveTenants: 1 },
   recentTenants: [
     {
       tenantId: 'tenant-1',
@@ -33,28 +34,65 @@ const dashboard: PlatformDashboardData = {
       createdAt: '2026-12-02T10:00:00Z',
     },
   ],
+  suspendedTenants: [
+    {
+      tenantId: 'tenant-2',
+      slug: 'paused',
+      displayName: 'Paused Corp',
+      status: 2,
+      createdAt: '2026-12-02T10:00:00Z',
+    },
+  ],
+}
+
+function renderPage() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0 } },
+  })
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <PlatformDashboard />
+      </MemoryRouter>
+    </QueryClientProvider>
+  )
 }
 
 describe('PlatformDashboard', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(api.get).mockResolvedValue({ data: dashboard } as AxiosResponse)
   })
 
-  it('renders tenant counts and the recent tenant list', async () => {
-    vi.mocked(api.get).mockResolvedValue({ data: dashboard } as AxiosResponse)
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false, gcTime: 0 } },
-    })
-    render(
-      <QueryClientProvider client={queryClient}>
-        <PlatformDashboard />
-      </QueryClientProvider>
-    )
+  it('renders all four counters including inactive tenants', async () => {
+    renderPage()
 
     expect(await screen.findByText('Total tenants')).toBeInTheDocument()
-    expect(screen.getByText('Acme Corp')).toBeInTheDocument()
-    expect(screen.getByText('Paused Corp')).toBeInTheDocument()
-    expect(screen.getByText('Suspended')).toBeInTheDocument()
+    expect(screen.getByText('Active tenants')).toBeInTheDocument()
+    expect(screen.getAllByText('Suspended tenants').length).toBeGreaterThan(0)
+    expect(screen.getByText('Inactive tenants')).toBeInTheDocument()
     expect(api.get).toHaveBeenCalledWith('/dashboard/platform')
+  })
+
+  it('links recent and suspended tenants into the registry', async () => {
+    renderPage()
+
+    expect(
+      await screen.findByRole('link', { name: 'View all tenants' })
+    ).toHaveAttribute('href', '/dashboard/platform/tenants')
+    const suspendedCard = screen.getByRole('heading', {
+      name: 'Suspended tenants',
+    }).parentElement
+    expect(suspendedCard).not.toBeNull()
+    const suspended = within(suspendedCard as HTMLElement).getByRole('link', {
+      name: /Paused Corp/,
+    })
+    expect(suspended).toHaveAttribute(
+      'href',
+      '/dashboard/platform/tenants?tenant=paused'
+    )
+    expect(
+      within(suspendedCard as HTMLElement).getByText('Review tenant')
+    ).toBeInTheDocument()
   })
 })

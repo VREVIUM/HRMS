@@ -40,7 +40,7 @@ export function ChartCard({
       <div className="mt-4" style={{ minHeight: height }}>
         {empty ? <EmptyState title={emptyMessage} /> : children}
       </div>
-      <p className="sr-only">{summary}</p>
+      {!empty && <p className="sr-only">{summary}</p>}
     </Card>
   )
 }

@@ -41,4 +41,27 @@ describe('dashboard contract fixtures', () => {
       tenants.activeTenants + tenants.suspendedTenants + tenants.inactiveTenants
     )
   })
+
+  it('the last trend point matches the headline attendance counts', () => {
+    const attendance = adminDashboardFixture.attendanceToday
+    const last = adminDashboardFixture.attendanceTrend.at(-1)
+    expect(last).toBeDefined()
+    expect(last?.date).toBe(attendance.date)
+    expect(last?.present).toBe(attendance.present)
+    expect(last?.absent).toBe(attendance.absent)
+    expect(last?.onLeave).toBe(attendance.onLeave)
+    expect(last?.notMarked).toBe(attendance.notMarked)
+  })
+
+  it('leave-by-type totals match approved leave this month', () => {
+    const requests = adminDashboardFixture.leaveByType.reduce(
+      (sum, item) => sum + item.requests,
+      0
+    )
+    expect(requests).toBe(adminDashboardFixture.leave.approvedThisMonth)
+  })
+
+  it('manager payload always carries the tenant-local date', () => {
+    expect(managerDashboardFixture.today).toBe('2026-12-07')
+  })
 })

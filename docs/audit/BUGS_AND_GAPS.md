@@ -24,7 +24,7 @@ plan's traceability matrix assigns to the phase.
 | A — Stabilize | 6 | 6 | 0 | 0 | COMPLETE 2026-12-07 |
 | B — Contract & DoD | 14 | 13 | 1 | 0 | COMPLETE 2026-12-07 (API-005 BLOCKED, deferred to F) |
 | C — Frontend foundation | 24 | 24 | 0 | 0 | COMPLETE 2026-12-07 |
-| D — Dashboard v2 | 14 | — | — | — | PENDING |
+| D — Dashboard v2 | 14 | 14 | 0 | 0 | COMPLETE 2026-12-08 |
 | E — Module polish | 9 | — | — | — | PENDING |
 | F — Hardening | 10 | — | — | — | PENDING |
 | G — Release readiness | 1 | — | — | — | PENDING |
@@ -39,6 +39,10 @@ FE-002, FE-005, FE-006, FE-010, NAV-001…NAV-010, DASH-010, SEC-002, SEC-007.
 Five IDs (DS-001, DS-002, FE-001, FE-005, FE-006) are **split**: the foundation
 shipped in Phase C and the per-module adoption is the Phase E row of the same ID
 (the plan lists both). DS-004 and DS-005 are Phase E by the traceability matrix.
+
+Phase D in scope: DASH-001…DASH-013 and DOC-005. DASH-010 was completed in
+Phase C; Phase D re-verifies it and counts it in the 14. BE-005 was completed in
+Phase B and is re-verified here through the employee month tiles.
 
 ---
 
@@ -1717,7 +1721,20 @@ Original finding bodies above are unchanged. This log is append-only.
 | NAV-010 | RESOLVED | C | same | `MeResponse.tenantDisplayName` added (API_DESIGN updated) and rendered in the header and sidebar user block; platform admins fall back to "Platform Administration". |
 | SEC-002 | RESOLVED | C | same | System Health is behind `RequireRole role="PLATFORM_ADMIN"` and the nav item carries `roles`; an HR admin test asserts no Health link. |
 | SEC-007 | RESOLVED | C | same | `RequireRole` wraps `/dashboard/platform/tenants`, `/dashboard/platform/audit` and `/dashboard/health` in `routes/index.tsx`. |
-| DASH-010 | RESOLVED | C | same | All four dashboards and HealthPage dropped `max-w-*`; the shell owns the `max-w-[1440px]` container. `grep -n max-w modules/dashboard/*.tsx` is empty. |
+| DASH-010 | RESOLVED | C | same | All four dashboards and HealthPage dropped `max-w-*`; the shell owns the `max-w-[1440px]` container. `grep -n max-w modules/dashboard/*.tsx` is empty. Re-verified in Phase D; the 1440 px screenshots show content filling the shell. |
+| DASH-001 | RESOLVED | D | `fix(dashboard): close DASH-001…DASH-013, DOC-005 — phase D` | `AttendanceBreakdown` renders all eight counts (present with an "includes N WFH" sub-label, WFH as a subset, Half day, Absent, On leave, Weekly off, Holiday, Not marked) and a reconciliation line; `AdminDashboard.test.tsx` asserts the labels and `6 of 8 accounted for · 2 not marked yet`; `AdminDashboardIT` asserts the payload totals. |
+| DASH-002 | RESOLVED | D | same | Manager renders the same `AttendanceBreakdown`; `ManagerDashboard.test.tsx` asserts all eight labels and the reconciliation line. |
+| DASH-003 | RESOLVED | D | same | Fourth `Inactive tenants` card added; `PlatformDashboard.test.tsx` asserts all four counters and `PlatformDashboardIT` proves `active + suspended + inactive == total`. |
+| DASH-004 | RESOLVED | D | same | Shared `DashboardError` routes 404 to `EmployeeLinkRequired`, 403 to `Access denied`, everything else to `ErrorState`; manager and employee tests assert the linking panel has no Retry. |
+| DASH-005 | RESOLVED | D | same | `SetupChecklist` renders four links to employees/departments/leave types/shifts, dismisses permanently per tenant in `localStorage`, and auto-hides when all four counts are non-zero; `SetupChecklist.test.tsx` plus the blank-tenant screenshot. |
+| DASH-006 | RESOLVED | D | same | `AttendanceTrendChart` (7 stacked CSS bars) and `LeaveByTypeChart` (CSS bars) sit on `ChartCard`; both have tested empty states; no package added. Backend adds `attendanceTrend` and `leaveByType` aggregates inside the existing payload. |
+| DASH-007 | RESOLVED | D | same | Manager payload always returns tenant-local `today`; the calendar builds only from it (`no FALLBACK_TODAY`). `ManagerDashboard.test.tsx` proves a manager without attendance still gets the correctly-dated grid; `ManagerDashboardIT` asserts `today`. |
+| DASH-008 | RESOLVED | D | same | The check-in/check-out row is always rendered; each unavailable action is disabled and a reason line derives from status/stamps/permission. Employee tests cover on-leave, missing permission and the enabled path. |
+| DASH-009 | RESOLVED | D | same | Recent and suspended tenant rows link to `/dashboard/platform/tenants?tenant=<slug>` (registry filters to the slug), and "View all tenants" is present; backend adds a `suspendedTenants` list that does not use the active-only lookup. `PlatformDashboardIT` proves a suspended tenant is listed. |
+| DASH-011 | RESOLVED | D | same | All four dashboards use `PageHeader` meta "As of HH:mm · date" with a Refresh button and `refetchOnWindowFocus: true`; admin and platform tests assert freshness/refresh. |
+| DASH-012 | RESOLVED | D | same | Backend summaries drop the `(ENTITY_TYPE)` suffix; the client maps known events to human phrases with the actor name, links `referenceId` to the employee/attendance/leave route and adds "View all activity" when permitted. Admin test asserts the sentence and both links. |
+| DASH-013 | RESOLVED | D | same | Employee dashboard uses `StatusBadge` with human labels for employment and leave statuses (`On notice`, `Pending`, `Approved`), never the raw enum; employee test asserts the absence of `PENDING`. |
+| DOC-005 | RESOLVED | D | same | `MASTER_ROADMAP.md` now states that two dependency-free charts exist and narrows the remaining deferral to exports/notifications; the Phase 8 "small CSS bars" claim is removed. |
 | DS-001 | RESOLVED (reclassified: split) | C→E | same | The dead `.card/.btn-*/.badge-*` layer is deleted and primitives are canonical; the 114 literal wrappers are migrated module by module in Phase E under the same ID. |
 | DS-002 | RESOLVED (reclassified: split) | C→E | same | `PageHeader` ships with a test; adoption on every route is the Phase E workstream. |
 | DS-003 | RESOLVED | C | same | All 15 primitives exist under `components/ui` with Vitest coverage (DataTable, Tabs, Drawer, Menu, Tooltip, Avatar, SearchInput, StatCard, ChartCard, Toast, ConfirmDialog, Skeleton, EmptyState, ErrorState, PageHeader); status table in `DESIGN_SYSTEM.md` Appendix A. |

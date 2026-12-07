@@ -143,4 +143,22 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, UUID
             @Param("employeeIds") Collection<UUID> employeeIds,
             @Param("from") LocalDate from,
             @Param("to") LocalDate to);
+
+    /**
+     * Phase 10 dashboard distribution (DASH-006): approved requests that start
+     * in the month, grouped by leave type. The window matches
+     * {@code countApprovedStartingBetween}, so the chart sums to
+     * {@code leave.approvedThisMonth}.
+     */
+    @Query("""
+            select r.leaveTypeId, count(r), coalesce(sum(r.totalDays), 0)
+            from LeaveRequest r
+            where r.isDeleted = false
+              and r.requestStatus = 'APPROVED'
+              and r.startDate between :from and :to
+            group by r.leaveTypeId
+            """)
+    List<Object[]> countApprovedByLeaveTypeBetween(
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to);
 }

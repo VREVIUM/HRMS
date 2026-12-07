@@ -112,7 +112,11 @@ public class ManagerDashboardService {
                     ? teamLeaveCalendar(today, reportIds)
                     : null;
 
-            return new ManagerDashboardResponse(team, teamAttendance, approvals, calendar);
+            // DASH-007: the tenant-local date travels with every response, even
+            // when no attendance section is permitted, so the calendar never
+            // falls back to the browser clock.
+            return new ManagerDashboardResponse(
+                    today, team, teamAttendance, approvals, calendar);
         });
     }
 

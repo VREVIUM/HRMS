@@ -154,6 +154,8 @@ The product target is a multi-tenant HRIS that an Indian HR administrator can ru
 
 ### Phase D — Dashboard v2
 
+**COMPLETED 2026-12-08**
+
 **Goal:** Deliver the dashboard the user actually asked for: complete data, four states, a next action, and role-specific value.
 **Duration:** L (1–2 weeks, ≈7 days).
 **Prerequisites:** Phase B (correct aggregates), Phase C (primitives + shell).
@@ -166,14 +168,16 @@ The product target is a multi-tenant HRIS that an Indian HR administrator can ru
 | Tests | Per role: loading, empty, error, denied. `canLink` 404. New-tenant checklist render/dismiss. Chart empty state. |
 
 **Exit criteria**
-- [ ] Admin dashboard renders `present, workFromHome, halfDays, absent, onLeave, weeklyOff, holiday, notMarked` and reconciles to headcount (DASH-001).
-- [ ] A manager without attendance permission still gets a correctly-dated leave calendar (DASH-007).
-- [ ] A manager with no linked employee sees the linking panel, not "Retry" (DASH-004).
-- [ ] A zero-data tenant sees a four-step setup checklist whose links open the right module (DASH-005).
-- [ ] Employee dashboard always shows the action row with a reason when an action is unavailable (DASH-008).
-- [ ] A 7-day attendance trend and a leave-by-type distribution render with meaningful empty states, no dependency added (DASH-006).
-- [ ] Header shows "As of HH:mm" and a Refresh control (DASH-011).
-- [ ] Dashboard content uses the full shell width at ≥1280 px (DASH-010).
+- [x] Admin dashboard renders `present, workFromHome, halfDays, absent, onLeave, weeklyOff, holiday, notMarked` and reconciles to headcount (DASH-001).
+- [x] A manager without attendance permission still gets a correctly-dated leave calendar (DASH-007).
+- [x] A manager with no linked employee sees the linking panel, not "Retry" (DASH-004).
+- [x] A zero-data tenant sees a four-step setup checklist whose links open the right module (DASH-005).
+- [x] Employee dashboard always shows the action row with a reason when an action is unavailable (DASH-008).
+- [x] A 7-day attendance trend and a leave-by-type distribution render with meaningful empty states, no dependency added (DASH-006).
+- [x] Header shows "As of HH:mm" and a Refresh control (DASH-011).
+- [x] Dashboard content uses the full shell width at ≥1280 px (DASH-010).
+
+**Outcome:** DASH-001…DASH-009 and DASH-011…DASH-013 closed, plus DOC-005. DASH-010 was already closed in Phase C and is re-verified here (`grep max-w modules/dashboard` is empty). The four dashboard payloads gained only aggregates: admin `setupProgress`, `attendanceTrend`, `leaveByType`; manager `today`; platform `suspendedTenants`. There is no new endpoint, permission, table, migration or dependency. `AttendanceBreakdown`, `EmployeeLinkRequired`, `DashboardError`, `SetupChecklist`, `AttendanceTrendChart` and `LeaveByTypeChart` are shared components; the two charts are CSS bars. Frontend build grew 15.20 kB raw / 3.66 kB gzip, above the plan's 5 kB raw guard but inside 5 kB gzip and with zero added packages; recorded as a deviation in `PHASE_10_D_REPORT.md`. Full gate: backend 234 tests, frontend 210 tests, lint 0/0, build green. Evidence and screenshots: `docs/PHASE_10_D_REPORT.md`.
 
 **Risk register**
 
