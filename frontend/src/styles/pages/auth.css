@@ -1,25 +1,6 @@
-/* Authentication screens (Section 8.1 of docs/DESIGN_SYSTEM.md). */
-
-.auth-shell {
-  background-color: var(--surface-bg);
-  background-image:
-    radial-gradient(circle at 12% 6%, rgb(0 210 255 / 0.12), transparent 42%),
-    radial-gradient(circle at 88% 94%, rgb(0 82 212 / 0.1), transparent 46%);
-  background-repeat: no-repeat;
-}
-
-.auth-logo {
-  height: 48px;
-  width: auto;
-  object-fit: contain;
-}
-
-.auth-footer {
-  margin-top: 24px;
-  text-align: center;
-  font-size: 12px;
-  color: var(--text-muted);
-}
+/* Authentication screens (Section 8.1 of docs/DESIGN_SYSTEM.md).
+   Split-screen structure lives in layouts/AuthLayout.tsx; only the
+   pieces that Tailwind utilities do not express cleanly live here. */
 
 .auth-section-title {
   font-size: 16px;
