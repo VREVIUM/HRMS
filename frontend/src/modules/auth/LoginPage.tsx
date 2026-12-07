@@ -3,6 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useState } from 'react'
+import { Building2, LogIn, Lock, Mail } from 'lucide-react'
 import { useAuth } from '../../auth/AuthContext'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { Button } from '../../components/ui/Button'
@@ -16,11 +17,36 @@ const loginSchema = z.object({
 
 type LoginFormData = z.infer<typeof loginSchema>
 
+const REMEMBERED_EMAIL_KEY = 'vrevium.remembered-email'
+
+function readRememberedEmail(): string {
+  try {
+    return window.localStorage.getItem(REMEMBERED_EMAIL_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+function persistRememberedEmail(email: string | null) {
+  try {
+    if (email) {
+      window.localStorage.setItem(REMEMBERED_EMAIL_KEY, email)
+    } else {
+      window.localStorage.removeItem(REMEMBERED_EMAIL_KEY)
+    }
+  } catch {
+    // Storage may be unavailable (for example in private browsing); remembering
+    // the email address is optional and must never block signing in.
+  }
+}
+
 export function LoginPage() {
   const { login, status } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [initialEmail] = useState(readRememberedEmail)
+  const [rememberMe, setRememberMe] = useState(Boolean(initialEmail))
 
   const from = (location.state as { from?: string } | null)?.from ?? '/dashboard'
 
@@ -31,6 +57,7 @@ export function LoginPage() {
   } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
     mode: 'onBlur',
+    defaultValues: { email: initialEmail, password: '' },
   })
 
   if (status === 'authenticated') {
@@ -41,6 +68,7 @@ export function LoginPage() {
     setSubmitError(null)
     try {
       await login(data.email.trim(), data.password)
+      persistRememberedEmail(rememberMe ? data.email.trim() : null)
       navigate(from, { replace: true })
     } catch (error) {
       setSubmitError(apiErrorMessage(error, 'Unable to sign in. Please try again.'))
@@ -50,79 +78,126 @@ export function LoginPage() {
   return (
     <div>
       <div className="mb-6">
-        <h2 className="text-xl font-semibold text-text-primary">Sign in to your workspace</h2>
-        <p className="mt-1 text-sm text-text-secondary">
+        <h1 className="text-2xl font-bold leading-tight tracking-tight text-text-primary sm:text-3xl">
+          Sign in to your workspace
+        </h1>
+        <p className="mt-2 text-sm text-text-secondary">
           Enter your credentials to access your organization.
         </p>
       </div>
 
-      <form onSubmit={onSubmit} className="space-y-4" noValidate>
-        <div>
-          <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-text-secondary">
-            Email
-          </label>
-          <input
-            {...register('email')}
-            id="email"
-            type="email"
-            autoComplete="email"
-            className={fieldClasses(Boolean(errors.email))}
-            placeholder="you@company.example"
-            aria-invalid={errors.email ? true : undefined}
-            disabled={isSubmitting}
-          />
-          {errors.email && <p className="mt-1.5 text-sm text-red-600">{errors.email.message}</p>}
-        </div>
-
-        <div>
-          <div className="mb-1.5 flex items-center justify-between">
-            <label htmlFor="password" className="block text-sm font-medium text-text-secondary">
-              Password
-            </label>
-            <Link
-              to="/forgot-password"
-              className="text-sm text-brand-blue font-medium hover:underline"
+      <div className="rounded-xl border border-border-default bg-surface-white p-5 shadow-sm sm:p-6">
+        <form onSubmit={onSubmit} className="space-y-4" noValidate>
+          <div>
+            <label
+              htmlFor="email"
+              className="mb-1.5 block text-sm font-medium text-text-primary"
             >
-              Forgot password?
-            </Link>
+              Email Address
+            </label>
+            <div className="relative">
+              <Mail
+                size={18}
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-muted"
+              />
+              <input
+                {...register('email')}
+                id="email"
+                type="email"
+                autoComplete="email"
+                className={`${fieldClasses(Boolean(errors.email))} h-10 pl-10`}
+                placeholder="you@company.example"
+                aria-invalid={errors.email ? true : undefined}
+                disabled={isSubmitting}
+              />
+            </div>
+            {errors.email && (
+              <p className="mt-1.5 text-sm text-red-600">{errors.email.message}</p>
+            )}
           </div>
-          <PasswordInput
-            {...register('password')}
-            id="password"
-            autoComplete="current-password"
-            hasError={Boolean(errors.password)}
-            placeholder="Your password"
-            aria-invalid={errors.password ? true : undefined}
-            disabled={isSubmitting}
-          />
-          {errors.password && (
-            <p className="mt-1.5 text-sm text-red-600">{errors.password.message}</p>
+
+          <div>
+            <div className="mb-1.5 flex items-center justify-between gap-3">
+              <label
+                htmlFor="password"
+                className="block text-sm font-medium text-text-primary"
+              >
+                Password
+              </label>
+              <Link
+                to="/forgot-password"
+                className="text-sm font-medium text-brand-blue hover:underline"
+              >
+                Forgot password?
+              </Link>
+            </div>
+            <PasswordInput
+              {...register('password')}
+              id="password"
+              autoComplete="current-password"
+              hasError={Boolean(errors.password)}
+              leadingIcon={<Lock size={18} />}
+              className="h-10"
+              placeholder="Enter your password"
+              aria-invalid={errors.password ? true : undefined}
+              disabled={isSubmitting}
+            />
+            {errors.password && (
+              <p className="mt-1.5 text-sm text-red-600">{errors.password.message}</p>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <input
+              id="rememberMe"
+              name="rememberMe"
+              type="checkbox"
+              checked={rememberMe}
+              onChange={(event) => setRememberMe(event.target.checked)}
+              disabled={isSubmitting}
+              className="h-4 w-4 shrink-0 cursor-pointer rounded border-border-default accent-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+            />
+            <label
+              htmlFor="rememberMe"
+              className="cursor-pointer select-none text-sm text-text-secondary"
+            >
+              Remember me
+            </label>
+          </div>
+
+          {submitError && (
+            <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3">
+              <p className="text-sm text-red-800">{submitError}</p>
+            </div>
           )}
-        </div>
 
-        {submitError && (
-          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3">
-            <p className="text-sm text-red-800">{submitError}</p>
+          <Button
+            type="submit"
+            variant="gradient"
+            fullWidth
+            loading={isSubmitting}
+            className="h-11 py-0"
+          >
+            {!isSubmitting && <LogIn size={18} aria-hidden="true" />}
+            {isSubmitting ? 'Signing in...' : 'Sign In'}
+          </Button>
+
+          <div className="flex items-center gap-3">
+            <span aria-hidden="true" className="h-px flex-1 bg-border-default" />
+            <span className="text-xs text-text-muted">or</span>
+            <span aria-hidden="true" className="h-px flex-1 bg-border-default" />
           </div>
-        )}
 
-        <Button
-          type="submit"
-          variant="gradient"
-          fullWidth
-          loading={isSubmitting}
-          className="py-2.5"
-        >
-          {isSubmitting ? 'Signing in...' : 'Sign In'}
-        </Button>
-      </form>
-
-      <p className="mt-6 text-center text-sm text-text-secondary">
-        New to VREVIUM?{' '}
-        <Link to="/register" className="text-brand-blue font-medium hover:underline">
-          Register your organization
-        </Link>
-      </p>
+          <Link
+            to="/register"
+            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-brand-blue/50 bg-surface-white px-4 text-sm font-medium text-brand-blue transition-colors hover:bg-brand-blue/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue focus-visible:ring-offset-2"
+          >
+            <Building2 size={18} aria-hidden="true" />
+            Register your organization
+          </Link>
+        </form>
+      </div>
     </div>
   )
 }
