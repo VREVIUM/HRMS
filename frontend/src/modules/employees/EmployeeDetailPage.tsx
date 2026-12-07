@@ -78,24 +78,24 @@ export function EmployeeDetailPage() {
     >
       <div className="max-w-5xl mx-auto space-y-4">
         <div>
-          <Link to="/dashboard/employees" className="text-sm text-primary-700 hover:underline">
+          <Link to="/dashboard/employees" className="text-sm text-brand-blue hover:underline">
             ← Back to employees
           </Link>
         </div>
 
         {employeeQuery.isLoading && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-gray-600">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
             Loading employee...
           </div>
         )}
 
         {employeeQuery.isError && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
             <p className="text-red-700 text-sm">Unable to load this employee.</p>
             <button
               type="button"
               onClick={() => employeeQuery.refetch()}
-              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
             >
               Retry
             </button>
@@ -105,12 +105,12 @@ export function EmployeeDetailPage() {
         {employeeQuery.data && (
           <>
             {actionError && (
-              <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-md">
+              <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg">
                 <p className="text-red-800 text-sm">{actionError}</p>
               </div>
             )}
             {statusMessage && (
-              <div role="status" className="p-3 bg-green-50 border border-green-200 rounded-md">
+              <div role="status" className="p-3 bg-green-50 border border-green-200 rounded-lg">
                 <p className="text-green-800 text-sm">{statusMessage}</p>
               </div>
             )}
@@ -119,7 +119,7 @@ export function EmployeeDetailPage() {
               <div className="flex flex-wrap justify-end gap-2">
                 <Link
                   to={`/dashboard/employees/${employeeQuery.data.employeeId}/edit`}
-                  className="px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+                  className="px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
                 >
                   Edit employee
                 </Link>
@@ -135,7 +135,7 @@ export function EmployeeDetailPage() {
                     }
                   }}
                   disabled={deleteMutation.isPending}
-                  className="px-3 py-2 text-sm font-medium text-red-700 bg-red-50 rounded-md hover:bg-red-100 disabled:opacity-50"
+                  className="px-3 py-2 text-sm font-medium text-red-700 bg-red-50 rounded-lg hover:bg-red-100 disabled:opacity-50"
                 >
                   Delete employee
                 </button>
@@ -143,13 +143,13 @@ export function EmployeeDetailPage() {
             )}
 
             {canChangeStatus && allowedTransitions(employeeQuery.data.employmentStatus).length > 0 && (
-              <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 flex flex-col gap-2 sm:flex-row sm:items-end">
-                <label className="block text-sm font-medium text-gray-700 sm:w-64">
+              <div className="bg-white rounded-xl border border-border-default shadow-sm p-4 flex flex-col gap-2 sm:flex-row sm:items-end">
+                <label className="block text-sm font-medium text-text-secondary sm:w-64">
                   Change employment status
                   <select
                     value={nextStatus}
                     onChange={(event) => setNextStatus(event.target.value)}
-                    className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm"
+                    className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
                   >
                     <option value="">Select a status</option>
                     {allowedTransitions(employeeQuery.data.employmentStatus).map((status) => (
@@ -165,7 +165,7 @@ export function EmployeeDetailPage() {
                   onClick={() =>
                     statusMutation.mutate(nextStatus as EmploymentStatus)
                   }
-                  className="px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700 disabled:opacity-50"
+                  className="px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-50"
                 >
                   Update status
                 </button>
@@ -175,7 +175,7 @@ export function EmployeeDetailPage() {
             <div
               role="tablist"
               aria-label="Employee sections"
-              className="flex gap-1 border-b border-gray-200"
+              className="flex gap-1 border-b border-border-default"
             >
               <button
                 type="button"
@@ -186,8 +186,8 @@ export function EmployeeDetailPage() {
                 onClick={() => setActiveTab('overview')}
                 className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px ${
                   activeTab === 'overview'
-                    ? 'border-primary-600 text-primary-700'
-                    : 'border-transparent text-gray-600 hover:text-gray-900'
+                    ? 'border-brand-blue text-brand-blue'
+                    : 'border-transparent text-text-secondary hover:text-text-primary'
                 }`}
               >
                 Overview
@@ -201,8 +201,8 @@ export function EmployeeDetailPage() {
                 onClick={() => setActiveTab('history')}
                 className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px ${
                   activeTab === 'history'
-                    ? 'border-primary-600 text-primary-700'
-                    : 'border-transparent text-gray-600 hover:text-gray-900'
+                    ? 'border-brand-blue text-brand-blue'
+                    : 'border-transparent text-text-secondary hover:text-text-primary'
                 }`}
               >
                 History
@@ -217,8 +217,8 @@ export function EmployeeDetailPage() {
                   onClick={() => setActiveTab('shift')}
                   className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px ${
                     activeTab === 'shift'
-                      ? 'border-primary-600 text-primary-700'
-                      : 'border-transparent text-gray-600 hover:text-gray-900'
+                      ? 'border-brand-blue text-brand-blue'
+                      : 'border-transparent text-text-secondary hover:text-text-primary'
                   }`}
                 >
                   Shift

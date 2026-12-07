@@ -25,11 +25,11 @@ import {
   updateDocument,
 } from './api'
 
-const cardClasses = 'bg-white rounded-lg shadow-sm border border-gray-200 p-6 space-y-4'
+const cardClasses = 'bg-white rounded-xl border border-border-default shadow-sm p-6 space-y-4'
 const actionButtonClasses =
-  'px-2 py-1 text-xs font-medium text-primary-700 bg-primary-50 rounded-md hover:bg-primary-100'
+  'px-2 py-1 text-xs font-medium text-brand-blue bg-brand-blue/5 rounded-lg hover:bg-brand-blue/10'
 const deleteButtonClasses =
-  'ml-2 px-2 py-1 text-xs font-medium text-red-700 bg-red-50 rounded-md hover:bg-red-100'
+  'ml-2 px-2 py-1 text-xs font-medium text-red-700 bg-red-50 rounded-lg hover:bg-red-100'
 
 function SectionHeader({
   title,
@@ -45,14 +45,14 @@ function SectionHeader({
   return (
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
       <div>
-        <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
-        <p className="text-sm text-gray-600">{description}</p>
+        <h2 className="text-lg font-semibold text-text-primary">{title}</h2>
+        <p className="text-sm text-text-secondary">{description}</p>
       </div>
       {canWrite && (
         <button
           type="button"
           onClick={onAdd}
-          className="px-3 py-1.5 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+          className="px-3 py-1.5 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
         >
           Add
         </button>
@@ -63,7 +63,7 @@ function SectionHeader({
 
 function ErrorAlert({ message }: { message: string }) {
   return (
-    <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-md">
+    <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg">
       <p className="text-red-800 text-sm">{message}</p>
     </div>
   )
@@ -83,14 +83,14 @@ function FormActions({
       <button
         type="button"
         onClick={onCancel}
-        className="px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
+        className="px-3 py-2 text-sm font-medium text-text-secondary bg-white border border-border-default rounded-lg hover:bg-surface-hover"
       >
         Cancel
       </button>
       <button
         type="submit"
         disabled={pending}
-        className="px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700 disabled:opacity-50"
+        className="px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-50"
       >
         {pending ? 'Saving...' : label}
       </button>
@@ -217,7 +217,7 @@ export function EmployeeAddressesSection({
         <form
           onSubmit={handleSubmit}
           aria-label={editingId ? 'Edit address' : 'Add address'}
-          className="border border-gray-200 rounded-md p-4 space-y-4"
+          className="border border-border-default rounded-lg p-4 space-y-4"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <SelectField
@@ -298,26 +298,26 @@ export function EmployeeAddressesSection({
         </form>
       )}
 
-      {query.isLoading && <p className="text-sm text-gray-600">Loading addresses...</p>}
+      {query.isLoading && <p className="text-sm text-text-secondary">Loading addresses...</p>}
       {query.isError && <ErrorAlert message="Unable to load addresses." />}
       {query.data && query.data.length === 0 && !formOpen && (
-        <p className="text-sm text-gray-500">No addresses recorded.</p>
+        <p className="text-sm text-text-muted">No addresses recorded.</p>
       )}
       {query.data && query.data.length > 0 && (
-        <ul className="divide-y divide-gray-100">
+        <ul className="divide-y divide-border-subtle">
           {query.data.map((address) => (
             <li key={address.employeeAddressId} className="py-3 flex justify-between gap-4">
               <div className="text-sm">
-                <p className="font-medium text-gray-900">
+                <p className="font-medium text-text-primary">
                   {address.addressType === 'CURRENT' ? 'Current' : 'Permanent'}
                 </p>
-                <p className="text-gray-600">
+                <p className="text-text-secondary">
                   {[address.addressLine1, address.addressLine2, address.city, address.state]
                     .filter(Boolean)
                     .join(', ')}
                   {address.pinCode ? ` · ${address.pinCode}` : ''}
                 </p>
-                {address.country && <p className="text-gray-500">{address.country}</p>}
+                {address.country && <p className="text-text-muted">{address.country}</p>}
               </div>
               {canWrite && (
                 <div className="whitespace-nowrap">
@@ -474,7 +474,7 @@ export function EmployeeContactsSection({
         <form
           onSubmit={handleSubmit}
           aria-label={editingId ? 'Edit contact' : 'Add contact'}
-          className="border border-gray-200 rounded-md p-4 space-y-4"
+          className="border border-border-default rounded-lg p-4 space-y-4"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <SelectField
@@ -527,22 +527,22 @@ export function EmployeeContactsSection({
         </form>
       )}
 
-      {query.isLoading && <p className="text-sm text-gray-600">Loading contacts...</p>}
+      {query.isLoading && <p className="text-sm text-text-secondary">Loading contacts...</p>}
       {query.isError && <ErrorAlert message="Unable to load contacts." />}
       {query.data && query.data.length === 0 && !formOpen && (
-        <p className="text-sm text-gray-500">No contacts recorded.</p>
+        <p className="text-sm text-text-muted">No contacts recorded.</p>
       )}
       {query.data && query.data.length > 0 && (
-        <ul className="divide-y divide-gray-100">
+        <ul className="divide-y divide-border-subtle">
           {query.data.map((contact) => (
             <li key={contact.employeeContactId} className="py-3 flex justify-between gap-4">
               <div className="text-sm">
-                <p className="font-medium text-gray-900">
+                <p className="font-medium text-text-primary">
                   {CONTACT_LABELS[contact.contactType] ?? contact.contactType}
                 </p>
-                <p className="text-gray-600">{contact.contactValue}</p>
+                <p className="text-text-secondary">{contact.contactValue}</p>
                 {(contact.contactName || contact.relationship) && (
-                  <p className="text-gray-500">
+                  <p className="text-text-muted">
                     {[contact.contactName, contact.relationship].filter(Boolean).join(' · ')}
                   </p>
                 )}
@@ -694,7 +694,7 @@ export function EmployeeDocumentsSection({
         <form
           onSubmit={handleSubmit}
           aria-label={editingId ? 'Edit document' : 'Add document'}
-          className="border border-gray-200 rounded-md p-4 space-y-4"
+          className="border border-border-default rounded-lg p-4 space-y-4"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <TextField
@@ -757,19 +757,19 @@ export function EmployeeDocumentsSection({
         </form>
       )}
 
-      {query.isLoading && <p className="text-sm text-gray-600">Loading documents...</p>}
+      {query.isLoading && <p className="text-sm text-text-secondary">Loading documents...</p>}
       {query.isError && <ErrorAlert message="Unable to load documents." />}
       {query.data && query.data.length === 0 && !formOpen && (
-        <p className="text-sm text-gray-500">No documents recorded.</p>
+        <p className="text-sm text-text-muted">No documents recorded.</p>
       )}
       {query.data && query.data.length > 0 && (
-        <ul className="divide-y divide-gray-100">
+        <ul className="divide-y divide-border-subtle">
           {query.data.map((document) => (
             <li key={document.employeeDocumentId} className="py-3 flex justify-between gap-4">
               <div className="text-sm">
-                <p className="font-medium text-gray-900">
+                <p className="font-medium text-text-primary">
                   {document.documentName}{' '}
-                  <span className="text-xs font-mono text-gray-500">
+                  <span className="text-xs font-mono text-text-muted">
                     {document.documentType}
                   </span>
                 </p>
@@ -777,12 +777,12 @@ export function EmployeeDocumentsSection({
                   href={document.documentUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-primary-700 underline break-all"
+                  className="text-brand-blue underline break-all"
                 >
                   {document.documentUrl}
                 </a>
                 {(document.issuedDate || document.expiryDate) && (
-                  <p className="text-gray-500">
+                  <p className="text-text-muted">
                     {document.issuedDate ? `Issued ${document.issuedDate}` : 'No issue date'}
                     {' · '}
                     {document.expiryDate ? `Expires ${document.expiryDate}` : 'No expiry'}

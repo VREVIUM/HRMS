@@ -21,21 +21,21 @@ export function MyProfilePage() {
     <RequirePermission permission="EMPLOYEE_READ_SELF">
       <div className="max-w-5xl mx-auto space-y-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">My Profile</h1>
-          <p className="text-gray-600 mt-1">
+          <h1 className="text-2xl font-semibold text-text-primary">My Profile</h1>
+          <p className="text-text-secondary mt-1">
             Your employee record. Contact HR if any information needs correction.
           </p>
         </div>
 
         {profileQuery.isLoading && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-gray-600">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
             Loading your employee profile...
           </div>
         )}
 
         {notLinked && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-            <p className="text-gray-700 text-sm">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
+            <p className="text-text-secondary text-sm">
               No employee profile is linked to your account yet. An employee record must use
               your sign-in email as its official email. Please ask your HR administrator to
               create or update it.
@@ -44,12 +44,12 @@ export function MyProfilePage() {
         )}
 
         {profileQuery.isError && !notLinked && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
             <p className="text-red-700 text-sm">Unable to load your employee profile.</p>
             <button
               type="button"
               onClick={() => profileQuery.refetch()}
-              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
             >
               Retry
             </button>

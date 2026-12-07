@@ -1,7 +1,5 @@
 import { useId, type InputHTMLAttributes, type ReactNode } from 'react'
-
-const inputClasses =
-  'mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 disabled:bg-gray-50 disabled:text-gray-500'
+import { fieldClasses } from './ui/fieldStyles'
 
 interface FieldShellProps {
   label: string
@@ -13,11 +11,15 @@ interface FieldShellProps {
 function FieldShell({ label, htmlFor, error, children }: FieldShellProps) {
   return (
     <div>
-      <label htmlFor={htmlFor} className="block text-sm font-medium text-gray-700">
+      <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-medium text-text-secondary">
         {label}
       </label>
       {children}
-      {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+      {error && (
+        <p role="alert" className="mt-1.5 text-sm text-red-600">
+          {error}
+        </p>
+      )}
     </div>
   )
 }
@@ -33,8 +35,13 @@ export function TextField({ label, error, hint, ...props }: TextFieldProps) {
   const id = props.name ? `field-${props.name}` : generatedId
   return (
     <FieldShell label={label} htmlFor={id} error={error}>
-      <input id={id} {...props} className={inputClasses} />
-      {hint && !error && <p className="mt-1 text-xs text-gray-500">{hint}</p>}
+      <input
+        id={id}
+        {...props}
+        aria-invalid={error ? true : undefined}
+        className={fieldClasses(Boolean(error))}
+      />
+      {hint && !error && <p className="mt-1.5 text-xs text-text-muted">{hint}</p>}
     </FieldShell>
   )
 }
@@ -69,8 +76,9 @@ export function SelectField({
         name={name}
         value={value}
         disabled={disabled}
+        aria-invalid={error ? true : undefined}
         onChange={(event) => onChange(event.target.value)}
-        className={inputClasses}
+        className={fieldClasses(Boolean(error))}
       >
         {placeholder !== undefined && <option value="">{placeholder}</option>}
         {options.map((option) => (
@@ -79,7 +87,7 @@ export function SelectField({
           </option>
         ))}
       </select>
-      {hint && !error && <p className="mt-1 text-xs text-gray-500">{hint}</p>}
+      {hint && !error && <p className="mt-1.5 text-xs text-text-muted">{hint}</p>}
     </FieldShell>
   )
 }
@@ -114,8 +122,9 @@ export function TextAreaField({
         rows={rows}
         maxLength={maxLength}
         placeholder={placeholder}
+        aria-invalid={error ? true : undefined}
         onChange={(event) => onChange(event.target.value)}
-        className={inputClasses}
+        className={fieldClasses(Boolean(error))}
       />
     </FieldShell>
   )

@@ -213,14 +213,14 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
       <div className="max-w-6xl mx-auto space-y-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">{title}</h1>
-            <p className="text-gray-600 mt-1">{description}</p>
+            <h1 className="text-2xl font-semibold text-text-primary">{title}</h1>
+            <p className="text-text-secondary mt-1">{description}</p>
           </div>
           {canWrite && (
             <button
               type="button"
               onClick={openCreate}
-              className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+              className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
             >
               New {entityLabel.toLowerCase()}
             </button>
@@ -228,13 +228,13 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
         </div>
 
         {actionError && (
-          <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-md">
+          <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg">
             <p className="text-red-800 text-sm">{actionError}</p>
           </div>
         )}
 
         <form
-          className="bg-white rounded-lg shadow-sm border border-gray-200 p-4"
+          className="bg-white rounded-xl border border-border-default shadow-sm p-4"
           onSubmit={(event) => {
             event.preventDefault()
             setAppliedSearch(search.trim())
@@ -269,7 +269,7 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
             ))}
             <button
               type="submit"
-              className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+              className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
             >
               Search
             </button>
@@ -280,22 +280,22 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
           <form
             onSubmit={handleSubmit}
             aria-label={editing ? `Edit ${entityLabel}` : `New ${entityLabel}`}
-            className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 space-y-4"
+            className="bg-white rounded-xl border border-border-default shadow-sm p-4 space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-gray-900">
+              <h2 className="text-lg font-semibold text-text-primary">
                 {editing ? `Edit ${entityLabel.toLowerCase()}` : `New ${entityLabel.toLowerCase()}`}
               </h2>
               <button
                 type="button"
                 onClick={() => setFormOpen(false)}
-                className="text-sm text-gray-500 hover:text-gray-700"
+                className="text-sm text-text-muted hover:text-text-primary"
               >
                 Cancel
               </button>
             </div>
             {formError && (
-              <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-md">
+              <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg">
                 <p className="text-red-800 text-sm">{formError}</p>
               </div>
             )}
@@ -355,7 +355,7 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
               <button
                 type="submit"
                 disabled={saveMutation.isPending}
-                className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700 disabled:opacity-50"
+                className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-50"
               >
                 {saveMutation.isPending ? 'Saving...' : 'Save'}
               </button>
@@ -364,20 +364,20 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
         )}
 
         {listQuery.isLoading && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-gray-600">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
             Loading {entityLabelPlural.toLowerCase()}...
           </div>
         )}
 
         {listQuery.isError && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
             <p className="text-red-700 text-sm">
               Unable to load {entityLabelPlural.toLowerCase()}.
             </p>
             <button
               type="button"
               onClick={() => listQuery.refetch()}
-              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
             >
               Retry
             </button>
@@ -386,31 +386,31 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
 
         {listQuery.data && (
           <>
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200 text-sm">
-                <thead className="bg-gray-50">
+            <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-x-auto">
+              <table className="min-w-full divide-y divide-border-default text-sm">
+                <thead className="bg-surface-bg">
                   <tr>
                     {columns.map((column) => (
                       <th
                         key={column.header}
-                        className="px-4 py-3 text-left font-medium text-gray-600"
+                        className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
                       >
                         {column.header}
                       </th>
                     ))}
-                    <th className="px-4 py-3 text-left font-medium text-gray-600">Status</th>
-                    <th className="px-4 py-3 text-left font-medium text-gray-600">Created</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Status</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Created</th>
                     {canWrite && (
-                      <th className="px-4 py-3 text-right font-medium text-gray-600">Actions</th>
+                      <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-text-muted">Actions</th>
                     )}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-border-subtle">
                   {listQuery.data.content.length === 0 ? (
                     <tr>
                       <td
                         colSpan={columns.length + 2 + (canWrite ? 1 : 0)}
-                        className="px-4 py-6 text-center text-gray-500"
+                        className="px-4 py-6 text-center text-text-muted"
                       >
                         No {entityLabelPlural.toLowerCase()} found.
                       </td>
@@ -419,14 +419,14 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
                     listQuery.data.content.map((item) => (
                       <tr key={String(item[idKey])}>
                         {columns.map((column) => (
-                          <td key={column.header} className="px-4 py-3 text-gray-700">
+                          <td key={column.header} className="px-4 py-3 text-text-secondary">
                             {column.render(item)}
                           </td>
                         ))}
                         <td className="px-4 py-3">
                           <ActiveBadge active={item.active} />
                         </td>
-                        <td className="px-4 py-3 text-gray-700">
+                        <td className="px-4 py-3 text-text-secondary">
                           {new Date(item.createdAt).toLocaleDateString()}
                         </td>
                         {canWrite && (
@@ -434,7 +434,7 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
                             <button
                               type="button"
                               onClick={() => openEdit(item)}
-                              className="px-2 py-1 text-xs font-medium text-primary-700 bg-primary-50 rounded-md hover:bg-primary-100"
+                              className="px-2 py-1 text-xs font-medium text-brand-blue bg-brand-blue/5 rounded-lg hover:bg-brand-blue/10"
                             >
                               Edit
                             </button>
@@ -442,7 +442,7 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
                               type="button"
                               onClick={() => statusMutation.mutate(item)}
                               disabled={statusMutation.isPending}
-                              className="ml-2 px-2 py-1 text-xs font-medium text-amber-800 bg-amber-50 rounded-md hover:bg-amber-100 disabled:opacity-50"
+                              className="ml-2 px-2 py-1 text-xs font-medium text-amber-800 bg-amber-50 rounded-lg hover:bg-amber-100 disabled:opacity-50"
                             >
                               {item.active ? 'Deactivate' : 'Activate'}
                             </button>
@@ -450,7 +450,7 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
                               type="button"
                               onClick={() => handleDelete(item)}
                               disabled={deleteMutation.isPending}
-                              className="ml-2 px-2 py-1 text-xs font-medium text-red-700 bg-red-50 rounded-md hover:bg-red-100 disabled:opacity-50"
+                              className="ml-2 px-2 py-1 text-xs font-medium text-red-700 bg-red-50 rounded-lg hover:bg-red-100 disabled:opacity-50"
                             >
                               Delete
                             </button>

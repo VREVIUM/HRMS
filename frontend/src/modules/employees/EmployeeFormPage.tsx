@@ -245,7 +245,7 @@ export function EmployeeFormPage() {
 
   if (isEdit && employeeQuery.isLoading) {
     return (
-      <div className="max-w-4xl mx-auto bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-gray-600">
+      <div className="max-w-4xl mx-auto bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
         Loading employee...
       </div>
     )
@@ -253,11 +253,11 @@ export function EmployeeFormPage() {
 
   if (isEdit && employeeQuery.isError) {
     return (
-      <div className="max-w-4xl mx-auto bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+      <div className="max-w-4xl mx-auto bg-white rounded-xl border border-border-default shadow-sm p-6">
         <p className="text-red-700 text-sm">Unable to load this employee.</p>
         <Link
           to="/dashboard/employees"
-          className="mt-3 inline-block px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+          className="mt-3 inline-block px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
         >
           Back to employees
         </Link>
@@ -269,19 +269,19 @@ export function EmployeeFormPage() {
     <RequirePermission permission="EMPLOYEE_WRITE">
       <div className="max-w-4xl mx-auto space-y-4">
         <div>
-          <Link to="/dashboard/employees" className="text-sm text-primary-700 hover:underline">
+          <Link to="/dashboard/employees" className="text-sm text-brand-blue hover:underline">
             ← Back to employees
           </Link>
-          <h1 className="text-2xl font-bold text-gray-900 mt-2">
+          <h1 className="text-2xl font-semibold text-text-primary mt-2">
             {isEdit ? 'Edit employee' : 'New employee'}
           </h1>
-          <p className="text-gray-600 mt-1">
+          <p className="text-text-secondary mt-1">
             Personal details are restricted to authorized employee readers.
           </p>
         </div>
 
         {submitError && (
-          <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-md">
+          <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg">
             <p className="text-red-800 text-sm">{submitError}</p>
           </div>
         )}
@@ -289,10 +289,10 @@ export function EmployeeFormPage() {
         <form
           onSubmit={onSubmit}
           aria-label={isEdit ? 'Edit employee' : 'New employee'}
-          className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 space-y-6"
+          className="bg-white rounded-xl border border-border-default shadow-sm p-6 space-y-6"
         >
           <section className="space-y-4">
-            <h2 className="text-lg font-semibold text-gray-900">Personal</h2>
+            <h2 className="text-lg font-semibold text-text-primary">Personal</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <TextField
                 label="First name *"
@@ -318,10 +318,10 @@ export function EmployeeFormPage() {
                 error={errors.dateOfBirth?.message}
                 {...register('dateOfBirth')}
               />
-              <label className="block text-sm font-medium text-gray-700">
+              <label className="block text-sm font-medium text-text-secondary">
                 Gender
                 <select
-                  className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm"
+                  className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
                   {...register('gender')}
                 >
                   <option value="">Not specified</option>
@@ -354,7 +354,7 @@ export function EmployeeFormPage() {
           </section>
 
           <section className="space-y-4">
-            <h2 className="text-lg font-semibold text-gray-900">Employment</h2>
+            <h2 className="text-lg font-semibold text-text-primary">Employment</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <TextField
                 label="Employee code"
@@ -434,17 +434,17 @@ export function EmployeeFormPage() {
             </div>
           </section>
 
-          <div className="flex justify-end gap-2 border-t border-gray-200 pt-4">
+          <div className="flex justify-end gap-2 border-t border-border-default pt-4">
             <Link
               to={isEdit && employeeId ? `/dashboard/employees/${employeeId}` : '/dashboard/employees'}
-              className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
+              className="px-4 py-2 text-sm font-medium text-text-secondary bg-white border border-border-default rounded-lg hover:bg-surface-hover"
             >
               Cancel
             </Link>
             <button
               type="submit"
               disabled={saveMutation.isPending}
-              className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700 disabled:opacity-50"
+              className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-50"
             >
               {saveMutation.isPending ? 'Saving...' : isEdit ? 'Save employee' : 'Create employee'}
             </button>

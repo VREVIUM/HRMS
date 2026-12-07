@@ -250,8 +250,8 @@ export function LeavePoliciesPage() {
     <RequirePermission permission="LEAVE_POLICY_READ">
       <div className="max-w-6xl mx-auto space-y-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Leave Policies</h1>
-          <p className="text-gray-600 mt-1">
+          <h1 className="text-2xl font-semibold text-text-primary">Leave Policies</h1>
+          <p className="text-text-secondary mt-1">
             Configure entitlement, accrual, carry-forward, half-day and approval rules per
             leave type and location.
           </p>
@@ -264,11 +264,11 @@ export function LeavePoliciesPage() {
               setSuccessMessage(null)
               saveMutation.mutate(values)
             })}
-            className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 space-y-4"
+            className="bg-white rounded-xl border border-border-default shadow-sm p-4 space-y-4"
             noValidate
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-gray-900">
+              <h2 className="text-lg font-semibold text-text-primary">
                 {editing ? 'Edit leave policy' : 'New leave policy'}
               </h2>
               {editing && (
@@ -278,7 +278,7 @@ export function LeavePoliciesPage() {
                     setEditing(null)
                     setFormError(null)
                   }}
-                  className="text-sm text-gray-600 hover:underline"
+                  className="text-sm text-text-secondary hover:underline"
                 >
                   Cancel edit
                 </button>
@@ -326,10 +326,10 @@ export function LeavePoliciesPage() {
                   />
                 )}
               />
-              <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
+              <label className="flex items-center gap-2 text-sm font-medium text-text-secondary">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 rounded border-gray-300 text-primary-600"
+                  className="h-4 w-4 rounded border-border-default text-brand-blue"
                   {...register('carryForwardEnabled')}
                 />
                 Carry forward enabled
@@ -350,42 +350,42 @@ export function LeavePoliciesPage() {
                 error={errors.maxConsecutiveDays?.message}
                 {...register('maxConsecutiveDays')}
               />
-              <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
+              <label className="flex items-center gap-2 text-sm font-medium text-text-secondary">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 rounded border-gray-300 text-primary-600"
+                  className="h-4 w-4 rounded border-border-default text-brand-blue"
                   {...register('halfDayAllowed')}
                 />
                 Half-day allowed
               </label>
-              <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
+              <label className="flex items-center gap-2 text-sm font-medium text-text-secondary">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 rounded border-gray-300 text-primary-600"
+                  className="h-4 w-4 rounded border-border-default text-brand-blue"
                   {...register('allowsNegativeBalance')}
                 />
                 Allow negative balance
               </label>
-              <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
+              <label className="flex items-center gap-2 text-sm font-medium text-text-secondary">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 rounded border-gray-300 text-primary-600"
+                  className="h-4 w-4 rounded border-border-default text-brand-blue"
                   {...register('requiresManagerApproval')}
                 />
                 Manager approval required
               </label>
-              <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
+              <label className="flex items-center gap-2 text-sm font-medium text-text-secondary">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 rounded border-gray-300 text-primary-600"
+                  className="h-4 w-4 rounded border-border-default text-brand-blue"
                   {...register('requiresHrFinalApproval')}
                 />
                 HR final approval required
               </label>
-              <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
+              <label className="flex items-center gap-2 text-sm font-medium text-text-secondary">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 rounded border-gray-300 text-primary-600"
+                  className="h-4 w-4 rounded border-border-default text-brand-blue"
                   {...register('active')}
                 />
                 Active
@@ -425,19 +425,19 @@ export function LeavePoliciesPage() {
             </div>
 
             {formError && (
-              <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+              <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
                 {formError}
               </div>
             )}
             {successMessage && (
-              <div className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+              <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
                 {successMessage}
               </div>
             )}
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700 disabled:opacity-60"
+              className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-60"
             >
               {editing ? 'Save changes' : 'Create leave policy'}
             </button>
@@ -445,18 +445,18 @@ export function LeavePoliciesPage() {
         )}
 
         {policiesQuery.isLoading && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-sm text-gray-600">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-sm text-text-secondary">
             Loading leave policies...
           </div>
         )}
 
         {policiesQuery.isError && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
             <p className="text-sm text-red-700">Unable to load leave policies.</p>
             <button
               type="button"
               onClick={() => policiesQuery.refetch()}
-              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
             >
               Retry
             </button>
@@ -464,16 +464,16 @@ export function LeavePoliciesPage() {
         )}
 
         {policiesQuery.isSuccess && policies.length === 0 && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-sm text-gray-600">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-sm text-text-secondary">
             No leave policies configured yet.
           </div>
         )}
 
         {policiesQuery.isSuccess && policies.length > 0 && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200">
-                <thead className="bg-gray-50">
+              <table className="min-w-full divide-y divide-border-default">
+                <thead className="bg-surface-bg">
                   <tr>
                     {[
                       'Leave type',
@@ -489,37 +489,37 @@ export function LeavePoliciesPage() {
                       <th
                         key={header || 'actions'}
                         scope="col"
-                        className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500"
+                        className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
                       >
                         {header}
                       </th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-border-subtle">
                   {policies.map((policy) => (
                     <tr key={policy.leavePolicyId}>
-                      <td className="px-4 py-3 text-sm font-medium text-gray-900">
+                      <td className="px-4 py-3 text-sm font-medium text-text-primary">
                         {policy.leaveTypeName ?? policy.leaveTypeCode ?? 'Leave'}
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-700">
+                      <td className="px-4 py-3 text-sm text-text-secondary">
                         {formatDays(policy.annualEntitlementDays)} days
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-700">
+                      <td className="px-4 py-3 text-sm text-text-secondary">
                         {policy.accrualFrequency}
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-700">
+                      <td className="px-4 py-3 text-sm text-text-secondary">
                         {policy.carryForwardEnabled
                           ? `${formatDays(policy.maxCarryForwardDays)} days`
                           : 'No'}
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-700">
+                      <td className="px-4 py-3 text-sm text-text-secondary">
                         {policy.halfDayAllowed ? 'Yes' : 'No'}
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-700">
+                      <td className="px-4 py-3 text-sm text-text-secondary">
                         {policy.maxConsecutiveDays ?? '-'}
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-700">
+                      <td className="px-4 py-3 text-sm text-text-secondary">
                         {formatLeaveDate(policy.effectiveFrom)}
                         {' – '}
                         {policy.effectiveTo
@@ -531,7 +531,7 @@ export function LeavePoliciesPage() {
                           className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${
                             policy.active
                               ? 'bg-green-100 text-green-800'
-                              : 'bg-gray-100 text-gray-700'
+                              : 'bg-surface-muted text-text-secondary'
                           }`}
                         >
                           {policy.active ? 'Active' : 'Inactive'}
@@ -547,7 +547,7 @@ export function LeavePoliciesPage() {
                                 setFormError(null)
                                 setSuccessMessage(null)
                               }}
-                              className="text-primary-700 hover:underline"
+                              className="text-brand-blue hover:underline"
                             >
                               Edit
                             </button>

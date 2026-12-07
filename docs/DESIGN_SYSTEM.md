@@ -112,7 +112,14 @@ Required assets:
 | Asset                      | Purpose                    |
 | -------------------------- | -------------------------- |
 | `vrevium-hris-icon.png`  | Standalone V brand symbol  |
-|  `vrevium-hris-logo.png` | Complete VREVIUM HRIS logo |
+|  `vrevium-hris-logo.png` | Complete VREVIUM HRIS logo (opaque navy plate) |
+| `vrevium-hris-logo-transparent.png` | Complete logo, transparent background, white wordmark (dark surfaces) |
+| `vrevium-hris-logo-on-light.png` | Complete logo, transparent background, navy wordmark (light surfaces) |
+
+The flattened logo is opaque by design, so blend utilities cannot remove its
+plate. Use the transparent variants instead, choosing the wordmark colour that
+matches the surface. Regenerate them from the master artwork with
+`node scripts/make-transparent-logo.mjs`.
 
 ### Logo Implementation Rules
 
@@ -129,9 +136,9 @@ Use the complete logo:
 
 ```tsx
 <img
-  src="/brand/vrevium-hris-logo.png"
+  src="/brand/vrevium-hris-logo-on-light.png"
   alt="VREVIUM HRIS"
-  className="h-12 w-auto object-contain"
+  className="h-10 w-auto object-contain"
 />
 ```
 
@@ -241,13 +248,13 @@ Rules:
 
 ## 3.5 Typography
 
-**Primary Font:** Inter
+**Primary Font:** Plus Jakarta Sans
 **Fallback:** System UI / Segoe UI / Sans-serif
 
 Recommended font stack:
 
 ```css
-font-family: 'Inter', -apple-system, BlinkMacSystemFont,
+font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont,
   'Segoe UI', sans-serif;
 ```
 
@@ -2076,7 +2083,7 @@ Before merging frontend changes, verify the following.
 - [ ] Primary actions use the brand gradient.
 - [ ] Supporting actions use the standard secondary style.
 - [ ] Status badges use semantic colors.
-- [ ] Typography follows Inter standards.
+- [ ] Typography follows Plus Jakarta Sans standards.
 - [ ] Design tokens are followed.
 - [ ] No unnecessary arbitrary colors are introduced.
 - [ ] Card, border and shadow styles are consistent.
@@ -2157,7 +2164,7 @@ VREVIUM HRIS must maintain one consistent, premium and professional SaaS design 
 | Visual Identity   | Navy + Teal + Blue + Green        |
 | Interface         | Clean Enterprise SaaS             |
 | Theme             | Light-First                       |
-| Primary Font      | Inter                             |
+| Primary Font      | Plus Jakarta Sans                 |
 | Frontend          | React + TypeScript                |
 | Styling           | Tailwind CSS                      |
 | Components        | Reusable React Components         |

@@ -55,15 +55,15 @@ export function EmployeesPage() {
       <div className="max-w-6xl mx-auto space-y-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">Employees</h1>
-            <p className="text-gray-600 mt-1">
+            <h1 className="text-2xl font-semibold text-text-primary">Employees</h1>
+            <p className="text-text-secondary mt-1">
               Directory of everyone employed in this tenant.
             </p>
           </div>
           {canWrite && (
             <Link
               to="/dashboard/employees/new"
-              className="inline-flex px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+              className="inline-flex px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
             >
               New employee
             </Link>
@@ -71,7 +71,7 @@ export function EmployeesPage() {
         </div>
 
         <form
-          className="bg-white rounded-lg shadow-sm border border-gray-200 p-4"
+          className="bg-white rounded-xl border border-border-default shadow-sm p-4"
           onSubmit={(event) => {
             event.preventDefault()
             setAppliedSearch(search.trim())
@@ -82,7 +82,7 @@ export function EmployeesPage() {
             <div className="flex-1">
               <label
                 htmlFor="employee-search"
-                className="block text-sm font-medium text-gray-700"
+                className="block text-sm font-medium text-text-secondary"
               >
                 Search employees
               </label>
@@ -92,13 +92,13 @@ export function EmployeesPage() {
                 maxLength={150}
                 placeholder="Name, code, or email"
                 onChange={(event) => setSearch(event.target.value)}
-                className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm focus:border-transparent focus:outline-none focus:ring-1 focus:ring-brand-blue"
               />
             </div>
             <div className="sm:w-52">
               <label
                 htmlFor="employee-department-filter"
-                className="block text-sm font-medium text-gray-700"
+                className="block text-sm font-medium text-text-secondary"
               >
                 Department
               </label>
@@ -109,7 +109,7 @@ export function EmployeesPage() {
                   setDepartmentId(event.target.value)
                   setPage(0)
                 }}
-                className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm"
+                className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
               >
                 <option value="">All departments</option>
                 {departmentsQuery.data?.content.map((department) => (
@@ -122,7 +122,7 @@ export function EmployeesPage() {
             <div className="sm:w-44">
               <label
                 htmlFor="employee-status-filter"
-                className="block text-sm font-medium text-gray-700"
+                className="block text-sm font-medium text-text-secondary"
               >
                 Status
               </label>
@@ -133,7 +133,7 @@ export function EmployeesPage() {
                   setEmploymentStatus(event.target.value)
                   setPage(0)
                 }}
-                className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm"
+                className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
               >
                 <option value="">All statuses</option>
                 {EMPLOYMENT_STATUSES.map((status) => (
@@ -145,7 +145,7 @@ export function EmployeesPage() {
             </div>
             <button
               type="submit"
-              className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+              className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
             >
               Search
             </button>
@@ -153,18 +153,18 @@ export function EmployeesPage() {
         </form>
 
         {employeesQuery.isLoading && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-gray-600">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
             Loading employees...
           </div>
         )}
 
         {employeesQuery.isError && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
             <p className="text-red-700 text-sm">Unable to load employees.</p>
             <button
               type="button"
               onClick={() => employeesQuery.refetch()}
-              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
             >
               Retry
             </button>
@@ -173,22 +173,22 @@ export function EmployeesPage() {
 
         {employeesQuery.data && (
           <>
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-x-auto">
-              <table className="min-w-full divide-y divide-gray-200 text-sm">
-                <thead className="bg-gray-50">
+            <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-x-auto">
+              <table className="min-w-full divide-y divide-border-default text-sm">
+                <thead className="bg-surface-bg">
                   <tr>
-                    <th className="px-4 py-3 text-left font-medium text-gray-600">Employee</th>
-                    <th className="px-4 py-3 text-left font-medium text-gray-600">Department</th>
-                    <th className="px-4 py-3 text-left font-medium text-gray-600">Designation</th>
-                    <th className="px-4 py-3 text-left font-medium text-gray-600">Status</th>
-                    <th className="px-4 py-3 text-left font-medium text-gray-600">Joined</th>
-                    <th className="px-4 py-3 text-right font-medium text-gray-600">Actions</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Employee</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Department</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Designation</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Status</th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Joined</th>
+                    <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-text-muted">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-border-subtle">
                   {employeesQuery.data.content.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-6 text-center text-gray-500">
+                      <td colSpan={6} className="px-4 py-6 text-center text-text-muted">
                         No employees found.
                       </td>
                     </tr>
@@ -196,31 +196,31 @@ export function EmployeesPage() {
                     employeesQuery.data.content.map((employee) => (
                       <tr key={employee.employeeId}>
                         <td className="px-4 py-3">
-                          <div className="font-medium text-gray-900">
+                          <div className="font-medium text-text-primary">
                             {[employee.firstName, employee.middleName, employee.lastName]
                               .filter(Boolean)
                               .join(' ')}
                           </div>
-                          <div className="text-gray-500 font-mono text-xs">
+                          <div className="text-text-muted font-mono text-xs">
                             {employee.employeeCode} · {employee.officialEmail}
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-gray-700">
+                        <td className="px-4 py-3 text-text-secondary">
                           {employee.departmentName ?? '—'}
                         </td>
-                        <td className="px-4 py-3 text-gray-700">
+                        <td className="px-4 py-3 text-text-secondary">
                           {employee.designationName ?? '—'}
                         </td>
                         <td className="px-4 py-3">
                           <StatusBadge status={employee.employmentStatus} />
                         </td>
-                        <td className="px-4 py-3 text-gray-700">
+                        <td className="px-4 py-3 text-text-secondary">
                           {new Date(employee.dateOfJoining).toLocaleDateString()}
                         </td>
                         <td className="px-4 py-3 text-right">
                           <Link
                             to={`/dashboard/employees/${employee.employeeId}`}
-                            className="px-2 py-1 text-xs font-medium text-primary-700 bg-primary-50 rounded-md hover:bg-primary-100"
+                            className="px-2 py-1 text-xs font-medium text-brand-blue bg-brand-blue/5 rounded-lg hover:bg-brand-blue/10"
                           >
                             View
                           </Link>

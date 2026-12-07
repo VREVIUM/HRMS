@@ -378,10 +378,10 @@ export const router = createBrowserRouter([
   {
     path: '*',
     element: (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+      <div className="min-h-screen flex items-center justify-center bg-surface-bg">
         <div className="text-center">
-          <h1 className="text-4xl font-bold text-gray-900">404</h1>
-          <p className="text-gray-600 mt-2">Page not found</p>
+          <h1 className="text-4xl font-bold text-text-primary">404</h1>
+          <p className="text-text-secondary mt-2">Page not found</p>
         </div>
       </div>
     ),

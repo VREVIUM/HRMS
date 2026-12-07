@@ -144,12 +144,12 @@ export function HolidaysPage() {
       <div className="max-w-5xl mx-auto space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">Holidays</h1>
-            <p className="text-gray-600 mt-1">
+            <h1 className="text-2xl font-semibold text-text-primary">Holidays</h1>
+            <p className="text-text-secondary mt-1">
               Configure the holiday calendar used when attendance status is derived.
             </p>
           </div>
-          <label className="block text-sm font-medium text-gray-700">
+          <label className="block text-sm font-medium text-text-secondary">
             Year
             <input
               type="number"
@@ -157,7 +157,7 @@ export function HolidaysPage() {
               min={2000}
               max={2100}
               onChange={(event) => setYear(Number(event.target.value))}
-              className="mt-1 block w-32 rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm"
+              className="mt-1 block w-32 rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
             />
           </label>
         </div>
@@ -169,11 +169,11 @@ export function HolidaysPage() {
               setSuccessMessage(null)
               saveMutation.mutate(values)
             })}
-            className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 space-y-4"
+            className="bg-white rounded-xl border border-border-default shadow-sm p-4 space-y-4"
             noValidate
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-gray-900">
+              <h2 className="text-lg font-semibold text-text-primary">
                 {editing ? `Edit holiday · ${editing.holidayName}` : 'Add holiday'}
               </h2>
               {editing && (
@@ -183,7 +183,7 @@ export function HolidaysPage() {
                     setEditing(null)
                     setFormError(null)
                   }}
-                  className="text-sm text-gray-600 hover:underline"
+                  className="text-sm text-text-secondary hover:underline"
                 >
                   Cancel edit
                 </button>
@@ -235,19 +235,19 @@ export function HolidaysPage() {
               </div>
             </div>
             {formError && (
-              <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+              <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
                 {formError}
               </div>
             )}
             {successMessage && (
-              <div className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+              <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
                 {successMessage}
               </div>
             )}
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700 disabled:opacity-60"
+              className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-60"
             >
               {editing ? 'Save changes' : 'Add holiday'}
             </button>
@@ -255,18 +255,18 @@ export function HolidaysPage() {
         )}
 
         {holidaysQuery.isLoading && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-gray-600">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
             Loading holidays...
           </div>
         )}
 
         {holidaysQuery.isError && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
             <p className="text-sm text-red-700">Unable to load holidays.</p>
             <button
               type="button"
               onClick={() => holidaysQuery.refetch()}
-              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
             >
               Retry
             </button>
@@ -274,22 +274,22 @@ export function HolidaysPage() {
         )}
 
         {holidaysQuery.isSuccess && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-hidden">
             {holidays.length === 0 ? (
-              <div className="p-6 text-center text-sm text-gray-600">
+              <div className="p-6 text-center text-sm text-text-secondary">
                 No holidays configured for {year}.
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50">
+                <table className="min-w-full divide-y divide-border-default">
+                  <thead className="bg-surface-bg">
                     <tr>
                       {['Date', 'Holiday', 'Work location', 'Description', ''].map(
                         (header) => (
                           <th
                             key={header || 'actions'}
                             scope="col"
-                            className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500"
+                            className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
                           >
                             {header}
                           </th>
@@ -297,19 +297,19 @@ export function HolidaysPage() {
                       )}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100">
+                  <tbody className="divide-y divide-border-subtle">
                     {holidays.map((holiday) => (
                       <tr key={holiday.holidayId}>
-                        <td className="px-4 py-3 text-sm text-gray-900">
+                        <td className="px-4 py-3 text-sm text-text-primary">
                           {formatDate(holiday.holidayDate)}
                         </td>
-                        <td className="px-4 py-3 text-sm font-medium text-gray-900">
+                        <td className="px-4 py-3 text-sm font-medium text-text-primary">
                           {holiday.holidayName}
                         </td>
-                        <td className="px-4 py-3 text-sm text-gray-700">
+                        <td className="px-4 py-3 text-sm text-text-secondary">
                           {holiday.applicableWorkLocationName ?? 'All locations'}
                         </td>
-                        <td className="px-4 py-3 text-sm text-gray-600">
+                        <td className="px-4 py-3 text-sm text-text-secondary">
                           {holiday.description || '-'}
                         </td>
                         <td className="px-4 py-3 text-right text-sm">
@@ -322,7 +322,7 @@ export function HolidaysPage() {
                                   setFormError(null)
                                   setSuccessMessage(null)
                                 }}
-                                className="text-primary-700 hover:underline"
+                                className="text-brand-blue hover:underline"
                               >
                                 Edit
                               </button>

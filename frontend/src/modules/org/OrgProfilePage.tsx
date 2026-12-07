@@ -172,33 +172,33 @@ export function OrgProfilePage() {
     <RequirePermission permission="ORG_PROFILE_READ">
       <div className="max-w-4xl mx-auto space-y-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Organization Profile</h1>
-          <p className="text-gray-600 mt-1">
+          <h1 className="text-2xl font-semibold text-text-primary">Organization Profile</h1>
+          <p className="text-text-secondary mt-1">
             Company identity, contact details, and HR defaults for this tenant.
           </p>
         </div>
 
         {!canWrite && (
-          <div className="p-3 bg-gray-50 border border-gray-200 rounded-md">
-            <p className="text-sm text-gray-600">
+          <div className="p-3 bg-surface-bg border border-border-default rounded-lg">
+            <p className="text-sm text-text-secondary">
               You have read-only access to the organization profile.
             </p>
           </div>
         )}
 
         {profileQuery.isLoading && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-gray-600">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
             Loading organization profile...
           </div>
         )}
 
         {profileQuery.isError && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
             <p className="text-red-700 text-sm">Unable to load the organization profile.</p>
             <button
               type="button"
               onClick={() => profileQuery.refetch()}
-              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
             >
               Retry
             </button>
@@ -209,21 +209,21 @@ export function OrgProfilePage() {
           <form
             onSubmit={onSubmit}
             aria-label="Organization profile"
-            className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 space-y-6"
+            className="bg-white rounded-xl border border-border-default shadow-sm p-6 space-y-6"
           >
             {saved && (
-              <div role="status" className="p-3 bg-green-50 border border-green-200 rounded-md">
+              <div role="status" className="p-3 bg-green-50 border border-green-200 rounded-lg">
                 <p className="text-green-800 text-sm">Organization profile saved.</p>
               </div>
             )}
             {saveError && (
-              <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-md">
+              <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg">
                 <p className="text-red-800 text-sm">{saveError}</p>
               </div>
             )}
 
             <section className="space-y-4">
-              <h2 className="text-lg font-semibold text-gray-900">Company</h2>
+              <h2 className="text-lg font-semibold text-text-primary">Company</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <TextField
                   label="Legal name"
@@ -265,7 +265,7 @@ export function OrgProfilePage() {
             </section>
 
             <section className="space-y-4">
-              <h2 className="text-lg font-semibold text-gray-900">Address</h2>
+              <h2 className="text-lg font-semibold text-text-primary">Address</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <TextField
                   label="Address line 1"
@@ -314,7 +314,7 @@ export function OrgProfilePage() {
             </section>
 
             <section className="space-y-4">
-              <h2 className="text-lg font-semibold text-gray-900">HR Defaults</h2>
+              <h2 className="text-lg font-semibold text-text-primary">HR Defaults</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <TextField
                   label="Timezone"
@@ -331,11 +331,11 @@ export function OrgProfilePage() {
                   error={errors.dateFormat?.message}
                   {...register('dateFormat')}
                 />
-                <label className="block text-sm font-medium text-gray-700">
+                <label className="block text-sm font-medium text-text-secondary">
                   Week starts on
                   <select
                     disabled={!canWrite}
-                    className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm disabled:bg-gray-50 disabled:text-gray-500"
+                    className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm disabled:bg-surface-bg disabled:text-text-muted"
                     {...register('weekStart', { valueAsNumber: true })}
                   >
                     <option value={1}>Monday</option>
@@ -379,7 +379,7 @@ export function OrgProfilePage() {
               </div>
             </section>
 
-            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-gray-500 border-t border-gray-200 pt-4">
+            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-text-muted border-t border-border-default pt-4">
               <div>
                 <dt>Profile ID</dt>
                 <dd className="font-mono break-all">
@@ -393,11 +393,11 @@ export function OrgProfilePage() {
             </dl>
 
             {canWrite && (
-              <div className="flex justify-end border-t border-gray-200 pt-4">
+              <div className="flex justify-end border-t border-border-default pt-4">
                 <button
                   type="submit"
                   disabled={saveMutation.isPending}
-                  className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700 disabled:opacity-50"
+                  className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-50"
                 >
                   {saveMutation.isPending ? 'Saving...' : 'Save profile'}
                 </button>

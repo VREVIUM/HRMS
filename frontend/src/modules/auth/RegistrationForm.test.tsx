@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { AxiosResponse } from 'axios'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RegistrationForm } from './RegistrationForm'
 import { api } from '../../services/api'
@@ -21,7 +22,9 @@ function renderForm() {
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <RegistrationForm />
+      <MemoryRouter initialEntries={['/register']}>
+        <RegistrationForm />
+      </MemoryRouter>
     </QueryClientProvider>
   )
 }

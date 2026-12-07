@@ -151,25 +151,25 @@ export function AttendancePolicyPage() {
     <RequirePermission permission="ATTENDANCE_POLICY_READ">
       <div className="max-w-3xl mx-auto space-y-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Attendance Policy</h1>
-          <p className="text-gray-600 mt-1">
+          <h1 className="text-2xl font-semibold text-text-primary">Attendance Policy</h1>
+          <p className="text-text-secondary mt-1">
             Organization-wide working hours, grace periods, thresholds, and weekly offs.
           </p>
         </div>
 
         {policyQuery.isLoading && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 text-gray-600">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
             Loading attendance policy...
           </div>
         )}
 
         {policyQuery.isError && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
             <p className="text-sm text-red-700">Unable to load the attendance policy.</p>
             <button
               type="button"
               onClick={() => policyQuery.refetch()}
-              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
             >
               Retry
             </button>
@@ -179,16 +179,16 @@ export function AttendancePolicyPage() {
         {policyQuery.data && (
           <form
             onSubmit={handleSubmit((values) => mutation.mutate(values))}
-            className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 space-y-4"
+            className="bg-white rounded-xl border border-border-default shadow-sm p-6 space-y-4"
             noValidate
           >
-            <label className="block text-sm font-medium text-gray-700">
+            <label className="block text-sm font-medium text-text-secondary">
               Policy name
               <input
                 type="text"
                 maxLength={150}
                 disabled={!canWrite}
-                className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 shadow-sm disabled:bg-gray-50"
+                className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm disabled:bg-surface-bg"
                 {...register('policyName')}
               />
               {errors.policyName && (
@@ -259,7 +259,7 @@ export function AttendancePolicyPage() {
             </div>
 
             <div>
-              <p className="text-sm font-medium text-gray-700">Weekly off days</p>
+              <p className="text-sm font-medium text-text-secondary">Weekly off days</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {DAY_OPTIONS.map((day) => {
                   const active = weeklyOffDays.includes(day.value)
@@ -270,10 +270,10 @@ export function AttendancePolicyPage() {
                       disabled={!canWrite}
                       onClick={() => toggleDay(day.value)}
                       aria-pressed={active}
-                      className={`px-3 py-1.5 text-sm font-medium rounded-md border ${
+                      className={`px-3 py-1.5 text-sm font-medium rounded-lg border ${
                         active
-                          ? 'bg-primary-600 text-white border-primary-600'
-                          : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+                          ? 'bg-brand-blue text-white border-brand-blue'
+                          : 'bg-white text-text-secondary border-border-default hover:bg-surface-hover'
                       } disabled:opacity-60`}
                     >
                       {day.label}
@@ -303,12 +303,12 @@ export function AttendancePolicyPage() {
             />
 
             {submitError && (
-              <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+              <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
                 {submitError}
               </div>
             )}
             {successMessage && (
-              <div className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+              <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
                 {successMessage}
               </div>
             )}
@@ -317,12 +317,12 @@ export function AttendancePolicyPage() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700 disabled:opacity-60"
+                className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-60"
               >
                 Save policy
               </button>
             ) : (
-              <p className="text-sm text-gray-500">
+              <p className="text-sm text-text-muted">
                 You have read-only access to the attendance policy.
               </p>
             )}

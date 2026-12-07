@@ -7,9 +7,9 @@ export function ProtectedRoute() {
 
   if (status === 'loading') {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="flex items-center gap-3 text-gray-600">
-          <svg className="animate-spin h-6 w-6 text-primary-600" fill="none" viewBox="0 0 24 24">
+      <div className="min-h-screen flex items-center justify-center bg-surface-bg">
+        <div className="flex items-center gap-3 text-text-secondary">
+          <svg className="animate-spin h-6 w-6 text-brand-blue" fill="none" viewBox="0 0 24 24">
             <circle
               className="opacity-25"
               cx="12"

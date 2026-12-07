@@ -6,11 +6,11 @@ export function HealthPage() {
   if (isLoading) {
     return (
       <div className="max-w-2xl mx-auto">
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">System Health</h2>
+        <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
+          <h2 className="text-lg font-semibold text-text-primary mb-4">System Health</h2>
           <div className="flex items-center space-x-3">
             <svg
-              className="animate-spin h-6 w-6 text-primary-600"
+              className="animate-spin h-6 w-6 text-brand-blue"
               fill="none"
               viewBox="0 0 24 24"
             >
@@ -28,7 +28,7 @@ export function HealthPage() {
                 d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
               />
             </svg>
-            <span className="text-gray-600">Checking system health...</span>
+            <span className="text-text-secondary">Checking system health...</span>
           </div>
         </div>
       </div>
@@ -38,8 +38,8 @@ export function HealthPage() {
   if (isError) {
     return (
       <div className="max-w-2xl mx-auto">
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">System Health</h2>
+        <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
+          <h2 className="text-lg font-semibold text-text-primary mb-4">System Health</h2>
           <div className="flex items-center space-x-3 text-red-600">
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path
@@ -51,12 +51,12 @@ export function HealthPage() {
             </svg>
             <span>Failed to connect to backend</span>
           </div>
-          <p className="text-sm text-gray-500 mt-2">
+          <p className="text-sm text-text-muted mt-2">
             {error instanceof Error ? error.message : 'Unknown error'}
           </p>
           <button
             onClick={() => refetch()}
-            className="mt-4 px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors"
+            className="mt-4 px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 transition-colors"
           >
             Retry
           </button>
@@ -67,8 +67,8 @@ export function HealthPage() {
 
   return (
     <div className="max-w-2xl mx-auto">
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-        <h2 className="text-lg font-semibold text-gray-900 mb-4">System Health</h2>
+      <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
+        <h2 className="text-lg font-semibold text-text-primary mb-4">System Health</h2>
         <div className="flex items-center space-x-3 text-green-600">
           <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path
@@ -82,17 +82,17 @@ export function HealthPage() {
         </div>
         <dl className="mt-4 grid grid-cols-2 gap-4 text-sm">
           <div>
-            <dt className="text-gray-500">Status</dt>
-            <dd className="font-medium text-gray-900 capitalize">{data?.status?.toLowerCase()}</dd>
+            <dt className="text-text-muted">Status</dt>
+            <dd className="font-medium text-text-primary capitalize">{data?.status?.toLowerCase()}</dd>
           </div>
           <div>
-            <dt className="text-gray-500">Service</dt>
-            <dd className="font-medium text-gray-900">{data?.service}</dd>
+            <dt className="text-text-muted">Service</dt>
+            <dd className="font-medium text-text-primary">{data?.service}</dd>
           </div>
         </dl>
         <button
           onClick={() => refetch()}
-          className="mt-4 px-4 py-2 text-sm font-medium text-primary-700 bg-primary-50 rounded-lg hover:bg-primary-100 transition-colors"
+          className="mt-4 px-4 py-2 text-sm font-medium text-brand-blue bg-brand-blue/5 rounded-lg hover:bg-brand-blue/10 transition-colors"
         >
           Refresh
         </button>

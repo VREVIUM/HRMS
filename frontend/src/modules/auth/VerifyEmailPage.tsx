@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { CheckCircle2, Loader2, ShieldAlert } from 'lucide-react'
 import { api } from '../../services/api'
 
 type VerifyState = 'verifying' | 'verified' | 'failed'
@@ -25,25 +26,11 @@ export function VerifyEmailPage() {
   if (state === 'verifying') {
     return (
       <div className="text-center">
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary-100 text-primary-700">
-          <svg className="animate-spin h-6 w-6" fill="none" viewBox="0 0 24 24">
-            <circle
-              className="opacity-25"
-              cx="12"
-              cy="12"
-              r="10"
-              stroke="currentColor"
-              strokeWidth="4"
-            />
-            <path
-              className="opacity-75"
-              fill="currentColor"
-              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-            />
-          </svg>
+        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-brand-blue/10 text-brand-blue">
+          <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
         </div>
-        <h2 className="text-xl font-semibold text-gray-900 mb-2">Verifying your email</h2>
-        <p className="text-gray-600 text-sm">This will only take a moment.</p>
+        <h2 className="text-xl font-semibold text-text-primary mb-2">Verifying your email</h2>
+        <p className="text-sm text-text-secondary">This will only take a moment.</p>
       </div>
     )
   }
@@ -51,16 +38,16 @@ export function VerifyEmailPage() {
   if (state === 'verified') {
     return (
       <div className="text-center">
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-green-600 text-white">
-          ✓
+        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-green-100 text-green-700">
+          <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
         </div>
-        <h2 className="text-xl font-semibold text-gray-900 mb-2">Email verified</h2>
-        <p className="text-gray-600 text-sm">
+        <h2 className="text-xl font-semibold text-text-primary mb-2">Email verified</h2>
+        <p className="text-sm text-text-secondary">
           Your email address has been verified. You can now sign in to your workspace.
         </p>
         <Link
           to="/login"
-          className="inline-block mt-6 text-sm font-medium text-primary-700 hover:text-primary-800"
+          className="mt-6 inline-block text-sm font-medium text-brand-blue hover:text-brand-blue/80"
         >
           Continue to sign in
         </Link>
@@ -70,14 +57,17 @@ export function VerifyEmailPage() {
 
   return (
     <div className="text-center">
-      <h2 className="text-xl font-semibold text-gray-900 mb-2">Verification failed</h2>
-      <p className="text-gray-600 text-sm">
+      <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-100 text-red-700">
+        <ShieldAlert className="h-6 w-6" aria-hidden="true" />
+      </div>
+      <h2 className="text-xl font-semibold text-text-primary mb-2">Verification failed</h2>
+      <p className="text-sm text-text-secondary">
         This verification link is invalid or has expired. Sign in and request a new verification
         email.
       </p>
       <Link
         to="/login"
-        className="inline-block mt-6 text-sm font-medium text-primary-700 hover:text-primary-800"
+        className="mt-6 inline-block text-sm font-medium text-brand-blue hover:text-brand-blue/80"
       >
         Back to sign in
       </Link>

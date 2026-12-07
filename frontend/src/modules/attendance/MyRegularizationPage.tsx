@@ -136,15 +136,15 @@ export function MyRegularizationPage() {
     <RequirePermission permission="ATTENDANCE_REGULARIZATION_SELF_CREATE">
       <div className="max-w-5xl mx-auto space-y-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">My Regularizations</h1>
-          <p className="text-gray-600 mt-1">
+          <h1 className="text-2xl font-semibold text-text-primary">My Regularizations</h1>
+          <p className="text-text-secondary mt-1">
             Ask HR to correct a missed or wrong attendance punch.
           </p>
         </div>
 
         <form
           onSubmit={handleSubmit(onSubmit)}
-          className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 space-y-4"
+          className="bg-white rounded-xl border border-border-default shadow-sm p-4 space-y-4"
         >
           <div className="grid gap-4 sm:grid-cols-3">
             <TextField
@@ -184,12 +184,12 @@ export function MyRegularizationPage() {
             )}
           />
           {submitError && (
-            <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+            <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
               {submitError}
             </div>
           )}
           {successMessage && (
-            <div className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+            <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
               {successMessage}
             </div>
           )}
@@ -197,31 +197,31 @@ export function MyRegularizationPage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700 disabled:opacity-60"
+              className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-60"
             >
               Submit request
             </button>
           </div>
         </form>
 
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-          <div className="px-4 py-3 border-b border-gray-200">
-            <h2 className="text-lg font-semibold text-gray-900">My requests</h2>
+        <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-hidden">
+          <div className="px-4 py-3 border-b border-border-default">
+            <h2 className="text-lg font-semibold text-text-primary">My requests</h2>
           </div>
 
           {cancelError && (
-            <div className="m-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+            <div className="m-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
               {cancelError}
             </div>
           )}
           {cancelMessage && (
-            <div className="m-4 rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+            <div className="m-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
               {cancelMessage}
             </div>
           )}
 
           {requestsQuery.isLoading && (
-            <div className="p-6 text-sm text-gray-600">Loading your requests...</div>
+            <div className="p-6 text-sm text-text-secondary">Loading your requests...</div>
           )}
 
           {requestsQuery.isError && (
@@ -230,7 +230,7 @@ export function MyRegularizationPage() {
               <button
                 type="button"
                 onClick={() => requestsQuery.refetch()}
-                className="mt-3 px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-md hover:bg-primary-700"
+                className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
               >
                 Retry
               </button>
@@ -239,13 +239,13 @@ export function MyRegularizationPage() {
 
           {requestsQuery.isSuccess &&
             (requests.length === 0 ? (
-              <div className="p-6 text-center text-sm text-gray-600">
+              <div className="p-6 text-center text-sm text-text-secondary">
                 You have not submitted any regularization requests.
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50">
+                <table className="min-w-full divide-y divide-border-default">
+                  <thead className="bg-surface-bg">
                     <tr>
                       {[
                         'Date',
@@ -259,26 +259,26 @@ export function MyRegularizationPage() {
                         <th
                           key={header}
                           scope="col"
-                          className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-500"
+                          className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
                         >
                           {header}
                         </th>
                       ))}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100">
+                  <tbody className="divide-y divide-border-subtle">
                     {requests.map((request) => (
                       <tr key={request.regularizationRequestId}>
-                        <td className="px-4 py-3 text-sm text-gray-900">
+                        <td className="px-4 py-3 text-sm text-text-primary">
                           {formatDate(request.attendanceDate)}
                         </td>
-                        <td className="px-4 py-3 text-sm text-gray-700">
+                        <td className="px-4 py-3 text-sm text-text-secondary">
                           {formatDateTime(request.requestedCheckInAt)}
                         </td>
-                        <td className="px-4 py-3 text-sm text-gray-700">
+                        <td className="px-4 py-3 text-sm text-text-secondary">
                           {formatDateTime(request.requestedCheckOutAt)}
                         </td>
-                        <td className="px-4 py-3 text-sm text-gray-700">
+                        <td className="px-4 py-3 text-sm text-text-secondary">
                           {request.reason}
                         </td>
                         <td className="px-4 py-3 text-sm">
@@ -290,7 +290,7 @@ export function MyRegularizationPage() {
                             {request.status}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-sm text-gray-600">
+                        <td className="px-4 py-3 text-sm text-text-secondary">
                           {request.reviewRemarks || '-'}
                         </td>
                         <td className="px-4 py-3 text-sm">
@@ -317,7 +317,7 @@ export function MyRegularizationPage() {
                                 : 'Cancel'}
                             </button>
                           ) : (
-                            <span className="text-gray-400">-</span>
+                            <span className="text-text-muted">-</span>
                           )}
                         </td>
                       </tr>

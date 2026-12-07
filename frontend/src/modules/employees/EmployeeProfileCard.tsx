@@ -4,8 +4,8 @@ import { StatusBadge } from '../../components/StatusBadge'
 function Field({ label, value }: { label: string; value: string | number | null }) {
   return (
     <div>
-      <dt className="text-gray-500">{label}</dt>
-      <dd className="font-medium text-gray-900 break-words">
+      <dt className="text-text-muted">{label}</dt>
+      <dd className="font-medium text-text-primary break-words">
         {value === null || value === '' ? '—' : value}
       </dd>
     </div>
@@ -18,16 +18,16 @@ export function EmployeeProfileCard({ employee }: { employee: EmployeeDetail }) 
     .join(' ')
 
   return (
-    <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 space-y-6">
+    <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 space-y-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">{fullName}</h1>
-          <p className="text-gray-600 mt-1 font-mono text-sm">{employee.employeeCode}</p>
+          <h1 className="text-2xl font-semibold text-text-primary">{fullName}</h1>
+          <p className="text-text-secondary mt-1 font-mono text-sm">{employee.employeeCode}</p>
         </div>
         <div className="flex items-center gap-3">
           <StatusBadge status={employee.employmentStatus} />
           {!employee.active && (
-            <span className="px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-700">
+            <span className="px-2 py-1 rounded-full text-xs font-medium bg-surface-muted text-text-secondary">
               Record inactive
             </span>
           )}
@@ -35,7 +35,7 @@ export function EmployeeProfileCard({ employee }: { employee: EmployeeDetail }) 
       </div>
 
       <section>
-        <h2 className="text-sm font-semibold text-gray-900 uppercase tracking-wide mb-3">
+        <h2 className="text-sm font-semibold text-text-primary uppercase tracking-wide mb-3">
           Personal
         </h2>
         <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
@@ -48,7 +48,7 @@ export function EmployeeProfileCard({ employee }: { employee: EmployeeDetail }) 
       </section>
 
       <section>
-        <h2 className="text-sm font-semibold text-gray-900 uppercase tracking-wide mb-3">
+        <h2 className="text-sm font-semibold text-text-primary uppercase tracking-wide mb-3">
           Employment
         </h2>
         <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">

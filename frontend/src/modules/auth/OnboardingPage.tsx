@@ -3,8 +3,11 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Link, useSearchParams } from 'react-router-dom'
+import { CheckCircle2 } from 'lucide-react'
 import { api } from '../../services/api'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
+import { Button } from '../../components/ui/Button'
+import { PasswordInput } from '../../components/ui/PasswordInput'
 
 const onboardingSchema = z
   .object({
@@ -43,14 +46,14 @@ export function OnboardingPage() {
   if (!token) {
     return (
       <div className="text-center">
-        <h2 className="mb-2 text-xl font-semibold text-gray-900">Invalid onboarding link</h2>
-        <p className="text-sm text-gray-600">
+        <h2 className="mb-2 text-xl font-semibold text-text-primary">Invalid onboarding link</h2>
+        <p className="text-sm text-text-secondary">
           This link is missing or malformed. Ask your HR administrator to reprovision your
           account.
         </p>
         <Link
           to="/login"
-          className="mt-6 inline-block text-sm font-medium text-primary-700 hover:text-primary-800"
+          className="mt-6 inline-block text-sm font-medium text-brand-blue hover:text-brand-blue/80"
         >
           Back to sign in
         </Link>
@@ -61,16 +64,16 @@ export function OnboardingPage() {
   if (success) {
     return (
       <div className="text-center">
-        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-green-600 text-white">
-          ✓
+        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-green-100 text-green-700">
+          <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
         </div>
-        <h2 className="mb-2 text-xl font-semibold text-gray-900">You are all set</h2>
-        <p className="text-sm text-gray-600">
+        <h2 className="mb-2 text-xl font-semibold text-text-primary">You are all set</h2>
+        <p className="text-sm text-text-secondary">
           Your email is verified and your password is set. Sign in to reach your dashboard.
         </p>
         <Link
           to="/login"
-          className="mt-6 inline-block text-sm font-medium text-primary-700 hover:text-primary-800"
+          className="mt-6 inline-block text-sm font-medium text-brand-blue hover:text-brand-blue/80"
         >
           Sign in
         </Link>
@@ -80,8 +83,8 @@ export function OnboardingPage() {
 
   return (
     <div>
-      <h2 className="mb-2 text-xl font-semibold text-gray-900">Set up your account</h2>
-      <p className="mb-6 text-sm text-gray-600">
+      <h2 className="mb-2 text-xl font-semibold text-text-primary">Set up your account</h2>
+      <p className="mb-6 text-sm text-text-secondary">
         Choose a password to activate your employee account.
       </p>
 
@@ -104,60 +107,58 @@ export function OnboardingPage() {
         <div>
           <label
             htmlFor="newPassword"
-            className="mb-1 block text-sm font-medium text-gray-700"
+            className="mb-1.5 block text-sm font-medium text-text-secondary"
           >
             New password
           </label>
-          <input
+          <PasswordInput
             {...register('newPassword')}
             id="newPassword"
-            type="password"
             autoComplete="new-password"
-            className={`w-full rounded-md border px-3 py-2 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500 ${
-              errors.newPassword ? 'border-red-500' : 'border-gray-300'
-            }`}
+            hasError={Boolean(errors.newPassword)}
+            aria-invalid={errors.newPassword ? true : undefined}
             disabled={isSubmitting}
           />
           {errors.newPassword && (
-            <p className="mt-1 text-sm text-red-600">{errors.newPassword.message}</p>
+            <p className="mt-1.5 text-sm text-red-600">{errors.newPassword.message}</p>
           )}
         </div>
 
         <div>
           <label
             htmlFor="confirmPassword"
-            className="mb-1 block text-sm font-medium text-gray-700"
+            className="mb-1.5 block text-sm font-medium text-text-secondary"
           >
             Confirm password
           </label>
-          <input
+          <PasswordInput
             {...register('confirmPassword')}
             id="confirmPassword"
-            type="password"
             autoComplete="new-password"
-            className={`w-full rounded-md border px-3 py-2 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500 ${
-              errors.confirmPassword ? 'border-red-500' : 'border-gray-300'
-            }`}
+            hasError={Boolean(errors.confirmPassword)}
+            aria-invalid={errors.confirmPassword ? true : undefined}
             disabled={isSubmitting}
           />
           {errors.confirmPassword && (
-            <p className="mt-1 text-sm text-red-600">{errors.confirmPassword.message}</p>
+            <p className="mt-1.5 text-sm text-red-600">{errors.confirmPassword.message}</p>
           )}
         </div>
 
         {submitError && (
-          <div role="alert" className="rounded-md bg-red-50 p-3">
+          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3">
             <p className="text-sm text-red-800">{submitError}</p>
           </div>
         )}
 
-        <button
+        <Button
           type="submit"
-          disabled={isSubmitting}
-          className="w-full rounded-md bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50"
+          variant="gradient"
+          fullWidth
+          loading={isSubmitting}
+          className="py-2.5"
         >
           {isSubmitting ? 'Setting up...' : 'Activate account'}
-        </button>
+        </Button>
       </form>
     </div>
   )
