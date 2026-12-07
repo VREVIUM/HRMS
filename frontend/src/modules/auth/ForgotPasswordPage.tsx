@@ -43,7 +43,7 @@ export function ForgotPasswordPage() {
         </p>
         <Link
           to="/login"
-          className="mt-6 inline-block text-sm font-medium text-brand-blue hover:text-brand-blue/80"
+          className="mt-6 inline-block text-sm text-brand-blue font-medium hover:underline"
         >
           Back to sign in
         </Link>
@@ -102,7 +102,7 @@ export function ForgotPasswordPage() {
       </form>
 
       <p className="mt-6 text-center text-sm text-text-secondary">
-        <Link to="/login" className="font-medium text-brand-blue hover:text-brand-blue/80">
+        <Link to="/login" className="text-brand-blue font-medium hover:underline">
           Back to sign in
         </Link>
       </p>

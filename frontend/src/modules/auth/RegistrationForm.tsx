@@ -3,6 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useMutation } from '@tanstack/react-query'
 import { CheckCircle2 } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { api } from '../../services/api'
 import { Button } from '../../components/ui/Button'
 import { fieldClasses } from '../../components/ui/fieldStyles'
@@ -116,6 +117,12 @@ export function RegistrationForm() {
         <p className="mt-6 text-sm text-text-muted">
           Please save these details. You will use the slug and admin email to log in.
         </p>
+        <Link
+          to="/login"
+          className="mt-6 inline-block text-sm text-brand-blue font-medium hover:underline"
+        >
+          Sign in to VREVIUM HRIS
+        </Link>
       </div>
     )
   }
@@ -319,6 +326,13 @@ export function RegistrationForm() {
       <Button type="submit" variant="gradient" fullWidth loading={isSubmitting} className="py-2.5">
         {isSubmitting ? 'Creating tenant...' : 'Create Tenant'}
       </Button>
+
+      <p className="text-center text-sm text-text-secondary">
+        Already have an account?{' '}
+        <Link to="/login" className="text-brand-blue font-medium hover:underline">
+          Sign in to VREVIUM HRIS
+        </Link>
+      </p>
     </form>
   )
 }

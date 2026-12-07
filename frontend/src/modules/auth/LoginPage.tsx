@@ -80,7 +80,7 @@ export function LoginPage() {
             </label>
             <Link
               to="/forgot-password"
-              className="text-sm font-medium text-brand-blue hover:text-brand-blue/80"
+              className="text-sm text-brand-blue font-medium hover:underline"
             >
               Forgot password?
             </Link>
@@ -119,7 +119,7 @@ export function LoginPage() {
 
       <p className="mt-6 text-center text-sm text-text-secondary">
         New to VREVIUM?{' '}
-        <Link to="/register" className="font-medium text-brand-blue hover:text-brand-blue/80">
+        <Link to="/register" className="text-brand-blue font-medium hover:underline">
           Register your organization
         </Link>
       </p>
