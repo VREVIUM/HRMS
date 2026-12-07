@@ -1,9 +1,14 @@
 import type { ReactNode } from 'react'
-import { Outlet } from 'react-router-dom'
+import { Outlet, useLocation } from 'react-router-dom'
 import { CheckCircle2 } from 'lucide-react'
 
 interface AuthLayoutProps {
   children?: ReactNode
+}
+
+interface AuthMarketingCopy {
+  title: string
+  subtitle: string
 }
 
 const MARKETING_FEATURES = [
@@ -12,7 +17,35 @@ const MARKETING_FEATURES = [
   'Multi-stage leave policies & holiday calendars',
 ]
 
+const AUTH_CONTENT: Record<string, AuthMarketingCopy> = {
+  '/login': {
+    title: 'Welcome back to your workspace.',
+    subtitle:
+      'Securely access your employee records, attendance, and HR operations.',
+  },
+  '/register': {
+    title: 'Transform your HR operations today.',
+    subtitle:
+      'Join Indian businesses scaling their workforce with Vrevium HRIS.',
+  },
+  '/forgot-password': {
+    title: "We've got you covered.",
+    subtitle:
+      'Securely reset your password and get back to managing your team.',
+  },
+}
+
+const DEFAULT_AUTH_CONTENT: AuthMarketingCopy = {
+  title: 'Simple, secure, scalable HR operations.',
+  subtitle:
+    'Centralize employee records, attendance, leave and shifts for Indian businesses.',
+}
+
 export function AuthLayout({ children }: AuthLayoutProps) {
+  const { pathname } = useLocation()
+  const normalizedPath = pathname.replace(/\/+$/, '') || '/'
+  const content = AUTH_CONTENT[normalizedPath] ?? DEFAULT_AUTH_CONTENT
+
   return (
     <div className="flex min-h-screen w-full bg-surface-white">
       {/* Form column */}
@@ -21,7 +54,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
           <img
             src="/brand/vrevium-hris-logo.png"
             className="mb-8 h-10 w-auto object-contain"
-            alt="VREVIUM"
+            alt="VREVIUM HRIS"
           />
           {children ?? <Outlet />}
         </div>
@@ -41,26 +74,32 @@ export function AuthLayout({ children }: AuthLayoutProps) {
           <div className="absolute inset-x-0 top-24 bottom-24 border-y border-white/10" />
         </div>
 
-        {/* Top: inverted logo */}
+        {/* Top: parent organization logo */}
         <div className="relative z-10">
           <img
-            src="/brand/vrevium-hris-logo.png"
-            className="h-8 w-auto brightness-0 invert"
-            alt="VREVIUM"
+            src="/brand/vrevium-org-logo.png"
+            className="h-20 w-auto rounded-lg object-contain"
+            alt="VREVIUM — Innovation & Vision"
           />
         </div>
 
-        {/* Middle: marketing copy */}
+        {/* Middle: screen-specific marketing copy */}
         <div className="relative z-10">
-          <h2 className="mb-6 text-4xl font-bold leading-tight text-white">
-            Simple, secure, scalable HR operations.
+          <h2 className="mb-4 text-4xl font-bold leading-tight text-white">
+            {content.title}
           </h2>
-          <p className="mb-8 max-w-lg text-lg text-slate-300">
-            Centralize employee records, attendance, leave and shifts for Indian businesses.
+          <p className="max-w-lg text-lg text-white/70">{content.subtitle}</p>
+
+          <p className="mt-6 mb-2 text-sm font-semibold tracking-wider uppercase text-brand-teal">
+            Innovation &amp; Vision.
           </p>
-          <ul>
+          <p className="text-lg text-white font-medium">
+            Building next-gen solutions.
+          </p>
+
+          <ul className="mt-8">
             {MARKETING_FEATURES.map((feature) => (
-              <li key={feature} className="mb-4 flex items-center gap-3 text-slate-200">
+              <li key={feature} className="mb-4 flex items-center gap-3 text-white/80">
                 <CheckCircle2 className="h-5 w-5 shrink-0 text-brand-green" aria-hidden="true" />
                 {feature}
               </li>
@@ -68,9 +107,11 @@ export function AuthLayout({ children }: AuthLayoutProps) {
           </ul>
         </div>
 
-        {/* Bottom: tagline */}
+        {/* Bottom: product line */}
         <div className="relative z-10 border-t border-white/10 pt-6">
-          <p className="text-sm text-slate-400">Built for the modern Indian workforce.</p>
+          <p className="text-sm text-white/60">
+            VREVIUM HRIS — a VREVIUM product, built for the modern Indian workforce.
+          </p>
         </div>
       </aside>
     </div>
