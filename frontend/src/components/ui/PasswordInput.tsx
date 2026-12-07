@@ -1,24 +1,43 @@
 import { forwardRef, useState } from 'react'
-import type { InputHTMLAttributes } from 'react'
+import type { InputHTMLAttributes, ReactNode } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { fieldClasses } from './fieldStyles'
 
 export interface PasswordInputProps extends InputHTMLAttributes<HTMLInputElement> {
   hasError?: boolean
+  leadingIcon?: ReactNode
 }
 
 export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
-  function PasswordInput({ hasError = false, className = '', disabled, ...props }, ref) {
+  function PasswordInput(
+    { hasError = false, leadingIcon, className = '', disabled, ...props },
+    ref,
+  ) {
     const [showPassword, setShowPassword] = useState(false)
 
     return (
       <div className="relative">
+        {leadingIcon && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-muted"
+          >
+            {leadingIcon}
+          </span>
+        )}
         <input
           {...props}
           ref={ref}
           type={showPassword ? 'text' : 'password'}
           disabled={disabled}
-          className={[fieldClasses(hasError), 'pr-10', className].filter(Boolean).join(' ')}
+          className={[
+            fieldClasses(hasError),
+            leadingIcon ? 'pl-10' : '',
+            'pr-10',
+            className,
+          ]
+            .filter(Boolean)
+            .join(' ')}
         />
         <button
           type="button"

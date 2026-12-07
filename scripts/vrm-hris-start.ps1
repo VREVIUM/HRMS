@@ -388,7 +388,15 @@ function Start-Backend {
 
     # Wait for health
     for ($i=0; $i -lt 60; $i++) {
-        if (-not (Is-ProcessRunning (Load-Pid 'backend'))) { Log 'api' 'Process died' 'ERROR'; Get-Content (Get-LogFile 'backend') -Tail 50; exit 1 }
+        if (-not (Is-ProcessRunning (Load-Pid 'backend'))) {
+            Log 'api' 'Process died' 'ERROR'
+            $tail = Get-Content (Get-LogFile 'backend') -Tail 80
+            if ($tail -match 'password authentication failed') {
+                Log 'api' 'Database rejected the configured credentials. A Postgres volume keeps the password from its first initialization: if DB_PASSWORD changed afterwards, restore the old value, reset the role password, or recreate the volume (menu 3 deletes data).' 'ERROR'
+            }
+            $tail
+            exit 1
+        }
         try {
             $r = Invoke-RestMethod -Uri 'http://localhost:8080/api/v1/health' -Method Get -TimeoutSec 5 -ErrorAction Stop
             $first = if ($r -is [array]) { $r[0] } else { $r }

@@ -39,7 +39,7 @@ describe('LoginPage', () => {
   it('renders email, password, and sign in controls', () => {
     renderLogin()
 
-    expect(screen.getByLabelText('Email')).toBeInTheDocument()
+    expect(screen.getByLabelText('Email Address')).toBeInTheDocument()
     expect(screen.getByLabelText('Password')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Forgot password?' })).toBeInTheDocument()
@@ -73,7 +73,7 @@ describe('LoginPage', () => {
     })
     renderLogin()
 
-    await user.type(screen.getByLabelText('Email'), 'asha@acme.example')
+    await user.type(screen.getByLabelText('Email Address'), 'asha@acme.example')
     await user.type(screen.getByLabelText('Password'), 'StrongPass#2026')
     await user.click(screen.getByRole('button', { name: 'Sign In' }))
 
@@ -88,7 +88,7 @@ describe('LoginPage', () => {
     login.mockRejectedValue(new Error('Invalid email or password'))
     renderLogin()
 
-    await user.type(screen.getByLabelText('Email'), 'asha@acme.example')
+    await user.type(screen.getByLabelText('Email Address'), 'asha@acme.example')
     await user.type(screen.getByLabelText('Password'), 'WrongPass#2026')
     await user.click(screen.getByRole('button', { name: 'Sign In' }))
 
