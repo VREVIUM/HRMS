@@ -71,7 +71,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
         </div>
 
         <p className="relative z-10 mx-auto mt-8 w-full max-w-[400px] text-xs text-text-muted lg:absolute lg:bottom-8 lg:left-0 lg:right-0 lg:mt-0">
-          &copy; 2026 VREVIUM. All rights reserved.
+          &copy; 2026 VREVIUM. All rights reserved. · Privacy · Terms · Support
         </p>
       </div>
 
@@ -184,7 +184,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
         <div className="relative z-10 mt-auto flex items-center gap-3 border-t border-white/15 pt-6">
           <span aria-hidden="true" className="h-px w-8 shrink-0 bg-brand-teal/60" />
           <p className="text-xs text-white/60">
-            VREVIUM HRIS — A modern HR solution for a smarter workplace.
+            VREVIUM HRIS — A modern HR solution engineered by Vrevium for a smarter workplace.
           </p>
         </div>
       </aside>
