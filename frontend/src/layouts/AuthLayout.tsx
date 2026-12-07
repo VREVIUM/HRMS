@@ -65,13 +65,13 @@ export function AuthLayout({ children }: AuthLayoutProps) {
       </div>
 
       {/* Marketing / branding column */}
-      <aside className="relative hidden w-1/2 flex-col justify-between overflow-hidden bg-gradient-to-br from-brand-navy to-[#0a1124] p-12 lg:sticky lg:top-0 lg:flex lg:h-screen">
-        {/* Decorative background */}
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-          <div className="auth-glow absolute -top-32 -right-32 h-96 w-96 rounded-full bg-brand-blue/20 blur-3xl" />
-          <div className="auth-glow auth-glow-delayed absolute -bottom-40 -left-24 h-96 w-96 rounded-full bg-brand-teal/10 blur-3xl" />
-          <div className="absolute inset-y-0 left-12 right-12 border-x border-white/10" />
-          <div className="absolute inset-x-0 top-24 bottom-24 border-y border-white/10" />
+      <aside className="relative hidden w-1/2 flex-col justify-between overflow-hidden bg-brand-navy p-12 lg:sticky lg:top-0 lg:flex lg:h-screen">
+        {/* Decorative background — fluid brand blobs */}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div className="absolute -left-4 top-0 h-72 w-72 animate-blob rounded-full bg-brand-blue opacity-20 mix-blend-screen blur-3xl" />
+          <div className="animation-delay-2000 absolute bottom-0 right-10 h-80 w-80 animate-blob rounded-full bg-brand-teal opacity-20 mix-blend-screen blur-3xl" />
+          <div className="animation-delay-4000 absolute left-1/3 top-1/2 h-64 w-64 animate-blob rounded-full bg-brand-green opacity-10 mix-blend-screen blur-3xl" />
+          <div className="animation-delay-2000 absolute -bottom-24 left-1/4 h-72 w-72 animate-blob rounded-full bg-brand-blue opacity-20 mix-blend-screen blur-3xl" />
         </div>
 
         {/* Top: parent organization logo */}
