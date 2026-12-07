@@ -7,7 +7,7 @@ import { CheckCircle2 } from 'lucide-react'
 import { api } from '../../services/api'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { Button } from '../../components/ui/Button'
-import { fieldClasses } from '../../components/ui/fieldStyles'
+import { PasswordInput } from '../../components/ui/PasswordInput'
 
 const resetSchema = z
   .object({
@@ -110,12 +110,11 @@ export function ResetPasswordPage() {
           >
             New Password
           </label>
-          <input
+          <PasswordInput
             {...register('newPassword')}
             id="newPassword"
-            type="password"
             autoComplete="new-password"
-            className={fieldClasses(Boolean(errors.newPassword))}
+            hasError={Boolean(errors.newPassword)}
             aria-invalid={errors.newPassword ? true : undefined}
             disabled={isSubmitting}
           />
@@ -131,12 +130,11 @@ export function ResetPasswordPage() {
           >
             Confirm Password
           </label>
-          <input
+          <PasswordInput
             {...register('confirmPassword')}
             id="confirmPassword"
-            type="password"
             autoComplete="new-password"
-            className={fieldClasses(Boolean(errors.confirmPassword))}
+            hasError={Boolean(errors.confirmPassword)}
             aria-invalid={errors.confirmPassword ? true : undefined}
             disabled={isSubmitting}
           />

@@ -7,6 +7,7 @@ import { useAuth } from '../../auth/AuthContext'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { Button } from '../../components/ui/Button'
 import { fieldClasses } from '../../components/ui/fieldStyles'
+import { PasswordInput } from '../../components/ui/PasswordInput'
 
 const loginSchema = z.object({
   email: z.string().min(1, 'Email is required').email('Email must be valid'),
@@ -85,12 +86,11 @@ export function LoginPage() {
               Forgot password?
             </Link>
           </div>
-          <input
+          <PasswordInput
             {...register('password')}
             id="password"
-            type="password"
             autoComplete="current-password"
-            className={fieldClasses(Boolean(errors.password))}
+            hasError={Boolean(errors.password)}
             placeholder="Your password"
             aria-invalid={errors.password ? true : undefined}
             disabled={isSubmitting}

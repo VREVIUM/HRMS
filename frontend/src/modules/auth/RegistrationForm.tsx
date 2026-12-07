@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../../services/api'
 import { Button } from '../../components/ui/Button'
 import { fieldClasses } from '../../components/ui/fieldStyles'
+import { PasswordInput } from '../../components/ui/PasswordInput'
 
 const registrationSchema = z.object({
   organizationName: z
@@ -294,11 +295,10 @@ export function RegistrationForm() {
             >
               Password <span className="text-red-600">*</span>
             </label>
-            <input
+            <PasswordInput
               {...register('adminPassword')}
               id="adminPassword"
-              type="password"
-              className={fieldClasses(Boolean(errors.adminPassword))}
+              hasError={Boolean(errors.adminPassword)}
               placeholder="StrongPass#2026"
               aria-invalid={errors.adminPassword ? true : undefined}
               disabled={isSubmitting}
