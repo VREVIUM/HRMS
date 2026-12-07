@@ -10,5 +10,7 @@ public record MonthAttendanceSummary(
         int weeklyOffDays,
         int holidayDays,
         int notMarkedDays,
-        long totalWorkedMinutes) {
+        long totalWorkedMinutes,
+        int lateDays,
+        int earlyDepartures) {
 }

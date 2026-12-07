@@ -95,10 +95,19 @@ class AdminDashboardIT extends DashboardITSupport {
 
         JsonNode dashboard = adminDashboard(admin);
 
-        assertThat(dashboard.get("employees").get("totalEmployees").asLong()).isEqualTo(8);
-        assertThat(dashboard.get("employees").get("activeEmployees").asLong()).isEqualTo(6);
-        assertThat(dashboard.get("employees").get("inactiveEmployees").asLong()).isEqualTo(1);
-        assertThat(dashboard.get("employees").get("onNoticeEmployees").asLong()).isEqualTo(1);
+        JsonNode employees = dashboard.get("employees");
+        assertThat(employees.get("totalEmployees").asLong()).isEqualTo(8);
+        assertThat(employees.get("activeEmployees").asLong()).isEqualTo(6);
+        assertThat(employees.get("inactiveEmployees").asLong()).isEqualTo(1);
+        assertThat(employees.get("onNoticeEmployees").asLong()).isEqualTo(1);
+        assertThat(employees.get("terminatedEmployees").asLong()).isZero();
+        // BE-002: the visible cards always reconcile to the total.
+        assertThat(
+                employees.get("activeEmployees").asLong()
+                        + employees.get("inactiveEmployees").asLong()
+                        + employees.get("onNoticeEmployees").asLong()
+                        + employees.get("terminatedEmployees").asLong())
+                .isEqualTo(employees.get("totalEmployees").asLong());
 
         JsonNode attendance = dashboard.get("attendanceToday");
         assertThat(attendance.get("date").asText()).isEqualTo(today.toString());
@@ -148,6 +157,7 @@ class AdminDashboardIT extends DashboardITSupport {
 
         assertThat(dashboard.get("employees").get("totalEmployees").asLong()).isZero();
         assertThat(dashboard.get("employees").get("activeEmployees").asLong()).isZero();
+        assertThat(dashboard.get("employees").get("terminatedEmployees").asLong()).isZero();
         assertThat(dashboard.get("attendanceToday").get("present").asLong()).isZero();
         assertThat(dashboard.get("attendanceToday").get("absent").asLong()).isZero();
         assertThat(dashboard.get("attendanceToday").get("notMarked").asLong()).isZero();

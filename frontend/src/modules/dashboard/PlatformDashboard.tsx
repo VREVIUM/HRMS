@@ -29,7 +29,7 @@ export function PlatformDashboard() {
 
   if (query.isLoading) {
     return (
-      <div className="max-w-5xl mx-auto space-y-4">
+      <div className="space-y-4">
         <h1 className="text-2xl font-semibold text-text-primary">Platform dashboard</h1>
         <SkeletonCards count={3} />
       </div>
@@ -38,7 +38,7 @@ export function PlatformDashboard() {
 
   if (query.isError) {
     return (
-      <div className="max-w-5xl mx-auto space-y-4">
+      <div className="space-y-4">
         <h1 className="text-2xl font-semibold text-text-primary">Platform dashboard</h1>
         <ErrorCard
           message="Unable to load the platform dashboard."
@@ -54,7 +54,7 @@ export function PlatformDashboard() {
   }
 
   return (
-    <div className="max-w-5xl mx-auto space-y-4">
+    <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-semibold text-text-primary">Platform dashboard</h1>
         <p className="text-text-secondary mt-1">Tenant registry overview.</p>

@@ -9,10 +9,15 @@ a living reference for the team and future contributors.
 
 ## Current State
 
-**Branch:** `feat/phase-9-production-readiness` (Phase 9 complete)
-**Last completed phase:** Phase 9 - Security and Production Readiness
-**Active work:** None - Phase 9 verification complete (2026-12-06); initial release complete
-**Next phase:** None - post-release enhancements only
+**Branch:** `feat/frontend-design-overhaul`
+**Last completed phase:** Phase 10-C — Frontend foundation (2026-12-07)
+**Active work:** Phase 10 — Frontend Design & Module Polish (audit remediation)
+**Next phase:** Phase 10-D — Dashboard v2
+
+Phase 10 closes the findings in
+[`audit/BUGS_AND_GAPS.md`](audit/BUGS_AND_GAPS.md) using the order in
+[`audit/IMPLEMENTATION_PLAN.md`](audit/IMPLEMENTATION_PLAN.md). It adds no
+module, endpoint, permission, table, or required environment variable.
 
 ## Release 1.0 Complete
 
@@ -290,6 +295,18 @@ Branch: `feat/phase-9-production-readiness` — evidence and verification: [PHAS
 - **Legacy leave permissions remain unused** - `LEAVE_POLICY_MANAGE`, `LEAVE_REQUEST_APPLY`, and `OWN_LEAVE_BALANCE_VIEW` stay in the Phase 2 catalog; Phase 7 uses the 13 new codes plus the reused `LEAVE_REQUEST_APPROVE`.
 - **Playwright Phase 7 smoke is local-only** - `frontend/e2e/leave-smoke.spec.ts` is available for the dev stack but is not CI-gated.
 
+### Phase 10 Audit Remediation Carry-over
+
+The UI items below were deferred by the Phase 8/9 completion claims and are now
+scheduled by `docs/audit/IMPLEMENTATION_PLAN.md`:
+
+- **Dashboard completeness** — half-day and work-from-home tiles, a roster-derived "not marked yet" figure, explained check-in states, and a next action for a brand-new tenant (DASH-001, DASH-005, DASH-008, BE-001).
+- **Dashboard resilience** — the `canLink:false` 404 panel, 403/500 states, tenant-date-driven calendar, freshness line and refresh control (DASH-004, DASH-007, DASH-011).
+- **Navigation** — permission-filtered groups, account menu, drawer keyboard support, accessible collapsed labels, route breadcrumbs, skip link (NAV-001…NAV-010).
+- **Design system adoption** — `DataTable`, `PageHeader`, `Toast`, `ConfirmDialog`, `EmptyState`, `ErrorState`, skeletons, `Tabs`, `Drawer`, `Tooltip`, `StatCard`, `ChartCard`; the unused CSS component layer is retired (DS-001, DS-003, FE-002, FE-003, FE-005, FE-006).
+- **Module polish** — toasts on every mutation, searchable employee picker, server-side sorting, employee-detail tabs, one form library (FE-001, FE-004, FE-007, DS-004, DS-005).
+- **Charts** — deferred to Phase 10-D as two dependency-free CSS/SVG charts; the roadmap's "small CSS bars" claim is corrected at the same time (DASH-006, DOC-005).
+
 ### Phase 9 Carry-over
 - **Rate limiting is per instance** - `RateLimitFilter` uses in-memory fixed windows, so a multi-instance deployment must enforce equivalent limits at the proxy or a shared edge.
 - **Scheduler cron is opt-in** - dispatch stays disabled (`SCHEDULER_ENABLED=false`) until operators verify backups; manual triggers cover emergency runs. Jobs are simple per-tenant posts, not a durable queue, and have no retry/backoff.
@@ -304,6 +321,24 @@ Branch: `feat/phase-9-production-readiness` — evidence and verification: [PHAS
 - **Approved-leave cancellation with refund remains deferred (D-45)** - employees can cancel only `PENDING` requests; reversing an approved request needs a ledger refund and attendance reversal.
 - **The mobile app and charts are post-1.0** - the frontend is a responsive web app with cards and CSS bars only; no native app or chart library is included.
 
+## Phase 10 — Frontend Design & Module Polish
+
+**Goal:** Deliver the dashboard, sidebar and module screens the product spec
+describes — complete data, four states (loading / empty / error / denied), an
+actionable next step, and a design system built from shared primitives — while
+closing every finding in `docs/audit/BUGS_AND_GAPS.md`.
+
+**Plan:** [`audit/IMPLEMENTATION_PLAN.md`](audit/IMPLEMENTATION_PLAN.md)
+**Report:** [`PHASE_10_REPORT.md`](PHASE_10_REPORT.md) (per-phase evidence lives
+in `PHASE_10_A_REPORT.md` … `PHASE_10_G_REPORT.md` until the final report is
+assembled)
+**UI contract:** [`DESIGN_SYSTEM.md`](DESIGN_SYSTEM.md)
+
+**Status:** In progress. Phase A (Stabilize) complete 2026-12-07; Phase B
+(Contract and DoD alignment) in progress. The plan's per-phase exit gates and
+the `## Phase Status` table in `audit/BUGS_AND_GAPS.md` are the live progress
+record.
+
 ## Documentation Index
 
 | Document | Purpose | Last Sync |
@@ -312,7 +347,8 @@ Branch: `feat/phase-9-production-readiness` — evidence and verification: [PHAS
 | ARCHITECTURE.md | System shape, package layout, tenant strategy, RLS, auth flow, attendance and leave flows, dashboards, audit/provisioning/scheduler decisions, commands | Phase 9 |
 | DATABASE_DESIGN.md | Schemas, tables, columns, constraints, RLS classification, audit/provisioning/job tables, dashboard read rules, runtime role, time handling | Phase 9 |
 | API_DESIGN.md | Base URL, endpoints per phase, auth surface, audit/provisioning/scheduler APIs, error shape, scope | Phase 9 |
-| SECURITY.md | Password hashing, JWT, refresh rotation, lockout, tenant isolation, audit RLS, headers, rate limits, SMTP/TLS, DB roles, secrets | Phase 9 |
+| SECURITY.md | Password hashing, JWT, refresh rotation, lockout, tenant isolation, audit RLS, headers, rate limits, metrics exposure, SMTP/TLS, DB roles, secrets | Phase 10-A |
+| DESIGN_SYSTEM.md | **UI/UX contract** — tokens, layout/sidebar/header/breadcrumb, per-role dashboards, component system, accessibility. Every frontend finding is graded against it | Phase 10 (new index entry) |
 | PHASE_1_REPORT.md | Historical evidence - **do not modify** | Phase 1 |
 | PHASE_2_REPORT.md | Historical evidence + decisions recorded during Phase 2 | Phase 2 |
 | PHASE_3_REPORT.md | Phase 3 evidence, verification, decisions, and known limitations | Phase 3 |
@@ -334,6 +370,10 @@ Before marking a phase complete, verify:
 - [ ] All migrations apply cleanly on PostgreSQL 17 (Flyway)
 - [ ] Backend integration tests pass (0 skipped, 0 failures)
 - [ ] Frontend unit tests + TypeScript compilation + build pass
+- [ ] **UI state matrix:** every affected route demonstrates loading, empty, error and permission-denied, with a row per route in the phase report (DOC-006)
+- [ ] **Screenshots:** committed under `docs/assets/phase-10/{route}-{state}.png` for every affected route (DOC-006)
+- [ ] **Accessibility:** keyboard pass recorded for the sidebar, drawer, dialogs and tables; axe critical/serious violations = 0 from Phase G (DOC-006)
+- [ ] **Design system:** no new literal card/button/badge classes; shared primitives used where they exist (DS-001)
 - [ ] Cross-tenant isolation tests prove RLS + runtime role enforcement
 - [ ] Documentation updated: ARCHITECTURE.md, DATABASE_DESIGN.md, API_DESIGN.md, SECURITY.md, PHASE_N_REPORT.md, MASTER_ROADMAP.md
 - [ ] No `@Disabled` tests in backend IT suite

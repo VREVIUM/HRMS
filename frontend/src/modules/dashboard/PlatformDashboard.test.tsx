@@ -16,7 +16,7 @@ vi.mock('../../services/api', () => ({
 }))
 
 const dashboard: PlatformDashboardData = {
-  tenants: { totalTenants: 3, activeTenants: 2, suspendedTenants: 1 },
+  tenants: { totalTenants: 3, activeTenants: 2, suspendedTenants: 1, inactiveTenants: 0 },
   recentTenants: [
     {
       tenantId: 'tenant-1',

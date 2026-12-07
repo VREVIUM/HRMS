@@ -5,7 +5,7 @@ export function HealthPage() {
 
   if (isLoading) {
     return (
-      <div className="max-w-2xl mx-auto">
+      <div className="space-y-4">
         <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
           <h2 className="text-lg font-semibold text-text-primary mb-4">System Health</h2>
           <div className="flex items-center space-x-3">
@@ -37,7 +37,7 @@ export function HealthPage() {
 
   if (isError) {
     return (
-      <div className="max-w-2xl mx-auto">
+      <div className="space-y-4">
         <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
           <h2 className="text-lg font-semibold text-text-primary mb-4">System Health</h2>
           <div className="flex items-center space-x-3 text-red-600">
@@ -66,7 +66,7 @@ export function HealthPage() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto">
+    <div className="space-y-4">
       <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
         <h2 className="text-lg font-semibold text-text-primary mb-4">System Health</h2>
         <div className="flex items-center space-x-3 text-green-600">

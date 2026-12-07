@@ -136,6 +136,33 @@ class DashboardPermissionIT extends DashboardITSupport {
     }
 
     @Test
+    void managerApprovalSubFieldsAreIndependentNulls() {
+        Session admin = registerAndLogin("dash-perm-team-null");
+        // Leave-team read but no regularization read: the leave count is a
+        // number, the regularization count is null, not zero (API-003).
+        Session leaveTeamOnly = createTenantUserWithPermissions(
+                admin,
+                "dash-perm-lto-" + admin.slug() + "@example.com",
+                List.of("EMPLOYEE_READ_TEAM", "LEAVE_REQUEST_READ_TEAM"),
+                "Lena",
+                "LeaveTeam");
+        JsonNode leaveOnly = managerDashboard(leaveTeamOnly).get("pendingTeamApprovals");
+        assertThat(leaveOnly.get("leaveRequests").asLong()).isZero();
+        assertThat(leaveOnly.get("regularizations").isNull()).isTrue();
+
+        Session regularizationOnly = createTenantUserWithPermissions(
+                admin,
+                "dash-perm-reg-" + admin.slug() + "@example.com",
+                List.of("EMPLOYEE_READ_TEAM", "ATTENDANCE_REGULARIZATION_READ"),
+                "Rex",
+                "Regularization");
+        JsonNode regularizationOnlyApprovals =
+                managerDashboard(regularizationOnly).get("pendingTeamApprovals");
+        assertThat(regularizationOnlyApprovals.get("leaveRequests").isNull()).isTrue();
+        assertThat(regularizationOnlyApprovals.get("regularizations").asLong()).isZero();
+    }
+
+    @Test
     void roleMismatchReturns403() {
         Session admin = registerAndLogin("dash-perm-role-mismatch");
         Session manager = createTenantUserWithRole(

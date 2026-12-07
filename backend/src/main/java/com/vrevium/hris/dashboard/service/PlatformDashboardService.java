@@ -35,11 +35,14 @@ public class PlatformDashboardService {
             counts.put(((Number) row[0]).shortValue(), ((Number) row[1]).longValue());
         }
         long total = counts.values().stream().mapToLong(Long::longValue).sum();
-        TenantTotals totals = new TenantTotals(
-                total,
-                counts.getOrDefault(Tenant.STATUS_ACTIVE, 0L),
-                counts.getOrDefault(Tenant.STATUS_SUSPENDED, 0L),
-                counts.getOrDefault(Tenant.STATUS_INACTIVE, 0L));
+        long active = counts.getOrDefault(Tenant.STATUS_ACTIVE, 0L);
+        long suspended = counts.getOrDefault(Tenant.STATUS_SUSPENDED, 0L);
+        // DB-001: "everything else is inactive" is the documented status
+        // mapping, so the fourth bucket is the remainder. Reading the stored
+        // INACTIVE constant would make a future status value disappear from
+        // every bucket while still counting in the total.
+        long inactive = Math.max(0L, total - active - suspended);
+        TenantTotals totals = new TenantTotals(total, active, suspended, inactive);
 
         List<RecentTenant> recent = tenantRepository
                 .findRecent(PageRequest.of(0, RECENT_TENANT_LIMIT)).stream()

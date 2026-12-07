@@ -51,7 +51,7 @@ export function EmployeeDashboard() {
 
   if (query.isLoading) {
     return (
-      <div className="max-w-6xl mx-auto space-y-4">
+      <div className="space-y-4">
         <h1 className="text-2xl font-semibold text-text-primary">My dashboard</h1>
         <SkeletonCards count={6} />
       </div>
@@ -60,7 +60,7 @@ export function EmployeeDashboard() {
 
   if (query.isError) {
     return (
-      <div className="max-w-6xl mx-auto space-y-4">
+      <div className="space-y-4">
         <h1 className="text-2xl font-semibold text-text-primary">My dashboard</h1>
         <ErrorCard
           message="Unable to load your dashboard."
@@ -81,7 +81,7 @@ export function EmployeeDashboard() {
   const month = dashboard.monthAttendance
 
   return (
-    <div className="max-w-6xl mx-auto space-y-4">
+    <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-semibold text-text-primary">
           {dashboard.profile ? `Welcome, ${dashboard.profile.fullName}` : 'My dashboard'}

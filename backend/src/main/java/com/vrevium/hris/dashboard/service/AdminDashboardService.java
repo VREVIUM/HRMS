@@ -119,27 +119,38 @@ public class AdminDashboardService {
             counts.put((String) row[0], ((Number) row[1]).longValue());
         }
         long total = counts.values().stream().mapToLong(Long::longValue).sum();
-        return new EmployeeTotals(
-                total,
-                counts.getOrDefault(Employee.STATUS_ACTIVE, 0L),
-                counts.getOrDefault(Employee.STATUS_INACTIVE, 0L),
-                counts.getOrDefault(Employee.STATUS_ON_NOTICE, 0L));
+        long active = counts.getOrDefault(Employee.STATUS_ACTIVE, 0L);
+        long inactive = counts.getOrDefault(Employee.STATUS_INACTIVE, 0L);
+        long onNotice = counts.getOrDefault(Employee.STATUS_ON_NOTICE, 0L);
+        // BE-002: the four cards must always sum to the total. README §7.3
+        // closes the status set, so the remainder is exactly terminations.
+        long terminated = Math.max(0L, total - active - inactive - onNotice);
+        return new EmployeeTotals(total, active, inactive, onNotice, terminated);
     }
 
+    /**
+     * BE-001: "not marked yet" is derived from the active roster rather than
+     * from stored NOT_MARKED rows, which only the (disabled by default)
+     * auto-absent job writes. A working morning with no records therefore reads
+     * as "40 not marked", not "nobody is here". An explicitly recorded status
+     * is never relabelled: ABSENT stays ABSENT and the remainder is the only
+     * derived figure.
+     */
     private AttendanceToday attendanceToday(LocalDate today) {
         Map<String, Long> counts = statusCounts(
                 attendanceRecordRepository.countByStatusForDate(today));
+        long workFromHome = counts.getOrDefault("WORK_FROM_HOME", 0L);
+        long present = counts.getOrDefault("PRESENT", 0L) + workFromHome;
+        long halfDays = counts.getOrDefault("HALF_DAY", 0L);
+        long absent = counts.getOrDefault("ABSENT", 0L);
+        long onLeave = counts.getOrDefault("ON_LEAVE", 0L);
+        long weeklyOff = counts.getOrDefault("WEEKLY_OFF", 0L);
+        long holiday = counts.getOrDefault("HOLIDAY", 0L);
+        long marked = present + halfDays + absent + onLeave + weeklyOff + holiday;
+        long notMarked = Math.max(0L, employeeRepository.countActiveWorkforce() - marked);
         return new AttendanceToday(
-                today,
-                counts.getOrDefault("PRESENT", 0L)
-                        + counts.getOrDefault("WORK_FROM_HOME", 0L),
-                counts.getOrDefault("WORK_FROM_HOME", 0L),
-                counts.getOrDefault("HALF_DAY", 0L),
-                counts.getOrDefault("ABSENT", 0L),
-                counts.getOrDefault("ON_LEAVE", 0L),
-                counts.getOrDefault("WEEKLY_OFF", 0L),
-                counts.getOrDefault("HOLIDAY", 0L),
-                counts.getOrDefault("NOT_MARKED", 0L));
+                today, present, workFromHome, halfDays, absent, onLeave,
+                weeklyOff, holiday, notMarked);
     }
 
     private LeaveSummary leaveSummary(LocalDate today) {

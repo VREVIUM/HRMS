@@ -1,6 +1,10 @@
 package com.vrevium.hris.dashboard.dto;
 
+/**
+ * Each count is null when the caller may not read that section (API-003).
+ * A null is never conflated with zero.
+ */
 public record PendingTeamApprovals(
-        long leaveRequests,
-        long regularizations) {
+        Long leaveRequests,
+        Long regularizations) {
 }

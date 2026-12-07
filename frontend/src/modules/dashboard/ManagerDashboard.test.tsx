@@ -21,8 +21,12 @@ const dashboard: ManagerDashboardData = {
   teamAttendanceToday: {
     date: '2026-12-06',
     present: 2,
+    workFromHome: 0,
+    halfDays: 1,
     absent: 1,
     onLeave: 1,
+    weeklyOff: 0,
+    holiday: 0,
     notMarked: 1,
   },
   pendingTeamApprovals: { leaveRequests: 2, regularizations: 1 },

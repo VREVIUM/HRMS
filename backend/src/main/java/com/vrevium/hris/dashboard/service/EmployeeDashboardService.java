@@ -254,7 +254,9 @@ public class EmployeeDashboardService {
                 summary.weeklyOffDays(),
                 summary.holidayDays(),
                 summary.notMarkedDays(),
-                summary.totalWorkedMinutes());
+                summary.totalWorkedMinutes(),
+                summary.lateCount(),
+                summary.earlyDepartureCount());
     }
 
     private List<LeaveBalanceSummary> leaveBalances(Employee self, LocalDate today) {

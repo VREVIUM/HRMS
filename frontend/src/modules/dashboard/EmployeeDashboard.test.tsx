@@ -82,6 +82,8 @@ const dashboard: EmployeeDashboardData = {
     holidayDays: 0,
     notMarkedDays: 0,
     totalWorkedMinutes: 2400,
+    lateDays: 1,
+    earlyDepartures: 0,
   },
   leaveBalances: [
     {

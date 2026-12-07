@@ -4,5 +4,6 @@ public record EmployeeTotals(
         long totalEmployees,
         long activeEmployees,
         long inactiveEmployees,
-        long onNoticeEmployees) {
+        long onNoticeEmployees,
+        long terminatedEmployees) {
 }

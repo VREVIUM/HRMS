@@ -3,11 +3,14 @@ export interface EmployeeTotals {
   activeEmployees: number
   inactiveEmployees: number
   onNoticeEmployees: number
+  terminatedEmployees: number
 }
 
 export interface AttendanceToday {
   date: string
   present: number
+  workFromHome: number
+  halfDays: number
   absent: number
   onLeave: number
   weeklyOff: number
@@ -55,14 +58,18 @@ export interface TeamSummary {
 export interface TeamAttendanceToday {
   date: string
   present: number
+  workFromHome: number
+  halfDays: number
   absent: number
   onLeave: number
+  weeklyOff: number
+  holiday: number
   notMarked: number
 }
 
 export interface PendingTeamApprovals {
-  leaveRequests: number
-  regularizations: number
+  leaveRequests: number | null
+  regularizations: number | null
 }
 
 export interface TeamLeaveCalendarEntry {
@@ -128,6 +135,8 @@ export interface MonthAttendanceSummary {
   holidayDays: number
   notMarkedDays: number
   totalWorkedMinutes: number
+  lateDays: number
+  earlyDepartures: number
 }
 
 export interface LeaveBalanceSummary {
@@ -163,6 +172,7 @@ export interface TenantTotals {
   totalTenants: number
   activeTenants: number
   suspendedTenants: number
+  inactiveTenants: number
 }
 
 export interface RecentTenant {

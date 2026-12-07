@@ -61,7 +61,7 @@ export function ManagerDashboard() {
 
   if (query.isLoading) {
     return (
-      <div className="max-w-6xl mx-auto space-y-4">
+      <div className="space-y-4">
         <h1 className="text-2xl font-semibold text-text-primary">Team dashboard</h1>
         <SkeletonCards count={4} />
       </div>
@@ -70,7 +70,7 @@ export function ManagerDashboard() {
 
   if (query.isError) {
     return (
-      <div className="max-w-6xl mx-auto space-y-4">
+      <div className="space-y-4">
         <h1 className="text-2xl font-semibold text-text-primary">Team dashboard</h1>
         <ErrorCard
           message="Unable to load the team dashboard."
@@ -88,7 +88,7 @@ export function ManagerDashboard() {
   const days = buildDays(calendarStart)
 
   return (
-    <div className="max-w-6xl mx-auto space-y-4">
+    <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-semibold text-text-primary">Team dashboard</h1>
         <p className="text-text-secondary mt-1">Your reporting chain at a glance.</p>
@@ -124,35 +124,47 @@ export function ManagerDashboard() {
 
       {dashboard.pendingTeamApprovals && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <StatCard
-            label="Pending leave requests"
-            value={dashboard.pendingTeamApprovals.leaveRequests}
-            tone="warning"
-          />
-          <StatCard
-            label="Pending regularizations"
-            value={dashboard.pendingTeamApprovals.regularizations}
-            tone="warning"
-          />
+          {/* API-003: a null count means the caller may not read that section;
+              it renders no card, no zero and no link. */}
+          {dashboard.pendingTeamApprovals.leaveRequests !== null && (
+            <StatCard
+              label="Pending leave requests"
+              value={dashboard.pendingTeamApprovals.leaveRequests}
+              tone="warning"
+            />
+          )}
+          {dashboard.pendingTeamApprovals.regularizations !== null && (
+            <StatCard
+              label="Pending regularizations"
+              value={dashboard.pendingTeamApprovals.regularizations}
+              tone="warning"
+            />
+          )}
         </div>
       )}
 
-      {dashboard.pendingTeamApprovals && (
-        <div className="flex flex-wrap gap-3">
-          <Link
-            to="/dashboard/leave/approvals"
-            className="text-sm font-medium text-brand-blue hover:underline"
-          >
-            Review team leave
-          </Link>
-          <Link
-            to="/dashboard/attendance/regularization/review"
-            className="text-sm font-medium text-brand-blue hover:underline"
-          >
-            Review regularizations
-          </Link>
-        </div>
-      )}
+      {dashboard.pendingTeamApprovals &&
+        (dashboard.pendingTeamApprovals.leaveRequests !== null ||
+          dashboard.pendingTeamApprovals.regularizations !== null) && (
+          <div className="flex flex-wrap gap-3">
+            {dashboard.pendingTeamApprovals.leaveRequests !== null && (
+              <Link
+                to="/dashboard/leave/approvals"
+                className="text-sm font-medium text-brand-blue hover:underline"
+              >
+                Review team leave
+              </Link>
+            )}
+            {dashboard.pendingTeamApprovals.regularizations !== null && (
+              <Link
+                to="/dashboard/attendance/regularization/review"
+                className="text-sm font-medium text-brand-blue hover:underline"
+              >
+                Review regularizations
+              </Link>
+            )}
+          </div>
+        )}
 
       {dashboard.teamLeaveCalendar && (
         <SectionCard title="Team leave calendar · next 14 days">

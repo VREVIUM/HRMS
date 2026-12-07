@@ -32,7 +32,7 @@ export function AdminDashboard() {
 
   if (query.isLoading) {
     return (
-      <div className="max-w-6xl mx-auto space-y-4">
+      <div className="space-y-4">
         <h1 className="text-2xl font-semibold text-text-primary">{welcome}</h1>
         <SkeletonCards count={8} />
       </div>
@@ -41,7 +41,7 @@ export function AdminDashboard() {
 
   if (query.isError) {
     return (
-      <div className="max-w-6xl mx-auto space-y-4">
+      <div className="space-y-4">
         <h1 className="text-2xl font-semibold text-text-primary">{welcome}</h1>
         <ErrorCard
           message="Unable to load the dashboard."
@@ -57,7 +57,7 @@ export function AdminDashboard() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto space-y-4">
+    <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-semibold text-text-primary">{welcome}</h1>
         <p className="text-text-secondary mt-1">Today at a glance across your organisation.</p>
@@ -76,6 +76,10 @@ export function AdminDashboard() {
             label="On notice"
             value={dashboard.employees.onNoticeEmployees}
             tone="warning"
+          />
+          <StatCard
+            label="Former employees"
+            value={dashboard.employees.terminatedEmployees}
           />
         </div>
       )}
@@ -131,18 +135,24 @@ export function AdminDashboard() {
 
       {(dashboard.leave || dashboard.pendingRegularizations !== null) && (
         <div className="flex flex-wrap gap-3">
-          <Link
-            to="/dashboard/leave/approvals"
-            className="text-sm font-medium text-brand-blue hover:underline"
-          >
-            Review leave approvals
-          </Link>
-          <Link
-            to="/dashboard/attendance/regularization/review"
-            className="text-sm font-medium text-brand-blue hover:underline"
-          >
-            Review regularizations
-          </Link>
+          {/* API-002: each link is gated on its own section. A null section
+              means "not permitted", so it must not render a dead link. */}
+          {dashboard.leave && (
+            <Link
+              to="/dashboard/leave/approvals"
+              className="text-sm font-medium text-brand-blue hover:underline"
+            >
+              Review leave approvals
+            </Link>
+          )}
+          {dashboard.pendingRegularizations !== null && (
+            <Link
+              to="/dashboard/attendance/regularization/review"
+              className="text-sm font-medium text-brand-blue hover:underline"
+            >
+              Review regularizations
+            </Link>
+          )}
         </div>
       )}
 

@@ -96,11 +96,18 @@ public class ManagerDashboardService {
             TeamAttendanceToday teamAttendance = attendanceRead
                     ? teamAttendance(today, reportIds)
                     : null;
-            PendingTeamApprovals approvals = (leaveTeamRead || regularizationRead)
-                    ? new PendingTeamApprovals(
-                            leaveTeamRead ? leaveRequestCount(reportIds) : 0L,
-                            regularizationRead ? regularizationCount(reportIds) : 0L)
+            // API-003: each count is null on its own when the caller may not
+            // read that section. A zero must never stand in for "not permitted".
+            Long leaveCount = leaveTeamRead
+                    ? Long.valueOf(leaveRequestCount(reportIds))
                     : null;
+            Long regularizationCount = regularizationRead
+                    ? Long.valueOf(regularizationCount(reportIds))
+                    : null;
+            PendingTeamApprovals approvals =
+                    (leaveCount != null || regularizationCount != null)
+                            ? new PendingTeamApprovals(leaveCount, regularizationCount)
+                            : null;
             List<TeamLeaveCalendarEntry> calendar = leaveTeamRead
                     ? teamLeaveCalendar(today, reportIds)
                     : null;
@@ -116,17 +123,20 @@ public class ManagerDashboardService {
         Map<String, Long> counts = statusCounts(
                 attendanceRecordRepository.countByStatusForDateAndEmployeeIds(
                         today, reportIds));
+        long workFromHome = counts.getOrDefault("WORK_FROM_HOME", 0L);
+        long present = counts.getOrDefault("PRESENT", 0L) + workFromHome;
+        long halfDays = counts.getOrDefault("HALF_DAY", 0L);
+        long absent = counts.getOrDefault("ABSENT", 0L);
+        long onLeave = counts.getOrDefault("ON_LEAVE", 0L);
+        long weeklyOff = counts.getOrDefault("WEEKLY_OFF", 0L);
+        long holiday = counts.getOrDefault("HOLIDAY", 0L);
+        // BE-001: the same roster-derived remainder as the admin dashboard, so
+        // the same team produces the same numbers on both screens.
+        long marked = present + halfDays + absent + onLeave + weeklyOff + holiday;
+        long notMarked = Math.max(0L, reportIds.size() - marked);
         return new TeamAttendanceToday(
-                today,
-                counts.getOrDefault("PRESENT", 0L)
-                        + counts.getOrDefault("WORK_FROM_HOME", 0L),
-                counts.getOrDefault("WORK_FROM_HOME", 0L),
-                counts.getOrDefault("HALF_DAY", 0L),
-                counts.getOrDefault("ABSENT", 0L),
-                counts.getOrDefault("ON_LEAVE", 0L),
-                counts.getOrDefault("WEEKLY_OFF", 0L),
-                counts.getOrDefault("HOLIDAY", 0L),
-                counts.getOrDefault("NOT_MARKED", 0L));
+                today, present, workFromHome, halfDays, absent, onLeave,
+                weeklyOff, holiday, notMarked);
     }
 
     private long leaveRequestCount(Set<UUID> reportIds) {

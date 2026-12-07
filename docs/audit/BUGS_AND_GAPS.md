@@ -14,6 +14,34 @@
 
 ---
 
+## Phase Status
+
+Updated at the end of each remediation phase. "In scope" counts the IDs the
+plan's traceability matrix assigns to the phase.
+
+| Phase | Findings in scope | Resolved | Blocked | Obsolete | Status |
+|---|---:|---:|---:|---:|---|
+| A — Stabilize | 6 | 6 | 0 | 0 | COMPLETE 2026-12-07 |
+| B — Contract & DoD | 14 | 13 | 1 | 0 | COMPLETE 2026-12-07 (API-005 BLOCKED, deferred to F) |
+| C — Frontend foundation | 24 | 24 | 0 | 0 | COMPLETE 2026-12-07 |
+| D — Dashboard v2 | 14 | — | — | — | PENDING |
+| E — Module polish | 9 | — | — | — | PENDING |
+| F — Hardening | 10 | — | — | — | PENDING |
+| G — Release readiness | 1 | — | — | — | PENDING |
+| Post-1.0 (accepted deferrals) | 8 | — | — | — | ACCEPTED |
+
+Phase A in scope: API-004, BE-003, BE-004, SEC-001, SEC-004, SEC-006.
+SEC-005's deployment precondition is recorded now; its startup assertion is
+Phase F per the traceability matrix.
+
+Phase C in scope: DS-001, DS-002, DS-003, DS-006, DS-007, DS-008, FE-001,
+FE-002, FE-005, FE-006, FE-010, NAV-001…NAV-010, DASH-010, SEC-002, SEC-007.
+Five IDs (DS-001, DS-002, FE-001, FE-005, FE-006) are **split**: the foundation
+shipped in Phase C and the per-module adoption is the Phase E row of the same ID
+(the plan lists both). DS-004 and DS-005 are Phase E by the traceability matrix.
+
+---
+
 ## Section 0 — Executive summary
 
 **No BLOCKER and no CRITICAL finding was found.** The Phase 9 security and tenancy baseline is real and independently verifiable in code: RLS is `ENABLE` + `FORCE` on every tenant-owned table, the runtime role is `NOBYPASSRLS`, every business controller method carries `@PreAuthorize` (class-level on the platform controller), the access token is memory-only, and the full backend suite is green (226 tests, 0 failures, 0 skipped). The defects that remain are *product-completeness and presentation* defects — which is exactly the gap the user's immediate goal targets.
@@ -1649,3 +1677,55 @@ Each question has a recommended default so work can start without a meeting.
 6. **Test counts** are read from `target/surefire-reports` after a full `mvn test`, and from the vitest summary line — not from the phase reports, which may be stale.
 7. **No runtime/browser session was performed.** All UI findings are static-analysis findings from source and the design spec; the audit did not start the dev stack or take screenshots. This is stated so no finding is mistaken for a verified visual observation.
 8. **`frontend/types` inspected as part of the frontend; `backend/src/test` scanned for `@Disabled`/TODO only**, not read test-by-test. Per-module test counts come from the surefire summary.
+
+---
+
+## Resolution Log
+
+Original finding bodies above are unchanged. This log is append-only.
+
+| ID | Status | Phase | Commit | Verification |
+|---|---|---|---|---|
+| API-004 | RESOLVED | A | `fix(error): close API-004, BE-003, BE-004 — phase A` | `GlobalErrorIT.unauthenticatedRequestReturnsDocumentedEnvelope` asserts `401 {code:UNAUTHORIZED}` and body `correlationId == X-Request-Id`. |
+| BE-003 | RESOLVED | A | same | `GlobalErrorIT` proves header/body equality for 401, 403 and 400; `TenantHeaderRejectionFilter` and `RateLimitFilter` bodies now carry the same id. |
+| BE-004 | RESOLVED | A | same | `GlobalErrorIT.unknownScheduledJobIsAClientErrorNotAServerError` asserts `400 VALIDATION_ERROR` for `/scheduler/jobs/nope/run`. |
+| SEC-001 | RESOLVED | A | `fix(security): close SEC-001, SEC-004, SEC-006 — phase A` | `AuthSecurityIT.loginAttemptsStoreOnlyADeterministicKeyedHash` proves the `email` column is gone, values are 64-hex HMACs, and the hash is deterministic. Migration V28; 90-day purge on write. |
+| SEC-004 | RESOLVED | A | same | `MetricsExposureIT` proves loopback-mode unauthenticated scrape; `MetricsEndpointIT` still proves the authenticated default. `OPERATIONS.md` carries the recipe and precondition. |
+| SEC-006 | RESOLVED | A | same | Root `.env.example` replaced with a pointer to `backend/.env.example` and `database/.env.example`. |
+| API-001 | RESOLVED | B | `fix(dashboard): close API-001, API-002, API-003, BE-001, BE-002, BE-005, DB-001 — phase B` | `contractFixtures.ts` `satisfies` every dashboard interface and is compiled by `tsc`; `contractFixtures.test.ts` asserts the arithmetic. |
+| API-002 | RESOLVED | B | same | `AdminDashboard.tsx` gates each link on its own section; `AdminDashboard.test.tsx` fixtures updated. |
+| API-003 | RESOLVED | B | same | `DashboardPermissionIT.managerApprovalSubFieldsAreIndependentNulls` proves `regularizations` is `null` (not `0`) without the read code, and the converse. |
+| DB-001 | RESOLVED | B | same | `PlatformDashboardIT` proves `active + suspended + inactive == total`; `inactive` is now the remainder. |
+| BE-001 | RESOLVED | B | same | `AdminDashboardIT` (8 employees, 5 marked → notMarked 1) and `ManagerDashboardIT` prove the roster-derived remainder with a `NOT_MARKED` row present. |
+| BE-002 | RESOLVED | B | same | `AdminDashboardIT` asserts the four buckets sum to `totalEmployees` and `terminatedEmployees` is present. |
+| BE-005 | RESOLVED | B | same | `MonthAttendanceSummary` now returns `lateDays`/`earlyDepartures` from the existing summary; `EmployeeDashboardIT` exercises the payload. |
+| DOC-001 | RESOLVED | B | same | `MASTER_ROADMAP.md` Current State names `feat/frontend-design-overhaul` and links Phase 10; evidence is `PHASE_10_B_REPORT.md`. |
+| DOC-002 | RESOLVED | B | same | `DESIGN_SYSTEM.md` added to the Documentation Index and to the Phase 10 goal block. |
+| DOC-004 | RESOLVED | B | same | `API_DESIGN.md` "README §16 Deviations" table added; README unchanged. |
+| DOC-006 | RESOLVED | B | same | Phase Close Checklist gained UI state matrix, screenshot and accessibility gates. |
+| DOC-007 | RESOLVED | B | same | `MASTER_ROADMAP.md` "Phase 10 Audit Remediation Carry-over" lists the UI deferrals with owner phases. |
+| API-005 | BLOCKED (deferred, not waived) | B→F | — | OpenAPI export + CI diff is M effort and needs a test-profile `/v3/api-docs` export step plus a CI gate. Deferred to Phase F per the Phase B exit criteria; recorded in `PHASE_10_B_REPORT.md`. |
+| NAV-001 | RESOLVED | C | `fix(frontend): close NAV-001…NAV-010, SEC-002, SEC-007 — phase C` | Every group (including System and Platform) goes through `filter(canAccess)`; `DashboardLayout.test.tsx` proves an EMPLOYEE and an HR admin see no Audit Log unless permitted. |
+| NAV-002 | RESOLVED | C | same | Header `Menu` with `aria-haspopup="menu"`, Arrow/Home/End, Escape; `Menu.test.tsx` and the four-role shell tests cover it. |
+| NAV-003 | RESOLVED | C | same | The notification bell is removed (no dead control); `grep Bell DashboardLayout.tsx` is empty. |
+| NAV-004 | RESOLVED | C | same | `Drawer.tsx` renders `hidden`+`aria-hidden` when closed, locks scroll, traps Tab, closes on Escape and backdrop, restores focus; `Drawer.test.tsx`. |
+| NAV-005 | RESOLVED | C | same | Links always carry `aria-label`; the label node becomes `sr-only` when collapsed and a styled `Tooltip` replaces `title`; `Tooltip.test.tsx` + four-role tests. |
+| NAV-006 | RESOLVED | C | same | Groups are Mine / People / Time / Organization / Platform / System, role-filtered; the four-role test asserts the visible set per role. |
+| NAV-007 | RESOLVED (deviation noted) | C | same | Breadcrumb is Dashboard / section / item, resolved from the permission-filtered nav (longest-prefix) instead of `useMatches()` handles, so a detail page shows its section root. Recorded in `PHASE_10_C_REPORT.md`; route-handle labels remain an option if deep-detail trails are needed. |
+| NAV-008 | RESOLVED | C | same | Skip link targets `#main`; `<main id="main" tabIndex={-1}>`; asserted in `DashboardLayout.test.tsx`. |
+| NAV-009 | RESOLVED | C | same | `vrevium.sidebar.collapsed` is read on init and written on change (try/catch for private mode). |
+| NAV-010 | RESOLVED | C | same | `MeResponse.tenantDisplayName` added (API_DESIGN updated) and rendered in the header and sidebar user block; platform admins fall back to "Platform Administration". |
+| SEC-002 | RESOLVED | C | same | System Health is behind `RequireRole role="PLATFORM_ADMIN"` and the nav item carries `roles`; an HR admin test asserts no Health link. |
+| SEC-007 | RESOLVED | C | same | `RequireRole` wraps `/dashboard/platform/tenants`, `/dashboard/platform/audit` and `/dashboard/health` in `routes/index.tsx`. |
+| DASH-010 | RESOLVED | C | same | All four dashboards and HealthPage dropped `max-w-*`; the shell owns the `max-w-[1440px]` container. `grep -n max-w modules/dashboard/*.tsx` is empty. |
+| DS-001 | RESOLVED (reclassified: split) | C→E | same | The dead `.card/.btn-*/.badge-*` layer is deleted and primitives are canonical; the 114 literal wrappers are migrated module by module in Phase E under the same ID. |
+| DS-002 | RESOLVED (reclassified: split) | C→E | same | `PageHeader` ships with a test; adoption on every route is the Phase E workstream. |
+| DS-003 | RESOLVED | C | same | All 15 primitives exist under `components/ui` with Vitest coverage (DataTable, Tabs, Drawer, Menu, Tooltip, Avatar, SearchInput, StatCard, ChartCard, Toast, ConfirmDialog, Skeleton, EmptyState, ErrorState, PageHeader); status table in `DESIGN_SYSTEM.md` Appendix A. |
+| DS-006 | RESOLVED | C | same | Local `ShiftsPage` badge and `PlatformTenantsPage` class helpers deleted; attendance `statusClass` removed. Everything routes through `Badge`/`StatusBadge` with the extended tone map. |
+| DS-007 | RESOLVED | C | same | Six empty page stylesheets deleted and their imports removed from `globals.css`; only `auth.css` remains. |
+| DS-008 | RESOLVED | C | `fix(frontend): close DS-008 — phase C` | `Button` exports the `gradient` variant and the shell's primary actions use the shared component; `Button` gained `forwardRef` for focus management. |
+| FE-001 | RESOLVED (reclassified: split) | C→E | `fix(frontend): close FE-001, FE-002, FE-005, FE-006, FE-010 — phase C` | `ToastProvider`/`useToast` mounted at the app root; `Toast.test.tsx` proves polite/assertive announcements, auto-dismiss and manual close. Per-mutation adoption is Phase E. |
+| FE-002 | RESOLVED | C | same | All 12 `window.confirm` sites now use `useConfirm`/`ConfirmDialog`; `grep -rn window.confirm frontend/src` returns only the hook's documentation comment. Page tests click through the real dialog. |
+| FE-005 | RESOLVED (reclassified: split) | C→E | same | `Skeleton`, `SkeletonText`, `SkeletonTable`, `SkeletonCards` ship; `DataTable` renders the table skeleton while loading. Remaining text-only loaders are migrated in Phase E. |
+| FE-006 | RESOLVED (reclassified: split) | C→E | same | `ErrorState` (shows `code` + `correlationId`, retry) and `AppErrorBoundary` around the shell outlet; `States.test.tsx` and `AppErrorBoundary.test.tsx` pass. Per-page error adoption is Phase E. |
+| FE-010 | RESOLVED | C | same | `DashboardLayout.test.tsx` covers employee, manager, HR admin and platform admin, plus skip link, account menu and denial states. |
