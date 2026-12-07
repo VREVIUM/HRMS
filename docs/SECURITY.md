@@ -201,8 +201,39 @@ browser-based cross-site authentication or non-strict cookies are introduced.
 - `auth_login_attempts` is deliberately not tenant-scoped or RLS-protected:
   login is pre-authentication, the table contains no passwords or tokens, and
   access is limited to the login flow.
+- **Decision (SEC-001, Phase 10-A):** the table no longer stores a readable
+  email. `email_hash` holds a deterministic HMAC-SHA-256 (hex) of the
+  normalised address, keyed from a key derived from `JWT_SECRET`; the
+  determinism is what keeps the five-failures/15-minute lockout query working
+  across restarts. Legacy rows were discarded in migration V28 (they are
+  transient and at most 30 minutes old). A **90-day retention window** is
+  enforced by `AuthLoginAttemptService`, which deletes expired rows on write at
+  most once per hour. Because the hash is keyed, rotating `JWT_SECRET` resets
+  lockout history; that is acceptable and is the intended trade for not storing
+  a password-equivalent identifier.
 - Cross-tenant isolation tests are required for every module before it is
   considered complete.
+
+## Metrics Exposure (SEC-004)
+
+**Decision (Phase 10-A):** production exposes Actuator metrics on a dedicated
+management listener bound to loopback (`management.server.port=9090`,
+`management.server.address=127.0.0.1`). A Prometheus agent on the same host
+scrapes it directly. Because a standard scraper cannot present a bearer token,
+the prod profile sets `app.security.metrics-public=true`, which permits
+`/actuator/metrics` and `/actuator/prometheus` without authentication **only on
+that loopback listener**. The flag must never be enabled with a non-loopback
+management address; `DEPLOYMENT.md` and `OPERATIONS.md` record the pairing as a
+deployment precondition. In dev and test the flag is `false`, so the endpoints
+remain authenticated (`MetricsEndpointIT` proves the 401 path,
+`MetricsExposureIT` proves the configured exposure path).
+
+The error envelope is now complete: an unauthenticated request returns
+`401 {"code":"UNAUTHORIZED","message":"Authentication is required","correlationId":"<request id>"}`
+and every error body's `correlationId` equals the `X-Request-Id` response header
+(API-004, BE-003). The only documented exception is the `404` "no linked
+employee" body, which keeps its `canLink` shape and now also carries
+`correlationId`.
 
 ## Platform Administration and Tenant APIs
 

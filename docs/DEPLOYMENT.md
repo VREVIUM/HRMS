@@ -61,7 +61,17 @@ TLS_KEY_PATH=/etc/vrevium/tls/privkey.pem
 SCHEDULER_ENABLED=false           # enable after a verified backup
 RATE_LIMIT_ENABLED=true
 LOG_LEVEL=INFO
+MANAGEMENT_PORT=9090              # metrics listener (prod only)
+MANAGEMENT_ADDRESS=127.0.0.1      # keep loopback; see OPERATIONS.md
 ```
+
+**Precondition — the profile name is load-bearing (SEC-005).** The hardening
+baseline (HSTS, CSP, `X-Tenant-ID` rejection, `Secure` refresh cookie, required
+SMTP settings) is selected by the literal active profile `prod`. Launching with
+`SPRING_PROFILES_ACTIVE=staging`, with a typo, or with no profile serves real
+traffic without that baseline. Every deployment must assert
+`SPRING_PROFILES_ACTIVE=prod` before the process starts; a startup fail-fast
+assertion is scheduled for Phase F.
 
 The `prod` profile rejects `X-Tenant-ID` and `X-Test-Tenant-Id`, disables API
 docs, sets `Secure` on the refresh cookie, requires SMTP settings, and emits

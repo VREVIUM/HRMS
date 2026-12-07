@@ -5,12 +5,16 @@ springdoc:
     enabled: false
 
 management:
+  # SEC-004: a dedicated management listener bound to loopback. A Prometheus
+  # agent on the same host scrapes it directly; it is never reachable from
+  # another machine. Do not change the address without adding an authenticated
+  # scrape path. See docs/OPERATIONS.md.
+  server:
+    port: ${MANAGEMENT_PORT:9090}
+    address: ${MANAGEMENT_ADDRESS:127.0.0.1}
   endpoints:
     web:
       exposure:
-        # Metrics are exposed for the reverse proxy to scrape/restrict. The
-        # application itself does not add an unauthenticated public path; see
-        # docs/OPERATIONS.md.
         include: health,metrics,prometheus
   endpoint:
     health:
@@ -22,6 +26,8 @@ management:
 app:
   security:
     public-api-docs: false
+    # Safe only because management.server.address is loopback above.
+    metrics-public: true
     rate-limit:
       enabled: ${RATE_LIMIT_ENABLED:true}
   tenant:
@@ -50,6 +56,11 @@ spring:
             enable: true
 
 server:
+  # SEC-005: this profile name is load-bearing. HSTS, CSP, the tenant-header
+  # rejection filter, the secure refresh cookie and the SMTP requirement are
+  # all keyed off the literal active profile "prod". Any other profile name
+  # (including none) silently loses that baseline. DEPLOYMENT.md records this
+  # as a precondition; a startup assertion is scheduled in Phase F.
   # TLS can terminate in Spring or at the reverse proxy. Set TLS_ENABLED=true
   # and provide the paths when Spring terminates TLS; otherwise keep this false
   # and let the proxy set X-Forwarded-Proto.

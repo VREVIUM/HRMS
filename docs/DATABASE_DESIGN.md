@@ -275,7 +275,7 @@ Phase 3 delivers the authentication schema via migrations V7–V8.
 | `vrmhr_auth` | `auth_refresh_tokens` | `refresh_token_id` | ENABLE + FORCE |
 | `vrmhr_auth` | `auth_email_verifications` | `verification_id` | ENABLE + FORCE |
 | `vrmhr_auth` | `auth_password_resets` | `password_reset_id` | ENABLE + FORCE |
-| `vrmhr_auth` | `auth_login_attempts` | `login_attempt_id` | none (pre-auth) |
+| `vrmhr_auth` | `auth_login_attempts` | `login_attempt_id` | none (pre-auth; no email) |
 
 The three tenant-owned auth tables include the mandatory common columns and a
 composite foreign key `(tenant_id, tenant_user_id)` to
@@ -321,12 +321,14 @@ columns required by the pre-authentication flow.
 | `auth_refresh_tokens` | tenant-owned | ENABLE + FORCE | Policy: `tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid` |
 | `auth_email_verifications` | tenant-owned | ENABLE + FORCE | Same tenant policy |
 | `auth_password_resets` | tenant-owned | ENABLE + FORCE | Same tenant policy |
-| `auth_login_attempts` | pre-auth audit | no | No `tenant_id`; written/read only by `AuthLoginAttemptService`; contains no passwords or tokens |
+| `auth_login_attempts` | pre-auth audit | no | No `tenant_id`; written/read only by `AuthLoginAttemptService`; `email_hash` only (HMAC-SHA-256); contains no passwords or tokens |
 
 `auth_login_attempts` is intentionally outside RLS because login is
-pre-authentication and rate limiting is keyed by normalized email. IP addresses
-are recorded for audit but do not affect the lock. The table carries no
-credentials.
+pre-authentication and rate limiting is keyed by the hashed login identifier
+(`email_hash`, added in V28). IP addresses are recorded for audit but do not
+affect the lock. The table carries no credentials and no readable personal
+data. Rows older than 90 days are purged by `AuthLoginAttemptService` on write
+(at most once per hour).
 
 ### Runtime Grants (V8)
 

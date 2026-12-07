@@ -11,9 +11,31 @@ and common incidents.
   enabled and any active tenant has no successful run inside roughly twice its
   cron window. When dispatch is disabled it reports `UP` with
   `scheduler=disabled`; this is expected before the scheduler is enabled.
-- `GET /actuator/prometheus` requires authentication in the application and is
-  intended for an authenticated scrape through the reverse proxy. Do not expose
-  it publicly.
+- `GET /actuator/prometheus` is served by a **separate management listener** in
+  production: `MANAGEMENT_PORT` (default `9090`) bound to `MANAGEMENT_ADDRESS`
+  (default `127.0.0.1`). It is not reachable from another host and must not be
+  published by the reverse proxy. The prod profile sets
+  `app.security.metrics-public=true` so a local Prometheus agent can scrape it
+  without a bearer token; this is safe only because the listener is loopback.
+  If `MANAGEMENT_ADDRESS` is ever changed to a non-loopback value, put an
+  authenticated proxy in front of it and set
+  `app.security.metrics-public=false` in the same deployment.
+- Scrape recipe (on the application host):
+
+  ```bash
+  curl -fsS http://127.0.0.1:9090/actuator/prometheus | head
+  ```
+
+  Prometheus job:
+
+  ```yaml
+  - job_name: vrevium-hris
+    static_configs:
+      - targets: ["127.0.0.1:9090"]
+  ```
+
+- In dev and test the management endpoints share the application port and remain
+  authenticated; only the prod profile applies the loopback model.
 - Key counters:
   - `attendance_check_ins_total`
   - `attendance_check_outs_total`

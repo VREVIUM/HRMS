@@ -27,6 +27,18 @@ public class CorrelationIdFilter extends OncePerRequestFilter {
     public static final String MDC_KEY = "requestId";
     private static final Pattern SAFE = Pattern.compile("^[A-Za-z0-9._-]{1,100}$");
 
+    /**
+     * The correlation id for the current request. Error handlers and the
+     * authentication entry point use this single source so the body id always
+     * equals the {@code X-Request-Id} response header (BE-003).
+     */
+    public static String currentRequestId() {
+        String requestId = MDC.get(MDC_KEY);
+        return requestId == null || requestId.isBlank()
+                ? UUID.randomUUID().toString()
+                : requestId;
+    }
+
     @Override
     protected void doFilterInternal(
             HttpServletRequest request,

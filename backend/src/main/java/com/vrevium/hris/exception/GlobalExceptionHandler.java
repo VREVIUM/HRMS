@@ -1,6 +1,7 @@
 package com.vrevium.hris.exception;
 
 import com.vrevium.hris.dashboard.service.EmployeeLinkRequiredException;
+import com.vrevium.hris.observability.CorrelationIdFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
@@ -17,10 +18,18 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+import java.util.HashMap;
 import java.util.Map;
-import java.util.UUID;
 import java.util.stream.Collectors;
 
+/**
+ * Maps every application exception to the documented error envelope.
+ *
+ * <p>The {@code correlationId} is always the request id placed in MDC and in
+ * the {@code X-Request-Id} response header by {@link CorrelationIdFilter}
+ * (D-62). A handler never invents a new id, so the id a user reports can be
+ * found in the structured logs and audit rows for the same request.</p>
+ */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -28,7 +37,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ErrorResponse> handleBusinessException(BusinessException ex, HttpServletRequest request) {
-        String correlationId = UUID.randomUUID().toString();
+        String correlationId = CorrelationIdFilter.currentRequestId();
         log.warn("Business error [{}]: {} - {}", correlationId, ex.getCode(), ex.getMessage());
         return ResponseEntity
                 .status(ex.getStatus())
@@ -36,16 +45,21 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(EmployeeLinkRequiredException.class)
-    public ResponseEntity<Map<String, Boolean>> handleEmployeeLinkRequired(
+    public ResponseEntity<Map<String, Object>> handleEmployeeLinkRequired(
             EmployeeLinkRequiredException ex, HttpServletRequest request) {
+        // Documented 404 shape: canLink=false tells the UI to offer linking
+        // instead of a retry loop. correlationId is included for support.
+        Map<String, Object> body = new HashMap<>();
+        body.put("canLink", false);
+        body.put("correlationId", CorrelationIdFilter.currentRequestId());
         return ResponseEntity
                 .status(HttpStatus.NOT_FOUND)
-                .body(Map.of("canLink", false));
+                .body(body);
     }
 
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ErrorResponse> handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
-        String correlationId = UUID.randomUUID().toString();
+        String correlationId = CorrelationIdFilter.currentRequestId();
         log.warn("Access denied [{}]: {}", correlationId, ex.getMessage());
         return ResponseEntity
                 .status(HttpStatus.FORBIDDEN)
@@ -54,7 +68,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ErrorResponse> handleAuthenticationException(AuthenticationException ex, HttpServletRequest request) {
-        String correlationId = UUID.randomUUID().toString();
+        String correlationId = CorrelationIdFilter.currentRequestId();
         log.warn("Authentication required [{}]: {}", correlationId, ex.getMessage());
         return ResponseEntity
                 .status(HttpStatus.UNAUTHORIZED)
@@ -63,7 +77,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleValidationException(MethodArgumentNotValidException ex, HttpServletRequest request) {
-        String correlationId = UUID.randomUUID().toString();
+        String correlationId = CorrelationIdFilter.currentRequestId();
         String message = ex.getBindingResult().getFieldErrors().stream()
                 .map(e -> e.getField() + ": " + e.getDefaultMessage())
                 .collect(Collectors.joining("; "));
@@ -75,7 +89,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ErrorResponse> handleConstraintViolation(ConstraintViolationException ex, HttpServletRequest request) {
-        String correlationId = UUID.randomUUID().toString();
+        String correlationId = CorrelationIdFilter.currentRequestId();
         String message = ex.getConstraintViolations().stream()
                 .map(v -> v.getPropertyPath() + ": " + v.getMessage())
                 .collect(Collectors.joining("; "));
@@ -87,7 +101,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> handleDataIntegrityViolation(DataIntegrityViolationException ex, HttpServletRequest request) {
-        String correlationId = UUID.randomUUID().toString();
+        String correlationId = CorrelationIdFilter.currentRequestId();
         log.error("Data integrity violation [{}]: {}", correlationId, ex.getMostSpecificCause().getMessage());
         return ResponseEntity
                 .status(HttpStatus.CONFLICT)
@@ -96,7 +110,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handleHttpMessageNotReadable(HttpMessageNotReadableException ex, HttpServletRequest request) {
-        String correlationId = UUID.randomUUID().toString();
+        String correlationId = CorrelationIdFilter.currentRequestId();
         log.warn("Malformed request [{}]: {}", correlationId, ex.getMessage());
         return ResponseEntity
                 .status(HttpStatus.BAD_REQUEST)
@@ -105,7 +119,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public ResponseEntity<ErrorResponse> handleMissingParameter(MissingServletRequestParameterException ex, HttpServletRequest request) {
-        String correlationId = UUID.randomUUID().toString();
+        String correlationId = CorrelationIdFilter.currentRequestId();
         log.warn("Missing parameter [{}]: {}", correlationId, ex.getParameterName());
         return ResponseEntity
                 .status(HttpStatus.BAD_REQUEST)
@@ -114,16 +128,30 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
-        String correlationId = UUID.randomUUID().toString();
+        String correlationId = CorrelationIdFilter.currentRequestId();
         log.warn("Type mismatch [{}]: parameter '{}' should be of type '{}'", correlationId, ex.getName(), ex.getRequiredType().getSimpleName());
         return ResponseEntity
                 .status(HttpStatus.BAD_REQUEST)
                 .body(ErrorResponse.of("TYPE_MISMATCH", "Parameter '" + ex.getName() + "' has invalid type", correlationId));
     }
 
+    /**
+     * A bad argument is a client error, not an outage. This covers an unknown
+     * scheduled job name and an unsupported tenant status, both reachable from
+     * documented endpoints (BE-004).
+     */
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ErrorResponse> handleIllegalArgument(IllegalArgumentException ex, HttpServletRequest request) {
+        String correlationId = CorrelationIdFilter.currentRequestId();
+        log.warn("Invalid argument [{}]: {}", correlationId, ex.getMessage());
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(ErrorResponse.of("VALIDATION_ERROR", ex.getMessage(), correlationId));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGenericException(Exception ex, HttpServletRequest request) {
-        String correlationId = UUID.randomUUID().toString();
+        String correlationId = CorrelationIdFilter.currentRequestId();
         log.error("Unhandled exception [{}]: {}", correlationId, ex.getMessage(), ex);
         return ResponseEntity
                 .status(HttpStatus.INTERNAL_SERVER_ERROR)
