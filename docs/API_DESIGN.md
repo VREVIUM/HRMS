@@ -1992,7 +1992,8 @@ caller tenant's most recent run (or `lastRun: null` if it has never run):
       "errorMessage": null
     }
   },
-  { "jobName": "LEAVE_ACCRUAL", "lastRun": null }
+  { "jobName": "LEAVE_ACCRUAL", "lastRun": null },
+  { "jobName": "AUDIT_RETENTION", "lastRun": null }
 ]
 ```
 
@@ -2002,7 +2003,10 @@ to the manual trigger below.
 **POST** `/api/v1/scheduler/jobs/{jobName}/run`
 
 Requires `SCHEDULER_JOB_RUN` (`TENANT_ADMIN`, `HR_ADMIN`). Supported names are
-`AUTO_ABSENT_MARKER` and `LEAVE_ACCRUAL`. Runs only for the caller's tenant. The
+`AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL` and `AUDIT_RETENTION`. Runs only for the
+caller's tenant. `AUDIT_RETENTION` deletes that tenant's audit events older
+than `AUDIT_RETENTION_DAYS` (GAP-012) and audits the purge as
+`AUDIT_RETENTION_PURGE`. The
 controller creates the `sys_job_runs` row with status `RUNNING` and writes
 `SCHEDULER_JOB_TRIGGERED` in the same transaction (DB-004); both carry the same
 `jobRunId`, so an attempt abandoned before dispatch remains visible as

@@ -29,12 +29,14 @@ interface JobStatus {
 const JOB_LABELS: Record<string, string> = {
   AUTO_ABSENT_MARKER: 'Auto absent marker',
   LEAVE_ACCRUAL: 'Leave accrual',
+  AUDIT_RETENTION: 'Audit retention',
 }
 
 const JOB_DESCRIPTIONS: Record<string, string> = {
   AUTO_ABSENT_MARKER:
     'Marks the previous working day absent for employees with no attendance record.',
   LEAVE_ACCRUAL: 'Adds this month’s leave entitlement to each active employee’s ledger.',
+  AUDIT_RETENTION: 'Deletes this tenant’s audit events older than the retention window.',
 }
 
 const STATUS_TONES: Record<LastRun['status'], BadgeTone> = {
@@ -99,10 +101,10 @@ export function OperationsPage() {
       <div className="space-y-4">
         <PageHeader
           title="Operations"
-          description="Run the scheduled attendance and leave jobs for this tenant, and check their last result."
+          description="Run the scheduled attendance, leave and audit-retention jobs for this tenant, and check their last result."
         />
 
-        {jobsQuery.isLoading && <SkeletonCards count={2} />}
+        {jobsQuery.isLoading && <SkeletonCards count={3} />}
 
         {jobsQuery.isError && (
           <ErrorState

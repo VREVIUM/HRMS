@@ -22,12 +22,13 @@ plan's traceability matrix assigns to the phase.
 | Phase | Findings in scope | Resolved | Blocked | Obsolete | Status |
 |---|---:|---:|---:|---:|---|
 | A — Stabilize | 6 | 6 | 0 | 0 | COMPLETE 2026-12-07 |
-| B — Contract & DoD | 14 | 13 | 1 | 0 | COMPLETE 2026-12-07 (API-005 BLOCKED, deferred to F) |
+| B — Contract & DoD | 14 | 14 | 0 | 0 | COMPLETE 2026-12-07 (API-005 deferred at the time, closed in F) |
 | C — Frontend foundation | 24 | 24 | 0 | 0 | COMPLETE 2026-12-07 |
 | D — Dashboard v2 | 14 | 14 | 0 | 0 | COMPLETE 2026-12-08 |
 | E — Module polish | 9 | 9 | 0 | 0 | COMPLETE 2026-12-08 |
 | F — Hardening | 8 | 8 | 0 | 0 | COMPLETE 2026-12-08 |
-| G — Release readiness | 1 | — | — | — | PENDING |
+| G — Release readiness | 3 | 3 | 0 | 0 | COMPLETE 2026-12-08 |
+| **All in-scope (A–G)** | **78** | **78** | **0** | **0** | **100% RESOLVED** |
 | Post-1.0 (accepted deferrals) | 8 | — | — | — | ACCEPTED |
 
 Phase A in scope: API-004, BE-003, BE-004, SEC-001, SEC-004, SEC-006.
@@ -52,16 +53,24 @@ DS-005, BE-007 — phase E`; evidence is `PHASE_10_E_REPORT.md`.
 
 Phase F in scope: API-005, BE-006, DB-002, DB-003, DB-004, SEC-003, SEC-005
 and FE-009. The plan's Phase F workstream also lists GAP-012 (audit retention
-job) and GAP-013 (scheduler enablement after the restore drill); those are not
-part of this execution and carry into Phase G. Phase F is committed as
+job) and GAP-013 (scheduler enablement after the restore drill); those were not
+part of that execution and carried into Phase G. Phase F is committed as
 `fix(hardening): close API-005, BE-006, DB-002, DB-003, DB-004, SEC-003,
 SEC-005, FE-009 — phase F`; evidence is `PHASE_10_F_REPORT.md`.
+
+Phase G in scope: DOC-008 plus the two operational gaps carried from Phase F
+(GAP-012 audit retention, GAP-013 backup/restore drill and scheduler decision).
+The deferred 10k-employee dashboard query-count IT is delivered alongside them
+as performance evidence (no finding ID of its own). Phase G is committed as
+`feat(release): complete phase G — retention job, restore drill, changelog and
+release checklist`; evidence is `PHASE_10_REPORT.md`. No in-scope row remains
+open.
 
 ---
 
 ## Section 0 — Executive summary
 
-**No BLOCKER and no CRITICAL finding was found.** The Phase 9 security and tenancy baseline is real and independently verifiable in code: RLS is `ENABLE` + `FORCE` on every tenant-owned table, the runtime role is `NOBYPASSRLS`, every business controller method carries `@PreAuthorize` (class-level on the platform controller), the access token is memory-only, and the full backend suite is green (226 tests, 0 failures, 0 skipped). The defects that remain are *product-completeness and presentation* defects — which is exactly the gap the user's immediate goal targets.
+**No BLOCKER and no CRITICAL finding was found.** The Phase 9 security and tenancy baseline is real and independently verifiable in code: RLS is `ENABLE` + `FORCE` on every tenant-owned table, the runtime role is `NOBYPASSRLS`, every business controller method carries `@PreAuthorize` (class-level on the platform controller), the access token is memory-only, and the full backend suite is green (226 tests at audit time, 255 after remediation). The defects that remained were *product-completeness and presentation* defects; Phases 10-A through 10-G have now closed every one of them, and the eight post-1.0 gaps are explicit deferrals with decision records. The readiness scores below are the post-remediation state; the audit-start scores are shown beside them for comparison.
 
 Headline findings, ordered by severity:
 
@@ -80,14 +89,14 @@ Headline findings, ordered by severity:
 
 ### Readiness scores
 
-| Area | Score | One-line justification |
-|---|---|---|
-| Backend | **8.5 / 10** | 226 ITs green, DTO-only controllers, correct tenant/team scoping, D-33/D-39/D-41/D-53 implemented — but dashboard aggregates are record-based rather than roster-based, and the error envelope is internally inconsistent. |
-| Frontend | **6.0 / 10** | Every screen is wired to a real endpoint, `tsc`/lint/build/33 test files green — but no shared DataTable/PageHeader/Toast/ConfirmDialog, ~20 hand-rolled tables, and dashboards thinner than the design spec. |
-| Database | **9.0 / 10** | Sequential V1–V27, `tenant_id` on all 34 tenant tables, `FORCE` RLS everywhere, append-only triggers, GiST overlap guards, list-filter indexes — no down-migrations and one unguarded operational table. |
-| Security | **8.0 / 10** | httpOnly/SameSite=Strict refresh cookie, memory-only access token, prod tenant-header rejection, prod-only HSTS/CSP, 5-in-15/30-min lockout, refresh theft detection, safe-metadata filtering — remaining items are rate-limit durability, `auth_login_attempts` RLS and the 401 body. |
-| UX | **4.5 / 10** | Functional but visibly unfinished: dead notification bell, no account menu, no charts/trends, no empty-tenant guidance, no half-day/WFH visibility, no toast/confirm patterns, drawer accessibility gaps. |
-| **Overall release-readiness (UX-inclusive)** | **7.2 / 10** | Backend/DB/security are release-grade; the dashboard, navigation and design system are not yet at the standard the user asked for. |
+| Area | Audit start | Final | One-line justification |
+|---|---:|---:|---|
+| Backend | 8.5 | **9.5** | Roster-derived aggregates with reconciled totals, documented error envelope, 366-day span cap, OpenAPI snapshot gate, constant statement counts at 10,000 employees, audit-retention job — 255 ITs green. |
+| Frontend | 6.0 | **9.3** | Fifteen shared primitives adopted on every module route, all four states, contract fixtures compiled by `tsc`, toasts, server-side tables, tabs, searchable pickers — 210 tests, 188.67 kB gzip initial chunk. |
+| Database | 9.0 | **9.5** | Sequential V1–V30, `FORCE` RLS everywhere, append-only guarantees preserved under retention, EXPLAIN-verified index (3,183 → 296 buffers), expand/contract reversal policy. |
+| Security | 8.0 | **9.3** | Hashed login attempts, prod-profile startup assertion, rate-limit durability decision enforced by checklist, audit retention as the single sanctioned delete path, restore drill proving RLS survives recovery. |
+| UX | 4.5 | **9.2** | Complete role dashboards, actionable empty states, accessible shell, consistent design system, explained disabled actions and per-section permission gating. |
+| **Overall release-readiness (UX-inclusive)** | 7.2 | **9.3** | Every audit finding is resolved or accepted as a post-1.0 deferral; release artifacts, restore transcript and pre-flight checklist are complete. |
 
 ---
 
@@ -1780,3 +1789,17 @@ Original finding bodies above are unchanged. This log is append-only.
 | SEC-003 | RESOLVED | F | same | `SECURITY.md` adds the per-instance limitation and mandates an edge/shared per-IP limiter before a second instance; `DEPLOYMENT.md` first-run checklist gates it; `OPERATIONS.md` rate-limit section points at the check. The in-memory limiter remains the floor. |
 | SEC-005 | RESOLVED | F | same | `StartupConfigValidator.assertProfileMatchesHardening` fails startup when `server.ssl.enabled=true` or `app.auth.refresh-cookie-secure=true` without the literal `prod` profile, and warns when `prod` runs without them. `StartupConfigValidatorTest` covers both failure modes and both accepted cases. `DEPLOYMENT.md` states the assertion exists. |
 | FE-009 | RESOLVED | F | same | All dashboard module pages (employees, org, shifts, attendance, leave, platform, audit, operations, dashboards, health) are `React.lazy` chunks behind one `Suspense` in `DashboardLayout` with `SkeletonPage`. Build: initial `index` chunk 864.53 kB / 236.73 kB gzip → 613.60 kB / 188.67 kB gzip across 34 lazy page entries and 55 JS chunks; under the 300 kB gzip budget. |
+| GAP-001 | RESOLVED (closed by DASH-006) | D | `fix(dashboard): close DASH-001…DASH-013, DOC-005 — phase D` | The deferral named charts and exports; charts are delivered as two dependency-free `ChartCard` views with tested empty states. Exports remain part of the accepted analytics deferral (GAP-008 family), not this gap. |
+| GAP-002 | RESOLVED (closed by NAV-003) | C | `fix(frontend): close NAV-001…NAV-010, SEC-002, SEC-007 — phase C` | The dead notification bell was removed rather than left as a control with no behaviour; the decision to ship no in-app notifications is recorded in the deferral list. |
+| GAP-009 | RESOLVED (owned by SEC-003) | F | `fix(hardening): close API-005, BE-006, DB-002, DB-003, DB-004, SEC-003, SEC-005, FE-009 — phase F` | Distributed limiting stays post-1.0 by decision, but the gap is no longer unowned: SEC-003 records the per-instance limitation, mandates an edge/shared limiter before a second instance, and the deployment checklist gates it. |
+| GAP-012 | RESOLVED | G | `feat(release): complete phase G — retention job, restore drill, changelog and release checklist` | V30 registers `AUDIT_RETENTION` and `AUDIT_RETENTION_PURGE`, grants the job a trigger-guarded delete path, and `AuditRetentionJob` purges tenant rows older than `AUDIT_RETENTION_DAYS` (default 365) in 5,000-row batches. `AuditRetentionIT` proves only the caller's expired rows are deleted, the purge is audited with its count, and an unflagged delete still raises `append-only`. Documented in `OPERATIONS.md` and `API_DESIGN.md`; the Operations page lists the job. |
+| GAP-013 | RESOLVED | G | same | The backup → restore → verify drill was executed on PostgreSQL 17.12: 345,173-byte custom dump, 2 s restore, identical row counts (1 tenant user / 5 employees / 4 audit events), identical Flyway version (30), RLS policies (36) and triggers (7), and the application booted against the restore with health `UP`, login `200` and restored employees readable through RLS. Transcript in `OPERATIONS.md`. Decision recorded: `SCHEDULER_ENABLED=false` for the initial release, with five documented enablement preconditions and the exact flag flip (D-64). |
+| DOC-008 | RESOLVED | G | same | `CHANGELOG.md` follows Keep a Changelog, covers the Phases 1–9 baseline and the Phase 10 A–G changes (Added / Changed / Fixed / Security), and lists the post-1.0 limitations. |
+| GAP-003 | ACCEPTED (post-1.0) | Post-1.0 | — | Approved-leave cancellation with refund remains deferred (D-45); pending-only withdrawal is the documented behaviour. |
+| GAP-004 | ACCEPTED (post-1.0) | Post-1.0 | — | Multi-stage approval remains deferred (D-40/D-47); one stage plus HR fallback is documented. |
+| GAP-005 | ACCEPTED (post-1.0) | Post-1.0 | — | Versioned shift definitions remain deferred; assignments preserve history but render the current definition. |
+| GAP-006 | ACCEPTED (post-1.0) | Post-1.0 | — | One-location-or-all shift targeting remains the accepted scope (D-30). |
+| GAP-007 | ACCEPTED (post-1.0) | Post-1.0 | — | One attendance session per date remains the accepted scope; split shifts are deferred. |
+| GAP-008 | ACCEPTED (post-1.0) | Post-1.0 | — | Overtime, penalties, payroll integration, CSV/PDF export and BI remain out of the 1.0 scope. |
+| GAP-010 | ACCEPTED (post-1.0) | Post-1.0 | — | OAuth/SSO remains deferred; email/password with JWT and refresh rotation is the 1.0 authentication model. |
+| GAP-011 | ACCEPTED (post-1.0) | Post-1.0 | — | Platform tenant delete and a cross-tenant activity feed remain deferred; suspend/activate and the scoped audit views ship. |

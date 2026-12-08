@@ -605,8 +605,13 @@ in every other environment. It is never enabled in production.
 
 - Security- and business-relevant actions are recorded in
   `vrmhr_audit.audit_events`.
-- Audit rows are append-only; a trigger rejects `UPDATE` and `DELETE`, and no
-  tenant interface exposes either operation.
+- Audit rows are append-only; a trigger rejects `UPDATE` for every role and
+  rejects `DELETE` unless the transaction-local `app.audit_purge` flag is `on`.
+  The only setter is the per-tenant `AUDIT_RETENTION` job (V30,
+  `AUDIT_RETENTION_DAYS`, default 365), which deletes that tenant's expired rows
+  in batches and audits the purge as `AUDIT_RETENTION_PURGE`. Platform-level
+  events (`tenant_id IS NULL`) are not purged by a tenant job. No tenant
+  interface exposes update or delete.
 - Each row records `actor_type` as `USER` (tenant user), `SYSTEM` (scheduled
   job or system bootstrap), or `PLATFORM_ADMIN`, plus the actor id when one
   exists.

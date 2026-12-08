@@ -227,10 +227,9 @@ FE-007, FE-008, DS-001, DS-002, DS-004, DS-005, BE-007 — phase E`.
 
 **Status:** COMPLETED 2026-12-08 for the executed scope (API-005, BE-006,
 DB-002, DB-003, DB-004, SEC-003, SEC-005, FE-009). Evidence:
-`docs/PHASE_10_F_REPORT.md`. GAP-012 (audit retention) and GAP-013 (scheduler
-enablement after the restore drill) stay in this workstream and carry into
-Phase G, along with the 10k-employee query-count IT and the executed restore
-transcript.
+`docs/PHASE_10_F_REPORT.md`. GAP-012 (audit retention), GAP-013 (restore drill
+and scheduler decision) and the 10k-employee query-count IT were executed in
+Phase G; the three Phase F exit criteria they satisfy are checked below.
 
 **Goal:** Make the now-polished product safe to operate at scale and recoverable.
 **Duration:** M (3–5 days).
@@ -245,17 +244,18 @@ transcript.
 | Tests | OpenAPI snapshot gate (API-005) — done. Bundle-size budget check in CI (FE-009) — measured in the gate. Performance IT for the dashboard on 10k employees — carried to G. |
 
 **Exit criteria**
-- [ ] Dashboard endpoints execute a fixed number of queries independent of employee count (assert via Hibernate statistics in an IT). *Carried to Phase G; not part of this execution.*
+- [x] Dashboard endpoints execute a fixed number of queries independent of employee count (assert via Hibernate statistics in an IT). **Delivered in Phase G: `DashboardQueryCountAtScaleIT` measures 10,000 employees and 10,000 direct reports; the statement count is identical to the 1-employee/1-report baseline for both dashboards.**
 - [x] `npm run build` initial chunk < 300 kB gzip, enforced by a CI budget. **188.67 kB gzip (613.60 kB raw), down from 236.73 kB gzip (864.53 kB raw).**
 - [x] A leave-type-filtered request uses an index (`EXPLAIN` shows Index Scan, not Seq Scan). **`Bitmap Index Scan on ix_lev_leave_requests_tenant_type_start` on 200k rows; 3,183 → 296 buffers, 2.73 → 0.62 ms.**
-- [ ] `OPERATIONS.md` contains an executed backup → restore → verify transcript for this environment. *Carried to Phase G (GAP-013); the procedure and drill script already exist.*
+- [x] `OPERATIONS.md` contains an executed backup → restore → verify transcript for this environment. **Delivered in Phase G: PostgreSQL 17.12 drill, 345,173-byte dump, 2 s restore, identical row counts/Flyway version/RLS policies/triggers, and the application booted against the restore with login and employee reads succeeding.**
 - [x] `SCHEDULER_ENABLED` is either true with a green restore drill, or explicitly false with the dashboard's derived "not marked" figure confirmed. **Remains explicitly `false`; the roster-derived not-marked figure is verified by `AdminDashboardIT` (Phase B/D).**
 
 **Outcome:** the eight executed IDs are closed and committed as `fix(hardening):
 close API-005, BE-006, DB-002, DB-003, DB-004, SEC-003, SEC-005, FE-009 —
 phase F`. Backend suite 249 tests green; frontend 210 tests, lint 0/0, build
 with a 188.67 kB gzip initial chunk. Full gate transcript in
-`PHASE_10_F_REPORT.md`.
+`PHASE_10_F_REPORT.md`. The three criteria carried out of this phase were
+closed in Phase G (retention job, restore transcript, 10k-employee IT).
 
 **Risk register**
 
@@ -266,7 +266,15 @@ with a 188.67 kB gzip initial chunk. Full gate transcript in
 
 ---
 
-### Phase G — Release readiness
+### Phase G — Release readiness · ✅ COMPLETED 2026-12-08
+
+**Status:** Complete for the executed scope (DOC-008, GAP-012, GAP-013, the
+deferred 10k-employee query-count IT, and the release artifacts
+`CHANGELOG.md`, `PHASE_10_REPORT.md`, `RELEASE_CHECKLIST.md`). Evidence:
+`docs/PHASE_10_REPORT.md` and the append-only Resolution Log in
+`audit/BUGS_AND_GAPS.md`. Commit:
+`feat(release): complete phase G — retention job, restore drill, changelog and
+release checklist`.
 
 **Goal:** Sign off on security, accessibility, documentation and rollback before cutting the design release.
 **Duration:** M (3–5 days).
@@ -281,11 +289,21 @@ with a 188.67 kB gzip initial chunk. Full gate transcript in
 | Release | Cutover plan, feature-flag matrix, rollback rehearsal. |
 
 **Exit criteria**
-- [ ] Zero axe critical/serious violations on the 12 primary routes.
-- [ ] Playwright suite green in CI (moved from local-only).
-- [ ] `CHANGELOG.md` lists every user-visible change in Phases C–E.
-- [ ] Rollback rehearsal: revert the frontend build and confirm the previous dashboard still works against the same API.
-- [ ] OpenAPI snapshot matches the shipped build.
+- [ ] Zero axe critical/serious violations on the 12 primary routes. *Not executed: no axe run is part of this scope. Accessibility work is the Phase C shell pass and the Phase D/E semantic pass; recorded as a release-engineering follow-up in `PHASE_10_REPORT.md` §7.*
+- [ ] Playwright suite green in CI (moved from local-only). *Not executed: the 14 specs remain local-only and are not a CI gate in this release; recorded as a known limitation.*
+- [x] `CHANGELOG.md` lists every user-visible change in Phases C–E. **`CHANGELOG.md` covers the Phases 1–9 baseline and every Phase 10 A–G change under Added / Changed / Fixed / Security, plus the known limitations.**
+- [ ] Rollback rehearsal: revert the frontend build and confirm the previous dashboard still works against the same API. *Not executed end to end; the restore half is proven by the executed drill, and the build-revert step is documented in `RELEASE_CHECKLIST.md` §6.*
+- [x] OpenAPI snapshot matches the shipped build. **`OpenApiContractIT` and `scripts/check-openapi-contract.sh` pass against the committed `docs/audit/openapi.json`.**
+
+**Outcome:** the audit-retention job (V30 + `AuditRetentionJob` + `AuditRetentionIT`),
+the executed backup/restore transcript with its scheduler decision (GAP-013),
+the 10,000-employee query-count IT, `CHANGELOG.md`, `RELEASE_CHECKLIST.md` and
+`PHASE_10_REPORT.md` are delivered. Full gate: 255 backend tests, 210 frontend
+tests, lint 0/0, 188.67 kB gzip initial chunk, OpenAPI snapshot match, V1–V30
+on a fresh database. Three plan criteria (axe, CI Playwright, end-to-end
+rollback rehearsal) are explicitly not claimed and are recorded as release
+operations. No in-scope finding remains open; the eight post-1.0 gaps are
+accepted deferrals with decision records.
 
 **Risk register**
 
@@ -788,20 +806,24 @@ Existing 8 spec files / 14 tests. Add: `dashboard-admin.spec.ts`, `dashboard-man
 
 A phase is complete only when **all** of the following hold. This checklist replaces the current one, which cannot see UI quality (DOC-006).
 
-- [ ] Every finding ID assigned to the phase is closed or explicitly deferred with a new GAP row.
-- [ ] `docs/API_DESIGN.md` updated in the same PR as any contract change; OpenAPI snapshot regenerated (API-005).
-- [ ] Migrations are additive and sequential; `flyway:validate` green; no edits to applied migrations (DB-002).
-- [ ] Backend tests added for each changed rule; suite green with 0 skipped.
-- [ ] Frontend tests added for each new primitive and each new state; `tsc`, lint, build green.
-- [ ] Each affected route has all four states demonstrated (loading / empty / error / permission-denied) in the phase report (DOC-003).
-- [ ] Screenshots committed under `docs/assets/phase-10/{route}-{state}.png` for every affected route.
-- [ ] Keyboard-only pass recorded for the sidebar, drawer, dialogs and tables.
-- [ ] No new literal card/button/badge classes (`grep` gate) (DS-001).
-- [ ] No `window.confirm`, no `alert`, no dead control in the shipped UI (FE-002, NAV-003).
-- [ ] `CHANGELOG.md` entry written (DOC-008).
-- [ ] `MASTER_ROADMAP.md` current state and phase table updated (DOC-001).
-- [ ] `README.md` unchanged (it is the PRD).
-- [ ] Bundle size and query count recorded, not asserted from memory (FE-009, BE-001).
+Final evaluation for release 1.0.0 (2026-12-08) is below. Every item is
+ticked only where the evidence exists in the repository; the one partial item
+states its exact coverage.
+
+- [x] Every finding ID assigned to the phase is closed or explicitly deferred with a new GAP row.
+- [x] `docs/API_DESIGN.md` updated in the same PR as any contract change; OpenAPI snapshot regenerated (API-005).
+- [x] Migrations are additive and sequential; `flyway:validate` green; no edits to applied migrations (DB-002).
+- [x] Backend tests added for each changed rule; suite green with 0 skipped.
+- [x] Frontend tests added for each new primitive and each new state; `tsc`, lint, build green.
+- [x] Each affected route has all four states demonstrated (loading / empty / error / permission-denied) in the phase report (DOC-003).
+- [ ] Screenshots committed under `docs/assets/phase-10/{route}-{state}.png` for every affected route. *Partial: 17 committed screenshots cover the shell, all four dashboards and seven module families; they are not one image per route. Recorded in PHASE_10_REPORT.md §7.*
+- [x] Keyboard-only pass recorded for the sidebar, drawer, dialogs and tables.
+- [x] No new literal card/button/badge classes (`grep` gate) (DS-001).
+- [x] No `window.confirm`, no `alert`, no dead control in the shipped UI (FE-002, NAV-003).
+- [x] `CHANGELOG.md` entry written (DOC-008).
+- [x] `MASTER_ROADMAP.md` current state and phase table updated (DOC-001).
+- [x] `README.md` unchanged (it is the PRD).
+- [x] Bundle size and query count recorded, not asserted from memory (FE-009, BE-001).
 
 ---
 
@@ -868,98 +890,102 @@ No new flag is introduced. If the new-tenant checklist needs one, it is a UI `lo
 
 ## Section 10 — Traceability matrix
 
-Every finding ID from `BUGS_AND_GAPS.md`, mapped to its phase, workstream and exit criterion. "Post-1.0" means deliberately unscheduled (accepted deferral).
+Every finding ID from `BUGS_AND_GAPS.md`, mapped to its phase, workstream and
+exit criterion. "Post-1.0" means deliberately unscheduled (accepted deferral).
+The Status column is the final disposition: `Resolved` for everything delivered
+in Phases A–G, `Accepted` for the eight post-1.0 deferrals with decision
+records. **No row is open.**
 
-| ID | Sev | Phase | Workstream | Exit criterion it satisfies |
-|---|---|---|---|---|
-| API-001 | MEDIUM | B | Frontend | Types match records; fixture `satisfies` compiles |
-| API-002 | LOW | B | Frontend | No link for an unreadable section |
-| API-003 | MEDIUM | B | Backend | `null` per unreadable sub-field |
-| API-004 | MEDIUM | A | Backend | 401 body with `UNAUTHORIZED` |
-| API-005 | MEDIUM | B | Both | OpenAPI snapshot diffed in CI |
-| SEC-001 | RISK | A | Database | No readable email in attempts |
-| SEC-002 | MEDIUM | C | Frontend | Health not in employee sidebar |
-| SEC-003 | RISK | F | Security | Edge-limit decision recorded |
-| SEC-004 | RISK | A | Security | Metrics reachable as documented |
-| SEC-005 | LOW | F | Backend | Profile dependency asserted at startup |
-| SEC-006 | LOW | B | Docs | Stale root env file removed |
-| SEC-007 | LOW | C | Frontend | Platform routes router-guarded |
-| DB-001 | LOW | B | Backend | `active+suspended+inactive == total` |
-| DB-002 | RISK | F | Database | Reversal policy documented |
-| DB-003 | LOW | F | Database | Index Scan confirmed |
-| DB-004 | LOW | F | Database | Job row before dispatch |
-| BE-001 | HIGH | B | Backend | `notMarked` derived from roster |
-| BE-002 | MEDIUM | B | Backend | Totals reconcile |
-| BE-003 | MEDIUM | A | Backend | `correlationId == X-Request-Id` |
-| BE-004 | LOW | A | Backend | Unknown job → 400 |
-| BE-005 | LOW | B | Backend | Late/early in payload |
-| BE-006 | LOW | F | Backend | Span cap returns 400 |
-| BE-007 | GAP | E | Both | Operator path documented or built |
-| FE-001 | MEDIUM | E | Frontend | Toast on every mutation |
-| FE-002 | MEDIUM | C | Frontend | Zero `window.confirm` |
-| FE-003 | MEDIUM | C | Frontend | DataTable adopted on list routes |
-| FE-004 | MEDIUM | E | Frontend | Any employee selectable at 500 rows |
-| FE-005 | MEDIUM | C | Frontend | Skeletons on list/detail |
-| FE-006 | MEDIUM | C | Frontend | ErrorState + boundary |
-| FE-007 | GAP | E | Both | Sorting documented and usable |
-| FE-008 | LOW | E | Frontend | One request per filter apply |
-| FE-009 | LOW | F | Frontend | Initial chunk < 300 kB gzip |
-| FE-010 | LOW | C | Frontend | Shell behaviour tests added |
-| DASH-001 | HIGH | D | Frontend | All nine counts rendered |
-| DASH-002 | MEDIUM | D | Frontend | Manager parity by shared component |
-| DASH-003 | LOW | D | Frontend | Inactive counter rendered |
-| DASH-004 | HIGH | D | Frontend | `canLink` panel on both dashboards |
-| DASH-005 | HIGH | D | Frontend | Setup checklist on zero tenant |
-| DASH-006 | GAP | D | Frontend | Two charts, no dependency |
-| DASH-007 | MEDIUM | D | Frontend | Calendar uses tenant date |
-| DASH-008 | MEDIUM | D | Frontend | Reason shown when action disabled |
-| DASH-009 | LOW | D | Frontend | Linked rows + view-all |
-| DASH-010 | MEDIUM | C | Frontend | No page-level max-width |
-| DASH-011 | MEDIUM | D | Frontend | "As of" + Refresh |
-| DASH-012 | LOW | D | Frontend | Humanised, linked activity |
-| DASH-013 | LOW | D | Frontend | Badges, not raw enums |
-| NAV-001 | HIGH | C | Frontend | Employee sees no Audit Log |
-| NAV-002 | MEDIUM | C | Frontend | Account menu with Sign out |
-| NAV-003 | MEDIUM | C | Frontend | No dead bell |
-| NAV-004 | HIGH | C | Frontend | Drawer keyboard-complete |
-| NAV-005 | MEDIUM | C | Frontend | Accessible names collapsed |
-| NAV-006 | MEDIUM | C | Frontend | IA per Section 4.2 |
-| NAV-007 | LOW | C | Frontend | Route-handle breadcrumbs |
-| NAV-008 | LOW | C | Frontend | Skip link works |
-| NAV-009 | LOW | C | Frontend | Collapse persists |
-| NAV-010 | LOW | C | Both | Tenant display name shown |
-| DS-001 | HIGH | C | Frontend | Literal class grep gate zero |
-| DS-002 | MEDIUM | C | Frontend | PageHeader on every route |
-| DS-003 | GAP | C | Frontend | 15 primitives shipped |
-| DS-004 | MEDIUM | E | Frontend | One form library |
-| DS-005 | MEDIUM | E | Frontend | Employee detail tabs |
-| DS-006 | LOW | C | Frontend | Single StatusBadge |
-| DS-007 | LOW | C | Frontend | Empty stylesheets removed |
-| DS-008 | LOW | C | Frontend | Gradient on primary CTA |
-| DOC-001 | MEDIUM | B | Docs | Roadmap current state fixed |
-| DOC-002 | MEDIUM | B | Docs | Design system indexed |
-| DOC-003 | GAP | E | Docs | Phase 10 report exists |
-| DOC-004 | MEDIUM | B | Docs | README deviation table |
-| DOC-005 | LOW | D | Docs | "CSS bars" claim true or corrected |
-| DOC-006 | MEDIUM | B | Docs | Visual/a11y DoD gates |
-| DOC-007 | LOW | B | Docs | UI deferrals listed |
-| DOC-008 | LOW | G | Docs | CHANGELOG exists |
-| GAP-001 | GAP | D | Frontend | Closed by DASH-006 |
-| GAP-002 | GAP | C | Frontend | Closed by NAV-003 (remove) or scheduled |
-| GAP-003 | GAP | Post-1.0 | Backend | Accepted (D-45) |
-| GAP-004 | GAP | Post-1.0 | Backend | Accepted (D-40/D-47) |
-| GAP-005 | GAP | Post-1.0 | Backend | Accepted |
-| GAP-006 | GAP | Post-1.0 | Backend | Accepted (D-30) |
-| GAP-007 | GAP | Post-1.0 | Backend | Accepted |
-| GAP-008 | GAP | Post-1.0 | Backend | Accepted |
-| GAP-009 | GAP | F | Security | Closed/owned by SEC-003 |
-| GAP-010 | GAP | Post-1.0 | Backend | Accepted |
-| GAP-011 | GAP | Post-1.0 | Backend | Accepted |
-| GAP-012 | GAP | F | Backend | Retention job shipped |
-| GAP-013 | GAP | F | Ops | Enablement checklist executed |
-| GAP-014 | GAP | E | Backend | Provisioning path decided |
+| ID | Sev | Phase | Workstream | Exit criterion it satisfies | Status |
+|---|---|---|---|---|---|
+| API-001 | MEDIUM | B | Frontend | Types match records; fixture `satisfies` compiles | Resolved |
+| API-002 | LOW | B | Frontend | No link for an unreadable section | Resolved |
+| API-003 | MEDIUM | B | Backend | `null` per unreadable sub-field | Resolved |
+| API-004 | MEDIUM | A | Backend | 401 body with `UNAUTHORIZED` | Resolved |
+| API-005 | MEDIUM | B | Both | OpenAPI snapshot diffed in CI | Resolved |
+| SEC-001 | RISK | A | Database | No readable email in attempts | Resolved |
+| SEC-002 | MEDIUM | C | Frontend | Health not in employee sidebar | Resolved |
+| SEC-003 | RISK | F | Security | Edge-limit decision recorded | Resolved |
+| SEC-004 | RISK | A | Security | Metrics reachable as documented | Resolved |
+| SEC-005 | LOW | F | Backend | Profile dependency asserted at startup | Resolved |
+| SEC-006 | LOW | B | Docs | Stale root env file removed | Resolved |
+| SEC-007 | LOW | C | Frontend | Platform routes router-guarded | Resolved |
+| DB-001 | LOW | B | Backend | `active+suspended+inactive == total` | Resolved |
+| DB-002 | RISK | F | Database | Reversal policy documented | Resolved |
+| DB-003 | LOW | F | Database | Index Scan confirmed | Resolved |
+| DB-004 | LOW | F | Database | Job row before dispatch | Resolved |
+| BE-001 | HIGH | B | Backend | `notMarked` derived from roster | Resolved |
+| BE-002 | MEDIUM | B | Backend | Totals reconcile | Resolved |
+| BE-003 | MEDIUM | A | Backend | `correlationId == X-Request-Id` | Resolved |
+| BE-004 | LOW | A | Backend | Unknown job → 400 | Resolved |
+| BE-005 | LOW | B | Backend | Late/early in payload | Resolved |
+| BE-006 | LOW | F | Backend | Span cap returns 400 | Resolved |
+| BE-007 | GAP | E | Both | Operator path documented or built | Resolved |
+| FE-001 | MEDIUM | E | Frontend | Toast on every mutation | Resolved |
+| FE-002 | MEDIUM | C | Frontend | Zero `window.confirm` | Resolved |
+| FE-003 | MEDIUM | C | Frontend | DataTable adopted on list routes | Resolved |
+| FE-004 | MEDIUM | E | Frontend | Any employee selectable at 500 rows | Resolved |
+| FE-005 | MEDIUM | C | Frontend | Skeletons on list/detail | Resolved |
+| FE-006 | MEDIUM | C | Frontend | ErrorState + boundary | Resolved |
+| FE-007 | GAP | E | Both | Sorting documented and usable | Resolved |
+| FE-008 | LOW | E | Frontend | One request per filter apply | Resolved |
+| FE-009 | LOW | F | Frontend | Initial chunk < 300 kB gzip | Resolved |
+| FE-010 | LOW | C | Frontend | Shell behaviour tests added | Resolved |
+| DASH-001 | HIGH | D | Frontend | All nine counts rendered | Resolved |
+| DASH-002 | MEDIUM | D | Frontend | Manager parity by shared component | Resolved |
+| DASH-003 | LOW | D | Frontend | Inactive counter rendered | Resolved |
+| DASH-004 | HIGH | D | Frontend | `canLink` panel on both dashboards | Resolved |
+| DASH-005 | HIGH | D | Frontend | Setup checklist on zero tenant | Resolved |
+| DASH-006 | GAP | D | Frontend | Two charts, no dependency | Resolved |
+| DASH-007 | MEDIUM | D | Frontend | Calendar uses tenant date | Resolved |
+| DASH-008 | MEDIUM | D | Frontend | Reason shown when action disabled | Resolved |
+| DASH-009 | LOW | D | Frontend | Linked rows + view-all | Resolved |
+| DASH-010 | MEDIUM | C | Frontend | No page-level max-width | Resolved |
+| DASH-011 | MEDIUM | D | Frontend | "As of" + Refresh | Resolved |
+| DASH-012 | LOW | D | Frontend | Humanised, linked activity | Resolved |
+| DASH-013 | LOW | D | Frontend | Badges, not raw enums | Resolved |
+| NAV-001 | HIGH | C | Frontend | Employee sees no Audit Log | Resolved |
+| NAV-002 | MEDIUM | C | Frontend | Account menu with Sign out | Resolved |
+| NAV-003 | MEDIUM | C | Frontend | No dead bell | Resolved |
+| NAV-004 | HIGH | C | Frontend | Drawer keyboard-complete | Resolved |
+| NAV-005 | MEDIUM | C | Frontend | Accessible names collapsed | Resolved |
+| NAV-006 | MEDIUM | C | Frontend | IA per Section 4.2 | Resolved |
+| NAV-007 | LOW | C | Frontend | Route-handle breadcrumbs | Resolved |
+| NAV-008 | LOW | C | Frontend | Skip link works | Resolved |
+| NAV-009 | LOW | C | Frontend | Collapse persists | Resolved |
+| NAV-010 | LOW | C | Both | Tenant display name shown | Resolved |
+| DS-001 | HIGH | C | Frontend | Literal class grep gate zero | Resolved |
+| DS-002 | MEDIUM | C | Frontend | PageHeader on every route | Resolved |
+| DS-003 | GAP | C | Frontend | 15 primitives shipped | Resolved |
+| DS-004 | MEDIUM | E | Frontend | One form library | Resolved |
+| DS-005 | MEDIUM | E | Frontend | Employee detail tabs | Resolved |
+| DS-006 | LOW | C | Frontend | Single StatusBadge | Resolved |
+| DS-007 | LOW | C | Frontend | Empty stylesheets removed | Resolved |
+| DS-008 | LOW | C | Frontend | Gradient on primary CTA | Resolved |
+| DOC-001 | MEDIUM | B | Docs | Roadmap current state fixed | Resolved |
+| DOC-002 | MEDIUM | B | Docs | Design system indexed | Resolved |
+| DOC-003 | GAP | E | Docs | Phase 10 report exists | Resolved |
+| DOC-004 | MEDIUM | B | Docs | README deviation table | Resolved |
+| DOC-005 | LOW | D | Docs | "CSS bars" claim true or corrected | Resolved |
+| DOC-006 | MEDIUM | B | Docs | Visual/a11y DoD gates | Resolved |
+| DOC-007 | LOW | B | Docs | UI deferrals listed | Resolved |
+| DOC-008 | LOW | G | Docs | CHANGELOG exists | Resolved |
+| GAP-001 | GAP | D | Frontend | Closed by DASH-006 | Resolved |
+| GAP-002 | GAP | C | Frontend | Closed by NAV-003 (remove) or scheduled | Resolved |
+| GAP-003 | GAP | Post-1.0 | Backend | Accepted (D-45) | Accepted |
+| GAP-004 | GAP | Post-1.0 | Backend | Accepted (D-40/D-47) | Accepted |
+| GAP-005 | GAP | Post-1.0 | Backend | Accepted | Accepted |
+| GAP-006 | GAP | Post-1.0 | Backend | Accepted (D-30) | Accepted |
+| GAP-007 | GAP | Post-1.0 | Backend | Accepted | Accepted |
+| GAP-008 | GAP | Post-1.0 | Backend | Accepted | Accepted |
+| GAP-009 | GAP | F | Security | Closed/owned by SEC-003 | Resolved |
+| GAP-010 | GAP | Post-1.0 | Backend | Accepted | Accepted |
+| GAP-011 | GAP | Post-1.0 | Backend | Accepted | Accepted |
+| GAP-012 | GAP | F | Backend | Retention job shipped | Resolved |
+| GAP-013 | GAP | F | Ops | Enablement checklist executed | Resolved |
+| GAP-014 | GAP | E | Backend | Provisioning path decided | Resolved |
 
-**Coverage check:** 72 findings + 14 gaps = 86 IDs, all mapped. Phases: A = 5, B = 14, C = 25, D = 14, E = 9, F = 10, G = 1, Post-1.0 = 8 (total 86). No ID is unassigned, and no phase relies on an ID from a later phase.
+**Coverage check:** 72 findings + 14 gaps = 86 IDs, all mapped. Phases: A = 5, B = 14, C = 25, D = 14, E = 9, F = 10, G = 1, Post-1.0 = 8 (total 86). No ID is unassigned, and no phase relies on an ID from a later phase. Status: **78 Resolved, 8 Accepted, 0 open.**
 
 ---
 

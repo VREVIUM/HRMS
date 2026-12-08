@@ -18,6 +18,9 @@ public class ScheduledJobsProperties {
     /** 02:30 tenant-local on the first day of each month. */
     private String leaveAccrualCron = "0 30 2 1 * *";
 
+    /** 03:00 daily on the application clock; it only deletes expired rows. */
+    private String retentionCron = "0 0 3 * * *";
+
     public boolean isEnabled() {
         return enabled;
     }
@@ -40,5 +43,13 @@ public class ScheduledJobsProperties {
 
     public void setLeaveAccrualCron(String leaveAccrualCron) {
         this.leaveAccrualCron = leaveAccrualCron;
+    }
+
+    public String getRetentionCron() {
+        return retentionCron;
+    }
+
+    public void setRetentionCron(String retentionCron) {
+        this.retentionCron = retentionCron;
     }
 }

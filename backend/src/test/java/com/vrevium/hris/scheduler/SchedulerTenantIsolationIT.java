@@ -36,7 +36,7 @@ class SchedulerTenantIsolationIT extends Phase9ITSupport {
     }
 
     @Test
-    void operationsReadModelReturnsBothJobsAndTheLatestRun() {
+    void operationsReadModelReturnsEveryJobAndTheLatestRun() {
         Session admin = registerAndLogin("job-read-model");
         createEmployee(
                 admin, "job-read-" + admin.slug() + "@example.com", "Op", "Runner");
@@ -48,22 +48,27 @@ class SchedulerTenantIsolationIT extends Phase9ITSupport {
                 HttpMethod.GET, "/api/v1/scheduler/jobs", null, admin.token());
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode jobs = response.getBody();
-        assertThat(jobs.size()).isEqualTo(2);
+        assertThat(jobs.size()).isEqualTo(3);
 
         JsonNode autoAbsent = null;
         JsonNode accrual = null;
+        JsonNode retention = null;
         for (JsonNode job : jobs) {
             if ("AUTO_ABSENT_MARKER".equals(job.get("jobName").asText())) {
                 autoAbsent = job;
             } else if ("LEAVE_ACCRUAL".equals(job.get("jobName").asText())) {
                 accrual = job;
+            } else if ("AUDIT_RETENTION".equals(job.get("jobName").asText())) {
+                retention = job;
             }
         }
         assertThat(autoAbsent).isNotNull();
         assertThat(accrual).isNotNull();
+        assertThat(retention).isNotNull();
         assertThat(autoAbsent.get("lastRun").get("status").asText()).isEqualTo("COMPLETED");
         assertThat(autoAbsent.get("lastRun").get("processedCount").asInt()).isGreaterThan(0);
         assertThat(accrual.get("lastRun").isNull()).isTrue();
+        assertThat(retention.get("lastRun").isNull()).isTrue();
     }
 
     @Test

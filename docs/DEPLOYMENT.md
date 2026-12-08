@@ -59,6 +59,8 @@ TLS_ENABLED=false                 # true only when Spring terminates TLS
 TLS_CERT_PATH=/etc/vrevium/tls/fullchain.pem
 TLS_KEY_PATH=/etc/vrevium/tls/privkey.pem
 SCHEDULER_ENABLED=false           # enable after a verified backup
+SCHEDULER_RETENTION_CRON="0 0 3 * * *"
+AUDIT_RETENTION_DAYS=365          # audit window; 0 disables the purge
 RATE_LIMIT_ENABLED=true
 LOG_LEVEL=INFO
 MANAGEMENT_PORT=9090              # metrics listener (prod only)
@@ -104,7 +106,7 @@ Serve `frontend/dist` as static files through the reverse proxy and proxy
 ## Migrations
 
 Flyway runs on application startup using the `DB_*` migration credentials.
-Migrations V1-V29 must apply in order on an empty PostgreSQL 17 database.
+Migrations V1-V30 must apply in order on an empty PostgreSQL 17 database.
 Never edit an applied migration; add a new one. Reversal is forward-fix only:
 see the expand/contract policy in [OPERATIONS.md](OPERATIONS.md#migration-reversal).
 
@@ -113,7 +115,7 @@ Before the first production start:
 1. Create the database and roles.
 2. Take a baseline backup if the database is not empty.
 3. Start the backend once with `SCHEDULER_ENABLED=false`.
-4. Confirm `flyway_schema_history` shows V29 as the latest successful version.
+4. Confirm `flyway_schema_history` shows V30 as the latest successful version.
 5. Sign in as the platform administrator and verify the platform dashboard.
 
 ## First-run checklist
@@ -131,6 +133,9 @@ Before the first production start:
 - [ ] `SPRING_PROFILES_ACTIVE=prod` is set and startup did not fail the
       SEC-005 profile assertion
 - [ ] Scheduler remains disabled until the restore drill passes
+- [ ] `AUDIT_RETENTION_DAYS` matches the retention policy agreed for the
+      deployment, and the audit-retention job is understood as the only delete
+      path for audit rows
 
 ## Rollout
 

@@ -29,7 +29,7 @@ import java.util.UUID;
 public class SchedulerController {
 
     private static final List<String> KNOWN_JOBS = List.of(
-            JobRun.AUTO_ABSENT_MARKER, JobRun.LEAVE_ACCRUAL);
+            JobRun.AUTO_ABSENT_MARKER, JobRun.LEAVE_ACCRUAL, JobRun.AUDIT_RETENTION);
 
     private final TenantJobRunner runner;
     private final JobRunRepository jobRunRepository;
@@ -89,8 +89,7 @@ public class SchedulerController {
             throw new IllegalArgumentException("Job name is required");
         }
         String normalized = jobName.trim().toUpperCase();
-        if (!JobRun.AUTO_ABSENT_MARKER.equals(normalized)
-                && !JobRun.LEAVE_ACCRUAL.equals(normalized)) {
+        if (!KNOWN_JOBS.contains(normalized)) {
             throw new IllegalArgumentException("Unknown scheduled job: " + jobName);
         }
         return normalized;

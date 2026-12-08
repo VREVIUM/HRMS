@@ -24,6 +24,7 @@ public class JobRun {
 
     public static final String AUTO_ABSENT_MARKER = "AUTO_ABSENT_MARKER";
     public static final String LEAVE_ACCRUAL = "LEAVE_ACCRUAL";
+    public static final String AUDIT_RETENTION = "AUDIT_RETENTION";
 
     /** Actor recorded for job runs started without a human caller. */
     public static final UUID SYSTEM_ACTOR =
