@@ -385,23 +385,39 @@ function isHrefActive(pathname: string, href: string, end: boolean): boolean {
   return end ? pathname === href : pathname === href || pathname.startsWith(`${href}/`)
 }
 
-/**
- * `Tue, 08 Dec 2026 | 10:46 PM` using the native formatter — no date library
- * needed. Built per call so the clock actually ticks.
- */
-function formatSidebarClock(date: Date): string {
-  const datePart = new Intl.DateTimeFormat('en-GB', {
-    weekday: 'short',
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  }).format(date)
-  const timePart = new Intl.DateTimeFormat('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  }).format(date)
-  return `${datePart} | ${timePart}`
+// Formatters are module constants so the once-a-second tick never rebuilds
+// them. `en-GB` keeps the zero-padded day; `en-US` gives the `PM` meridiem.
+const SIDEBAR_DATE_FORMAT = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'short',
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+})
+const SIDEBAR_SHORT_DATE_FORMAT = new Intl.DateTimeFormat('en-GB', {
+  day: '2-digit',
+  month: 'short',
+})
+const SIDEBAR_TIME_FORMAT = new Intl.DateTimeFormat('en-US', {
+  hour: 'numeric',
+  minute: '2-digit',
+  hour12: true,
+})
+
+interface SidebarClock {
+  /** `Tue, 08 Dec 2026` */
+  date: string
+  /** `08 Dec` — the collapsed rail has no room for the full date. */
+  shortDate: string
+  /** `10:46 PM` */
+  time: string
+}
+
+function formatSidebarClock(date: Date): SidebarClock {
+  return {
+    date: SIDEBAR_DATE_FORMAT.format(date),
+    shortDate: SIDEBAR_SHORT_DATE_FORMAT.format(date),
+    time: SIDEBAR_TIME_FORMAT.format(date),
+  }
 }
 
 function groupKeyForPath(pathname: string): string | null {
@@ -730,42 +746,55 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     return (
       <>
         {isCollapsed ? (
-          <div className="flex h-16 shrink-0 items-center justify-center border-b border-white/10 px-3">
-            <Link to="/dashboard" aria-label="VREVIUM HRIS dashboard">
+          <div className="flex shrink-0 flex-col items-center gap-1.5 border-b border-white/10 px-2 py-3">
+            <Link
+              to="/dashboard"
+              aria-label="VREVIUM HRIS dashboard"
+              className="flex items-center justify-center"
+            >
               <img
                 src="/brand/vrevium-hris-icon.png"
                 alt="VREVIUM HRIS"
-                className="h-9 w-9 rounded-lg object-contain"
+                className="h-8 w-8 rounded-lg object-contain"
               />
             </Link>
+            <div className="flex flex-col items-center text-center text-[10px] font-medium leading-tight tracking-wide text-white/60 tabular-nums">
+              <span>{sidebarClock.shortDate}</span>
+              <span className="text-white/75">{sidebarClock.time}</span>
+            </div>
           </div>
         ) : (
           <div className="shrink-0 border-b border-white/10 px-4 py-4">
-            <div className="flex items-center justify-between gap-2">
+            <div className="relative flex w-full items-center justify-center">
               <Link
                 to="/dashboard"
-                className="flex min-w-0 items-center"
+                className="flex min-w-0 items-center justify-center"
                 aria-label="VREVIUM HRIS dashboard"
                 onClick={closeDrawer}
               >
                 <img
                   src="/brand/vrevium-hris-logo-transparent.png"
                   alt="VREVIUM HRIS"
-                  className="h-7 w-auto max-w-full object-contain"
+                  className="h-10 w-auto object-contain"
                 />
               </Link>
               <button
                 type="button"
                 onClick={() => setSidebarOpen(false)}
-                className="rounded-lg p-1.5 text-slate-300 hover:bg-white/10 hover:text-white lg:hidden"
+                className="absolute right-0 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-300 hover:bg-white/10 hover:text-white lg:hidden"
                 aria-label="Close navigation"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
-            <p className="mt-2.5 text-center text-[11px] font-medium tracking-wide text-white/60 tabular-nums">
-              {sidebarClock}
-            </p>
+            <div className="mt-2.5 flex flex-col items-center gap-1 text-center tabular-nums">
+              <p className="text-xs font-medium tracking-wide text-white/70">
+                {sidebarClock.date}
+              </p>
+              <p className="text-sm font-semibold tracking-wide text-white/85">
+                {sidebarClock.time}
+              </p>
+            </div>
           </div>
         )}
 
