@@ -13,6 +13,7 @@ import { ResetPasswordPage } from '../modules/auth/ResetPasswordPage'
 import { VerifyEmailPage } from '../modules/auth/VerifyEmailPage'
 import { PlatformTenantsPage } from '../modules/platform/PlatformTenantsPage'
 import { AuditLogPage, PlatformAuditPage } from '../modules/audit/AuditLogPage'
+import { OperationsPage } from '../modules/operations/OperationsPage'
 import { OrgProfilePage } from '../modules/org/OrgProfilePage'
 import { DepartmentsPage } from '../modules/org/DepartmentsPage'
 import { DesignationsPage } from '../modules/org/DesignationsPage'
@@ -116,6 +117,14 @@ export const router = createBrowserRouter([
               <RequireRole role="PLATFORM_ADMIN">
                 <PlatformAuditPage />
               </RequireRole>
+            ),
+          },
+          {
+            path: 'operations',
+            element: (
+              <RequirePermission permission="SCHEDULER_JOB_RUN">
+                <OperationsPage />
+              </RequirePermission>
             ),
           },
           {

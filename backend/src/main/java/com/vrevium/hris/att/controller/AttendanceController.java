@@ -10,6 +10,7 @@ import com.vrevium.hris.att.dto.AttendanceSummaryResponse;
 import com.vrevium.hris.att.dto.MyAttendanceResponse;
 import com.vrevium.hris.att.service.AttendanceRecordService;
 import com.vrevium.hris.common.dto.PageResponse;
+import com.vrevium.hris.common.sort.AllowedSort;
 import com.vrevium.hris.security.AuthenticatedUser;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.PageRequest;
@@ -29,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -36,6 +38,12 @@ import java.util.UUID;
 public class AttendanceController {
 
     private static final int MAX_PAGE_SIZE = 100;
+    private static final Map<String, String> SORTABLE_FIELDS = Map.of(
+            "date", "attendanceDate",
+            "status", "attendanceStatus",
+            "checkIn", "checkInAt",
+            "checkOut", "checkOutAt",
+            "employee", "employeeId");
 
     private final AttendanceRecordService recordService;
 
@@ -93,6 +101,8 @@ public class AttendanceController {
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String sort,
+            @RequestParam(required = false) String direction,
             @AuthenticationPrincipal AuthenticatedUser principal) {
         return recordService.list(
                 from,
@@ -102,8 +112,11 @@ public class AttendanceController {
                 PageRequest.of(
                         Math.max(page, 0),
                         Math.min(Math.max(size, 1), MAX_PAGE_SIZE),
-                        Sort.by(Sort.Direction.DESC, "attendanceDate")
-                                .and(Sort.by(Sort.Direction.DESC, "createdAt"))),
+                        AllowedSort.resolve(
+                                sort,
+                                direction,
+                                SORTABLE_FIELDS,
+                                Sort.by(Sort.Direction.DESC, "attendanceDate"))),
                 principal);
     }
 

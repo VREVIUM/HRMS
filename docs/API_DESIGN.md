@@ -362,6 +362,20 @@ administrators have no tenant claim and receive `403 FORBIDDEN` from every
 `content`, `page`, `size`, `totalElements`, `totalPages` shape and clamp `size`
 to 1–100.
 
+Server-side sorting (FE-007) is opt-in per list endpoint with two query
+parameters: `sort` and `direction` (`asc` or `desc`, default `asc`). Only the
+documented field names are accepted; the server maps them to entity properties
+and rejects anything else with `400 VALIDATION_ERROR` (raw strings never reach
+`Sort.by`). Omitting `sort` preserves the endpoint's default order.
+
+| Endpoint | Accepted `sort` values |
+|---|---|
+| `GET /api/v1/employees` | `name`, `code`, `department`, `designation`, `status`, `joiningDate` |
+| `GET /api/v1/attendance` | `date`, `status`, `checkIn`, `checkOut`, `employee` |
+| `GET /api/v1/leave/requests` | `startDate`, `endDate`, `status`, `days`, `appliedAt` |
+| `GET /api/v1/shifts` | `name`, `code`, `start`, `end`, `break` |
+| `GET /api/v1/org/{branches,departments,designations,employment-types,work-locations}` | `name`, `code`; plus `city` for branches and work locations |
+
 ### Organization Profile
 
 **GET** `/api/v1/org/profile`
@@ -1939,7 +1953,32 @@ Returns `204 No Content`. Invalid, expired, or already-used tokens return
 `400 INVALID_TOKEN`. Password rules match registration/reset: 12-72
 characters with at least one letter, one digit, and one symbol.
 
-### Scheduler Manual Trigger
+### Scheduler Operations
+
+**GET** `/api/v1/scheduler/jobs`
+
+Requires `SCHEDULER_JOB_RUN`. Returns one row for each supported job with the
+caller tenant's most recent run (or `lastRun: null` if it has never run):
+
+```json
+[
+  {
+    "jobName": "AUTO_ABSENT_MARKER",
+    "lastRun": {
+      "jobRunId": "22222222-2222-2222-2222-222222222222",
+      "startedAt": "2026-12-08T02:15:00Z",
+      "finishedAt": "2026-12-08T02:15:01Z",
+      "status": "COMPLETED",
+      "processedCount": 14,
+      "errorMessage": null
+    }
+  },
+  { "jobName": "LEAVE_ACCRUAL", "lastRun": null }
+]
+```
+
+The Operations page (`/dashboard/operations`) renders this read model and posts
+to the manual trigger below.
 
 **POST** `/api/v1/scheduler/jobs/{jobName}/run`
 

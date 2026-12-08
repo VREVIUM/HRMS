@@ -2,6 +2,8 @@ import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '../../auth/AuthContext'
 import { Pagination } from '../../components/Pagination'
+import { DataTable, type Column } from '../../components/ui/DataTable'
+import { PageHeader } from '../../components/ui/PageHeader'
 import { fetchAuditEvents, fetchPlatformAuditEvents } from './api'
 import type { AuditEvent, AuditEventPage } from './types'
 
@@ -16,56 +18,67 @@ function toInstant(value: string, endOfDay: boolean): string | undefined {
 }
 
 function AuditTable({ page }: { page: AuditEventPage }) {
-  if (page.content.length === 0) {
-    return (
-      <div className="rounded-lg border border-border-default bg-surface-bg p-6 text-sm text-text-secondary">
-        No audit events match these filters.
-      </div>
-    )
-  }
+  const columns: Column<AuditEvent>[] = [
+    {
+      key: 'occurred',
+      header: 'Occurred',
+      render: (event) => (
+        <span className="whitespace-nowrap">{new Date(event.occurredAt).toLocaleString()}</span>
+      ),
+    },
+    {
+      key: 'action',
+      header: 'Action',
+      render: (event) => <span className="font-medium text-text-primary">{event.action}</span>,
+    },
+    {
+      key: 'entity',
+      header: 'Entity',
+      render: (event) => (
+        <>
+          {event.entityType ?? '—'}
+          {event.entityId && <span className="block text-xs text-text-muted">{event.entityId}</span>}
+        </>
+      ),
+    },
+    {
+      key: 'actor',
+      header: 'Actor',
+      render: (event) => (
+        <>
+          {event.actorType}
+          {event.actorUserId && (
+            <span className="block text-xs text-text-muted">{event.actorUserId}</span>
+          )}
+        </>
+      ),
+    },
+    {
+      key: 'request',
+      header: 'Request',
+      render: (event) => <span className="text-text-muted">{event.requestId ?? '—'}</span>,
+    },
+    {
+      key: 'metadata',
+      header: 'Metadata',
+      render: (event) => (
+        <span className="block max-w-xs text-xs">
+          {event.safeMetadata && Object.keys(event.safeMetadata).length > 0
+            ? JSON.stringify(event.safeMetadata)
+            : '—'}
+        </span>
+      ),
+    },
+  ]
+
   return (
-    <div className="overflow-x-auto rounded-lg border border-border-default bg-white">
-      <table className="min-w-full divide-y divide-border-default text-sm">
-        <thead className="bg-surface-bg">
-          <tr>
-            <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Occurred</th>
-            <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Action</th>
-            <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Entity</th>
-            <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Actor</th>
-            <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Request</th>
-            <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Metadata</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border-subtle">
-          {page.content.map((event) => (
-            <tr key={event.auditId}>
-              <td className="whitespace-nowrap px-3 py-2 text-text-secondary">
-                {new Date(event.occurredAt).toLocaleString()}
-              </td>
-              <td className="px-3 py-2 font-medium text-text-primary">{event.action}</td>
-              <td className="px-3 py-2 text-text-secondary">
-                {event.entityType ?? '—'}
-                {event.entityId ? (
-                  <span className="block text-xs text-text-muted">{event.entityId}</span>
-                ) : null}
-              </td>
-              <td className="px-3 py-2 text-text-secondary">
-                {event.actorType}
-                {event.actorUserId ? (
-                  <span className="block text-xs text-text-muted">{event.actorUserId}</span>
-                ) : null}
-              </td>
-              <td className="px-3 py-2 text-text-muted">{event.requestId ?? '—'}</td>
-              <td className="max-w-xs px-3 py-2 text-xs text-text-secondary">
-                {event.safeMetadata && Object.keys(event.safeMetadata).length > 0
-                  ? JSON.stringify(event.safeMetadata)
-                  : '—'}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <DataTable
+      data={page.content}
+      columns={columns}
+      rowKey={(event) => event.auditId}
+      caption="Audit events"
+      empty={{ title: 'No audit events match these filters.' }}
+    />
   )
 }
 
@@ -130,11 +143,8 @@ export function AuditEventsView({
   }
 
   return (
-    <div className="max-w-6xl mx-auto space-y-4">
-      <div>
-        <h1 className="text-2xl font-semibold text-text-primary">{title}</h1>
-        <p className="mt-1 text-text-secondary">{description}</p>
-      </div>
+    <div className="space-y-4">
+      <PageHeader title={title} description={description} />
       {extra}
 
       <form

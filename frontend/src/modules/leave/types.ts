@@ -203,6 +203,8 @@ export interface LeaveListParams {
   leaveTypeId?: string
   from?: string
   to?: string
+  sort?: string
+  direction?: 'asc' | 'desc'
 }
 
 export interface LeaveBalanceListParams {

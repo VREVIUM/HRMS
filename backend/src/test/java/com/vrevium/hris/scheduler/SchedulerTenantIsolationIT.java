@@ -4,6 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.vrevium.hris.audit.Phase9ITSupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -30,6 +33,37 @@ class SchedulerTenantIsolationIT extends Phase9ITSupport {
     @Override
     protected PostgreSQLContainer<?> postgresContainer() {
         return POSTGRES;
+    }
+
+    @Test
+    void operationsReadModelReturnsBothJobsAndTheLatestRun() {
+        Session admin = registerAndLogin("job-read-model");
+        createEmployee(
+                admin, "job-read-" + admin.slug() + "@example.com", "Op", "Runner");
+
+        JsonNode completed = triggerJob(admin, "AUTO_ABSENT_MARKER");
+        assertThat(completed.get("status").asText()).isEqualTo("COMPLETED");
+
+        ResponseEntity<JsonNode> response = exchange(
+                HttpMethod.GET, "/api/v1/scheduler/jobs", null, admin.token());
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode jobs = response.getBody();
+        assertThat(jobs.size()).isEqualTo(2);
+
+        JsonNode autoAbsent = null;
+        JsonNode accrual = null;
+        for (JsonNode job : jobs) {
+            if ("AUTO_ABSENT_MARKER".equals(job.get("jobName").asText())) {
+                autoAbsent = job;
+            } else if ("LEAVE_ACCRUAL".equals(job.get("jobName").asText())) {
+                accrual = job;
+            }
+        }
+        assertThat(autoAbsent).isNotNull();
+        assertThat(accrual).isNotNull();
+        assertThat(autoAbsent.get("lastRun").get("status").asText()).isEqualTo("COMPLETED");
+        assertThat(autoAbsent.get("lastRun").get("processedCount").asInt()).isGreaterThan(0);
+        assertThat(accrual.get("lastRun").isNull()).isTrue();
     }
 
     @Test

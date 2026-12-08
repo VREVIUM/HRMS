@@ -118,6 +118,7 @@ describe('ShiftDetailPage', () => {
   })
 
   it('renders shift details, overnight timing and assignments', async () => {
+    const user = userEvent.setup()
     renderPage()
 
     expect(await screen.findByText('Night Shift')).toBeInTheDocument()
@@ -127,6 +128,7 @@ describe('ShiftDetailPage', () => {
     ).toBeInTheDocument()
     expect(screen.getByText('45 min break, 15 min grace')).toBeInTheDocument()
     expect(screen.getByText('All work locations')).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: 'Assignments' }))
     expect(await screen.findByText('Asha Rao')).toBeInTheDocument()
     expect(screen.getByText('VRE-0001')).toBeInTheDocument()
     expect(screen.getByText('Night rotation')).toBeInTheDocument()
@@ -191,6 +193,7 @@ describe('ShiftDetailPage', () => {
   })
 
   it('shows the applicable work location and its assignment warning', async () => {
+    const user = userEvent.setup()
     vi.mocked(api.get).mockImplementation((url) => {
       if (url === '/shifts/shift-1') {
         return Promise.resolve({
@@ -209,6 +212,7 @@ describe('ShiftDetailPage', () => {
     renderPage()
 
     expect(await screen.findByText('Pune HQ')).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: 'Assignments' }))
     expect(
       screen.getByText(/This shift applies only to Pune HQ/)
     ).toBeInTheDocument()

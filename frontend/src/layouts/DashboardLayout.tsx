@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Outlet, NavLink, Link, useLocation, useNavigate } from 'react-router-dom'
 import {
+  Activity,
   Briefcase,
   Building2,
   CalendarCheck,
@@ -94,6 +95,7 @@ const platformNavigation: NavigationItem[] = [
 ]
 
 const systemNavigation: NavigationItem[] = [
+  { name: 'Operations', href: '/dashboard/operations', end: false, permission: 'SCHEDULER_JOB_RUN', icon: Activity },
   { name: 'Audit Log', href: '/dashboard/audit-log', end: false, permission: 'AUDIT_LOG_READ', icon: ScrollText },
   { name: 'System Health', href: '/dashboard/health', end: false, roles: ['PLATFORM_ADMIN'], icon: ShieldCheck },
 ]

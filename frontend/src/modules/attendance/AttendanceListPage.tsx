@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Card } from '../../components/ui/Card'
 import { Link } from 'react-router-dom'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -7,15 +8,18 @@ import { z } from 'zod'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { useAuth } from '../../auth/AuthContext'
 import { RequireAnyPermission } from '../../components/RequirePermission'
+import { EmployeePicker } from '../../components/EmployeePicker'
 import { SelectField, TextAreaField, TextField } from '../../components/FormFields'
 import { StatusBadge } from '../../components/StatusBadge'
-import { api } from '../../services/api'
-import type { PageResponse } from '../../types/auth'
-import type { EmployeeSummary } from '../../types/employee'
+import { Button } from '../../components/ui/Button'
+import { DataTable, type Column, type DataTableSort } from '../../components/ui/DataTable'
+import { PageHeader } from '../../components/ui/PageHeader'
+import { useToast } from '../../components/ui/toastContext'
 import { createAttendanceRecord, fetchAttendanceRecords } from './api'
 import {
   ATTENDANCE_STATUSES,
   PRESENCE_STATUSES,
+  type AttendanceRecord,
 } from './types'
 import {
   currentMonthValue,
@@ -83,6 +87,7 @@ const emptyEntry: EntryFormValues = {
 export function AttendanceListPage() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
+  const { push } = useToast()
   const canWrite = user?.permissions.includes('ATTENDANCE_WRITE') ?? false
   const canReadEmployees = user?.permissions.includes('EMPLOYEE_READ') ?? false
 
@@ -93,22 +98,13 @@ export function AttendanceListPage() {
   const [statusFilter, setStatusFilter] = useState('')
   const [page, setPage] = useState(0)
   const [showEntry, setShowEntry] = useState(false)
-  const [submitError, setSubmitError] = useState<string | null>(null)
-  const [successMessage, setSuccessMessage] = useState<string | null>(null)
-
-  const employeesQuery = useQuery({
-    queryKey: ['employees', 'attendance-options'],
-    queryFn: async () => {
-      const response = await api.get<PageResponse<EmployeeSummary>>('/employees', {
-        params: { page: 0, size: 100, employmentStatus: 'ACTIVE' },
-      })
-      return response.data
-    },
-    enabled: canReadEmployees,
+  const [sort, setSort] = useState<{ field: string; direction: 'asc' | 'desc' }>({
+    field: 'date',
+    direction: 'desc',
   })
 
   const recordsQuery = useQuery({
-    queryKey: ['attendance-records', { from, to, employeeFilter, statusFilter, page }],
+    queryKey: ['attendance-records', { from, to, employeeFilter, statusFilter, page, sort }],
     queryFn: () =>
       fetchAttendanceRecords({
         page,
@@ -117,6 +113,8 @@ export function AttendanceListPage() {
         to: to || undefined,
         employeeId: employeeFilter || undefined,
         status: statusFilter || undefined,
+        sort: sort.field,
+        direction: sort.direction,
       }),
     retry: false,
   })
@@ -138,20 +136,20 @@ export function AttendanceListPage() {
   const mutation = useMutation({
     mutationFn: createAttendanceRecord,
     onSuccess: () => {
-      setSubmitError(null)
-      setSuccessMessage('Attendance record saved.')
+      push({ tone: 'success', title: 'Attendance record saved.' })
       reset({ ...emptyEntry, attendanceDate: todayIsoDate() })
       queryClient.invalidateQueries({ queryKey: ['attendance-records'] })
     },
     onError: (error) => {
-      setSuccessMessage(null)
-      setSubmitError(apiErrorMessage(error, 'Unable to save the attendance record.'))
+      push({
+        tone: 'error',
+        title: 'Unable to save attendance',
+        description: apiErrorMessage(error, 'Unable to save the attendance record.'),
+      })
     },
   })
 
   const onSubmit = (values: EntryFormValues) => {
-    setSubmitError(null)
-    setSuccessMessage(null)
     mutation.mutate({
       employeeId: values.employeeId,
       attendanceDate: values.attendanceDate,
@@ -162,50 +160,116 @@ export function AttendanceListPage() {
     })
   }
 
-  const employeeOptions =
-    employeesQuery.data?.content.map((employee) => ({
-      value: employee.employeeId,
-      label: `${employee.firstName} ${employee.lastName} · ${employee.employeeCode}`,
-    })) ?? []
+  const sortProps: DataTableSort = {
+    field: sort.field,
+    direction: sort.direction,
+    onChange: (field) => {
+      setSort((current) =>
+        current.field === field
+          ? { field, direction: current.direction === 'asc' ? 'desc' : 'asc' }
+          : { field, direction: 'asc' }
+      )
+      setPage(0)
+    },
+  }
 
-  const records = recordsQuery.data?.content ?? []
-  const totalPages = recordsQuery.data?.totalPages ?? 0
+  const columns: Column<AttendanceRecord>[] = [
+    {
+      key: 'date',
+      header: 'Date',
+      sortable: true,
+      render: (record) => (
+        <span className="whitespace-nowrap text-text-primary">
+          {formatDate(record.attendanceDate)}
+        </span>
+      ),
+    },
+    {
+      key: 'employee',
+      header: 'Employee',
+      sortable: true,
+      render: (record) => (
+        <span className="text-text-primary">
+          {record.employeeName ?? '-'}
+          <span className="ml-2 font-mono text-xs text-text-muted">{record.employeeCode}</span>
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      sortable: true,
+      render: (record) => (
+        <StatusBadge status={record.status} label={statusLabel(record.status)} />
+      ),
+    },
+    {
+      key: 'checkIn',
+      header: 'Check in',
+      sortable: true,
+      render: (record) => formatTime(record.checkInAt),
+    },
+    {
+      key: 'checkOut',
+      header: 'Check out',
+      sortable: true,
+      render: (record) => formatTime(record.checkOutAt),
+    },
+    {
+      key: 'worked',
+      header: 'Worked',
+      render: (record) => formatMinutes(record.workedMinutes),
+    },
+    {
+      key: 'source',
+      header: 'Source',
+      render: (record) => record.checkInSource ?? '-',
+    },
+    {
+      key: 'actions',
+      header: '',
+      align: 'right',
+      render: (record) => (
+        <Link
+          to={`/dashboard/attendance/records/${record.attendanceId}`}
+          className="text-brand-blue hover:underline"
+        >
+          View
+        </Link>
+      ),
+    },
+  ]
 
   return (
     <RequireAnyPermission permissions={['ATTENDANCE_READ', 'ATTENDANCE_TEAM_READ']}>
-      <div className="max-w-6xl mx-auto space-y-4">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-semibold text-text-primary">Attendance Records</h1>
-            <p className="text-text-secondary mt-1">
-              Review attendance and record manual entries or corrections.
-            </p>
-          </div>
-          {canWrite && (
-            <button
-              type="button"
-              onClick={() => setShowEntry((current) => !current)}
-              className="inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-            >
-              {showEntry ? 'Hide manual entry' : 'Manual entry'}
-            </button>
-          )}
-        </div>
+      <div className="space-y-4">
+        <PageHeader
+          title="Attendance Records"
+          description="Review attendance and record manual entries or corrections."
+          actions={
+            canWrite ? (
+              <Button
+                type="button"
+                variant={showEntry ? 'secondary' : 'primary'}
+                onClick={() => setShowEntry((current) => !current)}
+              >
+                {showEntry ? 'Hide manual entry' : 'Manual entry'}
+              </Button>
+            ) : undefined
+          }
+        />
 
         {showEntry && canWrite && (
-          <form
+          <Card as="form"
             onSubmit={handleSubmit(onSubmit)}
-            className="bg-white rounded-xl border border-border-default shadow-sm p-4 space-y-4"
+            className="p-4 space-y-4" padded={false}
           >
             <h2 className="text-lg font-semibold text-text-primary">Manual attendance entry</h2>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <SelectField
+              <EmployeePicker
                 label="Employee"
-                name="employeeId"
                 value={selectedEmployee}
-                onChange={(value) => setValue('employeeId', value)}
-                options={employeeOptions}
-                placeholder="Select an employee"
+                onChange={(employeeId) => setValue('employeeId', employeeId, { shouldValidate: true })}
                 error={errors.employeeId?.message}
                 disabled={!canReadEmployees}
               />
@@ -256,32 +320,17 @@ export function AttendanceListPage() {
                 />
               </div>
             </div>
-            {submitError && (
-              <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-                {submitError}
-              </div>
-            )}
-            {successMessage && (
-              <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-                {successMessage}
-              </div>
-            )}
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-60"
-            >
+            <Button type="submit" loading={isSubmitting}>
               Save record
-            </button>
-          </form>
+            </Button>
+          </Card>
         )}
 
-        <form
-          className="bg-white rounded-xl border border-border-default shadow-sm p-4"
+        <Card as="form"
+          className="p-4" padded={false}
           onSubmit={(event) => {
             event.preventDefault()
             setPage(0)
-            recordsQuery.refetch()
           }}
         >
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
@@ -309,25 +358,18 @@ export function AttendanceListPage() {
                 className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
               />
             </label>
-            <label className="block text-sm font-medium text-text-secondary">
-              Employee
-              <select
+            <div>
+              <EmployeePicker
+                label="Employee"
                 value={employeeFilter}
-                onChange={(event) => {
-                  setEmployeeFilter(event.target.value)
+                onChange={(employeeId) => {
+                  setEmployeeFilter(employeeId)
                   setPage(0)
                 }}
                 disabled={!canReadEmployees}
-                className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
-              >
-                <option value="">All employees</option>
-                {employeeOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+                placeholder="All employees"
+              />
+            </div>
             <label className="block text-sm font-medium text-text-secondary">
               Status
               <select
@@ -355,130 +397,32 @@ export function AttendanceListPage() {
               </button>
             </div>
           </div>
-        </form>
+        </Card>
 
-        {recordsQuery.isLoading && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
-            Loading attendance records...
-          </div>
-        )}
-
-        {recordsQuery.isError && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
-            <p className="text-red-700 text-sm">Unable to load attendance records.</p>
-            <button
-              type="button"
-              onClick={() => recordsQuery.refetch()}
-              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-            >
-              Retry
-            </button>
-          </div>
-        )}
-
-        {recordsQuery.isSuccess && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-hidden">
-            {records.length === 0 ? (
-              <div className="p-6 text-center text-sm text-text-secondary">
-                No attendance records match these filters.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-border-default">
-                  <thead className="bg-surface-bg">
-                    <tr>
-                      {[
-                        'Date',
-                        'Employee',
-                        'Status',
-                        'Check in',
-                        'Check out',
-                        'Worked',
-                        'Source',
-                        '',
-                      ].map((header) => (
-                        <th
-                          key={header || 'actions'}
-                          scope="col"
-                          className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
-                        >
-                          {header}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border-subtle">
-                    {records.map((record) => (
-                      <tr key={record.attendanceId}>
-                        <td className="px-4 py-3 text-sm text-text-primary">
-                          {formatDate(record.attendanceDate)}
-                        </td>
-                        <td className="px-4 py-3 text-sm text-text-primary">
-                          {record.employeeName ?? '-'}
-                          <span className="ml-2 font-mono text-xs text-text-muted">
-                            {record.employeeCode}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-sm">
-                          <StatusBadge
-                            status={record.status}
-                            label={statusLabel(record.status)}
-                          />
-                        </td>
-                        <td className="px-4 py-3 text-sm text-text-secondary">
-                          {formatTime(record.checkInAt)}
-                        </td>
-                        <td className="px-4 py-3 text-sm text-text-secondary">
-                          {formatTime(record.checkOutAt)}
-                        </td>
-                        <td className="px-4 py-3 text-sm text-text-secondary">
-                          {formatMinutes(record.workedMinutes)}
-                        </td>
-                        <td className="px-4 py-3 text-xs text-text-secondary">
-                          {record.checkInSource ?? '-'}
-                        </td>
-                        <td className="px-4 py-3 text-right text-sm">
-                          <Link
-                            to={`/dashboard/attendance/records/${record.attendanceId}`}
-                            className="text-brand-blue hover:underline"
-                          >
-                            View
-                          </Link>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {totalPages > 1 && (
-              <div className="flex items-center justify-between px-4 py-3 border-t border-border-default">
-                <p className="text-sm text-text-secondary">
-                  Page {page + 1} of {totalPages}
-                </p>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    disabled={page === 0}
-                    onClick={() => setPage((current) => Math.max(current - 1, 0))}
-                    className="px-3 py-1.5 text-sm font-medium text-text-secondary bg-white border border-border-default rounded-lg hover:bg-surface-hover disabled:opacity-50"
-                  >
-                    Previous
-                  </button>
-                  <button
-                    type="button"
-                    disabled={page + 1 >= totalPages}
-                    onClick={() => setPage((current) => current + 1)}
-                    className="px-3 py-1.5 text-sm font-medium text-text-secondary bg-white border border-border-default rounded-lg hover:bg-surface-hover disabled:opacity-50"
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+        <DataTable
+          data={recordsQuery.data?.content}
+          columns={columns}
+          rowKey={(record) => record.attendanceId}
+          loading={recordsQuery.isLoading}
+          error={recordsQuery.isError ? recordsQuery.error : undefined}
+          onRetry={() => recordsQuery.refetch()}
+          sort={sortProps}
+          caption="Attendance records"
+          empty={{
+            title: 'No attendance records match these filters.',
+            description: 'Change the date range, employee or status.',
+          }}
+          pagination={
+            recordsQuery.data
+              ? {
+                  page: recordsQuery.data.page,
+                  totalPages: recordsQuery.data.totalPages,
+                  totalElements: recordsQuery.data.totalElements,
+                  onPageChange: setPage,
+                }
+              : undefined
+          }
+        />
       </div>
     </RequireAnyPermission>
   )

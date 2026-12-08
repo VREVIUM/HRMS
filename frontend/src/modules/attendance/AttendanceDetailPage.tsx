@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useToast } from '../../components/ui/toastContext'
 import { Link, useParams } from 'react-router-dom'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -10,7 +11,9 @@ import { RequireAnyPermission } from '../../components/RequirePermission'
 import { SelectField, TextAreaField, TextField } from '../../components/FormFields'
 import { StatusBadge } from '../../components/StatusBadge'
 import { correctAttendanceRecord, fetchAttendanceHistory, fetchAttendanceRecord } from './api'
-import { ATTENDANCE_STATUSES, PRESENCE_STATUSES } from './types'
+import { ATTENDANCE_STATUSES, PRESENCE_STATUSES, type AttendanceHistoryEntry } from './types'
+import { Card } from '../../components/ui/Card'
+import { DataTable, type Column } from '../../components/ui/DataTable'
 import {
   formatDate,
   formatDateTime,
@@ -76,11 +79,25 @@ const emptyCorrection: CorrectionFormValues = {
 }
 
 export function AttendanceDetailPage() {
+  const { push } = useToast()
+  const notifySuccess = (message: string) => {
+    setSuccessMessage(message)
+    push({ tone: 'success', title: message })
+  }
+  const notifyFailure = (
+    error: unknown,
+    fallback: string,
+    setInline: (message: string | null) => void
+  ) => {
+    const description = apiErrorMessage(error, fallback)
+    setInline(description)
+    push({ tone: 'error', title: fallback, description })
+  }
   const { attendanceId } = useParams<{ attendanceId: string }>()
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const [submitError, setSubmitError] = useState<string | null>(null)
-  const [successMessage, setSuccessMessage] = useState<string | null>(null)
+  const [, setSuccessMessage] = useState<string | null>(null)
 
   const canWrite = user?.permissions.includes('ATTENDANCE_WRITE') ?? false
 
@@ -137,14 +154,14 @@ export function AttendanceDetailPage() {
       }),
     onSuccess: () => {
       setSubmitError(null)
-      setSuccessMessage('Attendance corrected and history recorded.')
+      notifySuccess('Attendance corrected and history recorded.')
       queryClient.invalidateQueries({ queryKey: ['attendance-record', attendanceId] })
       queryClient.invalidateQueries({ queryKey: ['attendance-history', attendanceId] })
       queryClient.invalidateQueries({ queryKey: ['attendance-records'] })
     },
     onError: (error) => {
       setSuccessMessage(null)
-      setSubmitError(apiErrorMessage(error, 'Unable to correct this attendance record.'))
+      notifyFailure(error, 'Unable to correct this attendance record.', setSubmitError)
     },
   })
 
@@ -153,6 +170,30 @@ export function AttendanceDetailPage() {
     setSuccessMessage(null)
     mutation.mutate(values)
   }
+
+  const historyColumns: Column<AttendanceHistoryEntry>[] = [
+    {
+      key: 'changed',
+      header: 'Changed at',
+      render: (entry) => formatDateTime(entry.effectiveFrom),
+    },
+    {
+      key: 'type',
+      header: 'Type',
+      render: (entry) => <span className="font-mono text-xs">{entry.changeType}</span>,
+    },
+    {
+      key: 'old',
+      header: 'Old status',
+      render: (entry) => String(entry.oldValue?.attendanceStatus ?? '-'),
+    },
+    {
+      key: 'new',
+      header: 'New status',
+      render: (entry) => String(entry.newValue?.attendanceStatus ?? '-'),
+    },
+    { key: 'reason', header: 'Reason', render: (entry) => entry.changeReason || '-' },
+  ]
 
   return (
     <RequireAnyPermission
@@ -169,13 +210,13 @@ export function AttendanceDetailPage() {
         </div>
 
         {recordQuery.isLoading && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
+          <Card className="p-6 text-text-secondary" padded={false}>
             Loading attendance record...
-          </div>
+          </Card>
         )}
 
         {recordQuery.isError && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
+          <Card className="p-6" padded={false}>
             <p className="text-sm text-red-700">Unable to load this attendance record.</p>
             <button
               type="button"
@@ -184,12 +225,12 @@ export function AttendanceDetailPage() {
             >
               Retry
             </button>
-          </div>
+          </Card>
         )}
 
         {record && (
           <>
-            <div className="bg-white rounded-xl border border-border-default shadow-sm p-4">
+            <Card className="p-4" padded={false}>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h1 className="text-2xl font-semibold text-text-primary">
@@ -202,7 +243,7 @@ export function AttendanceDetailPage() {
                 </div>
                 <StatusBadge status={record.status} label={statusLabel(record.status)} />
               </div>
-            </div>
+            </Card>
 
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {[
@@ -230,9 +271,9 @@ export function AttendanceDetailPage() {
                   value: `${record.earlyDepartureMinutes} minutes`,
                 },
               ].map((item) => (
-                <div
+                <Card
                   key={item.label}
-                  className="bg-white rounded-xl border border-border-default shadow-sm p-4"
+                  className="p-4" padded={false}
                 >
                   <p className="text-xs uppercase tracking-wider text-text-muted">
                     {item.label}
@@ -240,19 +281,19 @@ export function AttendanceDetailPage() {
                   <p className="mt-1 text-sm font-medium text-text-primary break-words">
                     {item.value}
                   </p>
-                </div>
+                </Card>
               ))}
             </div>
 
-            <div className="bg-white rounded-xl border border-border-default shadow-sm p-4">
+            <Card className="p-4" padded={false}>
               <h2 className="text-sm font-semibold text-text-primary">Remarks</h2>
               <p className="mt-1 text-sm text-text-secondary">{record.remarks || 'No remarks.'}</p>
-            </div>
+            </Card>
 
             {canWrite && (
-              <form
+              <Card as="form"
                 onSubmit={handleSubmit(onSubmit)}
-                className="bg-white rounded-xl border border-border-default shadow-sm p-4 space-y-4"
+                className="p-4 space-y-4" padded={false}
               >
                 <div>
                   <h2 className="text-lg font-semibold text-text-primary">HR correction</h2>
@@ -321,11 +362,6 @@ export function AttendanceDetailPage() {
                     {submitError}
                   </div>
                 )}
-                {successMessage && (
-                  <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-                    {successMessage}
-                  </div>
-                )}
                 <button
                   type="submit"
                   disabled={isSubmitting}
@@ -333,76 +369,24 @@ export function AttendanceDetailPage() {
                 >
                   Save correction
                 </button>
-              </form>
+              </Card>
             )}
 
-            <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-hidden">
+            <Card className="overflow-hidden">
               <div className="px-4 py-3 border-b border-border-default">
                 <h2 className="text-lg font-semibold text-text-primary">History</h2>
               </div>
-              {historyQuery.isLoading && (
-                <div className="p-6 text-sm text-text-secondary">Loading history...</div>
-              )}
-              {historyQuery.isError && (
-                <div className="p-6">
-                  <p className="text-sm text-red-700">Unable to load history.</p>
-                  <button
-                    type="button"
-                    onClick={() => historyQuery.refetch()}
-                    className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-                  >
-                    Retry
-                  </button>
-                </div>
-              )}
-              {historyQuery.isSuccess &&
-                (historyQuery.data.length === 0 ? (
-                  <div className="p-6 text-center text-sm text-text-secondary">
-                    No corrections recorded yet.
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="min-w-full divide-y divide-border-default">
-                      <thead className="bg-surface-bg">
-                        <tr>
-                          {['Changed at', 'Type', 'Old status', 'New status', 'Reason'].map(
-                            (header) => (
-                              <th
-                                key={header}
-                                scope="col"
-                                className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
-                              >
-                                {header}
-                              </th>
-                            )
-                          )}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border-subtle">
-                        {historyQuery.data.map((entry) => (
-                          <tr key={entry.attendanceHistoryId}>
-                            <td className="px-4 py-3 text-sm text-text-secondary">
-                              {formatDateTime(entry.effectiveFrom)}
-                            </td>
-                            <td className="px-4 py-3 text-xs font-mono text-text-secondary">
-                              {entry.changeType}
-                            </td>
-                            <td className="px-4 py-3 text-sm text-text-secondary">
-                              {String(entry.oldValue?.attendanceStatus ?? '-')}
-                            </td>
-                            <td className="px-4 py-3 text-sm text-text-secondary">
-                              {String(entry.newValue?.attendanceStatus ?? '-')}
-                            </td>
-                            <td className="px-4 py-3 text-sm text-text-secondary">
-                              {entry.changeReason || '-'}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ))}
-            </div>
+              <DataTable
+                data={historyQuery.data}
+                columns={historyColumns}
+                rowKey={(entry) => entry.attendanceHistoryId}
+                loading={historyQuery.isLoading}
+                error={historyQuery.isError ? historyQuery.error : undefined}
+                onRetry={() => historyQuery.refetch()}
+                caption="Attendance correction history"
+                empty={{ title: "No corrections recorded yet." }}
+              />
+            </Card>
           </>
         )}
       </div>

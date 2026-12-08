@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { useToast } from '../../components/ui/toastContext'
+import { PageHeader } from '../../components/ui/PageHeader'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -10,6 +12,9 @@ import { useConfirm } from '../../components/ui/useConfirm'
 import { TextAreaField, TextField } from '../../components/FormFields'
 import { createLeaveType, deleteLeaveType, fetchLeaveTypes, updateLeaveType } from './api'
 import type { LeaveType } from './types'
+import { Badge } from '../../components/ui/Badge'
+import { Card } from '../../components/ui/Card'
+import { DataTable, type Column } from '../../components/ui/DataTable'
 
 const typeSchema = z.object({
   leaveTypeCode: z
@@ -42,12 +47,26 @@ const emptyType: TypeFormValues = {
 }
 
 export function LeaveTypesPage() {
+  const { push } = useToast()
+  const notifySuccess = (message: string) => {
+    setSuccessMessage(message)
+    push({ tone: 'success', title: message })
+  }
+  const notifyFailure = (
+    error: unknown,
+    fallback: string,
+    setInline: (message: string | null) => void
+  ) => {
+    const description = apiErrorMessage(error, fallback)
+    setInline(description)
+    push({ tone: 'error', title: fallback, description })
+  }
   const { user } = useAuth()
   const { confirm, dialog } = useConfirm()
   const queryClient = useQueryClient()
   const [editing, setEditing] = useState<LeaveType | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
-  const [successMessage, setSuccessMessage] = useState<string | null>(null)
+  const [, setSuccessMessage] = useState<string | null>(null)
 
   const canWrite = user?.permissions.includes('LEAVE_TYPE_WRITE') ?? false
 
@@ -97,14 +116,14 @@ export function LeaveTypesPage() {
     },
     onSuccess: () => {
       setFormError(null)
-      setSuccessMessage(editing ? 'Leave type updated.' : 'Leave type created.')
+      notifySuccess(editing ? 'Leave type updated.' : 'Leave type created.')
       setEditing(null)
       reset(emptyType)
       queryClient.invalidateQueries({ queryKey: ['leave-types'] })
     },
     onError: (error) => {
       setSuccessMessage(null)
-      setFormError(apiErrorMessage(error, 'Unable to save the leave type.'))
+      notifyFailure(error, 'Unable to save the leave type.', setFormError)
     },
   })
 
@@ -112,38 +131,88 @@ export function LeaveTypesPage() {
     mutationFn: deleteLeaveType,
     onSuccess: () => {
       setFormError(null)
-      setSuccessMessage('Leave type deleted.')
+      notifySuccess('Leave type deleted.')
       setEditing(null)
       queryClient.invalidateQueries({ queryKey: ['leave-types'] })
     },
     onError: (error) => {
       setSuccessMessage(null)
-      setFormError(apiErrorMessage(error, 'Unable to delete the leave type.'))
+      notifyFailure(error, 'Unable to delete the leave type.', setFormError)
     },
   })
 
-  const types = typesQuery.data ?? []
+  const columns: Column<LeaveType>[] = [
+    {
+      key: 'code',
+      header: 'Code',
+      render: (type) => <span className="font-medium text-text-primary">{type.leaveTypeCode}</span>,
+    },
+    { key: 'name', header: 'Name', render: (type) => type.leaveTypeName },
+    { key: 'paid', header: 'Paid', render: (type) => (type.paid ? 'Paid' : 'Unpaid') },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (type) => (
+        <Badge tone={type.active ? 'success' : 'neutral'}>
+          {type.active ? 'Active' : 'Inactive'}
+        </Badge>
+      ),
+    },
+    { key: 'description', header: 'Description', render: (type) => type.description || '-' },
+    {
+      key: 'actions',
+      header: '',
+      align: 'right',
+      render: (type) =>
+        canWrite ? (
+          <div className="flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setEditing(type)
+                setFormError(null)
+                setSuccessMessage(null)
+              }}
+              className="text-brand-blue hover:underline"
+            >
+              Edit
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                const confirmed = await confirm({
+                  title: 'Delete leave type?',
+                  description: `Delete ${type.leaveTypeName}? Existing requests keep their history.`,
+                  confirmLabel: 'Delete',
+                  tone: 'destructive',
+                })
+                if (confirmed) {
+                  deleteMutation.mutate(type.leaveTypeId)
+                }
+              }}
+              className="text-red-700 hover:underline"
+            >
+              Delete
+            </button>
+          </div>
+        ) : null,
+    },
+  ]
 
   return (
     <RequirePermission permission="LEAVE_TYPE_READ">
       <div className="max-w-5xl mx-auto space-y-4">
         {dialog}
-        <div>
-          <h1 className="text-2xl font-semibold text-text-primary">Leave Types</h1>
-          <p className="text-text-secondary mt-1">
-            Configure the leave categories available to employees, including paid and unpaid
-            classifications.
-          </p>
-        </div>
+        <PageHeader title="Leave Types" description="Configure the leave categories available to employees, including paid and unpaid classifications." />
 
         {canWrite && (
-          <form
+          <Card as="form"
             onSubmit={handleSubmit((values) => {
               setFormError(null)
               setSuccessMessage(null)
               saveMutation.mutate(values)
             })}
-            className="bg-white rounded-xl border border-border-default shadow-sm p-4 space-y-4"
+            className="p-4 space-y-4" padded={false}
             noValidate
           >
             <div className="flex items-center justify-between">
@@ -215,11 +284,6 @@ export function LeaveTypesPage() {
                 {formError}
               </div>
             )}
-            {successMessage && (
-              <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-                {successMessage}
-              </div>
-            )}
             <button
               type="submit"
               disabled={isSubmitting}
@@ -227,120 +291,19 @@ export function LeaveTypesPage() {
             >
               {editing ? 'Save changes' : 'Create leave type'}
             </button>
-          </form>
+          </Card>
         )}
 
-        {typesQuery.isLoading && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-sm text-text-secondary">
-            Loading leave types...
-          </div>
-        )}
-
-        {typesQuery.isError && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
-            <p className="text-sm text-red-700">Unable to load leave types.</p>
-            <button
-              type="button"
-              onClick={() => typesQuery.refetch()}
-              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-            >
-              Retry
-            </button>
-          </div>
-        )}
-
-        {typesQuery.isSuccess && types.length === 0 && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-sm text-text-secondary">
-            No leave types configured yet.
-          </div>
-        )}
-
-        {typesQuery.isSuccess && types.length > 0 && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-border-default">
-                <thead className="bg-surface-bg">
-                  <tr>
-                    {['Code', 'Name', 'Paid', 'Status', 'Description', ''].map(
-                      (header) => (
-                        <th
-                          key={header || 'actions'}
-                          scope="col"
-                          className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
-                        >
-                          {header}
-                        </th>
-                      )
-                    )}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-subtle">
-                  {types.map((type) => (
-                    <tr key={type.leaveTypeId}>
-                      <td className="px-4 py-3 text-sm font-medium text-text-primary">
-                        {type.leaveTypeCode}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-primary">
-                        {type.leaveTypeName}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">
-                        {type.paid ? 'Paid' : 'Unpaid'}
-                      </td>
-                      <td className="px-4 py-3 text-sm">
-                        <span
-                          className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${
-                            type.active
-                              ? 'bg-green-100 text-green-800'
-                              : 'bg-surface-muted text-text-secondary'
-                          }`}
-                        >
-                          {type.active ? 'Active' : 'Inactive'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">
-                        {type.description || '-'}
-                      </td>
-                      <td className="px-4 py-3 text-right text-sm">
-                        {canWrite && (
-                          <div className="flex justify-end gap-3">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditing(type)
-                                setFormError(null)
-                                setSuccessMessage(null)
-                              }}
-                              className="text-brand-blue hover:underline"
-                            >
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                const confirmed = await confirm({
-                                  title: 'Delete leave type?',
-                                  description: `Delete ${type.leaveTypeName}? Existing requests keep their history.`,
-                                  confirmLabel: 'Delete',
-                                  tone: 'destructive',
-                                })
-                                if (confirmed) {
-                                  deleteMutation.mutate(type.leaveTypeId)
-                                }
-                              }}
-                              className="text-red-700 hover:underline"
-                            >
-                              Delete
-                            </button>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
+        <DataTable
+          data={typesQuery.data}
+          columns={columns}
+          rowKey={(type) => type.leaveTypeId}
+          loading={typesQuery.isLoading}
+          error={typesQuery.isError ? typesQuery.error : undefined}
+          onRetry={() => typesQuery.refetch()}
+          caption="Leave types"
+          empty={{ title: 'No leave types configured yet.' }}
+        />
       </div>
     </RequirePermission>
   )

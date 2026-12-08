@@ -1,6 +1,7 @@
 package com.vrevium.hris.org.controller;
 
 import com.vrevium.hris.common.dto.PageResponse;
+import com.vrevium.hris.common.sort.AllowedSort;
 import com.vrevium.hris.org.dto.DepartmentRequest;
 import com.vrevium.hris.org.dto.DepartmentResponse;
 import com.vrevium.hris.org.dto.OrgStatusUpdateRequest;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -31,6 +33,9 @@ import java.util.UUID;
 public class DepartmentController {
 
     private static final int MAX_PAGE_SIZE = 100;
+    private static final Map<String, String> SORTABLE_FIELDS = Map.of(
+            "name", "departmentName",
+            "code", "departmentCode");
 
     private final DepartmentService departmentService;
 
@@ -44,6 +49,8 @@ public class DepartmentController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String q,
+            @RequestParam(required = false) String sort,
+            @RequestParam(required = false) String direction,
             @AuthenticationPrincipal AuthenticatedUser principal) {
         return departmentService.list(
                 principal,
@@ -51,7 +58,11 @@ public class DepartmentController {
                 PageRequest.of(
                         Math.max(page, 0),
                         Math.min(Math.max(size, 1), MAX_PAGE_SIZE),
-                        Sort.by(Sort.Direction.ASC, "departmentName")));
+                        AllowedSort.resolve(
+                                sort,
+                                direction,
+                                SORTABLE_FIELDS,
+                                Sort.by(Sort.Direction.ASC, "departmentName"))));
     }
 
     @GetMapping("/{departmentId}")

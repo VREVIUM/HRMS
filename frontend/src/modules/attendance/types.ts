@@ -101,6 +101,8 @@ export interface AttendanceListParams {
   to?: string
   employeeId?: string
   status?: string
+  sort?: string
+  direction?: 'asc' | 'desc'
 }
 
 export interface AttendanceCheckInRequest {

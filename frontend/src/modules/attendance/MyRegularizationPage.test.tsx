@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { ToastProvider } from '../../components/ui/Toast'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -66,11 +67,13 @@ function renderPage() {
     },
   })
   return render(
+    <ToastProvider>
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
         <MyRegularizationPage />
       </MemoryRouter>
     </QueryClientProvider>
+    </ToastProvider>
   )
 }
 
@@ -171,7 +174,7 @@ describe('MyRegularizationPage', () => {
     vi.mocked(api.get).mockRejectedValue(new Error('boom'))
     renderPage()
 
-    expect(await screen.findByText('Unable to load your requests.')).toBeInTheDocument()
+    expect(await screen.findByText('boom')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
   })
 

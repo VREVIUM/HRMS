@@ -2,17 +2,21 @@ package com.vrevium.hris.scheduler.controller;
 
 import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
+import com.vrevium.hris.scheduler.dto.JobStatusResponse;
 import com.vrevium.hris.scheduler.entity.JobRun;
+import com.vrevium.hris.scheduler.repository.JobRunRepository;
 import com.vrevium.hris.scheduler.service.TenantJobRunner;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -24,20 +28,40 @@ import java.util.UUID;
 @RequestMapping("/api/v1/scheduler")
 public class SchedulerController {
 
+    private static final List<String> KNOWN_JOBS = List.of(
+            JobRun.AUTO_ABSENT_MARKER, JobRun.LEAVE_ACCRUAL);
+
     private final TenantJobRunner runner;
+    private final JobRunRepository jobRunRepository;
     private final AuditActor auditActor;
     private final AuditService auditService;
     private final TenantAwareTransactionCallback transactionCallback;
 
     public SchedulerController(
             TenantJobRunner runner,
+            JobRunRepository jobRunRepository,
             AuditActor auditActor,
             AuditService auditService,
             TenantAwareTransactionCallback transactionCallback) {
         this.runner = runner;
+        this.jobRunRepository = jobRunRepository;
         this.auditActor = auditActor;
         this.auditService = auditService;
         this.transactionCallback = transactionCallback;
+    }
+
+    @GetMapping("/jobs")
+    @PreAuthorize("hasAuthority('SCHEDULER_JOB_RUN')")
+    public List<JobStatusResponse> jobs(@AuthenticationPrincipal AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        return transactionCallback.executeInTenant(tenantId, () -> KNOWN_JOBS.stream()
+                .map(jobName -> new JobStatusResponse(
+                        jobName,
+                        jobRunRepository.findTopByTenantIdAndJobNameOrderByStartedAtDesc(
+                                        tenantId, jobName)
+                                .map(JobStatusResponse::from)
+                                .orElse(null)))
+                .toList());
     }
 
     @PostMapping("/jobs/{jobName}/run")

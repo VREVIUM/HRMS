@@ -1,15 +1,14 @@
 import { useState } from 'react'
+import { useToast } from '../../components/ui/toastContext'
+import { PageHeader } from '../../components/ui/PageHeader'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
-import { useAuth } from '../../auth/AuthContext'
+import { EmployeePicker } from '../../components/EmployeePicker'
 import { RequirePermission } from '../../components/RequirePermission'
 import { SelectField, TextAreaField } from '../../components/FormFields'
-import { api } from '../../services/api'
-import type { PageResponse } from '../../types/auth'
-import type { EmployeeSummary } from '../../types/employee'
 import {
   approveRegularization,
   fetchRegularizations,
@@ -17,6 +16,8 @@ import {
 } from './api'
 import { REGULARIZATION_STATUS_CLASSES, formatDate, formatDateTime } from './format'
 import type { RegularizationRequest, RegularizationStatus } from './types'
+import { Card } from '../../components/ui/Card'
+import { DataTable, type Column } from '../../components/ui/DataTable'
 
 const reviewSchema = z.object({
   reviewRemarks: z.string().max(1000, 'Remarks support up to 1000 characters'),
@@ -25,9 +26,21 @@ const reviewSchema = z.object({
 type ReviewFormValues = z.infer<typeof reviewSchema>
 
 export function RegularizationReviewPage() {
-  const { user } = useAuth()
+  const { push } = useToast()
+  const notifySuccess = (message: string) => {
+    setSuccessMessage(message)
+    push({ tone: 'success', title: message })
+  }
+  const notifyFailure = (
+    error: unknown,
+    fallback: string,
+    setInline: (message: string | null) => void
+  ) => {
+    const description = apiErrorMessage(error, fallback)
+    setInline(description)
+    push({ tone: 'error', title: fallback, description })
+  }
   const queryClient = useQueryClient()
-  const canReadEmployees = user?.permissions.includes('EMPLOYEE_READ') ?? false
 
   const [status, setStatus] = useState<RegularizationStatus | ''>('PENDING')
   const [from, setFrom] = useState('')
@@ -36,18 +49,7 @@ export function RegularizationReviewPage() {
   const [page, setPage] = useState(0)
   const [selected, setSelected] = useState<RegularizationRequest | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
-  const [successMessage, setSuccessMessage] = useState<string | null>(null)
-
-  const employeesQuery = useQuery({
-    queryKey: ['employees', 'regularization-options'],
-    queryFn: async () => {
-      const response = await api.get<PageResponse<EmployeeSummary>>('/employees', {
-        params: { page: 0, size: 100, employmentStatus: 'ACTIVE' },
-      })
-      return response.data
-    },
-    enabled: canReadEmployees,
-  })
+  const [, setSuccessMessage] = useState<string | null>(null)
 
   const requestsQuery = useQuery({
     queryKey: ['regularizations', { status, from, to, employeeId, page }],
@@ -86,12 +88,12 @@ export function RegularizationReviewPage() {
       }),
     onSuccess: () => {
       setActionError(null)
-      setSuccessMessage('Regularization request approved.')
+      notifySuccess('Regularization request approved.')
       refresh()
     },
     onError: (error) => {
       setSuccessMessage(null)
-      setActionError(apiErrorMessage(error, 'Unable to approve the request.'))
+      notifyFailure(error, 'Unable to approve the request.', setActionError)
     },
   })
 
@@ -102,43 +104,82 @@ export function RegularizationReviewPage() {
       }),
     onSuccess: () => {
       setActionError(null)
-      setSuccessMessage('Regularization request rejected.')
+      notifySuccess('Regularization request rejected.')
       refresh()
     },
     onError: (error) => {
       setSuccessMessage(null)
-      setActionError(apiErrorMessage(error, 'Unable to reject the request.'))
+      notifyFailure(error, 'Unable to reject the request.', setActionError)
     },
   })
 
-  const employeeOptions =
-    employeesQuery.data?.content.map((employee) => ({
-      value: employee.employeeId,
-      label: `${employee.firstName} ${employee.lastName} · ${employee.employeeCode}`,
-    })) ?? []
 
-  const requests = requestsQuery.data?.content ?? []
+  const columns: Column<RegularizationRequest>[] = [
+    { key: 'date', header: 'Date', render: (request) => formatDate(request.attendanceDate) },
+    {
+      key: 'employee',
+      header: 'Employee',
+      render: (request) => (
+        <span className="text-text-primary">
+          {request.employeeName ?? '-'}
+          <span className="ml-2 font-mono text-xs text-text-muted">{request.employeeCode}</span>
+        </span>
+      ),
+    },
+    {
+      key: 'in',
+      header: 'Requested in',
+      render: (request) => formatDateTime(request.requestedCheckInAt),
+    },
+    {
+      key: 'out',
+      header: 'Requested out',
+      render: (request) => formatDateTime(request.requestedCheckOutAt),
+    },
+    { key: 'reason', header: 'Reason', render: (request) => request.reason },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (request) => (
+        <span
+          className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
+            REGULARIZATION_STATUS_CLASSES[request.status]
+          }`}
+        >
+          {request.status}
+        </span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: '',
+      align: 'right',
+      render: (request) => (
+        <button
+          type="button"
+          onClick={() => {
+            setSelected(request)
+            setActionError(null)
+            setSuccessMessage(null)
+            reset({ reviewRemarks: request.reviewRemarks ?? '' })
+          }}
+          className="text-brand-blue hover:underline"
+        >
+          Review
+        </button>
+      ),
+    },
+  ]
   const totalPages = requestsQuery.data?.totalPages ?? 0
   const pending = approveMutation.isPending || rejectMutation.isPending
 
   return (
     <RequirePermission permission="ATTENDANCE_REGULARIZATION_REVIEW">
       <div className="max-w-6xl mx-auto space-y-4">
-        <div>
-          <h1 className="text-2xl font-semibold text-text-primary">Regularization Requests</h1>
-          <p className="text-text-secondary mt-1">
-            Review missed or incorrect punches submitted by employees.
-          </p>
-        </div>
+        <PageHeader title="Regularization Requests" description="Review missed or incorrect punches submitted by employees." />
 
-        {successMessage && (
-          <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-            {successMessage}
-          </div>
-        )}
-
-        <form
-          className="bg-white rounded-xl border border-border-default shadow-sm p-4"
+        <Card as="form"
+          className="p-4" padded={false}
           onSubmit={(event) => {
             event.preventDefault()
             setPage(0)
@@ -186,25 +227,15 @@ export function RegularizationReviewPage() {
                 className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
               />
             </label>
-            <label className="block text-sm font-medium text-text-secondary">
-              Employee
-              <select
-                value={employeeId}
-                onChange={(event) => {
-                  setEmployeeId(event.target.value)
-                  setPage(0)
-                }}
-                disabled={!canReadEmployees}
-                className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
-              >
-                <option value="">All employees</option>
-                {employeeOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <EmployeePicker
+              label="Employee"
+              value={employeeId}
+              onChange={(next) => {
+                setEmployeeId(next)
+                setPage(0)
+              }}
+              placeholder="All employees"
+            />
             <div className="flex items-end">
               <button
                 type="submit"
@@ -214,142 +245,27 @@ export function RegularizationReviewPage() {
               </button>
             </div>
           </div>
-        </form>
+        </Card>
 
-        {requestsQuery.isLoading && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
-            Loading regularization requests...
-          </div>
-        )}
-
-        {requestsQuery.isError && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
-            <p className="text-sm text-red-700">Unable to load regularization requests.</p>
-            <button
-              type="button"
-              onClick={() => requestsQuery.refetch()}
-              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-            >
-              Retry
-            </button>
-          </div>
-        )}
-
-        {requestsQuery.isSuccess && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-hidden">
-            {requests.length === 0 ? (
-              <div className="p-6 text-center text-sm text-text-secondary">
-                No regularization requests match these filters.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-border-default">
-                  <thead className="bg-surface-bg">
-                    <tr>
-                      {[
-                        'Date',
-                        'Employee',
-                        'Requested in',
-                        'Requested out',
-                        'Reason',
-                        'Status',
-                        '',
-                      ].map((header) => (
-                        <th
-                          key={header || 'actions'}
-                          scope="col"
-                          className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
-                        >
-                          {header}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border-subtle">
-                    {requests.map((request) => (
-                      <tr key={request.regularizationRequestId}>
-                        <td className="px-4 py-3 text-sm text-text-primary">
-                          {formatDate(request.attendanceDate)}
-                        </td>
-                        <td className="px-4 py-3 text-sm text-text-primary">
-                          {request.employeeName ?? '-'}
-                          <span className="ml-2 font-mono text-xs text-text-muted">
-                            {request.employeeCode}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-sm text-text-secondary">
-                          {formatDateTime(request.requestedCheckInAt)}
-                        </td>
-                        <td className="px-4 py-3 text-sm text-text-secondary">
-                          {formatDateTime(request.requestedCheckOutAt)}
-                        </td>
-                        <td className="px-4 py-3 text-sm text-text-secondary">{request.reason}</td>
-                        <td className="px-4 py-3 text-sm">
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full ${
-                              REGULARIZATION_STATUS_CLASSES[request.status]
-                            }`}
-                          >
-                            {request.status}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-right text-sm">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelected(request)
-                              setActionError(null)
-                              setSuccessMessage(null)
-                              reset({ reviewRemarks: request.reviewRemarks ?? '' })
-                            }}
-                            className="text-brand-blue hover:underline"
-                          >
-                            Review
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {totalPages > 1 && (
-              <div className="flex items-center justify-between px-4 py-3 border-t border-border-default">
-                <p className="text-sm text-text-secondary">
-                  Page {page + 1} of {totalPages}
-                </p>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    disabled={page === 0}
-                    onClick={() => setPage((current) => Math.max(current - 1, 0))}
-                    className="px-3 py-1.5 text-sm font-medium text-text-secondary bg-white border border-border-default rounded-lg hover:bg-surface-hover disabled:opacity-50"
-                  >
-                    Previous
-                  </button>
-                  <button
-                    type="button"
-                    disabled={page + 1 >= totalPages}
-                    onClick={() => setPage((current) => current + 1)}
-                    className="px-3 py-1.5 text-sm font-medium text-text-secondary bg-white border border-border-default rounded-lg hover:bg-surface-hover disabled:opacity-50"
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
+        <DataTable
+          data={requestsQuery.data?.content}
+          columns={columns}
+          rowKey={(request) => request.regularizationRequestId}
+          loading={requestsQuery.isLoading}
+          error={requestsQuery.isError ? requestsQuery.error : undefined}
+          onRetry={() => requestsQuery.refetch()}
+          caption="Regularization requests"
+          empty={{ title: "No regularization requests match these filters." }}
+          pagination={{ page, totalPages, totalElements: requestsQuery.data?.totalElements ?? 0, onPageChange: setPage }}
+        />
         {selected && (
-          <form
+          <Card as="form"
             onSubmit={handleSubmit((values) =>
               selected.status === 'PENDING'
                 ? approveMutation.mutate(values)
                 : rejectMutation.mutate(values)
             )}
-            className="bg-white rounded-xl border border-border-default shadow-sm p-4 space-y-4"
+            className="p-4 space-y-4" padded={false}
           >
             <div>
               <h2 className="text-lg font-semibold text-text-primary">
@@ -419,7 +335,7 @@ export function RegularizationReviewPage() {
                 </div>
               </>
             )}
-          </form>
+          </Card>
         )}
       </div>
     </RequirePermission>

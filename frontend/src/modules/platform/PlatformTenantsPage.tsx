@@ -4,6 +4,11 @@ import { useSearchParams } from 'react-router-dom'
 import { api } from '../../services/api'
 import { useAuth } from '../../auth/AuthContext'
 import { Badge, type BadgeTone } from '../../components/ui/Badge'
+import { Button } from '../../components/ui/Button'
+import { Card } from '../../components/ui/Card'
+import { DataTable, type Column } from '../../components/ui/DataTable'
+import { PageHeader } from '../../components/ui/PageHeader'
+import { useToast } from '../../components/ui/toastContext'
 import type { PageResponse, PlatformTenantSummary } from '../../types/auth'
 
 const PAGE_SIZE = 10
@@ -30,6 +35,7 @@ function statusTone(status: number): BadgeTone {
 
 export function PlatformTenantsPage() {
   const { user } = useAuth()
+  const { push } = useToast()
   const queryClient = useQueryClient()
   const [page, setPage] = useState(0)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -59,22 +65,27 @@ export function PlatformTenantsPage() {
       await api.patch(`/platform/tenants/${tenantId}/status`, { status })
     },
     onSuccess: async () => {
+      push({ tone: 'success', title: 'Tenant status updated.' })
       setActionError(null)
       await queryClient.invalidateQueries({ queryKey: ['platform-tenants'] })
     },
     onError: () => {
-      setActionError('Unable to update the tenant status. Please try again.')
+      push({
+        tone: 'error',
+        title: 'Unable to update tenant status',
+        description: 'Please try again.',
+      })
     },
   })
 
   if (!isPlatformAdmin) {
     return (
-      <div className="max-w-2xl mx-auto bg-white rounded-xl border border-border-default shadow-sm p-6">
+      <Card className="max-w-2xl mx-auto p-6" padded={false}>
         <h1 className="text-lg font-semibold text-text-primary">Access denied</h1>
         <p className="text-sm text-text-secondary mt-2">
           This area requires the PLATFORM_ADMIN role.
         </p>
-      </div>
+      </Card>
     )
   }
 
@@ -84,12 +95,68 @@ export function PlatformTenantsPage() {
       : tenantsQuery.data.content
     : []
 
+  const columns: Column<PlatformTenantSummary>[] = [
+    {
+      key: 'tenant',
+      header: 'Tenant',
+      render: (tenant) => (
+        <div>
+          <div className="font-medium text-text-primary">{tenant.displayName}</div>
+          <div className="font-mono text-xs text-text-muted">{tenant.slug}</div>
+        </div>
+      ),
+    },
+    {
+      key: 'email',
+      header: 'Business email',
+      render: (tenant) => tenant.businessEmail,
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (tenant) => (
+        <Badge tone={statusTone(tenant.status)}>{statusLabel(tenant.status)}</Badge>
+      ),
+    },
+    {
+      key: 'created',
+      header: 'Created',
+      render: (tenant) => new Date(tenant.createdAt).toLocaleDateString(),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      render: (tenant) =>
+        tenant.status === 1 ? (
+          <Button
+            variant="destructive"
+            size="sm"
+            onClick={() =>
+              statusMutation.mutate({ tenantId: tenant.tenantId, status: 'SUSPENDED' })
+            }
+            disabled={statusMutation.isPending}
+          >
+            Suspend
+          </Button>
+        ) : (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() =>
+              statusMutation.mutate({ tenantId: tenant.tenantId, status: 'ACTIVE' })
+            }
+            disabled={statusMutation.isPending}
+          >
+            Activate
+          </Button>
+        ),
+    },
+  ]
+
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-semibold text-text-primary">Tenants</h1>
-        <p className="text-text-secondary mt-1">Platform-wide tenant registry.</p>
-      </div>
+      <PageHeader title="Tenants" description="Platform-wide tenant registry." />
 
       {tenantFilter && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-default bg-surface-muted px-4 py-2 text-sm">
@@ -112,124 +179,29 @@ export function PlatformTenantsPage() {
         </div>
       )}
 
-      {tenantsQuery.isLoading && (
-        <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
-          Loading tenants...
-        </div>
-      )}
-
-      {tenantsQuery.isError && (
-        <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
-          <p className="text-red-700 text-sm">Unable to load tenants.</p>
-          <button
-            onClick={() => tenantsQuery.refetch()}
-            className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-          >
-            Retry
-          </button>
-        </div>
-      )}
-
-      {tenantsQuery.data && (
-        <>
-          <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-hidden">
-            <table className="min-w-full divide-y divide-border-default text-sm">
-              <thead className="bg-surface-bg">
-                <tr>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Tenant</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Business email</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Status</th>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Created</th>
-                  <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-text-muted">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border-subtle">
-                {visibleTenants.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="px-4 py-6 text-center text-text-muted">
-                      No tenants found.
-                    </td>
-                  </tr>
-                ) : (
-                  visibleTenants.map((tenant) => (
-                    <tr key={tenant.tenantId}>
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-text-primary">{tenant.displayName}</div>
-                        <div className="text-text-muted font-mono text-xs">{tenant.slug}</div>
-                      </td>
-                      <td className="px-4 py-3 text-text-secondary">{tenant.businessEmail}</td>
-                      <td className="px-4 py-3">
-                        <Badge tone={statusTone(tenant.status)}>
-                          {statusLabel(tenant.status)}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3 text-text-secondary">
-                        {new Date(tenant.createdAt).toLocaleDateString()}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        {tenant.status === 1 ? (
-                          <button
-                            onClick={() =>
-                              statusMutation.mutate({
-                                tenantId: tenant.tenantId,
-                                status: 'SUSPENDED',
-                              })
-                            }
-                            disabled={statusMutation.isPending}
-                            className="px-3 py-1.5 text-xs font-medium text-red-700 bg-red-50 rounded-lg hover:bg-red-100 disabled:opacity-50"
-                          >
-                            Suspend
-                          </button>
-                        ) : (
-                          <button
-                            onClick={() =>
-                              statusMutation.mutate({
-                                tenantId: tenant.tenantId,
-                                status: 'ACTIVE',
-                              })
-                            }
-                            disabled={statusMutation.isPending}
-                            className="px-3 py-1.5 text-xs font-medium text-green-700 bg-green-50 rounded-lg hover:bg-green-100 disabled:opacity-50"
-                          >
-                            Activate
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="flex items-center justify-between text-sm text-text-secondary">
-            <span>
-              {tenantFilter
-                ? `${visibleTenants.length} matching tenant`
-                : `Page ${tenantsQuery.data.page + 1} of ${Math.max(
-                    tenantsQuery.data.totalPages,
-                    1
-                  )} · ${tenantsQuery.data.totalElements} tenants`}
-            </span>
-            <div className={`flex gap-2 ${tenantFilter ? 'invisible' : ''}`}>
-              <button
-                onClick={() => setPage((current) => Math.max(current - 1, 0))}
-                disabled={page === 0}
-                className="px-3 py-1.5 rounded-lg border border-border-default disabled:opacity-50"
-              >
-                Previous
-              </button>
-              <button
-                onClick={() => setPage((current) => current + 1)}
-                disabled={page + 1 >= tenantsQuery.data.totalPages}
-                className="px-3 py-1.5 rounded-lg border border-border-default disabled:opacity-50"
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        </>
-      )}
+      <DataTable
+        data={visibleTenants}
+        columns={columns}
+        rowKey={(tenant) => tenant.tenantId}
+        loading={tenantsQuery.isLoading}
+        error={tenantsQuery.isError ? tenantsQuery.error : undefined}
+        onRetry={() => tenantsQuery.refetch()}
+        caption="Tenants"
+        empty={{
+          title: tenantFilter ? 'No tenant matches that slug.' : 'No tenants found.',
+          description: tenantFilter ? 'Clear the filter to see the registry.' : undefined,
+        }}
+        pagination={
+          !tenantFilter && tenantsQuery.data
+            ? {
+                page: tenantsQuery.data.page,
+                totalPages: tenantsQuery.data.totalPages,
+                totalElements: tenantsQuery.data.totalElements,
+                onPageChange: setPage,
+              }
+            : undefined
+        }
+      />
     </div>
   )
 }

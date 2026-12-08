@@ -25,7 +25,7 @@ plan's traceability matrix assigns to the phase.
 | B — Contract & DoD | 14 | 13 | 1 | 0 | COMPLETE 2026-12-07 (API-005 BLOCKED, deferred to F) |
 | C — Frontend foundation | 24 | 24 | 0 | 0 | COMPLETE 2026-12-07 |
 | D — Dashboard v2 | 14 | 14 | 0 | 0 | COMPLETE 2026-12-08 |
-| E — Module polish | 9 | — | — | — | PENDING |
+| E — Module polish | 9 | 9 | 0 | 0 | COMPLETE 2026-12-08 |
 | F — Hardening | 10 | — | — | — | PENDING |
 | G — Release readiness | 1 | — | — | — | PENDING |
 | Post-1.0 (accepted deferrals) | 8 | — | — | — | ACCEPTED |
@@ -43,6 +43,12 @@ shipped in Phase C and the per-module adoption is the Phase E row of the same ID
 Phase D in scope: DASH-001…DASH-013 and DOC-005. DASH-010 was completed in
 Phase C; Phase D re-verifies it and counts it in the 14. BE-005 was completed in
 Phase B and is re-verified here through the employee month tiles.
+
+Phase E in scope: BE-007, FE-001 (adoption), FE-004, FE-007, FE-008, DS-004,
+DS-005, DOC-003 and GAP-014. The split Phase C IDs (DS-001, DS-002, FE-005,
+FE-006) also complete their per-module adoption here. Phase E is committed as
+`fix(modules): close FE-001, FE-004, FE-007, FE-008, DS-001, DS-002, DS-004,
+DS-005, BE-007 — phase E`; evidence is `PHASE_10_E_REPORT.md`.
 
 ---
 
@@ -1746,3 +1752,16 @@ Original finding bodies above are unchanged. This log is append-only.
 | FE-005 | RESOLVED (reclassified: split) | C→E | same | `Skeleton`, `SkeletonText`, `SkeletonTable`, `SkeletonCards` ship; `DataTable` renders the table skeleton while loading. Remaining text-only loaders are migrated in Phase E. |
 | FE-006 | RESOLVED (reclassified: split) | C→E | same | `ErrorState` (shows `code` + `correlationId`, retry) and `AppErrorBoundary` around the shell outlet; `States.test.tsx` and `AppErrorBoundary.test.tsx` pass. Per-page error adoption is Phase E. |
 | FE-010 | RESOLVED | C | same | `DashboardLayout.test.tsx` covers employee, manager, HR admin and platform admin, plus skip link, account menu and denial states. |
+| FE-001 (E adoption) | RESOLVED | E | `fix(modules): close FE-001, FE-004, FE-007, FE-008, DS-001, DS-002, DS-004, DS-005, BE-007 — phase E` | All module mutations that previously rendered inline success state now also enqueue a success toast; API failures enqueue an error toast with the API message while preserving the inline field/form error. Remaining banners were removed so screen readers hear one announcement. |
+| FE-004 | RESOLVED | E | same | `EmployeePicker` is a 250 ms-debounced ARIA combobox over `GET /employees?q=` (20 active results), wired into the attendance employee filter/manual entry and the leave-approvals employee filter. It replaces the truncating `<select>` at 100 records. |
+| FE-007 | RESOLVED | E | same | `AllowedSort` maps allow-listed query values to entity properties; employees, attendance, leave, shifts and all five org masters accept `sort`/`direction`, and unknown fields return `400 VALIDATION_ERROR`. Employees, attendance, leave approvals and shifts drive it from `DataTable`; `API_DESIGN.md` documents each field list. `AllowedSortTest` and `ListSortingIT` cover mapping and rejection. |
+| FE-008 | RESOLVED | E | same | The redundant `recordsQuery.refetch()` in the attendance filter submit path is gone; the state update drives the query key exactly once. `AttendanceListPage.test.tsx` asserts a single list request per apply. |
+| DS-004 | RESOLVED | E | same | Org masters, leave types/policies, holidays, attendance policy/period locks, leave requests and shift forms use RHF with `zodResolver`; dynamic org schemas are built from the field definitions. Manual `useState` validation remains only in the employee sub-resource panels, which are outside the Phase E form set. |
+| DS-005 | RESOLVED | E | same | Employee Detail has URL-synced Overview/History/Shift tabs; Shift Detail has URL-synced Overview/Assignments tabs (Assignments only with `SHIFT_ASSIGNMENT_READ`). Both use the shared roving-tabindex `Tabs`. |
+| BE-007 | RESOLVED | E | same | `GET /api/v1/scheduler/jobs` returns both supported jobs plus the caller tenant's latest `JobRun` (no schema change). `/dashboard/operations` is gated by `SCHEDULER_JOB_RUN`, shows last run/status/processed/finished, and triggers each job through the audited POST endpoint. `SchedulerTenantIsolationIT` asserts the read model and unrun-job null. |
+| DOC-003 | RESOLVED | E | same | `docs/PHASE_10_E_REPORT.md` records the per-route state matrix, the primitive adoption decisions, gate results and seven screenshots under `docs/assets/phase-10/modules/`. |
+| GAP-014 | RESOLVED (decision recorded) | E | same | Decision: no separate manager-provisioning UI in Phase 10. Managers are employees with `EMPLOYEE_READ_TEAM`; account provisioning stays the HR-driven employee flow (D-25) and role assignment remains an operator action. Recorded in `PHASE_10_E_REPORT.md`; revisit only if role assignment becomes self-service. |
+| DS-001 (E adoption) | RESOLVED | E | same | `grep -c "bg-white rounded-xl" frontend/src` is **0**; module card wrappers use `Card` (or `Card as="form"|"section"`) and the two exported class constants. |
+| DS-002 (E adoption) | RESOLVED | E | same | List/form/detail module routes use `PageHeader` (employees, attendance, leave, org masters, shifts, platform, audit, operations, policy, holidays, locks, profile and team). Detail pages that need an inline status/action header keep their bespoke header. |
+| FE-005 (E adoption) | RESOLVED | E | same | Migrated list routes render `DataTable`'s skeleton while loading and `SkeletonCards` on Operations; no migrated route falls back to a text-only loader. |
+| FE-006 (E adoption) | RESOLVED | E | same | Migrated list routes pass query errors to `DataTable`, which renders `ErrorState` with code/correlationId and Retry. Detail/legacy sub-resource panels retain their inline error copy pending the residual work listed in the Phase E report. |

@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useToast } from '../../components/ui/toastContext'
+import { PageHeader } from '../../components/ui/PageHeader'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -23,7 +25,15 @@ import {
   LEAVE_STATUS_CLASSES,
   LEAVE_STATUS_LABELS,
 } from './format'
-import { HALF_DAY_SIDES, LEAVE_STATUSES, type LeaveRequestStatus } from './types'
+import {
+  HALF_DAY_SIDES,
+  LEAVE_STATUSES,
+  type LeaveBalance,
+  type LeaveRequest,
+  type LeaveRequestStatus,
+} from './types'
+import { Card } from '../../components/ui/Card'
+import { DataTable, type Column } from '../../components/ui/DataTable'
 
 const applySchema = z
   .object({
@@ -58,6 +68,20 @@ const emptyForm: ApplyFormValues = {
 }
 
 export function MyLeavePage() {
+  const { push } = useToast()
+  const notifySuccess = (message: string) => {
+    setSuccessMessage(message)
+    push({ tone: 'success', title: message })
+  }
+  const notifyFailure = (
+    error: unknown,
+    fallback: string,
+    setInline: (message: string | null) => void
+  ) => {
+    const description = apiErrorMessage(error, fallback)
+    setInline(description)
+    push({ tone: 'error', title: fallback, description })
+  }
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const { confirm, dialog } = useConfirm()
@@ -65,7 +89,7 @@ export function MyLeavePage() {
   const [status, setStatus] = useState('')
   const [previewEnabled, setPreviewEnabled] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
-  const [successMessage, setSuccessMessage] = useState<string | null>(null)
+  const [, setSuccessMessage] = useState<string | null>(null)
 
   const canCreate = user?.permissions.includes('LEAVE_REQUEST_SELF_CREATE') ?? false
 
@@ -144,7 +168,7 @@ export function MyLeavePage() {
       }),
     onSuccess: () => {
       setFormError(null)
-      setSuccessMessage('Leave request submitted for approval.')
+      notifySuccess('Leave request submitted for approval.')
       setPreviewEnabled(false)
       reset(emptyForm)
       queryClient.invalidateQueries({ queryKey: ['leave-requests'] })
@@ -152,7 +176,7 @@ export function MyLeavePage() {
     },
     onError: (error) => {
       setSuccessMessage(null)
-      setFormError(apiErrorMessage(error, 'Unable to submit the leave request.'))
+      notifyFailure(error, 'Unable to submit the leave request.', setFormError)
     },
   })
 
@@ -161,12 +185,12 @@ export function MyLeavePage() {
       cancelLeave(requestId, { cancellationReason: 'Cancelled from self-service' }),
     onSuccess: () => {
       setFormError(null)
-      setSuccessMessage('Leave request cancelled.')
+      notifySuccess('Leave request cancelled.')
       queryClient.invalidateQueries({ queryKey: ['leave-requests'] })
     },
     onError: (error) => {
       setSuccessMessage(null)
-      setFormError(apiErrorMessage(error, 'Unable to cancel the leave request.'))
+      notifyFailure(error, 'Unable to cancel the leave request.', setFormError)
     },
   })
 
@@ -176,8 +200,100 @@ export function MyLeavePage() {
       label: `${type.leaveTypeCode} · ${type.leaveTypeName}${type.paid ? '' : ' (unpaid)'}`,
     })) ?? []
 
-  const balances = balancesQuery.data ?? []
-  const requests = requestsQuery.data?.content ?? []
+
+  const balanceColumns: Column<LeaveBalance>[] = [
+    {
+      key: 'type',
+      header: 'Leave type',
+      render: (balance) => (
+        <span className="font-medium text-text-primary">
+          {balance.leaveTypeName ?? balance.leaveTypeCode ?? 'Leave'}
+        </span>
+      ),
+    },
+    { key: 'opening', header: 'Opening', render: (balance) => formatDays(balance.openingDays) },
+    { key: 'used', header: 'Used', render: (balance) => formatDays(balance.usedDays) },
+    {
+      key: 'adjusted',
+      header: 'Adjusted',
+      render: (balance) => formatDays(balance.adjustedDays),
+    },
+    {
+      key: 'available',
+      header: 'Available',
+      render: (balance) => (
+        <span className="font-semibold text-text-primary">
+          {formatDays(balance.balanceDays)}
+        </span>
+      ),
+    },
+  ]
+
+  const requestColumns: Column<LeaveRequest>[] = [
+    {
+      key: 'type',
+      header: 'Type',
+      render: (request) => (
+        <span className="font-medium text-text-primary">
+          {request.leaveTypeName ?? request.leaveTypeCode ?? 'Leave'}
+        </span>
+      ),
+    },
+    {
+      key: 'dates',
+      header: 'Dates',
+      render: (request) =>
+        `${formatLeaveDate(request.startDate)} – ${formatLeaveDate(request.endDate)}${
+          request.halfDay ? ` (${request.halfDaySide?.toLowerCase()})` : ''
+        }`,
+    },
+    { key: 'days', header: 'Days', render: (request) => formatDays(request.totalDays) },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (request) => (
+        <span
+          className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${
+            LEAVE_STATUS_CLASSES[request.status as LeaveRequestStatus] ??
+            'bg-surface-muted text-text-secondary'
+          }`}
+        >
+          {LEAVE_STATUS_LABELS[request.status as LeaveRequestStatus] ?? request.status}
+        </span>
+      ),
+    },
+    { key: 'reason', header: 'Reason', render: (request) => request.reason },
+    {
+      key: 'applied',
+      header: 'Applied',
+      render: (request) => formatLeaveDate(request.appliedAt),
+    },
+    {
+      key: 'actions',
+      header: '',
+      align: 'right',
+      render: (request) =>
+        request.status === 'PENDING' ? (
+          <button
+            type="button"
+            onClick={async () => {
+              const confirmed = await confirm({
+                title: 'Cancel leave request?',
+                description: 'The request is withdrawn and the reserved days are released.',
+                confirmLabel: 'Cancel request',
+                tone: 'destructive',
+              })
+              if (confirmed) {
+                cancelMutation.mutate(request.leaveRequestId)
+              }
+            }}
+            className="text-red-700 hover:underline"
+          >
+            Cancel
+          </button>
+        ) : null,
+    },
+  ]
 
   return (
     <RequireAnyPermission
@@ -185,15 +301,9 @@ export function MyLeavePage() {
     >
       <div className="max-w-6xl mx-auto space-y-4">
         {dialog}
-        <div>
-          <h1 className="text-2xl font-semibold text-text-primary">My Leave</h1>
-          <p className="text-text-secondary mt-1">
-            Apply for leave, track approvals, and review your balances and ledger-backed
-            entitlement.
-          </p>
-        </div>
+        <PageHeader title="My Leave" description="Apply for leave, track approvals, and review your balances and ledger-backed entitlement." />
 
-        <div className="bg-white rounded-xl border border-border-default shadow-sm p-4">
+        <Card className="p-4" padded={false}>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <h2 className="text-lg font-semibold text-text-primary">Balances</h2>
@@ -214,78 +324,26 @@ export function MyLeavePage() {
             </label>
           </div>
 
-          {balancesQuery.isLoading && (
-            <p className="mt-4 text-sm text-text-secondary">Loading leave balances...</p>
-          )}
-          {balancesQuery.isError && (
-            <div className="mt-4">
-              <p className="text-sm text-red-700">Unable to load leave balances.</p>
-              <button
-                type="button"
-                onClick={() => balancesQuery.refetch()}
-                className="mt-2 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-              >
-                Retry
-              </button>
-            </div>
-          )}
-          {balancesQuery.isSuccess && balances.length === 0 && (
-            <p className="mt-4 text-sm text-text-secondary">
-              No leave balances are configured for {year}.
-            </p>
-          )}
-          {balancesQuery.isSuccess && balances.length > 0 && (
-            <div className="mt-4 overflow-x-auto">
-              <table className="min-w-full divide-y divide-border-default">
-                <thead className="bg-surface-bg">
-                  <tr>
-                    {['Leave type', 'Opening', 'Used', 'Adjusted', 'Available'].map(
-                      (header) => (
-                        <th
-                          key={header}
-                          scope="col"
-                          className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
-                        >
-                          {header}
-                        </th>
-                      )
-                    )}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-subtle">
-                  {balances.map((balance) => (
-                    <tr key={balance.leaveBalanceId}>
-                      <td className="px-4 py-3 text-sm font-medium text-text-primary">
-                        {balance.leaveTypeName ?? balance.leaveTypeCode ?? 'Leave'}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">
-                        {formatDays(balance.openingDays)}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">
-                        {formatDays(balance.usedDays)}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">
-                        {formatDays(balance.adjustedDays)}
-                      </td>
-                      <td className="px-4 py-3 text-sm font-semibold text-text-primary">
-                        {formatDays(balance.balanceDays)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+          <DataTable
+            data={balancesQuery.data}
+            columns={balanceColumns}
+            rowKey={(balance) => balance.leaveBalanceId}
+            loading={balancesQuery.isLoading}
+            error={balancesQuery.isError ? balancesQuery.error : undefined}
+            onRetry={() => balancesQuery.refetch()}
+            caption={"My leave balances"}
+            empty={{ title: "No leave balances are configured for " + year + "." }}
+          />
+        </Card>
 
         {canCreate && (
-          <form
+          <Card as="form"
             onSubmit={handleSubmit((values) => {
               setFormError(null)
               setSuccessMessage(null)
               applyMutation.mutate(values)
             })}
-            className="bg-white rounded-xl border border-border-default shadow-sm p-4 space-y-4"
+            className="p-4 space-y-4" padded={false}
             noValidate
           >
             <h2 className="text-lg font-semibold text-text-primary">Apply for leave</h2>
@@ -409,15 +467,10 @@ export function MyLeavePage() {
                 {formError}
               </div>
             )}
-            {successMessage && (
-              <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-                {successMessage}
-              </div>
-            )}
-          </form>
+          </Card>
         )}
 
-        <div className="bg-white rounded-xl border border-border-default shadow-sm p-4">
+        <Card className="p-4" padded={false}>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <h2 className="text-lg font-semibold text-text-primary">My requests</h2>
@@ -442,105 +495,17 @@ export function MyLeavePage() {
             </label>
           </div>
 
-          {requestsQuery.isLoading && (
-            <p className="mt-4 text-sm text-text-secondary">Loading leave requests...</p>
-          )}
-          {requestsQuery.isError && (
-            <div className="mt-4">
-              <p className="text-sm text-red-700">Unable to load leave requests.</p>
-              <button
-                type="button"
-                onClick={() => requestsQuery.refetch()}
-                className="mt-2 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-              >
-                Retry
-              </button>
-            </div>
-          )}
-          {requestsQuery.isSuccess && requests.length === 0 && (
-            <p className="mt-4 text-sm text-text-secondary">You have no leave requests yet.</p>
-          )}
-          {requestsQuery.isSuccess && requests.length > 0 && (
-            <div className="mt-4 overflow-x-auto">
-              <table className="min-w-full divide-y divide-border-default">
-                <thead className="bg-surface-bg">
-                  <tr>
-                    {[
-                      'Type',
-                      'Dates',
-                      'Days',
-                      'Status',
-                      'Reason',
-                      'Applied',
-                      '',
-                    ].map((header) => (
-                      <th
-                        key={header || 'actions'}
-                        scope="col"
-                        className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
-                      >
-                        {header}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-subtle">
-                  {requests.map((request) => (
-                    <tr key={request.leaveRequestId}>
-                      <td className="px-4 py-3 text-sm font-medium text-text-primary">
-                        {request.leaveTypeName ?? request.leaveTypeCode ?? 'Leave'}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">
-                        {formatLeaveDate(request.startDate)} –{' '}
-                        {formatLeaveDate(request.endDate)}
-                        {request.halfDay ? ` (${request.halfDaySide?.toLowerCase()})` : ''}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">
-                        {formatDays(request.totalDays)}
-                      </td>
-                      <td className="px-4 py-3 text-sm">
-                        <span
-                          className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${
-                            LEAVE_STATUS_CLASSES[request.status as LeaveRequestStatus] ??
-                            'bg-surface-muted text-text-secondary'
-                          }`}
-                        >
-                          {LEAVE_STATUS_LABELS[request.status as LeaveRequestStatus] ??
-                            request.status}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">{request.reason}</td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">
-                        {formatLeaveDate(request.appliedAt)}
-                      </td>
-                      <td className="px-4 py-3 text-right text-sm">
-                        {request.status === 'PENDING' && (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              const confirmed = await confirm({
-                                title: 'Cancel leave request?',
-                                description: 'The request is withdrawn and the reserved days are released.',
-                                confirmLabel: 'Cancel request',
-                                tone: 'destructive',
-                              })
-                              if (confirmed) {
-                                cancelMutation.mutate(request.leaveRequestId)
-                              }
-                            }}
-                            className="text-red-700 hover:underline"
-                          >
-                            Cancel
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+          <DataTable
+            data={requestsQuery.data?.content}
+            columns={requestColumns}
+            rowKey={(request) => request.leaveRequestId}
+            loading={requestsQuery.isLoading}
+            error={requestsQuery.isError ? requestsQuery.error : undefined}
+            onRetry={() => requestsQuery.refetch()}
+            caption="My leave requests"
+            empty={{ title: "You have no leave requests yet." }}
+          />
+        </Card>
       </div>
     </RequireAnyPermission>
   )

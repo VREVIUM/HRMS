@@ -1,4 +1,8 @@
 import { useEffect, useState } from 'react'
+import { useToast } from '../../components/ui/toastContext'
+import { PageHeader } from '../../components/ui/PageHeader'
+import { Card } from '../../components/ui/Card'
+import { DataTable, type Column } from '../../components/ui/DataTable'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -103,12 +107,26 @@ const emptyPolicy: PolicyFormValues = {
 }
 
 export function LeavePoliciesPage() {
+  const { push } = useToast()
+  const notifySuccess = (message: string) => {
+    setSuccessMessage(message)
+    push({ tone: 'success', title: message })
+  }
+  const notifyFailure = (
+    error: unknown,
+    fallback: string,
+    setInline: (message: string | null) => void
+  ) => {
+    const description = apiErrorMessage(error, fallback)
+    setInline(description)
+    push({ tone: 'error', title: fallback, description })
+  }
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const { confirm, dialog } = useConfirm()
   const [editing, setEditing] = useState<LeavePolicy | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
-  const [successMessage, setSuccessMessage] = useState<string | null>(null)
+  const [, setSuccessMessage] = useState<string | null>(null)
 
   const canWrite = user?.permissions.includes('LEAVE_POLICY_WRITE') ?? false
   const canReadLocations =
@@ -209,14 +227,14 @@ export function LeavePoliciesPage() {
     },
     onSuccess: () => {
       setFormError(null)
-      setSuccessMessage(editing ? 'Leave policy updated.' : 'Leave policy created.')
+      notifySuccess(editing ? 'Leave policy updated.' : 'Leave policy created.')
       setEditing(null)
       reset(emptyPolicy)
       queryClient.invalidateQueries({ queryKey: ['leave-policies'] })
     },
     onError: (error) => {
       setSuccessMessage(null)
-      setFormError(apiErrorMessage(error, 'Unable to save the leave policy.'))
+      notifyFailure(error, 'Unable to save the leave policy.', setFormError)
     },
   })
 
@@ -224,13 +242,13 @@ export function LeavePoliciesPage() {
     mutationFn: deleteLeavePolicy,
     onSuccess: () => {
       setFormError(null)
-      setSuccessMessage('Leave policy deleted.')
+      notifySuccess('Leave policy deleted.')
       setEditing(null)
       queryClient.invalidateQueries({ queryKey: ['leave-policies'] })
     },
     onError: (error) => {
       setSuccessMessage(null)
-      setFormError(apiErrorMessage(error, 'Unable to delete the leave policy.'))
+      notifyFailure(error, 'Unable to delete the leave policy.', setFormError)
     },
   })
 
@@ -246,28 +264,114 @@ export function LeavePoliciesPage() {
       label: `${location.workLocationCode} · ${location.workLocationName}`,
     })) ?? []
 
-  const policies = policiesQuery.data ?? []
+
+  const columns: Column<LeavePolicy>[] = [
+    {
+      key: 'type',
+      header: 'Leave type',
+      render: (policy) => (
+        <span className="font-medium text-text-primary">
+          {policy.leaveTypeName ?? policy.leaveTypeCode ?? 'Leave'}
+        </span>
+      ),
+    },
+    {
+      key: 'entitlement',
+      header: 'Entitlement',
+      render: (policy) => `${formatDays(policy.annualEntitlementDays)} days`,
+    },
+    { key: 'accrual', header: 'Accrual', render: (policy) => policy.accrualFrequency },
+    {
+      key: 'carry',
+      header: 'Carry forward',
+      render: (policy) =>
+        policy.carryForwardEnabled
+          ? `${formatDays(policy.maxCarryForwardDays)} days`
+          : 'No',
+    },
+    { key: 'halfDay', header: 'Half day', render: (policy) => (policy.halfDayAllowed ? 'Yes' : 'No') },
+    {
+      key: 'consecutive',
+      header: 'Consecutive',
+      render: (policy) => policy.maxConsecutiveDays ?? '-',
+    },
+    {
+      key: 'effective',
+      header: 'Effective',
+      render: (policy) =>
+        `${formatLeaveDate(policy.effectiveFrom)} – ${
+          policy.effectiveTo ? formatLeaveDate(policy.effectiveTo) : 'Open'
+        }`,
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (policy) => (
+        <span
+          className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${
+            policy.active
+              ? 'bg-green-100 text-green-800'
+              : 'bg-surface-muted text-text-secondary'
+          }`}
+        >
+          {policy.active ? 'Active' : 'Inactive'}
+        </span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: '',
+      align: 'right',
+      render: (policy) =>
+        canWrite ? (
+          <div className="flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setEditing(policy)
+                setFormError(null)
+                setSuccessMessage(null)
+              }}
+              className="text-brand-blue hover:underline"
+            >
+              Edit
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                const confirmed = await confirm({
+                  title: 'Delete leave policy?',
+                  description: 'Employees will no longer accrue leave under this policy.',
+                  confirmLabel: 'Delete',
+                  tone: 'destructive',
+                })
+                if (confirmed) {
+                  deleteMutation.mutate(policy.leavePolicyId)
+                }
+              }}
+              className="text-red-700 hover:underline"
+            >
+              Delete
+            </button>
+          </div>
+        ) : null,
+    },
+  ]
 
   return (
     <RequirePermission permission="LEAVE_POLICY_READ">
       <div className="max-w-6xl mx-auto space-y-4">
         {dialog}
-        <div>
-          <h1 className="text-2xl font-semibold text-text-primary">Leave Policies</h1>
-          <p className="text-text-secondary mt-1">
-            Configure entitlement, accrual, carry-forward, half-day and approval rules per
-            leave type and location.
-          </p>
-        </div>
+        <PageHeader title="Leave Policies" description="Configure entitlement, accrual, carry-forward, half-day and approval rules per leave type and location." />
 
         {canWrite && (
-          <form
+          <Card as="form"
             onSubmit={handleSubmit((values) => {
               setFormError(null)
               setSuccessMessage(null)
               saveMutation.mutate(values)
             })}
-            className="bg-white rounded-xl border border-border-default shadow-sm p-4 space-y-4"
+            className="p-4 space-y-4" padded={false}
             noValidate
           >
             <div className="flex items-center justify-between">
@@ -432,11 +536,6 @@ export function LeavePoliciesPage() {
                 {formError}
               </div>
             )}
-            {successMessage && (
-              <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-                {successMessage}
-              </div>
-            )}
             <button
               type="submit"
               disabled={isSubmitting}
@@ -444,17 +543,17 @@ export function LeavePoliciesPage() {
             >
               {editing ? 'Save changes' : 'Create leave policy'}
             </button>
-          </form>
+          </Card>
         )}
 
         {policiesQuery.isLoading && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-sm text-text-secondary">
+          <Card className="p-6 text-sm text-text-secondary" padded={false}>
             Loading leave policies...
-          </div>
+          </Card>
         )}
 
         {policiesQuery.isError && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
+          <Card className="p-6" padded={false}>
             <p className="text-sm text-red-700">Unable to load leave policies.</p>
             <button
               type="button"
@@ -463,124 +562,19 @@ export function LeavePoliciesPage() {
             >
               Retry
             </button>
-          </div>
+          </Card>
         )}
 
-        {policiesQuery.isSuccess && policies.length === 0 && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-sm text-text-secondary">
-            No leave policies configured yet.
-          </div>
-        )}
-
-        {policiesQuery.isSuccess && policies.length > 0 && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-border-default">
-                <thead className="bg-surface-bg">
-                  <tr>
-                    {[
-                      'Leave type',
-                      'Entitlement',
-                      'Accrual',
-                      'Carry forward',
-                      'Half day',
-                      'Consecutive',
-                      'Effective',
-                      'Status',
-                      '',
-                    ].map((header) => (
-                      <th
-                        key={header || 'actions'}
-                        scope="col"
-                        className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
-                      >
-                        {header}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-subtle">
-                  {policies.map((policy) => (
-                    <tr key={policy.leavePolicyId}>
-                      <td className="px-4 py-3 text-sm font-medium text-text-primary">
-                        {policy.leaveTypeName ?? policy.leaveTypeCode ?? 'Leave'}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">
-                        {formatDays(policy.annualEntitlementDays)} days
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">
-                        {policy.accrualFrequency}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">
-                        {policy.carryForwardEnabled
-                          ? `${formatDays(policy.maxCarryForwardDays)} days`
-                          : 'No'}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">
-                        {policy.halfDayAllowed ? 'Yes' : 'No'}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">
-                        {policy.maxConsecutiveDays ?? '-'}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">
-                        {formatLeaveDate(policy.effectiveFrom)}
-                        {' – '}
-                        {policy.effectiveTo
-                          ? formatLeaveDate(policy.effectiveTo)
-                          : 'Open'}
-                      </td>
-                      <td className="px-4 py-3 text-sm">
-                        <span
-                          className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${
-                            policy.active
-                              ? 'bg-green-100 text-green-800'
-                              : 'bg-surface-muted text-text-secondary'
-                          }`}
-                        >
-                          {policy.active ? 'Active' : 'Inactive'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right text-sm">
-                        {canWrite && (
-                          <div className="flex justify-end gap-3">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditing(policy)
-                                setFormError(null)
-                                setSuccessMessage(null)
-                              }}
-                              className="text-brand-blue hover:underline"
-                            >
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                const confirmed = await confirm({
-                                  title: 'Delete leave policy?',
-                                  description: 'Employees will no longer accrue leave under this policy.',
-                                  confirmLabel: 'Delete',
-                                  tone: 'destructive',
-                                })
-                                if (confirmed) {
-                                  deleteMutation.mutate(policy.leavePolicyId)
-                                }
-                              }}
-                              className="text-red-700 hover:underline"
-                            >
-                              Delete
-                            </button>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
+        <DataTable
+          data={policiesQuery.data}
+          columns={columns}
+          rowKey={(policy) => policy.leavePolicyId}
+          loading={policiesQuery.isLoading}
+          error={policiesQuery.isError ? policiesQuery.error : undefined}
+          onRetry={() => policiesQuery.refetch()}
+          caption="Leave policies"
+          empty={{ title: "No leave policies configured yet." }}
+        />
       </div>
     </RequirePermission>
   )

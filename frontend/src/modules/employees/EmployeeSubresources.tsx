@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
+import { cardClassName } from '../../components/ui/Card'
 import { useConfirm } from '../../components/ui/useConfirm'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
@@ -26,7 +27,7 @@ import {
   updateDocument,
 } from './api'
 
-const cardClasses = 'bg-white rounded-xl border border-border-default shadow-sm p-6 space-y-4'
+const cardClasses = `${cardClassName} p-6 space-y-4`
 const actionButtonClasses =
   'px-2 py-1 text-xs font-medium text-brand-blue bg-brand-blue/5 rounded-lg hover:bg-brand-blue/10'
 const deleteButtonClasses =

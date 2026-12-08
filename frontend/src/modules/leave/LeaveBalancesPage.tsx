@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { PageHeader } from '../../components/ui/PageHeader'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -20,7 +21,9 @@ import {
   formatLeaveDateTime,
   todayIsoDate,
 } from './format'
-import type { LeaveBalance } from './types'
+import type { LeaveBalance, LeaveLedgerEntry } from './types'
+import { Card } from '../../components/ui/Card'
+import { DataTable, type Column } from '../../components/ui/DataTable'
 
 const adjustSchema = z.object({
   days: z
@@ -130,8 +133,95 @@ export function LeaveBalancesPage() {
     },
   })
 
-  const balances = balancesQuery.data ?? []
-  const ledger = ledgerQuery.data ?? []
+
+  const balanceColumns: Column<LeaveBalance>[] = [
+    {
+      key: 'employee',
+      header: 'Employee',
+      render: (balance) => (
+        <span className="font-medium text-text-primary">
+          {balance.employeeName ?? balance.employeeCode ?? 'Employee'}
+        </span>
+      ),
+    },
+    {
+      key: 'type',
+      header: 'Leave type',
+      render: (balance) => balance.leaveTypeName ?? balance.leaveTypeCode ?? 'Leave',
+    },
+    { key: 'opening', header: 'Opening', render: (balance) => formatDays(balance.openingDays) },
+    { key: 'used', header: 'Used', render: (balance) => formatDays(balance.usedDays) },
+    {
+      key: 'adjusted',
+      header: 'Adjusted',
+      render: (balance) => formatDays(balance.adjustedDays),
+    },
+    {
+      key: 'available',
+      header: 'Available',
+      render: (balance) => (
+        <span className="font-semibold text-text-primary">
+          {formatDays(balance.balanceDays)}
+        </span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: '',
+      align: 'right',
+      render: (balance) => (
+        <div className="flex justify-end gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setLedgerBalance(balance)
+              setMessage(null)
+              setActionError(null)
+            }}
+            className="text-brand-blue hover:underline"
+          >
+            Ledger
+          </button>
+          {canAdjust && (
+            <button
+              type="button"
+              onClick={() => {
+                setAdjusting(balance)
+                setMessage(null)
+                setActionError(null)
+              }}
+              className="text-brand-blue hover:underline"
+            >
+              Adjust
+            </button>
+          )}
+        </div>
+      ),
+    },
+  ]
+
+  const ledgerColumns: Column<LeaveLedgerEntry>[] = [
+    {
+      key: 'entry',
+      header: 'Entry',
+      render: (entry) => (
+        <span className="font-medium text-text-primary">{entry.entryType}</span>
+      ),
+    },
+    { key: 'amount', header: 'Amount', render: (entry) => formatDays(entry.amountDays) },
+    {
+      key: 'effective',
+      header: 'Effective',
+      render: (entry) => formatLeaveDate(entry.effectiveDate),
+    },
+    { key: 'reference', header: 'Reference', render: (entry) => entry.referenceType },
+    { key: 'notes', header: 'Notes', render: (entry) => entry.notes || '-' },
+    {
+      key: 'created',
+      header: 'Created',
+      render: (entry) => formatLeaveDateTime(entry.createdAt),
+    },
+  ]
 
   return (
     <RequireAnyPermission
@@ -144,13 +234,7 @@ export function LeaveBalancesPage() {
     >
       <div className="max-w-6xl mx-auto space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-semibold text-text-primary">Leave Balances</h1>
-            <p className="text-text-secondary mt-1">
-              Review ledger-backed balances, initialize a year, and record auditable
-              adjustments.
-            </p>
-          </div>
+          <PageHeader title="Leave Balances" description="Review ledger-backed balances, initialize a year, and record auditable adjustments." />
           <label className="block text-sm font-medium text-text-secondary">
             Balance year
             <input
@@ -165,7 +249,7 @@ export function LeaveBalancesPage() {
         </div>
 
         {canInitialize && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-4">
+          <Card className="p-4" padded={false}>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="text-lg font-semibold text-text-primary">Initialize year</h2>
@@ -187,7 +271,7 @@ export function LeaveBalancesPage() {
                 Initialize {year}
               </button>
             </div>
-          </div>
+          </Card>
         )}
 
         {message && (
@@ -202,13 +286,13 @@ export function LeaveBalancesPage() {
         )}
 
         {balancesQuery.isLoading && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-sm text-text-secondary">
+          <Card className="p-6 text-sm text-text-secondary" padded={false}>
             Loading leave balances...
-          </div>
+          </Card>
         )}
 
         {balancesQuery.isError && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
+          <Card className="p-6" padded={false}>
             <p className="text-sm text-red-700">Unable to load leave balances.</p>
             <button
               type="button"
@@ -217,105 +301,27 @@ export function LeaveBalancesPage() {
             >
               Retry
             </button>
-          </div>
+          </Card>
         )}
 
-        {balancesQuery.isSuccess && balances.length === 0 && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-sm text-text-secondary">
-            No leave balances recorded for {year}.
-          </div>
-        )}
-
-        {balancesQuery.isSuccess && balances.length > 0 && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-border-default">
-                <thead className="bg-surface-bg">
-                  <tr>
-                    {[
-                      'Employee',
-                      'Leave type',
-                      'Opening',
-                      'Used',
-                      'Adjusted',
-                      'Available',
-                      '',
-                    ].map((header) => (
-                      <th
-                        key={header || 'actions'}
-                        scope="col"
-                        className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
-                      >
-                        {header}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-subtle">
-                  {balances.map((balance) => (
-                    <tr key={balance.leaveBalanceId}>
-                      <td className="px-4 py-3 text-sm font-medium text-text-primary">
-                        {balance.employeeName ?? balance.employeeCode ?? 'Employee'}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">
-                        {balance.leaveTypeName ?? balance.leaveTypeCode ?? 'Leave'}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">
-                        {formatDays(balance.openingDays)}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">
-                        {formatDays(balance.usedDays)}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">
-                        {formatDays(balance.adjustedDays)}
-                      </td>
-                      <td className="px-4 py-3 text-sm font-semibold text-text-primary">
-                        {formatDays(balance.balanceDays)}
-                      </td>
-                      <td className="px-4 py-3 text-right text-sm">
-                        <div className="flex justify-end gap-3">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setLedgerBalance(balance)
-                              setMessage(null)
-                              setActionError(null)
-                            }}
-                            className="text-brand-blue hover:underline"
-                          >
-                            Ledger
-                          </button>
-                          {canAdjust && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setAdjusting(balance)
-                                setMessage(null)
-                                setActionError(null)
-                              }}
-                              className="text-brand-blue hover:underline"
-                            >
-                              Adjust
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
+        <DataTable
+          data={balancesQuery.data}
+          columns={balanceColumns}
+          rowKey={(balance) => balance.leaveBalanceId}
+          loading={balancesQuery.isLoading}
+          error={balancesQuery.isError ? balancesQuery.error : undefined}
+          onRetry={() => balancesQuery.refetch()}
+          caption={"Leave balances"}
+          empty={{ title: "No leave balances recorded for " + year + "." }}
+        />
         {adjusting && (
-          <form
+          <Card as="form"
             onSubmit={handleSubmit((values) => {
               setMessage(null)
               setActionError(null)
               adjustMutation.mutate(values)
             })}
-            className="bg-white rounded-xl border border-border-default shadow-sm p-4 space-y-4"
+            className="p-4 space-y-4" padded={false}
             noValidate
           >
             <div className="flex items-start justify-between">
@@ -375,11 +381,11 @@ export function LeaveBalancesPage() {
             >
               Save adjustment
             </button>
-          </form>
+          </Card>
         )}
 
         {ledgerBalance && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-4 space-y-3">
+          <Card className="p-4 space-y-3" padded={false}>
             <div className="flex items-start justify-between">
               <div>
                 <h2 className="text-lg font-semibold text-text-primary">
@@ -400,70 +406,17 @@ export function LeaveBalancesPage() {
               </button>
             </div>
 
-            {ledgerQuery.isLoading && (
-              <p className="text-sm text-text-secondary">Loading ledger entries...</p>
-            )}
-            {ledgerQuery.isError && (
-              <div>
-                <p className="text-sm text-red-700">Unable to load the leave ledger.</p>
-                <button
-                  type="button"
-                  onClick={() => ledgerQuery.refetch()}
-                  className="mt-2 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-                >
-                  Retry
-                </button>
-              </div>
-            )}
-            {ledgerQuery.isSuccess && ledger.length === 0 && (
-              <p className="text-sm text-text-secondary">No ledger entries recorded yet.</p>
-            )}
-            {ledgerQuery.isSuccess && ledger.length > 0 && (
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-border-default">
-                  <thead className="bg-surface-bg">
-                    <tr>
-                      {['Entry', 'Amount', 'Effective', 'Reference', 'Notes', 'Created'].map(
-                        (header) => (
-                          <th
-                            key={header}
-                            scope="col"
-                            className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
-                          >
-                            {header}
-                          </th>
-                        )
-                      )}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border-subtle">
-                    {ledger.map((entry) => (
-                      <tr key={entry.leaveLedgerId}>
-                        <td className="px-4 py-3 text-sm font-medium text-text-primary">
-                          {entry.entryType}
-                        </td>
-                        <td className="px-4 py-3 text-sm text-text-secondary">
-                          {formatDays(entry.amountDays)}
-                        </td>
-                        <td className="px-4 py-3 text-sm text-text-secondary">
-                          {formatLeaveDate(entry.effectiveDate)}
-                        </td>
-                        <td className="px-4 py-3 text-sm text-text-secondary">
-                          {entry.referenceType}
-                        </td>
-                        <td className="px-4 py-3 text-sm text-text-secondary">
-                          {entry.notes || '-'}
-                        </td>
-                        <td className="px-4 py-3 text-sm text-text-secondary">
-                          {formatLeaveDateTime(entry.createdAt)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+            <DataTable
+              data={ledgerQuery.data}
+              columns={ledgerColumns}
+              rowKey={(entry) => entry.leaveLedgerId}
+              loading={ledgerQuery.isLoading}
+              error={ledgerQuery.isError ? ledgerQuery.error : undefined}
+              onRetry={() => ledgerQuery.refetch()}
+              caption="Leave ledger"
+              empty={{ title: "No ledger entries recorded yet." }}
+            />
+          </Card>
         )}
       </div>
     </RequireAnyPermission>

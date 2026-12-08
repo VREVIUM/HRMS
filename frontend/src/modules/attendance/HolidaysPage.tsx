@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { useToast } from '../../components/ui/toastContext'
+import { PageHeader } from '../../components/ui/PageHeader'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -14,6 +16,8 @@ import type { WorkLocation } from '../../types/org'
 import { createHoliday, deleteHoliday, fetchHolidays, updateHoliday } from './api'
 import { formatDate, yearRange } from './format'
 import type { AttendanceHoliday } from './types'
+import { Card } from '../../components/ui/Card'
+import { DataTable, type Column } from '../../components/ui/DataTable'
 
 const holidaySchema = z.object({
   holidayDate: z.string().min(1, 'Holiday date is required'),
@@ -36,13 +40,27 @@ const emptyHoliday: HolidayFormValues = {
 }
 
 export function HolidaysPage() {
+  const { push } = useToast()
+  const notifySuccess = (message: string) => {
+    setSuccessMessage(message)
+    push({ tone: 'success', title: message })
+  }
+  const notifyFailure = (
+    error: unknown,
+    fallback: string,
+    setInline: (message: string | null) => void
+  ) => {
+    const description = apiErrorMessage(error, fallback)
+    setInline(description)
+    push({ tone: 'error', title: fallback, description })
+  }
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const { confirm, dialog } = useConfirm()
   const [year, setYear] = useState(() => new Date().getFullYear())
   const [editing, setEditing] = useState<AttendanceHoliday | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
-  const [successMessage, setSuccessMessage] = useState<string | null>(null)
+  const [, setSuccessMessage] = useState<string | null>(null)
 
   const canWrite = user?.permissions.includes('ATTENDANCE_HOLIDAY_WRITE') ?? false
   const canReadWorkLocations = user?.permissions.includes('ORG_WORK_LOCATION_READ') ?? false
@@ -108,14 +126,14 @@ export function HolidaysPage() {
     },
     onSuccess: () => {
       setFormError(null)
-      setSuccessMessage(editing ? 'Holiday updated.' : 'Holiday created.')
+      notifySuccess(editing ? 'Holiday updated.' : 'Holiday created.')
       setEditing(null)
       reset({ ...emptyHoliday, holidayDate: `${year}-01-01` })
       queryClient.invalidateQueries({ queryKey: ['attendance-holidays'] })
     },
     onError: (error) => {
       setSuccessMessage(null)
-      setFormError(apiErrorMessage(error, 'Unable to save the holiday.'))
+      notifyFailure(error, 'Unable to save the holiday.', setFormError)
     },
   })
 
@@ -123,13 +141,13 @@ export function HolidaysPage() {
     mutationFn: deleteHoliday,
     onSuccess: () => {
       setFormError(null)
-      setSuccessMessage('Holiday deleted.')
+      notifySuccess('Holiday deleted.')
       setEditing(null)
       queryClient.invalidateQueries({ queryKey: ['attendance-holidays'] })
     },
     onError: (error) => {
       setSuccessMessage(null)
-      setFormError(apiErrorMessage(error, 'Unable to delete the holiday.'))
+      notifyFailure(error, 'Unable to delete the holiday.', setFormError)
     },
   })
 
@@ -139,19 +157,67 @@ export function HolidaysPage() {
       label: `${location.workLocationCode} · ${location.workLocationName}`,
     })) ?? []
 
-  const holidays = holidaysQuery.data ?? []
+  const columns: Column<AttendanceHoliday>[] = [
+    { key: 'date', header: 'Date', render: (holiday) => formatDate(holiday.holidayDate) },
+    {
+      key: 'name',
+      header: 'Holiday',
+      render: (holiday) => (
+        <span className="font-medium text-text-primary">{holiday.holidayName}</span>
+      ),
+    },
+    {
+      key: 'location',
+      header: 'Work location',
+      render: (holiday) => holiday.applicableWorkLocationName ?? 'All locations',
+    },
+    { key: 'description', header: 'Description', render: (holiday) => holiday.description || '-' },
+    {
+      key: 'actions',
+      header: '',
+      align: 'right',
+      render: (holiday) =>
+        canWrite ? (
+          <div className="flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setEditing(holiday)
+                setFormError(null)
+                setSuccessMessage(null)
+              }}
+              className="text-brand-blue hover:underline"
+            >
+              Edit
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                const confirmed = await confirm({
+                  title: 'Delete holiday?',
+                  description: `Delete ${holiday.holidayName}? This cannot be undone.`,
+                  confirmLabel: 'Delete',
+                  tone: 'destructive',
+                })
+                if (confirmed) {
+                  deleteMutation.mutate(holiday.holidayId)
+                }
+              }}
+              className="text-red-700 hover:underline"
+            >
+              Delete
+            </button>
+          </div>
+        ) : null,
+    },
+  ]
 
   return (
     <RequirePermission permission="ATTENDANCE_POLICY_READ">
       <div className="max-w-5xl mx-auto space-y-4">
         {dialog}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-semibold text-text-primary">Holidays</h1>
-            <p className="text-text-secondary mt-1">
-              Configure the holiday calendar used when attendance status is derived.
-            </p>
-          </div>
+          <PageHeader title="Holidays" description="Configure the holiday calendar used when attendance status is derived." />
           <label className="block text-sm font-medium text-text-secondary">
             Year
             <input
@@ -166,13 +232,13 @@ export function HolidaysPage() {
         </div>
 
         {canWrite && (
-          <form
+          <Card as="form"
             onSubmit={handleSubmit((values) => {
               setFormError(null)
               setSuccessMessage(null)
               saveMutation.mutate(values)
             })}
-            className="bg-white rounded-xl border border-border-default shadow-sm p-4 space-y-4"
+            className="p-4 space-y-4" padded={false}
             noValidate
           >
             <div className="flex items-center justify-between">
@@ -242,11 +308,6 @@ export function HolidaysPage() {
                 {formError}
               </div>
             )}
-            {successMessage && (
-              <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-                {successMessage}
-              </div>
-            )}
             <button
               type="submit"
               disabled={isSubmitting}
@@ -254,17 +315,17 @@ export function HolidaysPage() {
             >
               {editing ? 'Save changes' : 'Add holiday'}
             </button>
-          </form>
+          </Card>
         )}
 
         {holidaysQuery.isLoading && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
+          <Card className="p-6 text-text-secondary" padded={false}>
             Loading holidays...
-          </div>
+          </Card>
         )}
 
         {holidaysQuery.isError && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
+          <Card className="p-6" padded={false}>
             <p className="text-sm text-red-700">Unable to load holidays.</p>
             <button
               type="button"
@@ -273,90 +334,19 @@ export function HolidaysPage() {
             >
               Retry
             </button>
-          </div>
+          </Card>
         )}
 
-        {holidaysQuery.isSuccess && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-hidden">
-            {holidays.length === 0 ? (
-              <div className="p-6 text-center text-sm text-text-secondary">
-                No holidays configured for {year}.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-border-default">
-                  <thead className="bg-surface-bg">
-                    <tr>
-                      {['Date', 'Holiday', 'Work location', 'Description', ''].map(
-                        (header) => (
-                          <th
-                            key={header || 'actions'}
-                            scope="col"
-                            className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
-                          >
-                            {header}
-                          </th>
-                        )
-                      )}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border-subtle">
-                    {holidays.map((holiday) => (
-                      <tr key={holiday.holidayId}>
-                        <td className="px-4 py-3 text-sm text-text-primary">
-                          {formatDate(holiday.holidayDate)}
-                        </td>
-                        <td className="px-4 py-3 text-sm font-medium text-text-primary">
-                          {holiday.holidayName}
-                        </td>
-                        <td className="px-4 py-3 text-sm text-text-secondary">
-                          {holiday.applicableWorkLocationName ?? 'All locations'}
-                        </td>
-                        <td className="px-4 py-3 text-sm text-text-secondary">
-                          {holiday.description || '-'}
-                        </td>
-                        <td className="px-4 py-3 text-right text-sm">
-                          {canWrite && (
-                            <div className="flex justify-end gap-3">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditing(holiday)
-                                  setFormError(null)
-                                  setSuccessMessage(null)
-                                }}
-                                className="text-brand-blue hover:underline"
-                              >
-                                Edit
-                              </button>
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  const confirmed = await confirm({
-                                    title: 'Delete holiday?',
-                                    description: `Delete ${holiday.holidayName}? This cannot be undone.`,
-                                    confirmLabel: 'Delete',
-                                    tone: 'destructive',
-                                  })
-                                  if (confirmed) {
-                                    deleteMutation.mutate(holiday.holidayId)
-                                  }
-                                }}
-                                className="text-red-700 hover:underline"
-                              >
-                                Delete
-                              </button>
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        )}
+        <DataTable
+          data={holidaysQuery.data}
+          columns={columns}
+          rowKey={(holiday) => holiday.holidayId}
+          loading={holidaysQuery.isLoading}
+          error={holidaysQuery.isError ? holidaysQuery.error : undefined}
+          onRetry={() => holidaysQuery.refetch()}
+          caption={"Holidays for " + year}
+          empty={{ title: "No holidays configured for " + year + "." }}
+        />
       </div>
     </RequirePermission>
   )

@@ -1,5 +1,6 @@
 import type { EmployeeDetail } from '../../types/employee'
 import { StatusBadge } from '../../components/StatusBadge'
+import { Card } from '../../components/ui/Card'
 
 function Field({ label, value }: { label: string; value: string | number | null }) {
   return (
@@ -18,7 +19,7 @@ export function EmployeeProfileCard({ employee }: { employee: EmployeeDetail }) 
     .join(' ')
 
   return (
-    <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 space-y-6">
+    <Card className="p-6 space-y-6" padded={false}>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold text-text-primary">{fullName}</h1>
@@ -63,6 +64,6 @@ export function EmployeeProfileCard({ employee }: { employee: EmployeeDetail }) 
           <Field label="Work experience (years)" value={employee.workExperienceYears} />
         </dl>
       </section>
-    </div>
+    </Card>
   )
 }

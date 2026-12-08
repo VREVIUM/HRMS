@@ -1,24 +1,36 @@
-import type { HTMLAttributes, ReactNode } from 'react'
+import type { ComponentPropsWithoutRef, ElementType, ReactNode } from 'react'
 
-export interface CardProps extends HTMLAttributes<HTMLDivElement> {
+type CardOwnProps = {
   padded?: boolean
   children?: ReactNode
+  className?: string
 }
 
-export function Card({ padded = true, className = '', children, ...props }: CardProps) {
+export type CardProps<T extends ElementType = 'div'> = CardOwnProps & {
+  /** Preserve the semantics of a form or landmark section. */
+  as?: T
+} & Omit<ComponentPropsWithoutRef<T>, keyof CardOwnProps | 'as'>
+
+export const cardClassName =
+  'rounded-xl border border-border-default bg-surface-white shadow-sm'
+
+export function Card<T extends ElementType = 'div'>({
+  as,
+  padded = true,
+  className = '',
+  children,
+  ...props
+}: CardProps<T>) {
+  const Component = (as ?? 'div') as ElementType
   return (
-    <div
-      className={[
-        'rounded-xl border border-border-default bg-surface-white shadow-sm',
-        padded ? 'p-5' : '',
-        className,
-      ]
+    <Component
+      className={[cardClassName, padded ? 'p-5' : '', className]
         .filter(Boolean)
         .join(' ')}
       {...props}
     >
       {children}
-    </div>
+    </Component>
   )
 }
 

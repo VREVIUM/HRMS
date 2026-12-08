@@ -37,6 +37,8 @@ export interface ShiftListParams {
   q?: string
   active?: boolean
   applicableWorkLocationId?: string
+  sort?: string
+  direction?: 'asc' | 'desc'
 }
 
 export interface ShiftAssignment {

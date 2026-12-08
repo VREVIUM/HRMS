@@ -1,4 +1,7 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { Controller, useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../services/api'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
@@ -6,9 +9,13 @@ import type { PageResponse } from '../../types/auth'
 import { useAuth } from '../../auth/AuthContext'
 import { RequirePermission } from '../../components/RequirePermission'
 import { useConfirm } from '../../components/ui/useConfirm'
-import { Pagination } from '../../components/Pagination'
 import { ActiveBadge } from '../../components/StatusBadge'
+import { Button } from '../../components/ui/Button'
+import { DataTable, type Column } from '../../components/ui/DataTable'
+import { PageHeader } from '../../components/ui/PageHeader'
+import { useToast } from '../../components/ui/toastContext'
 import { SelectField, TextAreaField, TextField } from '../../components/FormFields'
+import { Card } from '../../components/ui/Card'
 
 const PAGE_SIZE = 10
 
@@ -73,6 +80,7 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
 }: OrgMasterDataPageProps<T>) {
   const { user } = useAuth()
   const { confirm, dialog } = useConfirm()
+  const { push } = useToast()
   const queryClient = useQueryClient()
   const canWrite = user?.permissions.includes(writePermission) ?? false
 
@@ -82,10 +90,48 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
   const [filters, setFilters] = useState<Record<string, string>>({})
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<T | null>(null)
-  const [values, setValues] = useState<Record<string, string>>(emptyValues)
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
-  const [actionError, setActionError] = useState<string | null>(null)
+  const [, setActionError] = useState<string | null>(null)
+
+  const schema = z
+    .object(
+      Object.fromEntries(
+        fields.map((field) => [
+          field.name,
+          z.string().max(field.maxLength ?? 2000, `${field.label} is too long`),
+        ])
+      )
+    )
+    .superRefine((formValues, context) => {
+      for (const field of fields) {
+        const value = (formValues[field.name] ?? '').trim()
+        if (field.required && value === '') {
+          context.addIssue({
+            code: 'custom',
+            path: [field.name],
+            message: `${field.label} is required`,
+          })
+        } else if (field.validate) {
+          const message = value === '' ? null : field.validate(value)
+          if (message) {
+            context.addIssue({ code: 'custom', path: [field.name], message })
+          }
+        }
+      }
+    })
+
+  type FormValues = Record<string, string>
+
+  const {
+    register,
+    control,
+    handleSubmit: submitForm,
+    reset,
+    formState: { errors },
+  } = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: emptyValues,
+  })
 
   const listQuery = useQuery({
     queryKey: [queryKey, page, appliedSearch, filters],
@@ -119,6 +165,7 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
       }
     },
     onSuccess: async () => {
+      push({ tone: 'success', title: `${entityLabel} saved.` })
       setFormOpen(false)
       setEditing(null)
       setFormError(null)
@@ -126,7 +173,12 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
       await invalidate()
     },
     onError: (error) => {
-      setFormError(apiErrorMessage(error, `Unable to save the ${entityLabel.toLowerCase()}.`))
+      setFormError(null)
+      push({
+        tone: 'error',
+        title: `Unable to save the ${entityLabel.toLowerCase()}`,
+        description: apiErrorMessage(error, `Unable to save the ${entityLabel.toLowerCase()}.`),
+      })
     },
   })
 
@@ -137,13 +189,19 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
       })
     },
     onSuccess: async () => {
+      push({ tone: 'success', title: `${entityLabel} status updated.` })
       setActionError(null)
       await invalidate()
     },
     onError: (error) => {
-      setActionError(
-        apiErrorMessage(error, `Unable to update the ${entityLabel.toLowerCase()} status.`)
-      )
+      push({
+        tone: 'error',
+        title: 'Unable to update status',
+        description: apiErrorMessage(
+          error,
+          `Unable to update the ${entityLabel.toLowerCase()} status.`
+        ),
+      })
     },
   })
 
@@ -152,53 +210,37 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
       await api.delete(`${endpoint}/${String(item[idKey])}`)
     },
     onSuccess: async () => {
+      push({ tone: 'success', title: `${entityLabel} deleted.` })
       setActionError(null)
       await invalidate()
     },
     onError: (error) => {
-      setActionError(apiErrorMessage(error, `Unable to delete the ${entityLabel.toLowerCase()}.`))
+      push({
+        tone: 'error',
+        title: 'Unable to delete',
+        description: apiErrorMessage(error, `Unable to delete the ${entityLabel.toLowerCase()}.`),
+      })
     },
   })
 
   const openCreate = () => {
     setEditing(null)
-    setValues({ ...emptyValues })
-    setFieldErrors({})
+    reset({ ...emptyValues })
     setFormError(null)
     setFormOpen(true)
   }
 
   const openEdit = (item: T) => {
     setEditing(item)
-    setValues(toFormValues(item))
-    setFieldErrors({})
+    reset(toFormValues(item))
     setFormError(null)
     setFormOpen(true)
   }
 
-  const handleSubmit = (event: FormEvent) => {
-    event.preventDefault()
-    const nextErrors: Record<string, string> = {}
-    for (const field of fields) {
-      const value = (values[field.name] ?? '').trim()
-      if (field.required && value === '') {
-        nextErrors[field.name] = `${field.label} is required`
-        continue
-      }
-      if (field.validate) {
-        const message = value === '' ? null : field.validate(value)
-        if (message) {
-          nextErrors[field.name] = message
-        }
-      }
-    }
-    setFieldErrors(nextErrors)
-    if (Object.keys(nextErrors).length > 0) {
-      return
-    }
+  const handleSubmit = submitForm((formValues) => {
     setFormError(null)
-    saveMutation.mutate(values)
-  }
+    saveMutation.mutate(formValues)
+  })
 
   const handleDelete = async (item: T) => {
     const confirmed = await confirm({
@@ -212,33 +254,73 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
     }
   }
 
+  const tableColumns: Column<T>[] = [
+    ...columns.map((column, index) => ({
+      key: `column-${index}`,
+      header: column.header,
+      render: column.render,
+    })),
+    {
+      key: 'status',
+      header: 'Status',
+      render: (item) => <ActiveBadge active={item.active} />,
+    },
+    {
+      key: 'created',
+      header: 'Created',
+      render: (item) => new Date(item.createdAt).toLocaleDateString(),
+    },
+    ...(canWrite
+      ? [
+          {
+            key: 'actions',
+            header: 'Actions',
+            align: 'right' as const,
+            render: (item: T) => (
+              <div className="flex justify-end gap-1 whitespace-nowrap">
+                <Button variant="ghost" size="sm" onClick={() => openEdit(item)}>
+                  Edit
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => statusMutation.mutate(item)}
+                  disabled={statusMutation.isPending}
+                >
+                  {item.active ? 'Deactivate' : 'Activate'}
+                </Button>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => handleDelete(item)}
+                  disabled={deleteMutation.isPending}
+                >
+                  Delete
+                </Button>
+              </div>
+            ),
+          },
+        ]
+      : []),
+  ]
+
   return (
     <RequirePermission permission={readPermission}>
-      <div className="max-w-6xl mx-auto space-y-4">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-semibold text-text-primary">{title}</h1>
-            <p className="text-text-secondary mt-1">{description}</p>
-          </div>
-          {canWrite && (
-            <button
-              type="button"
-              onClick={openCreate}
-              className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-            >
-              New {entityLabel.toLowerCase()}
-            </button>
-          )}
-        </div>
+      <div className="space-y-4">
+        <PageHeader
+          title={title}
+          description={description}
+          actions={
+            canWrite ? (
+              <Button type="button" onClick={openCreate}>
+                New {entityLabel.toLowerCase()}
+              </Button>
+            ) : undefined
+          }
+        />
 
-        {actionError && (
-          <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg">
-            <p className="text-red-800 text-sm">{actionError}</p>
-          </div>
-        )}
-
-        <form
-          className="bg-white rounded-xl border border-border-default shadow-sm p-4"
+        <Card as="form"
+          className="p-4" padded={false}
           onSubmit={(event) => {
             event.preventDefault()
             setAppliedSearch(search.trim())
@@ -278,13 +360,13 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
               Search
             </button>
           </div>
-        </form>
+        </Card>
 
         {formOpen && (
-          <form
+          <Card as="form"
             onSubmit={handleSubmit}
             aria-label={editing ? `Edit ${entityLabel}` : `New ${entityLabel}`}
-            className="bg-white rounded-xl border border-border-default shadow-sm p-4 space-y-4"
+            className="p-4 space-y-4" padded={false}
           >
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold text-text-primary">
@@ -305,37 +387,46 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
             )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {fields.map((field) => {
-                const value = values[field.name] ?? ''
-                const error = fieldErrors[field.name]
-                const change = (next: string) =>
-                  setValues((current) => ({ ...current, [field.name]: next }))
+                const error = errors[field.name]?.message as string | undefined
                 if (field.type === 'select') {
                   return (
-                    <SelectField
+                    <Controller
                       key={field.name}
-                      label={`${field.label}${field.required ? ' *' : ''}`}
-                      name={`${queryKey}-form-${field.name}`}
-                      value={value}
-                      options={field.options ?? []}
-                      placeholder={field.placeholder ?? 'Select an option'}
-                      error={error}
-                      hint={field.hint}
-                      onChange={change}
+                      control={control}
+                      name={field.name}
+                      render={({ field: controlled }) => (
+                        <SelectField
+                          label={`${field.label}${field.required ? ' *' : ''}`}
+                          name={`${queryKey}-form-${field.name}`}
+                          value={controlled.value ?? ''}
+                          options={field.options ?? []}
+                          placeholder={field.placeholder ?? 'Select an option'}
+                          error={error}
+                          hint={field.hint}
+                          onChange={controlled.onChange}
+                        />
+                      )}
                     />
                   )
                 }
                 if (field.type === 'textarea') {
                   return (
                     <div key={field.name} className="sm:col-span-2">
-                      <TextAreaField
-                        label={`${field.label}${field.required ? ' *' : ''}`}
-                        name={`${queryKey}-form-${field.name}`}
-                        value={value}
-                        rows={3}
-                        maxLength={field.maxLength}
-                        placeholder={field.placeholder}
-                        error={error}
-                        onChange={change}
+                      <Controller
+                        control={control}
+                        name={field.name}
+                        render={({ field: controlled }) => (
+                          <TextAreaField
+                            label={`${field.label}${field.required ? ' *' : ''}`}
+                            name={`${queryKey}-form-${field.name}`}
+                            value={controlled.value ?? ''}
+                            rows={3}
+                            maxLength={field.maxLength}
+                            placeholder={field.placeholder}
+                            error={error}
+                            onChange={controlled.onChange}
+                          />
+                        )}
                       />
                     </div>
                   )
@@ -344,13 +435,11 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
                   <TextField
                     key={field.name}
                     label={`${field.label}${field.required ? ' *' : ''}`}
-                    name={`${queryKey}-form-${field.name}`}
-                    value={value}
                     maxLength={field.maxLength}
                     placeholder={field.placeholder}
                     error={error}
                     hint={field.hint}
-                    onChange={(event) => change(event.target.value)}
+                    {...register(field.name)}
                   />
                 )
               })}
@@ -364,118 +453,33 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
                 {saveMutation.isPending ? 'Saving...' : 'Save'}
               </button>
             </div>
-          </form>
+          </Card>
         )}
 
-        {listQuery.isLoading && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
-            Loading {entityLabelPlural.toLowerCase()}...
-          </div>
-        )}
+        <DataTable
+          data={listQuery.data?.content}
+          columns={tableColumns}
+          rowKey={(item) => String(item[idKey])}
+          loading={listQuery.isLoading}
+          error={listQuery.isError ? listQuery.error : undefined}
+          onRetry={() => listQuery.refetch()}
+          caption={entityLabelPlural}
+          empty={{
+            title: `No ${entityLabelPlural.toLowerCase()} found.`,
+            description: 'Adjust the search or add the first record.',
+          }}
+          pagination={
+            listQuery.data
+              ? {
+                  page: listQuery.data.page,
+                  totalPages: listQuery.data.totalPages,
+                  totalElements: listQuery.data.totalElements,
+                  onPageChange: setPage,
+                }
+              : undefined
+          }
+        />
 
-        {listQuery.isError && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
-            <p className="text-red-700 text-sm">
-              Unable to load {entityLabelPlural.toLowerCase()}.
-            </p>
-            <button
-              type="button"
-              onClick={() => listQuery.refetch()}
-              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-            >
-              Retry
-            </button>
-          </div>
-        )}
-
-        {listQuery.data && (
-          <>
-            <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-x-auto">
-              <table className="min-w-full divide-y divide-border-default text-sm">
-                <thead className="bg-surface-bg">
-                  <tr>
-                    {columns.map((column) => (
-                      <th
-                        key={column.header}
-                        className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
-                      >
-                        {column.header}
-                      </th>
-                    ))}
-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Status</th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Created</th>
-                    {canWrite && (
-                      <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-text-muted">Actions</th>
-                    )}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-subtle">
-                  {listQuery.data.content.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={columns.length + 2 + (canWrite ? 1 : 0)}
-                        className="px-4 py-6 text-center text-text-muted"
-                      >
-                        No {entityLabelPlural.toLowerCase()} found.
-                      </td>
-                    </tr>
-                  ) : (
-                    listQuery.data.content.map((item) => (
-                      <tr key={String(item[idKey])}>
-                        {columns.map((column) => (
-                          <td key={column.header} className="px-4 py-3 text-text-secondary">
-                            {column.render(item)}
-                          </td>
-                        ))}
-                        <td className="px-4 py-3">
-                          <ActiveBadge active={item.active} />
-                        </td>
-                        <td className="px-4 py-3 text-text-secondary">
-                          {new Date(item.createdAt).toLocaleDateString()}
-                        </td>
-                        {canWrite && (
-                          <td className="px-4 py-3 text-right whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={() => openEdit(item)}
-                              className="px-2 py-1 text-xs font-medium text-brand-blue bg-brand-blue/5 rounded-lg hover:bg-brand-blue/10"
-                            >
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => statusMutation.mutate(item)}
-                              disabled={statusMutation.isPending}
-                              className="ml-2 px-2 py-1 text-xs font-medium text-amber-800 bg-amber-50 rounded-lg hover:bg-amber-100 disabled:opacity-50"
-                            >
-                              {item.active ? 'Deactivate' : 'Activate'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDelete(item)}
-                              disabled={deleteMutation.isPending}
-                              className="ml-2 px-2 py-1 text-xs font-medium text-red-700 bg-red-50 rounded-lg hover:bg-red-100 disabled:opacity-50"
-                            >
-                              Delete
-                            </button>
-                          </td>
-                        )}
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            <Pagination
-              page={listQuery.data.page}
-              totalPages={listQuery.data.totalPages}
-              totalElements={listQuery.data.totalElements}
-              entityLabel={entityLabelPlural.toLowerCase()}
-              onPageChange={setPage}
-            />
-          </>
-        )}
         {dialog}
       </div>
     </RequirePermission>

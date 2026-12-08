@@ -10,4 +10,7 @@ public interface JobRunRepository extends JpaRepository<JobRun, UUID> {
 
     Optional<JobRun> findTopByTenantIdAndJobNameAndStatusOrderByFinishedAtDesc(
             UUID tenantId, String jobName, String status);
+
+    Optional<JobRun> findTopByTenantIdAndJobNameOrderByStartedAtDesc(
+            UUID tenantId, String jobName);
 }

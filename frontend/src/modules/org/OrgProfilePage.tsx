@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { PageHeader } from '../../components/ui/PageHeader'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -9,6 +10,7 @@ import { useAuth } from '../../auth/AuthContext'
 import { RequirePermission } from '../../components/RequirePermission'
 import { TextField } from '../../components/FormFields'
 import type { OrganizationProfile, OrganizationProfileUpdate } from '../../types/org'
+import { Card } from '../../components/ui/Card'
 
 const profileSchema = z.object({
   legalName: z.string().max(200, 'Legal name supports up to 200 characters'),
@@ -171,12 +173,7 @@ export function OrgProfilePage() {
   return (
     <RequirePermission permission="ORG_PROFILE_READ">
       <div className="max-w-4xl mx-auto space-y-4">
-        <div>
-          <h1 className="text-2xl font-semibold text-text-primary">Organization Profile</h1>
-          <p className="text-text-secondary mt-1">
-            Company identity, contact details, and HR defaults for this tenant.
-          </p>
-        </div>
+        <PageHeader title="Organization Profile" description="Company identity, contact details, and HR defaults for this tenant." />
 
         {!canWrite && (
           <div className="p-3 bg-surface-bg border border-border-default rounded-lg">
@@ -187,13 +184,13 @@ export function OrgProfilePage() {
         )}
 
         {profileQuery.isLoading && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
+          <Card className="p-6 text-text-secondary" padded={false}>
             Loading organization profile...
-          </div>
+          </Card>
         )}
 
         {profileQuery.isError && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
+          <Card className="p-6" padded={false}>
             <p className="text-red-700 text-sm">Unable to load the organization profile.</p>
             <button
               type="button"
@@ -202,14 +199,14 @@ export function OrgProfilePage() {
             >
               Retry
             </button>
-          </div>
+          </Card>
         )}
 
         {profileQuery.data && (
-          <form
+          <Card as="form"
             onSubmit={onSubmit}
             aria-label="Organization profile"
-            className="bg-white rounded-xl border border-border-default shadow-sm p-6 space-y-6"
+            className="p-6 space-y-6" padded={false}
           >
             {saved && (
               <div role="status" className="p-3 bg-green-50 border border-green-200 rounded-lg">
@@ -403,7 +400,7 @@ export function OrgProfilePage() {
                 </button>
               </div>
             )}
-          </form>
+          </Card>
         )}
       </div>
     </RequirePermission>

@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
+import { PageHeader } from '../../components/ui/PageHeader'
 import { isAxiosError } from 'axios'
 import { RequirePermission } from '../../components/RequirePermission'
 import { fetchMyProfile } from './api'
 import { EmployeeProfileCard } from './EmployeeProfileCard'
 import { EmployeeSubresources } from './EmployeeSubresources'
+import { Card } from '../../components/ui/Card'
 
 export function MyProfilePage() {
   const profileQuery = useQuery({
@@ -20,31 +22,26 @@ export function MyProfilePage() {
   return (
     <RequirePermission permission="EMPLOYEE_READ_SELF">
       <div className="max-w-5xl mx-auto space-y-4">
-        <div>
-          <h1 className="text-2xl font-semibold text-text-primary">My Profile</h1>
-          <p className="text-text-secondary mt-1">
-            Your employee record. Contact HR if any information needs correction.
-          </p>
-        </div>
+        <PageHeader title="My Profile" description="Your employee record. Contact HR if any information needs correction." />
 
         {profileQuery.isLoading && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
+          <Card className="p-6 text-text-secondary" padded={false}>
             Loading your employee profile...
-          </div>
+          </Card>
         )}
 
         {notLinked && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
+          <Card className="p-6" padded={false}>
             <p className="text-text-secondary text-sm">
               No employee profile is linked to your account yet. An employee record must use
               your sign-in email as its official email. Please ask your HR administrator to
               create or update it.
             </p>
-          </div>
+          </Card>
         )}
 
         {profileQuery.isError && !notLinked && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
+          <Card className="p-6" padded={false}>
             <p className="text-red-700 text-sm">Unable to load your employee profile.</p>
             <button
               type="button"
@@ -53,7 +50,7 @@ export function MyProfilePage() {
             >
               Retry
             </button>
-          </div>
+          </Card>
         )}
 
         {profileQuery.data && (

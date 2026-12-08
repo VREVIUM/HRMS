@@ -1,4 +1,8 @@
 import { useState } from 'react'
+import { useToast } from '../../components/ui/toastContext'
+import { PageHeader } from '../../components/ui/PageHeader'
+import { Card } from '../../components/ui/Card'
+import { DataTable, type Column } from '../../components/ui/DataTable'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -7,6 +11,7 @@ import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { RequirePermission } from '../../components/RequirePermission'
 import { useConfirm } from '../../components/ui/useConfirm'
 import { TextAreaField, TextField } from '../../components/FormFields'
+import type { RegularizationRequest } from './types'
 import {
   cancelRegularization,
   createRegularization,
@@ -58,10 +63,24 @@ const emptyForm: RegularizationFormValues = {
 }
 
 export function MyRegularizationPage() {
+  const { push } = useToast()
+  const notifySuccess = (message: string) => {
+    setSuccessMessage(message)
+    push({ tone: 'success', title: message })
+  }
+  const notifyFailure = (
+    error: unknown,
+    fallback: string,
+    setInline: (message: string | null) => void
+  ) => {
+    const description = apiErrorMessage(error, fallback)
+    setInline(description)
+    push({ tone: 'error', title: fallback, description })
+  }
   const queryClient = useQueryClient()
   const { confirm, dialog } = useConfirm()
   const [submitError, setSubmitError] = useState<string | null>(null)
-  const [successMessage, setSuccessMessage] = useState<string | null>(null)
+  const [, setSuccessMessage] = useState<string | null>(null)
   const [cancelError, setCancelError] = useState<string | null>(null)
   const [cancelMessage, setCancelMessage] = useState<string | null>(null)
 
@@ -86,13 +105,13 @@ export function MyRegularizationPage() {
     mutationFn: createRegularization,
     onSuccess: () => {
       setSubmitError(null)
-      setSuccessMessage('Regularization request submitted for review.')
+      notifySuccess('Regularization request submitted for review.')
       reset(emptyForm)
       queryClient.invalidateQueries({ queryKey: ['my-regularizations'] })
     },
     onError: (error) => {
       setSuccessMessage(null)
-      setSubmitError(apiErrorMessage(error, 'Unable to submit the request.'))
+      notifyFailure(error, 'Unable to submit the request.', setSubmitError)
     },
   })
 
@@ -116,7 +135,7 @@ export function MyRegularizationPage() {
     },
     onError: (error) => {
       setCancelMessage(null)
-      setCancelError(apiErrorMessage(error, 'Unable to cancel the request.'))
+      notifyFailure(error, 'Unable to cancel the request.', setCancelError)
     },
   })
 
@@ -134,22 +153,73 @@ export function MyRegularizationPage() {
     cancelMutation.mutate(requestId)
   }
 
-  const requests = requestsQuery.data ?? []
+  const columns: Column<RegularizationRequest>[] = [
+    { key: 'date', header: 'Date', render: (request) => formatDate(request.attendanceDate) },
+    {
+      key: 'in',
+      header: 'Requested in',
+      render: (request) => formatDateTime(request.requestedCheckInAt),
+    },
+    {
+      key: 'out',
+      header: 'Requested out',
+      render: (request) => formatDateTime(request.requestedCheckOutAt),
+    },
+    { key: 'reason', header: 'Reason', render: (request) => request.reason },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (request) => (
+        <span
+          className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
+            REGULARIZATION_STATUS_CLASSES[request.status]
+          }`}
+        >
+          {request.status}
+        </span>
+      ),
+    },
+    {
+      key: 'remarks',
+      header: 'Review remarks',
+      render: (request) => request.reviewRemarks || '-',
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      render: (request) =>
+        request.status === 'PENDING' ? (
+          <button
+            type="button"
+            onClick={() =>
+              onCancel(request.regularizationRequestId, request.attendanceDate)
+            }
+            disabled={
+              cancelMutation.isPending &&
+              cancelMutation.variables === request.regularizationRequestId
+            }
+            className="font-medium text-red-600 hover:text-red-700 disabled:opacity-60"
+          >
+            {cancelMutation.isPending &&
+            cancelMutation.variables === request.regularizationRequestId
+              ? 'Cancelling...'
+              : 'Cancel'}
+          </button>
+        ) : (
+          <span className="text-text-muted">-</span>
+        ),
+    },
+  ]
 
   return (
     <RequirePermission permission="ATTENDANCE_REGULARIZATION_SELF_CREATE">
       <div className="max-w-5xl mx-auto space-y-4">
         {dialog}
-        <div>
-          <h1 className="text-2xl font-semibold text-text-primary">My Regularizations</h1>
-          <p className="text-text-secondary mt-1">
-            Ask HR to correct a missed or wrong attendance punch.
-          </p>
-        </div>
+        <PageHeader title="My Regularizations" description="Ask HR to correct a missed or wrong attendance punch." />
 
-        <form
+        <Card as="form"
           onSubmit={handleSubmit(onSubmit)}
-          className="bg-white rounded-xl border border-border-default shadow-sm p-4 space-y-4"
+          className="p-4 space-y-4" padded={false}
         >
           <div className="grid gap-4 sm:grid-cols-3">
             <TextField
@@ -193,11 +263,6 @@ export function MyRegularizationPage() {
               {submitError}
             </div>
           )}
-          {successMessage && (
-            <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-              {successMessage}
-            </div>
-          )}
           <div>
             <button
               type="submit"
@@ -207,9 +272,9 @@ export function MyRegularizationPage() {
               Submit request
             </button>
           </div>
-        </form>
+        </Card>
 
-        <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-hidden">
+        <Card className="overflow-hidden">
           <div className="px-4 py-3 border-b border-border-default">
             <h2 className="text-lg font-semibold text-text-primary">My requests</h2>
           </div>
@@ -225,113 +290,17 @@ export function MyRegularizationPage() {
             </div>
           )}
 
-          {requestsQuery.isLoading && (
-            <div className="p-6 text-sm text-text-secondary">Loading your requests...</div>
-          )}
-
-          {requestsQuery.isError && (
-            <div className="p-6">
-              <p className="text-sm text-red-700">Unable to load your requests.</p>
-              <button
-                type="button"
-                onClick={() => requestsQuery.refetch()}
-                className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-              >
-                Retry
-              </button>
-            </div>
-          )}
-
-          {requestsQuery.isSuccess &&
-            (requests.length === 0 ? (
-              <div className="p-6 text-center text-sm text-text-secondary">
-                You have not submitted any regularization requests.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-border-default">
-                  <thead className="bg-surface-bg">
-                    <tr>
-                      {[
-                        'Date',
-                        'Requested in',
-                        'Requested out',
-                        'Reason',
-                        'Status',
-                        'Review remarks',
-                        'Actions',
-                      ].map((header) => (
-                        <th
-                          key={header}
-                          scope="col"
-                          className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
-                        >
-                          {header}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border-subtle">
-                    {requests.map((request) => (
-                      <tr key={request.regularizationRequestId}>
-                        <td className="px-4 py-3 text-sm text-text-primary">
-                          {formatDate(request.attendanceDate)}
-                        </td>
-                        <td className="px-4 py-3 text-sm text-text-secondary">
-                          {formatDateTime(request.requestedCheckInAt)}
-                        </td>
-                        <td className="px-4 py-3 text-sm text-text-secondary">
-                          {formatDateTime(request.requestedCheckOutAt)}
-                        </td>
-                        <td className="px-4 py-3 text-sm text-text-secondary">
-                          {request.reason}
-                        </td>
-                        <td className="px-4 py-3 text-sm">
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full ${
-                              REGULARIZATION_STATUS_CLASSES[request.status]
-                            }`}
-                          >
-                            {request.status}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-sm text-text-secondary">
-                          {request.reviewRemarks || '-'}
-                        </td>
-                        <td className="px-4 py-3 text-sm">
-                          {request.status === 'PENDING' ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onCancel(
-                                  request.regularizationRequestId,
-                                  request.attendanceDate
-                                )
-                              }
-                              disabled={
-                                cancelMutation.isPending &&
-                                cancelMutation.variables ===
-                                  request.regularizationRequestId
-                              }
-                              className="font-medium text-red-600 hover:text-red-700 disabled:opacity-60"
-                            >
-                              {cancelMutation.isPending &&
-                              cancelMutation.variables ===
-                                request.regularizationRequestId
-                                ? 'Cancelling...'
-                                : 'Cancel'}
-                            </button>
-                          ) : (
-                            <span className="text-text-muted">-</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ))}
-        </div>
+          <DataTable
+            data={requestsQuery.data}
+            columns={columns}
+            rowKey={(request) => request.regularizationRequestId}
+            loading={requestsQuery.isLoading}
+            error={requestsQuery.isError ? requestsQuery.error : undefined}
+            onRetry={() => requestsQuery.refetch()}
+            caption="My regularization requests"
+            empty={{ title: "You have not submitted any regularization requests." }}
+          />
+        </Card>
       </div>
     </RequirePermission>
   )

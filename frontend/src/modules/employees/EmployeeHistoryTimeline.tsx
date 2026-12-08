@@ -4,6 +4,7 @@ import type {
   EmployeeHistoryEntry,
 } from '../../types/employee'
 import { fetchEmployeeHistory } from './api'
+import { Card } from '../../components/ui/Card'
 
 const changeLabels: Record<EmployeeHistoryChangeType, string> = {
   EMPLOYMENT_STATUS: 'Employment status',
@@ -68,9 +69,9 @@ export function EmployeeHistoryTimeline({ employeeId }: { employeeId: string }) 
   })
 
   return (
-    <section
+    <Card as="section"
       aria-label="Employee history"
-      className="bg-white rounded-xl border border-border-default shadow-sm p-6 space-y-4"
+      className="p-6 space-y-4" padded={false}
     >
       <div>
         <h2 className="text-lg font-semibold text-text-primary">History</h2>
@@ -140,6 +141,6 @@ export function EmployeeHistoryTimeline({ employeeId }: { employeeId: string }) 
           })}
         </ol>
       )}
-    </section>
+    </Card>
   )
 }

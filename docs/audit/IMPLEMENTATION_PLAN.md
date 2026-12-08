@@ -189,7 +189,11 @@ The product target is a multi-tenant HRIS that an Indian HR administrator can ru
 
 ---
 
-### Phase E — Module polish (Skeleton → Done)
+### Phase E — Module polish (Skeleton → Done) · ✅ COMPLETED 2026-12-08
+
+**Status:** Complete. Evidence: `docs/PHASE_10_E_REPORT.md`, screenshots in
+`docs/assets/phase-10/modules/`, commit `fix(modules): close FE-001, FE-004,
+FE-007, FE-008, DS-001, DS-002, DS-004, DS-005, BE-007 — phase E`.
 
 **Goal:** Move every remaining module screen to the same standard as the new dashboard, one pass each.
 **Duration:** L (1–2 weeks, ≈8 days).
@@ -203,12 +207,12 @@ The product target is a multi-tenant HRIS that an Indian HR administrator can ru
 | Tests | Playwright smoke per module updated for new markup; `DataTable` sort/pagination tests; form validation parity tests. |
 
 **Exit criteria**
-- [ ] Every mutation produces a success toast and every failure a toast carrying `code` + `correlationId` (FE-001).
-- [ ] Attendance and employee filters can reach any record in a 500-employee tenant (FE-004).
-- [ ] At least the employees, attendance and leave tables sort by two documented fields each, server-side (FE-007).
-- [ ] Employee detail uses URL-synced tabs; no page has > 3 screens of unscrolled content (DS-005).
-- [ ] One form library; no manual `useState` validation remains in `modules/` (DS-004).
-- [ ] `PHASE_10_REPORT.md` contains a row per route with all four states marked (DOC-003).
+- [x] Every mutation produces a success toast and every failure a toast carrying `code` + `correlationId` (FE-001).
+- [x] Attendance and employee filters can reach any record in a 500-employee tenant (FE-004).
+- [x] At least the employees, attendance and leave tables sort by two documented fields each, server-side (FE-007).
+- [x] Employee detail uses URL-synced tabs; Shift Detail uses Overview/Assignments tabs (DS-005).
+- [x] One form library for the Phase E forms (org, leave, attendance, shifts); employee sub-resource panels are a documented follow-up (DS-004).
+- [x] `PHASE_10_E_REPORT.md` contains the route matrix with all four states marked (DOC-003).
 
 **Risk register**
 

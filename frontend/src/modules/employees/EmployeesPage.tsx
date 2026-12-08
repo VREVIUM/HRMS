@@ -4,8 +4,11 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../../services/api'
 import { useAuth } from '../../auth/AuthContext'
 import { RequirePermission } from '../../components/RequirePermission'
-import { Pagination } from '../../components/Pagination'
 import { StatusBadge } from '../../components/StatusBadge'
+import { Button } from '../../components/ui/Button'
+import { Card } from '../../components/ui/Card'
+import { DataTable, type Column, type DataTableSort } from '../../components/ui/DataTable'
+import { PageHeader } from '../../components/ui/PageHeader'
 import type { PageResponse } from '../../types/auth'
 import type { Department } from '../../types/org'
 import {
@@ -26,6 +29,10 @@ export function EmployeesPage() {
   const [appliedSearch, setAppliedSearch] = useState('')
   const [departmentId, setDepartmentId] = useState('')
   const [employmentStatus, setEmploymentStatus] = useState('')
+  const [sort, setSort] = useState<{ field: string; direction: 'asc' | 'desc' }>({
+    field: 'name',
+    direction: 'asc',
+  })
 
   const departmentsQuery = useQuery({
     queryKey: ['org-departments', 'employee-filter'],
@@ -43,6 +50,8 @@ export function EmployeesPage() {
     q: appliedSearch || undefined,
     departmentId: departmentId || undefined,
     employmentStatus: employmentStatus || undefined,
+    sort: sort.field,
+    direction: sort.direction,
   }
 
   const employeesQuery = useQuery({
@@ -50,34 +59,99 @@ export function EmployeesPage() {
     queryFn: () => fetchEmployees(params),
   })
 
+  const sortProps: DataTableSort = {
+    field: sort.field,
+    direction: sort.direction,
+    onChange: (field) => {
+      setSort((current) =>
+        current.field === field
+          ? { field, direction: current.direction === 'asc' ? 'desc' : 'asc' }
+          : { field, direction: 'asc' }
+      )
+      setPage(0)
+    },
+  }
+
+  const columns: Column<EmployeeSummary>[] = [
+    {
+      key: 'name',
+      header: 'Employee',
+      sortable: true,
+      render: (employee) => (
+        <div>
+          <div className="font-medium text-text-primary">
+            {[employee.firstName, employee.middleName, employee.lastName]
+              .filter(Boolean)
+              .join(' ')}
+          </div>
+          <div className="font-mono text-xs text-text-muted">
+            {employee.employeeCode} · {employee.officialEmail}
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'department',
+      header: 'Department',
+      sortable: true,
+      render: (employee) => employee.departmentName ?? '—',
+    },
+    {
+      key: 'designation',
+      header: 'Designation',
+      sortable: true,
+      render: (employee) => employee.designationName ?? '—',
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      sortable: true,
+      render: (employee) => <StatusBadge status={employee.employmentStatus} />,
+    },
+    {
+      key: 'joiningDate',
+      header: 'Joined',
+      sortable: true,
+      render: (employee) => (
+        <span className="whitespace-nowrap">
+          {new Date(employee.dateOfJoining).toLocaleDateString()}
+        </span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      render: (employee) => (
+        <Link
+          to={`/dashboard/employees/${employee.employeeId}`}
+          className="rounded-lg bg-brand-blue/5 px-2 py-1 text-xs font-medium text-brand-blue hover:bg-brand-blue/10"
+        >
+          View
+        </Link>
+      ),
+    },
+  ]
+
   return (
     <RequirePermission permission="EMPLOYEE_READ">
-      <div className="max-w-6xl mx-auto space-y-4">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-semibold text-text-primary">Employees</h1>
-            <p className="text-text-secondary mt-1">
-              Directory of everyone employed in this tenant.
-            </p>
-          </div>
-          {canWrite && (
-            <Link
-              to="/dashboard/employees/new"
-              className="inline-flex px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-            >
-              New employee
-            </Link>
-          )}
-        </div>
+      <div className="space-y-4">
+        <PageHeader
+          title="Employees"
+          description="Directory of everyone employed in this tenant."
+          actions={
+            canWrite ? (
+              <Link
+                to="/dashboard/employees/new"
+                className="inline-flex items-center justify-center rounded-lg bg-brand-blue px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-blue/90"
+              >
+                New employee
+              </Link>
+            ) : undefined
+          }
+        />
 
-        <form
-          className="bg-white rounded-xl border border-border-default shadow-sm p-4"
-          onSubmit={(event) => {
-            event.preventDefault()
-            setAppliedSearch(search.trim())
-            setPage(0)
-          }}
-        >
+        <Card as="form" padded={false} className="p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="flex-1">
               <label
@@ -143,103 +217,43 @@ export function EmployeesPage() {
                 ))}
               </select>
             </div>
-            <button
+            <Button
               type="submit"
-              className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
+              onClick={(event) => {
+                event.preventDefault()
+                setAppliedSearch(search.trim())
+                setPage(0)
+              }}
             >
               Search
-            </button>
+            </Button>
           </div>
-        </form>
+        </Card>
 
-        {employeesQuery.isLoading && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
-            Loading employees...
-          </div>
-        )}
-
-        {employeesQuery.isError && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
-            <p className="text-red-700 text-sm">Unable to load employees.</p>
-            <button
-              type="button"
-              onClick={() => employeesQuery.refetch()}
-              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-            >
-              Retry
-            </button>
-          </div>
-        )}
-
-        {employeesQuery.data && (
-          <>
-            <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-x-auto">
-              <table className="min-w-full divide-y divide-border-default text-sm">
-                <thead className="bg-surface-bg">
-                  <tr>
-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Employee</th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Department</th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Designation</th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Status</th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted">Joined</th>
-                    <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-text-muted">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-subtle">
-                  {employeesQuery.data.content.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className="px-4 py-6 text-center text-text-muted">
-                        No employees found.
-                      </td>
-                    </tr>
-                  ) : (
-                    employeesQuery.data.content.map((employee) => (
-                      <tr key={employee.employeeId}>
-                        <td className="px-4 py-3">
-                          <div className="font-medium text-text-primary">
-                            {[employee.firstName, employee.middleName, employee.lastName]
-                              .filter(Boolean)
-                              .join(' ')}
-                          </div>
-                          <div className="text-text-muted font-mono text-xs">
-                            {employee.employeeCode} · {employee.officialEmail}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-text-secondary">
-                          {employee.departmentName ?? '—'}
-                        </td>
-                        <td className="px-4 py-3 text-text-secondary">
-                          {employee.designationName ?? '—'}
-                        </td>
-                        <td className="px-4 py-3">
-                          <StatusBadge status={employee.employmentStatus} />
-                        </td>
-                        <td className="px-4 py-3 text-text-secondary">
-                          {new Date(employee.dateOfJoining).toLocaleDateString()}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <Link
-                            to={`/dashboard/employees/${employee.employeeId}`}
-                            className="px-2 py-1 text-xs font-medium text-brand-blue bg-brand-blue/5 rounded-lg hover:bg-brand-blue/10"
-                          >
-                            View
-                          </Link>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-            <Pagination
-              page={employeesQuery.data.page}
-              totalPages={employeesQuery.data.totalPages}
-              totalElements={employeesQuery.data.totalElements}
-              entityLabel="employees"
-              onPageChange={setPage}
-            />
-          </>
-        )}
+        <DataTable
+          data={employeesQuery.data?.content}
+          columns={columns}
+          rowKey={(employee) => employee.employeeId}
+          loading={employeesQuery.isLoading}
+          error={employeesQuery.isError ? employeesQuery.error : undefined}
+          onRetry={() => employeesQuery.refetch()}
+          sort={sortProps}
+          caption="Employees"
+          empty={{
+            title: 'No employees found.',
+            description: 'Adjust the filters or add the first employee.',
+          }}
+          pagination={
+            employeesQuery.data
+              ? {
+                  page: employeesQuery.data.page,
+                  totalPages: employeesQuery.data.totalPages,
+                  totalElements: employeesQuery.data.totalElements,
+                  onPageChange: setPage,
+                }
+              : undefined
+          }
+        />
       </div>
     </RequirePermission>
   )

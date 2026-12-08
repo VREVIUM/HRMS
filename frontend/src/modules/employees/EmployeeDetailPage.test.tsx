@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { ToastProvider } from '../../components/ui/Toast'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -82,6 +83,7 @@ function renderPage() {
     },
   })
   return render(
+    <ToastProvider>
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={['/dashboard/employees/employee-1']}>
         <Routes>
@@ -90,6 +92,7 @@ function renderPage() {
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>
+    </ToastProvider>
   )
 }
 
