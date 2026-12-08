@@ -48,6 +48,10 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     steps:
+      # Force Git protocol v1 to avoid SHA-256 negotiation issues with git 2.56.1 on ubuntu-26.04.
+      - name: Configure Git protocol
+        run: git config --global protocol.version 1
+
       - name: Checkout
         uses: actions/checkout@v4.2.2
         with:
@@ -77,6 +81,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
+      # Force Git protocol v1 to avoid SHA-256 negotiation issues.
+      - name: Configure Git protocol
+        run: git config --global protocol.version 1
+
       - name: Checkout
         uses: actions/checkout@v4.2.2
         with:
@@ -117,6 +125,10 @@ jobs:
       # Required for the action to read the PR and publish its summary/comment.
       pull-requests: write
     steps:
+      # Force Git protocol v1 to avoid SHA-256 negotiation issues.
+      - name: Configure Git protocol
+        run: git config --global protocol.version 1
+
       - name: Checkout
         uses: actions/checkout@v4.2.2
         with:
@@ -131,6 +143,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # Force Git protocol v1 to avoid SHA-256 negotiation issues.
+      - name: Configure Git protocol
+        run: git config --global protocol.version 1
+
       - name: Checkout
         uses: actions/checkout@v4.2.2
         with:
@@ -178,6 +194,10 @@ jobs:
       run:
         working-directory: frontend
     steps:
+      # Force Git protocol v1 to avoid SHA-256 negotiation issues.
+      - name: Configure Git protocol
+        run: git config --global protocol.version 1
+
       - name: Checkout
         uses: actions/checkout@v4.2.2
         with:
