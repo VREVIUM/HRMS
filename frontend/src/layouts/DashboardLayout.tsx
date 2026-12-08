@@ -1048,7 +1048,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
       <aside
         aria-label="Main navigation"
         className={`fixed inset-y-0 left-0 z-40 hidden flex-col bg-brand-navy text-slate-300 transition-all duration-300 ease-in-out lg:flex ${
-          collapsed ? 'lg:w-[68px]' : 'lg:w-[200px]'
+          collapsed ? 'lg:w-[68px]' : 'lg:w-[210px]'
         }`}
       >
         {sidebarContent(collapsed, false)}
