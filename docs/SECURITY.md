@@ -146,6 +146,19 @@ refresh token is issued because they have no `tenant_users` row. Their
 - Failed attempts are recorded for unknown users, bad passwords, inactive
   accounts, and bad platform-admin credentials.
 
+### Deployment limitation (SEC-003)
+
+The per-IP limiter (`10/min` login, `5/5min` forgot-password, `3/hour`
+registration) is `RateLimitFilter`, which stores counters **in memory, per
+application instance**. It is correct for the current single-instance
+deployment but is not a shared control: two instances behind a load balancer
+double the effective allowance per IP, and registration is the most sensitive
+window. Any multi-instance deployment **must** enforce an equivalent per-IP
+rate limit at the edge proxy or in a shared store before the second instance
+is added; the in-memory limiter stays enabled as a floor. The deploy check is
+in [DEPLOYMENT.md](DEPLOYMENT.md) and the live windows are in
+[OPERATIONS.md](OPERATIONS.md).
+
 ## Email Verification and Password Reset
 
 - Verification tokens are 48-byte random values, stored as SHA-256 hex hashes,

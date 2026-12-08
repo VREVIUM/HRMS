@@ -6,6 +6,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 import org.springframework.util.StringUtils;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -19,7 +22,11 @@ import java.util.List;
 @Configuration
 public class StartupConfigValidator {
 
+    private static final Logger log = LoggerFactory.getLogger(StartupConfigValidator.class);
+
     private static final int MIN_JWT_SECRET_BYTES = 32;
+
+    private static final String PROD_PROFILE = "prod";
 
     private static final List<String> REQUIRED_VARIABLES = List.of(
             "DB_URL",
@@ -66,6 +73,45 @@ public class StartupConfigValidator {
                                 + " bytes long (configured length: "
                                 + jwtSecret.getBytes(StandardCharsets.UTF_8).length + " bytes).");
             }
+
+            assertProfileMatchesHardening(environment);
         };
+    }
+
+    /**
+     * SEC-005: the security baseline (HSTS, CSP, tenant-header rejection,
+     * secure refresh cookie) is keyed off the literal {@code prod} profile.
+     * A deployment that enables TLS or the secure refresh cookie while running
+     * any other profile would silently lose that baseline, so startup fails
+     * with an actionable message instead.
+     */
+    static void assertProfileMatchesHardening(Environment environment) {
+        boolean prodProfile = Arrays.asList(environment.getActiveProfiles())
+                .contains(PROD_PROFILE);
+        boolean sslEnabled = environment.getProperty(
+                "server.ssl.enabled", Boolean.class, false);
+        boolean secureRefreshCookie = environment.getProperty(
+                "app.auth.refresh-cookie-secure", Boolean.class, false);
+
+        if (prodProfile) {
+            if (!sslEnabled || !secureRefreshCookie) {
+                log.warn("Active profile is 'prod' but server.ssl.enabled={} and "
+                                + "app.auth.refresh-cookie-secure={}; confirm TLS terminates "
+                                + "at a trusted proxy and the refresh cookie is secure in prod.",
+                        sslEnabled, secureRefreshCookie);
+            }
+            return;
+        }
+
+        if (sslEnabled || secureRefreshCookie) {
+            throw new IllegalStateException(
+                    "server.ssl.enabled=" + sslEnabled
+                            + " and app.auth.refresh-cookie-secure=" + secureRefreshCookie
+                            + " require the 'prod' profile, but the active profiles are "
+                            + Arrays.toString(environment.getActiveProfiles())
+                            + ". Production hardening (HSTS, CSP, tenant-header rejection) "
+                            + "is applied only for the literal 'prod' profile; set "
+                            + "SPRING_PROFILES_ACTIVE=prod or disable the prod-only flags.");
+        }
     }
 }

@@ -47,6 +47,25 @@ export function SkeletonTable({ rows = 5, columns }: { rows?: number; columns: n
   )
 }
 
+/**
+ * Route-level fallback shown while a lazily loaded page chunk arrives
+ * (FE-009). Mirrors PageHeader + stat cards + a table so the shell does not
+ * jump when the page renders.
+ */
+export function SkeletonPage() {
+  return (
+    <div className="space-y-6" aria-busy="true" role="status">
+      <div className="space-y-2">
+        <Skeleton className="h-7 w-56" />
+        <Skeleton className="h-4 w-80" />
+      </div>
+      <SkeletonCards count={4} columns={4} />
+      <SkeletonTable rows={5} columns={5} />
+      <span className="sr-only">Loading page…</span>
+    </div>
+  )
+}
+
 export function SkeletonCards({
   count = 4,
   columns = 4,

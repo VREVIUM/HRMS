@@ -1,47 +1,107 @@
+import { lazy, type ComponentType } from 'react'
 import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { AuthLayout } from '../layouts/AuthLayout'
 import { DashboardLayout } from '../layouts/DashboardLayout'
 import { ProtectedRoute } from '../auth/ProtectedRoute'
 import { RequireAnyPermission, RequirePermission, RequireRole } from '../components/RequirePermission'
-import { DashboardRouter } from '../modules/dashboard/DashboardRouter'
-import { HealthPage } from '../modules/dashboard/HealthPage'
 import { ForgotPasswordPage } from '../modules/auth/ForgotPasswordPage'
 import { LoginPage } from '../modules/auth/LoginPage'
 import { OnboardingPage } from '../modules/auth/OnboardingPage'
 import { RegistrationPage } from '../modules/auth/RegistrationPage'
 import { ResetPasswordPage } from '../modules/auth/ResetPasswordPage'
 import { VerifyEmailPage } from '../modules/auth/VerifyEmailPage'
-import { PlatformTenantsPage } from '../modules/platform/PlatformTenantsPage'
-import { AuditLogPage, PlatformAuditPage } from '../modules/audit/AuditLogPage'
-import { OperationsPage } from '../modules/operations/OperationsPage'
-import { OrgProfilePage } from '../modules/org/OrgProfilePage'
-import { DepartmentsPage } from '../modules/org/DepartmentsPage'
-import { DesignationsPage } from '../modules/org/DesignationsPage'
-import { BranchesPage } from '../modules/org/BranchesPage'
-import { WorkLocationsPage } from '../modules/org/WorkLocationsPage'
-import { EmploymentTypesPage } from '../modules/org/EmploymentTypesPage'
-import { EmployeesPage } from '../modules/employees/EmployeesPage'
-import { EmployeeFormPage } from '../modules/employees/EmployeeFormPage'
-import { EmployeeDetailPage } from '../modules/employees/EmployeeDetailPage'
-import { MyProfilePage } from '../modules/employees/MyProfilePage'
-import { MyTeamPage } from '../modules/employees/MyTeamPage'
-import { ShiftsPage } from '../modules/shifts/ShiftsPage'
-import { ShiftFormPage } from '../modules/shifts/ShiftFormPage'
-import { ShiftDetailPage } from '../modules/shifts/ShiftDetailPage'
-import { MyShiftPage } from '../modules/shifts/MyShiftPage'
-import { MyAttendancePage } from '../modules/attendance/MyAttendancePage'
-import { MyRegularizationPage } from '../modules/attendance/MyRegularizationPage'
-import { AttendanceListPage } from '../modules/attendance/AttendanceListPage'
-import { AttendanceDetailPage } from '../modules/attendance/AttendanceDetailPage'
-import { RegularizationReviewPage } from '../modules/attendance/RegularizationReviewPage'
-import { AttendancePolicyPage } from '../modules/attendance/AttendancePolicyPage'
-import { HolidaysPage } from '../modules/attendance/HolidaysPage'
-import { PeriodLocksPage } from '../modules/attendance/PeriodLocksPage'
-import { MyLeavePage } from '../modules/leave/MyLeavePage'
-import { LeaveApprovalsPage } from '../modules/leave/LeaveApprovalsPage'
-import { LeaveTypesPage } from '../modules/leave/LeaveTypesPage'
-import { LeavePoliciesPage } from '../modules/leave/LeavePoliciesPage'
-import { LeaveBalancesPage } from '../modules/leave/LeaveBalancesPage'
+
+/**
+ * FE-009: every dashboard module page is a separate chunk, loaded on first
+ * visit. The Suspense boundary lives in DashboardLayout, so navigating keeps
+ * the shell, sidebar and header mounted and only the content area shows the
+ * skeleton fallback.
+ */
+function lazyPage(
+  loader: () => Promise<Record<string, unknown>>,
+  exportName: string,
+) {
+  return lazy(() =>
+    loader().then((module) => ({ default: module[exportName] as ComponentType })),
+  )
+}
+
+const DashboardRouter = lazyPage(() => import('../modules/dashboard/DashboardRouter'), 'DashboardRouter')
+const HealthPage = lazyPage(() => import('../modules/dashboard/HealthPage'), 'HealthPage')
+const PlatformTenantsPage = lazyPage(
+  () => import('../modules/platform/PlatformTenantsPage'),
+  'PlatformTenantsPage',
+)
+const AuditLogPage = lazyPage(() => import('../modules/audit/AuditLogPage'), 'AuditLogPage')
+const PlatformAuditPage = lazyPage(() => import('../modules/audit/AuditLogPage'), 'PlatformAuditPage')
+const OperationsPage = lazyPage(() => import('../modules/operations/OperationsPage'), 'OperationsPage')
+const OrgProfilePage = lazyPage(() => import('../modules/org/OrgProfilePage'), 'OrgProfilePage')
+const DepartmentsPage = lazyPage(() => import('../modules/org/DepartmentsPage'), 'DepartmentsPage')
+const DesignationsPage = lazyPage(() => import('../modules/org/DesignationsPage'), 'DesignationsPage')
+const BranchesPage = lazyPage(() => import('../modules/org/BranchesPage'), 'BranchesPage')
+const WorkLocationsPage = lazyPage(() => import('../modules/org/WorkLocationsPage'), 'WorkLocationsPage')
+const EmploymentTypesPage = lazyPage(
+  () => import('../modules/org/EmploymentTypesPage'),
+  'EmploymentTypesPage',
+)
+const EmployeesPage = lazyPage(() => import('../modules/employees/EmployeesPage'), 'EmployeesPage')
+const EmployeeFormPage = lazyPage(
+  () => import('../modules/employees/EmployeeFormPage'),
+  'EmployeeFormPage',
+)
+const EmployeeDetailPage = lazyPage(
+  () => import('../modules/employees/EmployeeDetailPage'),
+  'EmployeeDetailPage',
+)
+const MyProfilePage = lazyPage(() => import('../modules/employees/MyProfilePage'), 'MyProfilePage')
+const MyTeamPage = lazyPage(() => import('../modules/employees/MyTeamPage'), 'MyTeamPage')
+const ShiftsPage = lazyPage(() => import('../modules/shifts/ShiftsPage'), 'ShiftsPage')
+const ShiftFormPage = lazyPage(() => import('../modules/shifts/ShiftFormPage'), 'ShiftFormPage')
+const ShiftDetailPage = lazyPage(() => import('../modules/shifts/ShiftDetailPage'), 'ShiftDetailPage')
+const MyShiftPage = lazyPage(() => import('../modules/shifts/MyShiftPage'), 'MyShiftPage')
+const MyAttendancePage = lazyPage(
+  () => import('../modules/attendance/MyAttendancePage'),
+  'MyAttendancePage',
+)
+const MyRegularizationPage = lazyPage(
+  () => import('../modules/attendance/MyRegularizationPage'),
+  'MyRegularizationPage',
+)
+const AttendanceListPage = lazyPage(
+  () => import('../modules/attendance/AttendanceListPage'),
+  'AttendanceListPage',
+)
+const AttendanceDetailPage = lazyPage(
+  () => import('../modules/attendance/AttendanceDetailPage'),
+  'AttendanceDetailPage',
+)
+const RegularizationReviewPage = lazyPage(
+  () => import('../modules/attendance/RegularizationReviewPage'),
+  'RegularizationReviewPage',
+)
+const AttendancePolicyPage = lazyPage(
+  () => import('../modules/attendance/AttendancePolicyPage'),
+  'AttendancePolicyPage',
+)
+const HolidaysPage = lazyPage(() => import('../modules/attendance/HolidaysPage'), 'HolidaysPage')
+const PeriodLocksPage = lazyPage(
+  () => import('../modules/attendance/PeriodLocksPage'),
+  'PeriodLocksPage',
+)
+const MyLeavePage = lazyPage(() => import('../modules/leave/MyLeavePage'), 'MyLeavePage')
+const LeaveApprovalsPage = lazyPage(
+  () => import('../modules/leave/LeaveApprovalsPage'),
+  'LeaveApprovalsPage',
+)
+const LeaveTypesPage = lazyPage(() => import('../modules/leave/LeaveTypesPage'), 'LeaveTypesPage')
+const LeavePoliciesPage = lazyPage(
+  () => import('../modules/leave/LeavePoliciesPage'),
+  'LeavePoliciesPage',
+)
+const LeaveBalancesPage = lazyPage(
+  () => import('../modules/leave/LeaveBalancesPage'),
+  'LeaveBalancesPage',
+)
 
 const EMPLOYEE_READ_PERMISSIONS = [
   'EMPLOYEE_READ',

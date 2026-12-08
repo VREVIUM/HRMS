@@ -37,6 +37,13 @@ public final class AttendanceValidation {
     public static final Set<String> REGULARIZATION_STATUSES = Set.of(
             "PENDING", "APPROVED", "REJECTED", "CANCELLED");
 
+    /**
+     * Largest range a list/summary/holiday query may aggregate in one request
+     * (BE-006). The summary loop iterates once per day, so the bound keeps a
+     * single authenticated request from forcing a multi-year aggregation.
+     */
+    public static final int MAX_RANGE_DAYS = 366;
+
     private AttendanceValidation() {
     }
 
@@ -77,8 +84,11 @@ public final class AttendanceValidation {
         if (to.isBefore(from)) {
             throw validationError("To date must be on or after the from date");
         }
-        if (ChronoUnit.DAYS.between(from, to) > 366) {
-            throw validationError("Attendance ranges are limited to 366 days");
+        if (ChronoUnit.DAYS.between(from, to) > MAX_RANGE_DAYS) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "ATTENDANCE_RANGE_TOO_LARGE",
+                    "Attendance ranges are limited to " + MAX_RANGE_DAYS + " days");
         }
     }
 

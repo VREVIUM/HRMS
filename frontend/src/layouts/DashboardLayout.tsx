@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useState, type ReactNode } from 'react'
 import { Outlet, NavLink, Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   Activity,
@@ -32,6 +32,7 @@ import { AppErrorBoundary } from '../components/AppErrorBoundary'
 import { Avatar } from '../components/ui/Avatar'
 import { Drawer } from '../components/ui/Drawer'
 import { Menu } from '../components/ui/Menu'
+import { SkeletonPage } from '../components/ui/Skeleton'
 import { Tooltip } from '../components/ui/Tooltip'
 
 interface DashboardLayoutProps {
@@ -367,7 +368,11 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
         <main id="main" tabIndex={-1} className="min-h-[calc(100vh-4rem)] bg-surface-bg">
           <div className="mx-auto w-full max-w-[1440px] p-4 sm:p-6">
-            <AppErrorBoundary>{children ?? <Outlet />}</AppErrorBoundary>
+            <AppErrorBoundary>
+              {/* FE-009: route modules are lazily imported; this boundary keeps
+                  the shell and navigation visible while a page chunk loads. */}
+              <Suspense fallback={<SkeletonPage />}>{children ?? <Outlet />}</Suspense>
+            </AppErrorBoundary>
           </div>
         </main>
       </div>

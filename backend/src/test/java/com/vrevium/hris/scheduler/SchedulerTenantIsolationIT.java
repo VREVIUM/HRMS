@@ -91,6 +91,34 @@ class SchedulerTenantIsolationIT extends Phase9ITSupport {
         assertThat(secondRuns).isZero();
     }
 
+    @Test
+    void manualTriggerCommitsTheRunningRowWithItsAuditEvent() {
+        Session admin = registerAndLogin("job-run-row");
+        createEmployee(
+                admin, "job-run-row-" + admin.slug() + "@example.com", "Row", "Writer");
+
+        triggerJob(admin, "AUTO_ABSENT_MARKER");
+
+        JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
+        var runs = owner.queryForList("""
+                SELECT job_run_id, status, finished_at
+                FROM vrmhr_sys.sys_job_runs
+                WHERE tenant_id = ?::uuid
+                """, admin.tenantId());
+        // The trigger creates the row before dispatch and the runner completes
+        // that same row; a second row would mean the id was not reused.
+        assertThat(runs).hasSize(1);
+        assertThat(runs.get(0).get("status")).isEqualTo("COMPLETED");
+        assertThat(runs.get(0).get("finished_at")).isNotNull();
+        String jobRunId = runs.get(0).get("job_run_id").toString();
+
+        JsonNode event = findEvent(
+                auditEvents(admin, "action=SCHEDULER_JOB_TRIGGERED&size=10"),
+                "SCHEDULER_JOB_TRIGGERED",
+                jobRunId);
+        assertThat(event).isNotNull();
+    }
+
     private long absentCount(JdbcTemplate owner, Object tenantId, String employeeId) {
         return owner.queryForObject("""
                 SELECT count(*) FROM vrmhr_att.att_records

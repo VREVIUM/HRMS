@@ -63,8 +63,11 @@ curl -X POST https://hris.example.com/api/v1/scheduler/jobs/AUTO_ABSENT_MARKER/r
   -H "Authorization: Bearer <access-token>"
 ```
 
-Use manual triggers for recovery or verification. They are audited as
-`SCHEDULER_JOB_TRIGGERED`.
+Use manual triggers for recovery or verification. The trigger writes the
+`RUNNING` `sys_job_runs` row and the `SCHEDULER_JOB_TRIGGERED` audit event in
+the same transaction (DB-004), so an attempt abandoned before dispatch stays
+visible as `RUNNING` instead of appearing as an audit event with no run. The
+runner executes against that same row and completes it.
 
 ### Job failure triage
 
@@ -127,6 +130,46 @@ SELECT max(version) FROM flyway_schema_history WHERE success;
 Record the drill date, dump name, duration, and row counts. Enable the scheduler
 only after a drill passes.
 
+## Migration reversal
+
+Flyway Community is forward-only: there are no `U*` undo scripts, and an
+applied migration is never edited (V1–V29). The policy is **expand/contract**
+with a compensating migration, not a rollback.
+
+1. **Expand** — ship additive DDL only: new tables, new nullable columns, new
+   indexes. The previous application release must still run against the new
+   schema, because the old JAR stays deployable during the rollout.
+2. **Backfill** — populate the new columns or rows in a separate, idempotent
+   step. Do not combine the backfill with the deploy that starts reading the
+   new shape.
+3. **Switch** — deploy the code that reads and writes the new shape. Leave the
+   old column or table in place.
+4. **Contract** — after at least one full release, and only with a verified
+   backup, ship a migration that drops the old object.
+
+Checklist before any destructive migration:
+
+- [ ] The previous release no longer reads the object
+- [ ] `database/backup.sh` produced a dump and the restore drill passed
+- [ ] The migration ran against a restored production dump in staging
+- [ ] The transcript (timings, row counts, warnings) is attached to the change
+- [ ] The previous backend JAR and frontend build remain available
+
+Large tables:
+
+- Flyway runs each migration in a transaction. On a table large enough that a
+  blocking `CREATE INDEX` build matters, create the index with
+  `CREATE INDEX CONCURRENTLY` in a change window, record it, and keep the
+  forward migration for new environments. V29 uses a plain `CREATE INDEX`
+  because the leave-request table is currently small; an index rollback is
+  simply `DROP INDEX`.
+- Backfill in batches (~10k rows per statement) and make every statement
+  re-runnable; a failed backfill must not require a restore.
+
+If a committed migration must be undone, write a new compensating migration.
+Restoring the last verified dump is the fallback, and it loses everything
+written since that dump — see [DEPLOYMENT.md](DEPLOYMENT.md#rollback).
+
 ## Email
 
 Production uses SMTP with auth and STARTTLS. Startup fails fast when
@@ -153,8 +196,10 @@ If SMTP is down:
 | `/api/v1/auth/forgot-password` | 5 requests / 300 seconds |
 | `/api/v1/auth/register` | 3 requests / 3600 seconds |
 
-The limiter is per application instance. A multi-instance deployment must add
-an equivalent limit at the proxy or shared edge. Tests set
+The limiter is per application instance (SEC-003). A multi-instance deployment
+must add an equivalent limit at the proxy or a shared store before the second
+instance receives traffic; the in-memory limiter remains a floor. The first-run
+checklist in [DEPLOYMENT.md](DEPLOYMENT.md) enforces the check. Tests set
 `RATE_LIMIT_ENABLED=false`; production keeps it enabled.
 
 ## Audit investigation

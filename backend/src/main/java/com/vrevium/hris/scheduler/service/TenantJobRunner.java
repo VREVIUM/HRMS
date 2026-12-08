@@ -29,8 +29,6 @@ import java.util.UUID;
 public class TenantJobRunner {
 
     private static final Logger log = LoggerFactory.getLogger(TenantJobRunner.class);
-    private static final UUID SYSTEM_ACTOR =
-            UUID.fromString("00000000-0000-0000-0000-000000000000");
 
     private final TenantRepository tenantRepository;
     private final JobRunRepository jobRunRepository;
@@ -57,25 +55,38 @@ public class TenantJobRunner {
         TenantJob job = requireJob(jobName);
         List<JobRunResult> results = new ArrayList<>();
         for (Tenant tenant : tenantRepository.findActiveByStatus(Tenant.STATUS_ACTIVE)) {
-            results.add(runForTenant(tenant.getTenantId(), job));
+            results.add(runForTenant(tenant.getTenantId(), job, null));
         }
         return results;
     }
 
     public JobRunResult runForTenant(UUID tenantId, String jobName) {
-        return runForTenant(tenantId, requireJob(jobName));
+        return runForTenant(tenantId, requireJob(jobName), null);
     }
 
-    private JobRunResult runForTenant(UUID tenantId, TenantJob job) {
-        JobRun started = transactionCallback.executeInTenant(tenantId, () ->
-                jobRunRepository.saveAndFlush(
-                        new JobRun(tenantId, job.name(), SYSTEM_ACTOR)));
+    /**
+     * Runs a job against a RUNNING row the caller already committed, for
+     * example the manual trigger that writes the row together with its audit
+     * event (DB-004). A null id creates the row here, which is the scheduled
+     * path.
+     */
+    public JobRunResult runForTenant(UUID tenantId, String jobName, UUID jobRunId) {
+        return runForTenant(tenantId, requireJob(jobName), jobRunId);
+    }
+
+    private JobRunResult runForTenant(UUID tenantId, TenantJob job, UUID jobRunId) {
+        UUID started = jobRunId != null
+                ? jobRunId
+                : transactionCallback.executeInTenant(tenantId, () ->
+                        jobRunRepository.saveAndFlush(
+                                new JobRun(tenantId, job.name(), JobRun.SYSTEM_ACTOR))
+                                .getJobRunId());
         try {
             int processed = transactionCallback.executeInTenant(tenantId, () -> {
                 int count = job.execute(tenantId);
-                JobRun managed = jobRunRepository.findById(started.getJobRunId())
+                JobRun managed = jobRunRepository.findById(started)
                         .orElseThrow(() -> new IllegalStateException(
-                                "Job run row disappeared: " + started.getJobRunId()));
+                                "Job run row disappeared: " + started));
                 managed.complete(JobRun.STATUS_COMPLETED, count, null);
                 jobRunRepository.saveAndFlush(managed);
                 return count;
@@ -91,7 +102,7 @@ public class TenantJobRunner {
                     : exception.getMessage();
             try {
                 transactionCallback.executeInTenant(tenantId, () -> {
-                    JobRun managed = jobRunRepository.findById(started.getJobRunId())
+                    JobRun managed = jobRunRepository.findById(started)
                             .orElse(null);
                     if (managed != null
                             && JobRun.STATUS_RUNNING.equals(managed.getStatus())) {
@@ -102,7 +113,7 @@ public class TenantJobRunner {
                 });
             } catch (RuntimeException failureRecordException) {
                 log.error("Could not record FAILED job run {} for tenant {}",
-                        started.getJobRunId(), tenantId, failureRecordException);
+                        started, tenantId, failureRecordException);
             }
             metrics.jobRun(job.name(), JobRun.STATUS_FAILED);
             return new JobRunResult(

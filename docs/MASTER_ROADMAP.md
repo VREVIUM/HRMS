@@ -10,9 +10,9 @@ a living reference for the team and future contributors.
 ## Current State
 
 **Branch:** `feat/frontend-design-overhaul`
-**Last completed phase:** Phase 10-E — Module polish (2026-12-08)
+**Last completed phase:** Phase 10-F — Hardening (2026-12-08)
 **Active work:** Phase 10 — Frontend Design & Module Polish (audit remediation)
-**Next phase:** Phase 10-F — Hardening (not started)
+**Next phase:** Phase 10-G — Release readiness (not started)
 
 Phase 10 closes the findings in
 [`audit/BUGS_AND_GAPS.md`](audit/BUGS_AND_GAPS.md) using the order in

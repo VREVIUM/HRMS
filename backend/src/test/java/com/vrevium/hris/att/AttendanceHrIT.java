@@ -652,4 +652,21 @@ class AttendanceHrIT extends AttendanceITSupport {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(response.getBody().get("code").asText()).isEqualTo("VALIDATION_ERROR");
     }
+
+    @Test
+    void summaryRejectsASpanLongerThan366Days() {
+        Session admin = registerAndLogin("hr-summary-span");
+        String employeeId = createEmployee(
+                admin, "hr-summary-span-" + admin.slug() + "@example.com", "Hr", "Span");
+        // No `to` supplied: the summary would otherwise default to today and
+        // aggregate 26 years day by day.
+        ResponseEntity<JsonNode> response = exchange(
+                HttpMethod.GET,
+                "/api/v1/attendance/summary?employeeId=" + employeeId + "&from=2000-01-01",
+                null,
+                admin.token());
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody().get("code").asText())
+                .isEqualTo("ATTENDANCE_RANGE_TOO_LARGE");
+    }
 }

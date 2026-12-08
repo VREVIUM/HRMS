@@ -58,6 +58,24 @@ Returns the OpenAPI JSON document in the `dev` profile.
 
 Serves the Swagger UI in the `dev` profile.
 
+#### Contract snapshot (API-005)
+
+`docs/audit/openapi.json` is the committed contract baseline (OpenAPI 3.1;
+93 paths, 121 schemas at Phase 10-F). It is generated from this endpoint by
+`OpenApiContractIT`, which normalises object-key order so diffs depend only on
+the contract:
+
+```bash
+cd backend
+mvn -Dopenapi.snapshot.write=true -Dtest=OpenApiContractIT test
+```
+
+A normal `mvn test` fails when the generated document differs from the
+committed baseline. `scripts/check-openapi-contract.sh` regenerates it in CI
+and fails when it changed without a `docs/API_DESIGN.md` update in the same
+change. Update this document and the snapshot in the same commit as any
+endpoint, field, or error-code change.
+
 The `prod` profile disables springdoc and Swagger UI. Requests to these paths
 return `401` or `404`, never `200`.
 
@@ -1204,7 +1222,8 @@ not used by Phase 6 endpoints.
 
 | Code | HTTP | Meaning |
 |------|------|---------|
-| `VALIDATION_ERROR` | 400 | Invalid status, timestamps, range greater than 366 days, reason, or policy values |
+| `VALIDATION_ERROR` | 400 | Invalid status, timestamps, reason, or policy values |
+| `ATTENDANCE_RANGE_TOO_LARGE` | 400 | A list/summary/holiday range exceeds 366 days (BE-006) |
 | `ATTENDANCE_FUTURE_DATE` | 400 | Manual entry or regularization for a future date |
 | `ATTENDANCE_REGULARIZATION_WINDOW` | 400 | Request outside the policy look-back window |
 | `ATTENDANCE_ALREADY_CHECKED_IN` | 409 | The employee already has an open check-in |
@@ -1983,8 +2002,12 @@ to the manual trigger below.
 **POST** `/api/v1/scheduler/jobs/{jobName}/run`
 
 Requires `SCHEDULER_JOB_RUN` (`TENANT_ADMIN`, `HR_ADMIN`). Supported names are
-`AUTO_ABSENT_MARKER` and `LEAVE_ACCRUAL`. Runs only for the caller's tenant and
-writes `SCHEDULER_JOB_TRIGGERED` before executing. Response `200 OK`:
+`AUTO_ABSENT_MARKER` and `LEAVE_ACCRUAL`. Runs only for the caller's tenant. The
+controller creates the `sys_job_runs` row with status `RUNNING` and writes
+`SCHEDULER_JOB_TRIGGERED` in the same transaction (DB-004); both carry the same
+`jobRunId`, so an attempt abandoned before dispatch remains visible as
+`RUNNING`. The runner then executes against that row and completes it. Response
+`200 OK`:
 
 ```json
 {

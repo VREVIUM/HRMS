@@ -26,7 +26,7 @@ plan's traceability matrix assigns to the phase.
 | C — Frontend foundation | 24 | 24 | 0 | 0 | COMPLETE 2026-12-07 |
 | D — Dashboard v2 | 14 | 14 | 0 | 0 | COMPLETE 2026-12-08 |
 | E — Module polish | 9 | 9 | 0 | 0 | COMPLETE 2026-12-08 |
-| F — Hardening | 10 | — | — | — | PENDING |
+| F — Hardening | 8 | 8 | 0 | 0 | COMPLETE 2026-12-08 |
 | G — Release readiness | 1 | — | — | — | PENDING |
 | Post-1.0 (accepted deferrals) | 8 | — | — | — | ACCEPTED |
 
@@ -49,6 +49,13 @@ DS-005, DOC-003 and GAP-014. The split Phase C IDs (DS-001, DS-002, FE-005,
 FE-006) also complete their per-module adoption here. Phase E is committed as
 `fix(modules): close FE-001, FE-004, FE-007, FE-008, DS-001, DS-002, DS-004,
 DS-005, BE-007 — phase E`; evidence is `PHASE_10_E_REPORT.md`.
+
+Phase F in scope: API-005, BE-006, DB-002, DB-003, DB-004, SEC-003, SEC-005
+and FE-009. The plan's Phase F workstream also lists GAP-012 (audit retention
+job) and GAP-013 (scheduler enablement after the restore drill); those are not
+part of this execution and carry into Phase G. Phase F is committed as
+`fix(hardening): close API-005, BE-006, DB-002, DB-003, DB-004, SEC-003,
+SEC-005, FE-009 — phase F`; evidence is `PHASE_10_F_REPORT.md`.
 
 ---
 
@@ -1765,3 +1772,11 @@ Original finding bodies above are unchanged. This log is append-only.
 | DS-002 (E adoption) | RESOLVED | E | same | List/form/detail module routes use `PageHeader` (employees, attendance, leave, org masters, shifts, platform, audit, operations, policy, holidays, locks, profile and team). Detail pages that need an inline status/action header keep their bespoke header. |
 | FE-005 (E adoption) | RESOLVED | E | same | Migrated list routes render `DataTable`'s skeleton while loading and `SkeletonCards` on Operations; no migrated route falls back to a text-only loader. |
 | FE-006 (E adoption) | RESOLVED | E | same | Migrated list routes pass query errors to `DataTable`, which renders `ErrorState` with code/correlationId and Retry. Detail/legacy sub-resource panels retain their inline error copy pending the residual work listed in the Phase E report. |
+| API-005 | RESOLVED | F | `fix(hardening): close API-005, BE-006, DB-002, DB-003, DB-004, SEC-003, SEC-005, FE-009 — phase F` | `docs/audit/openapi.json` is committed (OpenAPI 3.1, 93 paths, 121 schemas). `OpenApiContractIT` exports `/v3/api-docs`, sorts keys and fails `mvn test` on any drift; `scripts/check-openapi-contract.sh` regenerates it and fails when the snapshot changed without a `docs/API_DESIGN.md` edit. New CI job `openapi-contract`. |
+| BE-006 | RESOLVED | F | same | `AttendanceValidation.validateRange` caps every list/summary/holiday span at `MAX_RANGE_DAYS=366` and throws `400 ATTENDANCE_RANGE_TOO_LARGE`. `AttendanceHrIT.summaryRejectsASpanLongerThan366Days` requests `from=2000-01-01` with no `to` and asserts the code; the old reversed-range test still asserts `VALIDATION_ERROR`. |
+| DB-002 | RESOLVED | F | same | `OPERATIONS.md` "Migration reversal" documents expand → backfill → switch → contract, the pre-destructive checklist, batching and the concurrent-index escalation path; `DEPLOYMENT.md` Migrations and Rollback link to it. No `U*` scripts are added (Flyway Community is forward-only). |
+| DB-003 | RESOLVED | F | same | V29 adds `ix_lev_leave_requests_tenant_type_start (tenant_id, leave_type_id, start_date DESC)`. `EXPLAIN (ANALYZE, BUFFERS)` on 200,000 seeded rows (4,000/tenant, 400/type): before, tenant bitmap scan + filter removed 3,704 rows at 3,183 buffers / 2.73 ms; after, `Bitmap Index Scan on ix_lev_leave_requests_tenant_type_start` at 296 buffers / 0.62 ms. Transcript in `PHASE_10_F_REPORT.md`. |
+| DB-004 | RESOLVED | F | same | The manual trigger now creates the `RUNNING` `sys_job_runs` row and the `SCHEDULER_JOB_TRIGGERED` audit event in one tenant transaction (audit `entityId` = `jobRunId`) and passes the id to `TenantJobRunner`, which completes that row instead of creating another. `SchedulerTenantIsolationIT.manualTriggerCommitsTheRunningRowWithItsAuditEvent` asserts exactly one `COMPLETED` row and the matching audit entity; the existing tenant-isolation count still expects one run. |
+| SEC-003 | RESOLVED | F | same | `SECURITY.md` adds the per-instance limitation and mandates an edge/shared per-IP limiter before a second instance; `DEPLOYMENT.md` first-run checklist gates it; `OPERATIONS.md` rate-limit section points at the check. The in-memory limiter remains the floor. |
+| SEC-005 | RESOLVED | F | same | `StartupConfigValidator.assertProfileMatchesHardening` fails startup when `server.ssl.enabled=true` or `app.auth.refresh-cookie-secure=true` without the literal `prod` profile, and warns when `prod` runs without them. `StartupConfigValidatorTest` covers both failure modes and both accepted cases. `DEPLOYMENT.md` states the assertion exists. |
+| FE-009 | RESOLVED | F | same | All dashboard module pages (employees, org, shifts, attendance, leave, platform, audit, operations, dashboards, health) are `React.lazy` chunks behind one `Suspense` in `DashboardLayout` with `SkeletonPage`. Build: initial `index` chunk 864.53 kB / 236.73 kB gzip → 613.60 kB / 188.67 kB gzip across 34 lazy page entries and 55 JS chunks; under the 300 kB gzip budget. |

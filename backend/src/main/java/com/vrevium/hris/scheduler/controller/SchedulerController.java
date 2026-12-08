@@ -71,12 +71,17 @@ public class SchedulerController {
             @AuthenticationPrincipal AuthenticatedUser principal) {
         UUID tenantId = auditActor.requireTenantId(principal);
         String normalized = normalize(jobName);
-        transactionCallback.executeInTenant(tenantId, () -> {
-            auditService.record("SCHEDULER_JOB_TRIGGERED", "JOB_RUN", null,
-                    Map.of("jobName", normalized));
-            return null;
+        // DB-004: the RUNNING row and its audit event commit together, so an
+        // attempt abandoned before dispatch stays visible instead of appearing
+        // as an audit event with no run. The runner completes this same row.
+        UUID jobRunId = transactionCallback.executeInTenant(tenantId, () -> {
+            JobRun run = jobRunRepository.saveAndFlush(
+                    new JobRun(tenantId, normalized, JobRun.SYSTEM_ACTOR));
+            auditService.record("SCHEDULER_JOB_TRIGGERED", "JOB_RUN", run.getJobRunId(),
+                    Map.of("jobName", normalized, "jobRunId", run.getJobRunId().toString()));
+            return run.getJobRunId();
         });
-        return runner.runForTenant(tenantId, normalized);
+        return runner.runForTenant(tenantId, normalized, jobRunId);
     }
 
     private String normalize(String jobName) {

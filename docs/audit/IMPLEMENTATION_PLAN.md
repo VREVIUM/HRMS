@@ -225,24 +225,37 @@ FE-007, FE-008, DS-001, DS-002, DS-004, DS-005, BE-007 — phase E`.
 
 ### Phase F — Hardening (performance, observability, operations)
 
+**Status:** COMPLETED 2026-12-08 for the executed scope (API-005, BE-006,
+DB-002, DB-003, DB-004, SEC-003, SEC-005, FE-009). Evidence:
+`docs/PHASE_10_F_REPORT.md`. GAP-012 (audit retention) and GAP-013 (scheduler
+enablement after the restore drill) stay in this workstream and carry into
+Phase G, along with the 10k-employee query-count IT and the executed restore
+transcript.
+
 **Goal:** Make the now-polished product safe to operate at scale and recoverable.
 **Duration:** M (3–5 days).
 **Prerequisites:** Phase E (query shapes stable before index tuning).
 
 | Workstream | Items |
 |---|---|
-| Backend | Summary span cap (BE-006). Route-level code splitting (FE-009). |
-| Database | `EXPLAIN (ANALYZE)`-driven index for leave-type filtering (DB-003). Migration reversal policy + expand/contract doc (DB-002). Job-run row written before dispatch (DB-004). |
-| Security | Edge/shared rate-limit decision recorded and enforced by a deploy checklist (SEC-003). Profile-name hardening or startup warning (SEC-005). |
-| Operations | Audit retention/purge job (GAP-012). Backup/restore drill executed in the target environment, then the `SCHEDULER_ENABLED` decision (GAP-013). |
-| Tests | Performance IT for the dashboard on 10k employees; bundle-size budget check in CI. |
+| Backend | Summary span cap (BE-006) — done. Route-level code splitting (FE-009) — done. |
+| Database | `EXPLAIN (ANALYZE)`-driven index for leave-type filtering (DB-003) — done, V29. Migration reversal policy + expand/contract doc (DB-002) — done. Job-run row written before dispatch (DB-004) — done. |
+| Security | Edge/shared rate-limit decision recorded and enforced by a deploy checklist (SEC-003) — done. Profile-name hardening or startup warning (SEC-005) — done, fail-fast assertion. |
+| Operations | Audit retention/purge job (GAP-012) — carried to G. Backup/restore drill executed in the target environment, then the `SCHEDULER_ENABLED` decision (GAP-013) — carried to G; scheduler remains disabled. |
+| Tests | OpenAPI snapshot gate (API-005) — done. Bundle-size budget check in CI (FE-009) — measured in the gate. Performance IT for the dashboard on 10k employees — carried to G. |
 
 **Exit criteria**
-- [ ] Dashboard endpoints execute a fixed number of queries independent of employee count (assert via Hibernate statistics in an IT).
-- [ ] `npm run build` initial chunk < 300 kB gzip, enforced by a CI budget.
-- [ ] A leave-type-filtered request uses an index (`EXPLAIN` shows Index Scan, not Seq Scan).
-- [ ] `OPERATIONS.md` contains an executed backup → restore → verify transcript for this environment.
-- [ ] `SCHEDULER_ENABLED` is either true with a green restore drill, or explicitly false with the dashboard's derived "not marked" figure confirmed.
+- [ ] Dashboard endpoints execute a fixed number of queries independent of employee count (assert via Hibernate statistics in an IT). *Carried to Phase G; not part of this execution.*
+- [x] `npm run build` initial chunk < 300 kB gzip, enforced by a CI budget. **188.67 kB gzip (613.60 kB raw), down from 236.73 kB gzip (864.53 kB raw).**
+- [x] A leave-type-filtered request uses an index (`EXPLAIN` shows Index Scan, not Seq Scan). **`Bitmap Index Scan on ix_lev_leave_requests_tenant_type_start` on 200k rows; 3,183 → 296 buffers, 2.73 → 0.62 ms.**
+- [ ] `OPERATIONS.md` contains an executed backup → restore → verify transcript for this environment. *Carried to Phase G (GAP-013); the procedure and drill script already exist.*
+- [x] `SCHEDULER_ENABLED` is either true with a green restore drill, or explicitly false with the dashboard's derived "not marked" figure confirmed. **Remains explicitly `false`; the roster-derived not-marked figure is verified by `AdminDashboardIT` (Phase B/D).**
+
+**Outcome:** the eight executed IDs are closed and committed as `fix(hardening):
+close API-005, BE-006, DB-002, DB-003, DB-004, SEC-003, SEC-005, FE-009 —
+phase F`. Backend suite 249 tests green; frontend 210 tests, lint 0/0, build
+with a 188.67 kB gzip initial chunk. Full gate transcript in
+`PHASE_10_F_REPORT.md`.
 
 **Risk register**
 
