@@ -25,14 +25,12 @@ import {
   Clock,
   FileClock,
   FileText,
-  HelpCircle,
   LayoutDashboard,
   Layers,
   Lock,
   LogOut,
   MapPin,
   Menu as MenuIcon,
-  Monitor,
   ScrollText,
   Search,
   Settings,
@@ -45,9 +43,9 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
+import { primaryRoleLabel } from '../auth/roleLabels'
 import { AppErrorBoundary } from '../components/AppErrorBoundary'
 import { Avatar } from '../components/ui/Avatar'
-import { Badge } from '../components/ui/Badge'
 import { Drawer } from '../components/ui/Drawer'
 import { Menu } from '../components/ui/Menu'
 import { SkeletonPage } from '../components/ui/Skeleton'
@@ -569,31 +567,6 @@ function SidebarFlyout({
   )
 }
 
-const ROLE_LABELS: Record<string, string> = {
-  PLATFORM_ADMIN: 'Platform Admin',
-  TENANT_ADMIN: 'Tenant Admin',
-  HR_ADMIN: 'HR Admin',
-  MANAGER: 'Manager',
-  EMPLOYEE: 'Employee',
-}
-
-// Highest privilege first, so the account badge shows the strongest role.
-const ROLE_PRIORITY = ['PLATFORM_ADMIN', 'TENANT_ADMIN', 'HR_ADMIN', 'MANAGER', 'EMPLOYEE']
-
-function primaryRoleLabel(roles: string[]): string | null {
-  const role = ROLE_PRIORITY.find((candidate) => roles.includes(candidate)) ?? roles[0]
-  if (!role) {
-    return null
-  }
-  return (
-    ROLE_LABELS[role] ??
-    role
-      .replace(/_/g, ' ')
-      .toLowerCase()
-      .replace(/\b\w/g, (letter) => letter.toUpperCase())
-  )
-}
-
 /** A header action that only exists for pages the user can actually open. */
 const HEADER_ACTION_CLASS =
   'flex h-9 items-center justify-center gap-1.5 rounded-full px-2.5 text-sm font-medium text-text-secondary transition-colors hover:bg-surface-muted hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue'
@@ -981,10 +954,6 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
       })),
     ),
   ]
-  // Only accounts allowed onto Operations get the status shortcut; the route is
-  // permission-gated, so an unconditional link would dead-end for employees.
-  const canOpenOperations = visibleItems.some((item) => item.href === '/dashboard/operations')
-
   const sidebarContent = (isCollapsed: boolean, closeOnNavigate: boolean) => {
     const closeDrawer = closeOnNavigate ? () => setSidebarOpen(false) : undefined
     const flyoutGroup = activeFlyout
@@ -1375,16 +1344,6 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             />
 
             <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
-              {canOpenOperations && (
-                <Link
-                  to="/dashboard/operations"
-                  aria-label="System status"
-                  title="System status"
-                  className={`${HEADER_ACTION_CLASS} w-9 px-0`}
-                >
-                  <Monitor className="h-[18px] w-[18px]" aria-hidden="true" />
-                </Link>
-              )}
               <button
                 type="button"
                 aria-label="Notifications"
@@ -1393,17 +1352,6 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
               >
                 <Bell className="h-[18px] w-[18px]" aria-hidden="true" />
               </button>
-              <button
-                type="button"
-                aria-label="Help"
-                title="Help & documentation — coming soon"
-                className={`${HEADER_ACTION_CLASS} w-9 px-0 xl:w-auto xl:px-2.5`}
-              >
-                <HelpCircle className="h-[18px] w-[18px]" aria-hidden="true" />
-                <span className="hidden xl:inline">Help</span>
-              </button>
-
-              <span className="mx-0.5 hidden h-6 w-px bg-border-default sm:block" aria-hidden="true" />
 
               <button
                 type="button"
@@ -1419,8 +1367,8 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
               {user && (
                 <Menu
                   label="Account menu"
-                  panelClassName="w-72"
-                  triggerClassName="gap-1.5 rounded-full hover:bg-surface-muted"
+                  panelClassName="w-64"
+                  triggerClassName="gap-2 rounded-full hover:bg-surface-muted"
                   trigger={
                     <>
                       <Avatar name={displayName} />
@@ -1431,13 +1379,13 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                     </>
                   }
                   header={
-                    <div className="border-b border-border-subtle px-3 pb-3 pt-2">
+                    <div className="border-b border-border-subtle px-4 py-3">
                       <p className="truncate text-sm font-semibold text-text-primary">{displayName}</p>
-                      <p className="truncate text-xs text-text-muted">{user.email}</p>
+                      <p className="truncate text-xs text-text-secondary">{user.email}</p>
                       {roleLabel && (
-                        <div className="mt-2">
-                          <Badge tone="info">{roleLabel}</Badge>
-                        </div>
+                        <span className="mt-2 inline-flex items-center rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-blue-700">
+                          {roleLabel}
+                        </span>
                       )}
                     </div>
                   }
@@ -1447,9 +1395,9 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             </div>
           </div>
 
-          <div className="flex h-9 items-center gap-2 border-t border-border-subtle px-4 sm:px-6">
+          <div className="flex h-9 items-center gap-2 border-t border-border-subtle px-4 text-xs sm:px-6">
             <nav aria-label="Breadcrumb" className="min-w-0">
-              <ol className="flex items-center gap-1.5 text-xs sm:text-[13px]">
+              <ol className="flex items-center gap-1.5 text-xs">
                 <li className="min-w-0">
                   <Link
                     to="/dashboard"
