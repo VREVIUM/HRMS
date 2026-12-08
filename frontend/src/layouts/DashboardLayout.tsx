@@ -386,7 +386,7 @@ function isHrefActive(pathname: string, href: string, end: boolean): boolean {
 }
 
 /**
- * `Tue, 08 Dec 2026 | 14:32:05` using the native formatter — no date library
+ * `Tue, 08 Dec 2026 | 10:46 PM` using the native formatter — no date library
  * needed. Built per call so the clock actually ticks.
  */
 function formatSidebarClock(date: Date): string {
@@ -396,11 +396,10 @@ function formatSidebarClock(date: Date): string {
     month: 'short',
     year: 'numeric',
   }).format(date)
-  const timePart = new Intl.DateTimeFormat('en-GB', {
-    hour: '2-digit',
+  const timePart = new Intl.DateTimeFormat('en-US', {
+    hour: 'numeric',
     minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
+    hour12: true,
   }).format(date)
   return `${datePart} | ${timePart}`
 }
@@ -505,14 +504,14 @@ function SidebarFlyout({
       role="group"
       aria-labelledby={titleId}
       style={{ top, left: '4.75rem' }}
-      className="sidebar-scrollbar fixed z-50 max-h-[calc(100vh-1rem)] w-56 overflow-y-auto rounded-lg border border-white/10 bg-brand-navy p-1.5 shadow-xl ring-1 ring-black/30"
+      className="sidebar-scrollbar fixed z-50 max-h-[calc(100vh-1rem)] w-52 overflow-y-auto rounded-lg border border-white/10 bg-brand-navy p-1.5 shadow-xl ring-1 ring-black/30"
       onMouseEnter={() => onHoverChange(true)}
       onMouseLeave={() => onHoverChange(false)}
       onKeyDown={handleKeyDown}
     >
       <p
         id={titleId}
-        className="px-2.5 pb-1.5 pt-1 text-xs font-semibold uppercase tracking-wider text-white/50"
+        className="px-3 pb-1.5 pt-1 text-[11px] font-semibold uppercase tracking-wider text-white/50"
       >
         {group.title}
       </p>
@@ -526,7 +525,7 @@ function SidebarFlyout({
                 end={item.end}
                 onClick={onNavigate}
                 className={({ isActive }) =>
-                  `flex items-center gap-2.5 rounded-md py-2 pl-2.5 pr-2 text-sm font-medium transition-colors ${
+                  `flex items-center gap-2 rounded-md px-3 py-2 text-[13px] font-medium transition-colors ${
                     isActive
                       ? 'bg-white/10 text-white'
                       : 'text-slate-300 hover:bg-white/5 hover:text-white'
@@ -764,7 +763,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
-            <p className="mt-2.5 text-center text-[13px] font-medium tracking-wide text-white/80 tabular-nums">
+            <p className="mt-2.5 text-center text-[11px] font-medium tracking-wide text-white/60 tabular-nums">
               {sidebarClock}
             </p>
           </div>
@@ -1060,7 +1059,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
       <div
         className={`transition-all duration-300 ease-in-out ${
-          collapsed ? 'lg:pl-[68px]' : 'lg:pl-[200px]'
+          collapsed ? 'lg:pl-[68px]' : 'lg:pl-[210px]'
         }`}
       >
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border-default bg-white px-4 sm:px-6">
