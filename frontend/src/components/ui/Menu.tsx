@@ -79,7 +79,7 @@ export function Menu({
     .join(' ')
 
   const panelClasses = [
-    'absolute z-50 overflow-hidden rounded-lg border border-border-default bg-white py-1 shadow-lg',
+    'absolute z-50 overflow-hidden rounded-lg border border-border-default bg-white py-0.5 shadow-lg',
     panelClassName ?? 'w-52',
     placement === 'top' ? 'bottom-full mb-2' : 'top-full mt-2',
     align === 'right' ? 'right-0' : 'left-0',
@@ -128,7 +128,7 @@ export function Menu({
           {items.map((item, index) => (
             <Fragment key={item.label}>
               {item.separatorBefore && index > 0 && (
-                <div className="my-1 border-t border-border-subtle" aria-hidden="true" />
+                <div className="my-0.5 border-t border-border-subtle" aria-hidden="true" />
               )}
               <button
                 ref={(element) => {
@@ -141,7 +141,7 @@ export function Menu({
                   item.onSelect()
                   close()
                 }}
-                className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-surface-hover ${
+                className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] hover:bg-surface-hover ${
                   item.destructive ? 'text-red-700' : 'text-text-primary'
                 } ${item.className ?? ''}`}
               >

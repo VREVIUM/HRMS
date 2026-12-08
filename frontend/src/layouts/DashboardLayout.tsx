@@ -569,7 +569,7 @@ function SidebarFlyout({
 
 /** A header action that only exists for pages the user can actually open. */
 const HEADER_ACTION_CLASS =
-  'flex h-9 items-center justify-center gap-1.5 rounded-full px-2.5 text-sm font-medium text-text-secondary transition-colors hover:bg-surface-muted hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue'
+  'flex h-7 items-center justify-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-muted hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue'
 
 interface SearchEntry {
   name: string
@@ -659,9 +659,9 @@ function HeaderSearch({
   }
 
   return (
-    <div className="relative hidden w-full max-w-md md:block">
+    <div className="relative hidden w-full max-w-sm md:block">
       <Search
-        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted"
+        className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted"
         aria-hidden="true"
       />
       <input
@@ -685,9 +685,9 @@ function HeaderSearch({
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onKeyDown={handleKeyDown}
-        className="h-9 w-full rounded-full border border-border-default bg-surface-muted pl-9 pr-12 text-sm text-text-primary placeholder:text-text-muted transition-colors focus:border-brand-blue/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-blue/15"
+        className="h-8 w-full rounded-full border border-border-default bg-surface-muted pl-8 pr-10 text-xs text-text-primary placeholder:text-text-muted transition-colors focus:border-brand-blue/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-blue/15"
       />
-      <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded border border-border-default bg-white px-1.5 py-0.5 text-[10px] font-medium leading-none text-text-muted lg:block">
+      <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-border-default bg-white px-1.5 py-0.5 text-[10px] font-medium leading-none text-text-muted lg:block">
         /
       </kbd>
       {showResults && (
@@ -917,19 +917,19 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     ? [
         {
           label: 'Profile',
-          icon: <User className="h-4 w-4" aria-hidden="true" />,
+          icon: <User className="h-3.5 w-3.5" aria-hidden="true" />,
           onSelect: () => navigate('/dashboard/my-profile'),
         },
         {
           label: 'Account Settings',
-          icon: <Settings className="h-4 w-4" aria-hidden="true" />,
+          icon: <Settings className="h-3.5 w-3.5" aria-hidden="true" />,
           onSelect: () => navigate('/dashboard/my-profile'),
         },
         {
           label: 'Sign out',
           className: 'text-red-500 hover:bg-red-50',
           separatorBefore: true,
-          icon: <LogOut className="h-4 w-4" aria-hidden="true" />,
+          icon: <LogOut className="h-3.5 w-3.5" aria-hidden="true" />,
           onSelect: () => void handleLogout(),
         },
       ]
@@ -1309,7 +1309,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
         }`}
       >
         <header className="sticky top-0 z-30 border-b border-border-default bg-white">
-          <div className="flex h-16 items-center gap-2 px-4 sm:gap-3 sm:px-6">
+          <div className="flex h-12 items-center gap-2 py-0 px-4 sm:gap-3 sm:px-6">
             <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
@@ -1343,21 +1343,21 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
               }}
             />
 
-            <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
+            <div className="ml-auto flex shrink-0 items-center gap-2">
               <button
                 type="button"
                 aria-label="Notifications"
                 title="Notifications — coming soon"
-                className={`${HEADER_ACTION_CLASS} w-9 px-0`}
+                className={`${HEADER_ACTION_CLASS} w-8 px-0`}
               >
-                <Bell className="h-[18px] w-[18px]" aria-hidden="true" />
+                <Bell className="h-4 w-4" aria-hidden="true" />
               </button>
 
               <button
                 type="button"
                 aria-disabled="true"
                 title="Tenant switching is coming soon"
-                className="hidden max-w-[13rem] items-center gap-1.5 rounded-full px-2.5 py-1.5 text-sm text-text-secondary transition-colors hover:bg-surface-muted xl:flex"
+                className="hidden max-w-[13rem] items-center gap-1.5 rounded-full px-2 py-1 text-xs text-text-secondary transition-colors hover:bg-surface-muted xl:flex"
               >
                 <Building2 className="h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />
                 <span className="truncate">{tenantLabel}</span>
@@ -1367,8 +1367,8 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
               {user && (
                 <Menu
                   label="Account menu"
-                  panelClassName="w-64"
-                  triggerClassName="gap-2 rounded-full hover:bg-surface-muted"
+                  panelClassName="w-56"
+                  triggerClassName="gap-2 rounded-full px-1 py-0.5 hover:bg-surface-muted"
                   trigger={
                     <>
                       <Avatar name={displayName} />
@@ -1379,11 +1379,11 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                     </>
                   }
                   header={
-                    <div className="border-b border-border-subtle px-4 py-3">
+                    <div className="border-b border-border-subtle px-3 py-2">
                       <p className="truncate text-sm font-semibold text-text-primary">{displayName}</p>
-                      <p className="truncate text-xs text-text-secondary">{user.email}</p>
+                      <p className="truncate text-[11px] text-text-secondary">{user.email}</p>
                       {roleLabel && (
-                        <span className="mt-2 inline-flex items-center rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-blue-700">
+                        <span className="mt-1.5 inline-flex items-center rounded bg-blue-100 px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wider text-blue-700">
                           {roleLabel}
                         </span>
                       )}
@@ -1395,9 +1395,9 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             </div>
           </div>
 
-          <div className="flex h-9 items-center gap-2 border-t border-border-subtle px-4 text-xs sm:px-6">
+          <div className="flex h-6 items-center gap-2 border-t border-border-subtle px-4 sm:px-6">
             <nav aria-label="Breadcrumb" className="min-w-0">
-              <ol className="flex items-center gap-1.5 text-xs">
+              <ol className="flex items-center gap-1 text-[11px] leading-none">
                 <li className="min-w-0">
                   <Link
                     to="/dashboard"
@@ -1410,7 +1410,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                 {currentGroup && (
                   <>
                     <li aria-hidden="true" className="flex items-center text-text-muted">
-                      <ChevronRight className="h-3.5 w-3.5" />
+                      <ChevronRight className="h-3 w-3" />
                     </li>
                     <li className="truncate text-text-muted">{currentGroup.title}</li>
                   </>
@@ -1418,7 +1418,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                 {currentItem && currentItem.href !== '/dashboard' && (
                   <>
                     <li aria-hidden="true" className="flex items-center text-text-muted">
-                      <ChevronRight className="h-3.5 w-3.5" />
+                      <ChevronRight className="h-3 w-3" />
                     </li>
                     <li aria-current="page" className="truncate font-medium text-text-primary">
                       {currentItem.name}
@@ -1430,8 +1430,8 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
           </div>
         </header>
 
-        {/* 64px action row + 36px breadcrumb row keeps short pages from scrolling. */}
-        <main id="main" tabIndex={-1} className="min-h-[calc(100vh-6.25rem)] bg-surface-bg">
+        {/* 48px action row + 24px breadcrumb row keeps short pages from scrolling. */}
+        <main id="main" tabIndex={-1} className="min-h-[calc(100vh-4.5rem)] bg-surface-bg">
           <div className="mx-auto w-full max-w-[1440px] p-4 sm:p-6">
             <AppErrorBoundary>
               {/* FE-009: route modules are lazily imported; this boundary keeps
