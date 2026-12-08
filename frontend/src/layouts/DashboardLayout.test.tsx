@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DashboardLayout } from './DashboardLayout'
@@ -78,7 +79,7 @@ describe('DashboardLayout navigation', () => {
     renderLayout()
 
     expect(screen.getAllByRole('link', { name: 'My Team' }).length).toBeGreaterThan(0)
-    expect(screen.getAllByRole('link', { name: 'Attendance Records' }).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('link', { name: 'Attendance Review' }).length).toBeGreaterThan(0)
     expect(screen.queryByRole('link', { name: 'Audit Log' })).not.toBeInTheDocument()
     expect(screen.queryByText('Organization')).not.toBeInTheDocument()
   })
@@ -118,11 +119,28 @@ describe('DashboardLayout navigation', () => {
     expect(screen.queryByText('Mine')).not.toBeInTheDocument()
   })
 
+  it('opens the mobile drawer and toggles an accordion group inside it', async () => {
+    authState.user = user({ permissions: ['EMPLOYEE_READ_SELF', 'ATTENDANCE_SELF_READ'] })
+    const actor = userEvent.setup()
+    renderLayout()
+
+    await actor.click(screen.getByRole('button', { name: 'Open navigation' }))
+    const drawer = screen.getByRole('dialog', { name: 'Main navigation' })
+
+    const groupToggle = within(drawer).getByRole('button', { name: 'My Workspace' })
+    expect(groupToggle).toHaveAttribute('aria-expanded', 'false')
+
+    await actor.click(groupToggle)
+    expect(groupToggle).toHaveAttribute('aria-expanded', 'true')
+    expect(within(drawer).getByRole('link', { name: 'My Profile' })).toBeInTheDocument()
+  })
+
   it('exposes a skip link and an account menu with sign out', () => {
     authState.user = user({ permissions: ['EMPLOYEE_READ_SELF'] })
     renderLayout()
 
     expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main')
-    expect(screen.getByRole('button', { name: 'Account menu' })).toBeInTheDocument()
+    // One trigger in the header, one on the sidebar footer.
+    expect(screen.getAllByRole('button', { name: 'Account menu' }).length).toBeGreaterThan(0)
   })
 })

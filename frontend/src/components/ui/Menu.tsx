@@ -13,6 +13,10 @@ export interface MenuProps {
   trigger: ReactNode
   items: MenuItem[]
   align?: 'left' | 'right'
+  /** Which way the panel opens. Use `top` when the trigger sits at the viewport bottom. */
+  placement?: 'bottom' | 'top'
+  /** Extra classes for the trigger, e.g. to restyle it on a dark surface. */
+  triggerClassName?: string
 }
 
 /**
@@ -20,7 +24,14 @@ export interface MenuProps {
  * returns focus to the trigger, outside click closes. Used by the header
  * account menu (NAV-002).
  */
-export function Menu({ label, trigger, items, align = 'right' }: MenuProps) {
+export function Menu({
+  label,
+  trigger,
+  items,
+  align = 'right',
+  placement = 'bottom',
+  triggerClassName,
+}: MenuProps) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -50,6 +61,19 @@ export function Menu({ label, trigger, items, align = 'right' }: MenuProps) {
     itemRefs.current[bounded]?.focus()
   }
 
+  const triggerClasses = [
+    'flex items-center gap-2 rounded-lg p-1 text-left hover:bg-surface-hover',
+    triggerClassName,
+  ]
+    .filter(Boolean)
+    .join(' ')
+
+  const panelClasses = [
+    'absolute z-50 w-52 overflow-hidden rounded-lg border border-border-default bg-white py-1 shadow-lg',
+    placement === 'top' ? 'bottom-full mb-2' : 'top-full mt-2',
+    align === 'right' ? 'right-0' : 'left-0',
+  ].join(' ')
+
   return (
     <div ref={containerRef} className="relative">
       <button
@@ -59,7 +83,7 @@ export function Menu({ label, trigger, items, align = 'right' }: MenuProps) {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="flex items-center gap-2 rounded-lg p-1 text-left hover:bg-surface-hover"
+        className={triggerClasses}
       >
         {trigger}
       </button>
@@ -67,9 +91,7 @@ export function Menu({ label, trigger, items, align = 'right' }: MenuProps) {
         <div
           role="menu"
           aria-label={label}
-          className={`absolute z-50 mt-2 w-52 overflow-hidden rounded-lg border border-border-default bg-white py-1 shadow-lg ${
-            align === 'right' ? 'right-0' : 'left-0'
-          }`}
+          className={panelClasses}
           onKeyDown={(event) => {
             if (event.key === 'Escape') {
               event.preventDefault()

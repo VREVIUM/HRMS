@@ -1,11 +1,15 @@
-import { Suspense, useEffect, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Outlet, NavLink, Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   Activity,
   Briefcase,
   Building2,
   CalendarCheck,
+  CalendarClock,
   CalendarDays,
+  CheckCheck,
+  CheckSquare,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
@@ -23,6 +27,7 @@ import {
   ShieldCheck,
   User,
   Users,
+  UsersRound,
   Wallet,
   X,
   type LucideIcon,
@@ -49,56 +54,284 @@ interface NavigationItem {
   roles?: string[]
 }
 
-interface NavigationSection {
+interface NavigationGroup {
+  key: string
   title: string
+  icon: LucideIcon
+  /** Colour applied to the group icon only; labels stay neutral. */
+  iconClassName: string
   items: NavigationItem[]
 }
 
-const mineNavigation: NavigationItem[] = [
-  { name: 'My Dashboard', href: '/dashboard', end: true, icon: LayoutDashboard },
-  { name: 'My Profile', href: '/dashboard/my-profile', end: false, permission: 'EMPLOYEE_READ_SELF', icon: User },
-  { name: 'My Attendance', href: '/dashboard/attendance/my', end: false, permission: 'ATTENDANCE_SELF_READ', icon: CalendarCheck },
-  { name: 'My Leave', href: '/dashboard/leave/my', end: false, anyPermissions: ['LEAVE_REQUEST_SELF_READ', 'LEAVE_REQUEST_SELF_CREATE'], icon: CalendarDays },
-  { name: 'My Shift', href: '/dashboard/my-shift', end: false, permission: 'SHIFT_SELF_READ', icon: Clock },
-  { name: 'My Team', href: '/dashboard/my-team', end: false, permission: 'EMPLOYEE_READ_TEAM', icon: Users },
-  { name: 'My Regularizations', href: '/dashboard/attendance/regularization', end: false, permission: 'ATTENDANCE_REGULARIZATION_SELF_CREATE', icon: FileClock },
-]
+const DASHBOARD_ITEM: NavigationItem = {
+  name: 'Dashboard',
+  href: '/dashboard',
+  end: true,
+  icon: LayoutDashboard,
+}
 
-const peopleNavigation: NavigationItem[] = [
-  { name: 'Employees', href: '/dashboard/employees', end: false, permission: 'EMPLOYEE_READ', icon: Users },
-  { name: 'Shifts', href: '/dashboard/shifts', end: false, permission: 'SHIFT_READ', icon: Clock },
-]
+const DASHBOARD_ICON_CLASS = 'text-blue-400'
 
-const timeNavigation: NavigationItem[] = [
-  { name: 'Attendance Records', href: '/dashboard/attendance/records', end: false, anyPermissions: ['ATTENDANCE_READ', 'ATTENDANCE_TEAM_READ'], icon: ClipboardList },
-  { name: 'Regularization Review', href: '/dashboard/attendance/regularization/review', end: false, permission: 'ATTENDANCE_REGULARIZATION_REVIEW', icon: ClipboardCheck },
-  { name: 'Attendance Policy', href: '/dashboard/attendance/policy', end: false, permission: 'ATTENDANCE_POLICY_READ', icon: ShieldCheck },
-  { name: 'Holidays', href: '/dashboard/attendance/holidays', end: false, permission: 'ATTENDANCE_POLICY_READ', icon: CalendarDays },
-  { name: 'Period Locks', href: '/dashboard/attendance/period-locks', end: false, permission: 'ATTENDANCE_PERIOD_LOCK_WRITE', icon: Lock },
-  { name: 'Leave Approvals', href: '/dashboard/leave/approvals', end: false, permission: 'LEAVE_REQUEST_APPROVE', icon: ClipboardCheck },
-  { name: 'Leave Types', href: '/dashboard/leave/types', end: false, permission: 'LEAVE_TYPE_READ', icon: FileText },
-  { name: 'Leave Policies', href: '/dashboard/leave/policies', end: false, permission: 'LEAVE_POLICY_READ', icon: ShieldCheck },
-  { name: 'Leave Balances', href: '/dashboard/leave/balances', end: false, anyPermissions: ['LEAVE_BALANCE_READ', 'LEAVE_BALANCE_READ_TEAM', 'LEAVE_BALANCE_ADJUST', 'LEAVE_BALANCE_INITIALIZE'], icon: Wallet },
-]
-
-const organizationNavigation: NavigationItem[] = [
-  { name: 'Profile', href: '/dashboard/organization/profile', end: false, permission: 'ORG_PROFILE_READ', icon: Building2 },
-  { name: 'Departments', href: '/dashboard/organization/departments', end: false, permission: 'ORG_DEPARTMENT_READ', icon: Layers },
-  { name: 'Designations', href: '/dashboard/organization/designations', end: false, permission: 'ORG_DESIGNATION_READ', icon: Briefcase },
-  { name: 'Branches', href: '/dashboard/organization/branches', end: false, permission: 'ORG_BRANCH_READ', icon: MapPin },
-  { name: 'Work Locations', href: '/dashboard/organization/work-locations', end: false, permission: 'ORG_WORK_LOCATION_READ', icon: Building2 },
-  { name: 'Employment Types', href: '/dashboard/organization/employment-types', end: false, permission: 'ORG_EMPLOYMENT_TYPE_READ', icon: FileText },
-]
-
-const platformNavigation: NavigationItem[] = [
-  { name: 'Tenants', href: '/dashboard/platform/tenants', end: false, roles: ['PLATFORM_ADMIN'], icon: Building2 },
-  { name: 'Platform Audit', href: '/dashboard/platform/audit', end: false, roles: ['PLATFORM_ADMIN'], icon: ScrollText },
-]
-
-const systemNavigation: NavigationItem[] = [
-  { name: 'Operations', href: '/dashboard/operations', end: false, permission: 'SCHEDULER_JOB_RUN', icon: Activity },
-  { name: 'Audit Log', href: '/dashboard/audit-log', end: false, permission: 'AUDIT_LOG_READ', icon: ScrollText },
-  { name: 'System Health', href: '/dashboard/health', end: false, roles: ['PLATFORM_ADMIN'], icon: ShieldCheck },
+// The tree is declarative: groups own their items, and a group disappears when
+// permissions hide every item inside it.
+const NAVIGATION_GROUPS: NavigationGroup[] = [
+  {
+    key: 'workspace',
+    title: 'My Workspace',
+    icon: User,
+    iconClassName: 'text-emerald-400',
+    items: [
+      {
+        name: 'My Profile',
+        href: '/dashboard/my-profile',
+        end: false,
+        permission: 'EMPLOYEE_READ_SELF',
+        icon: User,
+      },
+      {
+        name: 'My Attendance',
+        href: '/dashboard/attendance/my',
+        end: false,
+        permission: 'ATTENDANCE_SELF_READ',
+        icon: CalendarCheck,
+      },
+      {
+        name: 'My Leave',
+        href: '/dashboard/leave/my',
+        end: false,
+        anyPermissions: ['LEAVE_REQUEST_SELF_READ', 'LEAVE_REQUEST_SELF_CREATE'],
+        icon: CalendarDays,
+      },
+      {
+        name: 'My Shift',
+        href: '/dashboard/my-shift',
+        end: false,
+        permission: 'SHIFT_SELF_READ',
+        icon: Clock,
+      },
+      {
+        name: 'My Regularizations',
+        href: '/dashboard/attendance/regularization',
+        end: false,
+        permission: 'ATTENDANCE_REGULARIZATION_SELF_CREATE',
+        icon: FileClock,
+      },
+    ],
+  },
+  {
+    key: 'people',
+    title: 'People & Teams',
+    icon: Users,
+    iconClassName: 'text-purple-400',
+    items: [
+      {
+        name: 'My Team',
+        href: '/dashboard/my-team',
+        end: false,
+        permission: 'EMPLOYEE_READ_TEAM',
+        icon: Users,
+      },
+      {
+        name: 'Employees',
+        href: '/dashboard/employees',
+        end: false,
+        permission: 'EMPLOYEE_READ',
+        icon: UsersRound,
+      },
+      {
+        name: 'Shifts',
+        href: '/dashboard/shifts',
+        end: false,
+        permission: 'SHIFT_READ',
+        icon: Clock,
+      },
+    ],
+  },
+  {
+    key: 'approvals',
+    title: 'Approvals & Reviews',
+    icon: CheckSquare,
+    iconClassName: 'text-amber-400',
+    items: [
+      {
+        name: 'Leave Approvals',
+        href: '/dashboard/leave/approvals',
+        end: false,
+        permission: 'LEAVE_REQUEST_APPROVE',
+        icon: CheckCheck,
+      },
+      {
+        name: 'Attendance Review',
+        href: '/dashboard/attendance/records',
+        end: false,
+        anyPermissions: ['ATTENDANCE_READ', 'ATTENDANCE_TEAM_READ'],
+        icon: ClipboardList,
+      },
+      {
+        name: 'Regularization Review',
+        href: '/dashboard/attendance/regularization/review',
+        end: false,
+        permission: 'ATTENDANCE_REGULARIZATION_REVIEW',
+        icon: ClipboardCheck,
+      },
+    ],
+  },
+  {
+    key: 'time-leave',
+    title: 'Time & Leave Setup',
+    icon: CalendarClock,
+    iconClassName: 'text-pink-400',
+    items: [
+      {
+        name: 'Attendance Policy',
+        href: '/dashboard/attendance/policy',
+        end: false,
+        permission: 'ATTENDANCE_POLICY_READ',
+        icon: ShieldCheck,
+      },
+      {
+        name: 'Holidays',
+        href: '/dashboard/attendance/holidays',
+        end: false,
+        permission: 'ATTENDANCE_POLICY_READ',
+        icon: CalendarDays,
+      },
+      {
+        name: 'Period Locks',
+        href: '/dashboard/attendance/period-locks',
+        end: false,
+        permission: 'ATTENDANCE_PERIOD_LOCK_WRITE',
+        icon: Lock,
+      },
+      {
+        name: 'Leave Types',
+        href: '/dashboard/leave/types',
+        end: false,
+        permission: 'LEAVE_TYPE_READ',
+        icon: FileText,
+      },
+      {
+        name: 'Leave Policies',
+        href: '/dashboard/leave/policies',
+        end: false,
+        permission: 'LEAVE_POLICY_READ',
+        icon: ShieldCheck,
+      },
+      {
+        name: 'Leave Balances',
+        href: '/dashboard/leave/balances',
+        end: false,
+        anyPermissions: [
+          'LEAVE_BALANCE_READ',
+          'LEAVE_BALANCE_READ_TEAM',
+          'LEAVE_BALANCE_ADJUST',
+          'LEAVE_BALANCE_INITIALIZE',
+        ],
+        icon: Wallet,
+      },
+    ],
+  },
+  {
+    key: 'organization',
+    title: 'Organization',
+    icon: Building2,
+    iconClassName: 'text-indigo-400',
+    items: [
+      {
+        name: 'Organization Profile',
+        href: '/dashboard/organization/profile',
+        end: false,
+        permission: 'ORG_PROFILE_READ',
+        icon: Building2,
+      },
+      {
+        name: 'Departments',
+        href: '/dashboard/organization/departments',
+        end: false,
+        permission: 'ORG_DEPARTMENT_READ',
+        icon: Layers,
+      },
+      {
+        name: 'Designations',
+        href: '/dashboard/organization/designations',
+        end: false,
+        permission: 'ORG_DESIGNATION_READ',
+        icon: Briefcase,
+      },
+      {
+        name: 'Branches',
+        href: '/dashboard/organization/branches',
+        end: false,
+        permission: 'ORG_BRANCH_READ',
+        icon: MapPin,
+      },
+      {
+        name: 'Work Locations',
+        href: '/dashboard/organization/work-locations',
+        end: false,
+        permission: 'ORG_WORK_LOCATION_READ',
+        icon: Building2,
+      },
+      {
+        name: 'Employment Types',
+        href: '/dashboard/organization/employment-types',
+        end: false,
+        permission: 'ORG_EMPLOYMENT_TYPE_READ',
+        icon: FileText,
+      },
+    ],
+  },
+  {
+    key: 'system',
+    title: 'System & Logs',
+    icon: ShieldCheck,
+    iconClassName: 'text-slate-400',
+    items: [
+      {
+        name: 'Operations',
+        href: '/dashboard/operations',
+        end: false,
+        permission: 'SCHEDULER_JOB_RUN',
+        icon: Activity,
+      },
+      {
+        name: 'Audit Log',
+        href: '/dashboard/audit-log',
+        end: false,
+        permission: 'AUDIT_LOG_READ',
+        icon: ScrollText,
+      },
+    ],
+  },
+  {
+    key: 'platform',
+    title: 'Platform',
+    icon: Layers,
+    iconClassName: 'text-rose-400',
+    items: [
+      {
+        name: 'Tenants',
+        href: '/dashboard/platform/tenants',
+        end: false,
+        roles: ['PLATFORM_ADMIN'],
+        icon: Building2,
+      },
+      {
+        name: 'Platform Audit',
+        href: '/dashboard/platform/audit',
+        end: false,
+        roles: ['PLATFORM_ADMIN'],
+        icon: ScrollText,
+      },
+      {
+        name: 'System Health',
+        href: '/dashboard/health',
+        end: false,
+        roles: ['PLATFORM_ADMIN'],
+        icon: ShieldCheck,
+      },
+    ],
+  },
 ]
 
 const COLLAPSE_KEY = 'vrevium.sidebar.collapsed'
@@ -111,12 +344,120 @@ function readCollapsed(): boolean {
   }
 }
 
+function isHrefActive(pathname: string, href: string, end: boolean): boolean {
+  return end ? pathname === href : pathname === href || pathname.startsWith(`${href}/`)
+}
+
+/**
+ * `Tue, 08 Dec 2026 | 14:32:05` using the native formatter — no date library
+ * needed. Built per call so the clock actually ticks.
+ */
+function formatSidebarClock(date: Date): string {
+  const datePart = new Intl.DateTimeFormat('en-GB', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(date)
+  const timePart = new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).format(date)
+  return `${datePart} | ${timePart}`
+}
+
+function groupKeyForPath(pathname: string): string | null {
+  const group = NAVIGATION_GROUPS.find((candidate) =>
+    candidate.items.some((item) => isHrefActive(pathname, item.href, item.end)),
+  )
+  return group?.key ?? null
+}
+
+interface SidebarFlyoutProps {
+  group: NavigationGroup
+  top: number
+  onHoverChange: (hovering: boolean) => void
+  onNavigate: () => void
+}
+
+/**
+ * Collapsed-rail flyout. `position: fixed` keeps it above the page and outside
+ * the scroll container that would otherwise clip it; the layout clamps `top`
+ * so a tall group never falls off the viewport.
+ */
+function SidebarFlyout({ group, top, onHoverChange, onNavigate }: SidebarFlyoutProps) {
+  return (
+    <div
+      id="sidebar-flyout"
+      data-sidebar-flyout=""
+      role="group"
+      aria-label={group.title}
+      style={{ top, left: '4.75rem' }}
+      className="sidebar-scrollbar fixed z-50 max-h-[calc(100vh-1rem)] w-60 overflow-y-auto rounded-lg border border-white/10 bg-brand-navy p-1.5 shadow-xl ring-1 ring-black/30"
+      onMouseEnter={() => onHoverChange(true)}
+      onMouseLeave={() => onHoverChange(false)}
+    >
+      <p className="px-2.5 pb-1.5 pt-1 text-xs font-semibold uppercase tracking-wider text-white/50">
+        {group.title}
+      </p>
+      <ul className="space-y-0.5">
+        {group.items.map((item) => {
+          const Icon = item.icon
+          return (
+            <li key={item.href}>
+              <NavLink
+                to={item.href}
+                end={item.end}
+                onClick={onNavigate}
+                className={({ isActive }) =>
+                  `flex items-center gap-2.5 rounded-md py-2 pl-2.5 pr-2 text-sm font-medium transition-colors ${
+                    isActive
+                      ? 'bg-white/10 text-white'
+                      : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                  }`
+                }
+              >
+                <Icon className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+                <span className="truncate">{item.name}</span>
+              </NavLink>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
 export function DashboardLayout({ children }: DashboardLayoutProps) {
   const navigate = useNavigate()
   const location = useLocation()
   const { user, logout } = useAuth()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(readCollapsed)
+  // The open accordion group is stored with the history entry it was chosen on,
+  // so a navigation always opens the group that owns the new URL without an
+  // effect (and a manual toggle never survives a page change).
+  const [openGroup, setOpenGroup] = useState<{ entryKey: string; key: string | null }>({
+    entryKey: location.key,
+    key: groupKeyForPath(location.pathname),
+  })
+  const [flyout, setFlyout] = useState<{
+    key: string
+    top: number
+    entryKey: string
+  } | null>(null)
+  const flyoutCloseTimer = useRef<number | null>(null)
+  // Live header clock: one interval for the shell, cleared on unmount.
+  const [now, setNow] = useState<Date>(() => new Date())
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setNow(new Date()), 1000)
+    return () => window.clearInterval(intervalId)
+  }, [])
+
+  const sidebarClock = formatSidebarClock(now)
 
   useEffect(() => {
     try {
@@ -126,32 +467,88 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     }
   }, [collapsed])
 
+  // The group that owns the current URL is always the open one, so the active
+  // page is visible after navigating (from a flyout, the header or a link).
+  const activeGroupKey = groupKeyForPath(location.pathname)
+  const expandedGroup = openGroup.entryKey === location.key ? openGroup.key : activeGroupKey
+  // A flyout belongs to the entry it was opened on, so any navigation dismisses it.
+  const activeFlyout = flyout?.entryKey === location.key ? flyout : null
+
+  const cancelFlyoutClose = () => {
+    if (flyoutCloseTimer.current !== null) {
+      window.clearTimeout(flyoutCloseTimer.current)
+      flyoutCloseTimer.current = null
+    }
+  }
+
+  const showFlyout = (key: string, triggerTop: number) => {
+    cancelFlyoutClose()
+    const maxTop = Math.max(window.innerHeight - 320, 8)
+    setFlyout({
+      key,
+      top: Math.min(Math.max(triggerTop - 8, 8), maxTop),
+      entryKey: location.key,
+    })
+  }
+
+  const scheduleFlyoutClose = () => {
+    cancelFlyoutClose()
+    flyoutCloseTimer.current = window.setTimeout(() => setFlyout(null), 120)
+  }
+
+  useEffect(() => cancelFlyoutClose, [])
+
+  useEffect(() => {
+    if (!activeFlyout) {
+      return
+    }
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null
+      if (
+        target?.closest('[data-sidebar-flyout]') ||
+        target?.closest('[data-flyout-trigger]')
+      ) {
+        return
+      }
+      setFlyout(null)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setFlyout(null)
+      }
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [activeFlyout])
+
   const canAccess = (item: NavigationItem): boolean => {
     const roleMatch = item.roles?.some((role) => user?.roles.includes(role)) ?? false
     const permissionMatch = item.permission
       ? (user?.permissions.includes(item.permission) ?? false)
       : false
     const anyMatch = item.anyPermissions?.some((permission) => user?.permissions.includes(permission)) ?? false
-    return roleMatch || permissionMatch || anyMatch
+    // An item without any gate (the Dashboard home link) is available to every
+    // authenticated user; the route itself decides what to render.
+    const ungated = !item.roles && !item.permission && !item.anyPermissions
+    return roleMatch || permissionMatch || anyMatch || ungated
   }
 
-  // Every group goes through the same filter, including System and Platform
-  // (NAV-001, SEC-002). An empty group is dropped.
-  const sections: NavigationSection[] = [
-    { title: 'Mine', items: mineNavigation.filter(canAccess) },
-    { title: 'People', items: peopleNavigation.filter(canAccess) },
-    { title: 'Time', items: timeNavigation.filter(canAccess) },
-    { title: 'Organization', items: organizationNavigation.filter(canAccess) },
-    { title: 'Platform', items: platformNavigation.filter(canAccess) },
-    { title: 'System', items: systemNavigation.filter(canAccess) },
-  ].filter((section) => section.items.length > 0)
+  // Gate every item first, then drop any group left empty (NAV-001, SEC-002).
+  const visibleGroups = NAVIGATION_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter(canAccess),
+  })).filter((group) => group.items.length > 0)
 
-  const visibleItems = sections.flatMap((section) => section.items)
+  const visibleItems = [...visibleGroups.flatMap((group) => group.items), DASHBOARD_ITEM]
   const currentItem = visibleItems
-    .filter((item) => location.pathname === item.href || location.pathname.startsWith(`${item.href}/`))
+    .filter((item) => isHrefActive(location.pathname, item.href, item.end))
     .sort((a, b) => b.href.length - a.href.length)[0]
-  const currentSection = currentItem
-    ? sections.find((section) => section.items.includes(currentItem))
+  const currentGroup = currentItem
+    ? visibleGroups.find((group) => group.items.includes(currentItem))
     : undefined
 
   const handleLogout = async () => {
@@ -162,101 +559,309 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   const tenantLabel = user?.tenantDisplayName ?? user?.tenantSlug ?? 'Platform Administration'
   const displayName = user?.fullName || user?.email || 'User'
 
-  const sidebarContent = (isCollapsed: boolean, closeOnNavigate: boolean) => (
-    <>
-      <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-4">
-        <Link
-          to="/dashboard"
-          className={`flex items-center ${isCollapsed ? 'lg:mx-auto' : ''}`}
-          aria-label="VREVIUM HRIS dashboard"
-          onClick={closeOnNavigate ? () => setSidebarOpen(false) : undefined}
-        >
-          <img
-            src="/brand/vrevium-hris-logo-transparent.png"
-            alt="VREVIUM HRIS"
-            className="h-8 w-auto"
-          />
-        </Link>
-        <button
-          type="button"
-          onClick={() => setSidebarOpen(false)}
-          className="rounded-lg p-1.5 text-slate-300 hover:bg-white/10 hover:text-white lg:hidden"
-          aria-label="Close navigation"
-        >
-          <X className="h-5 w-5" aria-hidden="true" />
-        </button>
-      </div>
+  const accountMenuItems = user
+    ? [
+        ...(user.permissions.includes('EMPLOYEE_READ_SELF')
+          ? [{ label: 'My profile', onSelect: () => navigate('/dashboard/my-profile') }]
+          : []),
+        ...(user.permissions.includes('EMPLOYEE_READ_TEAM')
+          ? [{ label: 'My team', onSelect: () => navigate('/dashboard/my-team') }]
+          : []),
+        {
+          label: 'Sign out',
+          destructive: true,
+          icon: <LogOut className="h-4 w-4" aria-hidden="true" />,
+          onSelect: () => void handleLogout(),
+        },
+      ]
+    : []
 
-      <nav className="min-h-0 flex-1 space-y-6 overflow-y-auto px-3 py-4" aria-label="Main navigation">
-        <h2 id="sidebar-title" className="sr-only">
-          Main navigation
-        </h2>
-        {sections.map((section) => (
-          <div key={section.title}>
-            <p
-              className={`px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400 ${
-                isCollapsed ? 'lg:hidden' : ''
-              }`}
-            >
-              {section.title}
+  const sidebarContent = (isCollapsed: boolean, closeOnNavigate: boolean) => {
+    const closeDrawer = closeOnNavigate ? () => setSidebarOpen(false) : undefined
+    const flyoutGroup = activeFlyout
+      ? visibleGroups.find((group) => group.key === activeFlyout.key)
+      : undefined
+
+    return (
+      <>
+        {isCollapsed ? (
+          <div className="flex h-16 shrink-0 items-center justify-center border-b border-white/10 px-3">
+            <Link to="/dashboard" aria-label="VREVIUM HRIS dashboard">
+              <img
+                src="/brand/vrevium-hris-icon.png"
+                alt="VREVIUM HRIS"
+                className="h-9 w-9 rounded-lg object-contain"
+              />
+            </Link>
+          </div>
+        ) : (
+          <div className="shrink-0 border-b border-white/10 px-4 py-4">
+            <div className="flex items-center justify-between gap-2">
+              <Link
+                to="/dashboard"
+                className="flex min-w-0 items-center"
+                aria-label="VREVIUM HRIS dashboard"
+                onClick={closeDrawer}
+              >
+                <img
+                  src="/brand/vrevium-hris-logo-transparent.png"
+                  alt="VREVIUM HRIS"
+                  className="h-7 w-auto max-w-full object-contain"
+                />
+              </Link>
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(false)}
+                className="rounded-lg p-1.5 text-slate-300 hover:bg-white/10 hover:text-white lg:hidden"
+                aria-label="Close navigation"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+            <p className="mt-2.5 text-center text-[13px] font-medium tracking-wide text-white/80 tabular-nums">
+              {sidebarClock}
             </p>
-            <div className="space-y-1">
-              {section.items.map((item) => {
-                const Icon = item.icon
-                const link = (
+          </div>
+        )}
+
+        <nav
+          className="sidebar-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 py-4"
+          aria-label="Main navigation"
+        >
+          <h2 id="sidebar-title" className="sr-only">
+            Main navigation
+          </h2>
+
+          {isCollapsed ? (
+            <ul className="flex flex-col items-center gap-1">
+              <li className="w-full">
+                <Tooltip label={DASHBOARD_ITEM.name} delay={200}>
                   <NavLink
-                    key={item.name}
-                    to={item.href}
-                    end={item.end}
-                    aria-label={item.name}
-                    onClick={() => setSidebarOpen(false)}
+                    to={DASHBOARD_ITEM.href}
+                    end={DASHBOARD_ITEM.end}
+                    aria-label={DASHBOARD_ITEM.name}
                     className={({ isActive }) =>
-                      `flex w-full items-center gap-3 border-l-4 px-3 py-2 text-sm font-medium transition-colors ${
+                      `flex h-10 w-full items-center justify-center rounded-lg transition-colors ${
                         isActive
-                          ? 'border-brand-teal bg-white/10 text-white'
-                          : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white'
-                      } ${isCollapsed ? 'lg:justify-center lg:px-1' : ''}`
+                          ? 'bg-white/10 text-white'
+                          : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                      }`
                     }
                   >
-                    <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={2} aria-hidden="true" />
-                    <span className={`truncate ${isCollapsed ? 'lg:sr-only' : ''}`}>{item.name}</span>
+                    <LayoutDashboard
+                      className={`h-5 w-5 ${DASHBOARD_ICON_CLASS}`}
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
                   </NavLink>
+                </Tooltip>
+              </li>
+              {visibleGroups.map((group) => {
+                const Icon = group.icon
+                const groupActive = group.items.some((item) =>
+                  isHrefActive(location.pathname, item.href, item.end),
                 )
-                return isCollapsed ? (
-                  <Tooltip key={item.name} label={item.name}>
-                    {link}
-                  </Tooltip>
-                ) : (
-                  link
+                const isOpen = activeFlyout?.key === group.key
+                return (
+                  <li key={group.key} className="w-full">
+                    <button
+                      type="button"
+                      data-flyout-trigger=""
+                      aria-label={group.title}
+                      aria-haspopup="true"
+                      aria-expanded={isOpen}
+                      aria-controls="sidebar-flyout"
+                      onMouseEnter={(event) =>
+                        showFlyout(group.key, event.currentTarget.getBoundingClientRect().top)
+                      }
+                      onMouseLeave={scheduleFlyoutClose}
+                      onFocus={(event) =>
+                        showFlyout(group.key, event.currentTarget.getBoundingClientRect().top)
+                      }
+                      onClick={(event) => {
+                        if (isOpen) {
+                          setFlyout(null)
+                          return
+                        }
+                        showFlyout(
+                          group.key,
+                          event.currentTarget.getBoundingClientRect().top,
+                        )
+                      }}
+                      className={`flex h-10 w-full items-center justify-center rounded-lg transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-teal ${
+                        isOpen || groupActive
+                          ? 'bg-white/10 text-white'
+                          : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                      }`}
+                    >
+                      <Icon
+                        className={`h-5 w-5 ${group.iconClassName}`}
+                        strokeWidth={2}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </li>
                 )
               })}
-            </div>
-          </div>
-        ))}
-      </nav>
+            </ul>
+          ) : (
+            <ul className="space-y-1">
+              <li>
+                <NavLink
+                  to={DASHBOARD_ITEM.href}
+                  end={DASHBOARD_ITEM.end}
+                  onClick={closeDrawer}
+                  className={({ isActive }) =>
+                    `flex items-center gap-3 rounded-r-md border-l-4 py-2 pl-3 pr-2 text-sm font-medium transition-colors ${
+                      isActive
+                        ? 'border-brand-teal bg-white/10 text-white'
+                        : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white'
+                    }`
+                  }
+                >
+                  <LayoutDashboard
+                    className={`h-[18px] w-[18px] shrink-0 ${DASHBOARD_ICON_CLASS}`}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">{DASHBOARD_ITEM.name}</span>
+                </NavLink>
+              </li>
 
-      <div className="shrink-0 border-t border-white/10 p-3">
-        <div className={`mb-2 flex items-center gap-3 rounded-lg px-2 py-2 ${isCollapsed ? 'lg:justify-center' : ''}`}>
-          <Avatar name={displayName} />
-          <div className={`min-w-0 ${isCollapsed ? 'lg:hidden' : ''}`}>
-            <p className="truncate text-sm font-medium text-white">{displayName}</p>
-            <p className="truncate text-xs text-slate-400">{tenantLabel}</p>
-          </div>
+              {visibleGroups.map((group) => {
+                const Icon = group.icon
+                const isOpen = expandedGroup === group.key
+                const groupActive = group.items.some((item) =>
+                  isHrefActive(location.pathname, item.href, item.end),
+                )
+                return (
+                  <li key={group.key}>
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      aria-controls={`sidebar-group-${group.key}`}
+                      onClick={() =>
+                        setOpenGroup({
+                          entryKey: location.key,
+                          key: isOpen ? null : group.key,
+                        })
+                      }
+                      className={`flex w-full items-center gap-2.5 rounded-md py-2 pl-2.5 pr-1.5 text-[13px] font-medium transition-colors ${
+                        isOpen || groupActive
+                          ? 'text-white'
+                          : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                      }`}
+                    >
+                      <Icon
+                        className={`h-[18px] w-[18px] shrink-0 ${group.iconClassName}`}
+                        strokeWidth={2}
+                        aria-hidden="true"
+                      />
+                      <span className="flex-1 truncate text-left">{group.title}</span>
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-200 ${
+                          isOpen ? 'rotate-180' : ''
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </button>
+                    <div
+                      id={`sidebar-group-${group.key}`}
+                      inert={!isOpen}
+                      className={`grid transition-all duration-200 ease-in-out ${
+                        isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                      }`}
+                    >
+                      <ul className="ml-5 space-y-0.5 overflow-hidden border-l border-white/10 pl-2 pt-0.5">
+                        {group.items.map((item) => {
+                          const ItemIcon = item.icon
+                          return (
+                            <li key={item.href}>
+                              <NavLink
+                                to={item.href}
+                                end={item.end}
+                                onClick={closeDrawer}
+                                className={({ isActive }) =>
+                                  `flex items-center gap-2 rounded-r-md border-l-4 py-2 pl-2.5 pr-2 text-[13px] transition-colors ${
+                                    isActive
+                                      ? 'border-brand-teal bg-white/10 font-medium text-white'
+                                      : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white'
+                                  }`
+                                }
+                              >
+                                <ItemIcon
+                                  className="h-4 w-4 shrink-0"
+                                  strokeWidth={2}
+                                  aria-hidden="true"
+                                />
+                                <span className="truncate">{item.name}</span>
+                              </NavLink>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </nav>
+
+        {isCollapsed && activeFlyout && flyoutGroup && (
+          <SidebarFlyout
+            group={flyoutGroup}
+            top={activeFlyout.top}
+            onHoverChange={(hovering) => {
+              if (hovering) {
+                cancelFlyoutClose()
+              } else {
+                scheduleFlyoutClose()
+              }
+            }}
+            onNavigate={() => setFlyout(null)}
+          />
+        )}
+
+        <div className="shrink-0 border-t border-white/10 p-3">
+          {user && (
+            <Menu
+              label="Account menu"
+              align="left"
+              placement="top"
+              triggerClassName={`w-full px-2 py-2 hover:bg-white/10 ${
+                isCollapsed ? 'lg:justify-center lg:px-0' : ''
+              }`}
+              trigger={
+                <>
+                  <Avatar name={displayName} />
+                  <span className={`min-w-0 text-left ${isCollapsed ? 'lg:hidden' : ''}`}>
+                    <span className="block truncate text-sm font-medium text-white">
+                      {displayName}
+                    </span>
+                    <span className="block truncate text-xs text-slate-400">{tenantLabel}</span>
+                  </span>
+                </>
+              }
+              items={accountMenuItems}
+            />
+          )}
+          {/* Collapsed rail shows the avatar only; Sign out lives in the menu above. */}
+          <button
+            type="button"
+            onClick={handleLogout}
+            aria-label="Sign out"
+            className={`mt-1 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-white/10 hover:text-white ${
+              isCollapsed ? 'lg:hidden' : ''
+            }`}
+          >
+            <LogOut className="h-[18px] w-[18px] shrink-0" strokeWidth={2} aria-hidden="true" />
+            <span>Sign Out</span>
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={handleLogout}
-          aria-label="Sign out"
-          className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-white/10 hover:text-white ${
-            isCollapsed ? 'lg:justify-center lg:px-0' : ''
-          }`}
-        >
-          <LogOut className="h-[18px] w-[18px] shrink-0" strokeWidth={2} aria-hidden="true" />
-          <span className={isCollapsed ? 'lg:sr-only' : ''}>Sign Out</span>
-        </button>
-      </div>
-    </>
-  )
+      </>
+    )
+  }
 
   return (
     <div className="min-h-screen bg-surface-bg">
@@ -269,8 +874,8 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
       <aside
         aria-label="Main navigation"
-        className={`fixed inset-y-0 left-0 z-40 hidden flex-col bg-brand-navy text-slate-300 transition-all duration-200 lg:flex ${
-          collapsed ? 'lg:w-20' : 'lg:w-64'
+        className={`fixed inset-y-0 left-0 z-40 hidden flex-col bg-brand-navy text-slate-300 transition-all duration-300 ease-in-out lg:flex ${
+          collapsed ? 'lg:w-[68px]' : 'lg:w-[220px]'
         }`}
       >
         {sidebarContent(collapsed, false)}
@@ -280,7 +885,11 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
         {sidebarContent(false, true)}
       </Drawer>
 
-      <div className={`transition-all duration-200 ${collapsed ? 'lg:pl-20' : 'lg:pl-64'}`}>
+      <div
+        className={`transition-all duration-300 ease-in-out ${
+          collapsed ? 'lg:pl-[68px]' : 'lg:pl-[220px]'
+        }`}
+      >
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border-default bg-white px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <button
@@ -312,12 +921,12 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                     Dashboard
                   </Link>
                 </li>
-                {currentSection && currentSection.title !== 'Mine' && (
+                {currentGroup && (
                   <>
                     <li aria-hidden="true" className="text-text-muted">
                       /
                     </li>
-                    <li className="hidden text-text-muted sm:block">{currentSection.title}</li>
+                    <li className="hidden text-text-muted sm:block">{currentGroup.title}</li>
                   </>
                 )}
                 {currentItem && currentItem.href !== '/dashboard' && (
@@ -347,20 +956,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                     </span>
                   </>
                 }
-                items={[
-                  ...(user.permissions.includes('EMPLOYEE_READ_SELF')
-                    ? [{ label: 'My profile', onSelect: () => navigate('/dashboard/my-profile') }]
-                    : []),
-                  ...(user.permissions.includes('EMPLOYEE_READ_TEAM')
-                    ? [{ label: 'My team', onSelect: () => navigate('/dashboard/my-team') }]
-                    : []),
-                  {
-                    label: 'Sign out',
-                    destructive: true,
-                    icon: <LogOut className="h-4 w-4" aria-hidden="true" />,
-                    onSelect: () => void handleLogout(),
-                  },
-                ]}
+                items={accountMenuItems}
               />
             )}
           </div>
