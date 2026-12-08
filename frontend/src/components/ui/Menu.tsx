@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 
 export interface MenuItem {
   label: string
   onSelect: () => void
   destructive?: boolean
   icon?: ReactNode
+  /** Extra classes for this row, e.g. a different destructive shade. */
+  className?: string
+  /** Draws a hairline divider above this item, grouping the menu into sections. */
+  separatorBefore?: boolean
 }
 
 export interface MenuProps {
@@ -17,6 +21,10 @@ export interface MenuProps {
   placement?: 'bottom' | 'top'
   /** Extra classes for the trigger, e.g. to restyle it on a dark surface. */
   triggerClassName?: string
+  /** Extra classes for the panel, e.g. `w-72` for a menu with a user details header. */
+  panelClassName?: string
+  /** Optional block above the items, e.g. account details; it is not focusable. */
+  header?: ReactNode
 }
 
 /**
@@ -31,6 +39,8 @@ export function Menu({
   align = 'right',
   placement = 'bottom',
   triggerClassName,
+  panelClassName,
+  header,
 }: MenuProps) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -69,7 +79,8 @@ export function Menu({
     .join(' ')
 
   const panelClasses = [
-    'absolute z-50 w-52 overflow-hidden rounded-lg border border-border-default bg-white py-1 shadow-lg',
+    'absolute z-50 overflow-hidden rounded-lg border border-border-default bg-white py-1 shadow-lg',
+    panelClassName ?? 'w-52',
     placement === 'top' ? 'bottom-full mb-2' : 'top-full mt-2',
     align === 'right' ? 'right-0' : 'left-0',
   ].join(' ')
@@ -113,26 +124,31 @@ export function Menu({
             }
           }}
         >
+          {header}
           {items.map((item, index) => (
-            <button
-              key={item.label}
-              ref={(element) => {
-                itemRefs.current[index] = element
-              }}
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              onClick={() => {
-                item.onSelect()
-                close()
-              }}
-              className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-surface-hover ${
-                item.destructive ? 'text-red-700' : 'text-text-primary'
-              }`}
-            >
-              {item.icon}
-              {item.label}
-            </button>
+            <Fragment key={item.label}>
+              {item.separatorBefore && index > 0 && (
+                <div className="my-1 border-t border-border-subtle" aria-hidden="true" />
+              )}
+              <button
+                ref={(element) => {
+                  itemRefs.current[index] = element
+                }}
+                type="button"
+                role="menuitem"
+                tabIndex={-1}
+                onClick={() => {
+                  item.onSelect()
+                  close()
+                }}
+                className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-surface-hover ${
+                  item.destructive ? 'text-red-700' : 'text-text-primary'
+                } ${item.className ?? ''}`}
+              >
+                {item.icon}
+                {item.label}
+              </button>
+            </Fragment>
           ))}
         </div>
       )}

@@ -9,6 +9,7 @@ import {
 import { Outlet, NavLink, Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   Activity,
+  Bell,
   Briefcase,
   Building2,
   CalendarCheck,
@@ -24,13 +25,17 @@ import {
   Clock,
   FileClock,
   FileText,
+  HelpCircle,
   LayoutDashboard,
   Layers,
   Lock,
   LogOut,
   MapPin,
   Menu as MenuIcon,
+  Monitor,
   ScrollText,
+  Search,
+  Settings,
   ShieldCheck,
   User,
   Users,
@@ -42,6 +47,7 @@ import {
 import { useAuth } from '../auth/AuthContext'
 import { AppErrorBoundary } from '../components/AppErrorBoundary'
 import { Avatar } from '../components/ui/Avatar'
+import { Badge } from '../components/ui/Badge'
 import { Drawer } from '../components/ui/Drawer'
 import { Menu } from '../components/ui/Menu'
 import { SkeletonPage } from '../components/ui/Skeleton'
@@ -563,6 +569,201 @@ function SidebarFlyout({
   )
 }
 
+const ROLE_LABELS: Record<string, string> = {
+  PLATFORM_ADMIN: 'Platform Admin',
+  TENANT_ADMIN: 'Tenant Admin',
+  HR_ADMIN: 'HR Admin',
+  MANAGER: 'Manager',
+  EMPLOYEE: 'Employee',
+}
+
+// Highest privilege first, so the account badge shows the strongest role.
+const ROLE_PRIORITY = ['PLATFORM_ADMIN', 'TENANT_ADMIN', 'HR_ADMIN', 'MANAGER', 'EMPLOYEE']
+
+function primaryRoleLabel(roles: string[]): string | null {
+  const role = ROLE_PRIORITY.find((candidate) => roles.includes(candidate)) ?? roles[0]
+  if (!role) {
+    return null
+  }
+  return (
+    ROLE_LABELS[role] ??
+    role
+      .replace(/_/g, ' ')
+      .toLowerCase()
+      .replace(/\b\w/g, (letter) => letter.toUpperCase())
+  )
+}
+
+/** A header action that only exists for pages the user can actually open. */
+const HEADER_ACTION_CLASS =
+  'flex h-9 items-center justify-center gap-1.5 rounded-full px-2.5 text-sm font-medium text-text-secondary transition-colors hover:bg-surface-muted hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue'
+
+interface SearchEntry {
+  name: string
+  href: string
+  /** Owning navigation group, shown as the result's secondary line. */
+  groupTitle: string
+  icon: LucideIcon
+  iconClassName?: string
+}
+
+/**
+ * Header search. It filters the pages this account can actually open (the same
+ * gated tree the sidebar renders), navigates on click or Enter, and can be
+ * focused from anywhere with `/`.
+ */
+function HeaderSearch({
+  entries,
+  onNavigate,
+}: {
+  entries: SearchEntry[]
+  onNavigate: (href: string) => void
+}) {
+  const [query, setQuery] = useState('')
+  const [open, setOpen] = useState(false)
+  const [activeIndex, setActiveIndex] = useState(0)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  const trimmed = query.trim().toLowerCase()
+  const results = trimmed
+    ? entries.filter((entry) => entry.name.toLowerCase().includes(trimmed)).slice(0, 8)
+    : []
+  const showResults = open && trimmed !== ''
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) {
+        return
+      }
+      const target = event.target as HTMLElement | null
+      const tag = target?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        return
+      }
+      event.preventDefault()
+      inputRef.current?.focus()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  const choose = (entry: SearchEntry) => {
+    setQuery('')
+    setOpen(false)
+    inputRef.current?.blur()
+    onNavigate(entry.href)
+  }
+
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Escape') {
+      setOpen(false)
+      setQuery('')
+      event.currentTarget.blur()
+      return
+    }
+    if (results.length === 0) {
+      return
+    }
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      setOpen(true)
+      setActiveIndex((index) => (index + 1) % results.length)
+      return
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      setOpen(true)
+      setActiveIndex((index) => (index - 1 + results.length) % results.length)
+      return
+    }
+    if (event.key === 'Enter' && showResults) {
+      event.preventDefault()
+      const entry = results[Math.min(activeIndex, results.length - 1)]
+      if (entry) {
+        choose(entry)
+      }
+    }
+  }
+
+  return (
+    <div className="relative hidden w-full max-w-md md:block">
+      <Search
+        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted"
+        aria-hidden="true"
+      />
+      <input
+        ref={inputRef}
+        type="text"
+        role="combobox"
+        aria-label="Search pages, modules and actions"
+        aria-expanded={showResults}
+        aria-controls="header-search-results"
+        aria-autocomplete="list"
+        aria-activedescendant={
+          showResults && results.length > 0 ? `header-search-result-${activeIndex}` : undefined
+        }
+        value={query}
+        placeholder="Search pages, modules, actions..."
+        onChange={(event) => {
+          setQuery(event.target.value)
+          setActiveIndex(0)
+          setOpen(true)
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onKeyDown={handleKeyDown}
+        className="h-9 w-full rounded-full border border-border-default bg-surface-muted pl-9 pr-12 text-sm text-text-primary placeholder:text-text-muted transition-colors focus:border-brand-blue/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-blue/15"
+      />
+      <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded border border-border-default bg-white px-1.5 py-0.5 text-[10px] font-medium leading-none text-text-muted lg:block">
+        /
+      </kbd>
+      {showResults && (
+        <div className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-border-default bg-white p-1 shadow-lg">
+          {results.length === 0 ? (
+            <p className="px-3 py-2 text-sm text-text-muted">No pages match “{query.trim()}”.</p>
+          ) : (
+            <ul id="header-search-results" role="listbox" aria-label="Search results">
+              {results.map((entry, index) => {
+                const Icon = entry.icon
+                return (
+                  <li key={entry.href} role="none">
+                    <button
+                      id={`header-search-result-${index}`}
+                      type="button"
+                      role="option"
+                      aria-selected={index === activeIndex}
+                      // Keep focus in the input so the click lands before blur closes the list.
+                      onMouseDown={(event) => event.preventDefault()}
+                      onMouseEnter={() => setActiveIndex(index)}
+                      onClick={() => choose(entry)}
+                      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors ${
+                        index === activeIndex ? 'bg-surface-muted' : ''
+                      }`}
+                    >
+                      <Icon
+                        className={`h-4 w-4 shrink-0 ${entry.iconClassName ?? 'text-text-muted'}`}
+                        aria-hidden="true"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium text-text-primary">
+                          {entry.name}
+                        </span>
+                        <span className="block truncate text-xs text-text-muted">
+                          {entry.groupTitle}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function DashboardLayout({ children }: DashboardLayoutProps) {
   const navigate = useNavigate()
   const location = useLocation()
@@ -736,6 +937,53 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
         },
       ]
     : []
+
+  // The header dropdown is its own list: it points at the profile page and a
+  // settings placeholder, so it stays useful even for self-service accounts.
+  const headerMenuItems = user
+    ? [
+        {
+          label: 'Profile',
+          icon: <User className="h-4 w-4" aria-hidden="true" />,
+          onSelect: () => navigate('/dashboard/my-profile'),
+        },
+        {
+          label: 'Account Settings',
+          icon: <Settings className="h-4 w-4" aria-hidden="true" />,
+          onSelect: () => navigate('/dashboard/my-profile'),
+        },
+        {
+          label: 'Sign out',
+          className: 'text-red-500 hover:bg-red-50',
+          separatorBefore: true,
+          icon: <LogOut className="h-4 w-4" aria-hidden="true" />,
+          onSelect: () => void handleLogout(),
+        },
+      ]
+    : []
+
+  const roleLabel = primaryRoleLabel(user?.roles ?? [])
+  const searchEntries: SearchEntry[] = [
+    {
+      name: DASHBOARD_ITEM.name,
+      href: DASHBOARD_ITEM.href,
+      groupTitle: 'Overview',
+      icon: DASHBOARD_ITEM.icon,
+      iconClassName: DASHBOARD_ICON_CLASS,
+    },
+    ...visibleGroups.flatMap((group) =>
+      group.items.map((item) => ({
+        name: item.name,
+        href: item.href,
+        groupTitle: group.title,
+        icon: item.icon,
+        iconClassName: item.iconClassName,
+      })),
+    ),
+  ]
+  // Only accounts allowed onto Operations get the status shortcut; the route is
+  // permission-gated, so an unconditional link would dead-end for employees.
+  const canOpenOperations = visibleItems.some((item) => item.href === '/dashboard/operations')
 
   const sidebarContent = (isCollapsed: boolean, closeOnNavigate: boolean) => {
     const closeDrawer = closeOnNavigate ? () => setSidebarOpen(false) : undefined
@@ -1091,79 +1339,151 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
           collapsed ? 'lg:pl-[68px]' : 'lg:pl-[210px]'
         }`}
       >
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border-default bg-white px-4 sm:px-6">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-            <button
-              type="button"
-              className="rounded-lg p-2 text-text-secondary hover:bg-surface-hover hover:text-text-primary lg:hidden"
-              onClick={() => setSidebarOpen(true)}
-              aria-label="Open navigation"
-              aria-expanded={sidebarOpen}
-            >
-              <MenuIcon className="h-5 w-5" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="hidden rounded-lg p-2 text-text-secondary hover:bg-surface-hover hover:text-text-primary lg:inline-flex"
-              onClick={() => setCollapsed((value) => !value)}
-              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              aria-expanded={!collapsed}
-            >
-              {collapsed ? (
-                <ChevronRight className="h-5 w-5" aria-hidden="true" />
-              ) : (
-                <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+        <header className="sticky top-0 z-30 border-b border-border-default bg-white">
+          <div className="flex h-16 items-center gap-2 px-4 sm:gap-3 sm:px-6">
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                className="rounded-lg p-2 text-text-secondary hover:bg-surface-hover hover:text-text-primary lg:hidden"
+                onClick={() => setSidebarOpen(true)}
+                aria-label="Open navigation"
+                aria-expanded={sidebarOpen}
+              >
+                <MenuIcon className="h-5 w-5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="hidden rounded-lg p-2 text-text-secondary hover:bg-surface-hover hover:text-text-primary lg:inline-flex"
+                onClick={() => setCollapsed((value) => !value)}
+                aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                aria-expanded={!collapsed}
+              >
+                {collapsed ? (
+                  <ChevronRight className="h-5 w-5" aria-hidden="true" />
+                ) : (
+                  <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+
+            <HeaderSearch
+              entries={searchEntries}
+              onNavigate={(href) => {
+                setSidebarOpen(false)
+                navigate(href)
+              }}
+            />
+
+            <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
+              {canOpenOperations && (
+                <Link
+                  to="/dashboard/operations"
+                  aria-label="System status"
+                  title="System status"
+                  className={`${HEADER_ACTION_CLASS} w-9 px-0`}
+                >
+                  <Monitor className="h-[18px] w-[18px]" aria-hidden="true" />
+                </Link>
               )}
-            </button>
+              <button
+                type="button"
+                aria-label="Notifications"
+                title="Notifications — coming soon"
+                className={`${HEADER_ACTION_CLASS} w-9 px-0`}
+              >
+                <Bell className="h-[18px] w-[18px]" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                aria-label="Help"
+                title="Help & documentation — coming soon"
+                className={`${HEADER_ACTION_CLASS} w-9 px-0 xl:w-auto xl:px-2.5`}
+              >
+                <HelpCircle className="h-[18px] w-[18px]" aria-hidden="true" />
+                <span className="hidden xl:inline">Help</span>
+              </button>
+
+              <span className="mx-0.5 hidden h-6 w-px bg-border-default sm:block" aria-hidden="true" />
+
+              <button
+                type="button"
+                aria-disabled="true"
+                title="Tenant switching is coming soon"
+                className="hidden max-w-[13rem] items-center gap-1.5 rounded-full px-2.5 py-1.5 text-sm text-text-secondary transition-colors hover:bg-surface-muted xl:flex"
+              >
+                <Building2 className="h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />
+                <span className="truncate">{tenantLabel}</span>
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-text-muted" aria-hidden="true" />
+              </button>
+
+              {user && (
+                <Menu
+                  label="Account menu"
+                  panelClassName="w-72"
+                  triggerClassName="gap-1.5 rounded-full hover:bg-surface-muted"
+                  trigger={
+                    <>
+                      <Avatar name={displayName} />
+                      <span className="hidden max-w-[9rem] truncate text-sm font-medium text-text-primary md:block">
+                        {displayName}
+                      </span>
+                      <ChevronDown className="h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />
+                    </>
+                  }
+                  header={
+                    <div className="border-b border-border-subtle px-3 pb-3 pt-2">
+                      <p className="truncate text-sm font-semibold text-text-primary">{displayName}</p>
+                      <p className="truncate text-xs text-text-muted">{user.email}</p>
+                      {roleLabel && (
+                        <div className="mt-2">
+                          <Badge tone="info">{roleLabel}</Badge>
+                        </div>
+                      )}
+                    </div>
+                  }
+                  items={headerMenuItems}
+                />
+              )}
+            </div>
+          </div>
+
+          <div className="flex h-9 items-center gap-2 border-t border-border-subtle px-4 sm:px-6">
             <nav aria-label="Breadcrumb" className="min-w-0">
-              <ol className="flex items-center gap-2 text-sm">
-                <li>
-                  <Link to="/dashboard" className="text-text-muted transition-colors hover:text-text-primary">
+              <ol className="flex items-center gap-1.5 text-xs sm:text-[13px]">
+                <li className="min-w-0">
+                  <Link
+                    to="/dashboard"
+                    aria-current={location.pathname === '/dashboard' ? 'page' : undefined}
+                    className="text-text-muted transition-colors hover:text-text-primary"
+                  >
                     Dashboard
                   </Link>
                 </li>
                 {currentGroup && (
                   <>
-                    <li aria-hidden="true" className="text-text-muted">
-                      /
+                    <li aria-hidden="true" className="flex items-center text-text-muted">
+                      <ChevronRight className="h-3.5 w-3.5" />
                     </li>
-                    <li className="hidden text-text-muted sm:block">{currentGroup.title}</li>
+                    <li className="truncate text-text-muted">{currentGroup.title}</li>
                   </>
                 )}
                 {currentItem && currentItem.href !== '/dashboard' && (
                   <>
-                    <li aria-hidden="true" className="text-text-muted">
-                      /
+                    <li aria-hidden="true" className="flex items-center text-text-muted">
+                      <ChevronRight className="h-3.5 w-3.5" />
                     </li>
-                    <li className="truncate font-medium text-text-primary">{currentItem.name}</li>
+                    <li aria-current="page" className="truncate font-medium text-text-primary">
+                      {currentItem.name}
+                    </li>
                   </>
                 )}
               </ol>
             </nav>
           </div>
-
-          <div className="flex shrink-0 items-center gap-3 sm:gap-4">
-            <span className="hidden max-w-[14rem] truncate text-sm text-text-secondary sm:block">
-              {tenantLabel}
-            </span>
-            {user && (
-              <Menu
-                label="Account menu"
-                trigger={
-                  <>
-                    <Avatar name={displayName} />
-                    <span className="hidden max-w-[10rem] truncate text-sm font-medium text-text-primary md:block">
-                      {displayName}
-                    </span>
-                  </>
-                }
-                items={accountMenuItems}
-              />
-            )}
-          </div>
         </header>
 
-        <main id="main" tabIndex={-1} className="min-h-[calc(100vh-4rem)] bg-surface-bg">
+        {/* 64px action row + 36px breadcrumb row keeps short pages from scrolling. */}
+        <main id="main" tabIndex={-1} className="min-h-[calc(100vh-6.25rem)] bg-surface-bg">
           <div className="mx-auto w-full max-w-[1440px] p-4 sm:p-6">
             <AppErrorBoundary>
               {/* FE-009: route modules are lazily imported; this boundary keeps
