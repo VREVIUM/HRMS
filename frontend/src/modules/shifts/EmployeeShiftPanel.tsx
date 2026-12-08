@@ -4,6 +4,8 @@ import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { useAuth } from '../../auth/AuthContext'
 import { cardClassName } from '../../components/ui/Card'
 import { DataTable, type Column } from '../../components/ui/DataTable'
+import { ErrorState } from '../../components/ui/ErrorState'
+import { SkeletonText } from '../../components/ui/Skeleton'
 import {
   assignShift,
   endShiftAssignment,
@@ -155,19 +157,15 @@ export function EmployeeShiftPanel({ employeeId, employeeWorkLocationId, employe
         </div>
       )}
 
-      {currentQuery.isLoading && <p className="text-sm text-text-secondary">Loading current shift...</p>}
+      {currentQuery.isLoading && <SkeletonText lines={2} />}
 
       {currentQuery.isError && (
-        <div>
-          <p className="text-red-700 text-sm">Unable to load the current shift.</p>
-          <button
-            type="button"
-            onClick={() => currentQuery.refetch()}
-            className="mt-2 px-3 py-1.5 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-          >
-            Retry
-          </button>
-        </div>
+        <ErrorState
+          compact
+          error={currentQuery.error}
+          fallback="Unable to load the current shift."
+          onRetry={() => currentQuery.refetch()}
+        />
       )}
 
       {currentQuery.isSuccess && !current && (

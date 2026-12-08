@@ -40,7 +40,7 @@ with the Phase 10 design, module and hardening remediation (A–G).
   checklist for new tenants, a seven-day attendance trend, leave-by-type
   distribution, an explained check-in state for every employee action, a
   tenant-timezone leave calendar, and a live "as of" timestamp with refresh.
-- **Design system:** 15 shared primitives — `Button`, `PageHeader`, `Card`,
+- **Design system:** a shared component library — `Button`, `PageHeader`, `Card`,
   `Badge`/`StatusBadge`, `DataTable`, `Tabs`, `Drawer`, `Menu`, `Tooltip`,
   `Avatar`, `SearchInput`, `StatCard`, `ChartCard`, `Toast`, `ConfirmDialog`,
   `Skeleton`, `EmptyState` and `ErrorState` — replacing per-page card, button

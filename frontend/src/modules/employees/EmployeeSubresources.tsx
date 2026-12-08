@@ -1,5 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { cardClassName } from '../../components/ui/Card'
+import { ErrorState } from '../../components/ui/ErrorState'
+import { SkeletonText } from '../../components/ui/Skeleton'
 import { useConfirm } from '../../components/ui/useConfirm'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
@@ -302,8 +304,15 @@ export function EmployeeAddressesSection({
         </form>
       )}
 
-      {query.isLoading && <p className="text-sm text-text-secondary">Loading addresses...</p>}
-      {query.isError && <ErrorAlert message="Unable to load addresses." />}
+      {query.isLoading && <SkeletonText lines={2} />}
+      {query.isError && (
+        <ErrorState
+          compact
+          error={query.error}
+          fallback="Unable to load addresses."
+          onRetry={() => query.refetch()}
+        />
+      )}
       {query.data && query.data.length === 0 && !formOpen && (
         <p className="text-sm text-text-muted">No addresses recorded.</p>
       )}
@@ -539,8 +548,15 @@ export function EmployeeContactsSection({
         </form>
       )}
 
-      {query.isLoading && <p className="text-sm text-text-secondary">Loading contacts...</p>}
-      {query.isError && <ErrorAlert message="Unable to load contacts." />}
+      {query.isLoading && <SkeletonText lines={2} />}
+      {query.isError && (
+        <ErrorState
+          compact
+          error={query.error}
+          fallback="Unable to load contacts."
+          onRetry={() => query.refetch()}
+        />
+      )}
       {query.data && query.data.length === 0 && !formOpen && (
         <p className="text-sm text-text-muted">No contacts recorded.</p>
       )}
@@ -777,8 +793,15 @@ export function EmployeeDocumentsSection({
         </form>
       )}
 
-      {query.isLoading && <p className="text-sm text-text-secondary">Loading documents...</p>}
-      {query.isError && <ErrorAlert message="Unable to load documents." />}
+      {query.isLoading && <SkeletonText lines={2} />}
+      {query.isError && (
+        <ErrorState
+          compact
+          error={query.error}
+          fallback="Unable to load documents."
+          onRetry={() => query.refetch()}
+        />
+      )}
       {query.data && query.data.length === 0 && !formOpen && (
         <p className="text-sm text-text-muted">No documents recorded.</p>
       )}
