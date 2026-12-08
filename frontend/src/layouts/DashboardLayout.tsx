@@ -1,4 +1,11 @@
-import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react'
 import { Outlet, NavLink, Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   Activity,
@@ -408,31 +415,108 @@ function groupKeyForPath(pathname: string): string | null {
 interface SidebarFlyoutProps {
   group: NavigationGroup
   top: number
+  /** Set when the popup was opened from the keyboard so it can take focus. */
+  initialFocus: 'first' | 'last' | null
   onHoverChange: (hovering: boolean) => void
   onNavigate: () => void
+  onDismiss: () => void
 }
 
 /**
  * Collapsed-rail flyout. `position: fixed` keeps it above the page and outside
  * the scroll container that would otherwise clip it; the layout clamps `top`
- * so a tall group never falls off the viewport.
+ * so a tall group never falls off the viewport. Arrow keys, Home/End and Escape
+ * give the popup menu-style keyboard control once it holds focus.
  */
-function SidebarFlyout({ group, top, onHoverChange, onNavigate }: SidebarFlyoutProps) {
+function SidebarFlyout({
+  group,
+  top,
+  initialFocus,
+  onHoverChange,
+  onNavigate,
+  onDismiss,
+}: SidebarFlyoutProps) {
+  const listRef = useRef<HTMLUListElement | null>(null)
+  const focusTaken = useRef(false)
+  const titleId = `sidebar-flyout-title-${group.key}`
+
+  // A ref callback rather than an effect: a keyboard open needs focus as soon as
+  // the list exists, and `focusTaken` stops later renders (the clock ticks once
+  // a second) from dragging focus back to the first item.
+  const attachList = (node: HTMLUListElement | null) => {
+    listRef.current = node
+    if (!node || !initialFocus || focusTaken.current) {
+      return
+    }
+    focusTaken.current = true
+    const links = node.querySelectorAll<HTMLAnchorElement>('a[href]')
+    const target = initialFocus === 'first' ? links[0] : links[links.length - 1]
+    target?.focus()
+  }
+
+  const focusLink = (where: 'first' | 'last' | 'next' | 'prev') => {
+    const links = listRef.current?.querySelectorAll<HTMLAnchorElement>('a[href]')
+    if (!links || links.length === 0) {
+      return
+    }
+    if (where === 'first' || where === 'last') {
+      links[where === 'first' ? 0 : links.length - 1]?.focus()
+      return
+    }
+    const index = Array.prototype.findIndex.call(
+      links,
+      (link: HTMLAnchorElement) => link === document.activeElement,
+    )
+    const step = where === 'next' ? 1 : -1
+    const nextIndex = index === -1 ? 0 : Math.min(Math.max(index + step, 0), links.length - 1)
+    links[nextIndex]?.focus()
+  }
+
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      event.stopPropagation()
+      onDismiss()
+      return
+    }
+    if (
+      event.key !== 'ArrowDown' &&
+      event.key !== 'ArrowUp' &&
+      event.key !== 'Home' &&
+      event.key !== 'End'
+    ) {
+      return
+    }
+    event.preventDefault()
+    if (event.key === 'ArrowDown') {
+      focusLink('next')
+    } else if (event.key === 'ArrowUp') {
+      focusLink('prev')
+    } else if (event.key === 'Home') {
+      focusLink('first')
+    } else {
+      focusLink('last')
+    }
+  }
+
   return (
     <div
       id="sidebar-flyout"
       data-sidebar-flyout=""
       role="group"
-      aria-label={group.title}
+      aria-labelledby={titleId}
       style={{ top, left: '4.75rem' }}
-      className="sidebar-scrollbar fixed z-50 max-h-[calc(100vh-1rem)] w-fit min-w-48 max-w-xs overflow-y-auto rounded-lg border border-white/10 bg-brand-navy p-1.5 shadow-xl ring-1 ring-black/30"
+      className="sidebar-scrollbar fixed z-50 max-h-[calc(100vh-1rem)] w-56 overflow-y-auto rounded-lg border border-white/10 bg-brand-navy p-1.5 shadow-xl ring-1 ring-black/30"
       onMouseEnter={() => onHoverChange(true)}
       onMouseLeave={() => onHoverChange(false)}
+      onKeyDown={handleKeyDown}
     >
-      <p className="px-2.5 pb-1.5 pt-1 text-xs font-semibold uppercase tracking-wider text-white/50">
+      <p
+        id={titleId}
+        className="px-2.5 pb-1.5 pt-1 text-xs font-semibold uppercase tracking-wider text-white/50"
+      >
         {group.title}
       </p>
-      <ul className="space-y-0.5">
+      <ul ref={attachList} className="space-y-0.5">
         {group.items.map((item) => {
           const Icon = item.icon
           return (
@@ -454,7 +538,7 @@ function SidebarFlyout({ group, top, onHoverChange, onNavigate }: SidebarFlyoutP
                   strokeWidth={2}
                   aria-hidden="true"
                 />
-                <span className="whitespace-nowrap">{item.name}</span>
+                <span className="truncate">{item.name}</span>
               </NavLink>
             </li>
           )
@@ -481,6 +565,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     key: string
     top: number
     entryKey: string
+    focus: 'first' | 'last' | null
   } | null>(null)
   const flyoutCloseTimer = useRef<number | null>(null)
   // Live header clock: one interval for the shell, cleared on unmount.
@@ -515,14 +600,41 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     }
   }
 
-  const showFlyout = (key: string, triggerTop: number) => {
+  const showFlyout = (
+    key: string,
+    triggerTop: number,
+    focus: 'first' | 'last' | null = null,
+  ) => {
     cancelFlyoutClose()
     const maxTop = Math.max(window.innerHeight - 320, 8)
     setFlyout({
       key,
       top: Math.min(Math.max(triggerTop - 8, 8), maxTop),
       entryKey: location.key,
+      focus,
     })
+  }
+
+  // Escape inside the popup closes it and hands focus back to its rail button.
+  const dismissFlyout = () => {
+    const key = activeFlyout?.key
+    setFlyout(null)
+    if (key) {
+      document.getElementById(`sidebar-flyout-trigger-${key}`)?.focus()
+    }
+  }
+
+  // Arrow keys on the rail button move into an already open popup, or open it
+  // at the first/last item when it is still closed.
+  const focusFlyoutEdge = (where: 'first' | 'last') => {
+    const links = document
+      .getElementById('sidebar-flyout')
+      ?.querySelectorAll<HTMLAnchorElement>('a[href]')
+    if (!links || links.length === 0) {
+      return false
+    }
+    links[where === 'first' ? 0 : links.length - 1]?.focus()
+    return true
   }
 
   const scheduleFlyoutClose = () => {
@@ -661,6 +773,12 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
         <nav
           className="sidebar-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 py-4"
           aria-label="Main navigation"
+          onScroll={() => {
+            // A scrolled rail would leave the popup pinned to the wrong row.
+            if (activeFlyout) {
+              setFlyout(null)
+            }
+          }}
         >
           <h2 id="sidebar-title" className="sr-only">
             Main navigation
@@ -700,18 +818,34 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                   <li key={group.key} className="w-full">
                     <button
                       type="button"
+                      id={`sidebar-flyout-trigger-${group.key}`}
                       data-flyout-trigger=""
                       aria-label={group.title}
                       aria-haspopup="true"
                       aria-expanded={isOpen}
-                      aria-controls="sidebar-flyout"
+                      aria-controls={isOpen ? 'sidebar-flyout' : undefined}
                       onMouseEnter={(event) =>
                         showFlyout(group.key, event.currentTarget.getBoundingClientRect().top)
                       }
                       onMouseLeave={scheduleFlyoutClose}
-                      onFocus={(event) =>
-                        showFlyout(group.key, event.currentTarget.getBoundingClientRect().top)
-                      }
+                      onKeyDown={(event) => {
+                        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
+                          return
+                        }
+                        event.preventDefault()
+                        const where = event.key === 'ArrowDown' ? 'first' : 'last'
+                        // Only an already open popup can take focus here; the
+                        // closed case waits for the mount ref callback.
+                        if (isOpen) {
+                          focusFlyoutEdge(where)
+                          return
+                        }
+                        showFlyout(
+                          group.key,
+                          event.currentTarget.getBoundingClientRect().top,
+                          where,
+                        )
+                      }}
                       onClick={(event) => {
                         if (isOpen) {
                           setFlyout(null)
@@ -746,7 +880,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                   end={DASHBOARD_ITEM.end}
                   onClick={closeDrawer}
                   className={({ isActive }) =>
-                    `flex items-center gap-3 rounded-r-md border-l-4 py-2 pl-3 pr-2 text-sm font-medium transition-colors ${
+                    `flex items-center gap-2 rounded-r-md border-l-4 py-2 pl-2 pr-1 text-[13px] font-medium transition-colors ${
                       isActive
                         ? 'border-brand-teal bg-white/10 text-white'
                         : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white'
@@ -780,7 +914,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                           key: isOpen ? null : group.key,
                         })
                       }
-                      className={`flex w-full items-center gap-2 rounded-md py-2 pl-2 pr-0.5 text-[13px] font-medium transition-colors ${
+                      className={`flex w-full items-center gap-2 rounded-r-md border-l-4 border-transparent py-2 pl-2 pr-1 text-[13px] font-medium transition-colors ${
                         isOpen || groupActive
                           ? 'text-white'
                           : 'text-slate-300 hover:bg-white/5 hover:text-white'
@@ -806,7 +940,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                         isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
                       }`}
                     >
-                      <ul className="ml-1.5 space-y-0.5 overflow-hidden pt-0.5">
+                      <ul className="ml-2 space-y-0.5 overflow-hidden pt-0.5">
                         {group.items.map((item) => {
                           const ItemIcon = item.icon
                           return (
@@ -816,7 +950,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                                 end={item.end}
                                 onClick={closeDrawer}
                                 className={({ isActive }) =>
-                                  `flex items-center gap-1.5 rounded-r-md border-l-2 py-1.5 pl-2 pr-1 text-xs transition-colors ${
+                                  `flex items-center gap-1.5 rounded-r-md border-l-4 py-1.5 pl-2 pr-1 text-xs transition-colors ${
                                     isActive
                                       ? 'border-brand-teal bg-white/10 font-medium text-white'
                                       : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white'
@@ -846,8 +980,11 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
         {isCollapsed && activeFlyout && flyoutGroup && (
           <SidebarFlyout
+            key={flyoutGroup.key}
             group={flyoutGroup}
             top={activeFlyout.top}
+            initialFocus={activeFlyout.focus}
+            onDismiss={dismissFlyout}
             onHoverChange={(hovering) => {
               if (hovering) {
                 cancelFlyoutClose()
@@ -887,7 +1024,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             type="button"
             onClick={handleLogout}
             aria-label="Sign out"
-            className={`mt-1 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-white/10 hover:text-white ${
+            className={`mt-1 flex w-full items-center gap-3 rounded-lg px-2 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-white/10 hover:text-white ${
               isCollapsed ? 'lg:hidden' : ''
             }`}
           >
@@ -911,7 +1048,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
       <aside
         aria-label="Main navigation"
         className={`fixed inset-y-0 left-0 z-40 hidden flex-col bg-brand-navy text-slate-300 transition-all duration-300 ease-in-out lg:flex ${
-          collapsed ? 'lg:w-[68px]' : 'lg:w-[210px]'
+          collapsed ? 'lg:w-[68px]' : 'lg:w-[200px]'
         }`}
       >
         {sidebarContent(collapsed, false)}

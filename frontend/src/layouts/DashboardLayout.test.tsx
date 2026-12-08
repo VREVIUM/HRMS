@@ -45,6 +45,7 @@ function user(overrides: Record<string, unknown>) {
 describe('DashboardLayout navigation', () => {
   beforeEach(() => {
     authState.logout.mockReset()
+    window.localStorage.clear()
   })
 
   it('shows an employee only self-service links and no audit or health', () => {
@@ -133,6 +134,27 @@ describe('DashboardLayout navigation', () => {
     await actor.click(groupToggle)
     expect(groupToggle).toHaveAttribute('aria-expanded', 'true')
     expect(within(drawer).getByRole('link', { name: 'My Profile' })).toBeInTheDocument()
+  })
+
+  it('opens the collapsed rail flyout with the keyboard and restores focus on Escape', async () => {
+    authState.user = user({ permissions: ['EMPLOYEE_READ_SELF', 'ATTENDANCE_SELF_READ'] })
+    window.localStorage.setItem('vrevium.sidebar.collapsed', 'true')
+    const actor = userEvent.setup()
+    renderLayout()
+
+    const trigger = screen.getByRole('button', { name: 'My Workspace' })
+    trigger.focus()
+    await actor.keyboard('{ArrowDown}')
+
+    const flyout = screen.getByRole('group', { name: 'My Workspace' })
+    expect(within(flyout).getByRole('link', { name: 'My Profile' })).toHaveFocus()
+
+    await actor.keyboard('{ArrowDown}')
+    expect(within(flyout).getByRole('link', { name: 'My Attendance' })).toHaveFocus()
+
+    await actor.keyboard('{Escape}')
+    expect(screen.queryByRole('group', { name: 'My Workspace' })).not.toBeInTheDocument()
+    expect(trigger).toHaveFocus()
   })
 
   it('exposes a skip link and an account menu with sign out', () => {
