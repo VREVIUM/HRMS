@@ -35,7 +35,7 @@ environment or a secret manager. Do not commit a real `.env`.
 Required production values:
 
 ```text
-SPRING_PROFILES_ACTIVE=prod
+SPRING_PROFILES_ACTIVE=prod      # required; see the SEC-005 precondition below
 DB_URL=jdbc:postgresql://<host>:5432/vrevium_hris?stringtype=unspecified&TimeZone=Asia%2FKolkata
 DB_USERNAME=vrevium_app
 DB_PASSWORD=<migration-role-password>
@@ -59,9 +59,23 @@ TLS_ENABLED=false                 # true only when Spring terminates TLS
 TLS_CERT_PATH=/etc/vrevium/tls/fullchain.pem
 TLS_KEY_PATH=/etc/vrevium/tls/privkey.pem
 SCHEDULER_ENABLED=false           # enable after a verified backup
+SCHEDULER_RETENTION_CRON="0 0 3 * * *"
+AUDIT_RETENTION_DAYS=365          # audit window; 0 disables the purge
 RATE_LIMIT_ENABLED=true
 LOG_LEVEL=INFO
+MANAGEMENT_PORT=9090              # metrics listener (prod only)
+MANAGEMENT_ADDRESS=127.0.0.1      # keep loopback; see OPERATIONS.md
 ```
+
+**Precondition — the profile name is load-bearing (SEC-005).** The hardening
+baseline (HSTS, CSP, `X-Tenant-ID` rejection, `Secure` refresh cookie, required
+SMTP settings) is selected by the literal active profile `prod`. Launching with
+`SPRING_PROFILES_ACTIVE=staging`, with a typo, or with no profile serves real
+traffic without that baseline. `StartupConfigValidator` now fails startup when
+`server.ssl.enabled=true` or `app.auth.refresh-cookie-secure=true` is set
+without the `prod` profile, and logs a warning when `prod` runs without them
+(TLS may terminate at the proxy). Every deployment must still assert
+`SPRING_PROFILES_ACTIVE=prod` before the process starts.
 
 The `prod` profile rejects `X-Tenant-ID` and `X-Test-Tenant-Id`, disables API
 docs, sets `Secure` on the refresh cookie, requires SMTP settings, and emits
@@ -92,15 +106,16 @@ Serve `frontend/dist` as static files through the reverse proxy and proxy
 ## Migrations
 
 Flyway runs on application startup using the `DB_*` migration credentials.
-Migrations V1-V27 must apply in order on an empty PostgreSQL 17 database.
-Never edit an applied migration; add a new one.
+Migrations V1-V30 must apply in order on an empty PostgreSQL 17 database.
+Never edit an applied migration; add a new one. Reversal is forward-fix only:
+see the expand/contract policy in [OPERATIONS.md](OPERATIONS.md#migration-reversal).
 
 Before the first production start:
 
 1. Create the database and roles.
 2. Take a baseline backup if the database is not empty.
 3. Start the backend once with `SCHEDULER_ENABLED=false`.
-4. Confirm `flyway_schema_history` shows V27 as the latest successful version.
+4. Confirm `flyway_schema_history` shows V30 as the latest successful version.
 5. Sign in as the platform administrator and verify the platform dashboard.
 
 ## First-run checklist
@@ -113,7 +128,14 @@ Before the first production start:
 - [ ] Audit log shows the test changes at `/dashboard/audit-log`
 - [ ] `database/backup.sh` produces a dump and `pg_restore --list` succeeds
 - [ ] Metrics are reachable only through the authenticated/proxied path
+- [ ] One instance, **or** an edge/shared per-IP rate limiter is recorded and
+      enabled before a second instance receives traffic (SEC-003)
+- [ ] `SPRING_PROFILES_ACTIVE=prod` is set and startup did not fail the
+      SEC-005 profile assertion
 - [ ] Scheduler remains disabled until the restore drill passes
+- [ ] `AUDIT_RETENTION_DAYS` matches the retention policy agreed for the
+      deployment, and the audit-retention job is understood as the only delete
+      path for audit rows
 
 ## Rollout
 

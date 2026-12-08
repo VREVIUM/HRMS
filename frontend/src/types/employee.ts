@@ -156,4 +156,6 @@ export interface EmployeeListParams {
   branchId?: string
   employmentStatus?: string
   reportingManagerId?: string
+  sort?: string
+  direction?: 'asc' | 'desc'
 }

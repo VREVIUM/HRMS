@@ -1,6 +1,7 @@
 package com.vrevium.hris.shift.controller;
 
 import com.vrevium.hris.common.dto.PageResponse;
+import com.vrevium.hris.common.sort.AllowedSort;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.shift.dto.MyShiftResponse;
 import com.vrevium.hris.shift.dto.ShiftAssignmentResponse;
@@ -28,6 +29,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -35,6 +37,12 @@ import java.util.UUID;
 public class ShiftController {
 
     private static final int MAX_PAGE_SIZE = 100;
+    private static final Map<String, String> SORTABLE_FIELDS = Map.of(
+            "name", "shiftName",
+            "code", "shiftCode",
+            "start", "startTime",
+            "end", "endTime",
+            "break", "breakDurationMinutes");
 
     private final ShiftService shiftService;
     private final ShiftAssignmentService assignmentService;
@@ -54,6 +62,8 @@ public class ShiftController {
             @RequestParam(required = false) String q,
             @RequestParam(required = false) Boolean active,
             @RequestParam(required = false) UUID applicableWorkLocationId,
+            @RequestParam(required = false) String sort,
+            @RequestParam(required = false) String direction,
             @AuthenticationPrincipal AuthenticatedUser principal) {
         return shiftService.list(
                 principal,
@@ -63,7 +73,11 @@ public class ShiftController {
                 PageRequest.of(
                         Math.max(page, 0),
                         Math.min(Math.max(size, 1), MAX_PAGE_SIZE),
-                        Sort.by(Sort.Direction.ASC, "shiftName")));
+                        AllowedSort.resolve(
+                                sort,
+                                direction,
+                                SORTABLE_FIELDS,
+                                Sort.by(Sort.Direction.ASC, "shiftName"))));
     }
 
     /**

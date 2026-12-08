@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import type { AxiosResponse } from 'axios'
@@ -118,6 +118,7 @@ describe('ShiftDetailPage', () => {
   })
 
   it('renders shift details, overnight timing and assignments', async () => {
+    const user = userEvent.setup()
     renderPage()
 
     expect(await screen.findByText('Night Shift')).toBeInTheDocument()
@@ -127,6 +128,7 @@ describe('ShiftDetailPage', () => {
     ).toBeInTheDocument()
     expect(screen.getByText('45 min break, 15 min grace')).toBeInTheDocument()
     expect(screen.getByText('All work locations')).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: 'Assignments' }))
     expect(await screen.findByText('Asha Rao')).toBeInTheDocument()
     expect(screen.getByText('VRE-0001')).toBeInTheDocument()
     expect(screen.getByText('Night rotation')).toBeInTheDocument()
@@ -134,7 +136,6 @@ describe('ShiftDetailPage', () => {
 
   it('reports a blocked delete when the shift has assignment history', async () => {
     const user = userEvent.setup()
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     vi.mocked(api.delete).mockRejectedValue(
       Object.assign(new Error('Conflict'), {
         isAxiosError: true,
@@ -152,6 +153,9 @@ describe('ShiftDetailPage', () => {
 
     await screen.findByText('Night Shift')
     await user.click(screen.getByRole('button', { name: 'Delete shift' }))
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete shift' })
+    )
 
     expect(
       await screen.findByText(
@@ -189,6 +193,7 @@ describe('ShiftDetailPage', () => {
   })
 
   it('shows the applicable work location and its assignment warning', async () => {
+    const user = userEvent.setup()
     vi.mocked(api.get).mockImplementation((url) => {
       if (url === '/shifts/shift-1') {
         return Promise.resolve({
@@ -207,6 +212,7 @@ describe('ShiftDetailPage', () => {
     renderPage()
 
     expect(await screen.findByText('Pune HQ')).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: 'Assignments' }))
     expect(
       screen.getByText(/This shift applies only to Pune HQ/)
     ).toBeInTheDocument()

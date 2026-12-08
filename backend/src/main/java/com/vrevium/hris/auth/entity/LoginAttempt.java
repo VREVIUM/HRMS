@@ -20,8 +20,8 @@ public class LoginAttempt {
     @Column(name = "login_attempt_id", nullable = false, updatable = false)
     private UUID loginAttemptId;
 
-    @Column(name = "email", nullable = false)
-    private String email;
+    @Column(name = "email_hash", nullable = false, length = 64)
+    private String emailHash;
 
     @Column(name = "ip_address", nullable = false, length = 45)
     private String ipAddress;
@@ -38,9 +38,9 @@ public class LoginAttempt {
     protected LoginAttempt() {
     }
 
-    public LoginAttempt(String email, String ipAddress, boolean success, String failureReason) {
+    public LoginAttempt(String emailHash, String ipAddress, boolean success, String failureReason) {
         this.loginAttemptId = UUID.randomUUID();
-        this.email = email;
+        this.emailHash = emailHash;
         this.ipAddress = ipAddress;
         this.attemptedAt = Instant.now();
         this.success = success;
@@ -51,8 +51,8 @@ public class LoginAttempt {
         return loginAttemptId;
     }
 
-    public String getEmail() {
-        return email;
+    public String getEmailHash() {
+        return emailHash;
     }
 
     public String getIpAddress() {

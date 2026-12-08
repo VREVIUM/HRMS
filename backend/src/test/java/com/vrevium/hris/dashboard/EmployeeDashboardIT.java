@@ -252,6 +252,28 @@ class EmployeeDashboardIT extends DashboardITSupport {
                 .isEqualTo("CL");
     }
 
+    /**
+     * BE-005: the month tile row must show the late/early counts the attendance
+     * summary already computes, instead of a narrower projection that drops them.
+     */
+    @Test
+    void monthAttendanceIncludesLateAndEarlyCounts() {
+        Session admin = registerAndLogin("dash-emp-late-early");
+        Session employee = createTenantUserWithRole(
+                POSTGRES, admin, "dash-emp-late-" + admin.slug() + "@example.com",
+                "EMPLOYEE", "Lea", "Late");
+
+        ResponseEntity<JsonNode> summary = exchange(
+                HttpMethod.GET, "/api/v1/attendance/summary", null, employee.token());
+        assertThat(summary.getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        JsonNode month = employeeDashboard(employee).get("monthAttendance");
+        assertThat(month.get("lateDays").asInt())
+                .isEqualTo(summary.getBody().get("lateCount").asInt());
+        assertThat(month.get("earlyDepartures").asInt())
+                .isEqualTo(summary.getBody().get("earlyDepartureCount").asInt());
+    }
+
     @Test
     void pendingLeaveRequestsCountOnlyOwnRequests() {
         Session admin = registerAndLogin("dash-emp-own");

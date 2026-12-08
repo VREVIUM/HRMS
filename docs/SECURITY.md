@@ -146,6 +146,19 @@ refresh token is issued because they have no `tenant_users` row. Their
 - Failed attempts are recorded for unknown users, bad passwords, inactive
   accounts, and bad platform-admin credentials.
 
+### Deployment limitation (SEC-003)
+
+The per-IP limiter (`10/min` login, `5/5min` forgot-password, `3/hour`
+registration) is `RateLimitFilter`, which stores counters **in memory, per
+application instance**. It is correct for the current single-instance
+deployment but is not a shared control: two instances behind a load balancer
+double the effective allowance per IP, and registration is the most sensitive
+window. Any multi-instance deployment **must** enforce an equivalent per-IP
+rate limit at the edge proxy or in a shared store before the second instance
+is added; the in-memory limiter stays enabled as a floor. The deploy check is
+in [DEPLOYMENT.md](DEPLOYMENT.md) and the live windows are in
+[OPERATIONS.md](OPERATIONS.md).
+
 ## Email Verification and Password Reset
 
 - Verification tokens are 48-byte random values, stored as SHA-256 hex hashes,
@@ -201,8 +214,39 @@ browser-based cross-site authentication or non-strict cookies are introduced.
 - `auth_login_attempts` is deliberately not tenant-scoped or RLS-protected:
   login is pre-authentication, the table contains no passwords or tokens, and
   access is limited to the login flow.
+- **Decision (SEC-001, Phase 10-A):** the table no longer stores a readable
+  email. `email_hash` holds a deterministic HMAC-SHA-256 (hex) of the
+  normalised address, keyed from a key derived from `JWT_SECRET`; the
+  determinism is what keeps the five-failures/15-minute lockout query working
+  across restarts. Legacy rows were discarded in migration V28 (they are
+  transient and at most 30 minutes old). A **90-day retention window** is
+  enforced by `AuthLoginAttemptService`, which deletes expired rows on write at
+  most once per hour. Because the hash is keyed, rotating `JWT_SECRET` resets
+  lockout history; that is acceptable and is the intended trade for not storing
+  a password-equivalent identifier.
 - Cross-tenant isolation tests are required for every module before it is
   considered complete.
+
+## Metrics Exposure (SEC-004)
+
+**Decision (Phase 10-A):** production exposes Actuator metrics on a dedicated
+management listener bound to loopback (`management.server.port=9090`,
+`management.server.address=127.0.0.1`). A Prometheus agent on the same host
+scrapes it directly. Because a standard scraper cannot present a bearer token,
+the prod profile sets `app.security.metrics-public=true`, which permits
+`/actuator/metrics` and `/actuator/prometheus` without authentication **only on
+that loopback listener**. The flag must never be enabled with a non-loopback
+management address; `DEPLOYMENT.md` and `OPERATIONS.md` record the pairing as a
+deployment precondition. In dev and test the flag is `false`, so the endpoints
+remain authenticated (`MetricsEndpointIT` proves the 401 path,
+`MetricsExposureIT` proves the configured exposure path).
+
+The error envelope is now complete: an unauthenticated request returns
+`401 {"code":"UNAUTHORIZED","message":"Authentication is required","correlationId":"<request id>"}`
+and every error body's `correlationId` equals the `X-Request-Id` response header
+(API-004, BE-003). The only documented exception is the `404` "no linked
+employee" body, which keeps its `canLink` shape and now also carries
+`correlationId`.
 
 ## Platform Administration and Tenant APIs
 
@@ -561,8 +605,13 @@ in every other environment. It is never enabled in production.
 
 - Security- and business-relevant actions are recorded in
   `vrmhr_audit.audit_events`.
-- Audit rows are append-only; a trigger rejects `UPDATE` and `DELETE`, and no
-  tenant interface exposes either operation.
+- Audit rows are append-only; a trigger rejects `UPDATE` for every role and
+  rejects `DELETE` unless the transaction-local `app.audit_purge` flag is `on`.
+  The only setter is the per-tenant `AUDIT_RETENTION` job (V30,
+  `AUDIT_RETENTION_DAYS`, default 365), which deletes that tenant's expired rows
+  in batches and audits the purge as `AUDIT_RETENTION_PURGE`. Platform-level
+  events (`tenant_id IS NULL`) are not purged by a tenant job. No tenant
+  interface exposes update or delete.
 - Each row records `actor_type` as `USER` (tenant user), `SYSTEM` (scheduled
   job or system bootstrap), or `PLATFORM_ADMIN`, plus the actor id when one
   exists.

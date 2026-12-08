@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { useToast } from '../../components/ui/toastContext'
+import { PageHeader } from '../../components/ui/PageHeader'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -9,6 +11,7 @@ import { RequirePermission } from '../../components/RequirePermission'
 import { TextAreaField, TextField } from '../../components/FormFields'
 import { fetchCurrentPolicy, updateCurrentPolicy } from './api'
 import { DAY_OPTIONS } from '../shifts/format'
+import { Card } from '../../components/ui/Card'
 
 const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/
 
@@ -70,10 +73,24 @@ const emptyPolicy: PolicyFormValues = {
 }
 
 export function AttendancePolicyPage() {
+  const { push } = useToast()
+  const notifySuccess = (message: string) => {
+    setSuccessMessage(message)
+    push({ tone: 'success', title: message })
+  }
+  const notifyFailure = (
+    error: unknown,
+    fallback: string,
+    setInline: (message: string | null) => void
+  ) => {
+    const description = apiErrorMessage(error, fallback)
+    setInline(description)
+    push({ tone: 'error', title: fallback, description })
+  }
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const [submitError, setSubmitError] = useState<string | null>(null)
-  const [successMessage, setSuccessMessage] = useState<string | null>(null)
+  const [, setSuccessMessage] = useState<string | null>(null)
 
   const canWrite = user?.permissions.includes('ATTENDANCE_POLICY_WRITE') ?? false
 
@@ -131,12 +148,12 @@ export function AttendancePolicyPage() {
       }),
     onSuccess: () => {
       setSubmitError(null)
-      setSuccessMessage('Attendance policy updated.')
+      notifySuccess('Attendance policy updated.')
       queryClient.invalidateQueries({ queryKey: ['attendance-policy'] })
     },
     onError: (error) => {
       setSuccessMessage(null)
-      setSubmitError(apiErrorMessage(error, 'Unable to update the attendance policy.'))
+      notifyFailure(error, 'Unable to update the attendance policy.', setSubmitError)
     },
   })
 
@@ -150,21 +167,16 @@ export function AttendancePolicyPage() {
   return (
     <RequirePermission permission="ATTENDANCE_POLICY_READ">
       <div className="max-w-3xl mx-auto space-y-4">
-        <div>
-          <h1 className="text-2xl font-semibold text-text-primary">Attendance Policy</h1>
-          <p className="text-text-secondary mt-1">
-            Organization-wide working hours, grace periods, thresholds, and weekly offs.
-          </p>
-        </div>
+        <PageHeader title="Attendance Policy" description="Organization-wide working hours, grace periods, thresholds, and weekly offs." />
 
         {policyQuery.isLoading && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
+          <Card className="p-6 text-text-secondary" padded={false}>
             Loading attendance policy...
-          </div>
+          </Card>
         )}
 
         {policyQuery.isError && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
+          <Card className="p-6" padded={false}>
             <p className="text-sm text-red-700">Unable to load the attendance policy.</p>
             <button
               type="button"
@@ -173,13 +185,13 @@ export function AttendancePolicyPage() {
             >
               Retry
             </button>
-          </div>
+          </Card>
         )}
 
         {policyQuery.data && (
-          <form
+          <Card as="form"
             onSubmit={handleSubmit((values) => mutation.mutate(values))}
-            className="bg-white rounded-xl border border-border-default shadow-sm p-6 space-y-4"
+            className="p-6 space-y-4" padded={false}
             noValidate
           >
             <label className="block text-sm font-medium text-text-secondary">
@@ -307,11 +319,6 @@ export function AttendancePolicyPage() {
                 {submitError}
               </div>
             )}
-            {successMessage && (
-              <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-                {successMessage}
-              </div>
-            )}
 
             {canWrite ? (
               <button
@@ -326,7 +333,7 @@ export function AttendancePolicyPage() {
                 You have read-only access to the attendance policy.
               </p>
             )}
-          </form>
+          </Card>
         )}
       </div>
     </RequirePermission>

@@ -4,7 +4,7 @@ interface PaginationProps {
   page: number
   totalPages: number
   totalElements: number
-  entityLabel: string
+  entityLabel?: string
   onPageChange: (page: number) => void
 }
 
@@ -12,7 +12,7 @@ export function Pagination({
   page,
   totalPages,
   totalElements,
-  entityLabel,
+  entityLabel = 'records',
   onPageChange,
 }: PaginationProps) {
   return (

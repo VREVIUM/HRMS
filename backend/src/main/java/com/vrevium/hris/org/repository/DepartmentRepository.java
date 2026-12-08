@@ -53,4 +53,7 @@ public interface DepartmentRepository extends JpaRepository<Department, UUID> {
             where d.isDeleted = false and d.parentDepartmentId = :parentId
             """)
     boolean hasActiveChildren(@Param("parentId") UUID parentId);
+
+    /** Dashboard setup checklist (DASH-005): one scalar count, never a list. */
+    long countByIsDeletedFalse();
 }

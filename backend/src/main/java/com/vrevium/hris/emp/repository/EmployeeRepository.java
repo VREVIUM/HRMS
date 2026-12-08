@@ -120,6 +120,20 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
     long countByReportingManagerIdAndIsDeletedFalse(UUID reportingManagerId);
 
     /**
+     * Expected working headcount for the tenant (dashboard BE-001). The
+     * dashboard derives "not marked yet" as this number minus the statuses
+     * explicitly recorded for the day, instead of trusting a stored NOT_MARKED
+     * row that only the auto-absent job ever writes.
+     */
+    @Query("""
+            select count(e) from Employee e
+            where e.isDeleted = false
+              and e.isActive = true
+              and e.employmentStatus = 'ACTIVE'
+            """)
+    long countActiveWorkforce();
+
+    /**
      * Resolves the full reporting chain below a manager with one recursive CTE
      * (Phase 8 dashboard). The depth cap of 50 matches the object-level access
      * guard so a corrupt cycle cannot run forever. The tenant predicate is

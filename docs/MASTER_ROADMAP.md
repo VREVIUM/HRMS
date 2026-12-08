@@ -9,10 +9,18 @@ a living reference for the team and future contributors.
 
 ## Current State
 
-**Branch:** `feat/phase-9-production-readiness` (Phase 9 complete)
-**Last completed phase:** Phase 9 - Security and Production Readiness
-**Active work:** None - Phase 9 verification complete (2026-12-06); initial release complete
-**Next phase:** None - post-release enhancements only
+**Branch:** `feat/frontend-design-overhaul`
+**Last completed phase:** Phase 10-G — Release readiness (2026-12-08)
+**Active work:** None. The release is complete, committed and ready to push.
+**Next phase:** None planned. Push the branch and open the pull request.
+
+Phase 10 closed the findings in
+[`audit/BUGS_AND_GAPS.md`](audit/BUGS_AND_GAPS.md) using the order in
+[`audit/IMPLEMENTATION_PLAN.md`](audit/IMPLEMENTATION_PLAN.md). It adds no
+module, endpoint, permission, table, or required environment variable, and it
+left no in-scope audit row open. Final evidence:
+[`PHASE_10_REPORT.md`](PHASE_10_REPORT.md), [`CHANGELOG.md`](../CHANGELOG.md)
+and [`RELEASE_CHECKLIST.md`](../RELEASE_CHECKLIST.md).
 
 ## Release 1.0 Complete
 
@@ -54,6 +62,7 @@ under "Release 1.0 Certification".
 | 7 | Leave Management | Done | `feat/phase-7-leave` | Leave types and effective-dated policies, employee requests with a single approval stage and HR fallback, self-approval blocked by default, yearly balances, append-only ledger and approval trail, atomic `ON_LEAVE` attendance sync with `LEAVE_APPROVED` history, holiday consumption through `HolidayProvider`, permission-aware frontend, 48 backend ITs + 25 frontend tests |
 | 8 | Dashboards and Final Integration | Done | `feat/phase-8-dashboards` | Four read-only, permission-gated dashboards (admin, manager, employee, platform), section-level null gating, recursive team aggregate, recent-activity union, role-aware frontend with no new library, 25 backend ITs + 13 frontend tests + local Playwright smoke, no migration or new permission |
 | 9 | Security and Production Readiness | Done ✅ | `feat/phase-9-production-readiness` | Append-only audit log with dual-audience RLS (V24, hardened by V27), employee account provisioning/onboarding, per-tenant scheduled jobs, SMTP email, security headers/rate limiting, Prometheus metrics and correlation logging, backup/restore scripts, deployment and operations docs, full test sweep, Playwright full-workflow coverage, [PHASE_9_REPORT.md](PHASE_9_REPORT.md) |
+| 10 | Frontend Design & Module Polish | Done ✅ | `feat/frontend-design-overhaul` | Design system and accessible shell (A–C), four complete role dashboards (D), module polish with toasts/sorting/searchable pickers/tabs (E), hardening with OpenAPI gate, index, code splitting and startup assertion (F), audit retention, executed restore drill, changelog and release checklist (G). All 86 audit IDs resolved or accepted; V1–V30; [PHASE_10_REPORT.md](PHASE_10_REPORT.md) |
 
 ## Per-Phase Summary
 
@@ -218,6 +227,8 @@ Branch: `feat/phase-9-production-readiness` — evidence and verification: [PHAS
 | D-60 | First-login onboarding reuses the single-use email-verification token, sets the password, marks the email verified, and revokes existing refresh tokens | 9 | Accepted |
 | D-61 | Security headers, per-IP rate limit windows, prod-only HSTS, prod tenant-header rejection, secure cookies, SMTP/TLS configuration, dependency review, and secret scanning form the Phase 9 hardening baseline | 9 | Accepted |
 | D-62 | Correlation ids, structured logs, Micrometer Prometheus counters, a scheduled-jobs health indicator, and verified backup/restore scripts complete operational readiness | 9 | Accepted |
+| D-63 | Audit retention is a per-tenant scheduled job (`AUDIT_RETENTION`, V30) that deletes tenant events older than `AUDIT_RETENTION_DAYS` (default 365). Append-only is unchanged for every request path: the trigger permits `DELETE` only inside the job's transaction-local `app.audit_purge` flag, `UPDATE` stays forbidden, and platform-level events (`tenant_id IS NULL`) are not purged by a tenant job. Each run is audited as `AUDIT_RETENTION_PURGE` | 10-G | Accepted |
+| D-64 | The initial 1.0.0 release ships with `SCHEDULER_ENABLED=false` even after the executed restore drill. Enabling is an operator action with five documented preconditions, a manual pilot run per job, and monitoring on failed runs; the change needs no migration or data edit | 10-G | Accepted |
 
 ## Outstanding / Deferred
 
@@ -271,7 +282,7 @@ Branch: `feat/phase-9-production-readiness` — evidence and verification: [PHAS
 - **Dashboard data is not cached** - every mount refetches with `staleTime: 0`; there is no cache, materialized view, or scheduled aggregate. If a dashboard query is measured slow at scale, Phase 9 can add caching or a Phase 9 V24+ covering index/materialized view.
 - **Recent activity was a history union** - resolved in Phase 9: the feed now reads the append-only `vrmhr_audit.audit_events` table (D-50 delivered).
 - **No platform-level recent activity feed** - the platform dashboard lists recently created tenants only; a platform-wide recent-activity view is deferred to Phase 9.
-- **No charts, trend visualizations, exports, or dashboard notifications** - views use cards, small CSS bars, and tables only; charts/trends, CSV/PDF export, and dashboard notifications are deferred.
+- **Charts and dashboard actions** - Phase 10-D delivered a seven-day attendance trend and a leave-by-type distribution as dependency-free CSS bars (DASH-006), together with a freshness line and Refresh control. The earlier claim that views already used "small CSS bars" was inaccurate and is corrected: before Phase 10-D there were no bars on any dashboard. The chart library, interactive tooltips/zoom, CSV/PDF export, and dashboard notifications remain deferred.
 - **Employee and manager role provisioning was manual** - resolved for employees in Phase 9: HR provisions a linked tenant user and the employee completes onboarding (D-25/D-59). The Playwright full workflow now exercises that employee path end to end; manager logins still come from the seeded role model.
 - **Approval notification emails are not wired to dashboards** - Phase 9 delivers SMTP and onboarding/verification email, but leave apply/approve/reject and attendance decisions still send no email; they remain post-release work.
 - **Playwright Phase 8 smoke is local-only** - `frontend/e2e/dashboard-smoke.spec.ts` is available for the dev stack but is not CI-gated.
@@ -290,11 +301,24 @@ Branch: `feat/phase-9-production-readiness` — evidence and verification: [PHAS
 - **Legacy leave permissions remain unused** - `LEAVE_POLICY_MANAGE`, `LEAVE_REQUEST_APPLY`, and `OWN_LEAVE_BALANCE_VIEW` stay in the Phase 2 catalog; Phase 7 uses the 13 new codes plus the reused `LEAVE_REQUEST_APPROVE`.
 - **Playwright Phase 7 smoke is local-only** - `frontend/e2e/leave-smoke.spec.ts` is available for the dev stack but is not CI-gated.
 
+### Phase 10 Audit Remediation Carry-over
+
+The UI items below were deferred by the Phase 8/9 completion claims. All of them
+were delivered in Phases 10-C to 10-E; the list is kept for history and points
+at the closing workstream.
+
+- **Dashboard completeness** — half-day and work-from-home tiles, a roster-derived "not marked yet" figure, explained check-in states, and a next action for a brand-new tenant (DASH-001, DASH-005, DASH-008, BE-001).
+- **Dashboard resilience** — the `canLink:false` 404 panel, 403/500 states, tenant-date-driven calendar, freshness line and refresh control (DASH-004, DASH-007, DASH-011).
+- **Navigation** — permission-filtered groups, account menu, drawer keyboard support, accessible collapsed labels, route breadcrumbs, skip link (NAV-001…NAV-010).
+- **Design system adoption** — `DataTable`, `PageHeader`, `Toast`, `ConfirmDialog`, `EmptyState`, `ErrorState`, skeletons, `Tabs`, `Drawer`, `Tooltip`, `StatCard`, `ChartCard`; the unused CSS component layer is retired (DS-001, DS-003, FE-002, FE-003, FE-005, FE-006).
+- **Module polish** — toasts on every mutation, searchable employee picker, server-side sorting, employee-detail tabs, one form library (FE-001, FE-004, FE-007, DS-004, DS-005).
+- **Charts** — delivered in Phase 10-D as two dependency-free CSS/SVG charts (DASH-006); DOC-005 corrected the roadmap's "small CSS bars" claim. Interactive chart features and exports remain deferred.
+
 ### Phase 9 Carry-over
 - **Rate limiting is per instance** - `RateLimitFilter` uses in-memory fixed windows, so a multi-instance deployment must enforce equivalent limits at the proxy or a shared edge.
-- **Scheduler cron is opt-in** - dispatch stays disabled (`SCHEDULER_ENABLED=false`) until operators verify backups; manual triggers cover emergency runs. Jobs are simple per-tenant posts, not a durable queue, and have no retry/backoff.
+- **Scheduler cron is opt-in** - dispatch ships disabled (`SCHEDULER_ENABLED=false`). Phase 10-G executed the backup/restore drill and documented the five enablement preconditions in `OPERATIONS.md`; each operator must repeat the drill in their own environment before flipping the flag. Manual triggers cover emergency runs. Jobs are simple per-tenant posts, not a durable queue, and have no retry/backoff.
 - **Onboarding email is not retried** - SMTP delivery happens after commit and the API reports `onboardingEmailSent`; there is no outbox or automatic resend. HR can deprovision and reprovision to issue a new link.
-- **Audit is query-only** - there is no export, retention policy, archival job, or cross-tenant analytics. The UI shows actor ids and sanitised metadata; it does not resolve every actor to a display name.
+- **Audit retention is implemented; export and analytics are not** - Phase 10-G adds the `AUDIT_RETENTION` job (V30, default 365 days) as the single sanctioned delete path for tenant audit rows. Export, archival to cold storage and cross-tenant analytics remain post-1.0, and the UI still shows actor ids and sanitised metadata rather than resolving every actor to a display name.
 - **Backup encryption and off-host retention remain operator duties** - the scripts verify dump readability but do not encrypt, upload, or schedule themselves.
 - **Playwright Phase 9 flows are local-only but executed** - the full 14-test suite, including `full-workflow.spec.ts`, passes against the local dev stack. It is not CI-gated, and the local run disables the auth rate limiter because the suite creates several tenants; the limiter is covered by `RateLimitFilterTest`.
 - **Distributed rate limiting is post-1.0** - the in-memory limiter is single-node; a shared store or edge limiter is deferred.
@@ -304,6 +328,28 @@ Branch: `feat/phase-9-production-readiness` — evidence and verification: [PHAS
 - **Approved-leave cancellation with refund remains deferred (D-45)** - employees can cancel only `PENDING` requests; reversing an approved request needs a ledger refund and attendance reversal.
 - **The mobile app and charts are post-1.0** - the frontend is a responsive web app with cards and CSS bars only; no native app or chart library is included.
 
+## Phase 10 — Frontend Design & Module Polish
+
+**Goal:** Deliver the dashboard, sidebar and module screens the product spec
+describes — complete data, four states (loading / empty / error / denied), an
+actionable next step, and a design system built from shared primitives — while
+closing every finding in `docs/audit/BUGS_AND_GAPS.md`.
+
+**Plan:** [`audit/IMPLEMENTATION_PLAN.md`](audit/IMPLEMENTATION_PLAN.md)
+**Report:** [`PHASE_10_REPORT.md`](PHASE_10_REPORT.md) — per-phase evidence is in
+`PHASE_10_A_REPORT.md` … `PHASE_10_F_REPORT.md`
+**Release artifacts:** [`CHANGELOG.md`](../CHANGELOG.md),
+[`RELEASE_CHECKLIST.md`](../RELEASE_CHECKLIST.md)
+**UI contract:** [`DESIGN_SYSTEM.md`](DESIGN_SYSTEM.md)
+
+**Status:** COMPLETE 2026-12-08. Phases A–G are delivered and committed on
+`feat/frontend-design-overhaul`; the full gate is green (255 backend tests, 210
+frontend tests, lint 0/0, 188.67 kB gzip initial chunk, OpenAPI snapshot
+match). All 86 audit IDs are resolved or accepted as post-1.0 deferrals; the
+`## Phase Status` table in `audit/BUGS_AND_GAPS.md` and the traceability matrix
+in the plan are the record. The branch is ready to push and open the pull
+request.
+
 ## Documentation Index
 
 | Document | Purpose | Last Sync |
@@ -312,7 +358,8 @@ Branch: `feat/phase-9-production-readiness` — evidence and verification: [PHAS
 | ARCHITECTURE.md | System shape, package layout, tenant strategy, RLS, auth flow, attendance and leave flows, dashboards, audit/provisioning/scheduler decisions, commands | Phase 9 |
 | DATABASE_DESIGN.md | Schemas, tables, columns, constraints, RLS classification, audit/provisioning/job tables, dashboard read rules, runtime role, time handling | Phase 9 |
 | API_DESIGN.md | Base URL, endpoints per phase, auth surface, audit/provisioning/scheduler APIs, error shape, scope | Phase 9 |
-| SECURITY.md | Password hashing, JWT, refresh rotation, lockout, tenant isolation, audit RLS, headers, rate limits, SMTP/TLS, DB roles, secrets | Phase 9 |
+| SECURITY.md | Password hashing, JWT, refresh rotation, lockout, tenant isolation, audit RLS, headers, rate limits, metrics exposure, SMTP/TLS, DB roles, secrets | Phase 10-A |
+| DESIGN_SYSTEM.md | **UI/UX contract** — tokens, layout/sidebar/header/breadcrumb, per-role dashboards, component system, accessibility. Every frontend finding is graded against it | Phase 10 (new index entry) |
 | PHASE_1_REPORT.md | Historical evidence - **do not modify** | Phase 1 |
 | PHASE_2_REPORT.md | Historical evidence + decisions recorded during Phase 2 | Phase 2 |
 | PHASE_3_REPORT.md | Phase 3 evidence, verification, decisions, and known limitations | Phase 3 |
@@ -324,8 +371,10 @@ Branch: `feat/phase-9-production-readiness` — evidence and verification: [PHAS
 | PHASE_8_REPORT.md | Phase 8 evidence, verification, gating transcript, and known limitations | Phase 8 |
 | PHASE_9_REPORT.md | Phase 9 evidence, verification, DoD transcript, and known limitations | Phase 9 |
 | DEPLOYMENT.md | Production prerequisites, configuration, build, migration, and rollout procedure | Phase 9 |
-| OPERATIONS.md | Scheduling, backups, restore drills, monitoring, rate limits, SMTP, and incident runbooks | Phase 9 |
-| MASTER_ROADMAP.md | This file - phase progress, decisions log, outstanding work | Phase 9 |
+| OPERATIONS.md | Scheduling (including audit retention), backups, executed restore drill, scheduler enablement, monitoring, rate limits, SMTP, and incident runbooks | Phase 10-G |
+| CHANGELOG.md | Release history in Keep a Changelog format, baseline and Phase 10 | Phase 10-G |
+| RELEASE_CHECKLIST.md | Pre-flight: build gate, env vars, Flyway V30, proxy/rate limits, scheduler flags, backup/rollback, smoke | Phase 10-G |
+| MASTER_ROADMAP.md | This file - phase progress, decisions log, outstanding work | Phase 10-G |
 
 ## Phase Close Checklist
 
@@ -334,6 +383,10 @@ Before marking a phase complete, verify:
 - [ ] All migrations apply cleanly on PostgreSQL 17 (Flyway)
 - [ ] Backend integration tests pass (0 skipped, 0 failures)
 - [ ] Frontend unit tests + TypeScript compilation + build pass
+- [ ] **UI state matrix:** every affected route demonstrates loading, empty, error and permission-denied, with a row per route in the phase report (DOC-006)
+- [ ] **Screenshots:** committed under `docs/assets/phase-10/{route}-{state}.png` for every affected route (DOC-006)
+- [ ] **Accessibility:** keyboard pass recorded for the sidebar, drawer, dialogs and tables; axe critical/serious violations = 0 from Phase G (DOC-006)
+- [ ] **Design system:** no new literal card/button/badge classes; shared primitives used where they exist (DS-001)
 - [ ] Cross-tenant isolation tests prove RLS + runtime role enforcement
 - [ ] Documentation updated: ARCHITECTURE.md, DATABASE_DESIGN.md, API_DESIGN.md, SECURITY.md, PHASE_N_REPORT.md, MASTER_ROADMAP.md
 - [ ] No `@Disabled` tests in backend IT suite

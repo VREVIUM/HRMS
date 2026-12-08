@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { PageHeader } from '../../components/ui/PageHeader'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -14,6 +15,7 @@ import type { WorkLocation } from '../../types/org'
 import { createShift, fetchShift, updateShift } from './api'
 import { DAY_OPTIONS } from './format'
 import type { ShiftRequest } from './types'
+import { Card } from '../../components/ui/Card'
 
 const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/
 
@@ -187,24 +189,16 @@ export function ShiftFormPage() {
           </Link>
         </div>
 
-        <div>
-          <h1 className="text-2xl font-semibold text-text-primary">
-            {isEdit ? 'Edit shift' : 'New shift'}
-          </h1>
-          <p className="text-text-secondary mt-1">
-            Times are wall-clock values in the organization timezone. An end time at or
-            before the start time marks an overnight shift.
-          </p>
-        </div>
+        <PageHeader title="{isEdit ? 'Edit shift' : 'New shift'}" description="Times are wall-clock values in the organization timezone. An end time at or before the start time marks an overnight shift." />
 
         {shiftQuery.isLoading && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
+          <Card className="p-6 text-text-secondary" padded={false}>
             Loading shift...
-          </div>
+          </Card>
         )}
 
         {shiftQuery.isError && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
+          <Card className="p-6" padded={false}>
             <p className="text-red-700 text-sm">Unable to load this shift.</p>
             <button
               type="button"
@@ -213,13 +207,13 @@ export function ShiftFormPage() {
             >
               Retry
             </button>
-          </div>
+          </Card>
         )}
 
         {(!isEdit || shiftQuery.data) && (
-          <form
+          <Card as="form"
             onSubmit={handleSubmit(onSubmit)}
-            className="bg-white rounded-xl border border-border-default shadow-sm p-6 space-y-4"
+            className="p-6 space-y-4" padded={false}
             noValidate
           >
             {submitError && (
@@ -356,7 +350,7 @@ export function ShiftFormPage() {
                 {isEdit ? 'Save changes' : 'Create shift'}
               </button>
             </div>
-          </form>
+          </Card>
         )}
       </div>
     </RequirePermission>

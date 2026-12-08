@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useToast } from '../../components/ui/toastContext'
+import { PageHeader } from '../../components/ui/PageHeader'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -8,6 +10,9 @@ import { RequirePermission } from '../../components/RequirePermission'
 import { SelectField, TextField } from '../../components/FormFields'
 import { fetchPeriodLocks, lockPeriod, reopenPeriod } from './api'
 import { MONTH_OPTIONS, formatDateTime } from './format'
+import type { AttendancePeriodLock } from './types'
+import { Card } from '../../components/ui/Card'
+import { DataTable, type Column } from '../../components/ui/DataTable'
 
 const lockSchema = z.object({
   year: z
@@ -22,6 +27,20 @@ const lockSchema = z.object({
 type LockFormValues = z.infer<typeof lockSchema>
 
 export function PeriodLocksPage() {
+  const { push } = useToast()
+  const notifySuccess = (message: string) => {
+    setSuccessMessage(message)
+    push({ tone: 'success', title: message })
+  }
+  const notifyFailure = (
+    error: unknown,
+    fallback: string,
+    setInline: (message: string | null) => void
+  ) => {
+    const description = apiErrorMessage(error, fallback)
+    setInline(description)
+    push({ tone: 'error', title: fallback, description })
+  }
   const queryClient = useQueryClient()
   const [defaults] = useState(() => {
     const now = new Date()
@@ -29,7 +48,7 @@ export function PeriodLocksPage() {
   })
   const [year, setYear] = useState(defaults.year)
   const [actionError, setActionError] = useState<string | null>(null)
-  const [successMessage, setSuccessMessage] = useState<string | null>(null)
+  const [, setSuccessMessage] = useState<string | null>(null)
 
   const locksQuery = useQuery({
     queryKey: ['attendance-period-locks', year],
@@ -62,12 +81,12 @@ export function PeriodLocksPage() {
       lockPeriod({ year: Number(values.year), month: Number(values.month) }),
     onSuccess: () => {
       setActionError(null)
-      setSuccessMessage('Attendance period locked.')
+      notifySuccess('Attendance period locked.')
       refresh()
     },
     onError: (error) => {
       setSuccessMessage(null)
-      setActionError(apiErrorMessage(error, 'Unable to lock the attendance period.'))
+      notifyFailure(error, 'Unable to lock the attendance period.', setActionError)
     },
   })
 
@@ -75,46 +94,81 @@ export function PeriodLocksPage() {
     mutationFn: reopenPeriod,
     onSuccess: () => {
       setActionError(null)
-      setSuccessMessage('Attendance period reopened.')
+      notifySuccess('Attendance period reopened.')
       refresh()
     },
     onError: (error) => {
       setSuccessMessage(null)
-      setActionError(apiErrorMessage(error, 'Unable to reopen the attendance period.'))
+      notifyFailure(error, 'Unable to reopen the attendance period.', setActionError)
     },
   })
 
-  const locks = locksQuery.data ?? []
+  const columns: Column<AttendancePeriodLock>[] = [
+    {
+      key: 'period',
+      header: 'Period',
+      render: (lock) =>
+        `${MONTH_OPTIONS.find((month) => month.value === lock.month)?.label ?? lock.month} ${lock.year}`,
+    },
+    {
+      key: 'state',
+      header: 'State',
+      render: (lock) => (
+        <span
+          className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
+            lock.locked ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'
+          }`}
+        >
+          {lock.locked ? 'Locked' : 'Reopened'}
+        </span>
+      ),
+    },
+    { key: 'lockedAt', header: 'Locked at', render: (lock) => formatDateTime(lock.lockedAt) },
+    {
+      key: 'reopenedAt',
+      header: 'Reopened at',
+      render: (lock) => formatDateTime(lock.reopenedAt),
+    },
+    {
+      key: 'actions',
+      header: '',
+      align: 'right',
+      render: (lock) =>
+        lock.locked ? (
+          <button
+            type="button"
+            disabled={reopenMutation.isPending}
+            onClick={() => {
+              setActionError(null)
+              setSuccessMessage(null)
+              reopenMutation.mutate(lock.periodLockId)
+            }}
+            className="text-brand-blue hover:underline disabled:opacity-60"
+          >
+            Reopen
+          </button>
+        ) : null,
+    },
+  ]
 
   return (
     <RequirePermission permission="ATTENDANCE_PERIOD_LOCK_WRITE">
       <div className="max-w-4xl mx-auto space-y-4">
-        <div>
-          <h1 className="text-2xl font-semibold text-text-primary">Attendance Period Locks</h1>
-          <p className="text-text-secondary mt-1">
-            Locking a month blocks employee self check-in, check-out, and regularization
-            submissions. HR corrections remain audited until the period is reopened.
-          </p>
-        </div>
+        <PageHeader title="Attendance Period Locks" description="Locking a month blocks employee self check-in, check-out, and regularization submissions. HR corrections remain audited until the period is reopened." />
 
         {actionError && (
           <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
             {actionError}
           </div>
         )}
-        {successMessage && (
-          <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-            {successMessage}
-          </div>
-        )}
 
-        <form
+        <Card as="form"
           onSubmit={handleSubmit((values) => {
             setActionError(null)
             setSuccessMessage(null)
             lockMutation.mutate(values)
           })}
-          className="bg-white rounded-xl border border-border-default shadow-sm p-4 space-y-4"
+          className="p-4 space-y-4" padded={false}
           noValidate
         >
           <h2 className="text-lg font-semibold text-text-primary">Lock a period</h2>
@@ -146,9 +200,9 @@ export function PeriodLocksPage() {
           >
             Lock period
           </button>
-        </form>
+        </Card>
 
-        <div className="bg-white rounded-xl border border-border-default shadow-sm p-4">
+        <Card className="p-4" padded={false}>
           <div className="flex items-end justify-between gap-3">
             <div>
               <h2 className="text-lg font-semibold text-text-primary">Locked periods</h2>
@@ -169,91 +223,17 @@ export function PeriodLocksPage() {
             </label>
           </div>
 
-          {locksQuery.isLoading && (
-            <p className="mt-4 text-sm text-text-secondary">Loading period locks...</p>
-          )}
-
-          {locksQuery.isError && (
-            <div className="mt-4">
-              <p className="text-sm text-red-700">Unable to load period locks.</p>
-              <button
-                type="button"
-                onClick={() => locksQuery.refetch()}
-                className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-              >
-                Retry
-              </button>
-            </div>
-          )}
-
-          {locksQuery.isSuccess &&
-            (locks.length === 0 ? (
-              <p className="mt-4 text-sm text-text-secondary">
-                No period locks recorded for {year}.
-              </p>
-            ) : (
-              <div className="mt-4 overflow-x-auto">
-                <table className="min-w-full divide-y divide-border-default">
-                  <thead className="bg-surface-bg">
-                    <tr>
-                      {['Period', 'State', 'Locked at', 'Reopened at', ''].map((header) => (
-                        <th
-                          key={header || 'actions'}
-                          scope="col"
-                          className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
-                        >
-                          {header}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border-subtle">
-                    {locks.map((lock) => (
-                      <tr key={lock.periodLockId}>
-                        <td className="px-4 py-3 text-sm text-text-primary">
-                          {MONTH_OPTIONS.find((month) => month.value === lock.month)?.label}{' '}
-                          {lock.year}
-                        </td>
-                        <td className="px-4 py-3 text-sm">
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full ${
-                              lock.locked
-                                ? 'bg-red-100 text-red-800'
-                                : 'bg-green-100 text-green-800'
-                            }`}
-                          >
-                            {lock.locked ? 'Locked' : 'Reopened'}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-sm text-text-secondary">
-                          {formatDateTime(lock.lockedAt)}
-                        </td>
-                        <td className="px-4 py-3 text-sm text-text-secondary">
-                          {formatDateTime(lock.reopenedAt)}
-                        </td>
-                        <td className="px-4 py-3 text-right text-sm">
-                          {lock.locked && (
-                            <button
-                              type="button"
-                              disabled={reopenMutation.isPending}
-                              onClick={() => {
-                                setActionError(null)
-                                setSuccessMessage(null)
-                                reopenMutation.mutate(lock.periodLockId)
-                              }}
-                              className="text-brand-blue hover:underline disabled:opacity-60"
-                            >
-                              Reopen
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ))}
-        </div>
+          <DataTable
+            data={locksQuery.data}
+            columns={columns}
+            rowKey={(lock) => lock.periodLockId}
+            loading={locksQuery.isLoading}
+            error={locksQuery.isError ? locksQuery.error : undefined}
+            onRetry={() => locksQuery.refetch()}
+            caption={"Attendance period locks for " + year}
+            empty={{ title: "No period locks recorded for " + year + "." }}
+          />
+        </Card>
       </div>
     </RequirePermission>
   )

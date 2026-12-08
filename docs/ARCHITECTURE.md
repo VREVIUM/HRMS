@@ -590,9 +590,15 @@ The `scheduler` module runs tenant-scoped background jobs (D-56/D-57/D-58).
   `COMPLETED`, `FAILED`, or `SKIPPED`. A trigger permits exactly that one
   transition, rejects `DELETE`, and rejects changes to identity columns.
 - **Manual trigger.** `POST /api/v1/scheduler/jobs/{jobName}/run` requires
-  `SCHEDULER_JOB_RUN`, accepts `AUTO_ABSENT_MARKER` or `LEAVE_ACCRUAL`, runs
-  only for the caller's tenant, and writes `SCHEDULER_JOB_TRIGGERED` to the
-  audit log.
+  `SCHEDULER_JOB_RUN`, accepts `AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL` or
+  `AUDIT_RETENTION`, runs only for the caller's tenant, and writes
+  `SCHEDULER_JOB_TRIGGERED` to the audit log.
+- **Audit retention (GAP-012).** `AUDIT_RETENTION` deletes the tenant's audit
+  events older than `app.audit.retention-days` (default 365) in 5,000-row
+  batches. It is the only delete path: the append-only trigger permits `DELETE`
+  only inside the job's transaction-local `app.audit_purge` flag, and the run is
+  audited as `AUDIT_RETENTION_PURGE`. Platform events are not purged by a tenant
+  job.
 
 ## Employee Provisioning
 

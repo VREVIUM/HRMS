@@ -11,9 +11,31 @@ and common incidents.
   enabled and any active tenant has no successful run inside roughly twice its
   cron window. When dispatch is disabled it reports `UP` with
   `scheduler=disabled`; this is expected before the scheduler is enabled.
-- `GET /actuator/prometheus` requires authentication in the application and is
-  intended for an authenticated scrape through the reverse proxy. Do not expose
-  it publicly.
+- `GET /actuator/prometheus` is served by a **separate management listener** in
+  production: `MANAGEMENT_PORT` (default `9090`) bound to `MANAGEMENT_ADDRESS`
+  (default `127.0.0.1`). It is not reachable from another host and must not be
+  published by the reverse proxy. The prod profile sets
+  `app.security.metrics-public=true` so a local Prometheus agent can scrape it
+  without a bearer token; this is safe only because the listener is loopback.
+  If `MANAGEMENT_ADDRESS` is ever changed to a non-loopback value, put an
+  authenticated proxy in front of it and set
+  `app.security.metrics-public=false` in the same deployment.
+- Scrape recipe (on the application host):
+
+  ```bash
+  curl -fsS http://127.0.0.1:9090/actuator/prometheus | head
+  ```
+
+  Prometheus job:
+
+  ```yaml
+  - job_name: vrevium-hris
+    static_configs:
+      - targets: ["127.0.0.1:9090"]
+  ```
+
+- In dev and test the management endpoints share the application port and remain
+  authenticated; only the prod profile applies the loopback model.
 - Key counters:
   - `attendance_check_ins_total`
   - `attendance_check_outs_total`
@@ -23,12 +45,13 @@ and common incidents.
 
 ## Scheduled jobs
 
-Two tenant jobs exist:
+Three tenant jobs exist:
 
 | Job | Default cron (tenant-local) | Purpose |
 |-----|-----------------------------|---------|
 | `AUTO_ABSENT_MARKER` | `0 15 2 * * *` | Mark overdue unmarked working days absent |
 | `LEAVE_ACCRUAL` | `0 30 2 1 * *` | Post the period accrual for accrual policies |
+| `AUDIT_RETENTION` | `0 0 3 * * *` | Delete the tenant's audit events older than the retention window |
 
 Dispatch is disabled by default (`SCHEDULER_ENABLED=false`). Enable it only
 after a verified backup and restore drill. Each run writes a `sys_job_runs` row
@@ -41,8 +64,46 @@ curl -X POST https://hris.example.com/api/v1/scheduler/jobs/AUTO_ABSENT_MARKER/r
   -H "Authorization: Bearer <access-token>"
 ```
 
-Use manual triggers for recovery or verification. They are audited as
-`SCHEDULER_JOB_TRIGGERED`.
+Use manual triggers for recovery or verification. The trigger writes the
+`RUNNING` `sys_job_runs` row and the `SCHEDULER_JOB_TRIGGERED` audit event in
+the same transaction (DB-004), so an attempt abandoned before dispatch stays
+visible as `RUNNING` instead of appearing as an audit event with no run. The
+runner executes against that same row and completes it.
+
+### Audit retention (GAP-012)
+
+`vrmhr_audit.audit_events` is still append-only for every request path. The
+retention job is the single sanctioned delete path: it sets the
+transaction-local database flag `app.audit_purge = 'on'`, and the append-only
+trigger permits `DELETE` only while that flag is set. The flag is cleared at
+commit (`set_config(..., true)`), so it cannot leak to the next request on a
+pooled connection. `UPDATE` remains forbidden for every role.
+
+- Window: `AUDIT_RETENTION_DAYS` (default `365`). Eviction is by `occurred_at`,
+  not by tenant-local date, so a tenant timezone never changes the boundary.
+- `0` (or any negative value) disables the purge. The job then logs a warning
+  and completes with `processedCount = 0`.
+- Deletes run in batches of 5,000 rows inside one tenant transaction. Prune
+  cadence is daily at 03:00 by default (`SCHEDULER_RETENTION_CRON`, on the
+  application clock); a daily no-op costs one indexed range scan.
+- Only the calling tenant's rows are touched. Platform-level events
+  (`tenant_id IS NULL`) are not tenant data and are retained for operator
+  review rather than purged by a tenant job.
+- Each run writes an `AUDIT_RETENTION_PURGE` event with `purgedCount`,
+  `retentionDays` and `cutoff`. The purge record itself is newer than the
+  cutoff, so it is never deleted by the run that created it.
+- The scheduler must be enabled for the cron, or an operator can run it on
+  demand with `POST /api/v1/scheduler/jobs/AUDIT_RETENTION/run`. Check the
+  latest result with `GET /api/v1/scheduler/jobs` or
+  `/dashboard/operations`.
+
+Run the job manually once before enabling the scheduler so the first large
+purge happens under observation:
+
+```bash
+curl -X POST https://hris.example.com/api/v1/scheduler/jobs/AUDIT_RETENTION/run \
+  -H "Authorization: Bearer <access-token>"
+```
 
 ### Job failure triage
 
@@ -99,11 +160,122 @@ live database. Verify:
 ```sql
 SELECT count(*) FROM vrmhr_tenant.tenant_users;
 SELECT count(*) FROM vrmhr_audit.audit_events;
-SELECT max(version) FROM flyway_schema_history WHERE success;
+SELECT max(version::int) FROM flyway_schema_history WHERE success;
 ```
 
 Record the drill date, dump name, duration, and row counts. Enable the scheduler
 only after a drill passes.
+
+### Executed drill — 2026-12-08
+
+This transcript was produced locally against PostgreSQL 17.12 in Docker
+(`postgres:17`, host port `55432`). The application ran with its normal
+default profile, so Flyway applied V1–V30 before any data was written.
+
+| Step | Command / check | Result |
+|---|---|---|
+| Schema | Application startup, `dev` profile | `Successfully applied 30 migrations… now at version v30 (0.656 s)` |
+| Dataset | `POST /api/v1/auth/register` + 5 employee rows + 3 audit rows | 1 tenant user, 5 employees, 4 audit events |
+| Backup | `database/backup.sh` | `backup-20261208-080531.dump`, 345,173 bytes, `pg_restore --list` passed |
+| Restore | `database/restore.sh <dump> vrevium_hris_restore` | target dropped/created, `pg_restore --exit-on-error` passed, 2 s |
+| Smoke query | Script's built-in `tenant_users` count | 1 |
+| Count parity | tenant_users / employees / audit_events | `1 / 5 / 4` in both source and restore |
+| Schema parity | Flyway version; RLS policies; non-internal triggers | `30 / 30`; `36 / 36`; `7 / 7` |
+| Functional check | Application booted against the **restored** database | `/actuator/health` → `UP`, Flyway `Successfully validated`, login `200`, `GET /api/v1/employees` → `200` with the restored rows |
+
+Verification notes:
+
+- The functional check matters more than the counts: it proves the restored
+database works with the runtime role, forced RLS (the login and employee read
+both passed `app.tenant_id`), the append-only triggers and the Flyway history,
+not merely that rows exist.
+- `max(version)` must be read as `max(version::int)`; `version` is text, so a
+lexical maximum reports `9` once `30` exists.
+- The drill wrote no data to a production system. The container, dump and
+restored database were removed afterwards; the dump is a disposable local
+artifact.
+
+### Enabling the scheduler (GAP-013)
+
+`SCHEDULER_ENABLED` stays `false` for the initial release. That is deliberate:
+the jobs write real attendance, leave-ledger and audit rows, and the release
+cannot verify an operator's backup, restore and monitoring setup for them.
+While it is `false`, `/actuator/health` reports the `scheduledJobs` component as
+`UP` with `scheduler=disabled`, and the dashboard's "not marked yet" figure is
+still roster-derived (BE-001), so the product remains correct.
+
+An operator flips it only after all of the following are true in **their**
+environment, not from this transcript alone:
+
+1. `database/backup.sh` runs on schedule against the production database, the
+   dump is copied off host and encrypted, and the latest dump restored into a
+   scratch database with the verification above.
+2. The restore included the production `flyway_schema_history` at the release's
+   version, and the application booted against the restored copy.
+3. The operator has run each job manually for one pilot tenant
+   (`/dashboard/operations` or the curl above) and reviewed the `sys_job_runs`
+   row plus the audit event.
+4. Attendance, leave and audit data look correct for that pilot tenant after
+   the run; locked periods, holidays and approved leave were skipped as
+   expected.
+5. Monitoring scrapes `scheduled_job_runs_total{job,status}` and alerts on
+   `FAILED` or on the `scheduledJobs` health component turning `DOWN`.
+
+Then set the environment variable and restart the API:
+
+```bash
+SCHEDULER_ENABLED=true
+SCHEDULER_AUTO_ABSENT_CRON="0 15 2 * * *"      # optional override
+SCHEDULER_LEAVE_ACCRUAL_CRON="0 30 2 1 * *"    # optional override
+SCHEDULER_RETENTION_CRON="0 0 3 * * *"         # optional override
+```
+
+After the restart, confirm `GET /actuator/health` no longer reports
+`scheduler=disabled`, wait for the first cron window, and confirm a `COMPLETED`
+row per active tenant in `vrmhr_sys.sys_job_runs`. If a job fails, triage with
+"Job failure triage" above; the failure is isolated to that tenant. Reverting is
+the same switch back to `false` plus a restart — no migration or data change is
+needed.
+
+## Migration reversal
+
+Flyway Community is forward-only: there are no `U*` undo scripts, and an
+applied migration is never edited (V1–V30). The policy is **expand/contract**
+with a compensating migration, not a rollback.
+
+1. **Expand** — ship additive DDL only: new tables, new nullable columns, new
+   indexes. The previous application release must still run against the new
+   schema, because the old JAR stays deployable during the rollout.
+2. **Backfill** — populate the new columns or rows in a separate, idempotent
+   step. Do not combine the backfill with the deploy that starts reading the
+   new shape.
+3. **Switch** — deploy the code that reads and writes the new shape. Leave the
+   old column or table in place.
+4. **Contract** — after at least one full release, and only with a verified
+   backup, ship a migration that drops the old object.
+
+Checklist before any destructive migration:
+
+- [ ] The previous release no longer reads the object
+- [ ] `database/backup.sh` produced a dump and the restore drill passed
+- [ ] The migration ran against a restored production dump in staging
+- [ ] The transcript (timings, row counts, warnings) is attached to the change
+- [ ] The previous backend JAR and frontend build remain available
+
+Large tables:
+
+- Flyway runs each migration in a transaction. On a table large enough that a
+  blocking `CREATE INDEX` build matters, create the index with
+  `CREATE INDEX CONCURRENTLY` in a change window, record it, and keep the
+  forward migration for new environments. V29 uses a plain `CREATE INDEX`
+  because the leave-request table is currently small; an index rollback is
+  simply `DROP INDEX`.
+- Backfill in batches (~10k rows per statement) and make every statement
+  re-runnable; a failed backfill must not require a restore.
+
+If a committed migration must be undone, write a new compensating migration.
+Restoring the last verified dump is the fallback, and it loses everything
+written since that dump — see [DEPLOYMENT.md](DEPLOYMENT.md#rollback).
 
 ## Email
 
@@ -131,8 +303,10 @@ If SMTP is down:
 | `/api/v1/auth/forgot-password` | 5 requests / 300 seconds |
 | `/api/v1/auth/register` | 3 requests / 3600 seconds |
 
-The limiter is per application instance. A multi-instance deployment must add
-an equivalent limit at the proxy or shared edge. Tests set
+The limiter is per application instance (SEC-003). A multi-instance deployment
+must add an equivalent limit at the proxy or a shared store before the second
+instance receives traffic; the in-memory limiter remains a floor. The first-run
+checklist in [DEPLOYMENT.md](DEPLOYMENT.md) enforces the check. Tests set
 `RATE_LIMIT_ENABLED=false`; production keeps it enabled.
 
 ## Audit investigation
@@ -140,7 +314,9 @@ an equivalent limit at the proxy or shared edge. Tests set
 Tenant administrators and HR read `/dashboard/audit-log` (authority
 `AUDIT_LOG_READ`). Platform administrators read `/dashboard/platform/audit`.
 Audit rows are append-only and include `requestId`, `ipAddress`, `userAgent`,
-actor type/id, action, entity, and sanitised metadata.
+actor type/id, action, entity, and sanitised metadata. The only deletion path
+is `AUDIT_RETENTION` past `AUDIT_RETENTION_DAYS`; an investigation must export
+what it needs before the window closes, because the rows are genuinely gone.
 
 Useful queries (owner/migration role only; runtime RLS applies):
 

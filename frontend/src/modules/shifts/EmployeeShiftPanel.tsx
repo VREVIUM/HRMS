@@ -2,6 +2,10 @@ import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { useAuth } from '../../auth/AuthContext'
+import { cardClassName } from '../../components/ui/Card'
+import { DataTable, type Column } from '../../components/ui/DataTable'
+import { ErrorState } from '../../components/ui/ErrorState'
+import { SkeletonText } from '../../components/ui/Skeleton'
 import {
   assignShift,
   endShiftAssignment,
@@ -10,6 +14,7 @@ import {
   fetchShifts,
 } from './api'
 import { formatDate, formatShiftWindow, todayIsoDate } from './format'
+import type { ShiftAssignment } from './types'
 
 interface EmployeeShiftPanelProps {
   employeeId: string
@@ -17,7 +22,7 @@ interface EmployeeShiftPanelProps {
   employeeWorkLocationName?: string | null
 }
 
-const cardClasses = 'bg-white rounded-xl border border-border-default shadow-sm p-6 space-y-4'
+const cardClasses = `${cardClassName} p-6 space-y-4`
 const inputClasses =
   'mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm focus:border-transparent focus:outline-none focus:ring-1 focus:ring-brand-blue'
 
@@ -114,6 +119,22 @@ export function EmployeeShiftPanel({ employeeId, employeeWorkLocationId, employe
     Boolean(selectedShift?.applicableWorkLocationId) &&
     selectedShift?.applicableWorkLocationId !== (employeeWorkLocationId ?? '')
 
+  const historyColumns: Column<ShiftAssignment>[] = [
+    { key: 'shift', header: 'Shift', render: (assignment) => assignment.shiftName ?? '-' },
+    {
+      key: 'from',
+      header: 'From',
+      render: (assignment) => formatDate(assignment.effectiveFrom),
+    },
+    {
+      key: 'to',
+      header: 'To',
+      render: (assignment) =>
+        assignment.effectiveTo ? formatDate(assignment.effectiveTo) : 'Open',
+    },
+    { key: 'reason', header: 'Reason', render: (assignment) => assignment.changeReason || '-' },
+  ]
+
   return (
     <div className={cardClasses}>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -136,19 +157,15 @@ export function EmployeeShiftPanel({ employeeId, employeeWorkLocationId, employe
         </div>
       )}
 
-      {currentQuery.isLoading && <p className="text-sm text-text-secondary">Loading current shift...</p>}
+      {currentQuery.isLoading && <SkeletonText lines={2} />}
 
       {currentQuery.isError && (
-        <div>
-          <p className="text-red-700 text-sm">Unable to load the current shift.</p>
-          <button
-            type="button"
-            onClick={() => currentQuery.refetch()}
-            className="mt-2 px-3 py-1.5 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-          >
-            Retry
-          </button>
-        </div>
+        <ErrorState
+          compact
+          error={currentQuery.error}
+          fallback="Unable to load the current shift."
+          onRetry={() => currentQuery.refetch()}
+        />
       )}
 
       {currentQuery.isSuccess && !current && (
@@ -290,61 +307,16 @@ export function EmployeeShiftPanel({ employeeId, employeeWorkLocationId, employe
 
       <div className="border-t border-border-default pt-4">
         <h3 className="text-sm font-semibold text-text-primary">Assignment history</h3>
-        {historyQuery.isLoading && (
-          <p className="mt-2 text-sm text-text-secondary">Loading history...</p>
-        )}
-        {historyQuery.isError && (
-          <div className="mt-2">
-            <p className="text-red-700 text-sm">Unable to load assignment history.</p>
-            <button
-              type="button"
-              onClick={() => historyQuery.refetch()}
-              className="mt-2 px-3 py-1.5 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-            >
-              Retry
-            </button>
-          </div>
-        )}
-        {historyQuery.isSuccess && historyQuery.data.length === 0 && (
-          <p className="mt-2 text-sm text-text-secondary">No shift assignments recorded.</p>
-        )}
-        {historyQuery.isSuccess && historyQuery.data.length > 0 && (
-          <div className="mt-2 overflow-x-auto">
-            <table className="min-w-full divide-y divide-border-default">
-              <thead className="bg-surface-bg">
-                <tr>
-                  {['Shift', 'From', 'To', 'Reason'].map((header) => (
-                    <th
-                      key={header}
-                      scope="col"
-                      className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
-                    >
-                      {header}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border-subtle">
-                {historyQuery.data.map((assignment) => (
-                  <tr key={assignment.shiftAssignmentId}>
-                    <td className="px-3 py-2 text-sm text-text-primary">
-                      {assignment.shiftName ?? '-'}
-                    </td>
-                    <td className="px-3 py-2 text-sm text-text-secondary">
-                      {formatDate(assignment.effectiveFrom)}
-                    </td>
-                    <td className="px-3 py-2 text-sm text-text-secondary">
-                      {assignment.effectiveTo ? formatDate(assignment.effectiveTo) : 'Open'}
-                    </td>
-                    <td className="px-3 py-2 text-sm text-text-secondary">
-                      {assignment.changeReason || '-'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <DataTable
+          data={historyQuery.data}
+          columns={historyColumns}
+          rowKey={(assignment) => assignment.shiftAssignmentId}
+          loading={historyQuery.isLoading}
+          error={historyQuery.isError ? historyQuery.error : undefined}
+          onRetry={() => historyQuery.refetch()}
+          caption="Assignment history"
+          empty={{ title: "No shift assignments recorded." }}
+        />
       </div>
     </div>
   )

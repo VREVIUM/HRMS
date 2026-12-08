@@ -1,5 +1,6 @@
 package com.vrevium.hris.security;
 
+import com.vrevium.hris.observability.CorrelationIdFilter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -69,7 +70,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
             response.setHeader("Retry-After", Long.toString(retryAfter));
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
             response.getWriter().write(
-                    "{\"code\":\"RATE_LIMITED\",\"message\":\"Too many requests. Retry later.\"}");
+                    "{\"code\":\"RATE_LIMITED\",\"message\":\"Too many requests. Retry later.\","
+                            + "\"correlationId\":\"" + CorrelationIdFilter.currentRequestId() + "\"}");
             return;
         }
         filterChain.doFilter(request, response);

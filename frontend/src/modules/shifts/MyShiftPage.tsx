@@ -1,8 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
+import { PageHeader } from '../../components/ui/PageHeader'
 import { isAxiosError } from 'axios'
 import { RequirePermission } from '../../components/RequirePermission'
 import { fetchMyShift } from './api'
 import { formatDate, formatShiftWindow } from './format'
+import { Card } from '../../components/ui/Card'
+import { DataTable, type Column } from '../../components/ui/DataTable'
+import type { ShiftAssignment } from './types'
 
 export function MyShiftPage() {
   const shiftQuery = useQuery({
@@ -10,6 +14,22 @@ export function MyShiftPage() {
     queryFn: fetchMyShift,
     retry: false,
   })
+
+  const columns: Column<ShiftAssignment>[] = [
+    { key: 'shift', header: 'Shift', render: (assignment) => assignment.shiftName ?? '-' },
+    {
+      key: 'from',
+      header: 'From',
+      render: (assignment) => formatDate(assignment.effectiveFrom),
+    },
+    {
+      key: 'to',
+      header: 'To',
+      render: (assignment) =>
+        assignment.effectiveTo ? formatDate(assignment.effectiveTo) : 'Open',
+    },
+    { key: 'reason', header: 'Reason', render: (assignment) => assignment.changeReason || '-' },
+  ]
 
   const notLinked =
     shiftQuery.isError &&
@@ -19,30 +39,25 @@ export function MyShiftPage() {
   return (
     <RequirePermission permission="SHIFT_SELF_READ">
       <div className="max-w-4xl mx-auto space-y-4">
-        <div>
-          <h1 className="text-2xl font-semibold text-text-primary">My Shift</h1>
-          <p className="text-text-secondary mt-1">
-            Your current schedule and shift assignment history.
-          </p>
-        </div>
+        <PageHeader title="My Shift" description="Your current schedule and shift assignment history." />
 
         {shiftQuery.isLoading && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
+          <Card className="p-6 text-text-secondary" padded={false}>
             Loading your shift...
-          </div>
+          </Card>
         )}
 
         {notLinked && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
+          <Card className="p-6" padded={false}>
             <p className="text-text-secondary text-sm">
               Your account is not linked to an employee profile yet. Contact HR to
               complete the setup.
             </p>
-          </div>
+          </Card>
         )}
 
         {shiftQuery.isError && !notLinked && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
+          <Card className="p-6" padded={false}>
             <p className="text-red-700 text-sm">Unable to load your shift.</p>
             <button
               type="button"
@@ -51,12 +66,12 @@ export function MyShiftPage() {
             >
               Retry
             </button>
-          </div>
+          </Card>
         )}
 
         {shiftQuery.data && (
           <>
-            <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
+            <Card className="p-6" padded={false}>
               <p className="text-xs font-semibold uppercase tracking-wider text-text-muted">
                 Employee
               </p>
@@ -66,9 +81,9 @@ export function MyShiftPage() {
                   {shiftQuery.data.employeeCode}
                 </span>
               </p>
-            </div>
+            </Card>
 
-            <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 space-y-3">
+            <Card className="p-6 space-y-3" padded={false}>
               <h2 className="text-lg font-semibold text-text-primary">Current shift</h2>
               {!shiftQuery.data.current ? (
                 <div className="rounded-lg border border-dashed border-border-default p-4">
@@ -111,52 +126,18 @@ export function MyShiftPage() {
                   </p>
                 </div>
               )}
-            </div>
+            </Card>
 
-            <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 space-y-3">
+            <Card className="p-6 space-y-3" padded={false}>
               <h2 className="text-lg font-semibold text-text-primary">Assignment history</h2>
-              {shiftQuery.data.history.length === 0 ? (
-                <p className="text-sm text-text-secondary">No shift assignments recorded.</p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-border-default">
-                    <thead className="bg-surface-bg">
-                      <tr>
-                        {['Shift', 'From', 'To', 'Reason'].map((header) => (
-                          <th
-                            key={header}
-                            scope="col"
-                            className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
-                          >
-                            {header}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border-subtle">
-                      {shiftQuery.data.history.map((assignment) => (
-                        <tr key={assignment.shiftAssignmentId}>
-                          <td className="px-3 py-2 text-sm text-text-primary">
-                            {assignment.shiftName ?? '-'}
-                          </td>
-                          <td className="px-3 py-2 text-sm text-text-secondary">
-                            {formatDate(assignment.effectiveFrom)}
-                          </td>
-                          <td className="px-3 py-2 text-sm text-text-secondary">
-                            {assignment.effectiveTo
-                              ? formatDate(assignment.effectiveTo)
-                              : 'Open'}
-                          </td>
-                          <td className="px-3 py-2 text-sm text-text-secondary">
-                            {assignment.changeReason || '-'}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
+              <DataTable
+                data={shiftQuery.data.history}
+                columns={columns}
+                rowKey={(assignment) => assignment.shiftAssignmentId}
+                caption="Assignment history"
+                empty={{ title: "No shift assignments recorded." }}
+              />
+            </Card>
           </>
         )}
       </div>

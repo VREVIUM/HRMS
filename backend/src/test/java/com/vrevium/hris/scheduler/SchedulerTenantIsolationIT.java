@@ -4,6 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.vrevium.hris.audit.Phase9ITSupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -33,6 +36,42 @@ class SchedulerTenantIsolationIT extends Phase9ITSupport {
     }
 
     @Test
+    void operationsReadModelReturnsEveryJobAndTheLatestRun() {
+        Session admin = registerAndLogin("job-read-model");
+        createEmployee(
+                admin, "job-read-" + admin.slug() + "@example.com", "Op", "Runner");
+
+        JsonNode completed = triggerJob(admin, "AUTO_ABSENT_MARKER");
+        assertThat(completed.get("status").asText()).isEqualTo("COMPLETED");
+
+        ResponseEntity<JsonNode> response = exchange(
+                HttpMethod.GET, "/api/v1/scheduler/jobs", null, admin.token());
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode jobs = response.getBody();
+        assertThat(jobs.size()).isEqualTo(3);
+
+        JsonNode autoAbsent = null;
+        JsonNode accrual = null;
+        JsonNode retention = null;
+        for (JsonNode job : jobs) {
+            if ("AUTO_ABSENT_MARKER".equals(job.get("jobName").asText())) {
+                autoAbsent = job;
+            } else if ("LEAVE_ACCRUAL".equals(job.get("jobName").asText())) {
+                accrual = job;
+            } else if ("AUDIT_RETENTION".equals(job.get("jobName").asText())) {
+                retention = job;
+            }
+        }
+        assertThat(autoAbsent).isNotNull();
+        assertThat(accrual).isNotNull();
+        assertThat(retention).isNotNull();
+        assertThat(autoAbsent.get("lastRun").get("status").asText()).isEqualTo("COMPLETED");
+        assertThat(autoAbsent.get("lastRun").get("processedCount").asInt()).isGreaterThan(0);
+        assertThat(accrual.get("lastRun").isNull()).isTrue();
+        assertThat(retention.get("lastRun").isNull()).isTrue();
+    }
+
+    @Test
     void manualTriggerRunsOnlyForTheCallersTenant() {
         Session first = registerAndLogin("job-isolation-a");
         Session second = registerAndLogin("job-isolation-b");
@@ -55,6 +94,34 @@ class SchedulerTenantIsolationIT extends Phase9ITSupport {
         long secondRuns = jobRunCount(owner, second.tenantId());
         assertThat(firstRuns).isEqualTo(1);
         assertThat(secondRuns).isZero();
+    }
+
+    @Test
+    void manualTriggerCommitsTheRunningRowWithItsAuditEvent() {
+        Session admin = registerAndLogin("job-run-row");
+        createEmployee(
+                admin, "job-run-row-" + admin.slug() + "@example.com", "Row", "Writer");
+
+        triggerJob(admin, "AUTO_ABSENT_MARKER");
+
+        JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
+        var runs = owner.queryForList("""
+                SELECT job_run_id, status, finished_at
+                FROM vrmhr_sys.sys_job_runs
+                WHERE tenant_id = ?::uuid
+                """, admin.tenantId());
+        // The trigger creates the row before dispatch and the runner completes
+        // that same row; a second row would mean the id was not reused.
+        assertThat(runs).hasSize(1);
+        assertThat(runs.get(0).get("status")).isEqualTo("COMPLETED");
+        assertThat(runs.get(0).get("finished_at")).isNotNull();
+        String jobRunId = runs.get(0).get("job_run_id").toString();
+
+        JsonNode event = findEvent(
+                auditEvents(admin, "action=SCHEDULER_JOB_TRIGGERED&size=10"),
+                "SCHEDULER_JOB_TRIGGERED",
+                jobRunId);
+        assertThat(event).isNotNull();
     }
 
     private long absentCount(JdbcTemplate owner, Object tenantId, String employeeId) {

@@ -3,16 +3,44 @@ export interface EmployeeTotals {
   activeEmployees: number
   inactiveEmployees: number
   onNoticeEmployees: number
+  terminatedEmployees: number
 }
 
-export interface AttendanceToday {
+export interface AttendanceCounts {
   date: string
   present: number
+  workFromHome: number
+  halfDays: number
   absent: number
   onLeave: number
   weeklyOff: number
   holiday: number
   notMarked: number
+}
+
+export type AttendanceToday = AttendanceCounts
+
+export interface SetupProgress {
+  employees: number
+  departments: number
+  leaveTypes: number
+  shifts: number
+}
+
+export interface AttendanceTrendPoint {
+  date: string
+  present: number
+  absent: number
+  onLeave: number
+  notMarked: number
+}
+
+export interface LeaveByType {
+  leaveTypeId: string
+  leaveTypeCode: string | null
+  leaveTypeName: string | null
+  requests: number
+  days: number
 }
 
 export interface LeaveSummary {
@@ -40,8 +68,11 @@ export interface RecentActivity {
 
 export interface AdminDashboard {
   employees: EmployeeTotals | null
+  setupProgress: SetupProgress | null
   attendanceToday: AttendanceToday | null
+  attendanceTrend: AttendanceTrendPoint[] | null
   leave: LeaveSummary | null
+  leaveByType: LeaveByType[] | null
   upcomingHolidays: UpcomingHoliday[] | null
   pendingRegularizations: number | null
   recentActivity: RecentActivity[] | null
@@ -52,17 +83,11 @@ export interface TeamSummary {
   directReports: number
 }
 
-export interface TeamAttendanceToday {
-  date: string
-  present: number
-  absent: number
-  onLeave: number
-  notMarked: number
-}
+export type TeamAttendanceToday = AttendanceCounts
 
 export interface PendingTeamApprovals {
-  leaveRequests: number
-  regularizations: number
+  leaveRequests: number | null
+  regularizations: number | null
 }
 
 export interface TeamLeaveCalendarEntry {
@@ -77,6 +102,8 @@ export interface TeamLeaveCalendarEntry {
 }
 
 export interface ManagerDashboard {
+  /** Tenant-local business date; present even when no section is permitted. */
+  today: string
   team: TeamSummary | null
   teamAttendanceToday: TeamAttendanceToday | null
   pendingTeamApprovals: PendingTeamApprovals | null
@@ -128,6 +155,8 @@ export interface MonthAttendanceSummary {
   holidayDays: number
   notMarkedDays: number
   totalWorkedMinutes: number
+  lateDays: number
+  earlyDepartures: number
 }
 
 export interface LeaveBalanceSummary {
@@ -163,6 +192,7 @@ export interface TenantTotals {
   totalTenants: number
   activeTenants: number
   suspendedTenants: number
+  inactiveTenants: number
 }
 
 export interface RecentTenant {
@@ -176,4 +206,5 @@ export interface RecentTenant {
 export interface PlatformDashboard {
   tenants: TenantTotals
   recentTenants: RecentTenant[]
+  suspendedTenants: RecentTenant[]
 }

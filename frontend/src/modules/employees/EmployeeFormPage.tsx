@@ -12,6 +12,7 @@ import type { PageResponse } from '../../types/auth'
 import type { Department, Designation, EmploymentType, WorkLocation } from '../../types/org'
 import type { EmployeeDetail, EmployeeRequest, EmployeeSummary } from '../../types/employee'
 import { createEmployee, fetchEmployee, updateEmployee } from './api'
+import { Card } from '../../components/ui/Card'
 
 const optionalEmail = z.union([
   z.literal(''),
@@ -245,15 +246,15 @@ export function EmployeeFormPage() {
 
   if (isEdit && employeeQuery.isLoading) {
     return (
-      <div className="max-w-4xl mx-auto bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
+      <Card className="max-w-4xl mx-auto p-6 text-text-secondary" padded={false}>
         Loading employee...
-      </div>
+      </Card>
     )
   }
 
   if (isEdit && employeeQuery.isError) {
     return (
-      <div className="max-w-4xl mx-auto bg-white rounded-xl border border-border-default shadow-sm p-6">
+      <Card className="max-w-4xl mx-auto p-6" padded={false}>
         <p className="text-red-700 text-sm">Unable to load this employee.</p>
         <Link
           to="/dashboard/employees"
@@ -261,7 +262,7 @@ export function EmployeeFormPage() {
         >
           Back to employees
         </Link>
-      </div>
+      </Card>
     )
   }
 
@@ -286,10 +287,10 @@ export function EmployeeFormPage() {
           </div>
         )}
 
-        <form
+        <Card as="form"
           onSubmit={onSubmit}
           aria-label={isEdit ? 'Edit employee' : 'New employee'}
-          className="bg-white rounded-xl border border-border-default shadow-sm p-6 space-y-6"
+          className="p-6 space-y-6" padded={false}
         >
           <section className="space-y-4">
             <h2 className="text-lg font-semibold text-text-primary">Personal</h2>
@@ -449,7 +450,7 @@ export function EmployeeFormPage() {
               {saveMutation.isPending ? 'Saving...' : isEdit ? 'Save employee' : 'Create employee'}
             </button>
           </div>
-        </form>
+        </Card>
       </div>
     </RequirePermission>
   )

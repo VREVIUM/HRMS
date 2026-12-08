@@ -1,9 +1,14 @@
 import { useState } from 'react'
+import { PageHeader } from '../../components/ui/PageHeader'
+import { Card } from '../../components/ui/Card'
+import { DataTable, type Column } from '../../components/ui/DataTable'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { useAuth } from '../../auth/AuthContext'
 import { RequirePermission } from '../../components/RequirePermission'
+import { StatusBadge } from '../../components/StatusBadge'
+import type { AttendanceRecord } from './types'
 import { checkIn, checkOut, fetchMyAttendance } from './api'
 import {
   currentMonthValue,
@@ -11,7 +16,6 @@ import {
   formatMinutes,
   formatTime,
   monthRange,
-  statusClass,
   statusLabel,
 } from './format'
 
@@ -59,18 +63,33 @@ export function MyAttendancePage() {
 
   const records = attendanceQuery.data?.records ?? []
   const summary = attendanceQuery.data?.summary
+
+  const columns: Column<AttendanceRecord>[] = [
+    { key: 'date', header: 'Date', render: (record) => formatDate(record.attendanceDate) },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (record) => (
+        <StatusBadge status={record.status} label={statusLabel(record.status)} />
+      ),
+    },
+    { key: 'checkIn', header: 'Check in', render: (record) => formatTime(record.checkInAt) },
+    { key: 'checkOut', header: 'Check out', render: (record) => formatTime(record.checkOutAt) },
+    { key: 'worked', header: 'Worked', render: (record) => formatMinutes(record.workedMinutes) },
+    {
+      key: 'lateEarly',
+      header: 'Late / early',
+      render: (record) => `${record.lateMinutes}m / ${record.earlyDepartureMinutes}m`,
+    },
+    { key: 'remarks', header: 'Remarks', render: (record) => record.remarks || '-' },
+  ]
   const openRecord = records.find((record) => record.checkInAt && !record.checkOutAt)
 
   return (
     <RequirePermission permission="ATTENDANCE_SELF_READ">
       <div className="max-w-6xl mx-auto space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-semibold text-text-primary">My Attendance</h1>
-            <p className="text-text-secondary mt-1">
-              Check in, check out, and review your monthly attendance.
-            </p>
-          </div>
+          <PageHeader title="My Attendance" description="Check in, check out, and review your monthly attendance." />
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
             <label className="block text-sm font-medium text-text-secondary">
               Month
@@ -111,13 +130,13 @@ export function MyAttendancePage() {
         )}
 
         {attendanceQuery.isLoading && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
+          <Card className="p-6 text-text-secondary" padded={false}>
             Loading your attendance...
-          </div>
+          </Card>
         )}
 
         {attendanceQuery.isError && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
+          <Card className="p-6" padded={false}>
             <p className="text-red-700 text-sm">Unable to load your attendance.</p>
             <button
               type="button"
@@ -126,12 +145,12 @@ export function MyAttendancePage() {
             >
               Retry
             </button>
-          </div>
+          </Card>
         )}
 
         {attendanceQuery.data && summary && (
           <>
-            <div className="bg-white rounded-xl border border-border-default shadow-sm p-4">
+            <Card className="p-4" padded={false}>
               <p className="text-sm text-text-secondary">
                 <span className="font-medium text-text-primary">
                   {attendanceQuery.data.employeeName}
@@ -142,7 +161,7 @@ export function MyAttendancePage() {
                 {formatDate(attendanceQuery.data.from)} to{' '}
                 {formatDate(attendanceQuery.data.to)}
               </p>
-            </div>
+            </Card>
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
               {[
@@ -153,19 +172,19 @@ export function MyAttendancePage() {
                 { label: 'On leave', value: summary.onLeaveDays },
                 { label: 'Worked', value: formatMinutes(summary.totalWorkedMinutes) },
               ].map((card) => (
-                <div
+                <Card
                   key={card.label}
-                  className="bg-white rounded-xl border border-border-default shadow-sm p-4"
+                  className="p-4" padded={false}
                 >
                   <p className="text-xs uppercase tracking-wider text-text-muted">
                     {card.label}
                   </p>
                   <p className="mt-1 text-xl font-semibold text-text-primary">{card.value}</p>
-                </div>
+                </Card>
               ))}
             </div>
 
-            <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-hidden">
+            <Card className="overflow-hidden">
               <div className="px-4 py-3 border-b border-border-default flex items-center justify-between">
                 <h2 className="text-lg font-semibold text-text-primary">Attendance records</h2>
                 <Link
@@ -175,71 +194,14 @@ export function MyAttendancePage() {
                   Request regularization
                 </Link>
               </div>
-              {records.length === 0 ? (
-                <div className="p-6 text-center text-sm text-text-secondary">
-                  No attendance records for this month yet.
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-border-default">
-                    <thead className="bg-surface-bg">
-                      <tr>
-                        {[
-                          'Date',
-                          'Status',
-                          'Check in',
-                          'Check out',
-                          'Worked',
-                          'Late / early',
-                          'Remarks',
-                        ].map((header) => (
-                          <th
-                            key={header}
-                            scope="col"
-                            className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
-                          >
-                            {header}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border-subtle">
-                      {records.map((record) => (
-                        <tr key={record.attendanceId}>
-                          <td className="px-4 py-3 text-sm text-text-primary">
-                            {formatDate(record.attendanceDate)}
-                          </td>
-                          <td className="px-4 py-3 text-sm">
-                            <span
-                              className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full ${statusClass(
-                                record.status
-                              )}`}
-                            >
-                              {statusLabel(record.status)}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 text-sm text-text-secondary">
-                            {formatTime(record.checkInAt)}
-                          </td>
-                          <td className="px-4 py-3 text-sm text-text-secondary">
-                            {formatTime(record.checkOutAt)}
-                          </td>
-                          <td className="px-4 py-3 text-sm text-text-secondary">
-                            {formatMinutes(record.workedMinutes)}
-                          </td>
-                          <td className="px-4 py-3 text-sm text-text-secondary">
-                            {record.lateMinutes}m / {record.earlyDepartureMinutes}m
-                          </td>
-                          <td className="px-4 py-3 text-sm text-text-secondary">
-                            {record.remarks || '-'}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
+              <DataTable
+                data={records}
+                columns={columns}
+                rowKey={(record) => record.attendanceId}
+                caption="My attendance records"
+                empty={{ title: "No attendance records for this month yet." }}
+              />
+            </Card>
           </>
         )}
       </div>

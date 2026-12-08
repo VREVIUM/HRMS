@@ -15,6 +15,9 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -95,6 +98,42 @@ class AuthSecurityIT extends Phase9ITSupport {
                 HttpMethod.GET, "/api/v1/employees?q=sqli-real&size=50", null, admin.token());
         assertThat(normal.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(normal.getBody().get("totalElements").asLong()).isEqualTo(1);
+    }
+
+    @Test
+    void loginAttemptsStoreOnlyADeterministicKeyedHash() {
+        Session admin = registerAndLogin("security-hash");
+        JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
+        // Start from a known empty table so earlier tests cannot contribute
+        // hashes written for other identifiers.
+        owner.update("delete from vrmhr_auth.auth_login_attempts");
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            ResponseEntity<JsonNode> failed = restTemplate.exchange(
+                    "/api/v1/auth/login",
+                    HttpMethod.POST,
+                    new HttpEntity<>(
+                            Map.of("email", admin.email(), "password", "WrongPassword1!"),
+                            jsonHeaders(null)),
+                    JsonNode.class);
+            assertThat(failed.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        }
+
+        Integer legacyEmailColumn = owner.queryForObject(
+                "select count(*) from information_schema.columns "
+                        + "where table_schema = 'vrmhr_auth' "
+                        + "and table_name = 'auth_login_attempts' "
+                        + "and column_name = 'email'",
+                Integer.class);
+        assertThat(legacyEmailColumn).isZero();
+
+        List<String> hashes = owner.queryForList(
+                "select email_hash from vrmhr_auth.auth_login_attempts", String.class);
+        assertThat(hashes)
+                .hasSizeGreaterThanOrEqualTo(2)
+                .allMatch(hash -> hash.matches("[0-9a-f]{64}"));
+        // A deterministic hash is what keeps the lockout window query working.
+        assertThat(hashes.stream().distinct().count()).isEqualTo(1L);
     }
 
     private org.springframework.http.HttpHeaders jsonHeadersWithCookie(String cookie) {

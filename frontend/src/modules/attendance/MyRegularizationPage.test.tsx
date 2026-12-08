@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { ToastProvider } from '../../components/ui/Toast'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import type { AxiosResponse } from 'axios'
@@ -66,11 +67,13 @@ function renderPage() {
     },
   })
   return render(
+    <ToastProvider>
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
         <MyRegularizationPage />
       </MemoryRouter>
     </QueryClientProvider>
+    </ToastProvider>
   )
 }
 
@@ -146,7 +149,6 @@ describe('MyRegularizationPage', () => {
 
   it('cancels a pending request after confirmation', async () => {
     const user = userEvent.setup()
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
     vi.mocked(api.post).mockResolvedValue({
       data: { ...pendingRequest, status: 'CANCELLED' },
     } as AxiosResponse)
@@ -154,24 +156,25 @@ describe('MyRegularizationPage', () => {
 
     expect(await screen.findByText('Forgot to punch out')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel request' })
+    )
 
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith(
         '/attendance/regularization/request-1/cancel'
       )
     )
-    expect(confirmSpy).toHaveBeenCalled()
     expect(
       await screen.findByText('Regularization request cancelled.')
     ).toBeInTheDocument()
-    confirmSpy.mockRestore()
   })
 
   it('shows an error state when the list cannot be loaded', async () => {
     vi.mocked(api.get).mockRejectedValue(new Error('boom'))
     renderPage()
 
-    expect(await screen.findByText('Unable to load your requests.')).toBeInTheDocument()
+    expect(await screen.findByText('boom')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
   })
 

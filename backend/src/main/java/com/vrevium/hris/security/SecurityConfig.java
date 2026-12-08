@@ -1,5 +1,6 @@
 package com.vrevium.hris.security;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.vrevium.hris.security.jwt.JwtAuthenticationFilter;
 import com.vrevium.hris.security.jwt.JwtService;
 import com.vrevium.hris.tenant.TenantContextFilter;
@@ -7,7 +8,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -16,7 +16,6 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -45,15 +44,19 @@ public class SecurityConfig {
     private final boolean testHeaderEnabled;
     private final boolean prodProfile;
     private final boolean emailCaptureEnabled;
+    private final boolean metricsPublic;
     private final JwtService jwtService;
+    private final ObjectMapper objectMapper;
 
     public SecurityConfig(
             @Value("${app.cors.allowed-origins:http://localhost:5173}") String allowedOrigins,
             @Value("${app.security.public-api-docs:false}") boolean publicApiDocs,
             @Value("${app.tenant.test-header.enabled:false}") boolean testHeaderEnabled,
             @Value("${app.email.capture-enabled:false}") boolean emailCaptureEnabled,
+            @Value("${app.security.metrics-public:false}") boolean metricsPublic,
             Environment environment,
-            JwtService jwtService) {
+            JwtService jwtService,
+            ObjectMapper objectMapper) {
         this.allowedOrigins = Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim)
                 .filter(origin -> !origin.isEmpty())
@@ -61,8 +64,10 @@ public class SecurityConfig {
         this.publicApiDocs = publicApiDocs;
         this.testHeaderEnabled = testHeaderEnabled;
         this.emailCaptureEnabled = emailCaptureEnabled;
+        this.metricsPublic = metricsPublic;
         this.prodProfile = Arrays.asList(environment.getActiveProfiles()).contains("prod");
         this.jwtService = jwtService;
+        this.objectMapper = objectMapper;
     }
 
     @Bean
@@ -90,6 +95,14 @@ public class SecurityConfig {
         if (emailCaptureEnabled && !prodProfile) {
             publicPaths.add("/api/v1/auth/dev/email-links");
         }
+        if (metricsPublic) {
+            // SEC-004: production binds the management server to loopback
+            // (management.server.address=127.0.0.1). A Prometheus scraper on
+            // the same host cannot present a bearer token, so the metric
+            // endpoints are reachable without one from that loopback listener
+            // only. Never enable this with a public management address.
+            publicPaths.addAll(List.of("/actuator/metrics", "/actuator/metrics/**", "/actuator/prometheus"));
+        }
 
         http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
@@ -100,7 +113,7 @@ public class SecurityConfig {
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .exceptionHandling(exceptions -> exceptions
-                        .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+                        .authenticationEntryPoint(new JsonAuthenticationEntryPoint(objectMapper)))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(publicPaths.toArray(String[]::new)).permitAll()

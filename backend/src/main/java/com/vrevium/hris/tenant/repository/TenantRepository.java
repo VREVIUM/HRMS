@@ -34,4 +34,19 @@ public interface TenantRepository extends JpaRepository<Tenant, UUID> {
             order by t.tenantId asc
             """)
     List<Tenant> findActiveByStatus(@org.springframework.data.repository.query.Param("status") short status);
+
+    /**
+     * Dashboard suspended-tenant list (DASH-009). A suspended tenant has
+     * {@code is_active = false} by design, so the active-only lookup above
+     * cannot find it.
+     */
+    @Query("""
+            select t from Tenant t
+            where t.isDeleted = false
+              and t.status = :status
+            order by t.createdAt desc
+            """)
+    List<Tenant> findByStatusNewestFirst(
+            @org.springframework.data.repository.query.Param("status") short status,
+            Pageable pageable);
 }

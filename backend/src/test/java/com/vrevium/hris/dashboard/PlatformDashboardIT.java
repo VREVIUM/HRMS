@@ -67,7 +67,8 @@ class PlatformDashboardIT extends DashboardITSupport {
         assertThat(dashboard.has("employees")).isFalse();
         assertThat(dashboard.has("attendanceToday")).isFalse();
         assertThat(dashboard.has("leave")).isFalse();
-        assertThat(dashboard.size()).isEqualTo(2);
+        assertThat(dashboard.get("suspendedTenants")).isNotNull();
+        assertThat(dashboard.size()).isEqualTo(3);
     }
 
     @Test
@@ -78,7 +79,8 @@ class PlatformDashboardIT extends DashboardITSupport {
         setTenantStatus(suspended.tenantId(), 2);
         setTenantStatus(inactive.tenantId(), 0);
 
-        JsonNode tenants = dashboard(platformSession(), "platform").getBody().get("tenants");
+        JsonNode platformDashboard = dashboard(platformSession(), "platform").getBody();
+        JsonNode tenants = platformDashboard.get("tenants");
 
         assertThat(tenantCountByStatus(1)).isGreaterThanOrEqualTo(1);
         assertThat(tenants.get("activeTenants").asLong()).isEqualTo(tenantCountByStatus(1));
@@ -87,6 +89,13 @@ class PlatformDashboardIT extends DashboardITSupport {
         assertThat(tenants.get("inactiveTenants").asLong())
                 .isEqualTo(tenantCountByStatus(0));
         assertThat(tenants.get("totalTenants").asLong()).isEqualTo(totalTenantCount());
+        // DASH-009: a suspended tenant is listed, not only counted. Suspended
+        // tenants have is_active=false, so this also proves the query does not
+        // reuse the active-only lookup.
+        List<String> suspendedSlugs = new ArrayList<>();
+        platformDashboard.get("suspendedTenants").forEach(node ->
+                suspendedSlugs.add(node.get("slug").asText()));
+        assertThat(suspendedSlugs).contains(suspended.slug());
     }
 
     @Test

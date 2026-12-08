@@ -51,6 +51,9 @@ class ScheduledJobsHealthIT extends Phase9ITSupport {
 
         triggerJob(admin, "AUTO_ABSENT_MARKER");
         triggerJob(admin, "LEAVE_ACCRUAL");
+        // Phase 10-G registers a third job; the component is only UP when every
+        // known job has a successful run.
+        triggerJob(admin, "AUDIT_RETENTION");
 
         ResponseEntity<JsonNode> after = health();
         assertThat(after.getStatusCode()).isEqualTo(HttpStatus.OK);

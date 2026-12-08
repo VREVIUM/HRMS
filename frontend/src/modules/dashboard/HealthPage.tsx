@@ -1,12 +1,13 @@
 import { useHealth } from '../../hooks/useHealth'
+import { Card } from '../../components/ui/Card'
 
 export function HealthPage() {
   const { data, isLoading, isError, error, refetch } = useHealth()
 
   if (isLoading) {
     return (
-      <div className="max-w-2xl mx-auto">
-        <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
+      <div className="space-y-4">
+        <Card className="p-6" padded={false}>
           <h2 className="text-lg font-semibold text-text-primary mb-4">System Health</h2>
           <div className="flex items-center space-x-3">
             <svg
@@ -30,15 +31,15 @@ export function HealthPage() {
             </svg>
             <span className="text-text-secondary">Checking system health...</span>
           </div>
-        </div>
+        </Card>
       </div>
     )
   }
 
   if (isError) {
     return (
-      <div className="max-w-2xl mx-auto">
-        <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
+      <div className="space-y-4">
+        <Card className="p-6" padded={false}>
           <h2 className="text-lg font-semibold text-text-primary mb-4">System Health</h2>
           <div className="flex items-center space-x-3 text-red-600">
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -60,14 +61,14 @@ export function HealthPage() {
           >
             Retry
           </button>
-        </div>
+        </Card>
       </div>
     )
   }
 
   return (
-    <div className="max-w-2xl mx-auto">
-      <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
+    <div className="space-y-4">
+      <Card className="p-6" padded={false}>
         <h2 className="text-lg font-semibold text-text-primary mb-4">System Health</h2>
         <div className="flex items-center space-x-3 text-green-600">
           <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -96,7 +97,7 @@ export function HealthPage() {
         >
           Refresh
         </button>
-      </div>
+      </Card>
     </div>
   )
 }

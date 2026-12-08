@@ -1,0 +1,46 @@
+import type { ReactNode } from 'react'
+import { Card } from './Card'
+import { EmptyState } from './EmptyState'
+
+export interface ChartCardProps {
+  title: string
+  description?: string
+  action?: ReactNode
+  height?: number
+  empty?: boolean
+  emptyMessage?: string
+  /** Text alternative describing the chart for screen readers. */
+  summary: string
+  children: ReactNode
+}
+
+/**
+ * Container for the dependency-free CSS/SVG charts (DASH-006). The chart
+ * always carries a textual summary so the data is available without vision.
+ */
+export function ChartCard({
+  title,
+  description,
+  action,
+  height = 180,
+  empty = false,
+  emptyMessage = 'No data for this period yet.',
+  summary,
+  children,
+}: ChartCardProps) {
+  return (
+    <Card>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 className="text-base font-semibold text-text-primary">{title}</h2>
+          {description && <p className="mt-1 text-sm text-text-secondary">{description}</p>}
+        </div>
+        {action}
+      </div>
+      <div className="mt-4" style={{ minHeight: height }}>
+        {empty ? <EmptyState title={emptyMessage} /> : children}
+      </div>
+      {!empty && <p className="sr-only">{summary}</p>}
+    </Card>
+  )
+}

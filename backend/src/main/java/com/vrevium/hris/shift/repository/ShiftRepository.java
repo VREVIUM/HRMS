@@ -46,4 +46,7 @@ public interface ShiftRepository extends JpaRepository<Shift, UUID> {
     boolean existsActiveCodeExcluding(
             @Param("code") String code,
             @Param("excludedId") UUID excludedId);
+
+    /** Dashboard setup checklist (DASH-005): one scalar count, never a list. */
+    long countByIsDeletedFalse();
 }

@@ -58,6 +58,24 @@ Returns the OpenAPI JSON document in the `dev` profile.
 
 Serves the Swagger UI in the `dev` profile.
 
+#### Contract snapshot (API-005)
+
+`docs/audit/openapi.json` is the committed contract baseline (OpenAPI 3.1;
+93 paths, 121 schemas at Phase 10-F). It is generated from this endpoint by
+`OpenApiContractIT`, which normalises object-key order so diffs depend only on
+the contract:
+
+```bash
+cd backend
+mvn -Dopenapi.snapshot.write=true -Dtest=OpenApiContractIT test
+```
+
+A normal `mvn test` fails when the generated document differs from the
+committed baseline. `scripts/check-openapi-contract.sh` regenerates it in CI
+and fails when it changed without a `docs/API_DESIGN.md` update in the same
+change. Update this document and the snapshot in the same commit as any
+endpoint, field, or error-code change.
+
 The `prod` profile disables springdoc and Swagger UI. Requests to these paths
 return `401` or `404`, never `200`.
 
@@ -226,6 +244,7 @@ Requires `Authorization: Bearer <accessToken>`. Response `200 OK`:
   "userId": "uuid",
   "tenantId": "uuid",
   "tenantSlug": "acme",
+  "tenantDisplayName": "Acme Pvt Ltd",
   "email": "admin@acme.example",
   "fullName": "Asha Rao",
   "roles": ["TENANT_ADMIN"],
@@ -234,7 +253,10 @@ Requires `Authorization: Bearer <accessToken>`. Response `200 OK`:
 }
 ```
 
-For platform administrators, `tenantId` and `tenantSlug` are `null`.
+For platform administrators, `tenantId`, `tenantSlug` and `tenantDisplayName` are `null`.
+
+`tenantDisplayName` is `tenant_tenants.display_name`; the UI renders it as the
+organisation context (the slug remains available for support and links).
 
 #### Verify Email
 
@@ -357,6 +379,20 @@ administrators have no tenant claim and receive `403 FORBIDDEN` from every
 `/api/v1/employees/**` endpoint (D-24). All list responses use the standard
 `content`, `page`, `size`, `totalElements`, `totalPages` shape and clamp `size`
 to 1–100.
+
+Server-side sorting (FE-007) is opt-in per list endpoint with two query
+parameters: `sort` and `direction` (`asc` or `desc`, default `asc`). Only the
+documented field names are accepted; the server maps them to entity properties
+and rejects anything else with `400 VALIDATION_ERROR` (raw strings never reach
+`Sort.by`). Omitting `sort` preserves the endpoint's default order.
+
+| Endpoint | Accepted `sort` values |
+|---|---|
+| `GET /api/v1/employees` | `name`, `code`, `department`, `designation`, `status`, `joiningDate` |
+| `GET /api/v1/attendance` | `date`, `status`, `checkIn`, `checkOut`, `employee` |
+| `GET /api/v1/leave/requests` | `startDate`, `endDate`, `status`, `days`, `appliedAt` |
+| `GET /api/v1/shifts` | `name`, `code`, `start`, `end`, `break` |
+| `GET /api/v1/org/{branches,departments,designations,employment-types,work-locations}` | `name`, `code`; plus `city` for branches and work locations |
 
 ### Organization Profile
 
@@ -1186,7 +1222,8 @@ not used by Phase 6 endpoints.
 
 | Code | HTTP | Meaning |
 |------|------|---------|
-| `VALIDATION_ERROR` | 400 | Invalid status, timestamps, range greater than 366 days, reason, or policy values |
+| `VALIDATION_ERROR` | 400 | Invalid status, timestamps, reason, or policy values |
+| `ATTENDANCE_RANGE_TOO_LARGE` | 400 | A list/summary/holiday range exceeds 366 days (BE-006) |
 | `ATTENDANCE_FUTURE_DATE` | 400 | Manual entry or regularization for a future date |
 | `ATTENDANCE_REGULARIZATION_WINDOW` | 400 | Request outside the policy look-back window |
 | `ATTENDANCE_ALREADY_CHECKED_IN` | 409 | The employee already has an open check-in |
@@ -1622,9 +1659,12 @@ means "not permitted" and never "no data".
 
 | Section | Fields | Gated by |
 |---------|--------|----------|
-| `employees` | `totalEmployees`, `activeEmployees`, `inactiveEmployees`, `onNoticeEmployees` | `EMPLOYEE_READ` |
+| `employees` | `totalEmployees`, `activeEmployees`, `inactiveEmployees`, `onNoticeEmployees`, `terminatedEmployees` | `EMPLOYEE_READ` |
+| `setupProgress` | `employees`, `departments`, `leaveTypes`, `shifts` | `EMPLOYEE_READ` |
 | `attendanceToday` | `date`, `present`, `workFromHome`, `halfDays`, `absent`, `onLeave`, `weeklyOff`, `holiday`, `notMarked` | `ATTENDANCE_READ` |
+| `attendanceTrend` | Seven entries of `date`, `present`, `absent`, `onLeave`, `notMarked` | `ATTENDANCE_READ` |
 | `leave` | `pendingApprovals`, `approvedThisMonth`, `employeesOnLeaveToday` | `LEAVE_REQUEST_READ` |
+| `leaveByType` | `leaveTypeId`, `leaveTypeCode`, `leaveTypeName`, `requests`, `days` | `LEAVE_REQUEST_READ` |
 | `upcomingHolidays` | `holidayDate`, `holidayName`, `applicableWorkLocationId`, `applicableWorkLocationName` | `ATTENDANCE_READ` |
 | `pendingRegularizations` | Count | `ATTENDANCE_REGULARIZATION_READ` |
 | `recentActivity` | `eventType`, `occurredAt`, `actorUserId`, `actorName`, `summary`, `referenceId`, `referenceType` | `EMPLOYEE_READ` |
@@ -1634,13 +1674,35 @@ means "not permitted" and never "no data".
 `notMarked`. `present` counts `PRESENT` plus `WORK_FROM_HOME`; `WORK_FROM_HOME`
 is also exposed as its own `workFromHome` count (a subset of `present`), and
 `HALF_DAY` is reported separately as `halfDays` and is not folded into
-`present`. `upcomingHolidays` covers the next 30 tenant-local days and includes
+`present`. `notMarked` is **derived from the active roster**, not from stored
+`NOT_MARKED` rows (BE-001): it is the active headcount minus the sum of
+`present`, `halfDays`, `absent`, `onLeave`, `weeklyOff`, and `holiday` for the
+day, floored at zero. A working morning with no attendance rows therefore reads
+as the full active headcount not marked, which is different from (and never
+labelled) absent. The four `employees` buckets always sum to `totalEmployees`
+(BE-002); `terminatedEmployees` is the remainder after `active`, `inactive`,
+and `onNotice`, matched to the closed status set in README §7.3.
+`upcomingHolidays` covers the next 30 tenant-local days and includes
 global holidays plus holidays for the employee's applicable work locations. The
 same holiday on multiple locations (or a global and location holiday on the
 same date) is returned once per calendar date. `recentActivity` reads the
 dedicated append-only audit log (`vrmhr_audit.audit_events`), newest first,
 capped at 20 events; actor display names are batch-loaded (D-50 delivered in
-Phase 9).
+Phase 9). The actor name plus `entityType`/`entityId` are what the client uses
+to render a human phrase and a link to the referenced record (DASH-012).
+
+`setupProgress` is four scalar counts used only to decide whether the new-tenant
+checklist is complete: employee records, non-deleted departments, active leave
+types, and non-deleted shifts. `complete` is not a response field; the client
+marks each step from its count and hides the checklist when all four are
+non-zero (DASH-005). `attendanceTrend` covers the seven tenant-local days
+ending today, oldest first, and every day is present even when no attendance
+was recorded. Its counts use the `attendanceToday` definitions, and `notMarked`
+uses the same active-roster remainder, so the last point reconciles with the
+headline figures (DASH-006). `leaveByType` groups approved requests that start
+in the current tenant-local month, using the same window as
+`leave.approvedThisMonth`; `days` is the sum of `totalDays` and `requests` is
+the number of requests, so the request counts sum to `approvedThisMonth`.
 
 ### Manager dashboard
 
@@ -1648,22 +1710,31 @@ Phase 9).
 
 | Section | Fields | Gated by |
 |---------|--------|----------|
+| `today` | Tenant-local business date (`YYYY-MM-DD`) | Always present |
 | `team` | `teamSize`, `directReports` | `EMPLOYEE_READ_TEAM` |
 | `teamAttendanceToday` | `date`, `present`, `workFromHome`, `halfDays`, `absent`, `onLeave`, `weeklyOff`, `holiday`, `notMarked` | `ATTENDANCE_TEAM_READ` |
-| `pendingTeamApprovals` | `leaveRequests`, `regularizations` | `LEAVE_REQUEST_READ_TEAM` / `ATTENDANCE_REGULARIZATION_READ` |
+| `pendingTeamApprovals` | `leaveRequests` (`number` or `null`), `regularizations` (`number` or `null`) | `LEAVE_REQUEST_READ_TEAM` / `ATTENDANCE_REGULARIZATION_READ`, each independently |
 | `teamLeaveCalendar` | `employeeId`, `employeeCode`, `employeeName`, `leaveTypeCode`, `leaveTypeName`, `startDate`, `endDate`, `halfDay` | `LEAVE_REQUEST_READ_TEAM` |
 
-Team membership is resolved with one recursive CTE (depth cap 50) from the
-caller's linked employee. The caller is excluded from `team`; `directReports`
+`today` is always returned, even when every section is `null`, so the client
+never derives "today" from the browser clock. This is what keeps the 14-day
+leave calendar correctly dated for a manager who has `LEAVE_REQUEST_READ_TEAM`
+but not `ATTENDANCE_TEAM_READ` (DASH-007). Team membership is resolved with one
+recursive CTE (depth cap 50) from the caller's linked employee. The caller is excluded from `team`; `directReports`
 counts only depth 1 and `teamSize` counts the whole chain. A user with team
-permissions but no linked employee receives `404` with `{"canLink": false}`. A
+permissions but no linked employee receives `404` with
+`{"canLink": false, "correlationId": "<request id>"}`. A
 caller with no team scope returns a permitted but empty team rather than a
 failure. `teamAttendanceToday` uses exactly the same status set and definition
 as the admin `attendanceToday`: `present` counts `PRESENT` plus `WORK_FROM_HOME`,
 `workFromHome` is a separate subset, `HALF_DAY` is reported only as `halfDays`,
 and `absent`, `onLeave`, `weeklyOff`, `holiday`, and `notMarked` are their own
 counts. The same roster therefore produces the same present/work-from-home/
-half-day split on both dashboards.
+half-day split on both dashboards. Each `pendingTeamApprovals` sub-field is
+`null` on its own when the caller may not read that section (API-003): a
+manager with `LEAVE_REQUEST_READ_TEAM` but without
+`ATTENDANCE_REGULARIZATION_READ` receives a numeric `leaveRequests` and a `null`
+`regularizations`, never a zero.
 
 ### Employee dashboard
 
@@ -1674,14 +1745,15 @@ half-day split on both dashboards.
 | `profile` | `employeeId`, `employeeCode`, `fullName`, `designationName`, `departmentName`, `workLocationName`, `employmentStatus`, `dateOfJoining`, `reportingManagerName` | `EMPLOYEE_READ_SELF` |
 | `todayShift` | `shiftId`, `shiftCode`, `shiftName`, `startTime`, `endTime`, `isOvernight`, `endsAtLocal`, `endsAtNextDay` | `SHIFT_SELF_READ` |
 | `todayAttendance` | `attendanceId`, `attendanceDate`, `status`, `checkInAt`, `checkOutAt`, `workedMinutes`, `canCheckIn`, `canCheckOut` | `ATTENDANCE_SELF_READ` |
-| `monthAttendance` | `year`, `month`, `presentDays`, `halfDays`, `absentDays`, `onLeaveDays`, `weeklyOffDays`, `holidayDays`, `notMarkedDays`, `totalWorkedMinutes` | `ATTENDANCE_SELF_READ` |
+| `monthAttendance` | `year`, `month`, `presentDays`, `halfDays`, `absentDays`, `onLeaveDays`, `weeklyOffDays`, `holidayDays`, `notMarkedDays`, `totalWorkedMinutes`, `lateDays`, `earlyDepartures` | `ATTENDANCE_SELF_READ` |
 | `leaveBalances` | `leaveTypeId`, `leaveTypeCode`, `leaveTypeName`, `balanceDays`, `usedDays`, `annualEntitlementDays` | `LEAVE_BALANCE_SELF_READ` |
 | `pendingLeaveRequests` | Count | `LEAVE_REQUEST_SELF_READ` or `LEAVE_REQUEST_SELF_CREATE` |
 | `recentLeaveRequests` | `leaveRequestId`, `leaveTypeCode`, `startDate`, `endDate`, `totalDays`, `status`, `appliedAt` | `LEAVE_REQUEST_SELF_READ` or `LEAVE_REQUEST_SELF_CREATE` |
 
 Self-service identity maps the authenticated email to
 `emp_employees.official_email` (D-25). When no employee is linked, the endpoint
-returns `404` with `{"canLink": false}` so the UI can offer linking instead of a
+returns `404` with `{"canLink": false, "correlationId": "<request id>"}` so the
+UI can offer linking instead of a
 generic error. `todayShift` returns the shift assignment active at the current
 instant, not merely the assignment whose effective range covers today's calendar
 date. If the current instant is inside yesterday's overnight shift, that shift
@@ -1702,17 +1774,25 @@ on the existing attendance endpoints; the dashboard only reports
 |---------|--------|
 | `tenants` | `totalTenants`, `activeTenants`, `suspendedTenants`, `inactiveTenants` |
 | `recentTenants` | `tenantId`, `slug`, `displayName`, `status`, `createdAt` |
+| `suspendedTenants` | `tenantId`, `slug`, `displayName`, `status`, `createdAt` (newest first, max 5) |
 
 This is a tenant registry overview only (D-52). It returns no employee,
 attendance, leave, or other tenant business data. Tenant counts follow the
 Phase 3 status mapping: `1` active, `2` suspended, everything else inactive.
+`inactiveTenants` is computed as `totalTenants - activeTenants -
+suspendedTenants`, so the four counters always reconcile even if a new status
+value is introduced (DB-001). `suspendedTenants` lists up to five tenants with
+status `2` for the operator action panel (DASH-009). It deliberately does not
+reuse the active-only lookup, because a suspended tenant has `is_active=false`
+by design. The client links a row to the registry at
+`/dashboard/platform/tenants?tenant=<slug>`, which filters the registry view.
 
 ### Phase 8 Errors
 
 | Code | HTTP | Meaning |
 |------|------|---------|
 | `FORBIDDEN` | 403 | Caller lacks every authority required by the endpoint, or the endpoint does not match the caller's role scope |
-| _(no error code)_ | 404 | The caller has no linked employee profile; body is `{"canLink": false}` instead of the standard error shape |
+| _(no error code)_ | 404 | The caller has no linked employee profile; body is `{"canLink": false, "correlationId": "<request id>"}` instead of the standard error shape |
 | `UNAUTHORIZED` | 401 | Missing, expired, or invalid access token |
 
 Phase 8 adds no permission seeds. It reuses `EMPLOYEE_READ`,
@@ -1722,6 +1802,25 @@ Phase 8 adds no permission seeds. It reuses `EMPLOYEE_READ`,
 `LEAVE_REQUEST_READ_TEAM`, `LEAVE_REQUEST_SELF_READ`,
 `LEAVE_REQUEST_SELF_CREATE`, `LEAVE_BALANCE_SELF_READ`, and
 `SHIFT_SELF_READ`.
+
+## README §16 Deviations (DOC-004)
+
+`README.md` §16 is the original API contract proposal and is not edited (it is
+the PRD). `API_DESIGN.md` is the implemented contract. Where the two differ,
+the implemented path below is authoritative:
+
+| README §16 proposal | Implemented | Reason |
+|---|---|---|
+| `GET/PUT /api/v1/tenant/profile` | `GET/PUT /api/v1/org/profile` | Organisation data moved to its own module in Phase 4; `tenant` is the platform registry, not the tenant's own profile. |
+| `GET/POST /api/v1/departments` | `GET/POST /api/v1/org/departments` | All organisation master data is namespaced under `/org`. |
+| `GET/POST /api/v1/designations` | `/api/v1/org/designations` | Same namespacing rule. |
+| `GET/POST /api/v1/branches` | `/api/v1/org/branches` | Same namespacing rule. |
+| `POST /api/v1/employees/{id}/status` | `PATCH /api/v1/employees/{employeeId}/status` | Status is a partial update; the parameter is named for the resource. |
+| `GET /api/v1/employees/{id}` | `GET /api/v1/employees/{employeeId}` | Consistent path-variable naming. |
+
+No other README §16 path is used by the frontend or implemented by a
+controller. Permissions, DTO fields, and error codes follow the tables in this
+document.
 
 ## Error Response
 
@@ -1873,13 +1972,46 @@ Returns `204 No Content`. Invalid, expired, or already-used tokens return
 `400 INVALID_TOKEN`. Password rules match registration/reset: 12-72
 characters with at least one letter, one digit, and one symbol.
 
-### Scheduler Manual Trigger
+### Scheduler Operations
+
+**GET** `/api/v1/scheduler/jobs`
+
+Requires `SCHEDULER_JOB_RUN`. Returns one row for each supported job with the
+caller tenant's most recent run (or `lastRun: null` if it has never run):
+
+```json
+[
+  {
+    "jobName": "AUTO_ABSENT_MARKER",
+    "lastRun": {
+      "jobRunId": "22222222-2222-2222-2222-222222222222",
+      "startedAt": "2026-12-08T02:15:00Z",
+      "finishedAt": "2026-12-08T02:15:01Z",
+      "status": "COMPLETED",
+      "processedCount": 14,
+      "errorMessage": null
+    }
+  },
+  { "jobName": "LEAVE_ACCRUAL", "lastRun": null },
+  { "jobName": "AUDIT_RETENTION", "lastRun": null }
+]
+```
+
+The Operations page (`/dashboard/operations`) renders this read model and posts
+to the manual trigger below.
 
 **POST** `/api/v1/scheduler/jobs/{jobName}/run`
 
 Requires `SCHEDULER_JOB_RUN` (`TENANT_ADMIN`, `HR_ADMIN`). Supported names are
-`AUTO_ABSENT_MARKER` and `LEAVE_ACCRUAL`. Runs only for the caller's tenant and
-writes `SCHEDULER_JOB_TRIGGERED` before executing. Response `200 OK`:
+`AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL` and `AUDIT_RETENTION`. Runs only for the
+caller's tenant. `AUDIT_RETENTION` deletes that tenant's audit events older
+than `AUDIT_RETENTION_DAYS` (GAP-012) and audits the purge as
+`AUDIT_RETENTION_PURGE`. The
+controller creates the `sys_job_runs` row with status `RUNNING` and writes
+`SCHEDULER_JOB_TRIGGERED` in the same transaction (DB-004); both carry the same
+`jobRunId`, so an attempt abandoned before dispatch remains visible as
+`RUNNING`. The runner then executes against that row and completes it. Response
+`200 OK`:
 
 ```json
 {

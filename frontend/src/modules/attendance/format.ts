@@ -33,10 +33,6 @@ export function statusLabel(status: string): string {
   return STATUS_LABELS[status as AttendanceStatus] ?? status.replaceAll('_', ' ')
 }
 
-export function statusClass(status: string): string {
-  return STATUS_CLASSES[status as AttendanceStatus] ?? 'bg-surface-muted text-text-secondary'
-}
-
 export function formatDate(value: string | null | undefined): string {
   if (!value) {
     return '-'

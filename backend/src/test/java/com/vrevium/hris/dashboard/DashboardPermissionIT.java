@@ -109,7 +109,11 @@ class DashboardPermissionIT extends DashboardITSupport {
         assertThat(dashboard.get("upcomingHolidays")).isNotNull();
         assertThat(dashboard.get("upcomingHolidays").size()).isEqualTo(1);
         assertThat(isJsonNull(dashboard.get("employees"))).isTrue();
+        assertThat(isJsonNull(dashboard.get("setupProgress"))).isTrue();
+        assertThat(dashboard.get("attendanceTrend")).isNotNull();
+        assertThat(dashboard.get("attendanceTrend").size()).isEqualTo(7);
         assertThat(isJsonNull(dashboard.get("leave"))).isTrue();
+        assertThat(isJsonNull(dashboard.get("leaveByType"))).isTrue();
         assertThat(isJsonNull(dashboard.get("pendingRegularizations"))).isTrue();
         assertThat(isJsonNull(dashboard.get("recentActivity"))).isTrue();
     }
@@ -128,11 +132,41 @@ class DashboardPermissionIT extends DashboardITSupport {
 
         assertThat(dashboard.get("employees")).isNotNull();
         assertThat(dashboard.get("employees").get("totalEmployees").asLong()).isEqualTo(1);
+        assertThat(dashboard.get("setupProgress").get("employees").asLong()).isEqualTo(1);
         assertThat(dashboard.get("recentActivity")).isNotNull();
+        assertThat(isJsonNull(dashboard.get("attendanceTrend"))).isTrue();
+        assertThat(isJsonNull(dashboard.get("leaveByType"))).isTrue();
         assertThat(isJsonNull(dashboard.get("attendanceToday"))).isTrue();
         assertThat(isJsonNull(dashboard.get("upcomingHolidays"))).isTrue();
         assertThat(isJsonNull(dashboard.get("leave"))).isTrue();
         assertThat(isJsonNull(dashboard.get("pendingRegularizations"))).isTrue();
+    }
+
+    @Test
+    void managerApprovalSubFieldsAreIndependentNulls() {
+        Session admin = registerAndLogin("dash-perm-team-null");
+        // Leave-team read but no regularization read: the leave count is a
+        // number, the regularization count is null, not zero (API-003).
+        Session leaveTeamOnly = createTenantUserWithPermissions(
+                admin,
+                "dash-perm-lto-" + admin.slug() + "@example.com",
+                List.of("EMPLOYEE_READ_TEAM", "LEAVE_REQUEST_READ_TEAM"),
+                "Lena",
+                "LeaveTeam");
+        JsonNode leaveOnly = managerDashboard(leaveTeamOnly).get("pendingTeamApprovals");
+        assertThat(leaveOnly.get("leaveRequests").asLong()).isZero();
+        assertThat(leaveOnly.get("regularizations").isNull()).isTrue();
+
+        Session regularizationOnly = createTenantUserWithPermissions(
+                admin,
+                "dash-perm-reg-" + admin.slug() + "@example.com",
+                List.of("EMPLOYEE_READ_TEAM", "ATTENDANCE_REGULARIZATION_READ"),
+                "Rex",
+                "Regularization");
+        JsonNode regularizationOnlyApprovals =
+                managerDashboard(regularizationOnly).get("pendingTeamApprovals");
+        assertThat(regularizationOnlyApprovals.get("leaveRequests").isNull()).isTrue();
+        assertThat(regularizationOnlyApprovals.get("regularizations").asLong()).isZero();
     }
 
     @Test

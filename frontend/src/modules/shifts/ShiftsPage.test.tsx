@@ -156,6 +156,8 @@ describe('ShiftsPage', () => {
           q: 'gen',
           active: undefined,
           applicableWorkLocationId: undefined,
+          sort: 'name',
+          direction: 'asc',
         },
       })
     })
@@ -191,6 +193,8 @@ describe('ShiftsPage', () => {
           q: undefined,
           active: undefined,
           applicableWorkLocationId: 'location-1',
+          sort: 'name',
+          direction: 'asc',
         },
       })
     })

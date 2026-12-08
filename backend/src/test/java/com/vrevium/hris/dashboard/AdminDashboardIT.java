@@ -95,10 +95,23 @@ class AdminDashboardIT extends DashboardITSupport {
 
         JsonNode dashboard = adminDashboard(admin);
 
-        assertThat(dashboard.get("employees").get("totalEmployees").asLong()).isEqualTo(8);
-        assertThat(dashboard.get("employees").get("activeEmployees").asLong()).isEqualTo(6);
-        assertThat(dashboard.get("employees").get("inactiveEmployees").asLong()).isEqualTo(1);
-        assertThat(dashboard.get("employees").get("onNoticeEmployees").asLong()).isEqualTo(1);
+        JsonNode setup = dashboard.get("setupProgress");
+        assertThat(setup.get("employees").asLong()).isEqualTo(8);
+        assertThat(setup.get("leaveTypes").asLong()).isEqualTo(1);
+
+        JsonNode employees = dashboard.get("employees");
+        assertThat(employees.get("totalEmployees").asLong()).isEqualTo(8);
+        assertThat(employees.get("activeEmployees").asLong()).isEqualTo(6);
+        assertThat(employees.get("inactiveEmployees").asLong()).isEqualTo(1);
+        assertThat(employees.get("onNoticeEmployees").asLong()).isEqualTo(1);
+        assertThat(employees.get("terminatedEmployees").asLong()).isZero();
+        // BE-002: the visible cards always reconcile to the total.
+        assertThat(
+                employees.get("activeEmployees").asLong()
+                        + employees.get("inactiveEmployees").asLong()
+                        + employees.get("onNoticeEmployees").asLong()
+                        + employees.get("terminatedEmployees").asLong())
+                .isEqualTo(employees.get("totalEmployees").asLong());
 
         JsonNode attendance = dashboard.get("attendanceToday");
         assertThat(attendance.get("date").asText()).isEqualTo(today.toString());
@@ -111,6 +124,21 @@ class AdminDashboardIT extends DashboardITSupport {
         assertThat(attendance.get("weeklyOff").asLong()).isEqualTo(1);
         assertThat(attendance.get("holiday").asLong()).isEqualTo(1);
         assertThat(attendance.get("notMarked").asLong()).isEqualTo(1);
+
+        JsonNode trend = dashboard.get("attendanceTrend");
+        assertThat(trend.size()).isEqualTo(7);
+        assertThat(trend.get(6).get("date").asText()).isEqualTo(today.toString());
+        assertThat(trend.get(6).get("present").asLong())
+                .isEqualTo(attendance.get("present").asLong());
+        assertThat(trend.get(6).get("notMarked").asLong())
+                .isEqualTo(attendance.get("notMarked").asLong());
+
+        JsonNode leaveByType = dashboard.get("leaveByType");
+        long requestsByType = 0;
+        for (JsonNode row : leaveByType) {
+            requestsByType += row.get("requests").asLong();
+        }
+        assertThat(requestsByType).isEqualTo(dashboard.get("leave").get("approvedThisMonth").asLong());
 
         JsonNode leave = dashboard.get("leave");
         assertThat(leave.get("pendingApprovals").asLong())
@@ -146,8 +174,24 @@ class AdminDashboardIT extends DashboardITSupport {
 
         JsonNode dashboard = adminDashboard(admin);
 
+        JsonNode setup = dashboard.get("setupProgress");
+        assertThat(setup.get("employees").asLong()).isZero();
+        assertThat(setup.get("departments").asLong()).isZero();
+        assertThat(setup.get("leaveTypes").asLong()).isZero();
+        assertThat(setup.get("shifts").asLong()).isZero();
+
+        JsonNode trend = dashboard.get("attendanceTrend");
+        assertThat(trend.size()).isEqualTo(7);
+        assertThat(trend.get(6).get("date").asText()).isEqualTo(LocalDate.now().toString());
+        for (JsonNode point : trend) {
+            assertThat(point.get("present").asLong()).isZero();
+            assertThat(point.get("notMarked").asLong()).isZero();
+        }
+        assertThat(dashboard.get("leaveByType")).isEmpty();
+
         assertThat(dashboard.get("employees").get("totalEmployees").asLong()).isZero();
         assertThat(dashboard.get("employees").get("activeEmployees").asLong()).isZero();
+        assertThat(dashboard.get("employees").get("terminatedEmployees").asLong()).isZero();
         assertThat(dashboard.get("attendanceToday").get("present").asLong()).isZero();
         assertThat(dashboard.get("attendanceToday").get("absent").asLong()).isZero();
         assertThat(dashboard.get("attendanceToday").get("notMarked").asLong()).isZero();
@@ -283,7 +327,10 @@ class AdminDashboardIT extends DashboardITSupport {
         // The audit actor-name lookup is one batched query, so the total may differ
         // by at most one statement and must never grow per employee.
         assertThat(withFiftyEmployees - withOneEmployee).isLessThanOrEqualTo(1);
-        assertThat(withOneEmployee).isLessThan(15);
+        // Phase 10-D adds the seven-day trend, leave-by-type and three setup
+        // counts. Every addition is one constant query; none scales with the
+        // roster, which is what this bound protects.
+        assertThat(withOneEmployee).isLessThan(18);
     }
 
     @Test

@@ -1,33 +1,45 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
+import { EmployeePicker } from '../../components/EmployeePicker'
 import { RequirePermission } from '../../components/RequirePermission'
 import { TextAreaField } from '../../components/FormFields'
+import { Button } from '../../components/ui/Button'
+import { DataTable, type Column, type DataTableSort } from '../../components/ui/DataTable'
+import { PageHeader } from '../../components/ui/PageHeader'
+import { useToast } from '../../components/ui/toastContext'
 import { approveLeave, fetchLeaveRequests, rejectLeave } from './api'
 import { formatDays, formatLeaveDate, formatLeaveDateTime } from './format'
 import type { LeaveRequest } from './types'
+import { Card } from '../../components/ui/Card'
 
 export function LeaveApprovalsPage() {
   const queryClient = useQueryClient()
+  const { push } = useToast()
   const [selected, setSelected] = useState<LeaveRequest | null>(null)
+  const [employeeId, setEmployeeId] = useState('')
   const [remarks, setRemarks] = useState('')
-  const [message, setMessage] = useState<string | null>(null)
-  const [actionError, setActionError] = useState<string | null>(null)
+  const [sort, setSort] = useState<{ field: string; direction: 'asc' | 'desc' }>({
+    field: 'appliedAt',
+    direction: 'desc',
+  })
 
   const pendingQuery = useQuery({
-    queryKey: ['leave-requests', 'approvals', 'PENDING'],
+    queryKey: ['leave-requests', 'approvals', 'PENDING', sort, employeeId],
     queryFn: () =>
       fetchLeaveRequests({
         page: 0,
         size: 50,
         status: 'PENDING',
+        employeeId: employeeId || undefined,
+        sort: sort.field,
+        direction: sort.direction,
       }),
     retry: false,
   })
 
   const onSuccess = (text: string) => {
-    setMessage(text)
-    setActionError(null)
+    push({ tone: 'success', title: text })
     setSelected(null)
     setRemarks('')
     queryClient.invalidateQueries({ queryKey: ['leave-requests'] })
@@ -40,8 +52,11 @@ export function LeaveApprovalsPage() {
       }),
     onSuccess: () => onSuccess('Leave request approved.'),
     onError: (error) => {
-      setMessage(null)
-      setActionError(apiErrorMessage(error, 'Unable to approve the leave request.'))
+      push({
+        tone: 'error',
+        title: 'Unable to approve leave',
+        description: apiErrorMessage(error, 'Unable to approve the leave request.'),
+      })
     },
   })
 
@@ -52,131 +67,122 @@ export function LeaveApprovalsPage() {
       }),
     onSuccess: () => onSuccess('Leave request rejected.'),
     onError: (error) => {
-      setMessage(null)
-      setActionError(apiErrorMessage(error, 'Unable to reject the leave request.'))
+      push({
+        tone: 'error',
+        title: 'Unable to reject leave',
+        description: apiErrorMessage(error, 'Unable to reject the leave request.'),
+      })
     },
   })
 
-  const requests = pendingQuery.data?.content ?? []
   const busy = approveMutation.isPending || rejectMutation.isPending
+  const sortProps: DataTableSort = {
+    field: sort.field,
+    direction: sort.direction,
+    onChange: (field) =>
+      setSort((current) =>
+        current.field === field
+          ? { field, direction: current.direction === 'asc' ? 'desc' : 'asc' }
+          : { field, direction: 'asc' }
+      ),
+  }
+
+  const columns: Column<LeaveRequest>[] = [
+    {
+      key: 'employee',
+      header: 'Employee',
+      render: (request) => (
+        <span className="font-medium text-text-primary">
+          {request.employeeName ?? request.employeeCode ?? 'Employee'}
+        </span>
+      ),
+    },
+    {
+      key: 'leaveType',
+      header: 'Leave type',
+      render: (request) => request.leaveTypeName ?? request.leaveTypeCode ?? 'Leave',
+    },
+    {
+      key: 'startDate',
+      header: 'Dates',
+      sortable: true,
+      render: (request) =>
+        `${formatLeaveDate(request.startDate)} – ${formatLeaveDate(request.endDate)}${
+          request.halfDay ? ` (${request.halfDaySide?.toLowerCase()})` : ''
+        }`,
+    },
+    {
+      key: 'days',
+      header: 'Days',
+      sortable: true,
+      render: (request) => formatDays(request.totalDays),
+    },
+    {
+      key: 'reason',
+      header: 'Reason',
+      render: (request) => request.reason,
+    },
+    {
+      key: 'appliedAt',
+      header: 'Applied',
+      sortable: true,
+      render: (request) => formatLeaveDateTime(request.appliedAt),
+    },
+    {
+      key: 'actions',
+      header: '',
+      align: 'right',
+      render: (request) => (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            setSelected(request)
+            setRemarks('')
+          }}
+        >
+          Review
+        </Button>
+      ),
+    },
+  ]
 
   return (
     <RequirePermission permission="LEAVE_REQUEST_APPROVE">
-      <div className="max-w-6xl mx-auto space-y-4">
-        <div>
-          <h1 className="text-2xl font-semibold text-text-primary">Leave Approvals</h1>
-          <p className="text-text-secondary mt-1">
-            Review pending leave requests for your team or the tenant. Approval deducts the
-            ledger balance and marks attendance as on leave.
-          </p>
-        </div>
+      <div className="space-y-4">
+        <PageHeader
+          title="Leave Approvals"
+          description="Review pending leave requests for your team or the tenant. Approval deducts the ledger balance and marks attendance as on leave."
+        />
 
-        {message && (
-          <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-            {message}
+        <Card className="p-4" padded={false}>
+          <div className="max-w-sm">
+            <EmployeePicker
+              label="Filter by employee"
+              value={employeeId}
+              onChange={(next) => setEmployeeId(next)}
+              placeholder="All employees"
+            />
           </div>
-        )}
-        {actionError && (
-          <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-            {actionError}
-          </div>
-        )}
+        </Card>
 
-        {pendingQuery.isLoading && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-sm text-text-secondary">
-            Loading pending leave requests...
-          </div>
-        )}
-
-        {pendingQuery.isError && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
-            <p className="text-sm text-red-700">Unable to load pending leave requests.</p>
-            <button
-              type="button"
-              onClick={() => pendingQuery.refetch()}
-              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-            >
-              Retry
-            </button>
-          </div>
-        )}
-
-        {pendingQuery.isSuccess && requests.length === 0 && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-sm text-text-secondary">
-            No pending leave requests need review.
-          </div>
-        )}
-
-        {pendingQuery.isSuccess && requests.length > 0 && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-border-default">
-                <thead className="bg-surface-bg">
-                  <tr>
-                    {[
-                      'Employee',
-                      'Leave type',
-                      'Dates',
-                      'Days',
-                      'Reason',
-                      'Applied',
-                      '',
-                    ].map((header) => (
-                      <th
-                        key={header || 'actions'}
-                        scope="col"
-                        className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
-                      >
-                        {header}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-subtle">
-                  {requests.map((request) => (
-                    <tr key={request.leaveRequestId}>
-                      <td className="px-4 py-3 text-sm font-medium text-text-primary">
-                        {request.employeeName ?? request.employeeCode ?? 'Employee'}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">
-                        {request.leaveTypeName ?? request.leaveTypeCode ?? 'Leave'}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">
-                        {formatLeaveDate(request.startDate)} –{' '}
-                        {formatLeaveDate(request.endDate)}
-                        {request.halfDay ? ` (${request.halfDaySide?.toLowerCase()})` : ''}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">
-                        {formatDays(request.totalDays)}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">{request.reason}</td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">
-                        {formatLeaveDateTime(request.appliedAt)}
-                      </td>
-                      <td className="px-4 py-3 text-right text-sm">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelected(request)
-                            setRemarks('')
-                            setMessage(null)
-                            setActionError(null)
-                          }}
-                          className="text-brand-blue hover:underline"
-                        >
-                          Review
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
+        <DataTable
+          data={pendingQuery.data?.content}
+          columns={columns}
+          rowKey={(request) => request.leaveRequestId}
+          loading={pendingQuery.isLoading}
+          error={pendingQuery.isError ? pendingQuery.error : undefined}
+          onRetry={() => pendingQuery.refetch()}
+          sort={sortProps}
+          caption="Pending leave requests"
+          empty={{
+            title: 'No pending leave requests need review.',
+            description: 'New requests will appear here when employees apply.',
+          }}
+        />
 
         {selected && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-4 space-y-4">
+          <Card className="p-4 space-y-4" padded={false}>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <h2 className="text-lg font-semibold text-text-primary">
@@ -235,7 +241,7 @@ export function LeaveApprovalsPage() {
                 Reject
               </button>
             </div>
-          </div>
+          </Card>
         )}
       </div>
     </RequirePermission>

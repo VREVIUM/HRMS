@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { ToastProvider } from '../../components/ui/Toast'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -137,11 +138,13 @@ function renderPage() {
     },
   })
   return render(
+    <ToastProvider>
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
         <AttendanceListPage />
       </MemoryRouter>
     </QueryClientProvider>
+    </ToastProvider>
   )
 }
 
@@ -196,7 +199,10 @@ describe('AttendanceListPage', () => {
 
     await screen.findByText('Asha Rao')
     await user.click(screen.getByRole('button', { name: 'Manual entry' }))
-    await user.selectOptions(screen.getAllByLabelText('Employee')[0]!, 'employee-1')
+    const employeePicker = screen.getAllByLabelText('Employee')[0]!
+    await user.click(employeePicker)
+    await user.type(employeePicker, 'Asha')
+    await user.click(await screen.findByRole('option', { name: /Asha Rao/ }))
     fireEvent.change(screen.getByLabelText('Check in'), {
       target: { value: '2026-12-01T09:00' },
     })

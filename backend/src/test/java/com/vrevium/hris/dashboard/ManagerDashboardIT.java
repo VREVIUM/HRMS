@@ -43,6 +43,7 @@ class ManagerDashboardIT extends DashboardITSupport {
 
         JsonNode dashboard = managerDashboard(team.manager());
 
+        assertThat(dashboard.get("today").asText()).isEqualTo(LocalDate.now().toString());
         assertThat(dashboard.get("team").get("teamSize").asLong()).isEqualTo(5);
         assertThat(dashboard.get("team").get("directReports").asLong()).isEqualTo(3);
     }
@@ -199,6 +200,8 @@ class ManagerDashboardIT extends DashboardITSupport {
 
         JsonNode dashboard = managerDashboard(manager);
 
+        // DASH-007: the tenant-local date is present even with an empty scope.
+        assertThat(dashboard.get("today").asText()).isEqualTo(LocalDate.now().toString());
         assertThat(dashboard.get("team").get("teamSize").asLong()).isZero();
         assertThat(dashboard.get("team").get("directReports").asLong()).isZero();
         assertThat(dashboard.get("teamAttendanceToday").get("present").asLong()).isZero();

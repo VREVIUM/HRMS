@@ -9,15 +9,22 @@ import com.vrevium.hris.audit.repository.AuditEventRepository;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.dashboard.dto.AdminDashboardResponse;
 import com.vrevium.hris.dashboard.dto.AttendanceToday;
+import com.vrevium.hris.dashboard.dto.AttendanceTrendPoint;
 import com.vrevium.hris.dashboard.dto.EmployeeTotals;
+import com.vrevium.hris.dashboard.dto.LeaveByType;
 import com.vrevium.hris.dashboard.dto.LeaveSummary;
 import com.vrevium.hris.dashboard.dto.RecentActivity;
+import com.vrevium.hris.dashboard.dto.SetupProgress;
 import com.vrevium.hris.dashboard.dto.UpcomingHoliday;
 import com.vrevium.hris.dashboard.mapper.DashboardMapper;
 import com.vrevium.hris.emp.entity.Employee;
 import com.vrevium.hris.emp.repository.EmployeeRepository;
+import com.vrevium.hris.lev.entity.LeaveType;
 import com.vrevium.hris.lev.repository.LeaveRequestRepository;
+import com.vrevium.hris.lev.repository.LeaveTypeRepository;
+import com.vrevium.hris.org.repository.DepartmentRepository;
 import com.vrevium.hris.org.repository.WorkLocationRepository;
+import com.vrevium.hris.shift.repository.ShiftRepository;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import com.vrevium.hris.tenant.entity.TenantUser;
@@ -26,6 +33,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -35,6 +43,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -49,6 +58,7 @@ public class AdminDashboardService {
 
     private static final int UPCOMING_HOLIDAY_DAYS = 30;
     private static final int RECENT_ACTIVITY_LIMIT = 20;
+    private static final int ATTENDANCE_TREND_DAYS = 7;
     private static final String PENDING = "PENDING";
 
     private final EmployeeRepository employeeRepository;
@@ -58,6 +68,9 @@ public class AdminDashboardService {
     private final LeaveRequestRepository leaveRequestRepository;
     private final AuditEventRepository auditEventRepository;
     private final WorkLocationRepository workLocationRepository;
+    private final DepartmentRepository departmentRepository;
+    private final LeaveTypeRepository leaveTypeRepository;
+    private final ShiftRepository shiftRepository;
     private final TenantUserRepository tenantUserRepository;
     private final AttendanceCalculationService calculation;
     private final DashboardAccessGuard accessGuard;
@@ -72,6 +85,9 @@ public class AdminDashboardService {
             LeaveRequestRepository leaveRequestRepository,
             AuditEventRepository auditEventRepository,
             WorkLocationRepository workLocationRepository,
+            DepartmentRepository departmentRepository,
+            LeaveTypeRepository leaveTypeRepository,
+            ShiftRepository shiftRepository,
             TenantUserRepository tenantUserRepository,
             AttendanceCalculationService calculation,
             DashboardAccessGuard accessGuard,
@@ -84,6 +100,9 @@ public class AdminDashboardService {
         this.leaveRequestRepository = leaveRequestRepository;
         this.auditEventRepository = auditEventRepository;
         this.workLocationRepository = workLocationRepository;
+        this.departmentRepository = departmentRepository;
+        this.leaveTypeRepository = leaveTypeRepository;
+        this.shiftRepository = shiftRepository;
         this.tenantUserRepository = tenantUserRepository;
         this.calculation = calculation;
         this.accessGuard = accessGuard;
@@ -101,10 +120,20 @@ public class AdminDashboardService {
             boolean regularizationRead = accessGuard.hasAuthority(
                     DashboardAccessGuard.ATTENDANCE_REGULARIZATION_READ);
 
+            EmployeeTotals employees = employeeRead ? employeeTotals() : null;
+            // One active-roster count feeds both today's "not marked" figure and
+            // the derived remainder on every point of the trend.
+            long activeWorkforce = attendanceRead
+                    ? employeeRepository.countActiveWorkforce()
+                    : 0L;
+
             return new AdminDashboardResponse(
-                    employeeRead ? employeeTotals() : null,
-                    attendanceRead ? attendanceToday(today) : null,
+                    employees,
+                    employees == null ? null : setupProgress(employees),
+                    attendanceRead ? attendanceToday(today, activeWorkforce) : null,
+                    attendanceRead ? attendanceTrend(today, activeWorkforce) : null,
                     leaveRead ? leaveSummary(today) : null,
+                    leaveRead ? leaveByType(today) : null,
                     attendanceRead ? upcomingHolidays(today) : null,
                     regularizationRead
                             ? regularizationRepository.countByRequestStatusAndIsDeletedFalse(PENDING)
@@ -119,27 +148,120 @@ public class AdminDashboardService {
             counts.put((String) row[0], ((Number) row[1]).longValue());
         }
         long total = counts.values().stream().mapToLong(Long::longValue).sum();
-        return new EmployeeTotals(
-                total,
-                counts.getOrDefault(Employee.STATUS_ACTIVE, 0L),
-                counts.getOrDefault(Employee.STATUS_INACTIVE, 0L),
-                counts.getOrDefault(Employee.STATUS_ON_NOTICE, 0L));
+        long active = counts.getOrDefault(Employee.STATUS_ACTIVE, 0L);
+        long inactive = counts.getOrDefault(Employee.STATUS_INACTIVE, 0L);
+        long onNotice = counts.getOrDefault(Employee.STATUS_ON_NOTICE, 0L);
+        // BE-002: the four cards must always sum to the total. README §7.3
+        // closes the status set, so the remainder is exactly terminations.
+        long terminated = Math.max(0L, total - active - inactive - onNotice);
+        return new EmployeeTotals(total, active, inactive, onNotice, terminated);
     }
 
-    private AttendanceToday attendanceToday(LocalDate today) {
+    /**
+     * BE-001: "not marked yet" is derived from the active roster rather than
+     * from stored NOT_MARKED rows, which only the (disabled by default)
+     * auto-absent job writes. A working morning with no records therefore reads
+     * as "40 not marked", not "nobody is here". An explicitly recorded status
+     * is never relabelled: ABSENT stays ABSENT and the remainder is the only
+     * derived figure.
+     */
+    private AttendanceToday attendanceToday(LocalDate today, long activeWorkforce) {
         Map<String, Long> counts = statusCounts(
                 attendanceRecordRepository.countByStatusForDate(today));
+        long workFromHome = counts.getOrDefault("WORK_FROM_HOME", 0L);
+        long present = counts.getOrDefault("PRESENT", 0L) + workFromHome;
+        long halfDays = counts.getOrDefault("HALF_DAY", 0L);
+        long absent = counts.getOrDefault("ABSENT", 0L);
+        long onLeave = counts.getOrDefault("ON_LEAVE", 0L);
+        long weeklyOff = counts.getOrDefault("WEEKLY_OFF", 0L);
+        long holiday = counts.getOrDefault("HOLIDAY", 0L);
+        long marked = present + halfDays + absent + onLeave + weeklyOff + holiday;
+        long notMarked = Math.max(0L, activeWorkforce - marked);
         return new AttendanceToday(
-                today,
-                counts.getOrDefault("PRESENT", 0L)
-                        + counts.getOrDefault("WORK_FROM_HOME", 0L),
-                counts.getOrDefault("WORK_FROM_HOME", 0L),
-                counts.getOrDefault("HALF_DAY", 0L),
-                counts.getOrDefault("ABSENT", 0L),
-                counts.getOrDefault("ON_LEAVE", 0L),
-                counts.getOrDefault("WEEKLY_OFF", 0L),
-                counts.getOrDefault("HOLIDAY", 0L),
-                counts.getOrDefault("NOT_MARKED", 0L));
+                today, present, workFromHome, halfDays, absent, onLeave,
+                weeklyOff, holiday, notMarked);
+    }
+
+    /**
+     * DASH-005: the four counts the onboarding checklist needs. Each is one
+     * scalar query, so the card works on an empty tenant without loading lists.
+     */
+    private SetupProgress setupProgress(EmployeeTotals employees) {
+        return new SetupProgress(
+                employees.totalEmployees(),
+                departmentRepository.countByIsDeletedFalse(),
+                leaveTypeRepository.countByIsDeletedFalseAndIsActiveTrue(),
+                shiftRepository.countByIsDeletedFalse());
+    }
+
+    /**
+     * DASH-006: seven tenant-local days ending today. One grouped query covers
+     * the window; every day is present even when no attendance was recorded, so
+     * the chart can render a real zero instead of a gap.
+     */
+    private List<AttendanceTrendPoint> attendanceTrend(
+            LocalDate today, long activeWorkforce) {
+        LocalDate from = today.minusDays(ATTENDANCE_TREND_DAYS - 1L);
+        Map<LocalDate, Map<String, Long>> byDate = new HashMap<>();
+        for (Object[] row : attendanceRecordRepository.countByStatusBetween(from, today)) {
+            LocalDate date = (LocalDate) row[0];
+            byDate.computeIfAbsent(date, key -> new HashMap<>())
+                    .put((String) row[1], ((Number) row[2]).longValue());
+        }
+
+        List<AttendanceTrendPoint> points = new ArrayList<>(ATTENDANCE_TREND_DAYS);
+        for (int offset = 0; offset < ATTENDANCE_TREND_DAYS; offset++) {
+            LocalDate date = from.plusDays(offset);
+            Map<String, Long> counts = byDate.getOrDefault(date, Map.of());
+            long workFromHome = counts.getOrDefault("WORK_FROM_HOME", 0L);
+            long present = counts.getOrDefault("PRESENT", 0L) + workFromHome;
+            long absent = counts.getOrDefault("ABSENT", 0L);
+            long onLeave = counts.getOrDefault("ON_LEAVE", 0L);
+            long marked = present
+                    + counts.getOrDefault("HALF_DAY", 0L)
+                    + absent
+                    + onLeave
+                    + counts.getOrDefault("WEEKLY_OFF", 0L)
+                    + counts.getOrDefault("HOLIDAY", 0L);
+            points.add(new AttendanceTrendPoint(
+                    date, present, absent, onLeave,
+                    Math.max(0L, activeWorkforce - marked)));
+        }
+        return points;
+    }
+
+    /**
+     * DASH-006: approved leave starting in the current month, grouped by leave
+     * type. The same month window as {@code leave.approvedThisMonth} keeps the
+     * chart total equal to that card.
+     */
+    private List<LeaveByType> leaveByType(LocalDate today) {
+        LocalDate monthStart = today.withDayOfMonth(1);
+        LocalDate monthEnd = today.withDayOfMonth(today.lengthOfMonth());
+        List<Object[]> rows = leaveRequestRepository
+                .countApprovedByLeaveTypeBetween(monthStart, monthEnd);
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        Set<UUID> typeIds = rows.stream()
+                .map(row -> (UUID) row[0])
+                .collect(Collectors.toSet());
+        Map<UUID, LeaveType> types = leaveTypeRepository.findAllById(typeIds).stream()
+                .collect(Collectors.toMap(LeaveType::getLeaveTypeId, Function.identity()));
+
+        return rows.stream()
+                .map(row -> {
+                    UUID typeId = (UUID) row[0];
+                    LeaveType type = types.get(typeId);
+                    return new LeaveByType(
+                            typeId,
+                            type == null ? null : type.getLeaveTypeCode(),
+                            type == null ? null : type.getLeaveTypeName(),
+                            ((Number) row[1]).longValue(),
+                            new BigDecimal(row[2].toString()));
+                })
+                .sorted(Comparator.comparing(LeaveByType::days).reversed())
+                .toList();
     }
 
     private LeaveSummary leaveSummary(LocalDate today) {
@@ -206,12 +328,14 @@ public class AdminDashboardService {
                 .toList();
     }
 
+    /**
+     * DASH-012: a readable phrase instead of "Employee created (EMPLOYEE)".
+     * The client refines known event types with the actor name and links the
+     * reference; this stays the fallback for low-level events.
+     */
     private String summary(AuditEvent event) {
         String words = event.getAction().replace('_', ' ').toLowerCase(java.util.Locale.ROOT);
-        String sentence = Character.toUpperCase(words.charAt(0)) + words.substring(1);
-        return event.getEntityType() == null
-                ? sentence
-                : sentence + " (" + event.getEntityType() + ")";
+        return Character.toUpperCase(words.charAt(0)) + words.substring(1);
     }
 
     private Map<UUID, String> actorNames(List<AuditEvent> events) {

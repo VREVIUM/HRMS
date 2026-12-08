@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { useAuth } from '../../auth/AuthContext'
 import { RequirePermission } from '../../components/RequirePermission'
+import { useConfirm } from '../../components/ui/useConfirm'
 import {
   deleteShift,
   fetchShift,
@@ -11,6 +12,10 @@ import {
   updateShiftStatus,
 } from './api'
 import { DAY_OPTIONS, formatDate, formatShiftWindow } from './format'
+import { Card } from '../../components/ui/Card'
+import { DataTable, type Column } from '../../components/ui/DataTable'
+import { Tabs } from '../../components/ui/Tabs'
+import type { ShiftAssignment } from './types'
 
 function dayLabels(days: number[]): string {
   return days
@@ -27,7 +32,11 @@ export function ShiftDetailPage() {
   const canWrite = user?.permissions.includes('SHIFT_WRITE') ?? false
   const canReadAssignments =
     user?.permissions.includes('SHIFT_ASSIGNMENT_READ') ?? false
+  const { confirm, dialog } = useConfirm()
   const [actionError, setActionError] = useState<string | null>(null)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const activeTab =
+    searchParams.get('tab') === 'assignments' && canReadAssignments ? 'assignments' : 'overview'
 
   const shiftQuery = useQuery({
     queryKey: ['shift', shiftId],
@@ -64,6 +73,35 @@ export function ShiftDetailPage() {
     },
   })
 
+  const assignmentColumns: Column<ShiftAssignment>[] = [
+    {
+      key: 'employee',
+      header: 'Employee',
+      render: (assignment) => (
+        <span className="text-text-primary">
+          {assignment.employeeName ?? '-'}
+          {assignment.employeeCode && (
+            <span className="ml-2 font-mono text-xs text-text-muted">
+              {assignment.employeeCode}
+            </span>
+          )}
+        </span>
+      ),
+    },
+    {
+      key: 'from',
+      header: 'Effective from',
+      render: (assignment) => formatDate(assignment.effectiveFrom),
+    },
+    {
+      key: 'to',
+      header: 'Effective to',
+      render: (assignment) =>
+        assignment.effectiveTo ? formatDate(assignment.effectiveTo) : 'Open',
+    },
+    { key: 'reason', header: 'Reason', render: (assignment) => assignment.changeReason || '-' },
+  ]
+
   return (
     <RequirePermission permission="SHIFT_READ">
       <div className="max-w-5xl mx-auto space-y-4">
@@ -74,13 +112,13 @@ export function ShiftDetailPage() {
         </div>
 
         {shiftQuery.isLoading && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
+          <Card className="p-6 text-text-secondary" padded={false}>
             Loading shift...
-          </div>
+          </Card>
         )}
 
         {shiftQuery.isError && (
-          <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
+          <Card className="p-6" padded={false}>
             <p className="text-red-700 text-sm">Unable to load this shift.</p>
             <button
               type="button"
@@ -89,7 +127,7 @@ export function ShiftDetailPage() {
             >
               Retry
             </button>
-          </div>
+          </Card>
         )}
 
         {shiftQuery.data && (
@@ -134,12 +172,15 @@ export function ShiftDetailPage() {
                   <button
                     type="button"
                     disabled={deleteMutation.isPending}
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          'Delete this shift? Shifts with assignment history cannot be deleted.'
-                        )
-                      ) {
+                    onClick={async () => {
+                      const confirmed = await confirm({
+                        title: 'Delete shift?',
+                        description:
+                          'Shifts with assignment history cannot be deleted; deactivate them instead.',
+                        confirmLabel: 'Delete shift',
+                        tone: 'destructive',
+                      })
+                      if (confirmed) {
                         deleteMutation.mutate()
                       }
                     }}
@@ -147,6 +188,7 @@ export function ShiftDetailPage() {
                   >
                     Delete shift
                   </button>
+                  {dialog}
                 </div>
               )}
             </div>
@@ -157,7 +199,28 @@ export function ShiftDetailPage() {
               </div>
             )}
 
-            <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
+            <Tabs
+              ariaLabel="Shift sections"
+              value={activeTab}
+              onChange={(tab) => {
+                const next = new URLSearchParams(searchParams)
+                if (tab === 'overview') {
+                  next.delete('tab')
+                } else {
+                  next.set('tab', tab)
+                }
+                setSearchParams(next, { replace: true })
+              }}
+              tabs={[
+                { id: 'overview', label: 'Overview' },
+                ...(canReadAssignments
+                  ? [{ id: 'assignments', label: 'Assignments' }]
+                  : []),
+              ]}
+            />
+
+            {activeTab === 'overview' && (
+            <Card className="p-6" padded={false}>
               <dl className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <dt className="text-xs font-semibold uppercase tracking-wider text-text-muted">
@@ -209,10 +272,11 @@ export function ShiftDetailPage() {
                   </dd>
                 </div>
               </dl>
-            </div>
+            </Card>
+            )}
 
-            {canReadAssignments && (
-              <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 space-y-3">
+            {activeTab === 'assignments' && canReadAssignments && (
+              <Card className="p-6 space-y-3" padded={false}>
                 <div>
                   <h2 className="text-lg font-semibold text-text-primary">Assignments</h2>
                   <p className="text-sm text-text-secondary">
@@ -227,76 +291,17 @@ export function ShiftDetailPage() {
                   )}
                 </div>
 
-                {assignmentsQuery.isLoading && (
-                  <p className="text-sm text-text-secondary">Loading assignments...</p>
-                )}
-
-                {assignmentsQuery.isError && (
-                  <div>
-                    <p className="text-red-700 text-sm">Unable to load assignments.</p>
-                    <button
-                      type="button"
-                      onClick={() => assignmentsQuery.refetch()}
-                      className="mt-2 px-3 py-1.5 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-                    >
-                      Retry
-                    </button>
-                  </div>
-                )}
-
-                {assignmentsQuery.isSuccess && assignmentsQuery.data.length === 0 && (
-                  <p className="text-sm text-text-secondary">
-                    No employees are assigned to this shift.
-                  </p>
-                )}
-
-                {assignmentsQuery.isSuccess && assignmentsQuery.data.length > 0 && (
-                  <div className="overflow-x-auto">
-                    <table className="min-w-full divide-y divide-border-default">
-                      <thead className="bg-surface-bg">
-                        <tr>
-                          {['Employee', 'Effective from', 'Effective to', 'Reason'].map(
-                            (header) => (
-                              <th
-                                key={header}
-                                scope="col"
-                                className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
-                              >
-                                {header}
-                              </th>
-                            )
-                          )}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border-subtle">
-                        {assignmentsQuery.data.map((assignment) => (
-                          <tr key={assignment.shiftAssignmentId}>
-                            <td className="px-3 py-2 text-sm text-text-primary">
-                              {assignment.employeeName ?? '-'}
-                              {assignment.employeeCode && (
-                                <span className="ml-2 font-mono text-xs text-text-muted">
-                                  {assignment.employeeCode}
-                                </span>
-                              )}
-                            </td>
-                            <td className="px-3 py-2 text-sm text-text-secondary">
-                              {formatDate(assignment.effectiveFrom)}
-                            </td>
-                            <td className="px-3 py-2 text-sm text-text-secondary">
-                              {assignment.effectiveTo
-                                ? formatDate(assignment.effectiveTo)
-                                : 'Open'}
-                            </td>
-                            <td className="px-3 py-2 text-sm text-text-secondary">
-                              {assignment.changeReason || '-'}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
+                <DataTable
+                  data={assignmentsQuery.data}
+                  columns={assignmentColumns}
+                  rowKey={(assignment) => assignment.shiftAssignmentId}
+                  loading={assignmentsQuery.isLoading}
+                  error={assignmentsQuery.isError ? assignmentsQuery.error : undefined}
+                  onRetry={() => assignmentsQuery.refetch()}
+                  caption="Shift assignments"
+                  empty={{ title: "No employees are assigned to this shift." }}
+                />
+              </Card>
             )}
           </>
         )}

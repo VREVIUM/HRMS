@@ -1,0 +1,139 @@
+# Changelog
+
+All notable changes to Vrevium HRIS are recorded here.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.0.0] - 2026-12-08
+
+The first production release. It combines the baseline delivered in Phases 1–9
+with the Phase 10 design, module and hardening remediation (A–G).
+
+### Added
+
+- **Platform and tenancy:** self-service tenant registration with isolated
+  schemas, tenant-scoped roles and permissions, platform-administrator tenant
+  registry with suspend and activate, and forced row-level security on every
+  tenant-owned table.
+- **Authentication and access:** email/password login with short-lived JWT
+  access tokens, rotating refresh cookies with reuse detection, password reset,
+  email verification, login lockout, first-login onboarding, and
+  permission-aware navigation and routes on the client.
+- **Core HR:** organization profile, branches, work locations, departments,
+  designations, employment types, employee directory with filters, employee
+  profiles with addresses, contacts, documents, reporting managers, status
+  transitions, and an append-only employee history.
+- **Shift management:** shift definitions with working days, grace and break
+  periods, overnight support, location scoping, effective-dated assignments
+  with overlap protection, automatic closure of the previous assignment, and
+  an employee self-service shift view.
+- **Attendance:** policy and holiday calendar, server-timed check-in and
+  check-out including overnight shifts, monthly summary, late and early
+  departure metrics, HR entry and correction with append-only history,
+  employee regularization requests, and manual period locks.
+- **Leave:** leave types, effective-dated policies, employee requests with one
+  approval stage, approval and rejection trails, yearly balances backed by an
+  append-only ledger, accrual posting, and atomic `ON_LEAVE` attendance sync.
+- **Dashboards:** four role-specific dashboards (tenant administrator, manager,
+  employee, platform administrator) with permission-gated sections, a setup
+  checklist for new tenants, a seven-day attendance trend, leave-by-type
+  distribution, an explained check-in state for every employee action, a
+  tenant-timezone leave calendar, and a live "as of" timestamp with refresh.
+- **Design system:** a shared component library — `Button`, `PageHeader`, `Card`,
+  `Badge`/`StatusBadge`, `DataTable`, `Tabs`, `Drawer`, `Menu`, `Tooltip`,
+  `Avatar`, `SearchInput`, `StatCard`, `ChartCard`, `Toast`, `ConfirmDialog`,
+  `Skeleton`, `EmptyState` and `ErrorState` — replacing per-page card, button
+  and badge markup.
+- **Employee picker:** a debounced, accessible combobox that searches the whole
+  tenant, replacing selects that truncated at 100 records.
+- **Operations:** append-only audit log with tenant and platform audiences,
+  employee account provisioning with onboarding email, an Operations page for
+  running and inspecting scheduled jobs, Prometheus metrics, structured
+  correlation logging, daily backup and verified-restore scripts, and a
+  documented restore drill.
+- **Audit retention:** a new `AUDIT_RETENTION` scheduled job deletes tenant
+  audit events older than `AUDIT_RETENTION_DAYS` (default 365). It is the only
+  sanctioned delete path; the append-only trigger permits it only inside the
+  job's flagged transaction. Each run records an `AUDIT_RETENTION_PURGE` event.
+
+### Changed
+
+- **Dashboards** now derive "not marked yet" from the active roster instead of
+  stored rows, show all nine attendance tiles (including half days and
+  work-from-home), reconcile their totals, and present positive empty states
+  and a next action instead of walls of zeros.
+- **Navigation** is grouped by task (Mine, People, Time, Organization,
+  Platform, System) and filtered by permission; it gains an account menu, a
+  keyboard-complete mobile drawer, accessible names when collapsed, route
+  breadcrumbs, a skip link, and persisted collapse state.
+- **Module screens** use the same primitives as the dashboards: every table is
+  a `DataTable` with server-side sorting and pagination, every mutation shows a
+  success toast and failures carry the API code and correlation id, and forms
+  use React Hook Form with Zod validation.
+- **Employee detail** is split into Overview, History and Shift tabs; shift
+  detail into Overview and Assignments, both synced to the URL.
+- **Frontend delivery:** routes are code-split with `React.lazy`. The initial
+  bundle fell from 236.73 kB to 188.67 kB gzipped (864.53 kB to 613.60 kB raw)
+  across 55 JavaScript chunks.
+- **API contract:** the OpenAPI document is exported to `docs/audit/openapi.json`
+  and diffed by `OpenApiContractIT` and the CI contract job, so an accidental
+  schema change fails the build.
+- **Operations defaults:** the scheduler remains disabled in the initial
+  release (`SCHEDULER_ENABLED=false`). `docs/OPERATIONS.md` gives the exact
+  procedure and preconditions for enabling it after a verified restore drill.
+
+### Fixed
+
+- Admin and manager attendance counts no longer report zero for an unmarked
+  working day; the roster-derived remainder is labelled "not marked yet".
+- Dashboard completeness gaps: the platform dashboard shows inactive tenants,
+  employee totals reconcile with status buckets, and manager approval counts
+  distinguish "none" from "not permitted".
+- Unlinked employee and manager accounts receive a linking panel instead of a
+  retry loop when the API returns `404 {"canLink": false}`.
+- Dashboard links are individually permission-gated, so a permitted section
+  never sends the user to an Access Denied page.
+- The sidebar no longer shows Audit Log or System Health to roles that cannot
+  open them.
+- The notification bell that had no behaviour is removed.
+- Attendance filter changes issue exactly one request instead of two.
+- `401` responses return the documented `UNAUTHORIZED` envelope whose
+  `correlationId` equals the `X-Request-Id` response header.
+- Attendance list and summary requests reject spans longer than 366 days with
+  `ATTENDANCE_RANGE_TOO_LARGE` instead of an ambiguous validation error.
+- Leave-type filtering on the leave-request list uses a dedicated
+  `(tenant_id, leave_type_id, start_date DESC)` index; measured on 200,000 rows
+  it reduced buffers from 3,183 to 296 and time from 2.73 ms to 0.62 ms.
+- Manual job triggers write the `RUNNING` run row and its audit event in one
+  transaction, so an abandoned trigger stays visible instead of producing an
+  audit event with no run.
+
+### Security
+
+- Login-attempt records store only a keyed hash of the identifier, with a
+  90-day purge; no readable email remains in `auth_login_attempts`.
+- Production startup asserts the literal `prod` profile before serving traffic
+  with HSTS, CSP, secure cookies and mandatory SMTP settings.
+- Rate limiting is documented as per-instance: a second instance requires an
+  edge or shared per-IP limiter, enforced by the deployment checklist.
+- Backup, restore, rollback and migration-reversal policies are documented,
+  including the expand/contract rule and the executed restore-drill transcript.
+- The audit log keeps its append-only guarantees; retention is the only delete
+  path and is scoped to one tenant per transaction.
+
+## Known limitations
+
+These are deliberate, documented deferrals rather than defects. The full list
+lives in `docs/MASTER_ROADMAP.md` under "Outstanding / Deferred".
+
+- Multi-stage leave approval, approved-leave cancellation with refund, split
+  attendance sessions, versioned shift definitions, payroll/overtime, OAuth/SSO
+  and platform tenant deletion are post-1.0.
+- The scheduler ships disabled until an operator completes the restore drill
+  and enablement checklist in `docs/OPERATIONS.md`.
+- Rate limiting is per application instance; jobs are per-tenant posts without
+  a durable retry queue.
+- Playwright end-to-end specs exist and pass against a local stack but are not
+  CI-gated in this release; the gate is the backend suite, TypeScript, lint,
+  unit tests, the production build and the OpenAPI contract check.

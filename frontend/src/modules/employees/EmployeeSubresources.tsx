@@ -1,4 +1,8 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
+import { cardClassName } from '../../components/ui/Card'
+import { ErrorState } from '../../components/ui/ErrorState'
+import { SkeletonText } from '../../components/ui/Skeleton'
+import { useConfirm } from '../../components/ui/useConfirm'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { SelectField, TextField } from '../../components/FormFields'
@@ -25,7 +29,7 @@ import {
   updateDocument,
 } from './api'
 
-const cardClasses = 'bg-white rounded-xl border border-border-default shadow-sm p-6 space-y-4'
+const cardClasses = `${cardClassName} p-6 space-y-4`
 const actionButtonClasses =
   'px-2 py-1 text-xs font-medium text-brand-blue bg-brand-blue/5 rounded-lg hover:bg-brand-blue/10'
 const deleteButtonClasses =
@@ -121,6 +125,7 @@ export function EmployeeAddressesSection({
   const [values, setValues] = useState<Record<string, string>>({ ...emptyAddress })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [actionError, setActionError] = useState<string | null>(null)
+  const { confirm, dialog } = useConfirm()
 
   const query = useQuery({
     queryKey: ['employee-addresses', employeeId],
@@ -205,6 +210,7 @@ export function EmployeeAddressesSection({
 
   return (
     <section className={cardClasses} aria-label="Employee addresses">
+      {dialog}
       <SectionHeader
         title="Addresses"
         description="Current and permanent address records."
@@ -298,8 +304,15 @@ export function EmployeeAddressesSection({
         </form>
       )}
 
-      {query.isLoading && <p className="text-sm text-text-secondary">Loading addresses...</p>}
-      {query.isError && <ErrorAlert message="Unable to load addresses." />}
+      {query.isLoading && <SkeletonText lines={2} />}
+      {query.isError && (
+        <ErrorState
+          compact
+          error={query.error}
+          fallback="Unable to load addresses."
+          onRetry={() => query.refetch()}
+        />
+      )}
       {query.data && query.data.length === 0 && !formOpen && (
         <p className="text-sm text-text-muted">No addresses recorded.</p>
       )}
@@ -330,8 +343,14 @@ export function EmployeeAddressesSection({
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (window.confirm('Delete this address?')) {
+                    onClick={async () => {
+                      const confirmed = await confirm({
+                        title: 'Delete address?',
+                        description: 'This removes the address from the employee record.',
+                        confirmLabel: 'Delete',
+                        tone: 'destructive',
+                      })
+                      if (confirmed) {
                         deleteMutation.mutate(address.employeeAddressId)
                       }
                     }}
@@ -375,6 +394,7 @@ export function EmployeeContactsSection({
   const [values, setValues] = useState<Record<string, string>>({ ...emptyContact })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [actionError, setActionError] = useState<string | null>(null)
+  const { confirm, dialog } = useConfirm()
 
   const query = useQuery({
     queryKey: ['employee-contacts', employeeId],
@@ -462,6 +482,7 @@ export function EmployeeContactsSection({
 
   return (
     <section className={cardClasses} aria-label="Employee contacts">
+      {dialog}
       <SectionHeader
         title="Contacts"
         description="Personal email, phone, and emergency contacts."
@@ -527,8 +548,15 @@ export function EmployeeContactsSection({
         </form>
       )}
 
-      {query.isLoading && <p className="text-sm text-text-secondary">Loading contacts...</p>}
-      {query.isError && <ErrorAlert message="Unable to load contacts." />}
+      {query.isLoading && <SkeletonText lines={2} />}
+      {query.isError && (
+        <ErrorState
+          compact
+          error={query.error}
+          fallback="Unable to load contacts."
+          onRetry={() => query.refetch()}
+        />
+      )}
       {query.data && query.data.length === 0 && !formOpen && (
         <p className="text-sm text-text-muted">No contacts recorded.</p>
       )}
@@ -558,8 +586,14 @@ export function EmployeeContactsSection({
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (window.confirm('Delete this contact?')) {
+                    onClick={async () => {
+                      const confirmed = await confirm({
+                        title: 'Delete contact?',
+                        description: 'This removes the emergency contact from the employee record.',
+                        confirmLabel: 'Delete',
+                        tone: 'destructive',
+                      })
+                      if (confirmed) {
                         deleteMutation.mutate(contact.employeeContactId)
                       }
                     }}
@@ -598,6 +632,7 @@ export function EmployeeDocumentsSection({
   const [values, setValues] = useState<Record<string, string>>({ ...emptyDocument })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [actionError, setActionError] = useState<string | null>(null)
+  const { confirm, dialog } = useConfirm()
 
   const query = useQuery({
     queryKey: ['employee-documents', employeeId],
@@ -682,6 +717,7 @@ export function EmployeeDocumentsSection({
 
   return (
     <section className={cardClasses} aria-label="Employee documents">
+      {dialog}
       <SectionHeader
         title="Documents"
         description="Metadata and links for employee documents. Files are stored externally."
@@ -757,8 +793,15 @@ export function EmployeeDocumentsSection({
         </form>
       )}
 
-      {query.isLoading && <p className="text-sm text-text-secondary">Loading documents...</p>}
-      {query.isError && <ErrorAlert message="Unable to load documents." />}
+      {query.isLoading && <SkeletonText lines={2} />}
+      {query.isError && (
+        <ErrorState
+          compact
+          error={query.error}
+          fallback="Unable to load documents."
+          onRetry={() => query.refetch()}
+        />
+      )}
       {query.data && query.data.length === 0 && !formOpen && (
         <p className="text-sm text-text-muted">No documents recorded.</p>
       )}
@@ -800,8 +843,14 @@ export function EmployeeDocumentsSection({
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (window.confirm('Delete this document?')) {
+                    onClick={async () => {
+                      const confirmed = await confirm({
+                        title: 'Delete document?',
+                        description: 'This permanently removes the document from the employee record.',
+                        confirmLabel: 'Delete',
+                        tone: 'destructive',
+                      })
+                      if (confirmed) {
                         deleteMutation.mutate(document.employeeDocumentId)
                       }
                     }}

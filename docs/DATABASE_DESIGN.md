@@ -275,7 +275,7 @@ Phase 3 delivers the authentication schema via migrations V7–V8.
 | `vrmhr_auth` | `auth_refresh_tokens` | `refresh_token_id` | ENABLE + FORCE |
 | `vrmhr_auth` | `auth_email_verifications` | `verification_id` | ENABLE + FORCE |
 | `vrmhr_auth` | `auth_password_resets` | `password_reset_id` | ENABLE + FORCE |
-| `vrmhr_auth` | `auth_login_attempts` | `login_attempt_id` | none (pre-auth) |
+| `vrmhr_auth` | `auth_login_attempts` | `login_attempt_id` | none (pre-auth; no email) |
 
 The three tenant-owned auth tables include the mandatory common columns and a
 composite foreign key `(tenant_id, tenant_user_id)` to
@@ -321,12 +321,14 @@ columns required by the pre-authentication flow.
 | `auth_refresh_tokens` | tenant-owned | ENABLE + FORCE | Policy: `tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid` |
 | `auth_email_verifications` | tenant-owned | ENABLE + FORCE | Same tenant policy |
 | `auth_password_resets` | tenant-owned | ENABLE + FORCE | Same tenant policy |
-| `auth_login_attempts` | pre-auth audit | no | No `tenant_id`; written/read only by `AuthLoginAttemptService`; contains no passwords or tokens |
+| `auth_login_attempts` | pre-auth audit | no | No `tenant_id`; written/read only by `AuthLoginAttemptService`; `email_hash` only (HMAC-SHA-256); contains no passwords or tokens |
 
 `auth_login_attempts` is intentionally outside RLS because login is
-pre-authentication and rate limiting is keyed by normalized email. IP addresses
-are recorded for audit but do not affect the lock. The table carries no
-credentials.
+pre-authentication and rate limiting is keyed by the hashed login identifier
+(`email_hash`, added in V28). IP addresses are recorded for audit but do not
+affect the lock. The table carries no credentials and no readable personal
+data. Rows older than 90 days are purged by `AuthLoginAttemptService` on write
+(at most once per hour).
 
 ### Runtime Grants (V8)
 
@@ -1115,9 +1117,11 @@ Constraints: `pk_audit_events`, `ck_audit_events_actor_type`,
 one reviewable catalogue; adding an action requires a migration.
 
 `trg_audit_events_append_only` calls
-`vrmhr_audit.fn_audit_events_append_only()` and rejects `UPDATE` and `DELETE`
-for every role, including the owner. Writes happen in the business
-transaction, so a failed business write also discards its audit row.
+`vrmhr_audit.fn_audit_events_append_only()` and rejects `UPDATE` for every role,
+including the owner. `DELETE` is rejected too unless the transaction-local
+`app.audit_purge` flag is `on` (V30); only `AuditRetentionJob` sets it, and
+PostgreSQL clears it at commit. Writes happen in the business transaction, so a
+failed business write also discards its audit row.
 
 Indexes:
 
@@ -1137,8 +1141,10 @@ filters `tenant_id IS NULL`, and reads through
 Tenant reads run inside `TenantAwareTransactionCallback`, because the reading
 connection needs the transaction-local tenant setting for forced RLS.
 
-Runtime grants are `SELECT, INSERT` on the table plus execute on the trigger
-function. There is no `UPDATE` or `DELETE` grant.
+Runtime grants are `SELECT, INSERT, DELETE` on the table plus execute on the
+trigger function (V30 adds `DELETE` for the retention job). There is no
+`UPDATE` grant, and the trigger — not the privilege — is what blocks an
+unflagged delete.
 
 ### V25 - Employee account link
 
@@ -1165,7 +1171,7 @@ Phase 4 self-read permission; no duplicate code is created.
 |--------|------|-------|
 | `job_run_id` | UUID PK | |
 | `tenant_id` | UUID, nullable | FK to `tenant_tenants`; both Phase 9 jobs are tenant jobs |
-| `job_name` | VARCHAR(80) | CHECK `AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL` |
+| `job_name` | VARCHAR(80) | CHECK `AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL`, `AUDIT_RETENTION` (V30) |
 | `started_at` / `finished_at` | TIMESTAMPTZ | `finished_at` is null only while RUNNING |
 | `status` | VARCHAR(20) | `RUNNING`, `COMPLETED`, `FAILED`, `SKIPPED` |
 | `processed_count` | INT | CHECK `>= 0` |
@@ -1201,6 +1207,26 @@ V27 drops and recreates `audit_events_platform_policy` with an additional
 `PlatformAdminTransactionCallback` in the platform audit read and platform
 event write paths. It is cleared at transaction end and can never leak through
 a pooled connection. The tenant policy is unchanged.
+
+### V30 - Audit retention and job registration
+
+V30 (Phase 10-G) makes a bounded, auditable retention path possible without
+weakening append-only for request traffic:
+
+- `ck_audit_events_action` gains `AUDIT_RETENTION_PURGE`.
+- `trg_audit_events_append_only` returns `OLD` for `DELETE` only while
+  `current_setting('app.audit_purge', true) = 'on'`; all other deletes and every
+  update still raise `restrict_violation`.
+- `vrevium_runtime` gains `DELETE` on `vrmhr_audit.audit_events`; the trigger
+  remains the enforcement point.
+- `ck_sys_job_runs_job_name` gains `AUDIT_RETENTION`, so the job is registered
+  like every other runnable job.
+
+`AuditRetentionJob` sets the flag with `set_config(..., true)` inside the
+runner's tenant transaction, deletes expired rows in 5,000-row batches, and
+writes the `AUDIT_RETENTION_PURGE` event in the same transaction. The existing
+`ix_audit_events_tenant_occurred` index serves the `tenant_id` + `occurred_at`
+range, so no new index is needed. Platform events are not deleted by this job.
 
 ### Backup and restore
 

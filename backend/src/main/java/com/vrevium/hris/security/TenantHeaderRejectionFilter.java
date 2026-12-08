@@ -1,5 +1,6 @@
 package com.vrevium.hris.security;
 
+import com.vrevium.hris.observability.CorrelationIdFilter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -26,7 +27,7 @@ public class TenantHeaderRejectionFilter extends OncePerRequestFilter {
             response.getWriter().write(
                     "{\"code\":\"TENANT_HEADER_NOT_ALLOWED\","
                             + "\"message\":\"Tenant selection headers are not accepted in production\","
-                            + "\"correlationId\":null}");
+                            + "\"correlationId\":\"" + CorrelationIdFilter.currentRequestId() + "\"}");
             return;
         }
         filterChain.doFilter(request, response);

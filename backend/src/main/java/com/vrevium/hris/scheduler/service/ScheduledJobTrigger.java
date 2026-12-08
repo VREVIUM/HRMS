@@ -37,4 +37,10 @@ public class ScheduledJobTrigger {
         log.info("Triggering scheduled job {}", JobRun.LEAVE_ACCRUAL);
         runner.runForAllTenants(JobRun.LEAVE_ACCRUAL);
     }
+
+    @Scheduled(cron = "${app.scheduler.retention-cron:0 0 3 * * *}")
+    public void auditRetention() {
+        log.info("Triggering scheduled job {}", JobRun.AUDIT_RETENTION);
+        runner.runForAllTenants(JobRun.AUDIT_RETENTION);
+    }
 }

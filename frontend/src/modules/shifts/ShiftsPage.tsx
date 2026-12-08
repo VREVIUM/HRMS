@@ -5,27 +5,19 @@ import { useAuth } from '../../auth/AuthContext'
 import { api } from '../../services/api'
 import type { PageResponse } from '../../types/auth'
 import type { WorkLocation } from '../../types/org'
+import { ActiveBadge } from '../../components/StatusBadge'
+import { DataTable, type Column, type DataTableSort } from '../../components/ui/DataTable'
+import { PageHeader } from '../../components/ui/PageHeader'
 import { fetchShifts } from './api'
 import { DAY_OPTIONS, formatShiftWindow } from './format'
 import type { Shift } from './types'
+import { Card } from '../../components/ui/Card'
 
 function dayLabels(days: number[]): string {
   return days
     .map((day) => DAY_OPTIONS.find((option) => option.value === day)?.short)
     .filter((label): label is string => Boolean(label))
     .join(', ')
-}
-
-function StatusBadge({ active }: { active: boolean }) {
-  return (
-    <span
-      className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full ${
-        active ? 'bg-green-100 text-green-800' : 'bg-surface-muted text-text-secondary'
-      }`}
-    >
-      {active ? 'Active' : 'Inactive'}
-    </span>
-  )
 }
 
 export function ShiftsPage() {
@@ -38,6 +30,10 @@ export function ShiftsPage() {
   const [activeFilter, setActiveFilter] = useState<'all' | 'true' | 'false'>('all')
   const [locationFilter, setLocationFilter] = useState('')
   const [page, setPage] = useState(0)
+  const [sort, setSort] = useState<{ field: string; direction: 'asc' | 'desc' }>({
+    field: 'name',
+    direction: 'asc',
+  })
 
   const workLocationsQuery = useQuery({
     queryKey: ['org-work-locations', 'shift-filter'],
@@ -51,7 +47,7 @@ export function ShiftsPage() {
   })
 
   const shiftsQuery = useQuery({
-    queryKey: ['shifts', { query, activeFilter, locationFilter, page }],
+    queryKey: ['shifts', { query, activeFilter, locationFilter, page, sort }],
     queryFn: () =>
       fetchShifts({
         page,
@@ -60,6 +56,8 @@ export function ShiftsPage() {
         active:
           activeFilter === 'all' ? undefined : activeFilter === 'true',
         applicableWorkLocationId: locationFilter || undefined,
+        sort: sort.field,
+        direction: sort.direction,
       }),
   })
 
@@ -74,31 +72,87 @@ export function ShiftsPage() {
     setPage(0)
   }
 
-  const shifts = shiftsQuery.data?.content ?? []
-  const totalPages = shiftsQuery.data?.totalPages ?? 0
+  const sortProps: DataTableSort = {
+    field: sort.field,
+    direction: sort.direction,
+    onChange: (field) => {
+      setSort((current) =>
+        current.field === field
+          ? { field, direction: current.direction === 'asc' ? 'desc' : 'asc' }
+          : { field, direction: 'asc' }
+      )
+      setPage(0)
+    },
+  }
+
+  const columns: Column<Shift>[] = [
+    {
+      key: 'code',
+      header: 'Code',
+      sortable: true,
+      render: (shift) => <span className="font-mono text-xs">{shift.shiftCode}</span>,
+    },
+    { key: 'name', header: 'Name', sortable: true, render: (shift) => shift.shiftName },
+    {
+      key: 'location',
+      header: 'Location',
+      render: (shift) => shift.applicableWorkLocationName ?? 'All locations',
+    },
+    {
+      key: 'timing',
+      header: 'Timing',
+      render: (shift) => formatShiftWindow(shift),
+    },
+    {
+      key: 'days',
+      header: 'Working days',
+      render: (shift) => dayLabels(shift.workingDays),
+    },
+    {
+      key: 'weeklyOff',
+      header: 'Weekly off',
+      render: (shift) => shift.weeklyOffSummary || '-',
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (shift) => <ActiveBadge active={shift.active} />,
+    },
+    {
+      key: 'actions',
+      header: '',
+      align: 'right',
+      render: (shift) => (
+        <Link
+          to={`/dashboard/shifts/${shift.shiftId}`}
+          className="text-brand-blue hover:underline"
+        >
+          View
+        </Link>
+      ),
+    },
+  ]
 
   return (
-    <div className="max-w-6xl mx-auto space-y-4">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold text-text-primary">Shifts</h1>
-          <p className="text-text-secondary mt-1">
-            Define working hours and weekly patterns used for employee scheduling.
-          </p>
-        </div>
-        {canWrite && (
-          <Link
-            to="/dashboard/shifts/new"
-            className="inline-flex items-center justify-center px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-          >
-            New shift
-          </Link>
-        )}
-      </div>
+    <div className="space-y-4">
+      <PageHeader
+        title="Shifts"
+        description="Define working hours and weekly patterns used for employee scheduling."
+        actions={
+          canWrite ? (
+            <Link
+              to="/dashboard/shifts/new"
+              className="inline-flex items-center justify-center rounded-lg bg-brand-blue px-4 py-2 text-sm font-medium text-white hover:bg-brand-blue/90"
+            >
+              New shift
+            </Link>
+          ) : undefined
+        }
+      />
 
-      <form
+      <Card as="form"
         onSubmit={handleSearch}
-        className="bg-white rounded-xl border border-border-default shadow-sm p-4 flex flex-col gap-3 sm:flex-row sm:items-end"
+        className="p-4 flex flex-col gap-3 sm:flex-row sm:items-end" padded={false}
       >
         <label className="block text-sm font-medium text-text-secondary flex-1">
           Search
@@ -149,132 +203,35 @@ export function ShiftsPage() {
         >
           Apply
         </button>
-      </form>
+      </Card>
 
-      {shiftsQuery.isLoading && (
-        <div className="bg-white rounded-xl border border-border-default shadow-sm p-6 text-text-secondary">
-          Loading shifts...
-        </div>
-      )}
-
-      {shiftsQuery.isError && (
-        <div className="bg-white rounded-xl border border-border-default shadow-sm p-6">
-          <p className="text-red-700 text-sm">Unable to load shifts.</p>
-          <button
-            type="button"
-            onClick={() => shiftsQuery.refetch()}
-            className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-          >
-            Retry
-          </button>
-        </div>
-      )}
-
-      {shiftsQuery.isSuccess && (
-        <div className="bg-white rounded-xl border border-border-default shadow-sm overflow-hidden">
-          {shifts.length === 0 ? (
-            <div className="p-6 text-center">
-              <p className="text-text-secondary">No shifts found.</p>
-              {canWrite && (
-                <Link
-                  to="/dashboard/shifts/new"
-                  className="mt-3 inline-flex items-center justify-center px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-                >
-                  Create the first shift
-                </Link>
-              )}
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-border-default">
-                <thead className="bg-surface-bg">
-                  <tr>
-                    {[
-                      'Code',
-                      'Name',
-                      'Location',
-                      'Timing',
-                      'Working days',
-                      'Weekly off',
-                      'Status',
-                      '',
-                    ].map(
-                      (header) => (
-                        <th
-                          key={header || 'actions'}
-                          scope="col"
-                          className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-text-muted"
-                        >
-                          {header}
-                        </th>
-                      )
-                    )}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border-subtle">
-                  {shifts.map((shift: Shift) => (
-                    <tr key={shift.shiftId}>
-                      <td className="px-4 py-3 text-sm font-mono text-text-secondary">
-                        {shift.shiftCode}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-primary">{shift.shiftName}</td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">
-                        {shift.applicableWorkLocationName ?? 'All locations'}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">
-                        {formatShiftWindow(shift)}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">
-                        {dayLabels(shift.workingDays)}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-text-secondary">
-                        {shift.weeklyOffSummary || '-'}
-                      </td>
-                      <td className="px-4 py-3 text-sm">
-                        <StatusBadge active={shift.active} />
-                      </td>
-                      <td className="px-4 py-3 text-right text-sm">
-                        <Link
-                          to={`/dashboard/shifts/${shift.shiftId}`}
-                          className="text-brand-blue hover:underline"
-                        >
-                          View
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {totalPages > 1 && (
-            <div className="flex items-center justify-between px-4 py-3 border-t border-border-default">
-              <p className="text-sm text-text-secondary">
-                Page {page + 1} of {totalPages}
-              </p>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={page === 0}
-                  onClick={() => setPage((current) => Math.max(current - 1, 0))}
-                  className="px-3 py-1.5 text-sm font-medium text-text-secondary bg-white border border-border-default rounded-lg hover:bg-surface-hover disabled:opacity-50"
-                >
-                  Previous
-                </button>
-                <button
-                  type="button"
-                  disabled={page + 1 >= totalPages}
-                  onClick={() => setPage((current) => current + 1)}
-                  className="px-3 py-1.5 text-sm font-medium text-text-secondary bg-white border border-border-default rounded-lg hover:bg-surface-hover disabled:opacity-50"
-                >
-                  Next
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
+      <DataTable
+        data={shiftsQuery.data?.content}
+        columns={columns}
+        rowKey={(shift) => shift.shiftId}
+        loading={shiftsQuery.isLoading}
+        error={shiftsQuery.isError ? shiftsQuery.error : undefined}
+        onRetry={() => shiftsQuery.refetch()}
+        sort={sortProps}
+        caption="Shifts"
+        empty={{
+          title: 'No shifts found.',
+          description: 'Adjust the filters or create the first shift.',
+          action: canWrite
+            ? { label: 'Create the first shift', to: '/dashboard/shifts/new' }
+            : undefined,
+        }}
+        pagination={
+          shiftsQuery.data
+            ? {
+                page: shiftsQuery.data.page,
+                totalPages: shiftsQuery.data.totalPages,
+                totalElements: shiftsQuery.data.totalElements,
+                onPageChange: setPage,
+              }
+            : undefined
+        }
+      />
     </div>
   )
 }

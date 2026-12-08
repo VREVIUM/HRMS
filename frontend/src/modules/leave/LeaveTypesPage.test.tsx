@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { ToastProvider } from '../../components/ui/Toast'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -70,11 +71,13 @@ function renderPage() {
     },
   })
   return render(
+    <ToastProvider>
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
         <LeaveTypesPage />
       </MemoryRouter>
     </QueryClientProvider>
+    </ToastProvider>
   )
 }
 
@@ -92,7 +95,6 @@ describe('LeaveTypesPage', () => {
       data: casualLeave,
     } as AxiosResponse)
     vi.mocked(api.delete).mockResolvedValue({ data: undefined } as AxiosResponse)
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
   })
 
   it('lists configured leave types with paid and status flags', async () => {
@@ -159,6 +161,9 @@ describe('LeaveTypesPage', () => {
     const row = (await screen.findByText('Casual Leave')).closest('tr')
     expect(row).not.toBeNull()
     await user.click(within(row!).getByRole('button', { name: 'Delete' }))
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' })
+    )
 
     await waitFor(() =>
       expect(api.delete).toHaveBeenCalledWith('/leave/types/type-1')

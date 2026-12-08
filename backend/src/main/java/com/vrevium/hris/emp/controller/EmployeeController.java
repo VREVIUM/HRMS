@@ -1,6 +1,7 @@
 package com.vrevium.hris.emp.controller;
 
 import com.vrevium.hris.common.dto.PageResponse;
+import com.vrevium.hris.common.sort.AllowedSort;
 import com.vrevium.hris.emp.dto.EmployeeDetailResponse;
 import com.vrevium.hris.emp.dto.EmployeeProvisionResponse;
 import com.vrevium.hris.emp.dto.EmployeeRequest;
@@ -28,6 +29,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -35,6 +37,13 @@ import java.util.UUID;
 public class EmployeeController {
 
     private static final int MAX_PAGE_SIZE = 100;
+    private static final Map<String, String> SORTABLE_FIELDS = Map.of(
+            "name", "firstName",
+            "code", "employeeCode",
+            "department", "departmentId",
+            "designation", "designationId",
+            "status", "employmentStatus",
+            "joiningDate", "dateOfJoining");
 
     private final EmployeeService employeeService;
     private final EmployeeUserProvisioningService provisioningService;
@@ -57,6 +66,8 @@ public class EmployeeController {
             @RequestParam(required = false) UUID branchId,
             @RequestParam(required = false) String employmentStatus,
             @RequestParam(required = false) UUID reportingManagerId,
+            @RequestParam(required = false) String sort,
+            @RequestParam(required = false) String direction,
             @AuthenticationPrincipal AuthenticatedUser principal) {
         return employeeService.list(
                 principal,
@@ -69,7 +80,11 @@ public class EmployeeController {
                 PageRequest.of(
                         Math.max(page, 0),
                         Math.min(Math.max(size, 1), MAX_PAGE_SIZE),
-                        Sort.by(Sort.Order.asc("firstName"), Sort.Order.asc("lastName"))));
+                        AllowedSort.resolve(
+                                sort,
+                                direction,
+                                SORTABLE_FIELDS,
+                                Sort.by(Sort.Order.asc("firstName"), Sort.Order.asc("lastName")))));
     }
 
     @GetMapping("/me")

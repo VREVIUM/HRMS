@@ -1,6 +1,7 @@
 package com.vrevium.hris.lev.controller;
 
 import com.vrevium.hris.common.dto.PageResponse;
+import com.vrevium.hris.common.sort.AllowedSort;
 import com.vrevium.hris.lev.dto.LeaveApplyRequest;
 import com.vrevium.hris.lev.dto.LeaveCancelRequest;
 import com.vrevium.hris.lev.dto.LeaveRequestDetailResponse;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -32,6 +34,12 @@ import java.util.UUID;
 public class LeaveRequestController {
 
     private static final int MAX_PAGE_SIZE = 100;
+    private static final Map<String, String> SORTABLE_FIELDS = Map.of(
+            "startDate", "startDate",
+            "endDate", "endDate",
+            "status", "requestStatus",
+            "days", "totalDays",
+            "appliedAt", "appliedAt");
 
     private final LeaveRequestService requestService;
 
@@ -77,6 +85,8 @@ public class LeaveRequestController {
             @RequestParam(required = false) LocalDate to,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String sort,
+            @RequestParam(required = false) String direction,
             @AuthenticationPrincipal AuthenticatedUser principal) {
         return requestService.list(
                 status,
@@ -87,8 +97,11 @@ public class LeaveRequestController {
                 PageRequest.of(
                         Math.max(page, 0),
                         Math.min(Math.max(size, 1), MAX_PAGE_SIZE),
-                        Sort.by(Sort.Direction.DESC, "appliedAt")
-                                .and(Sort.by(Sort.Direction.DESC, "createdAt"))),
+                        AllowedSort.resolve(
+                                sort,
+                                direction,
+                                SORTABLE_FIELDS,
+                                Sort.by(Sort.Direction.DESC, "appliedAt"))),
                 principal);
     }
 
