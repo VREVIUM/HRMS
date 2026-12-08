@@ -49,6 +49,8 @@ interface NavigationItem {
   href: string
   end: boolean
   icon: LucideIcon
+  /** Colour applied to this sub-menu icon only. */
+  iconClassName?: string
   permission?: string
   anyPermissions?: string[]
   roles?: string[]
@@ -83,6 +85,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
     items: [
       {
         name: 'My Profile',
+        iconClassName: 'text-emerald-400',
         href: '/dashboard/my-profile',
         end: false,
         permission: 'EMPLOYEE_READ_SELF',
@@ -90,6 +93,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
       },
       {
         name: 'My Attendance',
+        iconClassName: 'text-blue-400',
         href: '/dashboard/attendance/my',
         end: false,
         permission: 'ATTENDANCE_SELF_READ',
@@ -97,6 +101,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
       },
       {
         name: 'My Leave',
+        iconClassName: 'text-amber-400',
         href: '/dashboard/leave/my',
         end: false,
         anyPermissions: ['LEAVE_REQUEST_SELF_READ', 'LEAVE_REQUEST_SELF_CREATE'],
@@ -104,6 +109,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
       },
       {
         name: 'My Shift',
+        iconClassName: 'text-purple-400',
         href: '/dashboard/my-shift',
         end: false,
         permission: 'SHIFT_SELF_READ',
@@ -111,6 +117,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
       },
       {
         name: 'My Regularizations',
+        iconClassName: 'text-pink-400',
         href: '/dashboard/attendance/regularization',
         end: false,
         permission: 'ATTENDANCE_REGULARIZATION_SELF_CREATE',
@@ -126,6 +133,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
     items: [
       {
         name: 'My Team',
+        iconClassName: 'text-sky-400',
         href: '/dashboard/my-team',
         end: false,
         permission: 'EMPLOYEE_READ_TEAM',
@@ -133,6 +141,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
       },
       {
         name: 'Employees',
+        iconClassName: 'text-violet-400',
         href: '/dashboard/employees',
         end: false,
         permission: 'EMPLOYEE_READ',
@@ -140,6 +149,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
       },
       {
         name: 'Shifts',
+        iconClassName: 'text-fuchsia-400',
         href: '/dashboard/shifts',
         end: false,
         permission: 'SHIFT_READ',
@@ -155,6 +165,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
     items: [
       {
         name: 'Leave Approvals',
+        iconClassName: 'text-green-400',
         href: '/dashboard/leave/approvals',
         end: false,
         permission: 'LEAVE_REQUEST_APPROVE',
@@ -162,6 +173,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
       },
       {
         name: 'Attendance Review',
+        iconClassName: 'text-orange-400',
         href: '/dashboard/attendance/records',
         end: false,
         anyPermissions: ['ATTENDANCE_READ', 'ATTENDANCE_TEAM_READ'],
@@ -169,6 +181,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
       },
       {
         name: 'Regularization Review',
+        iconClassName: 'text-rose-400',
         href: '/dashboard/attendance/regularization/review',
         end: false,
         permission: 'ATTENDANCE_REGULARIZATION_REVIEW',
@@ -184,6 +197,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
     items: [
       {
         name: 'Attendance Policy',
+        iconClassName: 'text-cyan-400',
         href: '/dashboard/attendance/policy',
         end: false,
         permission: 'ATTENDANCE_POLICY_READ',
@@ -191,6 +205,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
       },
       {
         name: 'Holidays',
+        iconClassName: 'text-amber-300',
         href: '/dashboard/attendance/holidays',
         end: false,
         permission: 'ATTENDANCE_POLICY_READ',
@@ -198,6 +213,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
       },
       {
         name: 'Period Locks',
+        iconClassName: 'text-red-400',
         href: '/dashboard/attendance/period-locks',
         end: false,
         permission: 'ATTENDANCE_PERIOD_LOCK_WRITE',
@@ -205,6 +221,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
       },
       {
         name: 'Leave Types',
+        iconClassName: 'text-teal-400',
         href: '/dashboard/leave/types',
         end: false,
         permission: 'LEAVE_TYPE_READ',
@@ -212,6 +229,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
       },
       {
         name: 'Leave Policies',
+        iconClassName: 'text-lime-400',
         href: '/dashboard/leave/policies',
         end: false,
         permission: 'LEAVE_POLICY_READ',
@@ -219,6 +237,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
       },
       {
         name: 'Leave Balances',
+        iconClassName: 'text-violet-300',
         href: '/dashboard/leave/balances',
         end: false,
         anyPermissions: [
@@ -239,6 +258,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
     items: [
       {
         name: 'Organization Profile',
+        iconClassName: 'text-indigo-400',
         href: '/dashboard/organization/profile',
         end: false,
         permission: 'ORG_PROFILE_READ',
@@ -246,6 +266,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
       },
       {
         name: 'Departments',
+        iconClassName: 'text-blue-400',
         href: '/dashboard/organization/departments',
         end: false,
         permission: 'ORG_DEPARTMENT_READ',
@@ -253,6 +274,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
       },
       {
         name: 'Designations',
+        iconClassName: 'text-purple-400',
         href: '/dashboard/organization/designations',
         end: false,
         permission: 'ORG_DESIGNATION_READ',
@@ -260,6 +282,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
       },
       {
         name: 'Branches',
+        iconClassName: 'text-teal-400',
         href: '/dashboard/organization/branches',
         end: false,
         permission: 'ORG_BRANCH_READ',
@@ -267,6 +290,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
       },
       {
         name: 'Work Locations',
+        iconClassName: 'text-sky-400',
         href: '/dashboard/organization/work-locations',
         end: false,
         permission: 'ORG_WORK_LOCATION_READ',
@@ -274,6 +298,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
       },
       {
         name: 'Employment Types',
+        iconClassName: 'text-orange-400',
         href: '/dashboard/organization/employment-types',
         end: false,
         permission: 'ORG_EMPLOYMENT_TYPE_READ',
@@ -289,6 +314,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
     items: [
       {
         name: 'Operations',
+        iconClassName: 'text-blue-400',
         href: '/dashboard/operations',
         end: false,
         permission: 'SCHEDULER_JOB_RUN',
@@ -296,6 +322,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
       },
       {
         name: 'Audit Log',
+        iconClassName: 'text-slate-400',
         href: '/dashboard/audit-log',
         end: false,
         permission: 'AUDIT_LOG_READ',
@@ -311,6 +338,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
     items: [
       {
         name: 'Tenants',
+        iconClassName: 'text-cyan-400',
         href: '/dashboard/platform/tenants',
         end: false,
         roles: ['PLATFORM_ADMIN'],
@@ -318,6 +346,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
       },
       {
         name: 'Platform Audit',
+        iconClassName: 'text-amber-400',
         href: '/dashboard/platform/audit',
         end: false,
         roles: ['PLATFORM_ADMIN'],
@@ -325,6 +354,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
       },
       {
         name: 'System Health',
+        iconClassName: 'text-green-400',
         href: '/dashboard/health',
         end: false,
         roles: ['PLATFORM_ADMIN'],
@@ -395,7 +425,7 @@ function SidebarFlyout({ group, top, onHoverChange, onNavigate }: SidebarFlyoutP
       role="group"
       aria-label={group.title}
       style={{ top, left: '4.75rem' }}
-      className="sidebar-scrollbar fixed z-50 max-h-[calc(100vh-1rem)] w-60 overflow-y-auto rounded-lg border border-white/10 bg-brand-navy p-1.5 shadow-xl ring-1 ring-black/30"
+      className="sidebar-scrollbar fixed z-50 max-h-[calc(100vh-1rem)] w-fit min-w-48 max-w-xs overflow-y-auto rounded-lg border border-white/10 bg-brand-navy p-1.5 shadow-xl ring-1 ring-black/30"
       onMouseEnter={() => onHoverChange(true)}
       onMouseLeave={() => onHoverChange(false)}
     >
@@ -419,8 +449,12 @@ function SidebarFlyout({ group, top, onHoverChange, onNavigate }: SidebarFlyoutP
                   }`
                 }
               >
-                <Icon className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
-                <span className="truncate">{item.name}</span>
+                <Icon
+                  className={`h-4 w-4 shrink-0 ${item.iconClassName ?? 'text-slate-400'}`}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                />
+                <span className="whitespace-nowrap">{item.name}</span>
               </NavLink>
             </li>
           )
@@ -625,7 +659,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
         )}
 
         <nav
-          className="sidebar-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 py-4"
+          className="sidebar-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 py-4"
           aria-label="Main navigation"
         >
           <h2 id="sidebar-title" className="sr-only">
@@ -746,7 +780,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                           key: isOpen ? null : group.key,
                         })
                       }
-                      className={`flex w-full items-center gap-2.5 rounded-md py-2 pl-2.5 pr-1.5 text-[13px] font-medium transition-colors ${
+                      className={`flex w-full items-center gap-2 rounded-md py-2 pl-2 pr-0.5 text-[13px] font-medium transition-colors ${
                         isOpen || groupActive
                           ? 'text-white'
                           : 'text-slate-300 hover:bg-white/5 hover:text-white'
@@ -772,7 +806,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                         isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
                       }`}
                     >
-                      <ul className="ml-5 space-y-0.5 overflow-hidden border-l border-white/10 pl-2 pt-0.5">
+                      <ul className="ml-1.5 space-y-0.5 overflow-hidden pt-0.5">
                         {group.items.map((item) => {
                           const ItemIcon = item.icon
                           return (
@@ -782,7 +816,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                                 end={item.end}
                                 onClick={closeDrawer}
                                 className={({ isActive }) =>
-                                  `flex items-center gap-2 rounded-r-md border-l-4 py-2 pl-2.5 pr-2 text-[13px] transition-colors ${
+                                  `flex items-center gap-1.5 rounded-r-md border-l-2 py-1.5 pl-2 pr-1 text-xs transition-colors ${
                                     isActive
                                       ? 'border-brand-teal bg-white/10 font-medium text-white'
                                       : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white'
@@ -790,11 +824,13 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                                 }
                               >
                                 <ItemIcon
-                                  className="h-4 w-4 shrink-0"
+                                  className={`h-3.5 w-3.5 shrink-0 ${
+                                    item.iconClassName ?? 'text-slate-400'
+                                  }`}
                                   strokeWidth={2}
                                   aria-hidden="true"
                                 />
-                                <span className="truncate">{item.name}</span>
+                                <span>{item.name}</span>
                               </NavLink>
                             </li>
                           )
@@ -875,7 +911,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
       <aside
         aria-label="Main navigation"
         className={`fixed inset-y-0 left-0 z-40 hidden flex-col bg-brand-navy text-slate-300 transition-all duration-300 ease-in-out lg:flex ${
-          collapsed ? 'lg:w-[68px]' : 'lg:w-[220px]'
+          collapsed ? 'lg:w-[68px]' : 'lg:w-[210px]'
         }`}
       >
         {sidebarContent(collapsed, false)}
@@ -887,7 +923,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
       <div
         className={`transition-all duration-300 ease-in-out ${
-          collapsed ? 'lg:pl-[68px]' : 'lg:pl-[220px]'
+          collapsed ? 'lg:pl-[68px]' : 'lg:pl-[200px]'
         }`}
       >
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border-default bg-white px-4 sm:px-6">
