@@ -48,15 +48,14 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     steps:
-      # Force Git protocol v1 to avoid SHA-256 negotiation issues with git 2.56.1 on ubuntu-26.04.
-      - name: Configure Git protocol
-        run: git config --global protocol.version 1
-
       - name: Checkout
         uses: actions/checkout@v4.2.2
         with:
           # Full history needed for PR merge refs and any git operations in tests.
           fetch-depth: 0
+        env:
+          # Force Git protocol v1 to avoid SHA-256 negotiation issues with git 2.56.1 on ubuntu-26.04.
+          GIT_CONFIG_GLOBAL: "protocol.version=1"
 
       - name: Set up Java 21
         uses: actions/setup-java@v4
@@ -81,16 +80,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      # Force Git protocol v1 to avoid SHA-256 negotiation issues.
-      - name: Configure Git protocol
-        run: git config --global protocol.version 1
-
       - name: Checkout
         uses: actions/checkout@v4.2.2
         with:
           # Full history/branches so origin/<base-branch> exists for the
           # contract diff on both pull_request and push events.
           fetch-depth: 0
+        env:
+          # Force Git protocol v1 to avoid SHA-256 negotiation issues with git 2.56.1 on ubuntu-26.04.
+          GIT_CONFIG_GLOBAL: "protocol.version=1"
 
       # Keep the regenerated snapshot byte-identical on every platform. The IT
       # writes LF, and the committed baseline is LF too.
@@ -125,14 +123,13 @@ jobs:
       # Required for the action to read the PR and publish its summary/comment.
       pull-requests: write
     steps:
-      # Force Git protocol v1 to avoid SHA-256 negotiation issues.
-      - name: Configure Git protocol
-        run: git config --global protocol.version 1
-
       - name: Checkout
         uses: actions/checkout@v4.2.2
         with:
           fetch-depth: 0
+        env:
+          # Force Git protocol v1 to avoid SHA-256 negotiation issues with git 2.56.1 on ubuntu-26.04.
+          GIT_CONFIG_GLOBAL: "protocol.version=1"
       - name: Fail on new high or critical vulnerabilities
         uses: actions/dependency-review-action@v4
         with:
@@ -143,14 +140,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      # Force Git protocol v1 to avoid SHA-256 negotiation issues.
-      - name: Configure Git protocol
-        run: git config --global protocol.version 1
-
       - name: Checkout
         uses: actions/checkout@v4.2.2
         with:
           fetch-depth: 0
+        env:
+          # Force Git protocol v1 to avoid SHA-256 negotiation issues with git 2.56.1 on ubuntu-26.04.
+          GIT_CONFIG_GLOBAL: "protocol.version=1"
       - name: Reject committed private keys and AWS access keys
         shell: bash
         run: |
@@ -194,15 +190,14 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      # Force Git protocol v1 to avoid SHA-256 negotiation issues.
-      - name: Configure Git protocol
-        run: git config --global protocol.version 1
-
       - name: Checkout
         uses: actions/checkout@v4.2.2
         with:
           # Full history needed for PR merge refs.
           fetch-depth: 0
+        env:
+          # Force Git protocol v1 to avoid SHA-256 negotiation issues with git 2.56.1 on ubuntu-26.04.
+          GIT_CONFIG_GLOBAL: "protocol.version=1"
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
