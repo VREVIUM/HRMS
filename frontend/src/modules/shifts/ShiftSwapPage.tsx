@@ -9,7 +9,11 @@ import { Modal } from '../../components/ui/Modal'
 import { useToast } from '../../components/ui/toastContext'
 import { useAuth } from '../../auth/AuthContext'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
-import { fieldClasses } from '../../components/ui/fieldStyles'
+import {
+  SelectField,
+  TextAreaField,
+  TextField,
+} from '../../components/FormFields'
 import { StatusBadge } from '../../components/StatusBadge'
 import { fetchEmployees } from '../employees/api'
 import {
@@ -96,24 +100,44 @@ export function ShiftSwapPage() {
 
   const columns: Column<ShiftSwap>[] = useMemo(
     () => [
-      { key: 'date', header: 'Date', render: (swap) => swap.swapDate },
+      {
+        key: 'date',
+        header: 'Date',
+        render: (swap) => (
+          <span className="whitespace-nowrap">{swap.swapDate}</span>
+        ),
+      },
       {
         key: 'requester',
         header: 'Requester',
-        render: (swap) =>
-          swap.requesterName
-            ? `${swap.requesterName} (${swap.requesterCode})`
-            : swap.requesterCode,
+        render: (swap) => (
+          <span className="whitespace-nowrap">
+            {swap.requesterName
+              ? `${swap.requesterName} (${swap.requesterCode})`
+              : swap.requesterCode}
+          </span>
+        ),
       },
       {
         key: 'target',
         header: 'Swap with',
-        render: (swap) =>
-          swap.targetName
-            ? `${swap.targetName} (${swap.targetCode})`
-            : swap.targetCode,
+        render: (swap) => (
+          <span className="whitespace-nowrap">
+            {swap.targetName
+              ? `${swap.targetName} (${swap.targetCode})`
+              : swap.targetCode}
+          </span>
+        ),
       },
-      { key: 'reason', header: 'Reason', render: (swap) => swap.reason },
+      {
+        key: 'reason',
+        header: 'Reason',
+        render: (swap) => (
+          <span className="block min-w-[220px] max-w-[360px]">
+            {swap.reason}
+          </span>
+        ),
+      },
       {
         key: 'status',
         header: 'Status',
@@ -198,20 +222,21 @@ export function ShiftSwapPage() {
       />
 
       <Card padded={false} className="p-4">
-        <label className="block max-w-xs text-sm font-medium text-text-secondary">
-          Status
-          <select
-            className={fieldClasses()}
+        <div className="max-w-xs">
+          <SelectField
+            label="Status"
+            name="swap-status"
             value={status}
-            onChange={(event) => setStatus(event.target.value)}
-          >
-            <option value="">All statuses</option>
-            <option value="PENDING">Pending</option>
-            <option value="APPROVED">Approved</option>
-            <option value="REJECTED">Rejected</option>
-            <option value="CANCELLED">Cancelled</option>
-          </select>
-        </label>
+            onChange={setStatus}
+            options={[
+              { value: '', label: 'All statuses' },
+              { value: 'PENDING', label: 'Pending' },
+              { value: 'APPROVED', label: 'Approved' },
+              { value: 'REJECTED', label: 'Rejected' },
+              { value: 'CANCELLED', label: 'Cancelled' },
+            ]}
+          />
+        </div>
       </Card>
 
       <DataTable
@@ -273,24 +298,20 @@ export function ShiftSwapPage() {
             }
             loading={employeesQuery.isLoading}
           />
-          <label className="block text-sm font-medium text-text-secondary">
-            Date
-            <input
-              type="date"
-              className={fieldClasses()}
-              value={swapDate}
-              onChange={(event) => setSwapDate(event.target.value)}
-            />
-          </label>
-          <label className="block text-sm font-medium text-text-secondary">
-            Reason
-            <textarea
-              rows={3}
-              className={fieldClasses()}
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-            />
-          </label>
+          <TextField
+            label="Date"
+            name="swapDate"
+            type="date"
+            value={swapDate}
+            onChange={(event) => setSwapDate(event.target.value)}
+          />
+          <TextAreaField
+            label="Reason"
+            name="swap-reason"
+            rows={3}
+            value={reason}
+            onChange={setReason}
+          />
         </div>
       </Modal>
     </div>

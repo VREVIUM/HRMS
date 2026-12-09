@@ -85,8 +85,8 @@ const record: AttendanceRecord = {
   expectedEndAt: null,
   checkInAt: '2026-12-01T09:00:00Z',
   checkOutAt: '2026-12-01T18:00:00Z',
-  checkInSource: 'HR',
-  checkOutSource: 'HR',
+  checkInSource: 'HR_MANUAL',
+  checkOutSource: 'HR_MANUAL',
   breakMinutes: 60,
   workedMinutes: 480,
   lateMinutes: 0,
@@ -166,7 +166,7 @@ describe('AttendanceListPage', () => {
     expect(await screen.findByText('Asha Rao')).toBeInTheDocument()
     expect(screen.getByText('VRE-0001')).toBeInTheDocument()
     expect(screen.getAllByText('Present').length).toBeGreaterThan(0)
-    expect(screen.getByText('HR')).toBeInTheDocument()
+    expect(screen.getByText('HR manual')).toBeInTheDocument()
   })
 
   it('shows an empty state when no records match', async () => {

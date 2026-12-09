@@ -8,7 +8,7 @@ import { Skeleton } from '../../components/ui/Skeleton'
 import { useToast } from '../../components/ui/toastContext'
 import { useAuth } from '../../auth/AuthContext'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
-import { fieldClasses } from '../../components/ui/fieldStyles'
+import { TextField } from '../../components/FormFields'
 import {
   fetchLeaveTypes,
   fetchMaternityPaternityPolicy,
@@ -97,93 +97,85 @@ function StatutoryForm({
             disabled={!canWrite}
           />
         </div>
-        <label className="text-sm font-medium text-text-secondary">
-          Maximum weeks
-          <input
-            type="number"
-            min={1}
-            max={104}
-            className={fieldClasses()}
-            value={maxWeeks}
-            disabled={!canWrite}
-            onChange={(event) => setMaxWeeks(Number(event.target.value))}
-          />
-        </label>
-        <label className="text-sm font-medium text-text-secondary">
-          Eligibility (months)
-          <input
-            type="number"
-            min={0}
-            max={120}
-            className={fieldClasses()}
-            value={eligibilityMonths}
-            disabled={!canWrite}
-            onChange={(event) =>
-              setEligibilityMonths(Number(event.target.value))
-            }
-          />
-        </label>
-        <label className="text-sm font-medium text-text-secondary">
-          Salary paid (%)
-          <input
-            type="number"
-            min={0.01}
-            max={100}
-            step="0.01"
-            className={fieldClasses()}
-            value={salaryPercent}
-            disabled={!canWrite}
-            onChange={(event) => setSalaryPercent(Number(event.target.value))}
-          />
-        </label>
-        <label className="text-sm font-medium text-text-secondary">
-          Pre-delivery weeks
-          <input
-            type="number"
-            min={0}
-            max={52}
-            className={fieldClasses()}
-            value={preDeliveryWeeks}
-            disabled={!canWrite}
-            onChange={(event) =>
-              setPreDeliveryWeeks(Number(event.target.value))
-            }
-          />
-        </label>
-        <label className="text-sm font-medium text-text-secondary">
-          Post-delivery weeks
-          <input
-            type="number"
-            min={0}
-            max={52}
-            className={fieldClasses()}
-            value={postDeliveryWeeks}
-            disabled={!canWrite}
-            onChange={(event) =>
-              setPostDeliveryWeeks(Number(event.target.value))
-            }
-          />
-        </label>
-        <label className="flex items-center gap-2 text-sm text-text-secondary">
-          <input
-            type="checkbox"
-            checked={requiresMedicalCertificate}
-            disabled={!canWrite}
-            onChange={(event) =>
-              setRequiresMedicalCertificate(event.target.checked)
-            }
-          />
-          Medical certificate required
-        </label>
-        <label className="flex items-center gap-2 text-sm text-text-secondary">
-          <input
-            type="checkbox"
-            checked={active}
-            disabled={!canWrite}
-            onChange={(event) => setActive(event.target.checked)}
-          />
-          Active
-        </label>
+        <TextField
+          label="Maximum weeks"
+          name="maxWeeks"
+          type="number"
+          min={1}
+          max={104}
+          value={maxWeeks}
+          disabled={!canWrite}
+          onChange={(event) => setMaxWeeks(Number(event.target.value))}
+        />
+        <TextField
+          label="Eligibility (months)"
+          name="eligibilityMonths"
+          type="number"
+          min={0}
+          max={120}
+          value={eligibilityMonths}
+          disabled={!canWrite}
+          onChange={(event) =>
+            setEligibilityMonths(Number(event.target.value))
+          }
+        />
+        <TextField
+          label="Salary paid (%)"
+          name="salaryPercent"
+          type="number"
+          min={0.01}
+          max={100}
+          step="0.01"
+          value={salaryPercent}
+          disabled={!canWrite}
+          onChange={(event) => setSalaryPercent(Number(event.target.value))}
+        />
+        <TextField
+          label="Pre-delivery weeks"
+          name="preDeliveryWeeks"
+          type="number"
+          min={0}
+          max={52}
+          value={preDeliveryWeeks}
+          disabled={!canWrite}
+          onChange={(event) =>
+            setPreDeliveryWeeks(Number(event.target.value))
+          }
+        />
+        <TextField
+          label="Post-delivery weeks"
+          name="postDeliveryWeeks"
+          type="number"
+          min={0}
+          max={52}
+          value={postDeliveryWeeks}
+          disabled={!canWrite}
+          onChange={(event) =>
+            setPostDeliveryWeeks(Number(event.target.value))
+          }
+        />
+        <div className="flex flex-wrap items-center gap-6 border-t border-border-subtle pt-4 sm:col-span-2">
+          <label className="flex items-center gap-2 text-sm text-text-secondary">
+            <input
+              type="checkbox"
+              checked={requiresMedicalCertificate}
+              disabled={!canWrite}
+              onChange={(event) =>
+                setRequiresMedicalCertificate(event.target.checked)
+              }
+            />
+            Medical certificate required
+          </label>
+          <label className="flex items-center gap-2 text-sm text-text-secondary">
+            <input
+              type="checkbox"
+              checked={active}
+              disabled={!canWrite}
+              onChange={(event) => setActive(event.target.checked)}
+            />
+            Active
+          </label>
+        </div>
       </div>
       {canWrite && (
         <div className="mt-5 flex justify-end">

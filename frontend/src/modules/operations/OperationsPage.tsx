@@ -30,6 +30,9 @@ const JOB_LABELS: Record<string, string> = {
   AUTO_ABSENT_MARKER: 'Auto absent marker',
   LEAVE_ACCRUAL: 'Leave accrual',
   AUDIT_RETENTION: 'Audit retention',
+  LEAVE_CARRY_FORWARD: 'Leave carry-forward',
+  OVERTIME_CALCULATION: 'Overtime calculation',
+  MISSING_PUNCH_DETECTION: 'Missing punch detection',
 }
 
 const JOB_DESCRIPTIONS: Record<string, string> = {
@@ -37,6 +40,12 @@ const JOB_DESCRIPTIONS: Record<string, string> = {
     'Marks the previous working day absent for employees with no attendance record.',
   LEAVE_ACCRUAL: 'Adds this month’s leave entitlement to each active employee’s ledger.',
   AUDIT_RETENTION: 'Deletes this tenant’s audit events older than the retention window.',
+  LEAVE_CARRY_FORWARD:
+    'Carries forward or lapses unused leave at the start of the leave year.',
+  OVERTIME_CALCULATION:
+    'Calculates overtime and comp-off credits from the previous day’s attendance.',
+  MISSING_PUNCH_DETECTION:
+    'Flags completed shifts that are missing a check-in or check-out.',
 }
 
 const STATUS_TONES: Record<LastRun['status'], BadgeTone> = {
@@ -101,10 +110,10 @@ export function OperationsPage() {
       <div className="space-y-4">
         <PageHeader
           title="Operations"
-          description="Run the scheduled attendance, leave and audit-retention jobs for this tenant, and check their last result."
+          description="Run the scheduled attendance, overtime, leave and audit-retention jobs for this tenant, and check their last result."
         />
 
-        {jobsQuery.isLoading && <SkeletonCards count={3} />}
+        {jobsQuery.isLoading && <SkeletonCards count={6} />}
 
         {jobsQuery.isError && (
           <ErrorState

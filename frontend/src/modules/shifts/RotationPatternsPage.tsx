@@ -9,7 +9,7 @@ import { useToast } from '../../components/ui/toastContext'
 import { useConfirm } from '../../components/ui/useConfirm'
 import { useAuth } from '../../auth/AuthContext'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
-import { fieldClasses } from '../../components/ui/fieldStyles'
+import { TextAreaField, TextField } from '../../components/FormFields'
 import { ActiveBadge } from '../../components/StatusBadge'
 import { fetchEmployees } from '../employees/api'
 import {
@@ -337,39 +337,33 @@ export function RotationPatternsPage() {
         }
       >
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="text-sm font-medium text-text-secondary">
-            Code
-            <input
-              className={fieldClasses()}
-              value={draft.patternCode}
-              onChange={(event) =>
-                setDraft({ ...draft, patternCode: event.target.value })
-              }
-            />
-          </label>
-          <label className="text-sm font-medium text-text-secondary">
-            Name
-            <input
-              className={fieldClasses()}
-              value={draft.patternName}
-              onChange={(event) =>
-                setDraft({ ...draft, patternName: event.target.value })
-              }
-            />
-          </label>
-          <label className="text-sm font-medium text-text-secondary">
-            Cycle days
-            <input
-              type="number"
-              min={1}
-              max={366}
-              className={fieldClasses()}
-              value={draft.cycleDays}
-              onChange={(event) =>
-                setDraft({ ...draft, cycleDays: Number(event.target.value) })
-              }
-            />
-          </label>
+          <TextField
+            label="Code"
+            name="patternCode"
+            value={draft.patternCode}
+            onChange={(event) =>
+              setDraft({ ...draft, patternCode: event.target.value })
+            }
+          />
+          <TextField
+            label="Name"
+            name="patternName"
+            value={draft.patternName}
+            onChange={(event) =>
+              setDraft({ ...draft, patternName: event.target.value })
+            }
+          />
+          <TextField
+            label="Cycle days"
+            name="cycleDays"
+            type="number"
+            min={1}
+            max={366}
+            value={draft.cycleDays}
+            onChange={(event) =>
+              setDraft({ ...draft, cycleDays: Number(event.target.value) })
+            }
+          />
           <label className="flex items-center gap-2 self-end text-sm text-text-secondary">
             <input
               type="checkbox"
@@ -408,13 +402,13 @@ export function RotationPatternsPage() {
                   loading={shiftsQuery.isLoading}
                 />
               </div>
-              <label className="w-28 text-sm font-medium text-text-secondary">
-                Days
-                <input
+              <div className="w-28">
+                <TextField
+                  label="Days"
+                  name={`rotation-days-${index}`}
                   type="number"
                   min={1}
                   max={366}
-                  className={fieldClasses()}
                   value={item.daysCount}
                   onChange={(event) =>
                     setDraft({
@@ -427,7 +421,7 @@ export function RotationPatternsPage() {
                     })
                   }
                 />
-              </label>
+              </div>
               <button
                 type="button"
                 aria-label="Remove sequence row"
@@ -460,17 +454,15 @@ export function RotationPatternsPage() {
           </button>
         </div>
 
-        <label className="mt-4 block text-sm font-medium text-text-secondary">
-          Description
-          <textarea
+        <div className="mt-4">
+          <TextAreaField
+            label="Description"
+            name="rotation-description"
             rows={2}
-            className={fieldClasses()}
             value={draft.description}
-            onChange={(event) =>
-              setDraft({ ...draft, description: event.target.value })
-            }
+            onChange={(value) => setDraft({ ...draft, description: value })}
           />
-        </label>
+        </div>
       </Modal>
 
       <Modal
@@ -515,26 +507,22 @@ export function RotationPatternsPage() {
             }
             loading={employeesQuery.isLoading}
           />
-          <label className="block text-sm font-medium text-text-secondary">
-            Start on cycle day
-            <input
-              type="number"
-              min={0}
-              max={Math.max((assigning?.cycleDays ?? 1) - 1, 0)}
-              className={fieldClasses()}
-              value={assignOffset}
-              onChange={(event) => setAssignOffset(Number(event.target.value))}
-            />
-          </label>
-          <label className="block text-sm font-medium text-text-secondary">
-            Effective from
-            <input
-              type="date"
-              className={fieldClasses()}
-              value={assignFrom}
-              onChange={(event) => setAssignFrom(event.target.value)}
-            />
-          </label>
+          <TextField
+            label="Start on cycle day"
+            name="patternOffset"
+            type="number"
+            min={0}
+            max={Math.max((assigning?.cycleDays ?? 1) - 1, 0)}
+            value={assignOffset}
+            onChange={(event) => setAssignOffset(Number(event.target.value))}
+          />
+          <TextField
+            label="Effective from"
+            name="effectiveFrom"
+            type="date"
+            value={assignFrom}
+            onChange={(event) => setAssignFrom(event.target.value)}
+          />
         </div>
       </Modal>
       {dialog}

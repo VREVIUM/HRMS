@@ -97,6 +97,9 @@ app:
     auto-absent-cron: "${SCHEDULER_AUTO_ABSENT_CRON:0 15 2 * * *}"
     leave-accrual-cron: "${SCHEDULER_LEAVE_ACCRUAL_CRON:0 30 2 1 * *}"
     retention-cron: "${SCHEDULER_RETENTION_CRON:0 0 3 * * *}"
+    leave-carry-forward-cron: "${SCHEDULER_LEAVE_CARRY_FORWARD_CRON:0 45 2 1 1 *}"
+    overtime-calculation-cron: "${SCHEDULER_OVERTIME_CALCULATION_CRON:0 10 1 * * *}"
+    missing-punch-detection-cron: "${SCHEDULER_MISSING_PUNCH_DETECTION_CRON:0 5 1 * * *}"
   audit:
     # DPDP retention window for tenant audit events (GAP-012). 0 disables the
     # purge job; platform-level events are not tenant data and are not purged.

@@ -9,7 +9,7 @@ import { Modal } from '../../components/ui/Modal'
 import { useToast } from '../../components/ui/toastContext'
 import { useAuth } from '../../auth/AuthContext'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
-import { fieldClasses } from '../../components/ui/fieldStyles'
+import { SelectField, TextField } from '../../components/FormFields'
 import { ActiveBadge, StatusBadge } from '../../components/StatusBadge'
 import { fetchEmployees } from '../employees/api'
 import {
@@ -317,44 +317,39 @@ export function LeaveEncashmentPage() {
             loading={typesQuery.isLoading}
           />
           <div className="grid gap-4 sm:grid-cols-2">
-            <label className="text-sm font-medium text-text-secondary">
-              Max encashable (%)
-              <input
-                type="number"
-                min={0.01}
-                max={100}
-                step="0.01"
-                className={fieldClasses()}
-                value={maxPercent}
-                onChange={(event) => setMaxPercent(Number(event.target.value))}
-              />
-            </label>
-            <label className="text-sm font-medium text-text-secondary">
-              Eligibility (months)
-              <input
-                type="number"
-                min={0}
-                max={120}
-                className={fieldClasses()}
-                value={eligibilityMonths}
-                onChange={(event) =>
-                  setEligibilityMonths(Number(event.target.value))
-                }
-              />
-            </label>
+            <TextField
+              label="Max encashable (%)"
+              name="maxEncashmentPercent"
+              type="number"
+              min={0.01}
+              max={100}
+              step="0.01"
+              value={maxPercent}
+              onChange={(event) => setMaxPercent(Number(event.target.value))}
+            />
+            <TextField
+              label="Eligibility (months)"
+              name="eligibilityMonths"
+              type="number"
+              min={0}
+              max={120}
+              value={eligibilityMonths}
+              onChange={(event) =>
+                setEligibilityMonths(Number(event.target.value))
+              }
+            />
           </div>
-          <label className="block text-sm font-medium text-text-secondary">
-            Rate
-            <select
-              className={fieldClasses()}
-              value={rate}
-              onChange={(event) => setRate(event.target.value as EncashmentRate)}
-            >
-              <option value="BASIC">Basic</option>
-              <option value="GROSS">Gross</option>
-              <option value="CUSTOM">Custom</option>
-            </select>
-          </label>
+          <SelectField
+            label="Rate"
+            name="encashmentRate"
+            value={rate}
+            onChange={(value) => setRate(value as EncashmentRate)}
+            options={[
+              { value: 'BASIC', label: 'Basic' },
+              { value: 'GROSS', label: 'Gross' },
+              { value: 'CUSTOM', label: 'Custom' },
+            ]}
+          />
         </div>
       </Modal>
 
@@ -410,17 +405,15 @@ export function LeaveEncashmentPage() {
             options={typeOptions}
             loading={typesQuery.isLoading}
           />
-          <label className="block text-sm font-medium text-text-secondary">
-            Days
-            <input
-              type="number"
-              min={0.5}
-              step="0.5"
-              className={fieldClasses()}
-              value={days}
-              onChange={(event) => setDays(Number(event.target.value))}
-            />
-          </label>
+          <TextField
+            label="Days"
+            name="daysRequested"
+            type="number"
+            min={0.5}
+            step="0.5"
+            value={days}
+            onChange={(event) => setDays(Number(event.target.value))}
+          />
         </div>
       </Modal>
     </div>

@@ -9,7 +9,11 @@ import { Skeleton } from '../../components/ui/Skeleton'
 import { useToast } from '../../components/ui/toastContext'
 import { useAuth } from '../../auth/AuthContext'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
-import { fieldClasses } from '../../components/ui/fieldStyles'
+import {
+  SelectField,
+  TextAreaField,
+  TextField,
+} from '../../components/FormFields'
 import { StatusBadge } from '../../components/StatusBadge'
 import { fetchEmployees } from '../employees/api'
 import {
@@ -109,144 +113,128 @@ function OvertimePolicyForm({
         description="Caps are per employee and per day; rates apply to weekday, weekend and holiday work."
       />
       <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <label className="text-sm font-medium text-text-secondary">
-          Policy name
-          <input
-            className={fieldClasses()}
-            value={policy.policyName}
-            disabled={!canWrite}
-            onChange={(event) =>
-              setPolicy({ ...policy, policyName: event.target.value })
-            }
-          />
-        </label>
-        <label className="text-sm font-medium text-text-secondary">
-          Daily cap (minutes)
-          <input
-            type="number"
-            min={1}
-            className={fieldClasses()}
-            value={policy.dailyCapMinutes}
-            disabled={!canWrite}
-            onChange={(event) =>
-              setPolicy({
-                ...policy,
-                dailyCapMinutes: Number(event.target.value),
-              })
-            }
-          />
-        </label>
-        <label className="text-sm font-medium text-text-secondary">
-          Weekly cap (minutes)
-          <input
-            type="number"
-            min={1}
-            className={fieldClasses()}
-            value={policy.weeklyCapMinutes}
-            disabled={!canWrite}
-            onChange={(event) =>
-              setPolicy({
-                ...policy,
-                weeklyCapMinutes: Number(event.target.value),
-              })
-            }
-          />
-        </label>
-        <label className="text-sm font-medium text-text-secondary">
-          Monthly cap (minutes)
-          <input
-            type="number"
-            min={1}
-            className={fieldClasses()}
-            value={policy.monthlyCapMinutes}
-            disabled={!canWrite}
-            onChange={(event) =>
-              setPolicy({
-                ...policy,
-                monthlyCapMinutes: Number(event.target.value),
-              })
-            }
-          />
-        </label>
-        <label className="text-sm font-medium text-text-secondary">
-          Minimum overtime (minutes)
-          <input
-            type="number"
-            min={1}
-            className={fieldClasses()}
-            value={policy.minimumOtMinutes}
-            disabled={!canWrite}
-            onChange={(event) =>
-              setPolicy({
-                ...policy,
-                minimumOtMinutes: Number(event.target.value),
-              })
-            }
-          />
-        </label>
-        <label className="text-sm font-medium text-text-secondary">
-          Effective from
-          <input
-            type="date"
-            className={fieldClasses()}
-            value={policy.effectiveFrom}
-            disabled={!canWrite}
-            onChange={(event) =>
-              setPolicy({ ...policy, effectiveFrom: event.target.value })
-            }
-          />
-        </label>
-        <label className="text-sm font-medium text-text-secondary">
-          Weekday multiplier
-          <input
-            type="number"
-            step="0.01"
-            min={1}
-            className={fieldClasses()}
-            value={policy.weekdayMultiplier}
-            disabled={!canWrite}
-            onChange={(event) =>
-              setPolicy({
-                ...policy,
-                weekdayMultiplier: Number(event.target.value),
-              })
-            }
-          />
-        </label>
-        <label className="text-sm font-medium text-text-secondary">
-          Weekend multiplier
-          <input
-            type="number"
-            step="0.01"
-            min={1}
-            className={fieldClasses()}
-            value={policy.weekendMultiplier}
-            disabled={!canWrite}
-            onChange={(event) =>
-              setPolicy({
-                ...policy,
-                weekendMultiplier: Number(event.target.value),
-              })
-            }
-          />
-        </label>
-        <label className="text-sm font-medium text-text-secondary">
-          Holiday multiplier
-          <input
-            type="number"
-            step="0.01"
-            min={1}
-            className={fieldClasses()}
-            value={policy.holidayMultiplier}
-            disabled={!canWrite}
-            onChange={(event) =>
-              setPolicy({
-                ...policy,
-                holidayMultiplier: Number(event.target.value),
-              })
-            }
-          />
-        </label>
+        <TextField
+          label="Policy name"
+          name="policyName"
+          value={policy.policyName}
+          disabled={!canWrite}
+          onChange={(event) =>
+            setPolicy({ ...policy, policyName: event.target.value })
+          }
+        />
+        <TextField
+          label="Daily cap (minutes)"
+          name="dailyCapMinutes"
+          type="number"
+          min={1}
+          value={policy.dailyCapMinutes}
+          disabled={!canWrite}
+          onChange={(event) =>
+            setPolicy({
+              ...policy,
+              dailyCapMinutes: Number(event.target.value),
+            })
+          }
+        />
+        <TextField
+          label="Weekly cap (minutes)"
+          name="weeklyCapMinutes"
+          type="number"
+          min={1}
+          value={policy.weeklyCapMinutes}
+          disabled={!canWrite}
+          onChange={(event) =>
+            setPolicy({
+              ...policy,
+              weeklyCapMinutes: Number(event.target.value),
+            })
+          }
+        />
+        <TextField
+          label="Monthly cap (minutes)"
+          name="monthlyCapMinutes"
+          type="number"
+          min={1}
+          value={policy.monthlyCapMinutes}
+          disabled={!canWrite}
+          onChange={(event) =>
+            setPolicy({
+              ...policy,
+              monthlyCapMinutes: Number(event.target.value),
+            })
+          }
+        />
+        <TextField
+          label="Minimum overtime (minutes)"
+          name="minimumOtMinutes"
+          type="number"
+          min={1}
+          value={policy.minimumOtMinutes}
+          disabled={!canWrite}
+          onChange={(event) =>
+            setPolicy({
+              ...policy,
+              minimumOtMinutes: Number(event.target.value),
+            })
+          }
+        />
+        <TextField
+          label="Effective from"
+          name="effectiveFrom"
+          type="date"
+          value={policy.effectiveFrom}
+          disabled={!canWrite}
+          onChange={(event) =>
+            setPolicy({ ...policy, effectiveFrom: event.target.value })
+          }
+        />
+        <TextField
+          label="Weekday multiplier"
+          name="weekdayMultiplier"
+          type="number"
+          step="0.01"
+          min={1}
+          value={policy.weekdayMultiplier}
+          disabled={!canWrite}
+          onChange={(event) =>
+            setPolicy({
+              ...policy,
+              weekdayMultiplier: Number(event.target.value),
+            })
+          }
+        />
+        <TextField
+          label="Weekend multiplier"
+          name="weekendMultiplier"
+          type="number"
+          step="0.01"
+          min={1}
+          value={policy.weekendMultiplier}
+          disabled={!canWrite}
+          onChange={(event) =>
+            setPolicy({
+              ...policy,
+              weekendMultiplier: Number(event.target.value),
+            })
+          }
+        />
+        <TextField
+          label="Holiday multiplier"
+          name="holidayMultiplier"
+          type="number"
+          step="0.01"
+          min={1}
+          value={policy.holidayMultiplier}
+          disabled={!canWrite}
+          onChange={(event) =>
+            setPolicy({
+              ...policy,
+              holidayMultiplier: Number(event.target.value),
+            })
+          }
+        />
+      </div>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-4">
         <label className="flex items-center gap-2 text-sm text-text-secondary">
           <input
             type="checkbox"
@@ -262,16 +250,14 @@ function OvertimePolicyForm({
           Overtime needs approval
         </label>
         {canWrite && (
-          <div className="flex items-end">
-            <button
-              type="button"
-              className="rounded-lg bg-brand-blue px-4 py-2 text-sm font-medium text-white hover:bg-brand-blue/90 disabled:opacity-60"
-              disabled={savePolicy.isPending}
-              onClick={() => savePolicy.mutate()}
-            >
-              Save policy
-            </button>
-          </div>
+          <button
+            type="button"
+            className="rounded-lg bg-brand-blue px-4 py-2 text-sm font-medium text-white hover:bg-brand-blue/90 disabled:opacity-60"
+            disabled={savePolicy.isPending}
+            onClick={() => savePolicy.mutate()}
+          >
+            Save policy
+          </button>
         )}
       </div>
     </Card>
@@ -410,37 +396,32 @@ export function OvertimePage() {
 
       <Card padded={false} className="p-4">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <label className="text-sm font-medium text-text-secondary">
-            From
-            <input
-              type="date"
-              className={fieldClasses()}
-              value={from}
-              onChange={(event) => setFrom(event.target.value)}
-            />
-          </label>
-          <label className="text-sm font-medium text-text-secondary">
-            To
-            <input
-              type="date"
-              className={fieldClasses()}
-              value={to}
-              onChange={(event) => setTo(event.target.value)}
-            />
-          </label>
-          <label className="text-sm font-medium text-text-secondary">
-            Status
-            <select
-              className={fieldClasses()}
-              value={status}
-              onChange={(event) => setStatus(event.target.value)}
-            >
-              <option value="">All statuses</option>
-              <option value="PENDING">Pending</option>
-              <option value="APPROVED">Approved</option>
-              <option value="REJECTED">Rejected</option>
-            </select>
-          </label>
+          <TextField
+            label="From"
+            name="overtime-from"
+            type="date"
+            value={from}
+            onChange={(event) => setFrom(event.target.value)}
+          />
+          <TextField
+            label="To"
+            name="overtime-to"
+            type="date"
+            value={to}
+            onChange={(event) => setTo(event.target.value)}
+          />
+          <SelectField
+            label="Status"
+            name="overtime-status"
+            value={status}
+            onChange={setStatus}
+            options={[
+              { value: '', label: 'All statuses' },
+              { value: 'PENDING', label: 'Pending' },
+              { value: 'APPROVED', label: 'Approved' },
+              { value: 'REJECTED', label: 'Rejected' },
+            ]}
+          />
           <div className="lg:col-span-2">
             <Combobox
               label="Employee"
@@ -508,15 +489,13 @@ export function OvertimePage() {
           </>
         }
       >
-        <label className="text-sm font-medium text-text-secondary">
-          Reason
-          <textarea
-            className={fieldClasses()}
-            rows={3}
-            value={remarks}
-            onChange={(event) => setRemarks(event.target.value)}
-          />
-        </label>
+        <TextAreaField
+          label="Reason"
+          name="overtime-rejection-reason"
+          rows={3}
+          value={remarks}
+          onChange={setRemarks}
+        />
       </Modal>
     </div>
   )

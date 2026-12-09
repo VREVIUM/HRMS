@@ -7,7 +7,11 @@ import { Modal } from '../../components/ui/Modal'
 import { useToast } from '../../components/ui/toastContext'
 import { useAuth } from '../../auth/AuthContext'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
-import { fieldClasses } from '../../components/ui/fieldStyles'
+import {
+  SelectField,
+  TextAreaField,
+  TextField,
+} from '../../components/FormFields'
 import { StatusBadge } from '../../components/StatusBadge'
 import {
   createRegularization,
@@ -180,37 +184,32 @@ export function MissingPunchesPage() {
 
       <Card padded={false} className="p-4">
         <div className="grid gap-3 sm:grid-cols-3">
-          <label className="text-sm font-medium text-text-secondary">
-            From
-            <input
-              type="date"
-              className={fieldClasses()}
-              value={from}
-              onChange={(event) => setFrom(event.target.value)}
-            />
-          </label>
-          <label className="text-sm font-medium text-text-secondary">
-            To
-            <input
-              type="date"
-              className={fieldClasses()}
-              value={to}
-              onChange={(event) => setTo(event.target.value)}
-            />
-          </label>
-          <label className="text-sm font-medium text-text-secondary">
-            Status
-            <select
-              className={fieldClasses()}
-              value={status}
-              onChange={(event) => setStatus(event.target.value)}
-            >
-              <option value="">All statuses</option>
-              <option value="AUTO_DETECTED">Auto detected</option>
-              <option value="REGULARIZED">Regularized</option>
-              <option value="IGNORED">Ignored</option>
-            </select>
-          </label>
+          <TextField
+            label="From"
+            name="missing-from"
+            type="date"
+            value={from}
+            onChange={(event) => setFrom(event.target.value)}
+          />
+          <TextField
+            label="To"
+            name="missing-to"
+            type="date"
+            value={to}
+            onChange={(event) => setTo(event.target.value)}
+          />
+          <SelectField
+            label="Status"
+            name="missing-status"
+            value={status}
+            onChange={setStatus}
+            options={[
+              { value: '', label: 'All statuses' },
+              { value: 'AUTO_DETECTED', label: 'Auto detected' },
+              { value: 'REGULARIZED', label: 'Regularized' },
+              { value: 'IGNORED', label: 'Ignored' },
+            ]}
+          />
         </div>
       </Card>
 
@@ -261,40 +260,32 @@ export function MissingPunchesPage() {
       >
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
-            <label className="text-sm font-medium text-text-secondary">
-              Check-in
-              <input
-                type="datetime-local"
-                className={fieldClasses()}
-                value={draft.checkIn}
-                onChange={(event) =>
-                  setDraft({ ...draft, checkIn: event.target.value })
-                }
-              />
-            </label>
-            <label className="text-sm font-medium text-text-secondary">
-              Check-out
-              <input
-                type="datetime-local"
-                className={fieldClasses()}
-                value={draft.checkOut}
-                onChange={(event) =>
-                  setDraft({ ...draft, checkOut: event.target.value })
-                }
-              />
-            </label>
-          </div>
-          <label className="block text-sm font-medium text-text-secondary">
-            Reason
-            <textarea
-              rows={3}
-              className={fieldClasses()}
-              value={draft.reason}
+            <TextField
+              label="Check-in"
+              name="missing-check-in"
+              type="datetime-local"
+              value={draft.checkIn}
               onChange={(event) =>
-                setDraft({ ...draft, reason: event.target.value })
+                setDraft({ ...draft, checkIn: event.target.value })
               }
             />
-          </label>
+            <TextField
+              label="Check-out"
+              name="missing-check-out"
+              type="datetime-local"
+              value={draft.checkOut}
+              onChange={(event) =>
+                setDraft({ ...draft, checkOut: event.target.value })
+              }
+            />
+          </div>
+          <TextAreaField
+            label="Reason"
+            name="missing-reason"
+            rows={3}
+            value={draft.reason}
+            onChange={(value) => setDraft({ ...draft, reason: value })}
+          />
           <p className="text-xs text-text-muted">
             The correction follows the normal regularization approval flow.
           </p>

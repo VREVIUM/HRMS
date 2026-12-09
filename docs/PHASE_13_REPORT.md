@@ -137,7 +137,7 @@ pickers use `Combobox`; feedback uses `Toast`; loading uses `Skeleton`; pages us
 | Backend compile | `mvn -q -DskipTests compile` | pass |
 | Phase 13 integration tests | `mvn -Dtest='Phase13WorkflowIT,Phase13RotationIT,Phase13OvertimeIT' test` | 4 tests pass |
 | Existing approval regression | `mvn -Dtest='LeaveApprovalIT#managerApprovalDeductsBalanceAndMarksAttendance' test` | pass |
-| Frontend types | `npx tsc --noEmit` | pass |
+| Frontend types | `npx tsc -b` (project references; root `--noEmit` has no files) | pass |
 | Frontend lint | `npm run lint` | 0 warnings, 0 errors |
 | Frontend tests | `npm test` | 50 files / 212 tests pass |
 | Backend suite | `mvn test` | 275 tests, 0 failures, 0 errors |
@@ -164,16 +164,113 @@ Phase 13 contract intentionally changed: check-in sources now report
 scheduler read model lists six jobs, and the employee dashboard's constant query
 budget now includes rotation/swap resolution.
 
-## 8. Notes and limits
+## 8. Re-Enhancement Pass
+
+A visual and design-system pass was run after the functional delivery. The app
+was launched against deterministic mocked API responses (the same approach as
+the Phase 12 screenshot harness), and each screen and form was opened in
+Chromium at 1440×1000. Screenshots are in `docs/assets/phase-13/` and can be
+regenerated with:
+
+```bash
+cd frontend
+npm run dev
+node scripts/phase13-screenshots.mjs
+SCREENSHOT_STATE=empty node scripts/phase13-screenshots.mjs
+SCREENSHOT_STATE=error node scripts/phase13-screenshots.mjs
+```
+
+Captured evidence:
+
+| Screen | Files |
+| --- | --- |
+| Overtime | `overtime.png`, `overtime-reject-modal.png`, `overtime-empty.png`, `overtime-error.png` |
+| Missing punches | `missing-punches.png`, `missing-punches-regularize-modal.png` |
+| Workflow builder | `leave-workflow.png` |
+| Leave encashment | `leave-encashment.png`, `leave-encashment-policy-modal.png`, `leave-encashment-request-modal.png` |
+| Statutory leave | `statutory-leave.png` |
+| Rotation patterns | `rotation-patterns.png`, `rotation-pattern-modal.png` |
+| Shift swaps | `shift-swaps.png`, `shift-swap-request-modal.png` |
+
+### UI findings and fixes
+
+1. **Workflow sequence clarity.** The editor now renders stages as numbered
+   step groups. A step with several approvers is labelled “N approvers run in
+   parallel”, and the up/down controls move the whole group so parallel stages
+   are no longer flattened into separate steps. The editor uses `Card`,
+   `TextField`, `SelectField` and buttons; it does not use drag-and-drop, so
+   there are no drag targets to discover.
+2. **Shared form primitives.** Raw labels/inputs in the overtime policy and
+   filters, missing-punch filters and dialog, encashment dialogs, statutory
+   policy, rotation dialog and shift-swap filters/dialog were replaced with
+   `TextField`, `SelectField` and `TextAreaField`.
+3. **Empty reason bug found visually.** `TextAreaField` reports a string, not a
+   DOM event. The reject, regularize and swap dialogs were reading
+   `event.target.value`, leaving the textarea empty and the primary action
+   disabled. All four call sites now consume the string value; the screenshots
+   show the entered reason and enabled action.
+4. **Statutory form layout.** The two checkboxes now share a full-width row below
+   the numeric fields instead of sitting awkwardly in the two-column grid.
+5. **Swap table readability.** Date and employee columns no longer wrap
+   mid-value; the reason column has a bounded width.
+6. **Operations labels.** The three Phase 13 jobs now have human labels and
+   descriptions on `/dashboard/operations`, with a six-card loading skeleton.
+   The page already calls `POST /scheduler/jobs/{jobName}/run` under
+   `SCHEDULER_JOB_RUN`, so all six jobs can be triggered manually per tenant.
+7. **Check-in source labels.** The attendance list maps the expanded enum to
+   readable labels (`HR manual`, `Self service (web)`, etc.) instead of exposing
+   raw constants.
+8. **Overtime policy actions.** The approval checkbox and save action now sit in
+   a full-width footer row, aligned with the form's right edge, instead of
+   leaving the button stranded under a grid cell.
+9. **List states verified visually.** The Overtime list was captured with mocked
+   empty and failing responses. `DataTable` renders the shared `EmptyState` and
+   `ErrorState` (with the server code/correlation reference and Retry), and its
+   loading path uses `SkeletonTable`; Shift Swaps uses the same component.
+
+### Scheduler verification
+
+* `LeaveCarryForwardJob`, `OvertimeCalculationJob` and
+  `MissingPunchDetectionJob` implement `TenantJob`, are injected into
+  `TenantJobRunner`, and are scheduled by `ScheduledJobTrigger`.
+* `ScheduledJobTrigger` and `SchedulingEnabled` are both conditional on
+  `app.scheduler.enabled=true`; `SCHEDULER_ENABLED` defaults to `false` in both
+  `application.yml` and `application-prod.yml`.
+* The three jobs are in the scheduler controller allow-list and in
+  `JobRun`, so `GET /api/v1/scheduler/jobs` returns six jobs and the Operations
+  page renders and triggers them.
+* The new cron expressions are now exposed as
+  `SCHEDULER_LEAVE_CARRY_FORWARD_CRON`, `SCHEDULER_OVERTIME_CALCULATION_CRON`
+  and `SCHEDULER_MISSING_PUNCH_DETECTION_CRON` with the documented defaults.
+
+### Verification after the pass
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Frontend types | `npx tsc -b` | pass |
+| Frontend lint | `npm run lint` | 0 warnings, 0 errors |
+| Frontend tests | `npm test` | 50 files / 212 tests pass |
+| Backend suite | `mvn test` | 275 tests, 0 failures, 0 errors |
+| Screenshot capture | `node scripts/phase13-screenshots.mjs` | 15 screenshots, all seven routes, forms, empty and error states |
+
+The meaningful typecheck is `tsc -b`: the root `tsconfig.json` has
+`"files": []` and only project references, so `npx tsc --noEmit` checks no
+files. Running the project build exposed stale Phase 12 fixtures
+(`HR`/`SELF` source enums, missing leave-category fields) and missing
+`noUncheckedIndexedAccess` guards; these were fixed rather than suppressed.
+
+## 9. Notes and limits
 
 * Payroll and salary calculations are out of scope; encashment records only the
   leave value and ledger movement.
 * Biometric device ingestion is out of scope; the expanded source enum is ready
   for the mobile/kiosk clients.
-* The workflow builder uses ordered buttons rather than drag-and-drop. Parallel
-  stages are expressed by giving them the same order number.
+* The workflow builder uses ordered step groups and buttons rather than
+  drag-and-drop. Parallel stages are expressed by giving them the same order
+  number; the group header states how many approvers run together.
 * Carry-forward expiry applies to the previous year's remaining balance. The
   `EXPIRY` entry is written when unused days are not carried; there is no
   separate per-accrual expiry scheduler beyond the yearly run.
-* Screenshots were not captured in this run. The screens were type-checked,
-  linted and unit-tested but not visually reviewed.
+* The screenshots use deterministic mocked API data rather than a seeded
+  database. They verify layout and component states, not tenant data access;
+  tenant isolation remains covered by the backend integration tests.

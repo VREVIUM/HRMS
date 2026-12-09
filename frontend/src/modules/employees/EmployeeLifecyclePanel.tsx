@@ -74,8 +74,8 @@ export function EmployeeLifecycleSection({
   const saveMutation = useMutation({
     mutationFn: () =>
       recordLifecycleEvent(employeeId, {
-        eventType: values.eventType,
-        effectiveDate: values.effectiveDate,
+        eventType: values.eventType ?? '',
+        effectiveDate: values.effectiveDate ?? '',
         remarks: values.remarks?.trim() || undefined,
         newValues: values.designation?.trim()
           ? { designation: values.designation.trim() }
@@ -258,7 +258,7 @@ export function EmployeeLifecycleSection({
           <TextAreaField
             label="Review remarks"
             name="probation-remarks"
-            value={review.remarks}
+            value={review.remarks ?? ''}
             maxLength={2000}
             onChange={(value) => setReview((current) => ({ ...current, remarks: value }))}
           />
@@ -294,9 +294,9 @@ export function EmployeeExitSection({
   const startMutation = useMutation({
     mutationFn: () =>
       initiateExit(employeeId, {
-        resignationDate: values.resignationDate,
-        lastWorkingDay: values.lastWorkingDay,
-        exitType: values.exitType,
+        resignationDate: values.resignationDate ?? '',
+        lastWorkingDay: values.lastWorkingDay ?? '',
+        exitType: values.exitType ?? '',
         noticePeriodDays: values.noticePeriodDays
           ? Number(values.noticePeriodDays)
           : undefined,

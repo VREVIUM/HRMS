@@ -4,11 +4,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Card, CardHeader } from '../../components/ui/Card'
+import { ErrorState } from '../../components/ui/ErrorState'
 import { SkeletonPage } from '../../components/ui/Skeleton'
 import { useToast } from '../../components/ui/toastContext'
+import { SelectField, TextField } from '../../components/FormFields'
 import { useAuth } from '../../auth/AuthContext'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
-import { fieldClasses } from '../../components/ui/fieldStyles'
 import { fetchLeaveWorkflow, updateLeaveWorkflow } from './api'
 import {
   LEAVE_APPROVER_TYPES,
@@ -38,6 +39,35 @@ function toEditable(stages: LeaveWorkflowStage[]): EditableStage[] {
       stage.escalationHours === null ? '' : String(stage.escalationHours),
     autoApproveOnEscalation: stage.autoApproveOnEscalation,
   }))
+}
+
+interface StageEntry {
+  stage: EditableStage
+  index: number
+}
+
+interface StageGroup {
+  order: number
+  entries: StageEntry[]
+}
+
+function groupStages(stages: EditableStage[]): StageGroup[] {
+  const ordered = stages
+    .map((stage, index) => ({ stage, index }))
+    .sort(
+      (left, right) =>
+        left.stage.stageOrder - right.stage.stageOrder || left.index - right.index,
+    )
+
+  return ordered.reduce<StageGroup[]>((groups, entry) => {
+    const current = groups[groups.length - 1]
+    if (current && current.order === entry.stage.stageOrder) {
+      current.entries.push(entry)
+    } else {
+      groups.push({ order: entry.stage.stageOrder, entries: [entry] })
+    }
+    return groups
+  }, [])
 }
 
 function WorkflowEditor({
@@ -92,19 +122,25 @@ function WorkflowEditor({
     )
   }
 
-  const move = (index: number, direction: -1 | 1) => {
+  const moveGroup = (order: number, direction: -1 | 1) => {
     setStages((current) => {
-      const target = index + direction
-      if (target < 0 || target >= current.length) {
+      const orders = [...new Set(current.map((stage) => stage.stageOrder))].sort(
+        (left, right) => left - right,
+      )
+      const position = orders.indexOf(order)
+      const targetOrder = orders[position + direction]
+      if (targetOrder === undefined) {
         return current
       }
-      const next = [...current]
-      const [item] = next.splice(index, 1)
-      next.splice(target, 0, item)
-      return next.map((stage, position) => ({
-        ...stage,
-        stageOrder: position + 1,
-      }))
+      return current.map((stage) => {
+        if (stage.stageOrder === order) {
+          return { ...stage, stageOrder: targetOrder }
+        }
+        if (stage.stageOrder === targetOrder) {
+          return { ...stage, stageOrder: order }
+        }
+        return stage
+      })
     })
   }
 
@@ -112,8 +148,10 @@ function WorkflowEditor({
     setStages((current) => [
       ...current,
       {
-        key: `new-${Date.now()}`,
-        stageOrder: current.length + 1,
+        key: `new-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        stageOrder:
+          current.reduce((highest, stage) => Math.max(highest, stage.stageOrder), 0) +
+          1,
         stageName: '',
         approverType: 'MANAGER',
         isMandatory: true,
@@ -123,11 +161,20 @@ function WorkflowEditor({
     ])
   }
 
+  const removeStage = (index: number) => {
+    setStages((current) =>
+      current.filter((_, position) => position !== index),
+    )
+  }
+
+  const groups = groupStages(stages)
+  const hasBlankName = stages.some((stage) => !stage.stageName.trim())
+
   return (
     <Card>
       <CardHeader
         title="Approval stages"
-        description="Stages with the same order run in parallel; every mandatory stage must approve before the next order begins."
+        description="Stages are evaluated top to bottom. Stages that share an order number run in parallel; every mandatory stage must approve before the next step begins."
         action={
           canWrite ? (
             <button
@@ -141,156 +188,184 @@ function WorkflowEditor({
         }
       />
 
-      <div className="mt-4 space-y-3">
-        {stages.length === 0 && (
-          <p className="text-sm text-text-muted">No stages configured yet.</p>
+      <div className="mt-4 space-y-4">
+        {groups.length === 0 && (
+          <div className="rounded-lg border border-dashed border-border-default p-6 text-center">
+            <p className="text-sm font-medium text-text-primary">
+              No approval stages yet.
+            </p>
+            <p className="mt-1 text-sm text-text-muted">
+              Add the first stage to define who approves this leave type.
+            </p>
+          </div>
         )}
-        {stages.map((stage, index) => (
-          <div
-            key={stage.key}
-            className="rounded-lg border border-border-default p-4"
+
+        {groups.map((group, groupIndex) => (
+          <section
+            key={group.order}
+            aria-label={`Step ${groupIndex + 1}`}
+            className="overflow-hidden rounded-xl border border-border-default bg-white"
           >
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-              <label className="text-sm font-medium text-text-secondary">
-                Order
-                <input
-                  type="number"
-                  min={1}
-                  max={20}
-                  className={fieldClasses()}
-                  value={stage.stageOrder}
-                  disabled={!canWrite}
-                  onChange={(event) =>
-                    updateStage(index, {
-                      stageOrder: Number(event.target.value),
-                    })
-                  }
-                />
-              </label>
-              <label className="text-sm font-medium text-text-secondary sm:col-span-2">
-                Stage name
-                <input
-                  className={fieldClasses()}
-                  value={stage.stageName}
-                  disabled={!canWrite}
-                  onChange={(event) =>
-                    updateStage(index, { stageName: event.target.value })
-                  }
-                />
-              </label>
-              <label className="text-sm font-medium text-text-secondary">
-                Approver
-                <select
-                  className={fieldClasses()}
-                  value={stage.approverType}
-                  disabled={!canWrite}
-                  onChange={(event) =>
-                    updateStage(index, {
-                      approverType: event.target.value as LeaveApproverType,
-                    })
-                  }
-                >
-                  {LEAVE_APPROVER_TYPES.map((type) => (
-                    <option key={type.value} value={type.value}>
-                      {type.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="text-sm font-medium text-text-secondary">
-                Escalate after (hours)
-                <input
-                  type="number"
-                  min={1}
-                  max={720}
-                  className={fieldClasses()}
-                  value={stage.escalationHours}
-                  disabled={!canWrite}
-                  onChange={(event) =>
-                    updateStage(index, {
-                      escalationHours: event.target.value,
-                    })
-                  }
-                />
-              </label>
-            </div>
-            <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-text-secondary">
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={stage.isMandatory}
-                  disabled={!canWrite}
-                  onChange={(event) =>
-                    updateStage(index, {
-                      isMandatory: event.target.checked,
-                    })
-                  }
-                />
-                Mandatory
-              </label>
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={stage.autoApproveOnEscalation}
-                  disabled={!canWrite}
-                  onChange={(event) =>
-                    updateStage(index, {
-                      autoApproveOnEscalation: event.target.checked,
-                    })
-                  }
-                />
-                Auto-approve after escalation
-              </label>
+            <div className="flex flex-wrap items-center gap-3 border-b border-border-subtle bg-surface-bg px-4 py-3">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-blue text-xs font-semibold text-white">
+                {groupIndex + 1}
+              </span>
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold text-text-primary">
+                  Step {groupIndex + 1}
+                </h3>
+                <p className="text-xs text-text-muted">
+                  {group.entries.length > 1
+                    ? `${group.entries.length} approvers run in parallel`
+                    : group.entries[0]?.stage.stageName.trim() ||
+                      'Name this stage below'}
+                </p>
+              </div>
               {canWrite && (
-                <span className="ml-auto flex items-center gap-2">
+                <div className="ml-auto flex items-center gap-1">
                   <button
                     type="button"
-                    aria-label="Move stage up"
-                    className="rounded p-1 hover:bg-surface-muted disabled:opacity-40"
-                    disabled={index === 0}
-                    onClick={() => move(index, -1)}
+                    aria-label={`Move step ${groupIndex + 1} up`}
+                    className="rounded p-1.5 hover:bg-surface-muted disabled:opacity-40"
+                    disabled={groupIndex === 0}
+                    onClick={() => moveGroup(group.order, -1)}
                   >
                     <ArrowUp className="h-4 w-4" />
                   </button>
                   <button
                     type="button"
-                    aria-label="Move stage down"
-                    className="rounded p-1 hover:bg-surface-muted disabled:opacity-40"
-                    disabled={index === stages.length - 1}
-                    onClick={() => move(index, 1)}
+                    aria-label={`Move step ${groupIndex + 1} down`}
+                    className="rounded p-1.5 hover:bg-surface-muted disabled:opacity-40"
+                    disabled={groupIndex === groups.length - 1}
+                    onClick={() => moveGroup(group.order, 1)}
                   >
                     <ArrowDown className="h-4 w-4" />
                   </button>
-                  <button
-                    type="button"
-                    aria-label="Remove stage"
-                    className="rounded p-1 text-red-600 hover:bg-red-50"
-                    onClick={() =>
-                      setStages((current) =>
-                        current
-                          .filter((_, position) => position !== index)
-                          .map((item, position) => ({
-                            ...item,
-                            stageOrder: position + 1,
-                          })),
-                      )
-                    }
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </span>
+                </div>
               )}
             </div>
-          </div>
+
+            <div className="divide-y divide-border-subtle">
+              {group.entries.map(({ stage, index }) => (
+                <div key={stage.key} className="p-4">
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                    <div className="lg:col-span-3">
+                      <TextField
+                        label="Stage name"
+                        name={`stage-name-${index}`}
+                        value={stage.stageName}
+                        disabled={!canWrite}
+                        placeholder="e.g. Reporting manager"
+                        onChange={(event) =>
+                          updateStage(index, { stageName: event.target.value })
+                        }
+                      />
+                    </div>
+                    <SelectField
+                      label="Approver"
+                      name={`stage-approver-${index}`}
+                      value={stage.approverType}
+                      disabled={!canWrite}
+                      onChange={(value) =>
+                        updateStage(index, {
+                          approverType: value as LeaveApproverType,
+                        })
+                      }
+                      options={LEAVE_APPROVER_TYPES.map((type) => ({
+                        value: type.value,
+                        label: type.label,
+                      }))}
+                    />
+                    <TextField
+                      label="Order"
+                      name={`stage-order-${index}`}
+                      type="number"
+                      min={1}
+                      max={20}
+                      value={stage.stageOrder}
+                      disabled={!canWrite}
+                      hint="Same number = parallel"
+                      onChange={(event) =>
+                        updateStage(index, {
+                          stageOrder: Number(event.target.value),
+                        })
+                      }
+                    />
+                    <TextField
+                      label="Escalate after (hours)"
+                      name={`stage-escalation-${index}`}
+                      type="number"
+                      min={1}
+                      max={720}
+                      value={stage.escalationHours}
+                      disabled={!canWrite}
+                      placeholder="No escalation"
+                      onChange={(event) =>
+                        updateStage(index, {
+                          escalationHours: event.target.value,
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-text-secondary">
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={stage.isMandatory}
+                        disabled={!canWrite}
+                        onChange={(event) =>
+                          updateStage(index, {
+                            isMandatory: event.target.checked,
+                          })
+                        }
+                      />
+                      Mandatory
+                    </label>
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={stage.autoApproveOnEscalation}
+                        disabled={!canWrite}
+                        onChange={(event) =>
+                          updateStage(index, {
+                            autoApproveOnEscalation: event.target.checked,
+                          })
+                        }
+                      />
+                      Auto-approve after escalation
+                    </label>
+                    {canWrite && (
+                      <button
+                        type="button"
+                        aria-label={`Remove ${stage.stageName || 'stage'}`}
+                        className="ml-auto flex items-center gap-1 rounded p-1 text-sm text-red-600 hover:bg-red-50"
+                        onClick={() => removeStage(index)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
         ))}
       </div>
 
       {canWrite && (
-        <div className="mt-5 flex justify-end">
+        <div className="mt-5 flex items-center justify-end gap-3">
+          {hasBlankName && (
+            <p className="text-sm text-red-600">
+              Every stage needs a name before saving.
+            </p>
+          )}
           <button
             type="button"
             className="rounded-lg bg-brand-blue px-4 py-2 text-sm font-medium text-white hover:bg-brand-blue/90 disabled:opacity-60"
-            disabled={saveMutation.isPending || stages.length === 0}
+            disabled={
+              saveMutation.isPending || stages.length === 0 || hasBlankName
+            }
             onClick={() => saveMutation.mutate()}
           >
             Save workflow
@@ -318,17 +393,19 @@ export function LeaveWorkflowPage() {
 
   if (workflowQuery.isError || !workflowQuery.data) {
     return (
-      <Card>
-        <p className="text-sm text-red-700">
-          {apiErrorMessage(workflowQuery.error, 'Unable to load the workflow.')}
-        </p>
+      <div className="space-y-3">
+        <ErrorState
+          error={workflowQuery.error}
+          fallback="Unable to load the workflow."
+          onRetry={() => workflowQuery.refetch()}
+        />
         <Link
           to="/dashboard/leave/policies"
-          className="mt-3 inline-block text-sm text-brand-blue hover:underline"
+          className="inline-block text-sm text-brand-blue hover:underline"
         >
           Back to leave policies
         </Link>
-      </Card>
+      </div>
     )
   }
 

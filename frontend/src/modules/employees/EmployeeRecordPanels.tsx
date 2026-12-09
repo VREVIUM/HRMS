@@ -432,8 +432,8 @@ export function EmployeeFamilySection({
       nominationDetails.gratuity = Number(values.gratuityShare)
     }
     saveMutation.mutate({
-      relation: values.relation,
-      fullName: values.fullName.trim(),
+      relation: values.relation ?? '',
+      fullName: values.fullName?.trim() ?? '',
       dateOfBirth: values.dateOfBirth || undefined,
       contactNumber: values.contactNumber?.trim() || undefined,
       nominee: values.nominee === 'true',
@@ -731,10 +731,10 @@ export function EmployeeBankSection({
     saveMutation.mutate({
       accountHolderName: values.accountHolderName.trim(),
       accountNumber: accountNumber || undefined,
-      ifsc: values.ifsc.trim().toUpperCase(),
-      bankName: values.bankName.trim(),
+      ifsc: values.ifsc?.trim().toUpperCase() ?? '',
+      bankName: values.bankName?.trim() ?? '',
       branch: values.branch?.trim() || undefined,
-      accountType: values.accountType,
+      accountType: values.accountType ?? '',
       primary: values.primary === 'true',
     })
   }
@@ -1001,7 +1001,7 @@ export function EmployeeStatutorySection({
       return
     }
     saveMutation.mutate({
-      idType: values.idType,
+      idType: values.idType ?? '',
       idValue: values.idValue.trim(),
       source: values.source?.trim() || undefined,
     })
