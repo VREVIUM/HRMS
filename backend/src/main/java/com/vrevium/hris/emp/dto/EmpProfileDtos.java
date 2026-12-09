@@ -84,7 +84,7 @@ public final class EmpProfileDtos {
 
     public record BankAccountRequest(
             @NotBlank @Size(max = 200) String accountHolderName,
-            @NotBlank @Pattern(regexp = "^[0-9]{6,20}$",
+            @Size(max = 20) @Pattern(regexp = "^$|^[0-9]{6,20}$",
                     message = "Account number must be 6 to 20 digits") String accountNumber,
             @NotBlank @Pattern(regexp = "^[A-Z]{4}0[A-Z0-9]{6}$",
                     message = "IFSC must look like ABCD0123456") String ifsc,

@@ -44,13 +44,15 @@ Branch: `feat/frontend-design-overhaul`
   `APP_ENCRYPTION_MASTER_KEY`). Startup fails on a blank or malformed key.
 * Payload layout `[version=1][12-byte IV][ciphertext + GCM tag]`, with AAD
   `tenantId|employeeId|fieldName` so ciphertext cannot be transplanted.
-* Only `EMPLOYEE_STATUTORY_READ` / `EMPLOYEE_BANK_READ` receive plaintext.
-  Everyone else receives `maskedValue` / `maskedAccountNumber`
-  (e.g. `ABCD****234F`, `****9012`).
-* Each decrypted statutory list response writes `STATUTORY_ID_VIEWED` with only
-  employee ID, ID type and masked value — never the plaintext.
-* The frontend Reveal toggle only renders for holders of the decrypt permission
-  and only flips between the masked and decrypted values already returned by the API.
+* The API never returns plaintext for statutory IDs or bank accounts.
+  `StatutoryIdResponse.idValue` and `BankAccountResponse.accountNumber` are
+  always `null`, and only `maskedValue` / `maskedAccountNumber`
+  (e.g. `ABCD****234F`, `****9012`) are sent to the browser.
+* A caller with `EMPLOYEE_STATUTORY_READ` / `EMPLOYEE_BANK_READ` who lists the
+  records writes `STATUTORY_ID_VIEWED` / `BANK_ACCOUNT_VIEWED` with only the
+  employee ID and masked value — never the plaintext.
+* Values can be replaced but not read back. A bank edit that leaves the account
+  number blank keeps the existing ciphertext and mask.
 
 ## 4. Backend surface
 
@@ -79,10 +81,15 @@ Full endpoint tables are in `docs/API_DESIGN.md` § Phase 12 Endpoints.
 * Positions expose Assign / Reassign and Vacate through the incumbent endpoint,
   and filter by status and department.
 * `/dashboard/organization/chart` — recursive CSS tree with collapse/expand,
-  status badges, employee meta, refresh, loading/empty/error states.
-* Employee detail gains Education, Family, Bank, Statutory, Lifecycle and Exit
-  tabs. Bank and statutory lists are masked; statutory has a permission-gated
-  Reveal/Hide toggle. The Exit tab includes a two-step start wizard and the
+  search by name or employee code, Expand all / Collapse all, connector lines,
+  `aria-expanded` chevrons, status badges, employee meta, refresh, and
+  loading/empty/error states.
+* Employee detail gains a `PageHeader` (name, code, designation, department,
+  join date, edit/delete actions) and Education, Family, Bank, Statutory,
+  Lifecycle and Exit tabs built from `Card`, `DataTable`, `Modal` and
+  `FormFields`. Bank and statutory lists show only masked values. The Bank edit
+  form states that leaving the account number blank keeps the existing number.
+  The Exit tab includes a two-step wizard with a visible step indicator and the
   clearance checklist with Clear/Waive actions.
 * Navigation gains **Org Structure** and **Org Chart** entries under Organization.
 * No hand-rolled tables or bespoke form primitives were added.
@@ -102,12 +109,15 @@ Full endpoint tables are in `docs/API_DESIGN.md` § Phase 12 Endpoints.
 
 `Phase12OrgHrIT` proves:
 
-1. Masked statutory response for a caller without `EMPLOYEE_STATUTORY_READ`.
-2. Decrypted response plus a `STATUTORY_ID_VIEWED` audit event for an authorized caller.
+1. Statutory and bank responses are masked for every caller, including holders
+   of `EMPLOYEE_STATUTORY_READ` / `EMPLOYEE_BANK_READ`.
+2. Authorized views still write `STATUTORY_ID_VIEWED` / `BANK_ACCOUNT_VIEWED`
+   with masked metadata.
 3. Direct owner-connection reads show ciphertext, not plaintext, for both PAN and
    bank account numbers.
-4. Cross-tenant reads of education, family, bank, statutory, lifecycle and exit
-   subresources return `404`.
+4. Editing a bank account without a new number preserves the existing masked
+   value, and cross-tenant reads of education, family, bank, statutory,
+   lifecycle and exit subresources return `404`.
 
 Additional coverage: org-depth CRUD, team membership, position fill/vacate and
 single-position-per-employee, org chart tree, hierarchy endpoint, single highest
@@ -124,9 +134,10 @@ against deterministic mocked API responses):
 * `org-structure-position-modal.png`
 * `org-structure-team-members.png`
 * `org-chart.png`
+* `org-chart-search.png`
 * `employee-statutory-ids.png`
-* `employee-statutory-revealed.png`
 * `employee-bank-accounts.png`
+* `employee-bank-edit.png`
 * `employee-education.png`
 * `employee-family.png`
 * `employee-lifecycle.png`
@@ -139,6 +150,50 @@ against deterministic mocked API responses):
   could not record audit events without updating it.
 * The org chart is a static, collapsible CSS tree; it does not pan/zoom or export
   an image. That remains out of Phase 12 scope.
-* Bank account numbers must be re-entered when editing because the API never
-  returns plaintext to populate the form.
+* Bank account numbers are never prefilled when editing because the API never
+  returns plaintext; leaving the field blank keeps the current number.
 * No Phase 13 work was started.
+
+## 9. Re-Enhancement Pass
+
+A post-delivery audit aligned Phase 12 with `DESIGN_SYSTEM.md`, `SECURITY.md`
+and `DATABASE_DESIGN.md`.
+
+### Security
+
+* Removed plaintext from every bank-account and statutory-ID response. Only the
+  masked value is serialized; `idValue`/`accountNumber` are `null` and `revealed`
+  is `false`. The privileged list view still writes `STATUTORY_ID_VIEWED` /
+  `BANK_ACCOUNT_VIEWED` with masked metadata, and the frontend Reveal toggle was
+  removed.
+* `PUT /employees/{id}/bank-accounts/{bankAccountId}` now accepts a blank or
+  omitted `accountNumber` and keeps the existing ciphertext and mask, so the
+  edit form never requires the operator to know the current number.
+* Verified `V55` backfills education with `is_highest = TRUE`, and that V41 grants
+  `EMPLOYEE_BANK_READ` / `EMPLOYEE_STATUTORY_READ` only to `TENANT_ADMIN` and
+  `HR_ADMIN`.
+
+### UX and design system
+
+* Bank edit form: helper text *“Enter new account number to change. Leave blank
+  to keep existing.”*, no required marker on edit, numeric keyboard hint, and a
+  DataTable that only ever renders `****1234`.
+* Org chart: `SearchInput` filter (matches name or employee code and keeps the
+  ancestor path), Expand all / Collapse all, vertical/horizontal connector
+  lines, visible chevrons with `aria-expanded`, and an `aria-live` result count.
+* Employee Detail now uses the shared `PageHeader`; every record tab uses `Card`,
+  `DataTable`, `Modal` and `FormFields`. The Exit wizard has a labelled two-step
+  indicator with `aria-current="step"` and stacks on mobile.
+
+### Documentation and verification
+
+* `SECURITY.md` gains a Phase 12 section covering encryption, mask-only
+  responses, read auditing and the permission grants.
+* `DATABASE_DESIGN.md` now enumerates every Phase 12 audit action by group and
+  documents the V41 role grants; `API_DESIGN.md` states the mask-only contract
+  and blank-preserving bank update.
+* `Phase12OrgHrIT` was updated to assert that plaintext is never returned,
+  including to decrypt-permission holders, and to cover the blank-edit case.
+* Screenshots were re-captured for the bank edit form and the enhanced org chart;
+  `employee-statutory-revealed.png` was removed because reveal no longer exists.
+

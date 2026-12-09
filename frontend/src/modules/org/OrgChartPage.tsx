@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react'
 import { api } from '../../services/api'
@@ -10,10 +10,51 @@ import { Button } from '../../components/ui/Button'
 import { Badge } from '../../components/ui/Badge'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { ErrorState } from '../../components/ui/ErrorState'
+import { SearchInput } from '../../components/ui/SearchInput'
 import { SkeletonText } from '../../components/ui/Skeleton'
+
+function countNodes(nodes: OrgChartNode[]): number {
+  return nodes.reduce((total, node) => total + 1 + countNodes(node.children), 0)
+}
+
+function parentIds(nodes: OrgChartNode[], acc: Record<string, boolean> = {}) {
+  for (const node of nodes) {
+    if (node.children.length > 0) {
+      acc[node.employeeId] = true
+      parentIds(node.children, acc)
+    }
+  }
+  return acc
+}
+
+/**
+ * Keeps every node that matches the name/code query plus its ancestors, so the
+ * reporting line to a match stays visible. A matched node keeps its full
+ * subtree.
+ */
+function filterTree(nodes: OrgChartNode[], query: string): OrgChartNode[] {
+  const needle = query.trim().toLowerCase()
+  if (!needle) {
+    return nodes
+  }
+  const walk = (node: OrgChartNode): OrgChartNode | null => {
+    const selfMatch =
+      node.fullName.toLowerCase().includes(needle) ||
+      node.employeeCode.toLowerCase().includes(needle)
+    if (selfMatch) {
+      return node
+    }
+    const children = node.children
+      .map(walk)
+      .filter((child): child is OrgChartNode => child !== null)
+    return children.length > 0 ? { ...node, children } : null
+  }
+  return nodes.map(walk).filter((node): node is OrgChartNode => node !== null)
+}
 
 export function OrgChartPage() {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
+  const [search, setSearch] = useState('')
 
   const chartQuery = useQuery({
     queryKey: ['org-chart'],
@@ -23,12 +64,20 @@ export function OrgChartPage() {
     },
   })
 
+  const filtered = useMemo(
+    () => filterTree(chartQuery.data ?? [], search),
+    [chartQuery.data, search],
+  )
+  const searching = search.trim().length > 0
+  const visibleCount = useMemo(() => countNodes(filtered), [filtered])
+  const totalCount = useMemo(() => countNodes(chartQuery.data ?? []), [chartQuery.data])
+
   const toggle = (employeeId: string) => {
     setCollapsed((current) => ({ ...current, [employeeId]: !current[employeeId] }))
   }
 
-  const nodeCount = (nodes: OrgChartNode[]): number =>
-    nodes.reduce((total, node) => total + 1 + nodeCount(node.children), 0)
+  const expandAll = () => setCollapsed({})
+  const collapseAll = () => setCollapsed(parentIds(chartQuery.data ?? []))
 
   return (
     <RequirePermission permission="ORG_CHART_READ">
@@ -36,9 +85,7 @@ export function OrgChartPage() {
         <PageHeader
           title="Organization Chart"
           description="Reporting hierarchy across the whole tenant, refreshed whenever reporting lines change."
-          meta={
-            chartQuery.data ? `${nodeCount(chartQuery.data)} employees in the chart` : undefined
-          }
+          meta={chartQuery.data ? `${totalCount} employees in the chart` : undefined}
           actions={
             <Button
               variant="secondary"
@@ -77,18 +124,56 @@ export function OrgChartPage() {
         )}
 
         {chartQuery.data && chartQuery.data.length > 0 && (
-          <Card className="overflow-x-auto p-6" padded={false}>
-            <ul className="min-w-max space-y-6">
-              {chartQuery.data.map((node) => (
-                <ChartBranch
-                  key={node.employeeId}
-                  node={node}
-                  collapsed={collapsed}
-                  onToggle={toggle}
+          <>
+            <Card className="p-4" padded={false}>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="w-full sm:max-w-xs">
+                  <SearchInput
+                    label="Search the organization chart"
+                    placeholder="Search name or employee code"
+                    value={search}
+                    onChange={setSearch}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button variant="secondary" size="sm" onClick={expandAll}>
+                    Expand all
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={collapseAll}>
+                    Collapse all
+                  </Button>
+                </div>
+              </div>
+              <p className="mt-3 text-xs text-text-muted" aria-live="polite">
+                {searching
+                  ? `Showing ${visibleCount} of ${totalCount} employees, including the reporting line to each match.`
+                  : 'Use the chevrons to expand or collapse a reporting line.'}
+              </p>
+            </Card>
+
+            {filtered.length === 0 ? (
+              <Card className="p-6" padded={false}>
+                <EmptyState
+                  title="No matching employees"
+                  description={`Nobody in the chart matches “${search.trim()}”. Try a different name or employee code.`}
                 />
-              ))}
-            </ul>
-          </Card>
+              </Card>
+            ) : (
+              <Card className="overflow-x-auto p-6" padded={false}>
+                <ul className="min-w-max space-y-6">
+                  {filtered.map((node) => (
+                    <ChartBranch
+                      key={node.employeeId}
+                      node={node}
+                      collapsed={collapsed}
+                      forceExpanded={searching}
+                      onToggle={toggle}
+                    />
+                  ))}
+                </ul>
+              </Card>
+            )}
+          </>
         )}
       </div>
     </RequirePermission>
@@ -98,18 +183,28 @@ export function OrgChartPage() {
 function ChartBranch({
   node,
   collapsed,
+  forceExpanded,
   onToggle,
+  nested = false,
 }: {
   node: OrgChartNode
   collapsed: Record<string, boolean>
+  forceExpanded: boolean
   onToggle: (employeeId: string) => void
+  nested?: boolean
 }) {
-  const isCollapsed = collapsed[node.employeeId] ?? false
+  const isCollapsed = forceExpanded ? false : (collapsed[node.employeeId] ?? false)
   const hasChildren = node.children.length > 0
 
   return (
     <li className="relative">
-      <div className="flex items-center gap-1">
+      <div
+        className={`relative flex items-center gap-1 ${
+          nested
+            ? 'before:absolute before:-left-5 before:top-1/2 before:h-px before:w-5 before:bg-border-default'
+            : ''
+        }`}
+      >
         {hasChildren ? (
           <Button
             variant="ghost"
@@ -167,7 +262,9 @@ function ChartBranch({
               key={child.employeeId}
               node={child}
               collapsed={collapsed}
+              forceExpanded={forceExpanded}
               onToggle={onToggle}
+              nested
             />
           ))}
         </ul>

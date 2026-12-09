@@ -1456,12 +1456,31 @@ The backfill is idempotent:
 
 ### V55.1 - Audit actions
 
-`ck_audit_events_action` is extended with the Phase 12 actions
-(`ORG_DIVISION_*`, `ORG_TEAM_*`, `ORG_JOB_GRADE_*`, `ORG_COST_CENTER_*`,
-`ORG_POSITION_*`, `EMPLOYEE_EDUCATION_*`, `EMPLOYEE_FAMILY_*`,
-`BANK_ACCOUNT_*`, `STATUTORY_ID_*`, `EMPLOYEE_LIFECYCLE_EVENT_RECORDED`,
-`EMPLOYEE_PROBATION_REVIEWED`, `EMPLOYEE_EXIT_*`). The append-only trigger and
-retention purge behaviour are unchanged.
+`ck_audit_events_action` is extended with the Phase 12 actions. The
+append-only trigger and retention purge behaviour are unchanged.
+
+| Group | Actions |
+| --- | --- |
+| Organization depth | `ORG_DIVISION_CREATED/UPDATED/DELETED`, `ORG_TEAM_CREATED/UPDATED/DELETED`, `ORG_TEAM_MEMBER_ADDED`, `ORG_TEAM_MEMBER_REMOVED`, `ORG_JOB_GRADE_CREATED/UPDATED/DELETED`, `ORG_COST_CENTER_CREATED/UPDATED/DELETED`, `ORG_POSITION_CREATED/UPDATED/FILLED/VACATED/DELETED` |
+| Employee 360° | `EMPLOYEE_EDUCATION_CREATED/UPDATED/DELETED`, `EMPLOYEE_FAMILY_CREATED/UPDATED/DELETED`, `EMPLOYEE_LIFECYCLE_EVENT_RECORDED`, `EMPLOYEE_PROBATION_REVIEWED` |
+| Bank accounts | `BANK_ACCOUNT_CREATED`, `BANK_ACCOUNT_UPDATED`, `BANK_ACCOUNT_VERIFIED`, `BANK_ACCOUNT_DELETED`, `BANK_ACCOUNT_VIEWED` |
+| Statutory IDs | `STATUTORY_ID_CREATED`, `STATUTORY_ID_UPDATED`, `STATUTORY_ID_VERIFIED`, `STATUTORY_ID_DELETED`, `STATUTORY_ID_VIEWED` |
+| Exit process | `EMPLOYEE_EXIT_INITIATED`, `EMPLOYEE_EXIT_CLEARANCE_UPDATED` |
+
+`BANK_ACCOUNT_VIEWED` and `STATUTORY_ID_VIEWED` are written when a caller with
+`EMPLOYEE_BANK_READ` / `EMPLOYEE_STATUTORY_READ` lists the records. Their
+`safe_metadata` contains only `employeeId` and the masked value (statutory rows
+also record `idType`); plaintext is never written to the audit log.
+
+### Phase 12 permission grants (V41)
+
+`EMPLOYEE_BANK_READ` (`…312`) and `EMPLOYEE_STATUTORY_READ` (`…313`) are inserted
+for every tenant (`tenant_id IS NULL`) and granted only to the `TENANT_ADMIN` and
+`HR_ADMIN` roles. `MANAGER` receives `ORG_DIVISION_READ`, `ORG_TEAM_READ`,
+`ORG_JOB_GRADE_READ`, `ORG_COST_CENTER_READ`, `ORG_POSITION_READ` and
+`ORG_CHART_READ`; `EMPLOYEE` receives none of the Phase 12 set. Bank and
+statutory read/write endpoints therefore remain unavailable to managers and
+employees.
 
 ### Runtime grants
 

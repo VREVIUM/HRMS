@@ -2316,11 +2316,11 @@ tenant-scoped by RLS. A resource in another tenant always resolves to `404 NOT_F
 | POST/PUT/DELETE | `/employees/{id}/education[/{educationId}]` | `EMPLOYEE_WRITE` | Only one record may be `highest` |
 | GET | `/employees/{id}/family` | `EMPLOYEE_READ*`, `EMPLOYEE_FAMILY_READ` | IDs masked |
 | POST/PUT/DELETE | `/employees/{id}/family[/{familyMemberId}]` | `EMPLOYEE_WRITE` | Nomination JSON is validated |
-| GET | `/employees/{id}/bank-accounts` | `EMPLOYEE_READ*`, `EMPLOYEE_BANK_READ` | `accountNumber` only for `EMPLOYEE_BANK_READ` |
-| POST/PUT | `/employees/{id}/bank-accounts[/{bankAccountId}]` | `EMPLOYEE_WRITE` | Account number encrypted with AES-GCM |
+| GET | `/employees/{id}/bank-accounts` | `EMPLOYEE_READ*`, `EMPLOYEE_BANK_READ` | Masked number only; `accountNumber` is always `null` |
+| POST/PUT | `/employees/{id}/bank-accounts[/{bankAccountId}]` | `EMPLOYEE_WRITE` | Account number encrypted with AES-GCM; blank on update keeps the existing number |
 | POST | `/employees/{id}/bank-accounts/{bankAccountId}/verify` | `EMPLOYEE_BANK_READ` | |
 | DELETE | `/employees/{id}/bank-accounts/{bankAccountId}` | `EMPLOYEE_WRITE` | |
-| GET | `/employees/{id}/statutory-ids` | `EMPLOYEE_READ*`, `EMPLOYEE_STATUTORY_READ` | Masked by default |
+| GET | `/employees/{id}/statutory-ids` | `EMPLOYEE_READ*`, `EMPLOYEE_STATUTORY_READ` | Always masked; `idValue` is always `null` |
 | POST/PUT | `/employees/{id}/statutory-ids[/{statutoryIdId}]` | `EMPLOYEE_WRITE` | Values encrypted with AES-GCM |
 | POST | `/employees/{id}/statutory-ids/{statutoryIdId}/verify` | `EMPLOYEE_STATUTORY_READ` | |
 | DELETE | `/employees/{id}/statutory-ids/{statutoryIdId}` | `EMPLOYEE_WRITE` | |
@@ -2334,15 +2334,20 @@ tenant-scoped by RLS. A resource in another tenant always resolves to `404 NOT_F
 
 ### Field-level security
 
-Statutory IDs and bank accounts never return plaintext to a caller without the
-matching decrypt permission.
+Statutory IDs and bank accounts **never** return plaintext to the frontend,
+whatever permissions the caller holds.
 
-* `StatutoryIdResponse.maskedValue` is always present (`ABCD****234F`).
-* `StatutoryIdResponse.idValue` and `bankAccount.accountNumber` are `null` unless the
-  caller holds `EMPLOYEE_STATUTORY_READ` / `EMPLOYEE_BANK_READ` respectively.
-* Every list response that decrypts a statutory ID writes a `STATUTORY_ID_VIEWED`
-  audit event containing only the employee ID, ID type and masked value.
-* `revealed` mirrors whether the response was decrypted.
+* `StatutoryIdResponse.maskedValue` is always present (`ABCD****234F`);
+  `bankAccount.maskedAccountNumber` is always present (`****9012`).
+* `StatutoryIdResponse.idValue` and `bankAccount.accountNumber` are always `null`,
+  and `revealed` is always `false`.
+* A caller with `EMPLOYEE_STATUTORY_READ` / `EMPLOYEE_BANK_READ` who lists the
+  records writes `STATUTORY_ID_VIEWED` / `BANK_ACCOUNT_VIEWED` per row. The
+  metadata contains only the employee ID and masked value (plus ID type for
+  statutory records).
+* Values can be replaced but not read back. Sending `accountNumber` as an empty
+  string (or omitting it) on `PUT /bank-accounts/{id}` keeps the existing
+  ciphertext and mask.
 
 ### Phase 12 permissions
 

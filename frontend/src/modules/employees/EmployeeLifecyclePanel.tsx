@@ -527,6 +527,41 @@ export function EmployeeExitSection({
           </>
         }
       >
+        <ol className="mb-4 flex items-center gap-2 text-xs" aria-label="Exit process steps">
+          {['Dates & notice', 'Review & create'].map((label, index) => {
+            const number = index + 1
+            const isCurrent = step === number
+            const isDone = step > number
+            return (
+              <li key={label} className="flex flex-1 items-center gap-2">
+                <span
+                  aria-current={isCurrent ? 'step' : undefined}
+                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold ${
+                    isCurrent
+                      ? 'border-brand-blue bg-brand-blue text-white'
+                      : isDone
+                        ? 'border-brand-blue bg-brand-blue/10 text-brand-blue'
+                        : 'border-border-default text-text-muted'
+                  }`}
+                >
+                  {isDone ? '✓' : number}
+                </span>
+                <span
+                  className={
+                    isCurrent
+                      ? 'truncate font-medium text-text-primary'
+                      : 'truncate text-text-muted'
+                  }
+                >
+                  {label}
+                </span>
+                {index === 0 && (
+                  <span className="h-px flex-1 bg-border-default" aria-hidden="true" />
+                )}
+              </li>
+            )
+          })}
+        </ol>
         {step === 1 ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <TextField

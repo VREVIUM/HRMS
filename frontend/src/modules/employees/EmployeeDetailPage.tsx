@@ -6,6 +6,8 @@ import { useAuth } from '../../auth/AuthContext'
 import { RequireAnyPermission } from '../../components/RequirePermission'
 import { useConfirm } from '../../components/ui/useConfirm'
 import { Tabs } from '../../components/ui/Tabs'
+import { PageHeader } from '../../components/ui/PageHeader'
+import { Button } from '../../components/ui/Button'
 import { useToast } from '../../components/ui/toastContext'
 import type { EmploymentStatus } from '../../types/employee'
 import { deleteEmployee, fetchEmployee, updateEmployeeStatus } from './api'
@@ -158,36 +160,55 @@ export function EmployeeDetailPage() {
 
         {employeeQuery.data && (
           <>
-            {canWrite && (
-              <div className="flex flex-wrap justify-end gap-2">
-                <Link
-                  to={`/dashboard/employees/${employeeQuery.data.employeeId}/edit`}
-                  className="px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-                >
-                  Edit employee
-                </Link>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const confirmed = await confirm({
-                      title: 'Delete employee?',
-                      description:
-                        'The record will be soft-deleted and hidden from the directory. Historical data is retained.',
-                      confirmLabel: 'Delete employee',
-                      tone: 'destructive',
-                    })
-                    if (confirmed) {
-                      deleteMutation.mutate()
-                    }
-                  }}
-                  disabled={deleteMutation.isPending}
-                  className="px-3 py-2 text-sm font-medium text-red-700 bg-red-50 rounded-lg hover:bg-red-100 disabled:opacity-50"
-                >
-                  Delete employee
-                </button>
-                {dialog}
-              </div>
-            )}
+            <PageHeader
+              title={`${employeeQuery.data.firstName} ${employeeQuery.data.lastName}`}
+              description={[
+                employeeQuery.data.employeeCode,
+                employeeQuery.data.designationName,
+                employeeQuery.data.departmentName,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+              meta={
+                employeeQuery.data.dateOfJoining
+                  ? `Joined ${employeeQuery.data.dateOfJoining}`
+                  : undefined
+              }
+              actions={
+                canWrite ? (
+                  <>
+                    <Button
+                      onClick={() =>
+                        navigate(
+                          `/dashboard/employees/${employeeQuery.data.employeeId}/edit`,
+                        )
+                      }
+                    >
+                      Edit employee
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      onClick={async () => {
+                        const confirmed = await confirm({
+                          title: 'Delete employee?',
+                          description:
+                            'The record will be soft-deleted and hidden from the directory. Historical data is retained.',
+                          confirmLabel: 'Delete employee',
+                          tone: 'destructive',
+                        })
+                        if (confirmed) {
+                          deleteMutation.mutate()
+                        }
+                      }}
+                      loading={deleteMutation.isPending}
+                    >
+                      Delete employee
+                    </Button>
+                    {dialog}
+                  </>
+                ) : undefined
+              }
+            />
 
             {canChangeStatus && allowedTransitions(employeeQuery.data.employmentStatus).length > 0 && (
               <Card className="p-4 flex flex-col gap-2 sm:flex-row sm:items-end" padded={false}>

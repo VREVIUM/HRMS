@@ -713,13 +713,24 @@ export function EmployeeBankSection({
   }
 
   const submit = () => {
-    if (!values.accountHolderName?.trim() || !values.accountNumber?.trim() || !values.ifsc?.trim() || !values.bankName?.trim()) {
-      push({ tone: 'error', title: 'Holder, account number, IFSC and bank are required.' })
+    const accountNumber = values.accountNumber?.trim() ?? ''
+    if (
+      !values.accountHolderName?.trim() ||
+      (!editing && !accountNumber) ||
+      !values.ifsc?.trim() ||
+      !values.bankName?.trim()
+    ) {
+      push({
+        tone: 'error',
+        title: editing
+          ? 'Holder, IFSC and bank are required.'
+          : 'Holder, account number, IFSC and bank are required.',
+      })
       return
     }
     saveMutation.mutate({
       accountHolderName: values.accountHolderName.trim(),
-      accountNumber: values.accountNumber.trim(),
+      accountNumber: accountNumber || undefined,
       ifsc: values.ifsc.trim().toUpperCase(),
       bankName: values.bankName.trim(),
       branch: values.branch?.trim() || undefined,
@@ -802,7 +813,7 @@ export function EmployeeBankSection({
   return (
     <SectionShell
       title="Bank Accounts"
-      description="Account numbers are encrypted at rest and masked unless your role may view them."
+      description="Account numbers are encrypted at rest and only ever shown masked."
       canWrite={canWrite}
       addLabel="Add bank account"
       onAdd={openCreate}
@@ -844,11 +855,17 @@ export function EmployeeBankSection({
             }
           />
           <TextField
-            label="Account number *"
+            label={editing ? 'Account number' : 'Account number *'}
             name="bank-account-number"
             value={values.accountNumber ?? ''}
             maxLength={20}
-            hint={editing ? 'Re-enter the number to save changes.' : '6–20 digits.'}
+            inputMode="numeric"
+            placeholder={editing ? undefined : '6–20 digits'}
+            hint={
+              editing
+                ? 'Enter new account number to change. Leave blank to keep existing.'
+                : '6–20 digits. Stored encrypted; only the last four digits are shown afterwards.'
+            }
             onChange={(event) => setValues((v) => ({ ...v, accountNumber: event.target.value }))}
           />
           <TextField
@@ -911,7 +928,6 @@ export function EmployeeStatutorySection({
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<StatutoryId | null>(null)
   const [values, setValues] = useState<Record<string, string>>({})
-  const [revealed, setRevealed] = useState<Record<string, boolean>>({})
 
   const query = useQuery({
     queryKey: ['employee-statutory-ids', employeeId],
@@ -996,13 +1012,7 @@ export function EmployeeStatutorySection({
     {
       key: 'value',
       header: 'Value',
-      render: (row) => (
-        <span className="font-mono text-xs">
-          {canReveal && revealed[row.statutoryIdId] && row.idValue
-            ? row.idValue
-            : row.maskedValue}
-        </span>
-      ),
+      render: (row) => <span className="font-mono text-xs">{row.maskedValue}</span>,
     },
     {
       key: 'status',
@@ -1021,21 +1031,6 @@ export function EmployeeStatutorySection({
             align: 'right' as const,
             render: (row: StatutoryId) => (
               <div className="flex justify-end gap-1">
-                {canReveal && row.idValue && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    aria-pressed={Boolean(revealed[row.statutoryIdId])}
-                    onClick={() =>
-                      setRevealed((current) => ({
-                        ...current,
-                        [row.statutoryIdId]: !current[row.statutoryIdId],
-                      }))
-                    }
-                  >
-                    {revealed[row.statutoryIdId] ? 'Hide' : 'Reveal'}
-                  </Button>
-                )}
                 {canReveal && row.verificationStatus !== 'VERIFIED' && (
                   <Button
                     variant="secondary"
@@ -1081,7 +1076,7 @@ export function EmployeeStatutorySection({
   return (
     <SectionShell
       title="Statutory IDs"
-      description="PAN, Aadhaar and other identifiers are encrypted at rest. Values are masked unless you hold the statutory read permission."
+      description="PAN, Aadhaar and other identifiers are encrypted at rest. Only masked values are ever returned to the browser."
       canWrite={canWrite}
       addLabel="Add statutory ID"
       onAdd={openCreate}

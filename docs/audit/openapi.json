@@ -799,7 +799,9 @@
             "type" : "string"
           },
           "accountNumber" : {
-            "pattern" : "^[0-9]{6,20}$",
+            "maxLength" : 20,
+            "minLength" : 0,
+            "pattern" : "^$|^[0-9]{6,20}$",
             "type" : "string"
           },
           "accountType" : {
@@ -825,7 +827,7 @@
             "type" : "boolean"
           }
         },
-        "required" : [ "accountHolderName", "accountNumber", "accountType", "bankName", "ifsc" ],
+        "required" : [ "accountHolderName", "accountType", "bankName", "ifsc" ],
         "type" : "object"
       },
       "BankAccountResponse" : {

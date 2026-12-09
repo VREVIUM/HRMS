@@ -419,9 +419,9 @@ const statutoryIds = [
     statutoryIdId: 'sid-1',
     employeeId: 'emp-3',
     idType: 'PAN',
-    idValue: 'ABCDE1234F',
+    idValue: null,
     maskedValue: 'ABCD****234F',
-    revealed: true,
+    revealed: false,
     verificationStatus: 'VERIFIED',
     verifiedAt: at,
     source: 'EMPLOYEE',
@@ -432,9 +432,9 @@ const statutoryIds = [
     statutoryIdId: 'sid-2',
     employeeId: 'emp-3',
     idType: 'AADHAAR',
-    idValue: '123456789012',
+    idValue: null,
     maskedValue: '1234****9012',
-    revealed: true,
+    revealed: false,
     verificationStatus: 'PENDING',
     verifiedAt: null,
     source: 'HR',
@@ -445,9 +445,9 @@ const statutoryIds = [
     statutoryIdId: 'sid-3',
     employeeId: 'emp-3',
     idType: 'UAN',
-    idValue: '101234567890',
+    idValue: null,
     maskedValue: '1012****7890',
-    revealed: true,
+    revealed: false,
     verificationStatus: 'VERIFIED',
     verifiedAt: at,
     source: 'EMPLOYEE',
@@ -462,7 +462,7 @@ const bankAccounts = [
     employeeId: 'emp-3',
     accountHolderName: 'Lina Fernandes',
     maskedAccountNumber: '****9012',
-    accountNumber: '123456789012',
+    accountNumber: null,
     ifsc: 'HDFC0001234',
     bankName: 'HDFC Bank',
     branch: 'Indiranagar',
@@ -478,7 +478,7 @@ const bankAccounts = [
     employeeId: 'emp-3',
     accountHolderName: 'Lina Fernandes',
     maskedAccountNumber: '****4455',
-    accountNumber: '987654324455',
+    accountNumber: null,
     ifsc: 'ICIC0004567',
     bankName: 'ICICI Bank',
     branch: 'Koramangala',
@@ -636,6 +636,8 @@ function respond(url) {
 }
 
 async function shoot(page, name) {
+  // Let tab colour transitions and DataTable fades settle before capturing.
+  await page.waitForTimeout(250)
   await page.screenshot({ path: path.join(OUT_DIR, name), fullPage: true })
   console.log('captured', name)
 }
@@ -675,19 +677,29 @@ async function main() {
   await page.getByRole('heading', { name: 'Organization Chart' }).waitFor()
   await shoot(page, 'org-chart.png')
 
+  await page.getByLabel('Search the organization chart').fill('Arjun')
+  await page.getByText(/including the reporting line/i).waitFor()
+  await shoot(page, 'org-chart-search.png')
+
   await page.goto(`${BASE_URL}/dashboard/employees/emp-3?tab=statutory`, {
     waitUntil: 'networkidle',
   })
   await page.getByRole('heading', { name: 'Statutory IDs' }).waitFor()
   await shoot(page, 'employee-statutory-ids.png')
 
-  await page.getByRole('button', { name: 'Reveal' }).first().click()
-  await page.getByRole('button', { name: 'Hide' }).first().waitFor()
-  await shoot(page, 'employee-statutory-revealed.png')
-
   await page.getByRole('tab', { name: 'Bank' }).click()
   await page.getByRole('heading', { name: 'Bank Accounts' }).waitFor()
   await shoot(page, 'employee-bank-accounts.png')
+
+  await page.getByRole('cell', { name: 'HDFC Bank' }).waitFor()
+  await page
+    .getByRole('row', { name: /HDFC Bank/ })
+    .getByRole('button', { name: 'Edit' })
+    .click()
+  await page.getByRole('dialog').waitFor()
+  await page.getByText('Enter new account number to change. Leave blank to keep existing.').waitFor()
+  await shoot(page, 'employee-bank-edit.png')
+  await page.getByRole('button', { name: 'Cancel' }).click()
 
   await page.getByRole('tab', { name: 'Education' }).click()
   await page.getByRole('heading', { name: 'Education' }).waitFor()

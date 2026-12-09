@@ -26,10 +26,11 @@ import java.util.UUID;
 /**
  * Field-level security for statutory identifiers.
  *
- * <p>A caller without {@code EMPLOYEE_STATUTORY_READ} receives only the masked
- * value. A caller with it receives the decrypted value and every response that
- * contains one writes a {@code STATUTORY_ID_VIEWED} audit event. Plaintext is
- * never logged and never stored.</p>
+ * <p>Responses always carry only the masked value; plaintext is never returned
+ * to the frontend, even to a caller holding {@code EMPLOYEE_STATUTORY_READ}.
+ * A caller with that permission viewing the list writes a
+ * {@code STATUTORY_ID_VIEWED} audit event. Plaintext is never logged and never
+ * stored.</p>
  */
 @Service
 public class EmployeeStatutoryIdService {
@@ -80,8 +81,7 @@ public class EmployeeStatutoryIdService {
                                     "maskedValue", record.getMaskedValue()));
                 }
             }
-            return records.stream()
-                    .map(record -> toResponse(tenantId, record, canReveal)).toList();
+            return records.stream().map(this::toResponse).toList();
         });
     }
 
@@ -108,7 +108,7 @@ public class EmployeeStatutoryIdService {
                     record.getStatutoryIdId(),
                     Map.of("employeeId", employeeId.toString(), "idType", idType,
                             "maskedValue", record.getMaskedValue()));
-            return toResponse(tenantId, record, false);
+            return toResponse(record);
         });
     }
 
@@ -135,7 +135,7 @@ public class EmployeeStatutoryIdService {
                     record.getStatutoryIdId(),
                     Map.of("employeeId", employeeId.toString(), "idType", idType,
                             "maskedValue", record.getMaskedValue()));
-            return toResponse(tenantId, record, false);
+            return toResponse(record);
         });
     }
 
@@ -154,7 +154,7 @@ public class EmployeeStatutoryIdService {
                     record.getStatutoryIdId(),
                     Map.of("employeeId", employeeId.toString(),
                             "idType", record.getIdType()));
-            return toResponse(tenantId, record, false);
+            return toResponse(record);
         });
     }
 
@@ -183,18 +183,14 @@ public class EmployeeStatutoryIdService {
         return employee;
     }
 
-    private StatutoryIdResponse toResponse(UUID tenantId, EmployeeStatutoryId record,
-                                           boolean reveal) {
-        String value = reveal
-                ? encryptionService.decrypt(tenantId, record.getIdValueEncrypted())
-                : null;
+    private StatutoryIdResponse toResponse(EmployeeStatutoryId record) {
         return new StatutoryIdResponse(
                 record.getStatutoryIdId(),
                 record.getEmployeeId(),
                 record.getIdType(),
-                value,
+                null,
                 record.getMaskedValue(),
-                reveal,
+                false,
                 record.getVerificationStatus(),
                 record.getVerifiedAt(),
                 record.getSource(),

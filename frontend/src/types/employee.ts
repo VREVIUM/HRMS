@@ -232,7 +232,8 @@ export interface BankAccount {
 
 export interface BankAccountRequest {
   accountHolderName: string
-  accountNumber: string
+  /** Omit on edit to keep the existing encrypted number. */
+  accountNumber?: string
   ifsc: string
   bankName: string
   branch?: string

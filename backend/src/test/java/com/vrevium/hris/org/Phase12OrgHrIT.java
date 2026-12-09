@@ -123,7 +123,7 @@ class Phase12OrgHrIT extends Phase9ITSupport {
     }
 
     @Test
-    void statutoryIdentifiersAreMaskedUnlessAuthorizedAndAudited() {
+    void statutoryIdentifiersAreNeverReturnedInPlaintext() {
         Session admin = registerAndLogin("p12-stat");
         String employeeEmail = "stat-" + admin.slug() + "@example.com";
         Session employee = createTenantUserWithRole(
@@ -138,13 +138,14 @@ class Phase12OrgHrIT extends Phase9ITSupport {
                 .isEqualTo("ABCD****234F");
         assertThat(created.getBody().get("idValue").isNull()).isTrue();
 
-        // Tenant admin holds EMPLOYEE_STATUTORY_READ: decrypted value + audit.
-        ResponseEntity<JsonNode> revealed = exchange(HttpMethod.GET,
+        // Tenant admin holds EMPLOYEE_STATUTORY_READ: still masked, but audited.
+        ResponseEntity<JsonNode> privileged = exchange(HttpMethod.GET,
                 "/api/v1/employees/" + employeeId + "/statutory-ids", null, admin.token());
-        assertThat(revealed.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(revealed.getBody().get(0).get("idValue").asText())
-                .isEqualTo("ABCDE1234F");
-        assertThat(revealed.getBody().get(0).get("revealed").asBoolean()).isTrue();
+        assertThat(privileged.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(privileged.getBody().get(0).get("idValue").isNull()).isTrue();
+        assertThat(privileged.getBody().get(0).get("revealed").asBoolean()).isFalse();
+        assertThat(privileged.getBody().get(0).get("maskedValue").asText())
+                .isEqualTo("ABCD****234F");
 
         JsonNode audit = auditEvents(admin, "action=STATUTORY_ID_VIEWED&size=20");
         assertThat(audit.get("totalElements").asLong()).isGreaterThanOrEqualTo(1);
@@ -178,7 +179,7 @@ class Phase12OrgHrIT extends Phase9ITSupport {
     }
 
     @Test
-    void bankAccountsAreEncryptedAndOnlyRevealedWithPermission() {
+    void bankAccountsAreEncryptedAndNeverReturnedInPlaintext() {
         Session admin = registerAndLogin("p12-bank");
         String employeeEmail = "bank-" + admin.slug() + "@example.com";
         Session employee = createTenantUserWithRole(
@@ -197,10 +198,16 @@ class Phase12OrgHrIT extends Phase9ITSupport {
         assertThat(created.getBody().get("maskedAccountNumber").asText())
                 .isEqualTo("****9012");
 
-        ResponseEntity<JsonNode> revealed = exchange(HttpMethod.GET,
+        String bankAccountId = created.getBody().get("bankAccountId").asText();
+
+        // EMPLOYEE_BANK_READ still only receives the mask, and the view is audited.
+        ResponseEntity<JsonNode> privileged = exchange(HttpMethod.GET,
                 "/api/v1/employees/" + employeeId + "/bank-accounts", null, admin.token());
-        assertThat(revealed.getBody().get(0).get("accountNumber").asText())
-                .isEqualTo("123456789012");
+        assertThat(privileged.getBody().get(0).get("accountNumber").isNull()).isTrue();
+        assertThat(privileged.getBody().get(0).get("maskedAccountNumber").asText())
+                .isEqualTo("****9012");
+        JsonNode bankAudit = auditEvents(admin, "action=BANK_ACCOUNT_VIEWED&size=20");
+        assertThat(bankAudit.get("totalElements").asLong()).isGreaterThanOrEqualTo(1);
 
         ResponseEntity<JsonNode> masked = exchange(HttpMethod.GET,
                 "/api/v1/employees/" + employeeId + "/bank-accounts", null, employee.token());
@@ -215,6 +222,38 @@ class Phase12OrgHrIT extends Phase9ITSupport {
                 """, byte[].class, UUID.fromString(employeeId));
         assertThat(new String(stored, StandardCharsets.ISO_8859_1))
                 .doesNotContain("123456789012");
+
+        // A blank account number on update keeps the existing ciphertext/mask.
+        ResponseEntity<JsonNode> kept = exchange(HttpMethod.PUT,
+                "/api/v1/employees/" + employeeId + "/bank-accounts/" + bankAccountId,
+                Map.of("accountHolderName", "Bela Bank",
+                        "accountNumber", "",
+                        "ifsc", "HDFC0001234",
+                        "bankName", "HDFC Bank",
+                        "accountType", "SAVINGS",
+                        "primary", true), admin.token());
+        assertThat(kept.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(kept.getBody().get("maskedAccountNumber").asText()).isEqualTo("****9012");
+        assertThat(kept.getBody().get("accountNumber").isNull()).isTrue();
+
+        // Supplying a new number replaces the mask and encrypts the new value.
+        ResponseEntity<JsonNode> replaced = exchange(HttpMethod.PUT,
+                "/api/v1/employees/" + employeeId + "/bank-accounts/" + bankAccountId,
+                Map.of("accountHolderName", "Bela Bank",
+                        "accountNumber", "987654321098",
+                        "ifsc", "HDFC0001234",
+                        "bankName", "HDFC Bank",
+                        "accountType", "SAVINGS",
+                        "primary", true), admin.token());
+        assertThat(replaced.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(replaced.getBody().get("maskedAccountNumber").asText()).isEqualTo("****1098");
+        assertThat(replaced.getBody().get("accountNumber").isNull()).isTrue();
+        byte[] replacedStored = owner.queryForObject("""
+                SELECT account_number_encrypted FROM vrmhr_emp.emp_employee_bank_accounts
+                WHERE employee_id = ?
+                """, byte[].class, UUID.fromString(employeeId));
+        assertThat(new String(replacedStored, StandardCharsets.ISO_8859_1))
+                .doesNotContain("987654321098");
 
         Session other = registerAndLogin("p12-bank-other");
         assertThat(exchange(HttpMethod.GET,

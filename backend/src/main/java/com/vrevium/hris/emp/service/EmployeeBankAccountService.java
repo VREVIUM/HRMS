@@ -68,7 +68,7 @@ public class EmployeeBankAccountService {
                                     "maskedAccountNumber", account.getAccountNumberMasked()));
                 }
             }
-            return accounts.stream().map(account -> toResponse(account, canReveal)).toList();
+            return accounts.stream().map(this::toResponse).toList();
         });
     }
 
@@ -78,7 +78,7 @@ public class EmployeeBankAccountService {
         UUID actorId = auditActor.requireActorId();
         String accountType = normalizeType(request.accountType());
         String ifsc = normalizeIfsc(request.ifsc());
-        String accountNumber = request.accountNumber().trim();
+        String accountNumber = requireText(request.accountNumber(), "Account number");
         return transactionCallback.executeInTenant(tenantId, () -> {
             loadReadable(employeeId, principal);
             if (request.primary()) {
@@ -95,7 +95,7 @@ public class EmployeeBankAccountService {
                     account.getBankAccountId(),
                     Map.of("employeeId", employeeId.toString(),
                             "maskedAccountNumber", account.getAccountNumberMasked()));
-            return toResponse(account, false);
+            return toResponse(account);
         });
     }
 
@@ -106,7 +106,9 @@ public class EmployeeBankAccountService {
         UUID actorId = auditActor.requireActorId();
         String accountType = normalizeType(request.accountType());
         String ifsc = normalizeIfsc(request.ifsc());
-        String accountNumber = request.accountNumber().trim();
+        // The API never returns the plaintext number, so an edit that leaves the
+        // field blank keeps the existing ciphertext and mask untouched.
+        String newAccountNumber = optional(request.accountNumber());
         return transactionCallback.executeInTenant(tenantId, () -> {
             loadReadable(employeeId, principal);
             EmployeeBankAccount account = bankAccountRepository
@@ -116,8 +118,12 @@ public class EmployeeBankAccountService {
                 bankAccountRepository.clearPrimary(employeeId, bankAccountId);
             }
             account.update(requireText(request.accountHolderName(), "Account holder name"),
-                    encryptionService.encrypt(tenantId, accountNumber),
-                    maskAccountNumber(accountNumber), ifsc,
+                    newAccountNumber == null
+                            ? account.getAccountNumberEncrypted()
+                            : encryptionService.encrypt(tenantId, newAccountNumber),
+                    newAccountNumber == null
+                            ? account.getAccountNumberMasked()
+                            : maskAccountNumber(newAccountNumber), ifsc,
                     requireText(request.bankName(), "Bank name"),
                     optional(request.branch()), accountType, request.primary(), actorId);
             bankAccountRepository.saveAndFlush(account);
@@ -125,7 +131,7 @@ public class EmployeeBankAccountService {
                     account.getBankAccountId(),
                     Map.of("employeeId", employeeId.toString(),
                             "maskedAccountNumber", account.getAccountNumberMasked()));
-            return toResponse(account, false);
+            return toResponse(account);
         });
     }
 
@@ -143,7 +149,7 @@ public class EmployeeBankAccountService {
             auditService.record("BANK_ACCOUNT_VERIFIED", "EMPLOYEE_BANK_ACCOUNT",
                     account.getBankAccountId(),
                     Map.of("employeeId", employeeId.toString()));
-            return toResponse(account, false);
+            return toResponse(account);
         });
     }
 
@@ -171,17 +177,13 @@ public class EmployeeBankAccountService {
         return employee;
     }
 
-    private BankAccountResponse toResponse(EmployeeBankAccount account, boolean reveal) {
-        String accountNumber = reveal
-                ? encryptionService.decrypt(account.getTenantId(),
-                        account.getAccountNumberEncrypted())
-                : null;
+    private BankAccountResponse toResponse(EmployeeBankAccount account) {
         return new BankAccountResponse(
                 account.getBankAccountId(),
                 account.getEmployeeId(),
                 account.getAccountHolderName(),
                 account.getAccountNumberMasked(),
-                accountNumber,
+                null,
                 account.getIfsc(),
                 account.getBankName(),
                 account.getBranch(),
