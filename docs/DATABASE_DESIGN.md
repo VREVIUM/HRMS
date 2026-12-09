@@ -1243,3 +1243,122 @@ The Phase 8 admin dashboard recent-activity union is gone. `recentActivity`
 now reads `vrmhr_audit.audit_events` newest first, capped at 20, with the
 tenant filter explicit in the query in addition to RLS. Actor display names
 are batch-loaded once. No legacy history table is queried for the feed.
+## Phase 11: Global Foundation (Delivered)
+
+Phase 11 adds platform-owned reference data to `vrmhr_sys`, tenant-owned
+subscription state to `vrmhr_tenant`, and a default currency inherited by the
+organization profile.
+
+### Global master table inventory (V31–V39)
+
+| Migration | Table | Key columns |
+|-----------|-------|-------------|
+| V31 | `vrmhr_sys.sys_countries` | `iso_code CHAR(2)` unique, `iso3_code`, `name`, `is_default` (at most one) |
+| V31 | `vrmhr_sys.sys_states` | `country_id` FK, unique `(country_id, code)`, `state_type` |
+| V31 | `vrmhr_sys.sys_cities` | `state_id` FK, unique `(state_id, lower(name))`, optional `pin_code` |
+| V32 | `vrmhr_sys.sys_currencies` | `iso_code CHAR(3)` unique, `decimal_digits`, `is_default` |
+| V32 | `vrmhr_sys.sys_languages` | `iso_code` unique, `native_name`, `is_default` |
+| V32 | `vrmhr_sys.sys_timezones` | `zone_name` unique, `utc_offset`, `dst_flag`, `is_default` |
+| V32 | `vrmhr_sys.sys_date_formats` | `code` unique, `pattern`, `example`, `is_default` |
+| V32 | `vrmhr_sys.sys_number_formats` | `number_format_id` (`IN`/`US`/`EU`), separators, `is_default` |
+| V33 | `vrmhr_sys.sys_code_sets` | `code` unique (`GENDER`, `ATTENDANCE_STATUS`, …) |
+| V33 | `vrmhr_sys.sys_codes` | `code_set_id` FK, unique `(code_set_id, code)`, `parent_code_id` for nesting |
+| V34 | `vrmhr_sys.sys_employment_types` | `code` unique, `name`, `sort_order` |
+| V34 | `vrmhr_sys.sys_genders` | `code` unique |
+| V34 | `vrmhr_sys.sys_marital_statuses` | `code` unique |
+| V35 | `vrmhr_sys.sys_leave_categories` | `code` unique, `is_paid`, `is_statutory` |
+| V35 | `vrmhr_sys.sys_punch_types` | `code` unique (`SELF_MOBILE`, `SELF_WEB`, `KIOSK`, …) |
+| V35 | `vrmhr_sys.sys_attendance_statuses` | `code` unique, `counts_as_present` |
+| V36 | `vrmhr_sys.sys_features` | `feature_code` unique, `default_limit`, `is_metered` |
+| V36 | `vrmhr_sys.sys_subscription_plans` | `code` unique, prices in `currency_code`, `trial_days` |
+| V36 | `vrmhr_sys.sys_plan_features` | PK `(plan_id, feature_id)`, `limit_value` NULL = unlimited |
+| V38 | `vrmhr_sys.sys_notification_templates` | unique `(template_code, channel, locale)` |
+| V38 | `vrmhr_sys.sys_notification_channels` | unique `channel`, provider config JSONB, credential env-var name |
+| V39 | `vrmhr_sys.sys_workflow_templates` | unique `(template_code, version)`, `entity_type` |
+| V39 | `vrmhr_sys.sys_workflow_steps` | `template_id` FK, unique `(template_id, step_order)`, `approver_type` |
+
+Every global master carries the standard audit columns (`status`, `is_active`,
+`is_deleted`, `created_by/at`, `updated_by/at`, `deleted_by/at`, `row_version`,
+`remarks`) but **no `tenant_id`**. All tables in this section are
+**PLATFORM-owned and have no RLS**, by design: tenants read the same rows through
+the read-only endpoints and can never write them (`PLATFORM_ADMIN` only).
+
+### Tenant-owned subscription tables (V37)
+
+| Table | Columns |
+|-------|---------|
+| `vrmhr_tenant.tenant_subscriptions` | `subscription_id` PK, `tenant_id` FK → `tenant_tenants`, `plan_id` FK → `sys_subscription_plans`, `subscription_status` (`TRIAL`/`ACTIVE`/`PAST_DUE`/`CANCELLED`), `current_period_start/end`, `trial_ends_at`, `payment_ref`, `cancelled_at` + common columns |
+| `vrmhr_tenant.tenant_feature_usage` | `usage_id` PK, `tenant_id` FK, `feature_code`, `current_value`, `limit_value`, `period_start/end` + common columns |
+
+Constraints:
+
+- `uq_tenant_subscriptions_live` (partial unique on `tenant_id`) allows at most
+  one `TRIAL`/`ACTIVE`/`PAST_DUE` subscription per tenant. History rows with
+  other statuses remain.
+- `uq_tenant_feature_usage_period` is unique on
+  `(tenant_id, feature_code, period_start)`.
+- `ck_tenant_subscriptions_lifecycle`, `ck_tenant_feature_usage_values` and the
+  period checks keep status, counters and date ranges valid.
+- `subscription_status` is the business lifecycle; the common `status` column
+  remains the active/inactive flag required by the platform conventions.
+
+**RLS classification (Phase 11):**
+
+| Table | RLS | Policy |
+|-------|-----|--------|
+| `tenant_subscriptions` | ENABLED + FORCED | `tenant_id = current_setting('app.tenant_id')` |
+| `tenant_feature_usage` | ENABLED + FORCED | `tenant_id = current_setting('app.tenant_id')` |
+| every `vrmhr_sys` Phase 11 table | none | platform-owned reference data |
+
+Because the tenant tables force RLS, the platform billing summary and tenant
+subscription assignment iterate tenants and open a tenant-scoped transaction
+rather than issuing one cross-tenant query.
+
+### V40 - Tenant onboarding defaults
+
+V40 adds no tables. It:
+
+1. Seeds `sys_app_settings`: `org.default.country`, `org.default.timezone`,
+   `org.default.date_format`, `org.default.currency`, `org.default.week_start`,
+   `org.default.financial_year_start_month`,
+   `org.default.default_working_days`, `subscription.default_plan_code` and
+   `subscription.trial_days`.
+2. Adds `org_organization_profiles.currency CHAR(3) NOT NULL DEFAULT 'INR'`
+   with `ck_org_organization_profiles_currency` and backfills it from
+   `org.default.currency`.
+3. Backfills a `TRIAL` subscription on the `FREE` plan, plus one
+   `tenant_feature_usage` row per plan feature for the current month, for every
+   existing tenant without a live subscription. The backfill switches
+   `app.tenant_id` per tenant because the tables force RLS, and every insert is
+   idempotent.
+4. Re-applies the platform defaults to organization profiles that still carry
+   only the legacy hardcoded values (`IN`, `Asia/Kolkata`); tenant-customised
+   values are never overwritten.
+
+Application-side, `TenantService.registerTenant` now reads the defaults through
+`PlatformDefaultsService` and calls `TenantSubscriptionService.provisionTrial`
+inside the same provisioning transaction, so a new tenant can never exist
+without a subscription.
+
+### Seeded data (Phase 11)
+
+- 249 ISO 3166-1 countries (India is the platform default).
+- 36 Indian states and union territories.
+- 67 Indian cities with representative PIN codes.
+- 10 currencies (INR default), 10 languages, 12 timezones, 4 date formats,
+  3 number formats.
+- Code sets and codes: `GENDER`, `ATTENDANCE_STATUS`, `LEAVE_REQUEST_STATUS`,
+  `EMPLOYMENT_STATUS`, `MARITAL_STATUS`.
+- Employment types, genders, marital statuses, 10 leave categories, 6 punch
+  types, 8 attendance statuses.
+- 4 subscription plans (FREE, STARTER, PROFESSIONAL, ENTERPRISE) and 5 features
+  with their per-plan limits, including unlimited (`NULL`) enterprise limits.
+- 5 notification templates, 4 notification channels, 3 workflow templates with
+  their steps.
+
+### Runtime grants
+
+No new GRANT statements are required: V6 already grants
+`SELECT, INSERT, UPDATE, DELETE` on all current and future tables in
+`vrmhr_sys` and `vrmhr_tenant` to `vrevium_runtime` through `ALTER DEFAULT
+PRIVILEGES`. RLS, not privileges, keeps tenant rows isolated.

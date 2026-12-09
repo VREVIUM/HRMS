@@ -1,0 +1,14 @@
+package com.vrevium.hris.platform.repository;
+
+import com.vrevium.hris.platform.entity.SysPunchType;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.List;
+import java.util.UUID;
+
+public interface SysPunchTypeRepository extends JpaRepository<SysPunchType, UUID> {
+
+    List<SysPunchType> findAllByIsDeletedFalseOrderBySortOrderAsc();
+
+    boolean existsByCodeIgnoreCaseAndIsDeletedFalse(String code);
+}

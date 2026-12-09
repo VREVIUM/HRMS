@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { PageHeader } from '../../components/ui/PageHeader'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
@@ -8,7 +8,15 @@ import { api } from '../../services/api'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { useAuth } from '../../auth/AuthContext'
 import { RequirePermission } from '../../components/RequirePermission'
-import { TextField } from '../../components/FormFields'
+import { SelectField, TextField } from '../../components/FormFields'
+import {
+  fetchCities,
+  fetchCountries,
+  fetchCurrencies,
+  fetchDateFormats,
+  fetchStates,
+  fetchTimezones,
+} from '../platform/api'
 import type { OrganizationProfile, OrganizationProfileUpdate } from '../../types/org'
 import { Card } from '../../components/ui/Card'
 
@@ -30,6 +38,7 @@ const profileSchema = z.object({
     z.string().regex(/^[1-9][0-9]{5}$/, 'PIN code must be 6 digits and cannot start with 0'),
   ]),
   country: z.union([z.literal(''), z.string().length(2, 'Country must be a two-letter code')]),
+  currency: z.union([z.literal(''), z.string().length(3, 'Currency must be a three-letter code')]),
   timezone: z.string().min(1, 'Timezone is required').max(50),
   dateFormat: z.string().min(1, 'Date format is required').max(20),
   weekStart: z.number().min(1, 'Week start must be between 1 and 7').max(7),
@@ -62,6 +71,7 @@ const emptyProfile: ProfileFormValues = {
   state: '',
   pinCode: '',
   country: '',
+  currency: 'INR',
   timezone: 'Asia/Kolkata',
   dateFormat: 'DD-MM-YYYY',
   weekStart: 1,
@@ -83,6 +93,7 @@ function toFormValues(profile: OrganizationProfile): ProfileFormValues {
     state: profile.state ?? '',
     pinCode: profile.pinCode ?? '',
     country: profile.country ?? '',
+    currency: profile.currency ?? '',
     timezone: profile.timezone,
     dateFormat: profile.dateFormat,
     weekStart: profile.weekStart,
@@ -116,17 +127,51 @@ export function OrgProfilePage() {
     register,
     handleSubmit,
     reset,
+    setValue,
+    control,
     formState: { errors },
   } = useForm<ProfileFormValues>({
     resolver: zodResolver(profileSchema),
     defaultValues: emptyProfile,
   })
 
+  const countryValue = useWatch({ control, name: 'country' }) ?? ''
+  const stateValue = useWatch({ control, name: 'state' }) ?? ''
+  const cityValue = useWatch({ control, name: 'city' }) ?? ''
+  const timezoneValue = useWatch({ control, name: 'timezone' }) ?? ''
+  const currencyValue = useWatch({ control, name: 'currency' }) ?? ''
+  const dateFormatValue = useWatch({ control, name: 'dateFormat' }) ?? ''
+
   useEffect(() => {
     if (profileQuery.data) {
       reset(toFormValues(profileQuery.data))
     }
   }, [profileQuery.data, reset])
+
+  // Phase 11.5: the address and HR-default fields come from the global
+  // reference endpoints instead of free-text or hardcoded option lists.
+  const selectedCountry = countryValue
+  const selectedStateName = stateValue
+
+  const countriesQuery = useQuery({ queryKey: ['reference-countries'], queryFn: fetchCountries })
+  const statesQuery = useQuery({
+    queryKey: ['reference-states', selectedCountry],
+    queryFn: () => fetchStates(selectedCountry),
+    enabled: Boolean(selectedCountry),
+  })
+  const selectedStateId = statesQuery.data?.find((state) => state.name === selectedStateName)?.stateId
+  const citiesQuery = useQuery({
+    queryKey: ['reference-cities', selectedStateId],
+    queryFn: () => fetchCities(selectedStateId ?? ''),
+    enabled: Boolean(selectedStateId),
+  })
+  const currenciesQuery = useQuery({ queryKey: ['reference-currencies'], queryFn: fetchCurrencies })
+  const timezonesQuery = useQuery({ queryKey: ['reference-timezones'], queryFn: fetchTimezones })
+  const dateFormatsQuery = useQuery({
+    queryKey: ['reference-date-formats'],
+    queryFn: fetchDateFormats,
+  })
+
 
   const saveMutation = useMutation({
     mutationFn: async (values: ProfileFormValues) => {
@@ -142,6 +187,7 @@ export function OrgProfilePage() {
         state: emptyToUndefined(values.state),
         pinCode: emptyToUndefined(values.pinCode),
         country: emptyToUndefined(values.country),
+        currency: emptyToUndefined(values.currency),
         timezone: values.timezone.trim(),
         dateFormat: values.dateFormat,
         weekStart: values.weekStart,
@@ -278,19 +324,51 @@ export function OrgProfilePage() {
                   error={errors.addressLine2?.message}
                   {...register('addressLine2')}
                 />
-                <TextField
-                  label="City"
-                  maxLength={100}
+                <SelectField
+                  label="Country"
+                  name="country"
+                  value={countryValue ?? ''}
+                  placeholder="Select a country"
                   disabled={!canWrite}
-                  error={errors.city?.message}
-                  {...register('city')}
+                  error={errors.country?.message}
+                  options={(countriesQuery.data ?? []).map((country) => ({
+                    value: country.isoCode,
+                    label: country.name,
+                  }))}
+                  onChange={(value) => {
+                    setValue('country', value, { shouldDirty: true })
+                    setValue('state', '')
+                    setValue('city', '')
+                  }}
                 />
-                <TextField
+                <SelectField
                   label="State"
-                  maxLength={100}
-                  disabled={!canWrite}
+                  name="state"
+                  value={stateValue ?? ''}
+                  placeholder="Select a state"
+                  disabled={!canWrite || !selectedCountry}
                   error={errors.state?.message}
-                  {...register('state')}
+                  options={(statesQuery.data ?? []).map((state) => ({
+                    value: state.name,
+                    label: state.name,
+                  }))}
+                  onChange={(value) => {
+                    setValue('state', value, { shouldDirty: true })
+                    setValue('city', '')
+                  }}
+                />
+                <SelectField
+                  label="City"
+                  name="city"
+                  value={cityValue ?? ''}
+                  placeholder="Select a city"
+                  disabled={!canWrite || !selectedStateId}
+                  error={errors.city?.message}
+                  options={(citiesQuery.data ?? []).map((city) => ({
+                    value: city.name,
+                    label: city.pinCode ? `${city.name} (${city.pinCode})` : city.name,
+                  }))}
+                  onChange={(value) => setValue('city', value, { shouldDirty: true })}
                 />
                 <TextField
                   label="PIN code"
@@ -299,34 +377,47 @@ export function OrgProfilePage() {
                   error={errors.pinCode?.message}
                   {...register('pinCode')}
                 />
-                <TextField
-                  label="Country code"
-                  maxLength={2}
-                  hint="Two-letter ISO code, for example IN"
-                  disabled={!canWrite}
-                  error={errors.country?.message}
-                  {...register('country')}
-                />
               </div>
             </section>
 
             <section className="space-y-4">
               <h2 className="text-lg font-semibold text-text-primary">HR Defaults</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <TextField
+                <SelectField
                   label="Timezone"
-                  maxLength={50}
+                  name="timezone"
+                  value={timezoneValue ?? ''}
                   disabled={!canWrite}
                   error={errors.timezone?.message}
-                  {...register('timezone')}
+                  options={(timezonesQuery.data ?? []).map((zone) => ({
+                    value: zone.zoneName,
+                    label: `${zone.displayName} (${zone.utcOffset})`,
+                  }))}
+                  onChange={(value) => setValue('timezone', value, { shouldDirty: true })}
                 />
-                <TextField
+                <SelectField
+                  label="Currency"
+                  name="currency"
+                  value={currencyValue ?? ''}
+                  disabled={!canWrite}
+                  error={errors.currency?.message}
+                  options={(currenciesQuery.data ?? []).map((currency) => ({
+                    value: currency.isoCode,
+                    label: `${currency.name} (${currency.isoCode})`,
+                  }))}
+                  onChange={(value) => setValue('currency', value, { shouldDirty: true })}
+                />
+                <SelectField
                   label="Date format"
-                  maxLength={20}
-                  hint="For example DD-MM-YYYY"
+                  name="dateFormat"
+                  value={dateFormatValue ?? ''}
                   disabled={!canWrite}
                   error={errors.dateFormat?.message}
-                  {...register('dateFormat')}
+                  options={(dateFormatsQuery.data ?? []).map((format) => ({
+                    value: format.code,
+                    label: `${format.code} (e.g. ${format.example})`,
+                  }))}
+                  onChange={(value) => setValue('dateFormat', value, { shouldDirty: true })}
                 />
                 <label className="block text-sm font-medium text-text-secondary">
                   Week starts on

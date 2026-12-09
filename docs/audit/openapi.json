@@ -46,6 +46,33 @@
         },
         "type" : "object"
       },
+      "AssignSubscriptionRequest" : {
+        "properties" : {
+          "periodDays" : {
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "periodStart" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "planCode" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "resetUsage" : {
+            "type" : "boolean"
+          },
+          "status" : {
+            "pattern" : "^(TRIAL|ACTIVE|PAST_DUE|CANCELLED)$",
+            "type" : "string"
+          }
+        },
+        "required" : [ "planCode" ],
+        "type" : "object"
+      },
       "AttendanceCheckInRequest" : {
         "properties" : {
           "remarks" : {
@@ -879,6 +906,117 @@
         },
         "type" : "object"
       },
+      "CityRequest" : {
+        "properties" : {
+          "name" : {
+            "maxLength" : 120,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "pinCode" : {
+            "pattern" : "^$|^[1-9][0-9]{5}$",
+            "type" : "string"
+          },
+          "stateId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "name", "stateId" ],
+        "type" : "object"
+      },
+      "CityResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "cityId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "pinCode" : {
+            "type" : "string"
+          },
+          "stateId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "stateName" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "CountryRequest" : {
+        "properties" : {
+          "isDefault" : {
+            "type" : "boolean"
+          },
+          "iso3Code" : {
+            "pattern" : "^[A-Za-z]{3}$",
+            "type" : "string"
+          },
+          "isoCode" : {
+            "pattern" : "^[A-Za-z]{2}$",
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "iso3Code", "isoCode", "name" ],
+        "type" : "object"
+      },
+      "CountryResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "countryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "isDefault" : {
+            "type" : "boolean"
+          },
+          "iso3Code" : {
+            "type" : "string"
+          },
+          "isoCode" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "CurrencyResponse" : {
+        "properties" : {
+          "decimalDigits" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "isDefault" : {
+            "type" : "boolean"
+          },
+          "isoCode" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "symbol" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "CurrentShiftResponse" : {
         "properties" : {
           "asOfDate" : {
@@ -939,6 +1077,23 @@
           },
           "startTime" : {
             "$ref" : "#/components/schemas/LocalTime"
+          }
+        },
+        "type" : "object"
+      },
+      "DateFormatResponse" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "example" : {
+            "type" : "string"
+          },
+          "isDefault" : {
+            "type" : "boolean"
+          },
+          "pattern" : {
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -1744,6 +1899,74 @@
         "required" : [ "effectiveTo" ],
         "type" : "object"
       },
+      "FeatureRequest" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "defaultLimit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "description" : {
+            "maxLength" : 255,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "featureCode" : {
+            "maxLength" : 60,
+            "minLength" : 0,
+            "pattern" : "^[A-Za-z0-9_]+$",
+            "type" : "string"
+          },
+          "metered" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "maxLength" : 120,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "sortOrder" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "featureCode", "name" ],
+        "type" : "object"
+      },
+      "FeatureResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "defaultLimit" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "featureCode" : {
+            "type" : "string"
+          },
+          "featureId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "metered" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "sortOrder" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "ForgotPasswordRequest" : {
         "properties" : {
           "email" : {
@@ -2019,6 +2242,37 @@
             "type" : "string"
           }
         },
+        "type" : "object"
+      },
+      "LeaveCategoryRequest" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "code" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "pattern" : "^[A-Za-z0-9_]+$",
+            "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 255,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 120,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "paid" : {
+            "type" : "boolean"
+          },
+          "statutory" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "code", "name" ],
         "type" : "object"
       },
       "LeaveLedgerResponse" : {
@@ -2495,6 +2749,52 @@
         },
         "type" : "object"
       },
+      "MasterRequest" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "code" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "pattern" : "^[A-Za-z0-9_]+$",
+            "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 255,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 120,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "name" ],
+        "type" : "object"
+      },
+      "MasterResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "MeResponse" : {
         "properties" : {
           "email" : {
@@ -2644,6 +2944,73 @@
         },
         "type" : "object"
       },
+      "NotificationTemplateRequest" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "bodyTemplate" : {
+            "type" : "string"
+          },
+          "channel" : {
+            "pattern" : "^(EMAIL|SMS|PUSH|IN_APP)$",
+            "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 255,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "locale" : {
+            "maxLength" : 10,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "subjectTemplate" : {
+            "maxLength" : 255,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "templateCode" : {
+            "maxLength" : 80,
+            "minLength" : 0,
+            "pattern" : "^[A-Za-z0-9_]+$",
+            "type" : "string"
+          }
+        },
+        "required" : [ "bodyTemplate", "channel", "templateCode" ],
+        "type" : "object"
+      },
+      "NotificationTemplateResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "bodyTemplate" : {
+            "type" : "string"
+          },
+          "channel" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "locale" : {
+            "type" : "string"
+          },
+          "subjectTemplate" : {
+            "type" : "string"
+          },
+          "templateCode" : {
+            "type" : "string"
+          },
+          "templateId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "OnboardingRequest" : {
         "properties" : {
           "newPassword" : {
@@ -2691,6 +3058,9 @@
           },
           "createdAt" : {
             "format" : "date-time",
+            "type" : "string"
+          },
+          "currency" : {
             "type" : "string"
           },
           "dateFormat" : {
@@ -2774,6 +3144,10 @@
           "country" : {
             "maxLength" : 2,
             "minLength" : 2,
+            "type" : "string"
+          },
+          "currency" : {
+            "pattern" : "^$|^[A-Za-z]{3}$",
             "type" : "string"
           },
           "dateFormat" : {
@@ -2924,6 +3298,33 @@
           "content" : {
             "items" : {
               "$ref" : "#/components/schemas/BranchResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PageResponseCountryResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CountryResponse"
             },
             "type" : "array"
           },
@@ -3170,6 +3571,128 @@
           },
           "regularizations" : {
             "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PlanFeatureResponse" : {
+        "properties" : {
+          "featureCode" : {
+            "type" : "string"
+          },
+          "limitValue" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "unlimited" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
+      "PlanRequest" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "annualPrice" : {
+            "minimum" : 0.0,
+            "type" : "number"
+          },
+          "code" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "pattern" : "^[A-Za-z0-9_]+$",
+            "type" : "string"
+          },
+          "currencyCode" : {
+            "maxLength" : 3,
+            "minLength" : 3,
+            "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "featureLimits" : {
+            "additionalProperties" : {
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "type" : "object"
+          },
+          "monthlyPrice" : {
+            "minimum" : 0.0,
+            "type" : "number"
+          },
+          "name" : {
+            "maxLength" : 120,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "publicPlan" : {
+            "type" : "boolean"
+          },
+          "sortOrder" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "trialDays" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "code", "name" ],
+        "type" : "object"
+      },
+      "PlanResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "annualPrice" : {
+            "type" : "number"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "currencyCode" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "features" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PlanFeatureResponse"
+            },
+            "type" : "array"
+          },
+          "monthlyPrice" : {
+            "type" : "number"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "planId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "publicPlan" : {
+            "type" : "boolean"
+          },
+          "sortOrder" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "trialDays" : {
+            "format" : "int32",
             "type" : "integer"
           }
         },
@@ -3572,6 +4095,60 @@
         "required" : [ "status" ],
         "type" : "object"
       },
+      "StateRequest" : {
+        "properties" : {
+          "code" : {
+            "maxLength" : 10,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "countryCode" : {
+            "maxLength" : 2,
+            "minLength" : 2,
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 120,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "stateType" : {
+            "maxLength" : 20,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "countryCode", "name" ],
+        "type" : "object"
+      },
+      "StateResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "countryCode" : {
+            "type" : "string"
+          },
+          "countryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "stateId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "stateType" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "TeamAttendanceToday" : {
         "properties" : {
           "absent" : {
@@ -3736,6 +4313,50 @@
         "required" : [ "status" ],
         "type" : "object"
       },
+      "TenantSubscriptionResponse" : {
+        "properties" : {
+          "currentPeriodEnd" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "currentPeriodStart" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "planCode" : {
+            "type" : "string"
+          },
+          "planName" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "subscriptionId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "tenantId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "trialDaysRemaining" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "trialEndsAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "usage" : {
+            "items" : {
+              "$ref" : "#/components/schemas/UsageResponse"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
       "TenantTotals" : {
         "properties" : {
           "activeTenants" : {
@@ -3753,6 +4374,26 @@
           "totalTenants" : {
             "format" : "int64",
             "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "TimezoneResponse" : {
+        "properties" : {
+          "displayName" : {
+            "type" : "string"
+          },
+          "dst" : {
+            "type" : "boolean"
+          },
+          "isDefault" : {
+            "type" : "boolean"
+          },
+          "utcOffset" : {
+            "type" : "string"
+          },
+          "zoneName" : {
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -3837,6 +4478,40 @@
           },
           "holidayName" : {
             "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "UsageResponse" : {
+        "properties" : {
+          "currentValue" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "featureCode" : {
+            "type" : "string"
+          },
+          "limitValue" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "periodEnd" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "periodStart" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "remaining" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "unlimited" : {
+            "type" : "boolean"
           }
         },
         "type" : "object"
@@ -3938,6 +4613,151 @@
           },
           "workLocationName" : {
             "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "WorkflowStepRequest" : {
+        "properties" : {
+          "approverResolverConfig" : {
+            "additionalProperties" : { },
+            "type" : "object"
+          },
+          "approverType" : {
+            "pattern" : "^(MANAGER|SKIP_LEVEL|HR|DESIGNATION|USER_GROUP)$",
+            "type" : "string"
+          },
+          "escalationHours" : {
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "mandatory" : {
+            "type" : "boolean"
+          },
+          "stepName" : {
+            "maxLength" : 120,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "stepOrder" : {
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "approverType", "stepName" ],
+        "type" : "object"
+      },
+      "WorkflowStepResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "approverResolverConfig" : {
+            "additionalProperties" : { },
+            "type" : "object"
+          },
+          "approverType" : {
+            "type" : "string"
+          },
+          "escalationHours" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "mandatory" : {
+            "type" : "boolean"
+          },
+          "stepId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "stepName" : {
+            "type" : "string"
+          },
+          "stepOrder" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "WorkflowTemplateRequest" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "defaultTemplate" : {
+            "type" : "boolean"
+          },
+          "description" : {
+            "maxLength" : 255,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "entityType" : {
+            "pattern" : "^(LEAVE_REQUEST|ATTENDANCE_REGULARIZATION)$",
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 150,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "steps" : {
+            "items" : {
+              "$ref" : "#/components/schemas/WorkflowStepRequest"
+            },
+            "type" : "array"
+          },
+          "templateCode" : {
+            "maxLength" : 80,
+            "minLength" : 0,
+            "pattern" : "^[A-Za-z0-9_]+$",
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "entityType", "name", "templateCode" ],
+        "type" : "object"
+      },
+      "WorkflowTemplateResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "defaultTemplate" : {
+            "type" : "boolean"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "entityType" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "steps" : {
+            "items" : {
+              "$ref" : "#/components/schemas/WorkflowStepResponse"
+            },
+            "type" : "array"
+          },
+          "templateCode" : {
+            "type" : "string"
+          },
+          "templateId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "version" : {
+            "format" : "int32",
+            "type" : "integer"
           }
         },
         "type" : "object"
@@ -7887,6 +8707,27 @@
         "tags" : [ "work-location-controller" ]
       }
     },
+    "/api/v1/platform/attendance-statuses" : {
+      "get" : {
+        "operationId" : "listAttendanceStatuses",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/MasterResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      }
+    },
     "/api/v1/platform/audit/events" : {
       "get" : {
         "operationId" : "platformEvents",
@@ -7938,6 +8779,1019 @@
           }
         },
         "tags" : [ "audit-controller" ]
+      }
+    },
+    "/api/v1/platform/cities" : {
+      "get" : {
+        "operationId" : "listCities",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "stateId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/CityResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      },
+      "post" : {
+        "operationId" : "createCity",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CityRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CityResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      }
+    },
+    "/api/v1/platform/countries" : {
+      "get" : {
+        "operationId" : "listCountries",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseCountryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      },
+      "post" : {
+        "operationId" : "createCountry",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CountryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CountryResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      }
+    },
+    "/api/v1/platform/countries/{countryId}" : {
+      "put" : {
+        "operationId" : "updateCountry",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "countryId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CountryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CountryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      }
+    },
+    "/api/v1/platform/currencies" : {
+      "get" : {
+        "operationId" : "listCurrencies",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/CurrencyResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      }
+    },
+    "/api/v1/platform/dashboard/billing" : {
+      "get" : {
+        "operationId" : "billingSummary",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : { },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-subscription-controller" ]
+      }
+    },
+    "/api/v1/platform/date-formats" : {
+      "get" : {
+        "operationId" : "listDateFormats",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/DateFormatResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      }
+    },
+    "/api/v1/platform/employment-types" : {
+      "get" : {
+        "operationId" : "listEmploymentTypes",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/MasterResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      },
+      "post" : {
+        "operationId" : "createEmploymentType",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MasterRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MasterResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      }
+    },
+    "/api/v1/platform/employment-types/{id}" : {
+      "put" : {
+        "operationId" : "updateEmploymentType",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MasterRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MasterResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      }
+    },
+    "/api/v1/platform/features" : {
+      "get" : {
+        "operationId" : "listFeatures",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/FeatureResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-subscription-controller" ]
+      },
+      "post" : {
+        "operationId" : "createFeature",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FeatureRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FeatureResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "platform-subscription-controller" ]
+      }
+    },
+    "/api/v1/platform/features/{featureId}" : {
+      "put" : {
+        "operationId" : "updateFeature",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "featureId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FeatureRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FeatureResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-subscription-controller" ]
+      }
+    },
+    "/api/v1/platform/genders" : {
+      "get" : {
+        "operationId" : "listGenders",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/MasterResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      },
+      "post" : {
+        "operationId" : "createGender",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MasterRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MasterResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      }
+    },
+    "/api/v1/platform/genders/{id}" : {
+      "put" : {
+        "operationId" : "updateGender",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MasterRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MasterResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      }
+    },
+    "/api/v1/platform/leave-categories" : {
+      "get" : {
+        "operationId" : "listLeaveCategories",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/MasterResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      },
+      "post" : {
+        "operationId" : "createLeaveCategory",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LeaveCategoryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MasterResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      }
+    },
+    "/api/v1/platform/leave-categories/{id}" : {
+      "put" : {
+        "operationId" : "updateLeaveCategory",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LeaveCategoryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MasterResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      }
+    },
+    "/api/v1/platform/marital-statuses" : {
+      "get" : {
+        "operationId" : "listMaritalStatuses",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/MasterResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      },
+      "post" : {
+        "operationId" : "createMaritalStatus",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MasterRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MasterResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      }
+    },
+    "/api/v1/platform/marital-statuses/{id}" : {
+      "put" : {
+        "operationId" : "updateMaritalStatus",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MasterRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MasterResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      }
+    },
+    "/api/v1/platform/notification-templates" : {
+      "get" : {
+        "operationId" : "listNotificationTemplates",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/NotificationTemplateResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-workflow-controller" ]
+      },
+      "post" : {
+        "operationId" : "createNotificationTemplate",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/NotificationTemplateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NotificationTemplateResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "platform-workflow-controller" ]
+      }
+    },
+    "/api/v1/platform/notification-templates/{templateId}" : {
+      "put" : {
+        "operationId" : "updateNotificationTemplate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "templateId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/NotificationTemplateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NotificationTemplateResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-workflow-controller" ]
+      }
+    },
+    "/api/v1/platform/punch-types" : {
+      "get" : {
+        "operationId" : "listPunchTypes",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/MasterResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      },
+      "post" : {
+        "operationId" : "createPunchType",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MasterRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MasterResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      }
+    },
+    "/api/v1/platform/punch-types/{id}" : {
+      "put" : {
+        "operationId" : "updatePunchType",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MasterRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MasterResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      }
+    },
+    "/api/v1/platform/states" : {
+      "get" : {
+        "operationId" : "listStates",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "countryCode",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/StateResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      },
+      "post" : {
+        "operationId" : "createState",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StateResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      }
+    },
+    "/api/v1/platform/states/{stateId}" : {
+      "put" : {
+        "operationId" : "updateState",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "stateId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StateResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      }
+    },
+    "/api/v1/platform/subscription-plans" : {
+      "get" : {
+        "operationId" : "listPlans",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/PlanResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-subscription-controller" ]
+      },
+      "post" : {
+        "operationId" : "createPlan",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PlanRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PlanResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "platform-subscription-controller" ]
+      }
+    },
+    "/api/v1/platform/subscription-plans/{planId}" : {
+      "get" : {
+        "operationId" : "getPlan",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "planId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PlanResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-subscription-controller" ]
+      },
+      "put" : {
+        "operationId" : "updatePlan",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "planId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PlanRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PlanResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-subscription-controller" ]
       }
     },
     "/api/v1/platform/tenants" : {
@@ -8012,6 +9866,203 @@
           }
         },
         "tags" : [ "platform-tenant-controller" ]
+      }
+    },
+    "/api/v1/platform/tenants/{tenantId}/subscription" : {
+      "get" : {
+        "operationId" : "getTenantSubscription",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "tenantId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TenantSubscriptionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-subscription-controller" ]
+      },
+      "post" : {
+        "operationId" : "assignSubscription",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "tenantId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AssignSubscriptionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TenantSubscriptionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-subscription-controller" ]
+      }
+    },
+    "/api/v1/platform/tenants/{tenantId}/usage" : {
+      "get" : {
+        "operationId" : "getTenantUsage",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "tenantId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/UsageResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-subscription-controller" ]
+      }
+    },
+    "/api/v1/platform/timezones" : {
+      "get" : {
+        "operationId" : "listTimezones",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/TimezoneResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      }
+    },
+    "/api/v1/platform/workflow-templates" : {
+      "get" : {
+        "operationId" : "listWorkflowTemplates",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/WorkflowTemplateResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-workflow-controller" ]
+      },
+      "post" : {
+        "operationId" : "createWorkflowTemplate",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/WorkflowTemplateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WorkflowTemplateResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "platform-workflow-controller" ]
+      }
+    },
+    "/api/v1/platform/workflow-templates/{templateId}" : {
+      "put" : {
+        "operationId" : "updateWorkflowTemplate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "templateId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/WorkflowTemplateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WorkflowTemplateResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-workflow-controller" ]
       }
     },
     "/api/v1/scheduler/jobs" : {
@@ -8323,6 +10374,45 @@
           }
         },
         "tags" : [ "shift-controller" ]
+      }
+    },
+    "/api/v1/tenant/subscription" : {
+      "get" : {
+        "operationId" : "getSubscription",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TenantSubscriptionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tenant-subscription-controller" ]
+      }
+    },
+    "/api/v1/tenant/usage" : {
+      "get" : {
+        "operationId" : "getUsage",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/UsageResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tenant-subscription-controller" ]
       }
     }
   }

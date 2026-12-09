@@ -315,6 +315,14 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         permission: 'ORG_EMPLOYMENT_TYPE_READ',
         icon: FileText,
       },
+      {
+        name: 'Subscription & Usage',
+        iconClassName: 'text-emerald-400',
+        href: '/dashboard/settings/subscription',
+        end: false,
+        permission: 'TENANT_SETTINGS_MANAGE',
+        icon: Wallet,
+      },
     ],
   },
   {
@@ -354,6 +362,22 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         end: false,
         roles: ['PLATFORM_ADMIN'],
         icon: Building2,
+      },
+      {
+        name: 'Global Masters',
+        iconClassName: 'text-indigo-400',
+        href: '/dashboard/platform/masters',
+        end: false,
+        roles: ['PLATFORM_ADMIN'],
+        icon: Layers,
+      },
+      {
+        name: 'Subscription Plans',
+        iconClassName: 'text-emerald-400',
+        href: '/dashboard/platform/plans',
+        end: false,
+        roles: ['PLATFORM_ADMIN'],
+        icon: Wallet,
       },
       {
         name: 'Platform Audit',

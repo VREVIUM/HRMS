@@ -1,0 +1,255 @@
+package com.vrevium.hris.platform;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.vrevium.hris.auth.dto.LoginResponse;
+import com.vrevium.hris.auth.dto.TenantRegistrationRequest;
+import com.vrevium.hris.auth.dto.TenantRegistrationResponse;
+import com.vrevium.hris.support.AbstractPostgresIT;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.DockerImageName;
+
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Phase 11 verification: global masters are readable by tenant administrators,
+ * writable only by PLATFORM_ADMIN, and new tenants are provisioned with a
+ * TRIAL subscription on the default plan.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Testcontainers
+class PlatformGlobalFoundationIT extends AbstractPostgresIT {
+
+    @Container
+    protected static final PostgreSQLContainer<?> POSTGRES =
+            new PostgreSQLContainer<>(DockerImageName.parse("postgres:17"));
+
+    @DynamicPropertySource
+    static void databaseProperties(DynamicPropertyRegistry registry) {
+        databaseProperties(registry, POSTGRES);
+    }
+
+    private static final String PASSWORD = "StrongPass#2026";
+
+    @Value("${APP_PLATFORM_ADMIN_PASSWORD}")
+    private String platformAdminPassword;
+
+    @Test
+    void tenantAdminCannotCreateGlobalMasterData() {
+        Session session = registerAndLogin("gmaster");
+
+        ResponseEntity<JsonNode> denied = exchange(
+                HttpMethod.POST,
+                "/api/v1/platform/countries",
+                Map.of("isoCode", "ZZ", "iso3Code", "ZZZ", "name", "Forbidden Land"),
+                session.token());
+        assertThat(denied.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
+        Integer created = owner.queryForObject(
+                "SELECT count(*) FROM vrmhr_sys.sys_countries WHERE iso_code = 'ZZ'",
+                Integer.class);
+        assertThat(created).isZero();
+    }
+
+    @Test
+    void tenantAdminReadsGlobalReferenceData() {
+        Session session = registerAndLogin("gread");
+
+        ResponseEntity<JsonNode> countries = exchange(
+                HttpMethod.GET, "/api/v1/platform/countries?size=300", null, session.token());
+        assertThat(countries.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(countries.getBody().get("totalElements").asInt()).isGreaterThanOrEqualTo(249);
+        JsonNode india = null;
+        for (JsonNode country : countries.getBody().get("content")) {
+            if ("IN".equals(country.get("isoCode").asText())) {
+                india = country;
+                break;
+            }
+        }
+        assertThat(india).isNotNull();
+        assertThat(india.get("isDefault").asBoolean()).isTrue();
+
+        ResponseEntity<JsonNode> states = exchange(
+                HttpMethod.GET, "/api/v1/platform/states?countryCode=IN", null, session.token());
+        assertThat(states.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(states.getBody()).hasSize(36);
+
+        ResponseEntity<JsonNode> currencies = exchange(
+                HttpMethod.GET, "/api/v1/platform/currencies", null, session.token());
+        assertThat(currencies.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(currencies.getBody()).isNotEmpty();
+
+        ResponseEntity<JsonNode> timezones = exchange(
+                HttpMethod.GET, "/api/v1/platform/timezones", null, session.token());
+        assertThat(timezones.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(timezones.getBody().toString()).contains("Asia/Kolkata");
+
+        ResponseEntity<JsonNode> employmentTypes = exchange(
+                HttpMethod.GET, "/api/v1/platform/employment-types", null, session.token());
+        assertThat(employmentTypes.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(employmentTypes.getBody()).isNotEmpty();
+    }
+
+    @Test
+    void newTenantGetsTrialSubscriptionOnFreePlan() {
+        Session session = registerAndLogin("gtrial");
+
+        ResponseEntity<JsonNode> subscription = exchange(
+                HttpMethod.GET, "/api/v1/tenant/subscription", null, session.token());
+        assertThat(subscription.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(subscription.getBody().get("status").asText()).isEqualTo("TRIAL");
+        assertThat(subscription.getBody().get("planCode").asText()).isEqualTo("FREE");
+        assertThat(subscription.getBody().get("usage")).isNotEmpty();
+
+        ResponseEntity<JsonNode> usage = exchange(
+                HttpMethod.GET, "/api/v1/tenant/usage", null, session.token());
+        assertThat(usage.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(usage.getBody().toString()).contains("MAX_EMPLOYEES");
+
+        JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
+        Integer subscriptions = owner.queryForObject(
+                "SELECT count(*) FROM vrmhr_tenant.tenant_subscriptions WHERE tenant_id = ?",
+                Integer.class,
+                session.tenantId());
+        assertThat(subscriptions).isEqualTo(1);
+
+        Integer usageRows = owner.queryForObject(
+                "SELECT count(*) FROM vrmhr_tenant.tenant_feature_usage WHERE tenant_id = ?",
+                Integer.class,
+                session.tenantId());
+        assertThat(usageRows).isGreaterThan(0);
+    }
+
+    @Test
+    void platformAdministratorHasNoTenantSubscription() {
+        // A platform administrator carries no tenant context, so tenant-scoped
+        // subscription reads are rejected even though the role is privileged.
+        ResponseEntity<JsonNode> subscription = exchange(
+                HttpMethod.GET, "/api/v1/tenant/subscription", null, platformAdminToken());
+        assertThat(subscription.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void platformAdminManagesGlobalMastersAndPlans() {
+        String token = platformAdminToken();
+
+        ResponseEntity<JsonNode> created = exchange(
+                HttpMethod.POST,
+                "/api/v1/platform/countries",
+                Map.of("isoCode", "XK", "iso3Code", "XKX", "name", "Kosovo"),
+                token);
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(created.getBody().get("isoCode").asText()).isEqualTo("XK");
+
+        ResponseEntity<JsonNode> plans = exchange(
+                HttpMethod.GET, "/api/v1/platform/subscription-plans", null, token);
+        assertThat(plans.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(plans.getBody().toString()).contains("FREE");
+
+        ResponseEntity<JsonNode> features = exchange(
+                HttpMethod.GET, "/api/v1/platform/features", null, token);
+        assertThat(features.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(features.getBody().toString()).contains("MAX_EMPLOYEES");
+
+        ResponseEntity<JsonNode> workflows = exchange(
+                HttpMethod.GET, "/api/v1/platform/workflow-templates", null, token);
+        assertThat(workflows.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(workflows.getBody()).isNotEmpty();
+
+        ResponseEntity<JsonNode> notificationTemplates = exchange(
+                HttpMethod.GET, "/api/v1/platform/notification-templates", null, token);
+        assertThat(notificationTemplates.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(notificationTemplates.getBody()).isNotEmpty();
+
+        ResponseEntity<JsonNode> billing = exchange(
+                HttpMethod.GET, "/api/v1/platform/dashboard/billing", null, token);
+        assertThat(billing.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(billing.getBody().has("mrr")).isTrue();
+    }
+
+    private String platformAdminToken() {
+        ResponseEntity<LoginResponse> login = restTemplate.exchange(
+                "/api/v1/auth/login",
+                HttpMethod.POST,
+                new HttpEntity<>(
+                        Map.of("email", "platform.admin@vrevium.local",
+                                "password", platformAdminPassword),
+                        jsonHeaders(null)),
+                LoginResponse.class);
+        assertThat(login.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return login.getBody().accessToken();
+    }
+
+    private Session registerAndLogin(String prefix) {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String slug = prefix + "-" + suffix;
+        String email = "admin-" + slug + "@example.com";
+        TenantRegistrationRequest registration = new TenantRegistrationRequest(
+                "Org " + slug,
+                slug,
+                "hello-" + slug + "@example.com",
+                "HR Contact",
+                "+91 90000 00000",
+                "HR Admin",
+                email,
+                PASSWORD);
+
+        ResponseEntity<TenantRegistrationResponse> registered = restTemplate.exchange(
+                "/api/v1/auth/register",
+                HttpMethod.POST,
+                new HttpEntity<>(registration, jsonHeaders(null)),
+                TenantRegistrationResponse.class);
+        assertThat(registered.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
+        ResponseEntity<LoginResponse> login = restTemplate.exchange(
+                "/api/v1/auth/login",
+                HttpMethod.POST,
+                new HttpEntity<>(Map.of("email", email, "password", PASSWORD), jsonHeaders(null)),
+                LoginResponse.class);
+        assertThat(login.getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        return new Session(
+                login.getBody().accessToken(),
+                registered.getBody().tenantId(),
+                email,
+                slug);
+    }
+
+    private ResponseEntity<JsonNode> exchange(
+            HttpMethod method, String path, Object body, String accessToken) {
+        return restTemplate.exchange(
+                path,
+                method,
+                new HttpEntity<>(body, jsonHeaders(accessToken)),
+                JsonNode.class);
+    }
+
+    private HttpHeaders jsonHeaders(String accessToken) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        if (accessToken != null) {
+            headers.setBearerAuth(accessToken);
+        }
+        return headers;
+    }
+
+    private record Session(String token, UUID tenantId, String email, String slug) {
+    }
+}

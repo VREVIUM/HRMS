@@ -12,6 +12,7 @@ export interface OrganizationProfile {
   state: string | null
   pinCode: string | null
   country: string | null
+  currency: string
   timezone: string
   dateFormat: string
   weekStart: number
@@ -34,6 +35,7 @@ export interface OrganizationProfileUpdate {
   state?: string
   pinCode?: string
   country?: string
+  currency?: string
   timezone: string
   dateFormat: string
   weekStart: number

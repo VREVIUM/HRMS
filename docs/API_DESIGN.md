@@ -2026,3 +2026,231 @@ controller creates the `sys_job_runs` row with status `RUNNING` and writes
 A failing job is recorded as `FAILED` with a bounded `errorMessage`; it does
 not roll back other tenants or the run row. Cron dispatch stays disabled until
 `SCHEDULER_ENABLED=true` is set by an operator after backup verification.
+## Phase 11 Endpoints
+
+Phase 11 introduces the platform-owned global masters (`vrmhr_sys`), the
+subscription catalog, and tenant subscriptions and usage meters. All masters are
+readable by tenant users through the same URLs the platform console uses;
+writes are always restricted to `PLATFORM_ADMIN`.
+
+### Global masters
+
+| Method | Path | Permission |
+|--------|------|------------|
+| GET | `/api/v1/platform/countries` | `PLATFORM_ADMIN` or `ORG_PROFILE_READ` |
+| POST | `/api/v1/platform/countries` | `PLATFORM_ADMIN` |
+| PUT | `/api/v1/platform/countries/{countryId}` | `PLATFORM_ADMIN` |
+| GET | `/api/v1/platform/states?countryCode=IN` | `PLATFORM_ADMIN` or `ORG_PROFILE_READ` |
+| POST | `/api/v1/platform/states` | `PLATFORM_ADMIN` |
+| PUT | `/api/v1/platform/states/{stateId}` | `PLATFORM_ADMIN` |
+| GET | `/api/v1/platform/cities?stateId=` | `PLATFORM_ADMIN` or `ORG_PROFILE_READ` |
+| POST | `/api/v1/platform/cities` | `PLATFORM_ADMIN` |
+| GET | `/api/v1/platform/currencies` | `PLATFORM_ADMIN` or `ORG_PROFILE_READ` |
+| GET | `/api/v1/platform/timezones` | `PLATFORM_ADMIN` or `ORG_PROFILE_READ` |
+| GET | `/api/v1/platform/date-formats` | `PLATFORM_ADMIN` or `ORG_PROFILE_READ` |
+| GET | `/api/v1/platform/employment-types` | `PLATFORM_ADMIN` or `ORG_EMPLOYMENT_TYPE_READ` |
+| POST/PUT | `/api/v1/platform/employment-types[/{id}]` | `PLATFORM_ADMIN` |
+| GET | `/api/v1/platform/genders` | `PLATFORM_ADMIN` or `EMPLOYEE_READ` |
+| POST/PUT | `/api/v1/platform/genders[/{id}]` | `PLATFORM_ADMIN` |
+| GET | `/api/v1/platform/marital-statuses` | `PLATFORM_ADMIN` or `EMPLOYEE_READ` |
+| POST/PUT | `/api/v1/platform/marital-statuses[/{id}]` | `PLATFORM_ADMIN` |
+| GET | `/api/v1/platform/leave-categories` | `PLATFORM_ADMIN` or `LEAVE_POLICY_READ` |
+| POST/PUT | `/api/v1/platform/leave-categories[/{id}]` | `PLATFORM_ADMIN` |
+| GET | `/api/v1/platform/punch-types` | `PLATFORM_ADMIN` or `ATTENDANCE_POLICY_READ` |
+| POST/PUT | `/api/v1/platform/punch-types[/{id}]` | `PLATFORM_ADMIN` |
+| GET | `/api/v1/platform/attendance-statuses` | `PLATFORM_ADMIN` or `ATTENDANCE_POLICY_READ` |
+
+**GET** `/api/v1/platform/countries?q=&page=0&size=50`
+
+Paginated and searchable by name. `size` is capped at 300 so a tenant form can
+request the full list in one call. Response `200 OK`:
+
+```json
+{
+  "content": [
+    {
+      "countryId": "3f0c8c1a-0d9a-4ab1-9c22-4f9b7d3f9a11",
+      "isoCode": "IN",
+      "iso3Code": "IND",
+      "name": "India",
+      "isDefault": true,
+      "active": true
+    }
+  ],
+  "page": 0,
+  "size": 50,
+  "totalElements": 249,
+  "totalPages": 5
+}
+```
+
+**POST** `/api/v1/platform/countries`
+
+```json
+{ "isoCode": "IN", "iso3Code": "IND", "name": "India", "isDefault": true }
+```
+
+Validated against `^[A-Za-z]{2}$` and `^[A-Za-z]{3}$`. A duplicate ISO code is
+`409 CONFLICT` with code `COUNTRY_ALREADY_EXISTS`. Setting `isDefault` clears
+the previous default in the same transaction. A tenant administrator receives
+`403 FORBIDDEN`.
+
+**GET** `/api/v1/platform/states?countryCode=IN`
+
+Returns states and union territories for one country. Response `200 OK`:
+
+```json
+[
+  {
+    "stateId": "0f0e6d34-2c1a-4acb-b1e5-1a2b3c4d5e6f",
+    "countryId": "3f0c8c1a-0d9a-4ab1-9c22-4f9b7d3f9a11",
+    "countryCode": "IN",
+    "code": "MH",
+    "name": "Maharashtra",
+    "stateType": "STATE",
+    "active": true
+  }
+]
+```
+
+**POST** `/api/v1/platform/states` takes `countryCode`, `code`, `name` and an
+optional `stateType` (`STATE` or `UNION_TERRITORY`).
+
+**GET** `/api/v1/platform/cities?stateId=` returns cities for one state.
+**POST** `/api/v1/platform/cities` takes `stateId`, `name` and an optional
+`pinCode` matching `^[1-9][0-9]{5}$`.
+
+The coded masters (`employment-types`, `genders`, `marital-statuses`,
+`leave-categories`, `punch-types`, `attendance-statuses`) share one payload:
+
+```json
+{ "id": "…", "code": "PERMANENT", "name": "Permanent", "description": "…", "active": true }
+```
+
+`POST` accepts `{ "code", "name", "description" }`; `PUT` additionally accepts
+`active`. `leave-categories` also accepts `paid` and `statutory`. Duplicate codes
+return `409 CONFLICT` with `CODE_ALREADY_EXISTS`.
+
+### Subscription catalog (PLATFORM_ADMIN)
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/v1/platform/subscription-plans` | Plans with their feature limit matrix |
+| GET | `/api/v1/platform/subscription-plans/{planId}` | One plan |
+| POST | `/api/v1/platform/subscription-plans` | Create plan + limits |
+| PUT | `/api/v1/platform/subscription-plans/{planId}` | Update plan + limits |
+| GET | `/api/v1/platform/features` | Feature catalog |
+| POST/PUT | `/api/v1/platform/features[/{featureId}]` | Create/update feature |
+| GET | `/api/v1/platform/dashboard/billing` | Tenant counts, MRR and plan distribution |
+
+A plan limit of `null` means unlimited for that feature. Request shape:
+
+```json
+{
+  "code": "STARTER",
+  "name": "Starter",
+  "monthlyPrice": 1499,
+  "annualPrice": 14990,
+  "currencyCode": "INR",
+  "trialDays": 14,
+  "publicPlan": true,
+  "sortOrder": 20,
+  "active": true,
+  "featureLimits": { "MAX_EMPLOYEES": 100, "API_ACCESS": 0, "MAX_BRANCHES": null }
+}
+```
+
+`featureLimits` is upserted per feature code inside the same transaction;
+unknown codes return `400 VALIDATION_ERROR`.
+
+### Workflow and notification templates (PLATFORM_ADMIN)
+
+| Method | Path |
+|--------|------|
+| GET/POST | `/api/v1/platform/workflow-templates` |
+| PUT | `/api/v1/platform/workflow-templates/{templateId}` |
+| GET/POST | `/api/v1/platform/notification-templates` |
+| PUT | `/api/v1/platform/notification-templates/{templateId}` |
+
+A workflow template request carries its ordered steps:
+
+```json
+{
+  "templateCode": "LEAVE_APPROVAL_MULTI_STAGE",
+  "name": "Multi-stage leave approval",
+  "entityType": "LEAVE_REQUEST",
+  "version": 1,
+  "description": "Manager then HR",
+  "defaultTemplate": false,
+  "active": true,
+  "steps": [
+    {
+      "stepOrder": 1,
+      "stepName": "Reporting manager approval",
+      "approverType": "MANAGER",
+      "approverResolverConfig": {},
+      "mandatory": true,
+      "escalationHours": 48
+    }
+  ]
+}
+```
+
+`PUT` replaces the template's steps when `steps` is present. Notification
+templates use Handlebars placeholders in `subjectTemplate` and `bodyTemplate`.
+
+### Tenant subscription and usage
+
+| Method | Path | Permission |
+|--------|------|------------|
+| GET | `/api/v1/platform/tenants/{tenantId}/subscription` | `PLATFORM_ADMIN` |
+| POST | `/api/v1/platform/tenants/{tenantId}/subscription` | `PLATFORM_ADMIN` |
+| GET | `/api/v1/platform/tenants/{tenantId}/usage` | `PLATFORM_ADMIN` |
+| GET | `/api/v1/tenant/subscription` | `TENANT_SETTINGS_MANAGE` |
+| GET | `/api/v1/tenant/usage` | `TENANT_SETTINGS_MANAGE` |
+
+The tenant endpoints resolve the tenant from the JWT only. Response `200 OK` for
+`GET /api/v1/tenant/subscription`:
+
+```json
+{
+  "subscriptionId": "9a7c4f2e-1b2c-4d3e-8f90-0a1b2c3d4e5f",
+  "tenantId": "11111111-1111-1111-1111-111111111111",
+  "planCode": "FREE",
+  "planName": "Free",
+  "status": "TRIAL",
+  "currentPeriodStart": "2026-12-09",
+  "currentPeriodEnd": "2026-12-23",
+  "trialEndsAt": "2026-12-23T00:00:00Z",
+  "trialDaysRemaining": 14,
+  "usage": [
+    {
+      "featureCode": "MAX_EMPLOYEES",
+      "name": "Maximum employees",
+      "currentValue": 3,
+      "limitValue": 25,
+      "remaining": 22,
+      "unlimited": false,
+      "periodStart": "2026-12-01",
+      "periodEnd": "2026-12-31"
+    }
+  ]
+}
+```
+
+`MAX_EMPLOYEES` and `MAX_BRANCHES` are refreshed from live row counts on every
+read; other meters report their stored current value from
+`tenant_feature_usage`.
+
+`POST /api/v1/platform/tenants/{tenantId}/subscription` assigns or changes a
+plan (`planCode`, optional `status`, `periodStart`, `periodDays`, `resetUsage`)
+and re-syncs the tenant's meters.
+
+### Phase 11 errors
+
+| Status | Code | Cause |
+|--------|------|-------|
+| 403 | `FORBIDDEN` | A tenant user attempted a platform write, or a platform admin called a tenant-scoped endpoint |
+| 404 | `SUBSCRIPTION_NOT_FOUND` | The tenant has no live subscription |
+| 409 | `COUNTRY_ALREADY_EXISTS`, `STATE_ALREADY_EXISTS`, `CITY_ALREADY_EXISTS`, `CODE_ALREADY_EXISTS`, `PLAN_ALREADY_EXISTS`, `FEATURE_ALREADY_EXISTS`, `WORKFLOW_TEMPLATE_ALREADY_EXISTS` | Duplicate master or catalog key |
+| 400 | `VALIDATION_ERROR` | Unknown country/state/plan/feature code, or a malformed ISO code |

@@ -33,6 +33,7 @@ public final class OrgMapper {
                 profile.getState(),
                 profile.getPinCode(),
                 profile.getCountry(),
+                profile.getCurrency(),
                 profile.getTimezone(),
                 profile.getDateFormat(),
                 profile.getWeekStart(),

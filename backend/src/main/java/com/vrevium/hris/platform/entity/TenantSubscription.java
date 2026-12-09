@@ -1,0 +1,106 @@
+package com.vrevium.hris.platform.entity;
+
+import com.vrevium.hris.common.persistence.BaseTenantEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.UUID;
+
+/**
+ * Tenant-owned subscription. RLS is enabled and forced on the table, so every
+ * read and write must run inside a tenant context.
+ */
+@Entity
+@Table(name = "tenant_subscriptions", schema = "vrmhr_tenant")
+public class TenantSubscription extends BaseTenantEntity {
+
+    public static final String STATUS_TRIAL = "TRIAL";
+    public static final String STATUS_ACTIVE = "ACTIVE";
+    public static final String STATUS_PAST_DUE = "PAST_DUE";
+    public static final String STATUS_CANCELLED = "CANCELLED";
+
+    @Id
+    @Column(name = "subscription_id", nullable = false, updatable = false)
+    private UUID subscriptionId;
+
+    @Column(name = "plan_id", nullable = false)
+    private UUID planId;
+
+    @Column(name = "subscription_status", nullable = false, length = 20)
+    private String subscriptionStatus;
+
+    @Column(name = "current_period_start", nullable = false)
+    private LocalDate currentPeriodStart;
+
+    @Column(name = "current_period_end", nullable = false)
+    private LocalDate currentPeriodEnd;
+
+    @Column(name = "trial_ends_at")
+    private Instant trialEndsAt;
+
+    @Column(name = "payment_ref", length = 120)
+    private String paymentRef;
+
+    @Column(name = "cancelled_at")
+    private Instant cancelledAt;
+
+    protected TenantSubscription() {
+    }
+
+    public TenantSubscription(UUID tenantId, UUID planId, String status, LocalDate periodStart,
+                              LocalDate periodEnd, Instant trialEndsAt, UUID actorId) {
+        this.subscriptionId = UUID.randomUUID();
+        initializeCommon(tenantId, actorId);
+        this.planId = planId;
+        this.subscriptionStatus = status;
+        this.currentPeriodStart = periodStart;
+        this.currentPeriodEnd = periodEnd;
+        this.trialEndsAt = trialEndsAt;
+    }
+
+    public void changePlan(UUID planId, LocalDate periodStart, LocalDate periodEnd,
+                           String status, Instant trialEndsAt, UUID actorId) {
+        this.planId = planId;
+        this.currentPeriodStart = periodStart;
+        this.currentPeriodEnd = periodEnd;
+        this.subscriptionStatus = status;
+        this.trialEndsAt = trialEndsAt;
+        touch(actorId);
+    }
+
+    public UUID getSubscriptionId() {
+        return subscriptionId;
+    }
+
+    public UUID getPlanId() {
+        return planId;
+    }
+
+    public String getSubscriptionStatus() {
+        return subscriptionStatus;
+    }
+
+    public LocalDate getCurrentPeriodStart() {
+        return currentPeriodStart;
+    }
+
+    public LocalDate getCurrentPeriodEnd() {
+        return currentPeriodEnd;
+    }
+
+    public Instant getTrialEndsAt() {
+        return trialEndsAt;
+    }
+
+    public String getPaymentRef() {
+        return paymentRef;
+    }
+
+    public Instant getCancelledAt() {
+        return cancelledAt;
+    }
+}

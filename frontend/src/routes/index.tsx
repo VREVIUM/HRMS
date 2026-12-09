@@ -32,6 +32,18 @@ const PlatformTenantsPage = lazyPage(
   () => import('../modules/platform/PlatformTenantsPage'),
   'PlatformTenantsPage',
 )
+const GlobalMastersPage = lazyPage(
+  () => import('../modules/platform/GlobalMastersPage'),
+  'GlobalMastersPage',
+)
+const SubscriptionPlansPage = lazyPage(
+  () => import('../modules/platform/SubscriptionPlansPage'),
+  'SubscriptionPlansPage',
+)
+const SubscriptionPage = lazyPage(
+  () => import('../modules/settings/SubscriptionPage'),
+  'SubscriptionPage',
+)
 const AuditLogPage = lazyPage(() => import('../modules/audit/AuditLogPage'), 'AuditLogPage')
 const PlatformAuditPage = lazyPage(() => import('../modules/audit/AuditLogPage'), 'PlatformAuditPage')
 const OperationsPage = lazyPage(() => import('../modules/operations/OperationsPage'), 'OperationsPage')
@@ -169,6 +181,30 @@ export const router = createBrowserRouter([
               <RequireRole role="PLATFORM_ADMIN">
                 <PlatformTenantsPage />
               </RequireRole>
+            ),
+          },
+          {
+            path: 'platform/masters',
+            element: (
+              <RequireRole role="PLATFORM_ADMIN">
+                <GlobalMastersPage />
+              </RequireRole>
+            ),
+          },
+          {
+            path: 'platform/plans',
+            element: (
+              <RequireRole role="PLATFORM_ADMIN">
+                <SubscriptionPlansPage />
+              </RequireRole>
+            ),
+          },
+          {
+            path: 'settings/subscription',
+            element: (
+              <RequirePermission permission="TENANT_SETTINGS_MANAGE">
+                <SubscriptionPage />
+              </RequirePermission>
             ),
           },
           {
