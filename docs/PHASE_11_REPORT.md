@@ -168,15 +168,116 @@ No production behaviour changed.
 
 ## 7. Known limitations / follow-ups
 
-- The Global Masters screen supports create and activate/deactivate; full edit
-  forms for countries, states and cities are API-complete but not surfaced in the
-  UI.
-- Subscription plans can be edited, not created, from the UI; the create
-  endpoint exists and is covered by the API tests.
-- Notification/workflow template screens from Phase 11.4 are not part of this
-  phase's requested UI scope (Global Masters, Plans, Subscription & Usage,
-  Organization Profile); the APIs are ready for them.
+- The Global Masters, Subscription Plans, Notification Templates and Workflow
+  Templates screens were completed in the re-enhancement pass below; every
+  create/edit flow listed there now exists in the UI.
+- States and cities cannot be moved between parents through the API, by design;
+  the edit forms keep the parent fixed.
+- Deleting global master rows is not exposed: rows are deactivated so tenant
+  references never point at a deleted value.
 - Actual metered counting is implemented for employees and branches. Other
   meters (`API_CALLS_PER_MONTH`) are stored values waiting for the request
   instrumentation that a later phase can add.
 - Phase 12 was not started; it must wait until this phase is accepted.
+
+---
+
+## 8. Re-Enhancement Pass
+
+Phase 11 was functionally complete but only partly followed the design system,
+and three gaps from §7 (master-data editing, plan creation, template admin) were
+still missing. This pass closes them.
+
+### Design system adoption (frontend)
+
+Every Phase 11 screen now uses the shared primitives from
+`docs/DESIGN_SYSTEM.md`; no hand-rolled tables or ad-hoc form controls remain.
+
+| Screen | Primitives used |
+|--------|-----------------|
+| Global Masters | `PageHeader`, `Tabs`, `Card`, `DataTable` (search, sort, pagination), `Modal`, `SearchInput`, `TextField`/`SelectField`/`TextAreaField`, `Badge`, `Button`, `Toast` |
+| Subscription Plans | `PageHeader`, `Card` grid, `Modal`, `TextField` numeric limits, `Badge`, `Button`, `Toast` |
+| Notification Templates | `PageHeader`, `Card`, `DataTable`, `Modal`, `SearchInput`, `SelectField`, `TextAreaField`, `Toast` |
+| Workflow Templates | `PageHeader`, `Card`, `DataTable`, `Modal`, `SearchInput`, `SelectField`, `TextAreaField` (steps JSON), `Toast` |
+| Organization Profile | `PageHeader`, `Card`, `TextField`, `SelectField`, new `Combobox` for country/state/city/timezone/currency/date format |
+
+Two new shared components were added under `components/ui/`:
+
+- **`Modal`** — the design-system dialog (light surface, 12px radius,
+  `shadow-2xl`, focus trap, Escape/backdrop close, focus restored to the trigger).
+  `Drawer` stays reserved for navigation because it is the navy off-canvas panel.
+- **`Combobox`** — searchable single-select with `role="combobox"`/`listbox`,
+  type-to-filter, arrow-key navigation and an accessible label. It replaces the
+  native `<select>` for long lists such as countries, states and cities.
+
+`useTableState` (module hook) gives every master table the same search, sorting
+and pagination behaviour.
+
+### Completed UI flows
+
+- **Global Masters**: every tab lists through `DataTable` with search, sortable
+  headers and pagination. Create and edit both run through `Modal` forms for
+  countries, states, cities, employment types, genders, marital statuses, leave
+  categories, punch types and attendance statuses. The city form is disabled
+  until a state is selected, and every successful write raises a toast.
+- **Subscription Plans**: plans render as a `Card` grid; the feature matrix uses
+  numeric `TextField`s with blank-means-unlimited validation; a "Create plan"
+  modal posts the full catalog shape including feature limits.
+- **Notification Templates** (`/dashboard/platform/notifications`): table with
+  channel filter and search, plus create/edit modal for channel, locale, subject,
+  Handlebars body and active flag.
+- **Workflow Templates** (`/dashboard/platform/workflows`): table with entity
+  filter, plus create/edit modal whose step editor validates the JSON array
+  (`stepOrder`, `stepName`, `approverType`, resolver config, escalation).
+- **Organization Profile**: country → state → city and the locale fields use the
+  `Combobox`, and "week starts on" uses `SelectField`.
+- Both new screens are lazy-loaded routes behind `RequireRole('PLATFORM_ADMIN')`
+  and appear in the sidebar's Platform group.
+
+### Backend and database fixes
+
+1. **Billing aggregation no longer loops through tenants.** V40.1 adds
+   SELECT-only policies on `tenant_subscriptions` and `tenant_feature_usage`
+   (keyed on `app.is_platform_admin`), and `billingSummary()` now runs one
+   cross-tenant query inside `PlatformAdminTransactionCallback`. Tenant traffic
+   is unaffected: the policy is OR-ed with the existing `app.tenant_id` policy
+   and the flag is set transaction-locally.
+2. **City editing added** — `PUT /api/v1/platform/cities/{cityId}` renames a city
+   and updates its PIN code, rejecting duplicates within the state.
+3. **Immediate visibility verified** — a new integration test edits a city as the
+   platform admin and reads it back through the tenant-facing endpoint in the same
+   test, proving no caching sits between the write and the tenant read.
+4. **Provisioning atomicity re-checked** — `newTenantGetsTrialSubscriptionOnFreePlan`
+   asserts the TRIAL subscription plus its usage meters exist after registration,
+   which run in the registration transaction.
+
+### New and updated tests
+
+- `PlatformGlobalFoundationIT` now has 7 tests: the original 5 plus
+  `cityEditIsVisibleToTenantsImmediately` and
+  `billingSummaryAggregatesEveryTenantAcrossRls` (two tenants, one aggregation
+  read, proving the platform policy path).
+- `OrgProfilePage.test.tsx` was updated for the combobox controls (the profile
+  still loads country/state/timezone/currency from the global APIs).
+- OpenAPI snapshot regenerated for the new city endpoint; `API_DESIGN.md` and
+  `DATABASE_DESIGN.md` updated alongside.
+
+### Screenshots
+
+`docs/assets/phase-11/` contains the reviewed screens, captured from the real
+components with deterministic API fixtures by
+`frontend/scripts/phase11-screenshots.mjs`:
+
+`global-masters-countries.png`, `global-masters-country-edit.png`,
+`global-masters-leave-categories.png`, `subscription-plans.png`,
+`subscription-plans-create.png`, `notification-templates.png`,
+`notification-template-edit.png`, `workflow-templates.png`,
+`workflow-template-edit.png`, `org-profile.png`,
+`org-profile-country-combobox.png`.
+
+### Verification (re-enhancement pass)
+
+- `cd backend && mvn test` — 262 tests, 0 failures, 0 errors.
+- `cd frontend && npx tsc --noEmit` — clean.
+- `npm run lint` — 0 warnings, 0 errors (191 files).
+- `npm test` — 212 tests passed (50 files).

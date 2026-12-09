@@ -1304,6 +1304,14 @@ Constraints:
 
 **RLS classification (Phase 11):**
 
+> Added in the re-enhancement pass: V40.1 appends SELECT-only policies
+> (`tenant_subscriptions_platform_read`, `tenant_feature_usage_platform_read`)
+> that admit rows when `current_setting('app.is_platform_admin', true) = 'true'`.
+> `PlatformAdminTransactionCallback` sets that flag transaction-locally, so the
+> platform billing summary is one cross-tenant read instead of one tenant
+> transaction per tenant. Permissive policies are OR-ed, so the tenant policy
+> below still governs every tenant request.
+
 | Table | RLS | Policy |
 |-------|-----|--------|
 | `tenant_subscriptions` | ENABLED + FORCED | `tenant_id = current_setting('app.tenant_id')` |

@@ -14,8 +14,8 @@ import com.vrevium.hris.platform.entity.TenantSubscription;
 import com.vrevium.hris.platform.repository.SysFeatureRepository;
 import com.vrevium.hris.platform.repository.SysSubscriptionPlanRepository;
 import com.vrevium.hris.platform.repository.TenantSubscriptionRepository;
+import com.vrevium.hris.tenant.PlatformAdminTransactionCallback;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
-import com.vrevium.hris.tenant.entity.Tenant;
 import com.vrevium.hris.tenant.repository.TenantRepository;
 import jakarta.persistence.EntityManager;
 import org.springframework.http.HttpStatus;
@@ -53,6 +53,7 @@ public class PlatformSubscriptionService {
     private final TenantSubscriptionService tenantSubscriptionService;
     private final TenantRepository tenantRepository;
     private final TenantAwareTransactionCallback transactionCallback;
+    private final PlatformAdminTransactionCallback platformAdminCallback;
     private final EntityManager entityManager;
 
     public PlatformSubscriptionService(
@@ -62,6 +63,7 @@ public class PlatformSubscriptionService {
             TenantSubscriptionService tenantSubscriptionService,
             TenantRepository tenantRepository,
             TenantAwareTransactionCallback transactionCallback,
+            PlatformAdminTransactionCallback platformAdminCallback,
             EntityManager entityManager) {
         this.featureRepository = featureRepository;
         this.planRepository = planRepository;
@@ -69,6 +71,7 @@ public class PlatformSubscriptionService {
         this.tenantSubscriptionService = tenantSubscriptionService;
         this.tenantRepository = tenantRepository;
         this.transactionCallback = transactionCallback;
+        this.platformAdminCallback = platformAdminCallback;
         this.entityManager = entityManager;
     }
 
@@ -262,60 +265,74 @@ public class PlatformSubscriptionService {
     // ------------------------------------------------------------------
 
     /**
-     * Aggregates the live subscription state of every tenant.
+     * Aggregates the live subscription state of every active tenant.
      *
-     * <p>Subscriptions force RLS, so the aggregate is built tenant by tenant
-     * rather than with one cross-tenant query.</p>
+     * <p>Subscriptions force RLS. V40.1 adds a SELECT-only platform policy keyed
+     * on {@code app.is_platform_admin}, which
+     * {@link PlatformAdminTransactionCallback} sets transaction-locally, so the
+     * whole summary is one cross-tenant query inside a single transaction
+     * instead of one tenant transaction per tenant.</p>
      */
     public Map<String, Object> billingSummary() {
-        long trial = 0;
-        long active = 0;
-        long pastDue = 0;
-        BigDecimal mrr = BigDecimal.ZERO;
-        Map<String, Long> planDistribution = new LinkedHashMap<>();
-        List<Tenant> tenants = tenantRepository.findAll().stream()
-                .filter(Tenant::isActive)
-                .toList();
+        return platformAdminCallback.execute(() -> {
+            long trial = 0;
+            long active = 0;
+            long pastDue = 0;
+            BigDecimal mrr = BigDecimal.ZERO;
+            Map<String, Long> planDistribution = new LinkedHashMap<>();
 
-        for (Tenant tenant : tenants) {
-            List<TenantSubscription> subscriptions = transactionCallback.executeInTenant(
-                    tenant.getTenantId(),
-                    () -> subscriptionRepository
-                            .findAllByTenantIdAndIsDeletedFalseOrderByCreatedAtDesc(tenant.getTenantId()));
-            TenantSubscription live = subscriptions.stream()
-                    .filter(s -> LIVE_STATUSES.contains(s.getSubscriptionStatus()))
-                    .findFirst()
-                    .orElse(null);
-            if (live == null) {
-                continue;
-            }
-            planDistribution.merge(live.getSubscriptionStatus(), 1L, Long::sum);
-            switch (live.getSubscriptionStatus()) {
-                case TenantSubscription.STATUS_TRIAL -> trial++;
-                case TenantSubscription.STATUS_ACTIVE -> active++;
-                case TenantSubscription.STATUS_PAST_DUE -> pastDue++;
-                default -> {
+            long tenantCount = ((Number) entityManager.createNativeQuery("""
+                    SELECT count(*)
+                    FROM vrmhr_tenant.tenant_tenants
+                    WHERE is_deleted = FALSE AND status = 1
+                    """)
+                    .getSingleResult()).longValue();
+
+            List<?> rows = entityManager.createNativeQuery("""
+                    SELECT s.subscription_status, p.code, p.monthly_price
+                    FROM vrmhr_tenant.tenant_subscriptions s
+                    JOIN vrmhr_sys.sys_subscription_plans p ON p.plan_id = s.plan_id
+                    JOIN vrmhr_tenant.tenant_tenants t ON t.tenant_id = s.tenant_id
+                    WHERE s.is_deleted = FALSE
+                      AND p.is_deleted = FALSE
+                      AND t.is_deleted = FALSE
+                      AND t.status = 1
+                      AND s.subscription_status IN ('TRIAL', 'ACTIVE', 'PAST_DUE')
+                    """)
+                    .getResultList();
+
+            for (Object row : rows) {
+                Object[] columns = (Object[]) row;
+                String status = columns[0].toString();
+                String planCode = columns[1].toString();
+                BigDecimal monthlyPrice =
+                        columns[2] == null ? BigDecimal.ZERO : (BigDecimal) columns[2];
+
+                planDistribution.merge(status, 1L, Long::sum);
+                planDistribution.merge(planCode, 1L, Long::sum);
+                switch (status) {
+                    case TenantSubscription.STATUS_TRIAL -> trial++;
+                    case TenantSubscription.STATUS_ACTIVE -> {
+                        active++;
+                        mrr = mrr.add(monthlyPrice);
+                    }
+                    case TenantSubscription.STATUS_PAST_DUE -> pastDue++;
+                    default -> {
+                    }
                 }
             }
-            SysSubscriptionPlan plan = planRepository.findById(live.getPlanId()).orElse(null);
-            if (plan != null) {
-                planDistribution.merge(plan.getCode(), 1L, Long::sum);
-                if (TenantSubscription.STATUS_ACTIVE.equals(live.getSubscriptionStatus())) {
-                    mrr = mrr.add(plan.getMonthlyPrice());
-                }
-            }
-        }
 
-        Map<String, Object> summary = new LinkedHashMap<>();
-        summary.put("generatedAt", java.time.Instant.now());
-        summary.put("tenantCount", tenants.size());
-        summary.put("trialCount", trial);
+            Map<String, Object> summary = new LinkedHashMap<>();
+            summary.put("generatedAt", java.time.Instant.now());
+            summary.put("tenantCount", tenantCount);
+            summary.put("trialCount", trial);
         summary.put("activeCount", active);
-        summary.put("pastDueCount", pastDue);
-        summary.put("mrr", mrr);
-        summary.put("currency", "INR");
-        summary.put("distribution", planDistribution);
-        return summary;
+            summary.put("pastDueCount", pastDue);
+            summary.put("mrr", mrr);
+            summary.put("currency", "INR");
+            summary.put("distribution", planDistribution);
+            return summary;
+        });
     }
 
     // ------------------------------------------------------------------

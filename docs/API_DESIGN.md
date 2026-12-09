@@ -2045,6 +2045,7 @@ writes are always restricted to `PLATFORM_ADMIN`.
 | PUT | `/api/v1/platform/states/{stateId}` | `PLATFORM_ADMIN` |
 | GET | `/api/v1/platform/cities?stateId=` | `PLATFORM_ADMIN` or `ORG_PROFILE_READ` |
 | POST | `/api/v1/platform/cities` | `PLATFORM_ADMIN` |
+| PUT | `/api/v1/platform/cities/{cityId}` | `PLATFORM_ADMIN` |
 | GET | `/api/v1/platform/currencies` | `PLATFORM_ADMIN` or `ORG_PROFILE_READ` |
 | GET | `/api/v1/platform/timezones` | `PLATFORM_ADMIN` or `ORG_PROFILE_READ` |
 | GET | `/api/v1/platform/date-formats` | `PLATFORM_ADMIN` or `ORG_PROFILE_READ` |
@@ -2120,6 +2121,13 @@ optional `stateType` (`STATE` or `UNION_TERRITORY`).
 **POST** `/api/v1/platform/cities` takes `stateId`, `name` and an optional
 `pinCode` matching `^[1-9][0-9]{5}$`.
 
+**PUT** `/api/v1/platform/cities/{cityId}` takes the same body and edits the
+name and PIN code. The shared request shape requires `stateId`, but a city keeps
+its stored parent: moving a city between states is not supported. A rename that
+collides with another city in the same state returns `409 CITY_ALREADY_EXISTS`.
+Reads and writes share the same tables, so tenants see an edit on their next
+reference call without any cache invalidation step.
+
 The coded masters (`employment-types`, `genders`, `marital-statuses`,
 `leave-categories`, `punch-types`, `attendance-statuses`) share one payload:
 
@@ -2142,6 +2150,13 @@ return `409 CONFLICT` with `CODE_ALREADY_EXISTS`.
 | GET | `/api/v1/platform/features` | Feature catalog |
 | POST/PUT | `/api/v1/platform/features[/{featureId}]` | Create/update feature |
 | GET | `/api/v1/platform/dashboard/billing` | Tenant counts, MRR and plan distribution |
+
+`GET /api/v1/platform/dashboard/billing` reads every tenant's live subscription
+in one cross-tenant query. Subscriptions force RLS, so the platform transaction
+sets `app.is_platform_admin` and two SELECT-only policies (V40.1) admit the rows;
+the setting is transaction-local and never applies to tenant traffic. The
+response is `{ generatedAt, tenantCount, trialCount, activeCount, pastDueCount,
+mrr, currency, distribution }`.
 
 A plan limit of `null` means unlimited for that feature. Request shape:
 

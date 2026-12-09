@@ -184,6 +184,64 @@ class PlatformGlobalFoundationIT extends AbstractPostgresIT {
         assertThat(billing.getBody().has("mrr")).isTrue();
     }
 
+    @Test
+    void cityEditIsVisibleToTenantsImmediately() {
+        String platformToken = platformAdminToken();
+        Session tenant = registerAndLogin("gcity");
+
+        ResponseEntity<JsonNode> states = exchange(
+                HttpMethod.GET, "/api/v1/platform/states?countryCode=IN", null, platformToken);
+        assertThat(states.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode state = states.getBody().get(0);
+        String stateId = state.get("stateId").asText();
+
+        ResponseEntity<JsonNode> created = exchange(
+                HttpMethod.POST,
+                "/api/v1/platform/cities",
+                Map.of("stateId", stateId, "name", "Phase Eleven City", "pinCode", "560099"),
+                platformToken);
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        String cityId = created.getBody().get("cityId").asText();
+
+        ResponseEntity<JsonNode> updated = exchange(
+                HttpMethod.PUT,
+                "/api/v1/platform/cities/" + cityId,
+                Map.of("stateId", stateId, "name", "Phase Eleven City Renamed", "pinCode", "560100"),
+                platformToken);
+        assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(updated.getBody().get("name").asText()).isEqualTo("Phase Eleven City Renamed");
+        assertThat(updated.getBody().get("pinCode").asText()).isEqualTo("560100");
+
+        // A tenant reads the same row straight away: no cache sits between the
+        // platform write and the tenant-facing reference endpoint.
+        ResponseEntity<JsonNode> tenantCities = exchange(
+                HttpMethod.GET, "/api/v1/platform/cities?stateId=" + stateId, null, tenant.token());
+        assertThat(tenantCities.getStatusCode()).isEqualTo(HttpStatus.OK);
+        boolean visible = false;
+        for (JsonNode city : tenantCities.getBody()) {
+            if (cityId.equals(city.get("cityId").asText())) {
+                visible = "Phase Eleven City Renamed".equals(city.get("name").asText());
+            }
+        }
+        assertThat(visible).isTrue();
+    }
+
+    @Test
+    void billingSummaryAggregatesEveryTenantAcrossRls() {
+        // Two separate tenants plus their TRIAL subscriptions are read in one
+        // cross-tenant query, which only works through the platform policy that
+        // V40.1 adds on the RLS-forced subscription tables.
+        registerAndLogin("gbill-a");
+        registerAndLogin("gbill-b");
+
+        ResponseEntity<JsonNode> billing = exchange(
+                HttpMethod.GET, "/api/v1/platform/dashboard/billing", null, platformAdminToken());
+        assertThat(billing.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(billing.getBody().get("tenantCount").asLong()).isGreaterThanOrEqualTo(2);
+        assertThat(billing.getBody().get("trialCount").asLong()).isGreaterThanOrEqualTo(2);
+        assertThat(billing.getBody().get("distribution").toString()).contains("FREE");
+    }
+
     private String platformAdminToken() {
         ResponseEntity<LoginResponse> login = restTemplate.exchange(
                 "/api/v1/auth/login",

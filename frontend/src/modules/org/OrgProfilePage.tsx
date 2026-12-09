@@ -9,6 +9,7 @@ import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { useAuth } from '../../auth/AuthContext'
 import { RequirePermission } from '../../components/RequirePermission'
 import { SelectField, TextField } from '../../components/FormFields'
+import { Combobox } from '../../components/ui/Combobox'
 import {
   fetchCities,
   fetchCountries,
@@ -141,6 +142,7 @@ export function OrgProfilePage() {
   const timezoneValue = useWatch({ control, name: 'timezone' }) ?? ''
   const currencyValue = useWatch({ control, name: 'currency' }) ?? ''
   const dateFormatValue = useWatch({ control, name: 'dateFormat' }) ?? ''
+  const weekStartValue = useWatch({ control, name: 'weekStart' })
 
   useEffect(() => {
     if (profileQuery.data) {
@@ -324,16 +326,18 @@ export function OrgProfilePage() {
                   error={errors.addressLine2?.message}
                   {...register('addressLine2')}
                 />
-                <SelectField
+                <Combobox
                   label="Country"
                   name="country"
                   value={countryValue ?? ''}
                   placeholder="Select a country"
                   disabled={!canWrite}
+                  loading={countriesQuery.isLoading}
                   error={errors.country?.message}
                   options={(countriesQuery.data ?? []).map((country) => ({
                     value: country.isoCode,
                     label: country.name,
+                    hint: country.isoCode,
                   }))}
                   onChange={(value) => {
                     setValue('country', value, { shouldDirty: true })
@@ -341,32 +345,36 @@ export function OrgProfilePage() {
                     setValue('city', '')
                   }}
                 />
-                <SelectField
+                <Combobox
                   label="State"
                   name="state"
                   value={stateValue ?? ''}
                   placeholder="Select a state"
                   disabled={!canWrite || !selectedCountry}
+                  loading={statesQuery.isLoading}
                   error={errors.state?.message}
                   options={(statesQuery.data ?? []).map((state) => ({
                     value: state.name,
                     label: state.name,
+                    hint: state.code,
                   }))}
                   onChange={(value) => {
                     setValue('state', value, { shouldDirty: true })
                     setValue('city', '')
                   }}
                 />
-                <SelectField
+                <Combobox
                   label="City"
                   name="city"
                   value={cityValue ?? ''}
                   placeholder="Select a city"
                   disabled={!canWrite || !selectedStateId}
+                  loading={citiesQuery.isLoading}
                   error={errors.city?.message}
                   options={(citiesQuery.data ?? []).map((city) => ({
                     value: city.name,
-                    label: city.pinCode ? `${city.name} (${city.pinCode})` : city.name,
+                    label: city.name,
+                    hint: city.pinCode ?? undefined,
                   }))}
                   onChange={(value) => setValue('city', value, { shouldDirty: true })}
                 />
@@ -383,61 +391,65 @@ export function OrgProfilePage() {
             <section className="space-y-4">
               <h2 className="text-lg font-semibold text-text-primary">HR Defaults</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <SelectField
+                <Combobox
                   label="Timezone"
                   name="timezone"
                   value={timezoneValue ?? ''}
                   disabled={!canWrite}
+                  loading={timezonesQuery.isLoading}
                   error={errors.timezone?.message}
                   options={(timezonesQuery.data ?? []).map((zone) => ({
                     value: zone.zoneName,
-                    label: `${zone.displayName} (${zone.utcOffset})`,
+                    label: zone.displayName,
+                    hint: zone.utcOffset,
                   }))}
                   onChange={(value) => setValue('timezone', value, { shouldDirty: true })}
                 />
-                <SelectField
+                <Combobox
                   label="Currency"
                   name="currency"
                   value={currencyValue ?? ''}
                   disabled={!canWrite}
+                  loading={currenciesQuery.isLoading}
                   error={errors.currency?.message}
                   options={(currenciesQuery.data ?? []).map((currency) => ({
                     value: currency.isoCode,
-                    label: `${currency.name} (${currency.isoCode})`,
+                    label: currency.name,
+                    hint: currency.isoCode,
                   }))}
                   onChange={(value) => setValue('currency', value, { shouldDirty: true })}
                 />
-                <SelectField
+                <Combobox
                   label="Date format"
                   name="dateFormat"
                   value={dateFormatValue ?? ''}
                   disabled={!canWrite}
+                  loading={dateFormatsQuery.isLoading}
                   error={errors.dateFormat?.message}
                   options={(dateFormatsQuery.data ?? []).map((format) => ({
                     value: format.code,
-                    label: `${format.code} (e.g. ${format.example})`,
+                    label: format.code,
+                    hint: format.example,
                   }))}
                   onChange={(value) => setValue('dateFormat', value, { shouldDirty: true })}
                 />
-                <label className="block text-sm font-medium text-text-secondary">
-                  Week starts on
-                  <select
-                    disabled={!canWrite}
-                    className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm disabled:bg-surface-bg disabled:text-text-muted"
-                    {...register('weekStart', { valueAsNumber: true })}
-                  >
-                    <option value={1}>Monday</option>
-                    <option value={2}>Tuesday</option>
-                    <option value={3}>Wednesday</option>
-                    <option value={4}>Thursday</option>
-                    <option value={5}>Friday</option>
-                    <option value={6}>Saturday</option>
-                    <option value={7}>Sunday</option>
-                  </select>
-                  {errors.weekStart?.message && (
-                    <p className="mt-1 text-xs text-red-600">{errors.weekStart.message}</p>
-                  )}
-                </label>
+                <SelectField
+                  label="Week starts on"
+                  name="weekStart"
+                  value={String(weekStartValue ?? 1)}
+                  disabled={!canWrite}
+                  error={errors.weekStart?.message}
+                  options={[
+                    { value: '1', label: 'Monday' },
+                    { value: '2', label: 'Tuesday' },
+                    { value: '3', label: 'Wednesday' },
+                    { value: '4', label: 'Thursday' },
+                    { value: '5', label: 'Friday' },
+                    { value: '6', label: 'Saturday' },
+                    { value: '7', label: 'Sunday' },
+                  ]}
+                  onChange={(value) => setValue('weekStart', Number(value), { shouldDirty: true })}
+                />
                 <TextField
                   label="Financial year start month"
                   type="number"

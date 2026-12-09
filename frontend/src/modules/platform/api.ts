@@ -126,11 +126,71 @@ export interface PageResponse<T> {
   totalPages: number
 }
 
-export async function fetchCountries(): Promise<Country[]> {
+export interface NotificationTemplate {
+  templateId: string
+  templateCode: string
+  channel: 'EMAIL' | 'SMS' | 'PUSH' | 'IN_APP'
+  locale: string
+  subjectTemplate: string | null
+  bodyTemplate: string
+  description: string | null
+  active: boolean
+}
+
+export interface WorkflowStep {
+  stepId: string
+  stepOrder: number
+  stepName: string
+  approverType: string
+  approverResolverConfig: Record<string, unknown> | null
+  mandatory: boolean
+  escalationHours: number | null
+  active: boolean
+}
+
+export interface WorkflowTemplate {
+  templateId: string
+  templateCode: string
+  name: string
+  entityType: 'LEAVE_REQUEST' | 'ATTENDANCE_REGULARIZATION'
+  version: number
+  description: string | null
+  defaultTemplate: boolean
+  active: boolean
+  steps: WorkflowStep[]
+}
+
+export interface WorkflowStepInput {
+  stepOrder: number
+  stepName: string
+  approverType: string
+  approverResolverConfig: Record<string, unknown> | null
+  mandatory: boolean
+  escalationHours: number | null
+}
+
+/**
+ * The country list is a bounded platform master (a few hundred rows), so the
+ * masters screen fetches it once and does search, sorting and pagination in the
+ * browser. The endpoint still caps the page size at 300.
+ */
+export async function fetchAllCountries(): Promise<Country[]> {
   const response = await api.get<PageResponse<Country>>('/platform/countries', {
     params: { page: 0, size: 300 },
   })
   return response.data.content
+}
+
+export const fetchCountries = fetchAllCountries
+
+export async function fetchNotificationTemplates(): Promise<NotificationTemplate[]> {
+  const response = await api.get<NotificationTemplate[]>('/platform/notification-templates')
+  return response.data
+}
+
+export async function fetchWorkflowTemplates(): Promise<WorkflowTemplate[]> {
+  const response = await api.get<WorkflowTemplate[]>('/platform/workflow-templates')
+  return response.data
 }
 
 export async function fetchStates(countryCode: string): Promise<StateRow[]> {

@@ -249,6 +249,21 @@ public class PlatformMasterDataService {
         return toCity(city);
     }
 
+    @Transactional
+    public CityResponse updateCity(UUID cityId, CityRequest request, UUID actorId) {
+        SysCity city = cityRepository.findById(cityId)
+                .orElseThrow(() -> notFound("City"));
+        String name = request.name().trim();
+        boolean renamed = !name.equalsIgnoreCase(city.getName());
+        if (renamed && cityRepository.existsByStateIdAndNameIgnoreCaseAndIsDeletedFalse(
+                city.getStateId(), name)) {
+            throw conflict("CITY_ALREADY_EXISTS", "A city with this name already exists in the state");
+        }
+        city.update(name, normalizePin(request.pinCode()), city.isActive(), actorId);
+        cityRepository.saveAndFlush(city);
+        return toCity(city);
+    }
+
     private String normalizePin(String pinCode) {
         if (pinCode == null || pinCode.isBlank()) {
             return null;

@@ -40,6 +40,14 @@ const SubscriptionPlansPage = lazyPage(
   () => import('../modules/platform/SubscriptionPlansPage'),
   'SubscriptionPlansPage',
 )
+const NotificationTemplatesPage = lazyPage(
+  () => import('../modules/platform/NotificationTemplatesPage'),
+  'NotificationTemplatesPage',
+)
+const WorkflowTemplatesPage = lazyPage(
+  () => import('../modules/platform/WorkflowTemplatesPage'),
+  'WorkflowTemplatesPage',
+)
 const SubscriptionPage = lazyPage(
   () => import('../modules/settings/SubscriptionPage'),
   'SubscriptionPage',
@@ -196,6 +204,22 @@ export const router = createBrowserRouter([
             element: (
               <RequireRole role="PLATFORM_ADMIN">
                 <SubscriptionPlansPage />
+              </RequireRole>
+            ),
+          },
+          {
+            path: 'platform/notifications',
+            element: (
+              <RequireRole role="PLATFORM_ADMIN">
+                <NotificationTemplatesPage />
+              </RequireRole>
+            ),
+          },
+          {
+            path: 'platform/workflows',
+            element: (
+              <RequireRole role="PLATFORM_ADMIN">
+                <WorkflowTemplatesPage />
               </RequireRole>
             ),
           },

@@ -132,6 +132,15 @@ public class PlatformMasterDataController {
         return masterDataService.createCity(request, principal.userId());
     }
 
+    @PutMapping("/cities/{cityId}")
+    @PreAuthorize(PLATFORM)
+    public CityResponse updateCity(
+            @PathVariable UUID cityId,
+            @Valid @RequestBody CityRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return masterDataService.updateCity(cityId, request, principal.userId());
+    }
+
     // ------------------------------------------------------------------
     // Read-only reference lists
     // ------------------------------------------------------------------

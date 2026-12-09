@@ -157,10 +157,14 @@ describe('OrgProfilePage', () => {
 
     expect(await screen.findByDisplayValue('Acme Corp')).toBeInTheDocument()
     expect(screen.getByDisplayValue('VRE')).toBeInTheDocument()
-    expect(screen.getByLabelText('Country')).toHaveValue('IN')
-    await waitFor(() => expect(screen.getByLabelText('State')).toHaveValue('Maharashtra'))
-    expect(screen.getByLabelText('Timezone')).toHaveValue('Asia/Kolkata')
-    expect(screen.getByLabelText('Currency')).toHaveValue('INR')
+    expect(screen.getByRole('combobox', { name: 'Country' })).toHaveTextContent('India')
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'State' })).toHaveTextContent('Maharashtra')
+    )
+    expect(screen.getByRole('combobox', { name: 'Timezone' })).toHaveTextContent(
+      'India Standard Time'
+    )
+    expect(screen.getByRole('combobox', { name: 'Currency' })).toHaveTextContent('Indian Rupee')
   })
 
   it('saves edited profile values', async () => {

@@ -8837,6 +8837,43 @@
         "tags" : [ "platform-master-data-controller" ]
       }
     },
+    "/api/v1/platform/cities/{cityId}" : {
+      "put" : {
+        "operationId" : "updateCity",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "cityId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CityRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CityResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      }
+    },
     "/api/v1/platform/countries" : {
       "get" : {
         "operationId" : "listCountries",
