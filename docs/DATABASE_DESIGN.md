@@ -1370,3 +1370,103 @@ No new GRANT statements are required: V6 already grants
 `SELECT, INSERT, UPDATE, DELETE` on all current and future tables in
 `vrmhr_sys` and `vrmhr_tenant` to `vrevium_runtime` through `ALTER DEFAULT
 PRIVILEGES`. RLS, not privileges, keeps tenant rows isolated.
+
+## Phase 12: Org Depth and Core HR (Delivered)
+
+Phase 12 adds seven `vrmhr_org` tables, six `vrmhr_emp` tables, one encrypted key
+table and one materialized view. Every tenant table has `ENABLE ROW LEVEL SECURITY`
+and `FORCE ROW LEVEL SECURITY`, the `tenant_isolation_*` policy with
+`current_setting('app.tenant_id')::uuid`, and the standard `status`/`is_deleted`
+pair.
+
+### V41–V42 - Organization depth
+
+| Table | Key columns | Constraints |
+| --- | --- | --- |
+| `vrmhr_org.org_divisions` | `division_id`, `division_code`, `head_employee_id` | Unique active code per tenant; head FK is tenant-scoped |
+| `vrmhr_org.org_teams` | `team_id`, `team_code`, `parent_team_id`, `division_id`, `department_id`, `lead_employee_id` | No self-parent; parent/division/department must be same tenant |
+| `vrmhr_org.org_team_members` | `team_member_id`, `team_id`, `employee_id`, `role`, `effective_from/to` | `role IN ('LEAD','MEMBER')`; one active membership per employee/team |
+| `vrmhr_org.org_job_grades` | `job_grade_id`, `grade_code`, `level`, salary band | `level` 1–20; band min ≤ max |
+| `vrmhr_org.org_cost_centers` | `cost_center_id`, `cost_center_code`, `parent_cost_center_id`, `manager_employee_id` | Parent cycle prevented in the service |
+| `vrmhr_org.org_positions` | `position_id`, `position_code`, `job_grade_id`, `department_id`, `status`, `incumbent_employee_id` | `status IN ('OPEN','FILLED','ON_HOLD')`; `FILLED` ⇔ incumbent not null; unique incumbent per tenant |
+
+`positions` keeps a `VARCHAR` status rather than the shared `SMALLINT` because its
+lifecycle (open/filled/on hold) is domain state, not activation state. Activation
+still uses `is_active`/`is_deleted`.
+
+### V43–V48 - Employee 360°
+
+| Table | Key columns | Constraints |
+| --- | --- | --- |
+| `vrmhr_emp.emp_employee_education` | `education_id`, `degree`, `institution`, `highest` | Partial unique index: one `highest = TRUE` per employee |
+| `vrmhr_emp.emp_employee_family` | `family_member_id`, `relation`, `nominee`, `dependent`, `nomination_details` | `nomination_details` must be a JSON object; shares are validated by the service |
+| `vrmhr_emp.emp_employee_bank_accounts` | `bank_account_id`, `account_number_encrypted` (BYTEA), `ifsc`, `primary` | Partial unique index: one primary account per employee |
+| `vrmhr_emp.emp_employee_statutory_ids` | `statutory_id_id`, `id_type`, `id_value_encrypted` (BYTEA), `masked_value` | One active row per employee/type; masked value is not sensitive |
+| `vrmhr_emp.emp_employee_lifecycle_events` | `lifecycle_event_id`, `event_type`, `effective_date`, `old_values`, `new_values` | Append-only trigger; unique employee/type/date |
+| `vrmhr_emp.emp_exit_process` | `exit_process_id`, dates, `clearance_status` | One open process per employee |
+| `vrmhr_emp.emp_exit_clearance_items` | `clearance_item_id`, `category`, `status` | `status IN ('PENDING','CLEARED','WAIVED')`; cleared rows must carry actor/time |
+
+`emp_employee_lifecycle_events` uses `fn_employee_lifecycle_events_append_only()`
+to reject `UPDATE` and `DELETE`, mirroring the audit and leave-ledger pattern.
+
+### V45–V46 - Envelope encryption
+
+`vrmhr_emp.emp_tenant_data_keys` stores one wrapped data-encryption key (DEK) per
+tenant:
+
+* `wrapped_key` is the tenant DEK encrypted with the application master key.
+* The master key comes from `app.encryption.master-key` (`APP_ENCRYPTION_MASTER_KEY`).
+  Startup fails when it is blank or not a 32-byte base64 value.
+* Ciphertext payload layout: `[1-byte version = 1][12-byte IV][ciphertext + 16-byte tag]`.
+* AAD is `tenantId|employeeId|fieldName`, so a ciphertext cannot be moved between
+  employees or fields.
+* The table is tenant-scoped and RLS-protected like every other `vrmhr_emp` table.
+* Rotation: inserting a new DEK row and re-encrypting on write is supported; the
+  service always reads the newest active key and falls back only for old payloads.
+
+### V49–V54 - Probation, chart, extensions
+
+* `vrmhr_org.org_employment_types` gains `probation_period_months`,
+  `confirmation_review_before_days` and `auto_confirm_enabled`, used by the
+  probation review endpoint and the Phase 13 confirmation scheduler.
+* `vrmhr_org.org_org_chart_mv` is a materialized view of active employees plus
+  `level` and `child_count`. PostgreSQL does not apply RLS to materialized views,
+  so every query filters `WHERE tenant_id = ?` explicitly.
+* `vrmhr_org.refresh_org_chart()` is `SECURITY DEFINER` and refreshes the view in
+  the caller's transaction. `EmployeeService` calls it after employee create,
+  update, status change and delete.
+* `vrmhr_emp.emp_employees` gains `cost_center_id` and `job_grade_id`, each with a
+  composite tenant FK.
+* `emp_employee_family.nomination_details` is JSONB with a per-scheme percentage
+  check.
+* `vrmhr_sys.sys_document_categories` seeds the document taxonomy used by the
+  employee document tab.
+
+### V55 - Backfill
+
+The backfill is idempotent:
+
+* Non-empty `emp_employees.qualification` strings become
+  `emp_employee_education` rows (`degree = qualification`, `highest = TRUE`), only
+  when the employee has no education rows yet.
+* Every non-deleted designation without a position creates an `OPEN`
+  `org_positions` row using the designation code as the position code.
+* Explicitly graded positions copy their `job_grade_id` back to the matching
+  designation, never inventing a grade.
+
+### V55.1 - Audit actions
+
+`ck_audit_events_action` is extended with the Phase 12 actions
+(`ORG_DIVISION_*`, `ORG_TEAM_*`, `ORG_JOB_GRADE_*`, `ORG_COST_CENTER_*`,
+`ORG_POSITION_*`, `EMPLOYEE_EDUCATION_*`, `EMPLOYEE_FAMILY_*`,
+`BANK_ACCOUNT_*`, `STATUTORY_ID_*`, `EMPLOYEE_LIFECYCLE_EVENT_RECORDED`,
+`EMPLOYEE_PROBATION_REVIEWED`, `EMPLOYEE_EXIT_*`). The append-only trigger and
+retention purge behaviour are unchanged.
+
+### Runtime grants
+
+`vrmhr_app` receives `SELECT, INSERT, UPDATE` on the new tenant tables and
+`SELECT` on `org_org_chart_mv`; `EXECUTE` is granted on
+`refresh_org_chart()`. `DELETE` is not granted on the business tables: the API soft-deletes. The
+encryption key table grants `SELECT, INSERT, UPDATE, DELETE` to the runtime role
+so keys can be rotated, and remains RLS-protected.

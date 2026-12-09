@@ -14,6 +14,16 @@ import { EmployeeProfileCard } from './EmployeeProfileCard'
 import { EmployeeSubresources } from './EmployeeSubresources'
 import { EmployeeShiftPanel } from '../shifts/EmployeeShiftPanel'
 import { EmployeeUserAccountPanel } from './EmployeeUserAccountPanel'
+import {
+  EmployeeBankSection,
+  EmployeeEducationSection,
+  EmployeeFamilySection,
+  EmployeeStatutorySection,
+} from './EmployeeRecordPanels'
+import {
+  EmployeeExitSection,
+  EmployeeLifecycleSection,
+} from './EmployeeLifecyclePanel'
 import { Card } from '../../components/ui/Card'
 
 function allowedTransitions(current: EmploymentStatus): EmploymentStatus[] {
@@ -41,11 +51,33 @@ export function EmployeeDetailPage() {
   const canReadShift =
     (user?.permissions.includes('SHIFT_ASSIGNMENT_READ') ?? false) ||
     (user?.permissions.includes('SHIFT_SELF_READ') ?? false)
+  const hasAny = (permissions: string[]) =>
+    permissions.some((permission) => user?.permissions.includes(permission) ?? false)
+  const canReadRecords = hasAny([
+    'EMPLOYEE_READ',
+    'EMPLOYEE_READ_SELF',
+    'EMPLOYEE_READ_TEAM',
+    'EMPLOYEE_WRITE',
+  ])
+
+  const recordTabs = [
+    'education',
+    'family',
+    'bank',
+    'statutory',
+    'lifecycle',
+    'exit',
+  ] as const
+  type RecordTab = (typeof recordTabs)[number]
+  const isRecordTab = (value: string | null): value is RecordTab =>
+    recordTabs.includes(value as RecordTab)
 
   const { confirm, dialog } = useConfirm()
   const requestedTab = searchParams.get('tab')
-  const activeTab: 'overview' | 'history' | 'shift' =
-    requestedTab === 'history' || (requestedTab === 'shift' && canReadShift)
+  const activeTab: 'overview' | 'history' | 'shift' | RecordTab =
+    requestedTab === 'history' ||
+    (requestedTab === 'shift' && canReadShift) ||
+    (isRecordTab(requestedTab) && canReadRecords && (requestedTab !== 'exit' || canWrite))
       ? requestedTab
       : 'overview'
   const setActiveTab = (tab: string) => {
@@ -195,6 +227,16 @@ export function EmployeeDetailPage() {
                 { id: 'overview', label: 'Overview' },
                 { id: 'history', label: 'History' },
                 ...(canReadShift ? [{ id: 'shift', label: 'Shift' }] : []),
+                ...(canReadRecords
+                  ? [
+                      { id: 'education', label: 'Education' },
+                      { id: 'family', label: 'Family' },
+                      { id: 'bank', label: 'Bank' },
+                      { id: 'statutory', label: 'Statutory' },
+                      { id: 'lifecycle', label: 'Lifecycle' },
+                    ]
+                  : []),
+                ...(canReadRecords && canWrite ? [{ id: 'exit', label: 'Exit' }] : []),
               ]}
             />
 
@@ -221,6 +263,60 @@ export function EmployeeDetailPage() {
                 aria-labelledby="tab-history"
               >
                 <EmployeeHistoryTimeline employeeId={employeeQuery.data.employeeId} />
+              </div>
+            )}
+
+            {activeTab === 'education' && canReadRecords && (
+              <div role="tabpanel" id="panel-education" aria-labelledby="tab-education">
+                <EmployeeEducationSection
+                  employeeId={employeeQuery.data.employeeId}
+                  canWrite={canWrite}
+                />
+              </div>
+            )}
+
+            {activeTab === 'family' && canReadRecords && (
+              <div role="tabpanel" id="panel-family" aria-labelledby="tab-family">
+                <EmployeeFamilySection
+                  employeeId={employeeQuery.data.employeeId}
+                  canWrite={canWrite}
+                />
+              </div>
+            )}
+
+            {activeTab === 'bank' && canReadRecords && (
+              <div role="tabpanel" id="panel-bank" aria-labelledby="tab-bank">
+                <EmployeeBankSection
+                  employeeId={employeeQuery.data.employeeId}
+                  canWrite={canWrite}
+                />
+              </div>
+            )}
+
+            {activeTab === 'statutory' && canReadRecords && (
+              <div role="tabpanel" id="panel-statutory" aria-labelledby="tab-statutory">
+                <EmployeeStatutorySection
+                  employeeId={employeeQuery.data.employeeId}
+                  canWrite={canWrite}
+                />
+              </div>
+            )}
+
+            {activeTab === 'lifecycle' && canReadRecords && (
+              <div role="tabpanel" id="panel-lifecycle" aria-labelledby="tab-lifecycle">
+                <EmployeeLifecycleSection
+                  employeeId={employeeQuery.data.employeeId}
+                  canWrite={canWrite}
+                />
+              </div>
+            )}
+
+            {activeTab === 'exit' && canWrite && (
+              <div role="tabpanel" id="panel-exit" aria-labelledby="tab-exit">
+                <EmployeeExitSection
+                  employeeId={employeeQuery.data.employeeId}
+                  canWrite={canWrite}
+                />
               </div>
             )}
 

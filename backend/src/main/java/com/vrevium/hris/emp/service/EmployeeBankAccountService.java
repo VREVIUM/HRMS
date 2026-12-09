@@ -1,0 +1,229 @@
+package com.vrevium.hris.emp.service;
+
+import com.vrevium.hris.audit.service.AuditService;
+import com.vrevium.hris.common.audit.AuditActor;
+import com.vrevium.hris.emp.dto.EmpProfileDtos.BankAccountRequest;
+import com.vrevium.hris.emp.dto.EmpProfileDtos.BankAccountResponse;
+import com.vrevium.hris.emp.entity.Employee;
+import com.vrevium.hris.emp.entity.EmployeeBankAccount;
+import com.vrevium.hris.emp.repository.EmployeeBankAccountRepository;
+import com.vrevium.hris.emp.repository.EmployeeRepository;
+import com.vrevium.hris.org.validation.OrgValidation;
+import com.vrevium.hris.security.AuthenticatedUser;
+import com.vrevium.hris.security.AuthorityChecker;
+import com.vrevium.hris.security.encryption.EncryptionService;
+import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+@Service
+public class EmployeeBankAccountService {
+
+    private static final Set<String> ACCOUNT_TYPES = Set.of("SAVINGS", "CURRENT");
+
+    private final EmployeeBankAccountRepository bankAccountRepository;
+    private final EmployeeRepository employeeRepository;
+    private final EmployeeAccessGuard accessGuard;
+    private final EncryptionService encryptionService;
+    private final AuthorityChecker authorityChecker;
+    private final TenantAwareTransactionCallback transactionCallback;
+    private final AuditActor auditActor;
+    private final AuditService auditService;
+
+    public EmployeeBankAccountService(EmployeeBankAccountRepository bankAccountRepository,
+                                      EmployeeRepository employeeRepository,
+                                      EmployeeAccessGuard accessGuard,
+                                      EncryptionService encryptionService,
+                                      AuthorityChecker authorityChecker,
+                                      TenantAwareTransactionCallback transactionCallback,
+                                      AuditActor auditActor,
+                                      AuditService auditService) {
+        this.bankAccountRepository = bankAccountRepository;
+        this.employeeRepository = employeeRepository;
+        this.accessGuard = accessGuard;
+        this.encryptionService = encryptionService;
+        this.authorityChecker = authorityChecker;
+        this.transactionCallback = transactionCallback;
+        this.auditActor = auditActor;
+        this.auditService = auditService;
+    }
+
+    public List<BankAccountResponse> list(UUID employeeId, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        boolean canReveal = authorityChecker.has("EMPLOYEE_BANK_READ");
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            loadReadable(employeeId, principal);
+            List<EmployeeBankAccount> accounts =
+                    bankAccountRepository.findActiveByEmployee(employeeId);
+            if (canReveal) {
+                for (EmployeeBankAccount account : accounts) {
+                    auditService.record("BANK_ACCOUNT_VIEWED", "EMPLOYEE_BANK_ACCOUNT",
+                            account.getBankAccountId(),
+                            Map.of("employeeId", employeeId.toString(),
+                                    "maskedAccountNumber", account.getAccountNumberMasked()));
+                }
+            }
+            return accounts.stream().map(account -> toResponse(account, canReveal)).toList();
+        });
+    }
+
+    public BankAccountResponse create(UUID employeeId, BankAccountRequest request,
+                                      AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        String accountType = normalizeType(request.accountType());
+        String ifsc = normalizeIfsc(request.ifsc());
+        String accountNumber = request.accountNumber().trim();
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            loadReadable(employeeId, principal);
+            if (request.primary()) {
+                bankAccountRepository.clearPrimary(employeeId, UUID.randomUUID());
+            }
+            EmployeeBankAccount account = new EmployeeBankAccount(tenantId, employeeId,
+                    requireText(request.accountHolderName(), "Account holder name"),
+                    encryptionService.encrypt(tenantId, accountNumber),
+                    maskAccountNumber(accountNumber), ifsc,
+                    requireText(request.bankName(), "Bank name"),
+                    optional(request.branch()), accountType, request.primary(), actorId);
+            bankAccountRepository.saveAndFlush(account);
+            auditService.record("BANK_ACCOUNT_CREATED", "EMPLOYEE_BANK_ACCOUNT",
+                    account.getBankAccountId(),
+                    Map.of("employeeId", employeeId.toString(),
+                            "maskedAccountNumber", account.getAccountNumberMasked()));
+            return toResponse(account, false);
+        });
+    }
+
+    public BankAccountResponse update(UUID employeeId, UUID bankAccountId,
+                                      BankAccountRequest request,
+                                      AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        String accountType = normalizeType(request.accountType());
+        String ifsc = normalizeIfsc(request.ifsc());
+        String accountNumber = request.accountNumber().trim();
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            loadReadable(employeeId, principal);
+            EmployeeBankAccount account = bankAccountRepository
+                    .findActiveById(bankAccountId, employeeId)
+                    .orElseThrow(() -> OrgValidation.notFound("Bank account"));
+            if (request.primary()) {
+                bankAccountRepository.clearPrimary(employeeId, bankAccountId);
+            }
+            account.update(requireText(request.accountHolderName(), "Account holder name"),
+                    encryptionService.encrypt(tenantId, accountNumber),
+                    maskAccountNumber(accountNumber), ifsc,
+                    requireText(request.bankName(), "Bank name"),
+                    optional(request.branch()), accountType, request.primary(), actorId);
+            bankAccountRepository.saveAndFlush(account);
+            auditService.record("BANK_ACCOUNT_UPDATED", "EMPLOYEE_BANK_ACCOUNT",
+                    account.getBankAccountId(),
+                    Map.of("employeeId", employeeId.toString(),
+                            "maskedAccountNumber", account.getAccountNumberMasked()));
+            return toResponse(account, false);
+        });
+    }
+
+    public BankAccountResponse verify(UUID employeeId, UUID bankAccountId,
+                                      AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            loadReadable(employeeId, principal);
+            EmployeeBankAccount account = bankAccountRepository
+                    .findActiveById(bankAccountId, employeeId)
+                    .orElseThrow(() -> OrgValidation.notFound("Bank account"));
+            account.verify(actorId);
+            bankAccountRepository.saveAndFlush(account);
+            auditService.record("BANK_ACCOUNT_VERIFIED", "EMPLOYEE_BANK_ACCOUNT",
+                    account.getBankAccountId(),
+                    Map.of("employeeId", employeeId.toString()));
+            return toResponse(account, false);
+        });
+    }
+
+    public void delete(UUID employeeId, UUID bankAccountId, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        transactionCallback.executeInTenant(tenantId, () -> {
+            loadReadable(employeeId, principal);
+            EmployeeBankAccount account = bankAccountRepository
+                    .findActiveById(bankAccountId, employeeId)
+                    .orElseThrow(() -> OrgValidation.notFound("Bank account"));
+            account.softDelete(actorId);
+            bankAccountRepository.saveAndFlush(account);
+            auditService.record("BANK_ACCOUNT_DELETED", "EMPLOYEE_BANK_ACCOUNT",
+                    account.getBankAccountId(),
+                    Map.of("employeeId", employeeId.toString()));
+            return null;
+        });
+    }
+
+    private Employee loadReadable(UUID employeeId, AuthenticatedUser principal) {
+        Employee employee = employeeRepository.findActiveById(employeeId)
+                .orElseThrow(() -> OrgValidation.notFound("Employee"));
+        accessGuard.requireReadable(employee, principal);
+        return employee;
+    }
+
+    private BankAccountResponse toResponse(EmployeeBankAccount account, boolean reveal) {
+        String accountNumber = reveal
+                ? encryptionService.decrypt(account.getTenantId(),
+                        account.getAccountNumberEncrypted())
+                : null;
+        return new BankAccountResponse(
+                account.getBankAccountId(),
+                account.getEmployeeId(),
+                account.getAccountHolderName(),
+                account.getAccountNumberMasked(),
+                accountNumber,
+                account.getIfsc(),
+                account.getBankName(),
+                account.getBranch(),
+                account.getAccountType(),
+                account.isPrimary(),
+                account.isVerified(),
+                account.getVerifiedAt(),
+                account.getCreatedAt(),
+                account.getUpdatedAt());
+    }
+
+    private String normalizeType(String value) {
+        String type = value == null ? "" : value.trim().toUpperCase(Locale.ROOT);
+        if (!ACCOUNT_TYPES.contains(type)) {
+            throw OrgValidation.validationError(
+                    "Account type must be SAVINGS or CURRENT");
+        }
+        return type;
+    }
+
+    private String normalizeIfsc(String value) {
+        String ifsc = value == null ? "" : value.trim().toUpperCase(Locale.ROOT);
+        if (!ifsc.matches("^[A-Z]{4}0[A-Z0-9]{6}$")) {
+            throw OrgValidation.validationError("IFSC must look like ABCD0123456");
+        }
+        return ifsc;
+    }
+
+    private String maskAccountNumber(String accountNumber) {
+        String digits = accountNumber.replaceAll("[^0-9]", "");
+        return "****" + digits.substring(Math.max(0, digits.length() - 4));
+    }
+
+    private String requireText(String value, String label) {
+        String normalized = optional(value);
+        if (normalized == null) {
+            throw OrgValidation.validationError(label + " is required");
+        }
+        return normalized;
+    }
+
+    private String optional(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+}

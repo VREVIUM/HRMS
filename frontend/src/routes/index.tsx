@@ -56,6 +56,14 @@ const AuditLogPage = lazyPage(() => import('../modules/audit/AuditLogPage'), 'Au
 const PlatformAuditPage = lazyPage(() => import('../modules/audit/AuditLogPage'), 'PlatformAuditPage')
 const OperationsPage = lazyPage(() => import('../modules/operations/OperationsPage'), 'OperationsPage')
 const OrgProfilePage = lazyPage(() => import('../modules/org/OrgProfilePage'), 'OrgProfilePage')
+const OrgStructurePage = lazyPage(
+  () => import('../modules/org/OrgStructurePage'),
+  'OrgStructurePage'
+)
+const OrgChartPage = lazyPage(
+  () => import('../modules/org/OrgChartPage'),
+  'OrgChartPage'
+)
 const DepartmentsPage = lazyPage(() => import('../modules/org/DepartmentsPage'), 'DepartmentsPage')
 const DesignationsPage = lazyPage(() => import('../modules/org/DesignationsPage'), 'DesignationsPage')
 const BranchesPage = lazyPage(() => import('../modules/org/BranchesPage'), 'BranchesPage')
@@ -429,6 +437,31 @@ export const router = createBrowserRouter([
             element: (
               <RequirePermission permission="SHIFT_WRITE">
                 <ShiftFormPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'organization/structure',
+            element: (
+              <RequireAnyPermission
+                permissions={[
+                  'ORG_DEPARTMENT_READ',
+                  'ORG_DIVISION_READ',
+                  'ORG_TEAM_READ',
+                  'ORG_JOB_GRADE_READ',
+                  'ORG_COST_CENTER_READ',
+                  'ORG_POSITION_READ',
+                ]}
+              >
+                <OrgStructurePage />
+              </RequireAnyPermission>
+            ),
+          },
+          {
+            path: 'organization/chart',
+            element: (
+              <RequirePermission permission="ORG_CHART_READ">
+                <OrgChartPage />
               </RequirePermission>
             ),
           },

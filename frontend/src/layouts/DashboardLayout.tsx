@@ -269,6 +269,29 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
     iconClassName: 'text-indigo-400',
     items: [
       {
+        name: 'Org Structure',
+        iconClassName: 'text-indigo-400',
+        href: '/dashboard/organization/structure',
+        end: false,
+        anyPermissions: [
+          'ORG_DEPARTMENT_READ',
+          'ORG_DIVISION_READ',
+          'ORG_TEAM_READ',
+          'ORG_JOB_GRADE_READ',
+          'ORG_COST_CENTER_READ',
+          'ORG_POSITION_READ',
+        ],
+        icon: Layers,
+      },
+      {
+        name: 'Org Chart',
+        iconClassName: 'text-cyan-400',
+        href: '/dashboard/organization/chart',
+        end: false,
+        permission: 'ORG_CHART_READ',
+        icon: GitBranch,
+      },
+      {
         name: 'Organization Profile',
         iconClassName: 'text-indigo-400',
         href: '/dashboard/organization/profile',

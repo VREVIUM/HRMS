@@ -15,6 +15,7 @@ import com.vrevium.hris.org.repository.DepartmentRepository;
 import com.vrevium.hris.org.repository.DesignationRepository;
 import com.vrevium.hris.org.repository.EmploymentTypeRepository;
 import com.vrevium.hris.org.repository.WorkLocationRepository;
+import com.vrevium.hris.org.service.OrgChartRefresher;
 import com.vrevium.hris.org.validation.OrgValidation;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
@@ -43,6 +44,7 @@ public class EmployeeService {
     private final EmployeeViewAssembler assembler;
     private final EmployeeAccessGuard accessGuard;
     private final EmployeeHistoryRecorder historyRecorder;
+    private final OrgChartRefresher orgChartRefresher;
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final AuditService auditService;
@@ -58,6 +60,7 @@ public class EmployeeService {
             EmployeeViewAssembler assembler,
             EmployeeAccessGuard accessGuard,
             EmployeeHistoryRecorder historyRecorder,
+            OrgChartRefresher orgChartRefresher,
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
             AuditService auditService,
@@ -71,6 +74,7 @@ public class EmployeeService {
         this.assembler = assembler;
         this.accessGuard = accessGuard;
         this.historyRecorder = historyRecorder;
+        this.orgChartRefresher = orgChartRefresher;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
         this.auditService = auditService;
@@ -177,6 +181,7 @@ public class EmployeeService {
                     actorId);
 
             employeeRepository.saveAndFlush(employee);
+            orgChartRefresher.refresh();
             auditService.record("EMPLOYEE_CREATED", "EMPLOYEE", employee.getEmployeeId(),
                     Map.of("employeeCode", employee.getEmployeeCode()));
             return assembler.toDetail(employee);
@@ -229,6 +234,7 @@ public class EmployeeService {
                     actorId);
 
             employeeRepository.saveAndFlush(employee);
+            orgChartRefresher.refresh();
             historyRecorder.recordChanges(before, employee, actorId);
             auditService.record("EMPLOYEE_UPDATED", "EMPLOYEE", employee.getEmployeeId(),
                     Map.of("employeeCode", employee.getEmployeeCode()));
@@ -251,6 +257,7 @@ public class EmployeeService {
             EmployeeHistoryRecorder.Snapshot before = historyRecorder.snapshot(employee);
             employee.changeEmploymentStatus(requestedStatus, actorId);
             employeeRepository.saveAndFlush(employee);
+            orgChartRefresher.refresh();
             historyRecorder.recordChanges(before, employee, actorId);
             auditService.record(
                     Employee.STATUS_ACTIVE.equals(requestedStatus)
@@ -271,6 +278,7 @@ public class EmployeeService {
             Employee employee = loadActive(employeeId);
             employee.softDelete(actorId);
             employeeRepository.saveAndFlush(employee);
+            orgChartRefresher.refresh();
             auditService.record("EMPLOYEE_DEACTIVATED", "EMPLOYEE", employee.getEmployeeId(),
                     Map.of("employmentStatus", employee.getEmploymentStatus()));
             return null;

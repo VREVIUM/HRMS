@@ -791,6 +791,95 @@
         },
         "type" : "object"
       },
+      "BankAccountRequest" : {
+        "properties" : {
+          "accountHolderName" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "accountNumber" : {
+            "pattern" : "^[0-9]{6,20}$",
+            "type" : "string"
+          },
+          "accountType" : {
+            "maxLength" : 20,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "bankName" : {
+            "maxLength" : 150,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "branch" : {
+            "maxLength" : 150,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "ifsc" : {
+            "pattern" : "^[A-Z]{4}0[A-Z0-9]{6}$",
+            "type" : "string"
+          },
+          "primary" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "accountHolderName", "accountNumber", "accountType", "bankName", "ifsc" ],
+        "type" : "object"
+      },
+      "BankAccountResponse" : {
+        "properties" : {
+          "accountHolderName" : {
+            "type" : "string"
+          },
+          "accountNumber" : {
+            "type" : "string"
+          },
+          "accountType" : {
+            "type" : "string"
+          },
+          "bankAccountId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "bankName" : {
+            "type" : "string"
+          },
+          "branch" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "ifsc" : {
+            "type" : "string"
+          },
+          "maskedAccountNumber" : {
+            "type" : "string"
+          },
+          "primary" : {
+            "type" : "boolean"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "verified" : {
+            "type" : "boolean"
+          },
+          "verifiedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "BranchRequest" : {
         "properties" : {
           "addressLine1" : {
@@ -945,6 +1034,123 @@
             "type" : "string"
           },
           "stateName" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ClearanceItemRequest" : {
+        "properties" : {
+          "remarks" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "status" : {
+            "maxLength" : 20,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "status" ],
+        "type" : "object"
+      },
+      "ClearanceItemResponse" : {
+        "properties" : {
+          "category" : {
+            "type" : "string"
+          },
+          "clearanceItemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "clearedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "clearedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "itemName" : {
+            "type" : "string"
+          },
+          "remarks" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "CostCenterRequest" : {
+        "properties" : {
+          "costCenterCode" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "costCenterName" : {
+            "maxLength" : 150,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 2000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "managerEmployeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "parentCostCenterId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "costCenterCode", "costCenterName" ],
+        "type" : "object"
+      },
+      "CostCenterResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "costCenterCode" : {
+            "type" : "string"
+          },
+          "costCenterId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "costCenterName" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "managerEmployeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "managerEmployeeName" : {
+            "type" : "string"
+          },
+          "parentCostCenterId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "parentCostCenterName" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
             "type" : "string"
           }
         },
@@ -1196,6 +1402,148 @@
             "type" : "string"
           },
           "designationName" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "DivisionRequest" : {
+        "properties" : {
+          "description" : {
+            "maxLength" : 2000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "divisionCode" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "divisionName" : {
+            "maxLength" : 150,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "headEmployeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "divisionCode", "divisionName" ],
+        "type" : "object"
+      },
+      "DivisionResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "divisionCode" : {
+            "type" : "string"
+          },
+          "divisionId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "divisionName" : {
+            "type" : "string"
+          },
+          "headEmployeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "headEmployeeName" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "EducationRequest" : {
+        "properties" : {
+          "degree" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "endDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "fieldOfStudy" : {
+            "maxLength" : 150,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "gradeOrCgpa" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "highest" : {
+            "type" : "boolean"
+          },
+          "institution" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "startDate" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "degree" ],
+        "type" : "object"
+      },
+      "EducationResponse" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "degree" : {
+            "type" : "string"
+          },
+          "educationId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "endDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "fieldOfStudy" : {
+            "type" : "string"
+          },
+          "gradeOrCgpa" : {
+            "type" : "string"
+          },
+          "highest" : {
+            "type" : "boolean"
+          },
+          "institution" : {
+            "type" : "string"
+          },
+          "startDate" : {
+            "format" : "date",
             "type" : "string"
           },
           "updatedAt" : {
@@ -1557,6 +1905,44 @@
         },
         "type" : "object"
       },
+      "EmployeeHierarchyResponse" : {
+        "properties" : {
+          "ancestors" : {
+            "items" : {
+              "$ref" : "#/components/schemas/EmployeeHierarchyResponse"
+            },
+            "type" : "array"
+          },
+          "descendants" : {
+            "items" : {
+              "$ref" : "#/components/schemas/EmployeeHierarchyResponse"
+            },
+            "type" : "array"
+          },
+          "designationName" : {
+            "type" : "string"
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "fullName" : {
+            "type" : "string"
+          },
+          "level" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "reportingManagerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "EmployeeHistoryResponse" : {
         "properties" : {
           "changeReason" : {
@@ -1899,6 +2285,214 @@
         "required" : [ "effectiveTo" ],
         "type" : "object"
       },
+      "ExitRequest" : {
+        "properties" : {
+          "clearanceItems" : {
+            "items" : {
+              "maxLength" : 200,
+              "minLength" : 0,
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "exitInterviewNotes" : {
+            "maxLength" : 4000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "exitType" : {
+            "maxLength" : 30,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "lastWorkingDay" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "noticePeriodDays" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "resignationDate" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "exitType", "lastWorkingDay", "resignationDate" ],
+        "type" : "object"
+      },
+      "ExitResponse" : {
+        "properties" : {
+          "clearanceItems" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ClearanceItemResponse"
+            },
+            "type" : "array"
+          },
+          "clearanceStatus" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "exitInterviewNotes" : {
+            "type" : "string"
+          },
+          "exitProcessId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "exitType" : {
+            "type" : "string"
+          },
+          "finalSettlementStatus" : {
+            "type" : "string"
+          },
+          "lastWorkingDay" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "noticePeriodDays" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "pendingClearanceCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "resignationDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "FamilyRequest" : {
+        "properties" : {
+          "contactNumber" : {
+            "maxLength" : 30,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "dateOfBirth" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "dependent" : {
+            "type" : "boolean"
+          },
+          "fullName" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "genderId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "idType" : {
+            "maxLength" : 20,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "idValue" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "maritalStatusId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "nominationDetails" : {
+            "additionalProperties" : {
+              "format" : "int32",
+              "type" : "integer"
+            },
+            "type" : "object"
+          },
+          "nominee" : {
+            "type" : "boolean"
+          },
+          "relation" : {
+            "maxLength" : 30,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "fullName", "relation" ],
+        "type" : "object"
+      },
+      "FamilyResponse" : {
+        "properties" : {
+          "contactNumber" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "dateOfBirth" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "dependent" : {
+            "type" : "boolean"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "familyMemberId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "fullName" : {
+            "type" : "string"
+          },
+          "genderId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "idType" : {
+            "type" : "string"
+          },
+          "maritalStatusId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "maskedIdValue" : {
+            "type" : "string"
+          },
+          "nominationDetails" : {
+            "additionalProperties" : { },
+            "type" : "object"
+          },
+          "nominee" : {
+            "type" : "boolean"
+          },
+          "relation" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "verificationStatus" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "FeatureRequest" : {
         "properties" : {
           "active" : {
@@ -1976,6 +2570,91 @@
           }
         },
         "required" : [ "email" ],
+        "type" : "object"
+      },
+      "JobGradeRequest" : {
+        "properties" : {
+          "currencyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 2000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "gradeCode" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "gradeName" : {
+            "maxLength" : 120,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "level" : {
+            "format" : "int32",
+            "maximum" : 20,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "salaryBandMax" : {
+            "minimum" : 0.0,
+            "type" : "number"
+          },
+          "salaryBandMin" : {
+            "minimum" : 0.0,
+            "type" : "number"
+          }
+        },
+        "required" : [ "gradeCode", "gradeName", "level" ],
+        "type" : "object"
+      },
+      "JobGradeResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "currencyCode" : {
+            "type" : "string"
+          },
+          "currencyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "gradeCode" : {
+            "type" : "string"
+          },
+          "gradeName" : {
+            "type" : "string"
+          },
+          "jobGradeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "level" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "salaryBandMax" : {
+            "type" : "number"
+          },
+          "salaryBandMin" : {
+            "type" : "number"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
         "type" : "object"
       },
       "JobRunResult" : {
@@ -2657,6 +3336,93 @@
         },
         "type" : "object"
       },
+      "LifecycleEventRequest" : {
+        "properties" : {
+          "approvedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "effectiveDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "eventType" : {
+            "maxLength" : 30,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "newValues" : {
+            "additionalProperties" : { },
+            "type" : "object"
+          },
+          "oldValues" : {
+            "additionalProperties" : { },
+            "type" : "object"
+          },
+          "remarks" : {
+            "maxLength" : 2000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "workflowInstanceId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "effectiveDate", "eventType" ],
+        "type" : "object"
+      },
+      "LifecycleEventResponse" : {
+        "properties" : {
+          "approvedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "approvedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "effectiveDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "eventType" : {
+            "type" : "string"
+          },
+          "initiatedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lifecycleEventId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "newValues" : {
+            "additionalProperties" : { },
+            "type" : "object"
+          },
+          "oldValues" : {
+            "additionalProperties" : { },
+            "type" : "object"
+          },
+          "remarks" : {
+            "type" : "string"
+          },
+          "workflowInstanceId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "LocalTime" : {
         "properties" : {
           "hour" : {
@@ -3026,6 +3792,48 @@
         "required" : [ "newPassword", "token" ],
         "type" : "object"
       },
+      "OrgChartNode" : {
+        "properties" : {
+          "childCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "children" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrgChartNode"
+            },
+            "type" : "array"
+          },
+          "departmentName" : {
+            "type" : "string"
+          },
+          "designationName" : {
+            "type" : "string"
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "employmentStatus" : {
+            "type" : "string"
+          },
+          "fullName" : {
+            "type" : "string"
+          },
+          "level" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "reportingManagerId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "OrgStatusUpdateRequest" : {
         "properties" : {
           "status" : {
@@ -3320,6 +4128,33 @@
         },
         "type" : "object"
       },
+      "PageResponseCostCenterResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CostCenterResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "PageResponseCountryResponse" : {
         "properties" : {
           "content" : {
@@ -3401,6 +4236,33 @@
         },
         "type" : "object"
       },
+      "PageResponseDivisionResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DivisionResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "PageResponseEmployeeSummaryResponse" : {
         "properties" : {
           "content" : {
@@ -3433,6 +4295,33 @@
           "content" : {
             "items" : {
               "$ref" : "#/components/schemas/EmploymentTypeResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PageResponseJobGradeResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/JobGradeResponse"
             },
             "type" : "array"
           },
@@ -3509,11 +4398,65 @@
         },
         "type" : "object"
       },
+      "PageResponsePositionResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PositionResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "PageResponseShiftResponse" : {
         "properties" : {
           "content" : {
             "items" : {
               "$ref" : "#/components/schemas/ShiftResponse"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "totalElements" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "PageResponseTeamResponse" : {
+        "properties" : {
+          "content" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TeamResponse"
             },
             "type" : "array"
           },
@@ -3739,6 +4682,146 @@
           },
           "tenantId" : {
             "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PositionIncumbentRequest" : {
+        "properties" : {
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PositionRequest" : {
+        "properties" : {
+          "departmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 2000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "designationId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "fteBudget" : {
+            "maximum" : 10.0,
+            "minimum" : 0.01,
+            "type" : "number"
+          },
+          "jobGradeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "positionCode" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "positionTitle" : {
+            "maxLength" : 150,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "status" : {
+            "maxLength" : 20,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "workLocationId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "fteBudget", "positionCode", "positionTitle", "status" ],
+        "type" : "object"
+      },
+      "PositionResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "departmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "departmentName" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "designationId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "designationName" : {
+            "type" : "string"
+          },
+          "fteBudget" : {
+            "type" : "number"
+          },
+          "gradeCode" : {
+            "type" : "string"
+          },
+          "incumbentEmployeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "incumbentEmployeeName" : {
+            "type" : "string"
+          },
+          "jobGradeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "positionCode" : {
+            "type" : "string"
+          },
+          "positionId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "positionTitle" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "workLocationId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "workLocationName" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ProbationReviewRequest" : {
+        "properties" : {
+          "effectiveDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "remarks" : {
+            "maxLength" : 2000,
+            "minLength" : 0,
             "type" : "string"
           }
         },
@@ -4149,6 +5232,70 @@
         },
         "type" : "object"
       },
+      "StatutoryIdRequest" : {
+        "properties" : {
+          "idType" : {
+            "maxLength" : 30,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "idValue" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "source" : {
+            "maxLength" : 20,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "idType", "idValue" ],
+        "type" : "object"
+      },
+      "StatutoryIdResponse" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "idType" : {
+            "type" : "string"
+          },
+          "idValue" : {
+            "type" : "string"
+          },
+          "maskedValue" : {
+            "type" : "string"
+          },
+          "revealed" : {
+            "type" : "boolean"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "statutoryIdId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "verificationStatus" : {
+            "type" : "string"
+          },
+          "verifiedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "TeamAttendanceToday" : {
         "properties" : {
           "absent" : {
@@ -4217,6 +5364,161 @@
           },
           "startDate" : {
             "format" : "date",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "TeamMemberRequest" : {
+        "properties" : {
+          "effectiveFrom" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "effectiveTo" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "role" : {
+            "maxLength" : 20,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "employeeId", "role" ],
+        "type" : "object"
+      },
+      "TeamMemberResponse" : {
+        "properties" : {
+          "effectiveFrom" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "effectiveTo" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "employeeName" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string"
+          },
+          "teamId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "teamMemberId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "TeamRequest" : {
+        "properties" : {
+          "departmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 2000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "divisionId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "leadEmployeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "parentTeamId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "teamCode" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "teamName" : {
+            "maxLength" : 150,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "teamCode", "teamName" ],
+        "type" : "object"
+      },
+      "TeamResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "departmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "departmentName" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "divisionId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "divisionName" : {
+            "type" : "string"
+          },
+          "leadEmployeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "leadEmployeeName" : {
+            "type" : "string"
+          },
+          "memberCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "parentTeamId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "parentTeamName" : {
+            "type" : "string"
+          },
+          "teamCode" : {
+            "type" : "string"
+          },
+          "teamId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "teamName" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
             "type" : "string"
           }
         },
@@ -4777,7 +6079,7 @@
   "paths" : {
     "/api/v1/attendance" : {
       "get" : {
-        "operationId" : "list_14",
+        "operationId" : "list_24",
         "parameters" : [ {
           "in" : "query",
           "name" : "from",
@@ -4941,7 +6243,7 @@
     },
     "/api/v1/attendance/holidays" : {
       "get" : {
-        "operationId" : "list_17",
+        "operationId" : "list_27",
         "parameters" : [ {
           "in" : "query",
           "name" : "from",
@@ -4985,7 +6287,7 @@
         "tags" : [ "attendance-holiday-controller" ]
       },
       "post" : {
-        "operationId" : "create_13",
+        "operationId" : "create_22",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -5013,7 +6315,7 @@
     },
     "/api/v1/attendance/holidays/{holidayId}" : {
       "delete" : {
-        "operationId" : "delete_12",
+        "operationId" : "delete_21",
         "parameters" : [ {
           "in" : "path",
           "name" : "holidayId",
@@ -5031,7 +6333,7 @@
         "tags" : [ "attendance-holiday-controller" ]
       },
       "put" : {
-        "operationId" : "update_14",
+        "operationId" : "update_23",
         "parameters" : [ {
           "in" : "path",
           "name" : "holidayId",
@@ -5103,7 +6405,7 @@
     },
     "/api/v1/attendance/period-locks" : {
       "get" : {
-        "operationId" : "list_16",
+        "operationId" : "list_26",
         "parameters" : [ {
           "in" : "query",
           "name" : "year",
@@ -5202,7 +6504,7 @@
         "tags" : [ "attendance-policy-controller" ]
       },
       "put" : {
-        "operationId" : "update_13",
+        "operationId" : "update_22",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -5230,7 +6532,7 @@
     },
     "/api/v1/attendance/regularization" : {
       "get" : {
-        "operationId" : "list_15",
+        "operationId" : "list_25",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -5296,7 +6598,7 @@
         "tags" : [ "attendance-regularization-controller" ]
       },
       "post" : {
-        "operationId" : "create_12",
+        "operationId" : "create_21",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -5345,7 +6647,7 @@
     },
     "/api/v1/attendance/regularization/{requestId}" : {
       "get" : {
-        "operationId" : "get_11",
+        "operationId" : "get_17",
         "parameters" : [ {
           "in" : "path",
           "name" : "requestId",
@@ -5514,7 +6816,7 @@
     },
     "/api/v1/attendance/{attendanceId}" : {
       "get" : {
-        "operationId" : "get_8",
+        "operationId" : "get_13",
         "parameters" : [ {
           "in" : "path",
           "name" : "attendanceId",
@@ -5985,7 +7287,7 @@
     },
     "/api/v1/employees" : {
       "get" : {
-        "operationId" : "list_9",
+        "operationId" : "list_14",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -6080,7 +7382,7 @@
         "tags" : [ "employee-controller" ]
       },
       "post" : {
-        "operationId" : "create_8",
+        "operationId" : "create_13",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -6147,7 +7449,7 @@
     },
     "/api/v1/employees/{employeeId}" : {
       "delete" : {
-        "operationId" : "delete_8",
+        "operationId" : "delete_13",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -6165,7 +7467,7 @@
         "tags" : [ "employee-controller" ]
       },
       "get" : {
-        "operationId" : "get_7",
+        "operationId" : "get_12",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -6190,7 +7492,7 @@
         "tags" : [ "employee-controller" ]
       },
       "put" : {
-        "operationId" : "update_9",
+        "operationId" : "update_14",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -6227,7 +7529,7 @@
     },
     "/api/v1/employees/{employeeId}/addresses" : {
       "get" : {
-        "operationId" : "list_13",
+        "operationId" : "list_23",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -6255,7 +7557,7 @@
         "tags" : [ "employee-address-controller" ]
       },
       "post" : {
-        "operationId" : "create_11",
+        "operationId" : "create_20",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -6292,7 +7594,7 @@
     },
     "/api/v1/employees/{employeeId}/addresses/{addressId}" : {
       "delete" : {
-        "operationId" : "delete_11",
+        "operationId" : "delete_20",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -6318,7 +7620,7 @@
         "tags" : [ "employee-address-controller" ]
       },
       "put" : {
-        "operationId" : "update_12",
+        "operationId" : "update_21",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -6361,9 +7663,180 @@
         "tags" : [ "employee-address-controller" ]
       }
     },
+    "/api/v1/employees/{employeeId}/bank-accounts" : {
+      "get" : {
+        "operationId" : "list_22",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/BankAccountResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "employee-bank-account-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_19",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BankAccountRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BankAccountResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "employee-bank-account-controller" ]
+      }
+    },
+    "/api/v1/employees/{employeeId}/bank-accounts/{bankAccountId}" : {
+      "delete" : {
+        "operationId" : "delete_19",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "bankAccountId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "employee-bank-account-controller" ]
+      },
+      "put" : {
+        "operationId" : "update_20",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "bankAccountId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BankAccountRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BankAccountResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "employee-bank-account-controller" ]
+      }
+    },
+    "/api/v1/employees/{employeeId}/bank-accounts/{bankAccountId}/verify" : {
+      "post" : {
+        "operationId" : "verify_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "bankAccountId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BankAccountResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "employee-bank-account-controller" ]
+      }
+    },
     "/api/v1/employees/{employeeId}/contacts" : {
       "get" : {
-        "operationId" : "list_12",
+        "operationId" : "list_21",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -6391,7 +7864,7 @@
         "tags" : [ "employee-contact-controller" ]
       },
       "post" : {
-        "operationId" : "create_10",
+        "operationId" : "create_18",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -6428,7 +7901,7 @@
     },
     "/api/v1/employees/{employeeId}/contacts/{contactId}" : {
       "delete" : {
-        "operationId" : "delete_10",
+        "operationId" : "delete_18",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -6454,7 +7927,7 @@
         "tags" : [ "employee-contact-controller" ]
       },
       "put" : {
-        "operationId" : "update_11",
+        "operationId" : "update_19",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -6519,7 +7992,7 @@
     },
     "/api/v1/employees/{employeeId}/documents" : {
       "get" : {
-        "operationId" : "list_11",
+        "operationId" : "list_20",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -6547,7 +8020,7 @@
         "tags" : [ "employee-document-controller" ]
       },
       "post" : {
-        "operationId" : "create_9",
+        "operationId" : "create_17",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -6584,7 +8057,7 @@
     },
     "/api/v1/employees/{employeeId}/documents/{documentId}" : {
       "delete" : {
-        "operationId" : "delete_9",
+        "operationId" : "delete_17",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -6610,7 +8083,7 @@
         "tags" : [ "employee-document-controller" ]
       },
       "put" : {
-        "operationId" : "update_10",
+        "operationId" : "update_18",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -6653,9 +8126,454 @@
         "tags" : [ "employee-document-controller" ]
       }
     },
-    "/api/v1/employees/{employeeId}/history" : {
+    "/api/v1/employees/{employeeId}/education" : {
       "get" : {
         "operationId" : "list_19",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/EducationResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "employee-education-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_16",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EducationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EducationResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "employee-education-controller" ]
+      }
+    },
+    "/api/v1/employees/{employeeId}/education/{educationId}" : {
+      "delete" : {
+        "operationId" : "delete_16",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "educationId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "employee-education-controller" ]
+      },
+      "put" : {
+        "operationId" : "update_17",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "educationId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EducationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EducationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "employee-education-controller" ]
+      }
+    },
+    "/api/v1/employees/{employeeId}/exit" : {
+      "get" : {
+        "operationId" : "get_14",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ExitResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "employee-exit-controller" ]
+      },
+      "post" : {
+        "operationId" : "initiate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ExitRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ExitResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "employee-exit-controller" ]
+      }
+    },
+    "/api/v1/employees/{employeeId}/exit/clearance" : {
+      "get" : {
+        "operationId" : "clearance",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/ClearanceItemResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "employee-exit-controller" ]
+      }
+    },
+    "/api/v1/employees/{employeeId}/exit/clearance/{clearanceItemId}" : {
+      "put" : {
+        "operationId" : "updateClearance",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "clearanceItemId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ClearanceItemRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ClearanceItemResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "employee-exit-controller" ]
+      }
+    },
+    "/api/v1/employees/{employeeId}/family" : {
+      "get" : {
+        "operationId" : "list_18",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/FamilyResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "employee-family-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_15",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FamilyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FamilyResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "employee-family-controller" ]
+      }
+    },
+    "/api/v1/employees/{employeeId}/family/{familyMemberId}" : {
+      "delete" : {
+        "operationId" : "delete_15",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "familyMemberId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "employee-family-controller" ]
+      },
+      "put" : {
+        "operationId" : "update_16",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "familyMemberId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FamilyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FamilyResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "employee-family-controller" ]
+      }
+    },
+    "/api/v1/employees/{employeeId}/hierarchy" : {
+      "get" : {
+        "operationId" : "hierarchy",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "depth",
+          "required" : false,
+          "schema" : {
+            "default" : 3,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EmployeeHierarchyResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "employee-hierarchy-controller" ]
+      }
+    },
+    "/api/v1/employees/{employeeId}/history" : {
+      "get" : {
+        "operationId" : "list_29",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -6681,6 +8599,107 @@
           }
         },
         "tags" : [ "employee-history-controller" ]
+      }
+    },
+    "/api/v1/employees/{employeeId}/lifecycle-events" : {
+      "get" : {
+        "operationId" : "list_17",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/LifecycleEventResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "employee-lifecycle-controller" ]
+      },
+      "post" : {
+        "operationId" : "record",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LifecycleEventRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LifecycleEventResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "employee-lifecycle-controller" ]
+      }
+    },
+    "/api/v1/employees/{employeeId}/probation-review" : {
+      "post" : {
+        "operationId" : "probationReview",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ProbationReviewRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LifecycleEventResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "employee-lifecycle-controller" ]
       }
     },
     "/api/v1/employees/{employeeId}/provision-user" : {
@@ -6712,7 +8731,7 @@
     },
     "/api/v1/employees/{employeeId}/shift-assignments" : {
       "get" : {
-        "operationId" : "list_10",
+        "operationId" : "list_16",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -6857,7 +8876,7 @@
     },
     "/api/v1/employees/{employeeId}/status" : {
       "patch" : {
-        "operationId" : "updateStatus_7",
+        "operationId" : "updateStatus_11",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -6892,6 +8911,177 @@
         "tags" : [ "employee-controller" ]
       }
     },
+    "/api/v1/employees/{employeeId}/statutory-ids" : {
+      "get" : {
+        "operationId" : "list_15",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/StatutoryIdResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "employee-statutory-id-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_14",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StatutoryIdRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StatutoryIdResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "employee-statutory-id-controller" ]
+      }
+    },
+    "/api/v1/employees/{employeeId}/statutory-ids/{statutoryIdId}" : {
+      "delete" : {
+        "operationId" : "delete_14",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "statutoryIdId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "employee-statutory-id-controller" ]
+      },
+      "put" : {
+        "operationId" : "update_15",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "statutoryIdId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/StatutoryIdRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StatutoryIdResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "employee-statutory-id-controller" ]
+      }
+    },
+    "/api/v1/employees/{employeeId}/statutory-ids/{statutoryIdId}/verify" : {
+      "post" : {
+        "operationId" : "verify",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "statutoryIdId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StatutoryIdResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "employee-statutory-id-controller" ]
+      }
+    },
     "/api/v1/health" : {
       "get" : {
         "operationId" : "health",
@@ -6915,7 +9105,7 @@
     },
     "/api/v1/leave/balances" : {
       "get" : {
-        "operationId" : "list_18",
+        "operationId" : "list_28",
         "parameters" : [ {
           "in" : "query",
           "name" : "year",
@@ -7019,7 +9209,7 @@
     },
     "/api/v1/leave/balances/{leaveBalanceId}" : {
       "get" : {
-        "operationId" : "get_10",
+        "operationId" : "get_16",
         "parameters" : [ {
           "in" : "path",
           "name" : "leaveBalanceId",
@@ -7113,7 +9303,7 @@
     },
     "/api/v1/leave/policies" : {
       "get" : {
-        "operationId" : "list_8",
+        "operationId" : "list_13",
         "parameters" : [ {
           "in" : "query",
           "name" : "leaveTypeId",
@@ -7149,7 +9339,7 @@
         "tags" : [ "leave-policy-controller" ]
       },
       "post" : {
-        "operationId" : "create_7",
+        "operationId" : "create_12",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -7177,7 +9367,7 @@
     },
     "/api/v1/leave/policies/{leavePolicyId}" : {
       "delete" : {
-        "operationId" : "delete_7",
+        "operationId" : "delete_12",
         "parameters" : [ {
           "in" : "path",
           "name" : "leavePolicyId",
@@ -7195,7 +9385,7 @@
         "tags" : [ "leave-policy-controller" ]
       },
       "put" : {
-        "operationId" : "update_8",
+        "operationId" : "update_13",
         "parameters" : [ {
           "in" : "path",
           "name" : "leavePolicyId",
@@ -7232,7 +9422,7 @@
     },
     "/api/v1/leave/requests" : {
       "get" : {
-        "operationId" : "list_7",
+        "operationId" : "list_12",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -7406,7 +9596,7 @@
     },
     "/api/v1/leave/requests/{requestId}" : {
       "get" : {
-        "operationId" : "get_9",
+        "operationId" : "get_15",
         "parameters" : [ {
           "in" : "path",
           "name" : "requestId",
@@ -7541,7 +9731,7 @@
     },
     "/api/v1/leave/types" : {
       "get" : {
-        "operationId" : "list_6",
+        "operationId" : "list_11",
         "parameters" : [ {
           "in" : "query",
           "name" : "activeOnly",
@@ -7569,7 +9759,7 @@
         "tags" : [ "leave-type-controller" ]
       },
       "post" : {
-        "operationId" : "create_6",
+        "operationId" : "create_11",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -7597,7 +9787,7 @@
     },
     "/api/v1/leave/types/{leaveTypeId}" : {
       "delete" : {
-        "operationId" : "delete_6",
+        "operationId" : "delete_11",
         "parameters" : [ {
           "in" : "path",
           "name" : "leaveTypeId",
@@ -7615,7 +9805,7 @@
         "tags" : [ "leave-type-controller" ]
       },
       "put" : {
-        "operationId" : "update_7",
+        "operationId" : "update_12",
         "parameters" : [ {
           "in" : "path",
           "name" : "leaveTypeId",
@@ -7652,7 +9842,7 @@
     },
     "/api/v1/org/branches" : {
       "get" : {
-        "operationId" : "list_5",
+        "operationId" : "list_10",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -7708,7 +9898,7 @@
         "tags" : [ "branch-controller" ]
       },
       "post" : {
-        "operationId" : "create_5",
+        "operationId" : "create_10",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -7736,7 +9926,7 @@
     },
     "/api/v1/org/branches/{branchId}" : {
       "delete" : {
-        "operationId" : "delete_5",
+        "operationId" : "delete_10",
         "parameters" : [ {
           "in" : "path",
           "name" : "branchId",
@@ -7754,7 +9944,7 @@
         "tags" : [ "branch-controller" ]
       },
       "get" : {
-        "operationId" : "get_6",
+        "operationId" : "get_11",
         "parameters" : [ {
           "in" : "path",
           "name" : "branchId",
@@ -7779,7 +9969,7 @@
         "tags" : [ "branch-controller" ]
       },
       "put" : {
-        "operationId" : "update_6",
+        "operationId" : "update_11",
         "parameters" : [ {
           "in" : "path",
           "name" : "branchId",
@@ -7816,7 +10006,7 @@
     },
     "/api/v1/org/branches/{branchId}/status" : {
       "patch" : {
-        "operationId" : "updateStatus_6",
+        "operationId" : "updateStatus_10",
         "parameters" : [ {
           "in" : "path",
           "name" : "branchId",
@@ -7851,9 +10041,240 @@
         "tags" : [ "branch-controller" ]
       }
     },
+    "/api/v1/org/chart" : {
+      "get" : {
+        "operationId" : "chart",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "rootEmployeeId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/OrgChartNode"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "org-chart-controller" ]
+      }
+    },
+    "/api/v1/org/cost-centers" : {
+      "get" : {
+        "operationId" : "list_9",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "direction",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseCostCenterResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "cost-center-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_9",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CostCenterRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CostCenterResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "cost-center-controller" ]
+      }
+    },
+    "/api/v1/org/cost-centers/{costCenterId}" : {
+      "delete" : {
+        "operationId" : "delete_9",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "costCenterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "cost-center-controller" ]
+      },
+      "get" : {
+        "operationId" : "get_10",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "costCenterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CostCenterResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "cost-center-controller" ]
+      },
+      "put" : {
+        "operationId" : "update_10",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "costCenterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CostCenterRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CostCenterResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "cost-center-controller" ]
+      }
+    },
+    "/api/v1/org/cost-centers/{costCenterId}/status" : {
+      "patch" : {
+        "operationId" : "updateStatus_9",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "costCenterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OrgStatusUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CostCenterResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "cost-center-controller" ]
+      }
+    },
     "/api/v1/org/departments" : {
       "get" : {
-        "operationId" : "list_4",
+        "operationId" : "list_8",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -7909,7 +10330,7 @@
         "tags" : [ "department-controller" ]
       },
       "post" : {
-        "operationId" : "create_4",
+        "operationId" : "create_8",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -7937,7 +10358,7 @@
     },
     "/api/v1/org/departments/{departmentId}" : {
       "delete" : {
-        "operationId" : "delete_4",
+        "operationId" : "delete_8",
         "parameters" : [ {
           "in" : "path",
           "name" : "departmentId",
@@ -7955,7 +10376,7 @@
         "tags" : [ "department-controller" ]
       },
       "get" : {
-        "operationId" : "get_5",
+        "operationId" : "get_9",
         "parameters" : [ {
           "in" : "path",
           "name" : "departmentId",
@@ -7980,7 +10401,7 @@
         "tags" : [ "department-controller" ]
       },
       "put" : {
-        "operationId" : "update_5",
+        "operationId" : "update_9",
         "parameters" : [ {
           "in" : "path",
           "name" : "departmentId",
@@ -8017,7 +10438,7 @@
     },
     "/api/v1/org/departments/{departmentId}/status" : {
       "patch" : {
-        "operationId" : "updateStatus_5",
+        "operationId" : "updateStatus_8",
         "parameters" : [ {
           "in" : "path",
           "name" : "departmentId",
@@ -8054,7 +10475,7 @@
     },
     "/api/v1/org/designations" : {
       "get" : {
-        "operationId" : "list_3",
+        "operationId" : "list_7",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -8110,7 +10531,7 @@
         "tags" : [ "designation-controller" ]
       },
       "post" : {
-        "operationId" : "create_3",
+        "operationId" : "create_7",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -8138,7 +10559,7 @@
     },
     "/api/v1/org/designations/{designationId}" : {
       "delete" : {
-        "operationId" : "delete_3",
+        "operationId" : "delete_7",
         "parameters" : [ {
           "in" : "path",
           "name" : "designationId",
@@ -8156,7 +10577,7 @@
         "tags" : [ "designation-controller" ]
       },
       "get" : {
-        "operationId" : "get_4",
+        "operationId" : "get_8",
         "parameters" : [ {
           "in" : "path",
           "name" : "designationId",
@@ -8181,7 +10602,7 @@
         "tags" : [ "designation-controller" ]
       },
       "put" : {
-        "operationId" : "update_4",
+        "operationId" : "update_8",
         "parameters" : [ {
           "in" : "path",
           "name" : "designationId",
@@ -8218,7 +10639,7 @@
     },
     "/api/v1/org/designations/{designationId}/status" : {
       "patch" : {
-        "operationId" : "updateStatus_4",
+        "operationId" : "updateStatus_7",
         "parameters" : [ {
           "in" : "path",
           "name" : "designationId",
@@ -8253,9 +10674,210 @@
         "tags" : [ "designation-controller" ]
       }
     },
+    "/api/v1/org/divisions" : {
+      "get" : {
+        "operationId" : "list_6",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "direction",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseDivisionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "division-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_6",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DivisionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DivisionResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "division-controller" ]
+      }
+    },
+    "/api/v1/org/divisions/{divisionId}" : {
+      "delete" : {
+        "operationId" : "delete_6",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "divisionId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "division-controller" ]
+      },
+      "get" : {
+        "operationId" : "get_7",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "divisionId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DivisionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "division-controller" ]
+      },
+      "put" : {
+        "operationId" : "update_7",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "divisionId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DivisionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DivisionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "division-controller" ]
+      }
+    },
+    "/api/v1/org/divisions/{divisionId}/status" : {
+      "patch" : {
+        "operationId" : "updateStatus_6",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "divisionId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OrgStatusUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DivisionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "division-controller" ]
+      }
+    },
     "/api/v1/org/employment-types" : {
       "get" : {
-        "operationId" : "list_2",
+        "operationId" : "list_5",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -8311,7 +10933,7 @@
         "tags" : [ "employment-type-controller" ]
       },
       "post" : {
-        "operationId" : "create_2",
+        "operationId" : "create_5",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -8339,7 +10961,7 @@
     },
     "/api/v1/org/employment-types/{employmentTypeId}" : {
       "delete" : {
-        "operationId" : "delete_2",
+        "operationId" : "delete_5",
         "parameters" : [ {
           "in" : "path",
           "name" : "employmentTypeId",
@@ -8357,7 +10979,7 @@
         "tags" : [ "employment-type-controller" ]
       },
       "get" : {
-        "operationId" : "get_3",
+        "operationId" : "get_6",
         "parameters" : [ {
           "in" : "path",
           "name" : "employmentTypeId",
@@ -8382,7 +11004,7 @@
         "tags" : [ "employment-type-controller" ]
       },
       "put" : {
-        "operationId" : "update_3",
+        "operationId" : "update_6",
         "parameters" : [ {
           "in" : "path",
           "name" : "employmentTypeId",
@@ -8419,7 +11041,7 @@
     },
     "/api/v1/org/employment-types/{employmentTypeId}/status" : {
       "patch" : {
-        "operationId" : "updateStatus_3",
+        "operationId" : "updateStatus_5",
         "parameters" : [ {
           "in" : "path",
           "name" : "employmentTypeId",
@@ -8454,9 +11076,426 @@
         "tags" : [ "employment-type-controller" ]
       }
     },
+    "/api/v1/org/job-grades" : {
+      "get" : {
+        "operationId" : "list_4",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "direction",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseJobGradeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "job-grade-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_4",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/JobGradeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JobGradeResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "job-grade-controller" ]
+      }
+    },
+    "/api/v1/org/job-grades/{jobGradeId}" : {
+      "delete" : {
+        "operationId" : "delete_4",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "jobGradeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "job-grade-controller" ]
+      },
+      "get" : {
+        "operationId" : "get_5",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "jobGradeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JobGradeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "job-grade-controller" ]
+      },
+      "put" : {
+        "operationId" : "update_5",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "jobGradeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/JobGradeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JobGradeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "job-grade-controller" ]
+      }
+    },
+    "/api/v1/org/job-grades/{jobGradeId}/status" : {
+      "patch" : {
+        "operationId" : "updateStatus_4",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "jobGradeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OrgStatusUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JobGradeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "job-grade-controller" ]
+      }
+    },
+    "/api/v1/org/positions" : {
+      "get" : {
+        "operationId" : "list_3",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "departmentId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "direction",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponsePositionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "position-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_3",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PositionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PositionResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "position-controller" ]
+      }
+    },
+    "/api/v1/org/positions/{positionId}" : {
+      "delete" : {
+        "operationId" : "delete_3",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "positionId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "position-controller" ]
+      },
+      "get" : {
+        "operationId" : "get_4",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "positionId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PositionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "position-controller" ]
+      },
+      "put" : {
+        "operationId" : "update_4",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "positionId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PositionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PositionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "position-controller" ]
+      }
+    },
+    "/api/v1/org/positions/{positionId}/incumbent" : {
+      "put" : {
+        "operationId" : "assignIncumbent",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "positionId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PositionIncumbentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PositionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "position-controller" ]
+      }
+    },
     "/api/v1/org/profile" : {
       "get" : {
-        "operationId" : "get_2",
+        "operationId" : "get_3",
         "responses" : {
           "200" : {
             "content" : {
@@ -8472,7 +11511,7 @@
         "tags" : [ "organization-profile-controller" ]
       },
       "put" : {
-        "operationId" : "update_2",
+        "operationId" : "update_3",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -8496,6 +11535,308 @@
           }
         },
         "tags" : [ "organization-profile-controller" ]
+      }
+    },
+    "/api/v1/org/teams" : {
+      "get" : {
+        "operationId" : "list_2",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "departmentId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "direction",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PageResponseTeamResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "team-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_2",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TeamRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "team-controller" ]
+      }
+    },
+    "/api/v1/org/teams/{teamId}" : {
+      "delete" : {
+        "operationId" : "delete_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "teamId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "team-controller" ]
+      },
+      "get" : {
+        "operationId" : "get_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "teamId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "team-controller" ]
+      },
+      "put" : {
+        "operationId" : "update_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "teamId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TeamRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "team-controller" ]
+      }
+    },
+    "/api/v1/org/teams/{teamId}/members" : {
+      "get" : {
+        "operationId" : "members",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "teamId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/TeamMemberResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "team-controller" ]
+      },
+      "post" : {
+        "operationId" : "addMember",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "teamId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TeamMemberRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamMemberResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "team-controller" ]
+      }
+    },
+    "/api/v1/org/teams/{teamId}/members/{teamMemberId}" : {
+      "delete" : {
+        "operationId" : "removeMember",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "teamId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "teamMemberId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "team-controller" ]
+      }
+    },
+    "/api/v1/org/teams/{teamId}/status" : {
+      "patch" : {
+        "operationId" : "updateStatus_3",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "teamId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OrgStatusUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TeamResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "team-controller" ]
       }
     },
     "/api/v1/org/work-locations" : {

@@ -25,6 +25,17 @@ public class EmploymentType extends BaseTenantEntity {
     @Column(name = "description")
     private String description;
 
+    /* Phase 12 probation configuration (V49); managed through the employment
+       type settings screen in a later phase. */
+    @Column(name = "probation_period_months", nullable = false)
+    private short probationPeriodMonths;
+
+    @Column(name = "confirmation_review_before_days", nullable = false)
+    private short confirmationReviewBeforeDays;
+
+    @Column(name = "auto_confirm_enabled", nullable = false)
+    private boolean autoConfirmEnabled;
+
     protected EmploymentType() {
     }
 
@@ -66,5 +77,17 @@ public class EmploymentType extends BaseTenantEntity {
 
     public String getDescription() {
         return description;
+    }
+
+    public short getProbationPeriodMonths() {
+        return probationPeriodMonths;
+    }
+
+    public short getConfirmationReviewBeforeDays() {
+        return confirmationReviewBeforeDays;
+    }
+
+    public boolean isAutoConfirmEnabled() {
+        return autoConfirmEnabled;
     }
 }

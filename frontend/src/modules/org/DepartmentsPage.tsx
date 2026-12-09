@@ -4,7 +4,7 @@ import type { PageResponse } from '../../types/auth'
 import type { Department } from '../../types/org'
 import { OrgMasterDataPage } from './OrgMasterDataPage'
 
-export function DepartmentsPage() {
+export function DepartmentsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const parentOptionsQuery = useQuery({
     queryKey: ['org-departments', 'parent-options'],
     queryFn: async () => {
@@ -74,6 +74,7 @@ export function DepartmentsPage() {
           maxLength: 500,
         },
       ]}
+      embedded={embedded}
       emptyValues={{
         departmentCode: '',
         departmentName: '',

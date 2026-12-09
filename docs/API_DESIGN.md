@@ -2269,3 +2269,99 @@ and re-syncs the tenant's meters.
 | 404 | `SUBSCRIPTION_NOT_FOUND` | The tenant has no live subscription |
 | 409 | `COUNTRY_ALREADY_EXISTS`, `STATE_ALREADY_EXISTS`, `CITY_ALREADY_EXISTS`, `CODE_ALREADY_EXISTS`, `PLAN_ALREADY_EXISTS`, `FEATURE_ALREADY_EXISTS`, `WORKFLOW_TEMPLATE_ALREADY_EXISTS` | Duplicate master or catalog key |
 | 400 | `VALIDATION_ERROR` | Unknown country/state/plan/feature code, or a malformed ISO code |
+
+## Phase 12 Endpoints
+
+Phase 12 adds the organization-depth resources and the employee 360° subresources.
+All tenant routes are prefixed with `/api/v1`, require a bearer token, and are
+tenant-scoped by RLS. A resource in another tenant always resolves to `404 NOT_FOUND`.
+
+### Organization depth
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| GET | `/org/divisions` | `ORG_DIVISION_READ` | Paged; `q`, `page`, `size` |
+| POST | `/org/divisions` | `ORG_DIVISION_WRITE` | `409 CODE_ALREADY_EXISTS` on duplicate code |
+| GET | `/org/divisions/{divisionId}` | `ORG_DIVISION_READ` | |
+| PUT | `/org/divisions/{divisionId}` | `ORG_DIVISION_WRITE` | |
+| PATCH | `/org/divisions/{divisionId}/status` | `ORG_DIVISION_WRITE` | `ACTIVE` / `INACTIVE` |
+| DELETE | `/org/divisions/{divisionId}` | `ORG_DIVISION_WRITE` | Soft delete |
+| GET | `/org/teams` | `ORG_TEAM_READ` | Paged; `q`, `divisionId`, `departmentId` |
+| POST | `/org/teams` | `ORG_TEAM_WRITE` | Parent team must be in the tenant |
+| PUT | `/org/teams/{teamId}` | `ORG_TEAM_WRITE` | |
+| PATCH | `/org/teams/{teamId}/status` | `ORG_TEAM_WRITE` | |
+| DELETE | `/org/teams/{teamId}` | `ORG_TEAM_WRITE` | |
+| GET | `/org/teams/{teamId}/members` | `ORG_TEAM_READ` | Active memberships |
+| POST | `/org/teams/{teamId}/members` | `ORG_TEAM_WRITE` | `employeeId`, `role` (`LEAD`/`MEMBER`) |
+| DELETE | `/org/teams/{teamId}/members/{teamMemberId}` | `ORG_TEAM_WRITE` | Ends the membership |
+| GET | `/org/job-grades` | `ORG_JOB_GRADE_READ` | Paged; `q` |
+| POST/PUT | `/org/job-grades`, `/org/job-grades/{id}` | `ORG_JOB_GRADE_WRITE` | `level` 1–20; optional salary band |
+| PATCH/DELETE | `/org/job-grades/{id}/status`, `/org/job-grades/{id}` | `ORG_JOB_GRADE_WRITE` | |
+| GET | `/org/cost-centers` | `ORG_COST_CENTER_READ` | Paged; `q` |
+| POST/PUT | `/org/cost-centers`, `/org/cost-centers/{id}` | `ORG_COST_CENTER_WRITE` | Parent must not create a cycle |
+| PATCH/DELETE | `/org/cost-centers/{id}/status`, `/org/cost-centers/{id}` | `ORG_COST_CENTER_WRITE` | |
+| GET | `/org/positions` | `ORG_POSITION_READ` | Paged; `q`, `status`, `departmentId` |
+| POST | `/org/positions` | `ORG_POSITION_WRITE` | Must be created `OPEN` or `ON_HOLD` |
+| PUT | `/org/positions/{id}` | `ORG_POSITION_WRITE` | `FILLED` requires an incumbent |
+| PUT | `/org/positions/{id}/incumbent` | `ORG_POSITION_WRITE` | `{ "employeeId": "…" }`; `null` vacates |
+| DELETE | `/org/positions/{id}` | `ORG_POSITION_WRITE` | Vacate a filled position first |
+| GET | `/org/chart` | `ORG_CHART_READ` | Optional `rootEmployeeId`; tree of `OrgChartNode` |
+| GET | `/employees/{employeeId}/hierarchy?depth=3` | `EMPLOYEE_READ*` | Ancestors and descendants |
+
+### Employee subresources
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| GET | `/employees/{id}/education` | `EMPLOYEE_READ*` | |
+| POST/PUT/DELETE | `/employees/{id}/education[/{educationId}]` | `EMPLOYEE_WRITE` | Only one record may be `highest` |
+| GET | `/employees/{id}/family` | `EMPLOYEE_READ*`, `EMPLOYEE_FAMILY_READ` | IDs masked |
+| POST/PUT/DELETE | `/employees/{id}/family[/{familyMemberId}]` | `EMPLOYEE_WRITE` | Nomination JSON is validated |
+| GET | `/employees/{id}/bank-accounts` | `EMPLOYEE_READ*`, `EMPLOYEE_BANK_READ` | `accountNumber` only for `EMPLOYEE_BANK_READ` |
+| POST/PUT | `/employees/{id}/bank-accounts[/{bankAccountId}]` | `EMPLOYEE_WRITE` | Account number encrypted with AES-GCM |
+| POST | `/employees/{id}/bank-accounts/{bankAccountId}/verify` | `EMPLOYEE_BANK_READ` | |
+| DELETE | `/employees/{id}/bank-accounts/{bankAccountId}` | `EMPLOYEE_WRITE` | |
+| GET | `/employees/{id}/statutory-ids` | `EMPLOYEE_READ*`, `EMPLOYEE_STATUTORY_READ` | Masked by default |
+| POST/PUT | `/employees/{id}/statutory-ids[/{statutoryIdId}]` | `EMPLOYEE_WRITE` | Values encrypted with AES-GCM |
+| POST | `/employees/{id}/statutory-ids/{statutoryIdId}/verify` | `EMPLOYEE_STATUTORY_READ` | |
+| DELETE | `/employees/{id}/statutory-ids/{statutoryIdId}` | `EMPLOYEE_WRITE` | |
+| GET | `/employees/{id}/lifecycle-events` | `EMPLOYEE_READ*`, `EMPLOYEE_LIFECYCLE_READ` | Append-only |
+| POST | `/employees/{id}/lifecycle-events` | `EMPLOYEE_WRITE` | One event per type per effective date |
+| POST | `/employees/{id}/probation-review` | `EMPLOYEE_WRITE` | Records `CONFIRMATION` |
+| GET | `/employees/{id}/exit` | `EMPLOYEE_READ`, `EMPLOYEE_WRITE` | `404` when no exit exists |
+| POST | `/employees/{id}/exit` | `EMPLOYEE_WRITE` | Creates six clearance items, sets `ON_NOTICE` |
+| GET | `/employees/{id}/exit/clearance` | `EMPLOYEE_READ`, `EMPLOYEE_WRITE` | |
+| PUT | `/employees/{id}/exit/clearance/{clearanceItemId}` | `EMPLOYEE_WRITE` | `PENDING` → `CLEARED` or `WAIVED` |
+
+### Field-level security
+
+Statutory IDs and bank accounts never return plaintext to a caller without the
+matching decrypt permission.
+
+* `StatutoryIdResponse.maskedValue` is always present (`ABCD****234F`).
+* `StatutoryIdResponse.idValue` and `bankAccount.accountNumber` are `null` unless the
+  caller holds `EMPLOYEE_STATUTORY_READ` / `EMPLOYEE_BANK_READ` respectively.
+* Every list response that decrypts a statutory ID writes a `STATUTORY_ID_VIEWED`
+  audit event containing only the employee ID, ID type and masked value.
+* `revealed` mirrors whether the response was decrypted.
+
+### Phase 12 permissions
+
+`ORG_DIVISION_READ/WRITE`, `ORG_TEAM_READ/WRITE`, `ORG_JOB_GRADE_READ/WRITE`,
+`ORG_COST_CENTER_READ/WRITE`, `ORG_POSITION_READ/WRITE`, `ORG_CHART_READ`,
+`EMPLOYEE_FAMILY_READ`, `EMPLOYEE_BANK_READ`, `EMPLOYEE_STATUTORY_READ`,
+`EMPLOYEE_LIFECYCLE_READ`.
+
+Role grants: Tenant Admin receives every Phase 12 permission; HR Manager receives
+all read permissions plus `ORG_*_WRITE` where the plan allows; Manager receives
+the organization read set and `ORG_CHART_READ`.
+
+### Phase 12 error codes
+
+| Code | Status | Cause |
+| --- | --- | --- |
+| `VALIDATION_ERROR` | 400 | Invalid reference, duplicate highest education, filled position without incumbent |
+| `CODE_ALREADY_EXISTS` | 409 | Duplicate division/team/grade/cost-center/position code |
+| `STATUTORY_ID_ALREADY_EXISTS` | 409 | Same ID type already active for the employee |
+| `EXIT_ALREADY_INITIATED` | 409 | An open exit process exists |
+| `LIFECYCLE_EVENT_ALREADY_RECORDED` | 409 | Same event type and effective date already recorded |
+| `NOT_FOUND` | 404 | Unknown resource, or a resource in another tenant |
