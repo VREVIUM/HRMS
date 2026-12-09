@@ -1,8 +1,10 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 export interface TooltipProps {
   label: string
   side?: 'right' | 'top'
+  /** Milliseconds to wait before showing, so hovering past an icon does not flash it. */
+  delay?: number
   children: ReactNode
 }
 
@@ -14,12 +16,22 @@ export interface TooltipProps {
  * trigger, because the collapsed sidebar is a scroll container and would clip
  * an absolutely-positioned tooltip.
  */
-export function Tooltip({ label, side = 'right', children }: TooltipProps) {
+export function Tooltip({ label, side = 'right', delay = 0, children }: TooltipProps) {
   const [open, setOpen] = useState(false)
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null)
   const triggerRef = useRef<HTMLSpanElement>(null)
+  const timerRef = useRef<number | null>(null)
 
-  const show = () => {
+  const clearTimer = () => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+  }
+
+  useEffect(() => clearTimer, [])
+
+  const reveal = () => {
     const rect = triggerRef.current?.getBoundingClientRect()
     if (rect && side === 'right') {
       setPosition({ top: rect.top + rect.height / 2, left: rect.right + 8 })
@@ -27,7 +39,19 @@ export function Tooltip({ label, side = 'right', children }: TooltipProps) {
     setOpen(true)
   }
 
-  const hide = () => setOpen(false)
+  const show = () => {
+    clearTimer()
+    if (delay <= 0) {
+      reveal()
+      return
+    }
+    timerRef.current = window.setTimeout(reveal, delay)
+  }
+
+  const hide = () => {
+    clearTimer()
+    setOpen(false)
+  }
 
   return (
     <span
@@ -42,7 +66,7 @@ export function Tooltip({ label, side = 'right', children }: TooltipProps) {
       <span
         role="tooltip"
         style={side === 'right' && position ? { top: position.top, left: position.left } : undefined}
-        className={`pointer-events-none z-[60] whitespace-nowrap rounded bg-brand-navy px-2 py-1 text-xs text-white shadow-lg transition-opacity ${
+        className={`pointer-events-none z-[60] whitespace-nowrap rounded bg-brand-navy px-2 py-1 text-xs text-white shadow-lg ring-1 ring-white/10 transition-opacity duration-150 ${
           open ? 'opacity-100' : 'opacity-0'
         } ${
           side === 'right'

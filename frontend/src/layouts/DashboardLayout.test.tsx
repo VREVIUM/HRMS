@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DashboardLayout } from './DashboardLayout'
@@ -44,6 +45,7 @@ function user(overrides: Record<string, unknown>) {
 describe('DashboardLayout navigation', () => {
   beforeEach(() => {
     authState.logout.mockReset()
+    window.localStorage.clear()
   })
 
   it('shows an employee only self-service links and no audit or health', () => {
@@ -78,7 +80,7 @@ describe('DashboardLayout navigation', () => {
     renderLayout()
 
     expect(screen.getAllByRole('link', { name: 'My Team' }).length).toBeGreaterThan(0)
-    expect(screen.getAllByRole('link', { name: 'Attendance Records' }).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('link', { name: 'Attendance Review' }).length).toBeGreaterThan(0)
     expect(screen.queryByRole('link', { name: 'Audit Log' })).not.toBeInTheDocument()
     expect(screen.queryByText('Organization')).not.toBeInTheDocument()
   })
@@ -118,11 +120,49 @@ describe('DashboardLayout navigation', () => {
     expect(screen.queryByText('Mine')).not.toBeInTheDocument()
   })
 
+  it('opens the mobile drawer and toggles an accordion group inside it', async () => {
+    authState.user = user({ permissions: ['EMPLOYEE_READ_SELF', 'ATTENDANCE_SELF_READ'] })
+    const actor = userEvent.setup()
+    renderLayout()
+
+    await actor.click(screen.getByRole('button', { name: 'Open navigation' }))
+    const drawer = screen.getByRole('dialog', { name: 'Main navigation' })
+
+    const groupToggle = within(drawer).getByRole('button', { name: 'My Workspace' })
+    expect(groupToggle).toHaveAttribute('aria-expanded', 'false')
+
+    await actor.click(groupToggle)
+    expect(groupToggle).toHaveAttribute('aria-expanded', 'true')
+    expect(within(drawer).getByRole('link', { name: 'My Profile' })).toBeInTheDocument()
+  })
+
+  it('opens the collapsed rail flyout with the keyboard and restores focus on Escape', async () => {
+    authState.user = user({ permissions: ['EMPLOYEE_READ_SELF', 'ATTENDANCE_SELF_READ'] })
+    window.localStorage.setItem('vrevium.sidebar.collapsed', 'true')
+    const actor = userEvent.setup()
+    renderLayout()
+
+    const trigger = screen.getByRole('button', { name: 'My Workspace' })
+    trigger.focus()
+    await actor.keyboard('{ArrowDown}')
+
+    const flyout = screen.getByRole('group', { name: 'My Workspace' })
+    expect(within(flyout).getByRole('link', { name: 'My Profile' })).toHaveFocus()
+
+    await actor.keyboard('{ArrowDown}')
+    expect(within(flyout).getByRole('link', { name: 'My Attendance' })).toHaveFocus()
+
+    await actor.keyboard('{Escape}')
+    expect(screen.queryByRole('group', { name: 'My Workspace' })).not.toBeInTheDocument()
+    expect(trigger).toHaveFocus()
+  })
+
   it('exposes a skip link and an account menu with sign out', () => {
     authState.user = user({ permissions: ['EMPLOYEE_READ_SELF'] })
     renderLayout()
 
     expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main')
-    expect(screen.getByRole('button', { name: 'Account menu' })).toBeInTheDocument()
+    // One trigger in the header, one on the sidebar footer.
+    expect(screen.getAllByRole('button', { name: 'Account menu' }).length).toBeGreaterThan(0)
   })
 })
