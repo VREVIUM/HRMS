@@ -262,7 +262,21 @@ start_backend() {
             if echo "$h1" | grep -q '"status":"UP"' && echo "$h1" | grep -q '"service":"vrevium-hris"'; then
                 local owner; owner=$(port_owner 8080)
                 if [[ -n "$owner" ]]; then save_pid backend "$owner"; fi
-                log "api" "Health check passed. Last 20 lines of backend log:"; tail -n 20 "$(log_file backend)"; return
+                log "api" "Health check passed."
+    # Show Flyway migration status
+    local fver
+    fver=$(docker exec vrevium-hris-postgres psql -U vrevium_app -d vrevium_hris -c 'SELECT version, description, success, installed_on FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 5;' 2>/dev/null | tail -n +2)
+    if [[ -n "$fver" ]]; then
+        echo -e "${C_BOLD} DATABASE MIGRATION STATUS${C_RESET}"
+        echo -e "${C_GRAY}============================================================${C_RESET}"
+        echo -e "$fver"
+        echo -e "${C_GRAY}============================================================${C_RESET}"
+    else
+        echo -e "${C_YELLOW}Flyway status: unavailable${C_RESET}"
+    fi
+    echo -e "${C_BOLD} Backend Log Tail (last 10 flyway lines)${C_RESET}"
+    grep -i "flyway" "$LOG_DIR/backend.log" | tail -n 10
+    log "api" "Last 20 lines of backend log:"; tail -n 20 "$(log_file backend)"; return
             fi
         fi
         sleep 2
@@ -353,6 +367,7 @@ show_summary() {
     echo -e "${C_CYAN}  VREVIUM HRIS - Stack Ready${C_RESET}"
     echo -e "${C_CYAN}============================================================${C_RESET}"
     log "init" "Backend API:      http://localhost:8080/api/v1"
+
     log "init" "Swagger UI:       http://localhost:8080/swagger-ui.html"
     log "init" "Actuator Health:  http://localhost:8080/actuator/health"
     log "init" "API Health:       http://localhost:8080/api/v1/health"
@@ -363,6 +378,11 @@ show_summary() {
     [[ -n "$b" ]] && log "init" "Backend PID:      $b"
     [[ -n "$f" ]] && log "init" "Frontend PID:     $f"
     echo -e "${C_GRAY}------------------------------------------------------------${C_RESET}"
+    # Show Flyway migration summary from backend log
+    if [[ -f "$LOG_DIR/backend.log" ]]; then
+        echo -e "${C_BOLD} Flyway${C_RESET}"
+        grep -i "flyway" "$LOG_DIR/backend.log" | tail -n 10
+    fi
     log "init" "Press Ctrl+C to stop all"
     echo -e "${C_CYAN}============================================================${C_RESET}"
 }

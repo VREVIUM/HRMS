@@ -418,7 +418,11 @@ function Start-Backend {
             if ($first.status -eq 'UP' -and $first.service -eq 'vrevium-hris') {
                 $owner = Get-PortOwnerPid 8080
                 if ($owner) { Save-Pid 'backend' $owner }
-                Log 'api' 'Health check passed. Last 20 lines of backend log:'
+                Log 'api' 'Health check passed.'
+                Show-FlywayStatus
+                Write-Host 'Flyway status shown above'
+                Write-Host 'Backend Log Tail (last 10 flyway lines):'
+                Get-Content -LiteralPath (Get-LogFile 'backend') | Select-String -Pattern 'flyway' -CaseSensitive | Select-Object -Last 10
                 Get-Content -LiteralPath (Get-LogFile 'backend') -Tail 20
                 return
             }
@@ -563,8 +567,29 @@ function Show-Summary {
     if ($b) { Log 'init' "Backend PID:      $b" }
     if ($f) { Log 'init' "Frontend PID:     $f" }
     Write-Host ('-' * 60) -ForegroundColor $Color.GRAY
+    # Show Flyway status from backend log
+    if (Test-Path -Path (Get-LogFile 'backend')) {
+        Write-Host '' -ForegroundColor $Color.CYAN
+        Write-Host 'DATABASE MIGRATION STATUS' -ForegroundColor $Color.BOLD
+        Write-Host '============================================================' -ForegroundColor $Color.CYAN
+        $flywayOutput = Get-Content (Get-LogFile 'backend') | Select-String -Pattern 'flyway' -CaseSensitive | Select-Object -Last 10
+        if ($flywayOutput) { $flywayOutput | ForEach-Object { Write-Host $_ -ForegroundColor $Color.GRAY } }
+        Write-Host '============================================================' -ForegroundColor $Color.CYAN
+    }
     Log 'init' 'Press Ctrl+C to stop all'
     Write-Host $rule -ForegroundColor $Color.CYAN
+}
+
+function Show-FlywayStatus {
+    $version = docker exec vrevium-hris-postgres psql -U vrevium_app -d vrevium_hris -c "SELECT version, description, success, installed_on FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 5;" 2>$null
+    $rows = $version | Select-String -Pattern '^[0-9]' | ForEach-Object { $_ -replace '^\s+', '' }
+    if ($rows) {
+        Write-Host '' -ForegroundColor $Color.CYAN
+        Write-Host 'DATABASE MIGRATION STATUS' -ForegroundColor $Color.BOLD
+        Write-Host '============================================================' -ForegroundColor $Color.CYAN
+        Write-Host "$rows" -ForegroundColor $Color.GRAY
+        Write-Host '============================================================' -ForegroundColor $Color.CYAN
+    }
 }
 
 function Show-Full-Status {
