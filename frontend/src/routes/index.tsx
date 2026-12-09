@@ -87,6 +87,14 @@ const ShiftsPage = lazyPage(() => import('../modules/shifts/ShiftsPage'), 'Shift
 const ShiftFormPage = lazyPage(() => import('../modules/shifts/ShiftFormPage'), 'ShiftFormPage')
 const ShiftDetailPage = lazyPage(() => import('../modules/shifts/ShiftDetailPage'), 'ShiftDetailPage')
 const MyShiftPage = lazyPage(() => import('../modules/shifts/MyShiftPage'), 'MyShiftPage')
+const RotationPatternsPage = lazyPage(
+  () => import('../modules/shifts/RotationPatternsPage'),
+  'RotationPatternsPage',
+)
+const ShiftSwapPage = lazyPage(
+  () => import('../modules/shifts/ShiftSwapPage'),
+  'ShiftSwapPage',
+)
 const MyAttendancePage = lazyPage(
   () => import('../modules/attendance/MyAttendancePage'),
   'MyAttendancePage',
@@ -112,6 +120,14 @@ const AttendancePolicyPage = lazyPage(
   'AttendancePolicyPage',
 )
 const HolidaysPage = lazyPage(() => import('../modules/attendance/HolidaysPage'), 'HolidaysPage')
+const OvertimePage = lazyPage(
+  () => import('../modules/attendance/OvertimePage'),
+  'OvertimePage',
+)
+const MissingPunchesPage = lazyPage(
+  () => import('../modules/attendance/MissingPunchesPage'),
+  'MissingPunchesPage',
+)
 const PeriodLocksPage = lazyPage(
   () => import('../modules/attendance/PeriodLocksPage'),
   'PeriodLocksPage',
@@ -129,6 +145,18 @@ const LeavePoliciesPage = lazyPage(
 const LeaveBalancesPage = lazyPage(
   () => import('../modules/leave/LeaveBalancesPage'),
   'LeaveBalancesPage',
+)
+const LeaveWorkflowPage = lazyPage(
+  () => import('../modules/leave/LeaveWorkflowPage'),
+  'LeaveWorkflowPage',
+)
+const LeaveEncashmentPage = lazyPage(
+  () => import('../modules/leave/LeaveEncashmentPage'),
+  'LeaveEncashmentPage',
+)
+const MaternityPaternityPolicyPage = lazyPage(
+  () => import('../modules/leave/MaternityPaternityPolicyPage'),
+  'MaternityPaternityPolicyPage',
 )
 
 const EMPLOYEE_READ_PERMISSIONS = [
@@ -352,6 +380,22 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            path: 'attendance/overtime',
+            element: (
+              <RequirePermission permission="ATTENDANCE_READ">
+                <OvertimePage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'attendance/missing-punches',
+            element: (
+              <RequirePermission permission="ATTENDANCE_READ">
+                <MissingPunchesPage />
+              </RequirePermission>
+            ),
+          },
+          {
             path: 'attendance/period-locks',
             element: (
               <RequirePermission permission="ATTENDANCE_PERIOD_LOCK_WRITE">
@@ -394,6 +438,35 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            path: 'leave/policies/maternity',
+            element: (
+              <RequirePermission permission="LEAVE_POLICY_READ">
+                <MaternityPaternityPolicyPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'leave/policies/:leavePolicyId/workflow',
+            element: (
+              <RequirePermission permission="LEAVE_POLICY_READ">
+                <LeaveWorkflowPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'leave/encashment',
+            element: (
+              <RequireAnyPermission
+                permissions={[
+                  'LEAVE_BALANCE_ADJUST',
+                  'LEAVE_REQUEST_SELF_CREATE',
+                ]}
+              >
+                <LeaveEncashmentPage />
+              </RequireAnyPermission>
+            ),
+          },
+          {
             path: 'leave/balances',
             element: (
               <RequireAnyPermission
@@ -405,6 +478,24 @@ export const router = createBrowserRouter([
                 ]}
               >
                 <LeaveBalancesPage />
+              </RequireAnyPermission>
+            ),
+          },
+          {
+            path: 'shifts/rotation-patterns',
+            element: (
+              <RequirePermission permission="SHIFT_READ">
+                <RotationPatternsPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'shifts/swap',
+            element: (
+              <RequireAnyPermission
+                permissions={['SHIFT_SWAP_CREATE', 'SHIFT_SWAP_REVIEW']}
+              >
+                <ShiftSwapPage />
               </RequireAnyPermission>
             ),
           },

@@ -150,6 +150,7 @@ public class ShiftAssignmentService {
                         "Inactive shifts cannot be assigned to employees");
             }
             validateWorkLocation(employee, shift);
+            validateDepartment(employee, shift);
             if (assignmentRepository.existsOverlapping(
                     employeeId, request.effectiveFrom(), upperBound)) {
                 closePreviousOpenAssignment(employeeId, request, actorId);
@@ -215,6 +216,15 @@ public class ShiftAssignmentService {
      * belong to that same location. A null employee location does not match a
      * location-scoped shift; a shift without a location applies everywhere.
      */
+    private void validateDepartment(Employee employee, Shift shift) {
+        UUID requiredDepartmentId = shift.getApplicableDepartmentId();
+        if (requiredDepartmentId != null
+                && !requiredDepartmentId.equals(employee.getDepartmentId())) {
+            throw ShiftValidation.validationError(
+                    "This shift is restricted to another department");
+        }
+    }
+
     private void validateWorkLocation(Employee employee, Shift shift) {
         UUID requiredLocationId = shift.getApplicableWorkLocationId();
         if (requiredLocationId != null

@@ -9,6 +9,7 @@ import {
 import { Outlet, NavLink, Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   Activity,
+  ArrowLeftRight,
   Bell,
   Briefcase,
   Building2,
@@ -127,8 +128,16 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         permission: 'SHIFT_SELF_READ',
         icon: Clock,
       },
-      {
-        name: 'My Regularizations',
+                {
+            name: 'Shift Swaps',
+            iconClassName: 'text-indigo-400',
+            href: '/dashboard/shifts/swap',
+            end: false,
+            anyPermissions: ['SHIFT_SWAP_CREATE', 'SHIFT_SWAP_REVIEW'],
+            icon: ArrowLeftRight,
+          },
+          {
+            name: 'My Regularizations',
         iconClassName: 'text-pink-400',
         href: '/dashboard/attendance/regularization',
         end: false,
@@ -167,6 +176,14 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         permission: 'SHIFT_READ',
         icon: Clock,
       },
+      {
+        name: 'Shift Rotations',
+        iconClassName: 'text-cyan-400',
+        href: '/dashboard/shifts/rotation-patterns',
+        end: false,
+        permission: 'SHIFT_READ',
+        icon: Layers,
+      },
     ],
   },
   {
@@ -198,6 +215,22 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         end: false,
         permission: 'ATTENDANCE_REGULARIZATION_REVIEW',
         icon: ClipboardCheck,
+      },
+      {
+        name: 'Overtime',
+        iconClassName: 'text-cyan-400',
+        href: '/dashboard/attendance/overtime',
+        end: false,
+        permission: 'ATTENDANCE_READ',
+        icon: Clock,
+      },
+      {
+        name: 'Missing Punches',
+        iconClassName: 'text-amber-400',
+        href: '/dashboard/attendance/missing-punches',
+        end: false,
+        permission: 'ATTENDANCE_READ',
+        icon: FileClock,
       },
     ],
   },
@@ -246,6 +279,22 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         end: false,
         permission: 'LEAVE_POLICY_READ',
         icon: ShieldCheck,
+      },
+      {
+        name: 'Statutory Leave',
+        iconClassName: 'text-rose-300',
+        href: '/dashboard/leave/policies/maternity',
+        end: false,
+        permission: 'LEAVE_POLICY_READ',
+        icon: ShieldCheck,
+      },
+      {
+        name: 'Leave Encashment',
+        iconClassName: 'text-emerald-400',
+        href: '/dashboard/leave/encashment',
+        end: false,
+        anyPermissions: ['LEAVE_BALANCE_ADJUST', 'LEAVE_REQUEST_SELF_CREATE'],
+        icon: Wallet,
       },
       {
         name: 'Leave Balances',

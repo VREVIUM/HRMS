@@ -84,8 +84,8 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
                 admin.token());
         assertThat(record.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(record.getBody().get("status").asText()).isEqualTo("PRESENT");
-        assertThat(record.getBody().get("checkInSource").asText()).isEqualTo("SELF");
-        assertThat(record.getBody().get("checkOutSource").asText()).isEqualTo("SELF");
+        assertThat(record.getBody().get("checkInSource").asText()).isEqualTo("SELF_WEB");
+        assertThat(record.getBody().get("checkOutSource").asText()).isEqualTo("SELF_WEB");
         assertThat(record.getBody().get("workedMinutes").asInt()).isEqualTo(545);
 
         ResponseEntity<JsonNode> history = exchange(

@@ -300,6 +300,24 @@
       },
       "AttendancePolicyRequest" : {
         "properties" : {
+          "compOffEnabled" : {
+            "type" : "boolean"
+          },
+          "compOffExpiryDays" : {
+            "format" : "int32",
+            "maximum" : 365,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "compOffMinWorkedMinutes" : {
+            "format" : "int32",
+            "maximum" : 1440,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "compOffRequiresApproval" : {
+            "type" : "boolean"
+          },
           "description" : {
             "maxLength" : 2000,
             "minLength" : 0,
@@ -346,6 +364,18 @@
           "standardStartTime" : {
             "$ref" : "#/components/schemas/LocalTime"
           },
+          "swapMaxPerMonth" : {
+            "format" : "int32",
+            "maximum" : 31,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "swapMinNoticeHours" : {
+            "format" : "int32",
+            "maximum" : 720,
+            "minimum" : 0,
+            "type" : "integer"
+          },
           "weeklyOffDays" : {
             "items" : {
               "format" : "int32",
@@ -365,6 +395,20 @@
           "attendancePolicyId" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "compOffEnabled" : {
+            "type" : "boolean"
+          },
+          "compOffExpiryDays" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "compOffMinWorkedMinutes" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "compOffRequiresApproval" : {
+            "type" : "boolean"
           },
           "createdAt" : {
             "format" : "date-time",
@@ -401,6 +445,14 @@
           },
           "standardStartTime" : {
             "$ref" : "#/components/schemas/LocalTime"
+          },
+          "swapMaxPerMonth" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "swapMinNoticeHours" : {
+            "format" : "int32",
+            "type" : "integer"
           },
           "updatedAt" : {
             "format" : "date-time",
@@ -2956,6 +3008,179 @@
         "required" : [ "code", "name" ],
         "type" : "object"
       },
+      "LeaveEncashmentCreateRequest" : {
+        "properties" : {
+          "balanceYear" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "daysRequested" : {
+            "minimum" : 0.5,
+            "type" : "number"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "leaveTypeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "remarks" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "daysRequested", "employeeId", "leaveTypeId" ],
+        "type" : "object"
+      },
+      "LeaveEncashmentPolicyRequest" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "customRateAmount" : {
+            "type" : "number"
+          },
+          "eligibilityMonths" : {
+            "format" : "int32",
+            "maximum" : 120,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "encashmentRate" : {
+            "type" : "string"
+          },
+          "financialYearApplicability" : {
+            "type" : "string"
+          },
+          "leaveTypeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "maxEncashmentPercent" : {
+            "maximum" : 100.0,
+            "minimum" : 0.01,
+            "type" : "number"
+          }
+        },
+        "required" : [ "eligibilityMonths", "encashmentRate", "leaveTypeId", "maxEncashmentPercent" ],
+        "type" : "object"
+      },
+      "LeaveEncashmentPolicyResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "customRateAmount" : {
+            "type" : "number"
+          },
+          "eligibilityMonths" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "encashmentPolicyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "encashmentRate" : {
+            "type" : "string"
+          },
+          "financialYearApplicability" : {
+            "type" : "string"
+          },
+          "leaveTypeCode" : {
+            "type" : "string"
+          },
+          "leaveTypeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "leaveTypeName" : {
+            "type" : "string"
+          },
+          "maxEncashmentPercent" : {
+            "type" : "number"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "LeaveEncashmentResponse" : {
+        "properties" : {
+          "approvedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "approvedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "balanceYear" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "daysRequested" : {
+            "type" : "number"
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "employeeName" : {
+            "type" : "string"
+          },
+          "encashmentRequestId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "encashmentValue" : {
+            "type" : "number"
+          },
+          "leaveTypeCode" : {
+            "type" : "string"
+          },
+          "leaveTypeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "leaveTypeName" : {
+            "type" : "string"
+          },
+          "requestedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "reviewRemarks" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "LeaveEncashmentReviewRequest" : {
+        "properties" : {
+          "remarks" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "LeaveLedgerResponse" : {
         "properties" : {
           "amountDays" : {
@@ -3033,6 +3258,10 @@
           "halfDayAllowed" : {
             "type" : "boolean"
           },
+          "leaveCategoryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
           "leaveTypeId" : {
             "format" : "uuid",
             "type" : "string"
@@ -3088,6 +3317,16 @@
           },
           "halfDayAllowed" : {
             "type" : "boolean"
+          },
+          "leaveCategoryCode" : {
+            "type" : "string"
+          },
+          "leaveCategoryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "leaveCategoryName" : {
+            "type" : "string"
           },
           "leavePolicyId" : {
             "format" : "uuid",
@@ -3338,6 +3577,123 @@
         },
         "type" : "object"
       },
+      "LeaveWorkflowResponse" : {
+        "properties" : {
+          "leavePolicyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "stages" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LeaveWorkflowStageResponse"
+            },
+            "type" : "array"
+          },
+          "version" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "workflowId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "workflowTemplateCode" : {
+            "type" : "string"
+          },
+          "workflowTemplateId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "LeaveWorkflowStageRequest" : {
+        "properties" : {
+          "approverConfig" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "approverType" : {
+            "maxLength" : 20,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "autoApproveOnEscalation" : {
+            "type" : "boolean"
+          },
+          "escalationHours" : {
+            "format" : "int32",
+            "maximum" : 720,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "isMandatory" : {
+            "type" : "boolean"
+          },
+          "stageName" : {
+            "maxLength" : 120,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "stageOrder" : {
+            "format" : "int32",
+            "maximum" : 20,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "approverType", "stageName", "stageOrder" ],
+        "type" : "object"
+      },
+      "LeaveWorkflowStageResponse" : {
+        "properties" : {
+          "approverConfig" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "approverType" : {
+            "type" : "string"
+          },
+          "autoApproveOnEscalation" : {
+            "type" : "boolean"
+          },
+          "escalationHours" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "isMandatory" : {
+            "type" : "boolean"
+          },
+          "stageId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "stageName" : {
+            "type" : "string"
+          },
+          "stageOrder" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "LeaveWorkflowUpdateRequest" : {
+        "properties" : {
+          "stages" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LeaveWorkflowStageRequest"
+            },
+            "maxItems" : 20,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "workflowTemplateId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "stages" ],
+        "type" : "object"
+      },
       "LifecycleEventRequest" : {
         "properties" : {
           "approvedBy" : {
@@ -3563,6 +3919,103 @@
         },
         "type" : "object"
       },
+      "MaternityPaternityPolicyRequest" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "eligibilityMonths" : {
+            "format" : "int32",
+            "maximum" : 120,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "leaveTypeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "maxWeeks" : {
+            "format" : "int32",
+            "maximum" : 104,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "postDeliveryWeeks" : {
+            "format" : "int32",
+            "maximum" : 52,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "preDeliveryWeeks" : {
+            "format" : "int32",
+            "maximum" : 52,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "requiresMedicalCertificate" : {
+            "type" : "boolean"
+          },
+          "salaryPercent" : {
+            "maximum" : 100.0,
+            "minimum" : 0.01,
+            "type" : "number"
+          }
+        },
+        "required" : [ "eligibilityMonths", "leaveTypeId", "maxWeeks", "postDeliveryWeeks", "preDeliveryWeeks", "salaryPercent" ],
+        "type" : "object"
+      },
+      "MaternityPaternityPolicyResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "eligibilityMonths" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "leaveTypeCode" : {
+            "type" : "string"
+          },
+          "leaveTypeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "leaveTypeName" : {
+            "type" : "string"
+          },
+          "maxWeeks" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "postDeliveryWeeks" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "preDeliveryWeeks" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "requiresMedicalCertificate" : {
+            "type" : "boolean"
+          },
+          "salaryPercent" : {
+            "type" : "number"
+          },
+          "statutoryPolicyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "MeResponse" : {
         "properties" : {
           "email" : {
@@ -3597,6 +4050,87 @@
             "type" : "string"
           },
           "userId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "MissingPunchRegularizeRequest" : {
+        "properties" : {
+          "notes" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "regularizationRequestId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "regularizationRequestId" ],
+        "type" : "object"
+      },
+      "MissingPunchResponse" : {
+        "properties" : {
+          "actualCheckInAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "actualCheckOutAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "attendanceDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "detectedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "employeeName" : {
+            "type" : "string"
+          },
+          "expectedCheckInAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "expectedCheckOutAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "gapInMinutes" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "gapOutMinutes" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "missingPunchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "punchStatus" : {
+            "type" : "string"
+          },
+          "regularizationRequestId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "resolvedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "resolvedBy" : {
             "format" : "uuid",
             "type" : "string"
           }
@@ -4020,6 +4554,190 @@
           }
         },
         "required" : [ "dateFormat", "defaultWorkingDays", "employeeCodePrefix", "financialYearStartMonth", "timezone", "weekStart" ],
+        "type" : "object"
+      },
+      "OvertimeEntryResponse" : {
+        "properties" : {
+          "approvalStatus" : {
+            "type" : "string"
+          },
+          "approvedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "approvedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "attendanceDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "calculatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "employeeName" : {
+            "type" : "string"
+          },
+          "multiplier" : {
+            "type" : "number"
+          },
+          "otMinutes" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "otType" : {
+            "type" : "string"
+          },
+          "overtimeEntryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "rejectionReason" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "OvertimePolicyRequest" : {
+        "properties" : {
+          "approvalRequired" : {
+            "type" : "boolean"
+          },
+          "dailyCapMinutes" : {
+            "format" : "int32",
+            "maximum" : 1440,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "effectiveFrom" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "eligibilityEmploymentTypeIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "holidayMultiplier" : {
+            "minimum" : 1.0,
+            "type" : "number"
+          },
+          "minimumOtMinutes" : {
+            "format" : "int32",
+            "maximum" : 1440,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "monthlyCapMinutes" : {
+            "format" : "int32",
+            "maximum" : 44640,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "policyName" : {
+            "maxLength" : 150,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "weekdayMultiplier" : {
+            "minimum" : 1.0,
+            "type" : "number"
+          },
+          "weekendMultiplier" : {
+            "minimum" : 1.0,
+            "type" : "number"
+          },
+          "weeklyCapMinutes" : {
+            "format" : "int32",
+            "maximum" : 10080,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "dailyCapMinutes", "effectiveFrom", "holidayMultiplier", "minimumOtMinutes", "monthlyCapMinutes", "policyName", "weekdayMultiplier", "weekendMultiplier", "weeklyCapMinutes" ],
+        "type" : "object"
+      },
+      "OvertimePolicyResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "approvalRequired" : {
+            "type" : "boolean"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "dailyCapMinutes" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "effectiveFrom" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "eligibilityEmploymentTypeIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "holidayMultiplier" : {
+            "type" : "number"
+          },
+          "minimumOtMinutes" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "monthlyCapMinutes" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "overtimePolicyId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "policyName" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "weekdayMultiplier" : {
+            "type" : "number"
+          },
+          "weekendMultiplier" : {
+            "type" : "number"
+          },
+          "weeklyCapMinutes" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "OvertimeReviewRequest" : {
+        "properties" : {
+          "remarks" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
         "type" : "object"
       },
       "PageResponseAttendanceRecordResponse" : {
@@ -4938,6 +5656,242 @@
         "required" : [ "newPassword", "token" ],
         "type" : "object"
       },
+      "ResolvedShiftResponse" : {
+        "properties" : {
+          "cycleDay" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "endTime" : {
+            "$ref" : "#/components/schemas/LocalTime"
+          },
+          "overnight" : {
+            "type" : "boolean"
+          },
+          "rotationPatternId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "shiftCode" : {
+            "type" : "string"
+          },
+          "shiftId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "shiftName" : {
+            "type" : "string"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "startTime" : {
+            "$ref" : "#/components/schemas/LocalTime"
+          }
+        },
+        "type" : "object"
+      },
+      "RotationAssignmentRequest" : {
+        "properties" : {
+          "changeReason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "effectiveFrom" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "effectiveTo" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "patternOffset" : {
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "rotationPatternId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "effectiveFrom", "employeeId", "rotationPatternId" ],
+        "type" : "object"
+      },
+      "RotationAssignmentResponse" : {
+        "properties" : {
+          "changeReason" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "effectiveFrom" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "effectiveTo" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "employeeName" : {
+            "type" : "string"
+          },
+          "patternCode" : {
+            "type" : "string"
+          },
+          "patternName" : {
+            "type" : "string"
+          },
+          "patternOffset" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rotationAssignmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "rotationPatternId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "RotationPatternRequest" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "cycleDays" : {
+            "format" : "int32",
+            "maximum" : 366,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "description" : {
+            "maxLength" : 2000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "patternCode" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "pattern" : "^[A-Za-z0-9-]{2,40}$",
+            "type" : "string"
+          },
+          "patternName" : {
+            "maxLength" : 150,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "shiftSequence" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RotationSequenceItem"
+            },
+            "maxItems" : 50,
+            "minItems" : 0,
+            "type" : "array"
+          }
+        },
+        "required" : [ "cycleDays", "patternCode", "patternName", "shiftSequence" ],
+        "type" : "object"
+      },
+      "RotationPatternResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "cycleDays" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "patternCode" : {
+            "type" : "string"
+          },
+          "patternName" : {
+            "type" : "string"
+          },
+          "rotationPatternId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "shiftSequence" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RotationSequenceItemResponse"
+            },
+            "type" : "array"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "RotationSequenceItem" : {
+        "properties" : {
+          "daysCount" : {
+            "format" : "int32",
+            "maximum" : 366,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "shiftId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "daysCount", "shiftId" ],
+        "type" : "object"
+      },
+      "RotationSequenceItemResponse" : {
+        "properties" : {
+          "daysCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "shiftCode" : {
+            "type" : "string"
+          },
+          "shiftId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "shiftName" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "SetupProgress" : {
         "properties" : {
           "departments" : {
@@ -5051,6 +6005,10 @@
           "active" : {
             "type" : "boolean"
           },
+          "applicableDepartmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
           "applicableWorkLocationId" : {
             "format" : "uuid",
             "type" : "string"
@@ -5108,6 +6066,13 @@
         "properties" : {
           "active" : {
             "type" : "boolean"
+          },
+          "applicableDepartmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "applicableDepartmentName" : {
+            "type" : "string"
           },
           "applicableWorkLocationId" : {
             "format" : "uuid",
@@ -5178,6 +6143,97 @@
           }
         },
         "required" : [ "status" ],
+        "type" : "object"
+      },
+      "ShiftSwapCreateRequest" : {
+        "properties" : {
+          "reason" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "swapDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "targetEmployeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason", "swapDate", "targetEmployeeId" ],
+        "type" : "object"
+      },
+      "ShiftSwapResponse" : {
+        "properties" : {
+          "reason" : {
+            "type" : "string"
+          },
+          "requestedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "requesterAssignmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "requesterCode" : {
+            "type" : "string"
+          },
+          "requesterId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "requesterName" : {
+            "type" : "string"
+          },
+          "reviewRemarks" : {
+            "type" : "string"
+          },
+          "reviewedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "reviewedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "swapDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "swapRequestId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "targetAssignmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "targetCode" : {
+            "type" : "string"
+          },
+          "targetEmployeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "targetName" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ShiftSwapReviewRequest" : {
+        "properties" : {
+          "remarks" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
         "type" : "object"
       },
       "StateRequest" : {
@@ -6081,7 +7137,7 @@
   "paths" : {
     "/api/v1/attendance" : {
       "get" : {
-        "operationId" : "list_24",
+        "operationId" : "list_27",
         "parameters" : [ {
           "in" : "query",
           "name" : "from",
@@ -6245,7 +7301,7 @@
     },
     "/api/v1/attendance/holidays" : {
       "get" : {
-        "operationId" : "list_27",
+        "operationId" : "list_30",
         "parameters" : [ {
           "in" : "query",
           "name" : "from",
@@ -6289,7 +7345,7 @@
         "tags" : [ "attendance-holiday-controller" ]
       },
       "post" : {
-        "operationId" : "create_22",
+        "operationId" : "create_24",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -6335,7 +7391,7 @@
         "tags" : [ "attendance-holiday-controller" ]
       },
       "put" : {
-        "operationId" : "update_23",
+        "operationId" : "update_24",
         "parameters" : [ {
           "in" : "path",
           "name" : "holidayId",
@@ -6405,9 +7461,224 @@
         "tags" : [ "attendance-controller" ]
       }
     },
+    "/api/v1/attendance/missing-punches" : {
+      "get" : {
+        "operationId" : "list_34",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "employeeId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/MissingPunchResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "missing-punch-controller" ]
+      }
+    },
+    "/api/v1/attendance/missing-punches/{missingPunchId}/regularize" : {
+      "post" : {
+        "operationId" : "regularize",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "missingPunchId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MissingPunchRegularizeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MissingPunchResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "missing-punch-controller" ]
+      }
+    },
+    "/api/v1/attendance/overtime" : {
+      "get" : {
+        "operationId" : "list_33",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "employeeId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/OvertimeEntryResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "overtime-controller" ]
+      }
+    },
+    "/api/v1/attendance/overtime/{overtimeEntryId}/approve" : {
+      "post" : {
+        "operationId" : "approve_4",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "overtimeEntryId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OvertimeReviewRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OvertimeEntryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "overtime-controller" ]
+      }
+    },
+    "/api/v1/attendance/overtime/{overtimeEntryId}/reject" : {
+      "post" : {
+        "operationId" : "reject_4",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "overtimeEntryId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OvertimeReviewRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OvertimeEntryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "overtime-controller" ]
+      }
+    },
     "/api/v1/attendance/period-locks" : {
       "get" : {
-        "operationId" : "list_26",
+        "operationId" : "list_29",
         "parameters" : [ {
           "in" : "query",
           "name" : "year",
@@ -6506,7 +7777,7 @@
         "tags" : [ "attendance-policy-controller" ]
       },
       "put" : {
-        "operationId" : "update_22",
+        "operationId" : "update_23",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -6532,9 +7803,53 @@
         "tags" : [ "attendance-policy-controller" ]
       }
     },
+    "/api/v1/attendance/policies/overtime" : {
+      "get" : {
+        "operationId" : "currentPolicy",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OvertimePolicyResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "overtime-controller" ]
+      },
+      "put" : {
+        "operationId" : "updatePolicy_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OvertimePolicyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OvertimePolicyResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "overtime-controller" ]
+      }
+    },
     "/api/v1/attendance/regularization" : {
       "get" : {
-        "operationId" : "list_25",
+        "operationId" : "list_28",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -6600,7 +7915,7 @@
         "tags" : [ "attendance-regularization-controller" ]
       },
       "post" : {
-        "operationId" : "create_21",
+        "operationId" : "create_23",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -6649,7 +7964,7 @@
     },
     "/api/v1/attendance/regularization/{requestId}" : {
       "get" : {
-        "operationId" : "get_17",
+        "operationId" : "get_18",
         "parameters" : [ {
           "in" : "path",
           "name" : "requestId",
@@ -6676,7 +7991,7 @@
     },
     "/api/v1/attendance/regularization/{requestId}/approve" : {
       "post" : {
-        "operationId" : "approve_1",
+        "operationId" : "approve_3",
         "parameters" : [ {
           "in" : "path",
           "name" : "requestId",
@@ -6712,7 +8027,7 @@
     },
     "/api/v1/attendance/regularization/{requestId}/cancel" : {
       "post" : {
-        "operationId" : "cancel_1",
+        "operationId" : "cancel_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "requestId",
@@ -6739,7 +8054,7 @@
     },
     "/api/v1/attendance/regularization/{requestId}/reject" : {
       "post" : {
-        "operationId" : "reject_1",
+        "operationId" : "reject_3",
         "parameters" : [ {
           "in" : "path",
           "name" : "requestId",
@@ -6818,7 +8133,7 @@
     },
     "/api/v1/attendance/{attendanceId}" : {
       "get" : {
-        "operationId" : "get_13",
+        "operationId" : "get_14",
         "parameters" : [ {
           "in" : "path",
           "name" : "attendanceId",
@@ -7289,7 +8604,7 @@
     },
     "/api/v1/employees" : {
       "get" : {
-        "operationId" : "list_14",
+        "operationId" : "list_17",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -7384,7 +8699,7 @@
         "tags" : [ "employee-controller" ]
       },
       "post" : {
-        "operationId" : "create_13",
+        "operationId" : "create_15",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -7469,7 +8784,7 @@
         "tags" : [ "employee-controller" ]
       },
       "get" : {
-        "operationId" : "get_12",
+        "operationId" : "get_13",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -7494,7 +8809,7 @@
         "tags" : [ "employee-controller" ]
       },
       "put" : {
-        "operationId" : "update_14",
+        "operationId" : "update_15",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -7531,7 +8846,7 @@
     },
     "/api/v1/employees/{employeeId}/addresses" : {
       "get" : {
-        "operationId" : "list_23",
+        "operationId" : "list_26",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -7559,7 +8874,7 @@
         "tags" : [ "employee-address-controller" ]
       },
       "post" : {
-        "operationId" : "create_20",
+        "operationId" : "create_22",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -7622,7 +8937,7 @@
         "tags" : [ "employee-address-controller" ]
       },
       "put" : {
-        "operationId" : "update_21",
+        "operationId" : "update_22",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -7667,7 +8982,7 @@
     },
     "/api/v1/employees/{employeeId}/bank-accounts" : {
       "get" : {
-        "operationId" : "list_22",
+        "operationId" : "list_25",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -7695,7 +9010,7 @@
         "tags" : [ "employee-bank-account-controller" ]
       },
       "post" : {
-        "operationId" : "create_19",
+        "operationId" : "create_21",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -7758,7 +9073,7 @@
         "tags" : [ "employee-bank-account-controller" ]
       },
       "put" : {
-        "operationId" : "update_20",
+        "operationId" : "update_21",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -7838,7 +9153,7 @@
     },
     "/api/v1/employees/{employeeId}/contacts" : {
       "get" : {
-        "operationId" : "list_21",
+        "operationId" : "list_24",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -7866,7 +9181,7 @@
         "tags" : [ "employee-contact-controller" ]
       },
       "post" : {
-        "operationId" : "create_18",
+        "operationId" : "create_20",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -7929,7 +9244,7 @@
         "tags" : [ "employee-contact-controller" ]
       },
       "put" : {
-        "operationId" : "update_19",
+        "operationId" : "update_20",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -7994,7 +9309,7 @@
     },
     "/api/v1/employees/{employeeId}/documents" : {
       "get" : {
-        "operationId" : "list_20",
+        "operationId" : "list_23",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -8022,7 +9337,7 @@
         "tags" : [ "employee-document-controller" ]
       },
       "post" : {
-        "operationId" : "create_17",
+        "operationId" : "create_19",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -8085,7 +9400,7 @@
         "tags" : [ "employee-document-controller" ]
       },
       "put" : {
-        "operationId" : "update_18",
+        "operationId" : "update_19",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -8130,7 +9445,7 @@
     },
     "/api/v1/employees/{employeeId}/education" : {
       "get" : {
-        "operationId" : "list_19",
+        "operationId" : "list_22",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -8158,7 +9473,7 @@
         "tags" : [ "employee-education-controller" ]
       },
       "post" : {
-        "operationId" : "create_16",
+        "operationId" : "create_18",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -8221,7 +9536,7 @@
         "tags" : [ "employee-education-controller" ]
       },
       "put" : {
-        "operationId" : "update_17",
+        "operationId" : "update_18",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -8266,7 +9581,7 @@
     },
     "/api/v1/employees/{employeeId}/exit" : {
       "get" : {
-        "operationId" : "get_14",
+        "operationId" : "get_15",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -8403,7 +9718,7 @@
     },
     "/api/v1/employees/{employeeId}/family" : {
       "get" : {
-        "operationId" : "list_18",
+        "operationId" : "list_21",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -8431,7 +9746,7 @@
         "tags" : [ "employee-family-controller" ]
       },
       "post" : {
-        "operationId" : "create_15",
+        "operationId" : "create_17",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -8494,7 +9809,7 @@
         "tags" : [ "employee-family-controller" ]
       },
       "put" : {
-        "operationId" : "update_16",
+        "operationId" : "update_17",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -8575,7 +9890,7 @@
     },
     "/api/v1/employees/{employeeId}/history" : {
       "get" : {
-        "operationId" : "list_29",
+        "operationId" : "list_32",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -8605,7 +9920,7 @@
     },
     "/api/v1/employees/{employeeId}/lifecycle-events" : {
       "get" : {
-        "operationId" : "list_17",
+        "operationId" : "list_20",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -8733,7 +10048,7 @@
     },
     "/api/v1/employees/{employeeId}/shift-assignments" : {
       "get" : {
-        "operationId" : "list_16",
+        "operationId" : "list_19",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -8761,7 +10076,7 @@
         "tags" : [ "employee-shift-assignment-controller" ]
       },
       "post" : {
-        "operationId" : "assign",
+        "operationId" : "assign_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -8833,7 +10148,7 @@
     },
     "/api/v1/employees/{employeeId}/shift-assignments/{assignmentId}/end" : {
       "patch" : {
-        "operationId" : "end",
+        "operationId" : "end_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -8915,7 +10230,7 @@
     },
     "/api/v1/employees/{employeeId}/statutory-ids" : {
       "get" : {
-        "operationId" : "list_15",
+        "operationId" : "list_18",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -8943,7 +10258,7 @@
         "tags" : [ "employee-statutory-id-controller" ]
       },
       "post" : {
-        "operationId" : "create_14",
+        "operationId" : "create_16",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -9006,7 +10321,7 @@
         "tags" : [ "employee-statutory-id-controller" ]
       },
       "put" : {
-        "operationId" : "update_15",
+        "operationId" : "update_16",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -9107,7 +10422,7 @@
     },
     "/api/v1/leave/balances" : {
       "get" : {
-        "operationId" : "list_28",
+        "operationId" : "list_31",
         "parameters" : [ {
           "in" : "query",
           "name" : "year",
@@ -9211,7 +10526,7 @@
     },
     "/api/v1/leave/balances/{leaveBalanceId}" : {
       "get" : {
-        "operationId" : "get_16",
+        "operationId" : "get_17",
         "parameters" : [ {
           "in" : "path",
           "name" : "leaveBalanceId",
@@ -9303,9 +10618,228 @@
         "tags" : [ "leave-balance-controller" ]
       }
     },
+    "/api/v1/leave/encashment" : {
+      "get" : {
+        "operationId" : "list_16",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "employeeId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/LeaveEncashmentResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "leave-encashment-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_14",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LeaveEncashmentCreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LeaveEncashmentResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "leave-encashment-controller" ]
+      }
+    },
+    "/api/v1/leave/encashment/policies" : {
+      "get" : {
+        "operationId" : "listPolicies",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/LeaveEncashmentPolicyResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "leave-encashment-controller" ]
+      },
+      "post" : {
+        "operationId" : "createPolicy",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LeaveEncashmentPolicyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LeaveEncashmentPolicyResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "leave-encashment-controller" ]
+      }
+    },
+    "/api/v1/leave/encashment/policies/{encashmentPolicyId}" : {
+      "put" : {
+        "operationId" : "updatePolicy",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "encashmentPolicyId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LeaveEncashmentPolicyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LeaveEncashmentPolicyResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "leave-encashment-controller" ]
+      }
+    },
+    "/api/v1/leave/encashment/{encashmentRequestId}/approve" : {
+      "post" : {
+        "operationId" : "approve_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "encashmentRequestId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LeaveEncashmentReviewRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LeaveEncashmentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "leave-encashment-controller" ]
+      }
+    },
+    "/api/v1/leave/encashment/{encashmentRequestId}/reject" : {
+      "post" : {
+        "operationId" : "reject_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "encashmentRequestId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LeaveEncashmentReviewRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LeaveEncashmentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "leave-encashment-controller" ]
+      }
+    },
     "/api/v1/leave/policies" : {
       "get" : {
-        "operationId" : "list_13",
+        "operationId" : "list_15",
         "parameters" : [ {
           "in" : "query",
           "name" : "leaveTypeId",
@@ -9341,7 +10875,7 @@
         "tags" : [ "leave-policy-controller" ]
       },
       "post" : {
-        "operationId" : "create_12",
+        "operationId" : "create_13",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -9365,6 +10899,53 @@
           }
         },
         "tags" : [ "leave-policy-controller" ]
+      }
+    },
+    "/api/v1/leave/policies/maternity-paternity" : {
+      "get" : {
+        "operationId" : "list",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/MaternityPaternityPolicyResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "maternity-paternity-policy-controller" ]
+      },
+      "put" : {
+        "operationId" : "upsert",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MaternityPaternityPolicyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MaternityPaternityPolicyResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "maternity-paternity-policy-controller" ]
       }
     },
     "/api/v1/leave/policies/{leavePolicyId}" : {
@@ -9422,9 +11003,71 @@
         "tags" : [ "leave-policy-controller" ]
       }
     },
+    "/api/v1/leave/policies/{leavePolicyId}/workflow" : {
+      "get" : {
+        "operationId" : "get_12",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leavePolicyId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LeaveWorkflowResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "leave-workflow-controller" ]
+      },
+      "put" : {
+        "operationId" : "update_14",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "leavePolicyId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LeaveWorkflowUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LeaveWorkflowResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "leave-workflow-controller" ]
+      }
+    },
     "/api/v1/leave/requests" : {
       "get" : {
-        "operationId" : "list_12",
+        "operationId" : "list_14",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -9598,7 +11241,7 @@
     },
     "/api/v1/leave/requests/{requestId}" : {
       "get" : {
-        "operationId" : "get_15",
+        "operationId" : "get_16",
         "parameters" : [ {
           "in" : "path",
           "name" : "requestId",
@@ -9625,7 +11268,7 @@
     },
     "/api/v1/leave/requests/{requestId}/approve" : {
       "post" : {
-        "operationId" : "approve",
+        "operationId" : "approve_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "requestId",
@@ -9661,7 +11304,7 @@
     },
     "/api/v1/leave/requests/{requestId}/cancel" : {
       "post" : {
-        "operationId" : "cancel",
+        "operationId" : "cancel_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "requestId",
@@ -9697,7 +11340,7 @@
     },
     "/api/v1/leave/requests/{requestId}/reject" : {
       "post" : {
-        "operationId" : "reject",
+        "operationId" : "reject_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "requestId",
@@ -9733,7 +11376,7 @@
     },
     "/api/v1/leave/types" : {
       "get" : {
-        "operationId" : "list_11",
+        "operationId" : "list_13",
         "parameters" : [ {
           "in" : "query",
           "name" : "activeOnly",
@@ -9761,7 +11404,7 @@
         "tags" : [ "leave-type-controller" ]
       },
       "post" : {
-        "operationId" : "create_11",
+        "operationId" : "create_12",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -9844,7 +11487,7 @@
     },
     "/api/v1/org/branches" : {
       "get" : {
-        "operationId" : "list_10",
+        "operationId" : "list_12",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -9900,7 +11543,7 @@
         "tags" : [ "branch-controller" ]
       },
       "post" : {
-        "operationId" : "create_10",
+        "operationId" : "create_11",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -10075,7 +11718,7 @@
     },
     "/api/v1/org/cost-centers" : {
       "get" : {
-        "operationId" : "list_9",
+        "operationId" : "list_11",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -10131,7 +11774,7 @@
         "tags" : [ "cost-center-controller" ]
       },
       "post" : {
-        "operationId" : "create_9",
+        "operationId" : "create_10",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -10276,7 +11919,7 @@
     },
     "/api/v1/org/departments" : {
       "get" : {
-        "operationId" : "list_8",
+        "operationId" : "list_10",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -10332,7 +11975,7 @@
         "tags" : [ "department-controller" ]
       },
       "post" : {
-        "operationId" : "create_8",
+        "operationId" : "create_9",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -10477,7 +12120,7 @@
     },
     "/api/v1/org/designations" : {
       "get" : {
-        "operationId" : "list_7",
+        "operationId" : "list_9",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -10533,7 +12176,7 @@
         "tags" : [ "designation-controller" ]
       },
       "post" : {
-        "operationId" : "create_7",
+        "operationId" : "create_8",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -10678,7 +12321,7 @@
     },
     "/api/v1/org/divisions" : {
       "get" : {
-        "operationId" : "list_6",
+        "operationId" : "list_8",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -10734,7 +12377,7 @@
         "tags" : [ "division-controller" ]
       },
       "post" : {
-        "operationId" : "create_6",
+        "operationId" : "create_7",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -10879,7 +12522,7 @@
     },
     "/api/v1/org/employment-types" : {
       "get" : {
-        "operationId" : "list_5",
+        "operationId" : "list_7",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -10935,7 +12578,7 @@
         "tags" : [ "employment-type-controller" ]
       },
       "post" : {
-        "operationId" : "create_5",
+        "operationId" : "create_6",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -11080,7 +12723,7 @@
     },
     "/api/v1/org/job-grades" : {
       "get" : {
-        "operationId" : "list_4",
+        "operationId" : "list_6",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -11136,7 +12779,7 @@
         "tags" : [ "job-grade-controller" ]
       },
       "post" : {
-        "operationId" : "create_4",
+        "operationId" : "create_5",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -11281,7 +12924,7 @@
     },
     "/api/v1/org/positions" : {
       "get" : {
-        "operationId" : "list_3",
+        "operationId" : "list_5",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -11352,7 +12995,7 @@
         "tags" : [ "position-controller" ]
       },
       "post" : {
-        "operationId" : "create_3",
+        "operationId" : "create_4",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -11541,7 +13184,7 @@
     },
     "/api/v1/org/teams" : {
       "get" : {
-        "operationId" : "list_2",
+        "operationId" : "list_4",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -11605,7 +13248,7 @@
         "tags" : [ "team-controller" ]
       },
       "post" : {
-        "operationId" : "create_2",
+        "operationId" : "create_3",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -11843,7 +13486,7 @@
     },
     "/api/v1/org/work-locations" : {
       "get" : {
-        "operationId" : "list_1",
+        "operationId" : "list_3",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -11907,7 +13550,7 @@
         "tags" : [ "work-location-controller" ]
       },
       "post" : {
-        "operationId" : "create_1",
+        "operationId" : "create_2",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -13494,7 +15137,7 @@
     },
     "/api/v1/shifts" : {
       "get" : {
-        "operationId" : "list",
+        "operationId" : "list_1",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -13607,6 +15250,410 @@
           }
         },
         "tags" : [ "shift-controller" ]
+      }
+    },
+    "/api/v1/shifts/rotation-assignments" : {
+      "get" : {
+        "operationId" : "listAssignments",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/RotationAssignmentResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shift-rotation-controller" ]
+      },
+      "post" : {
+        "operationId" : "assign",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RotationAssignmentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RotationAssignmentResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "shift-rotation-controller" ]
+      }
+    },
+    "/api/v1/shifts/rotation-assignments/resolve" : {
+      "get" : {
+        "operationId" : "resolve",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "date",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResolvedShiftResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shift-rotation-controller" ]
+      }
+    },
+    "/api/v1/shifts/rotation-assignments/{rotationAssignmentId}/end" : {
+      "patch" : {
+        "operationId" : "end",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "rotationAssignmentId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "additionalProperties" : {
+                  "type" : "string"
+                },
+                "type" : "object"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RotationAssignmentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shift-rotation-controller" ]
+      }
+    },
+    "/api/v1/shifts/rotation-patterns" : {
+      "get" : {
+        "operationId" : "listPatterns",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/RotationPatternResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shift-rotation-controller" ]
+      },
+      "post" : {
+        "operationId" : "createPattern",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RotationPatternRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RotationPatternResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "shift-rotation-controller" ]
+      }
+    },
+    "/api/v1/shifts/rotation-patterns/{rotationPatternId}" : {
+      "delete" : {
+        "operationId" : "deletePattern",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "rotationPatternId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "shift-rotation-controller" ]
+      },
+      "put" : {
+        "operationId" : "updatePattern",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "rotationPatternId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RotationPatternRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RotationPatternResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shift-rotation-controller" ]
+      }
+    },
+    "/api/v1/shifts/swap" : {
+      "get" : {
+        "operationId" : "list_2",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "employeeId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/ShiftSwapResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shift-swap-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ShiftSwapCreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ShiftSwapResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "shift-swap-controller" ]
+      }
+    },
+    "/api/v1/shifts/swap/{swapRequestId}/approve" : {
+      "post" : {
+        "operationId" : "approve",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "swapRequestId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ShiftSwapReviewRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ShiftSwapResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shift-swap-controller" ]
+      }
+    },
+    "/api/v1/shifts/swap/{swapRequestId}/cancel" : {
+      "post" : {
+        "operationId" : "cancel",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "swapRequestId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ShiftSwapReviewRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ShiftSwapResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shift-swap-controller" ]
+      }
+    },
+    "/api/v1/shifts/swap/{swapRequestId}/reject" : {
+      "post" : {
+        "operationId" : "reject",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "swapRequestId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ShiftSwapReviewRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ShiftSwapResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shift-swap-controller" ]
       }
     },
     "/api/v1/shifts/{shiftId}" : {

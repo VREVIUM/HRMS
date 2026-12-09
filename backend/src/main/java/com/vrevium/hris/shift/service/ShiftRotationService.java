@@ -1,0 +1,422 @@
+package com.vrevium.hris.shift.service;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.vrevium.hris.audit.service.AuditService;
+import com.vrevium.hris.common.audit.AuditActor;
+import com.vrevium.hris.emp.entity.Employee;
+import com.vrevium.hris.emp.repository.EmployeeRepository;
+import com.vrevium.hris.security.AuthenticatedUser;
+import com.vrevium.hris.shift.dto.ResolvedShiftResponse;
+import com.vrevium.hris.shift.dto.RotationAssignmentRequest;
+import com.vrevium.hris.shift.dto.RotationAssignmentResponse;
+import com.vrevium.hris.shift.dto.RotationPatternRequest;
+import com.vrevium.hris.shift.dto.RotationPatternResponse;
+import com.vrevium.hris.shift.dto.RotationSequenceItem;
+import com.vrevium.hris.shift.entity.Shift;
+import com.vrevium.hris.shift.entity.ShiftRotationAssignment;
+import com.vrevium.hris.shift.entity.ShiftRotationPattern;
+import com.vrevium.hris.shift.repository.ShiftRepository;
+import com.vrevium.hris.shift.repository.ShiftRotationAssignmentRepository;
+import com.vrevium.hris.shift.repository.ShiftRotationPatternRepository;
+import com.vrevium.hris.shift.validation.ShiftValidation;
+import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+@Service
+public class ShiftRotationService {
+
+    private static final LocalDate OPEN_ENDED = LocalDate.of(9999, 12, 31);
+
+    private final ShiftRotationPatternRepository patternRepository;
+    private final ShiftRotationAssignmentRepository assignmentRepository;
+    private final ShiftRepository shiftRepository;
+    private final EmployeeRepository employeeRepository;
+    private final TenantAwareTransactionCallback transactionCallback;
+    private final AuditActor auditActor;
+    private final AuditService auditService;
+    private final ObjectMapper objectMapper;
+
+    public ShiftRotationService(
+            ShiftRotationPatternRepository patternRepository,
+            ShiftRotationAssignmentRepository assignmentRepository,
+            ShiftRepository shiftRepository,
+            EmployeeRepository employeeRepository,
+            TenantAwareTransactionCallback transactionCallback,
+            AuditActor auditActor,
+            AuditService auditService,
+            ObjectMapper objectMapper) {
+        this.patternRepository = patternRepository;
+        this.assignmentRepository = assignmentRepository;
+        this.shiftRepository = shiftRepository;
+        this.employeeRepository = employeeRepository;
+        this.transactionCallback = transactionCallback;
+        this.auditActor = auditActor;
+        this.auditService = auditService;
+        this.objectMapper = objectMapper;
+    }
+
+    public List<RotationPatternResponse> listPatterns(AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            List<ShiftRotationPattern> patterns = patternRepository.findAllVisible();
+            Map<UUID, Shift> shifts = shiftMap(patterns);
+            return patterns.stream()
+                    .map(pattern -> toResponse(pattern, shifts))
+                    .toList();
+        });
+    }
+
+    public RotationPatternResponse createPattern(
+            RotationPatternRequest request, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        String code = request.patternCode().trim().toUpperCase();
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            JsonNode sequence = sequence(request, tenantId);
+            if (patternRepository.existsActiveCode(code, null)) {
+                throw ShiftValidation.validationError(
+                        "A rotation pattern with this code already exists");
+            }
+            ShiftRotationPattern pattern = new ShiftRotationPattern(
+                    tenantId,
+                    code,
+                    request.patternName().trim(),
+                    request.cycleDays(),
+                    sequence,
+                    trimToNull(request.description()),
+                    actorId);
+            if (request.active() != null && !request.active()) {
+                pattern.changeActive(false, actorId);
+            }
+            ShiftRotationPattern saved = patternRepository.saveAndFlush(pattern);
+            auditService.record("SHIFT_ROTATION_PATTERN_CREATED", "SHIFT_ROTATION_PATTERN",
+                    saved.getRotationPatternId(),
+                    Map.of("patternCode", saved.getPatternCode()));
+            return toResponse(saved, shiftMap(List.of(saved)));
+        });
+    }
+
+    public RotationPatternResponse updatePattern(
+            UUID patternId,
+            RotationPatternRequest request,
+            AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        String code = request.patternCode().trim().toUpperCase();
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            JsonNode sequence = sequence(request, tenantId);
+            ShiftRotationPattern pattern = patternRepository.findActiveById(patternId)
+                    .orElseThrow(() -> ShiftValidation.notFound("Rotation pattern"));
+            if (patternRepository.existsActiveCode(code, patternId)) {
+                throw ShiftValidation.validationError(
+                        "A rotation pattern with this code already exists");
+            }
+            pattern.update(
+                    code,
+                    request.patternName().trim(),
+                    request.cycleDays(),
+                    sequence,
+                    trimToNull(request.description()),
+                    request.active() == null ? pattern.isActive() : request.active(),
+                    actorId);
+            ShiftRotationPattern saved = patternRepository.saveAndFlush(pattern);
+            auditService.record("SHIFT_ROTATION_PATTERN_UPDATED", "SHIFT_ROTATION_PATTERN",
+                    saved.getRotationPatternId(),
+                    Map.of("patternCode", saved.getPatternCode()));
+            return toResponse(saved, shiftMap(List.of(saved)));
+        });
+    }
+
+    public void deletePattern(UUID patternId, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        transactionCallback.executeInTenant(tenantId, () -> {
+            ShiftRotationPattern pattern = patternRepository.findActiveById(patternId)
+                    .orElseThrow(() -> ShiftValidation.notFound("Rotation pattern"));
+            if (assignmentRepository.existsForPattern(patternId)) {
+                throw ShiftValidation.validationError(
+                        "This rotation pattern is assigned to employees and cannot be deleted");
+            }
+            pattern.softDelete(actorId);
+            patternRepository.saveAndFlush(pattern);
+            auditService.record("SHIFT_ROTATION_PATTERN_DELETED", "SHIFT_ROTATION_PATTERN",
+                    pattern.getRotationPatternId(), Map.of());
+            return null;
+        });
+    }
+
+    public RotationAssignmentResponse assign(
+            RotationAssignmentRequest request, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        if (request.effectiveTo() != null
+                && request.effectiveTo().isBefore(request.effectiveFrom())) {
+            throw ShiftValidation.validationError(
+                    "Effective-to cannot be before effective-from");
+        }
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Employee employee = employeeRepository.findActiveById(request.employeeId())
+                    .orElseThrow(() -> ShiftValidation.notFound("Employee"));
+            ShiftRotationPattern pattern = patternRepository
+                    .findActiveById(request.rotationPatternId())
+                    .orElseThrow(() -> ShiftValidation.notFound("Rotation pattern"));
+            if (!pattern.isActive()) {
+                throw ShiftValidation.validationError(
+                        "Inactive rotation patterns cannot be assigned");
+            }
+            int offset = request.patternOffset() == null ? 0 : request.patternOffset();
+            if (offset >= pattern.getCycleDays()) {
+                throw ShiftValidation.validationError(
+                        "Pattern offset must be smaller than the cycle length");
+            }
+            LocalDate upperBound = request.effectiveTo() == null
+                    ? OPEN_ENDED : request.effectiveTo();
+            if (assignmentRepository.existsOverlapping(
+                    employee.getEmployeeId(), request.effectiveFrom(), upperBound)) {
+                throw ShiftValidation.validationError(
+                        "The employee already has an overlapping rotation assignment");
+            }
+            ShiftRotationAssignment assignment = new ShiftRotationAssignment(
+                    tenantId,
+                    employee.getEmployeeId(),
+                    pattern.getRotationPatternId(),
+                    offset,
+                    request.effectiveFrom(),
+                    request.effectiveTo(),
+                    actorId,
+                    trimToNull(request.changeReason()));
+            ShiftRotationAssignment saved = assignmentRepository.saveAndFlush(assignment);
+            auditService.record("SHIFT_ROTATION_ASSIGNED", "SHIFT_ROTATION_ASSIGNMENT",
+                    saved.getRotationAssignmentId(),
+                    Map.of(
+                            "employeeId", employee.getEmployeeId(),
+                            "rotationPatternId", pattern.getRotationPatternId()));
+            return toResponse(saved, employee, pattern);
+        });
+    }
+
+    public RotationAssignmentResponse end(
+            UUID assignmentId, LocalDate effectiveTo, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            ShiftRotationAssignment assignment = assignmentRepository.findById(assignmentId)
+                    .filter(row -> !row.isDeleted())
+                    .orElseThrow(() -> ShiftValidation.notFound("Rotation assignment"));
+            if (effectiveTo == null || effectiveTo.isBefore(assignment.getEffectiveFrom())) {
+                throw ShiftValidation.validationError(
+                        "Effective-to must be on or after effective-from");
+            }
+            assignment.endOn(effectiveTo, actorId);
+            ShiftRotationAssignment saved = assignmentRepository.saveAndFlush(assignment);
+            Employee employee = employeeRepository.findActiveById(saved.getEmployeeId())
+                    .orElse(null);
+            ShiftRotationPattern pattern = patternRepository
+                    .findActiveById(saved.getRotationPatternId()).orElse(null);
+            return toResponse(saved, employee, pattern);
+        });
+    }
+
+    public List<RotationAssignmentResponse> listAssignments(
+            UUID employeeId, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            List<ShiftRotationAssignment> assignments = assignmentRepository
+                    .findHistory(employeeId);
+            Map<UUID, Employee> employees = new HashMap<>();
+            employeeRepository.findActiveById(employeeId)
+                    .ifPresent(employee -> employees.put(employeeId, employee));
+            Map<UUID, ShiftRotationPattern> patterns = new HashMap<>();
+            for (ShiftRotationAssignment assignment : assignments) {
+                patterns.computeIfAbsent(
+                        assignment.getRotationPatternId(),
+                        key -> patternRepository.findActiveById(key).orElse(null));
+            }
+            return assignments.stream()
+                    .map(assignment -> toResponse(
+                            assignment,
+                            employees.get(assignment.getEmployeeId()),
+                            patterns.get(assignment.getRotationPatternId())))
+                    .toList();
+        });
+    }
+
+    /**
+     * Resolves the rotation shift for one employee and date. Returns null when
+     * the employee has no rotation assignment covering the date.
+     */
+    public ResolvedShiftResponse resolve(
+            UUID employeeId, LocalDate date, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            LocalDate asOf = date == null ? LocalDate.now() : date;
+            return assignmentRepository.findCurrent(employeeId, asOf)
+                    .flatMap(assignment -> patternRepository
+                            .findActiveById(assignment.getRotationPatternId())
+                            .flatMap(pattern -> RotationShiftResolver
+                                    .shiftIdFor(pattern, assignment, asOf)
+                                    .flatMap(shiftId -> shiftRepository.findActiveById(shiftId)
+                                            .map(shift -> toResolved(
+                                                    employeeId, asOf, shift, pattern, assignment)))))
+                    .orElse(null);
+        });
+    }
+
+    /**
+     * Rotation-aware shift lookup used by EmployeeShiftLookup. Must be called
+     * inside a tenant transaction.
+     */
+    public java.util.Optional<Shift> shiftOn(UUID employeeId, LocalDate date) {
+        return assignmentRepository.findCurrent(employeeId, date)
+                .flatMap(assignment -> patternRepository
+                        .findActiveById(assignment.getRotationPatternId())
+                        .flatMap(pattern -> RotationShiftResolver
+                                .shiftIdFor(pattern, assignment, date)
+                                .flatMap(shiftRepository::findActiveById)));
+    }
+
+    private ResolvedShiftResponse toResolved(
+            UUID employeeId,
+            LocalDate date,
+            Shift shift,
+            ShiftRotationPattern pattern,
+            ShiftRotationAssignment assignment) {
+        long elapsed = ChronoUnit.DAYS.between(assignment.getEffectiveFrom(), date);
+        int cycleDay = (int) Math.floorMod(
+                elapsed + assignment.getPatternOffset(), pattern.getCycleDays()) + 1;
+        return new ResolvedShiftResponse(
+                employeeId,
+                date,
+                shift.getShiftId(),
+                shift.getShiftCode(),
+                shift.getShiftName(),
+                shift.getStartTime(),
+                shift.getEndTime(),
+                shift.isOvernight(),
+                "ROTATION",
+                pattern.getRotationPatternId(),
+                cycleDay);
+    }
+
+    private JsonNode sequence(RotationPatternRequest request, UUID tenantId) {
+        int total = 0;
+        Set<UUID> shiftIds = new HashSet<>();
+        for (RotationSequenceItem item : request.shiftSequence()) {
+            total += item.daysCount();
+            shiftIds.add(item.shiftId());
+        }
+        if (total != request.cycleDays()) {
+            throw ShiftValidation.validationError(
+                    "The sequence must add up to exactly " + request.cycleDays() + " days");
+        }
+        List<Shift> shifts = shiftRepository.findAllById(shiftIds);
+        if (shifts.size() != shiftIds.size()) {
+            throw ShiftValidation.notFound("Shift");
+        }
+        for (Shift shift : shifts) {
+            if (shift.isDeleted() || !shift.isActive()) {
+                throw ShiftValidation.validationError(
+                        "Only active shifts can be used in a rotation pattern");
+            }
+        }
+        ArrayNode array = objectMapper.createArrayNode();
+        for (RotationSequenceItem item : request.shiftSequence()) {
+            ObjectNode node = array.addObject();
+            node.put("shiftId", item.shiftId().toString());
+            node.put("daysCount", item.daysCount());
+        }
+        return array;
+    }
+
+    private Map<UUID, Shift> shiftMap(List<ShiftRotationPattern> patterns) {
+        Set<UUID> ids = new HashSet<>();
+        for (ShiftRotationPattern pattern : patterns) {
+            if (pattern.getShiftSequence() != null) {
+                for (JsonNode item : pattern.getShiftSequence()) {
+                    String id = item.path("shiftId").asText(null);
+                    if (id != null) {
+                        ids.add(UUID.fromString(id));
+                    }
+                }
+            }
+        }
+        Map<UUID, Shift> shifts = new HashMap<>();
+        if (!ids.isEmpty()) {
+            for (Shift shift : shiftRepository.findAllById(ids)) {
+                shifts.put(shift.getShiftId(), shift);
+            }
+        }
+        return shifts;
+    }
+
+    private RotationPatternResponse toResponse(
+            ShiftRotationPattern pattern, Map<UUID, Shift> shifts) {
+        List<RotationPatternResponse.RotationSequenceItemResponse> sequence =
+                new ArrayList<>();
+        if (pattern.getShiftSequence() != null) {
+            for (JsonNode item : pattern.getShiftSequence()) {
+                String id = item.path("shiftId").asText(null);
+                UUID shiftId = id == null ? null : UUID.fromString(id);
+                Shift shift = shiftId == null ? null : shifts.get(shiftId);
+                sequence.add(new RotationPatternResponse.RotationSequenceItemResponse(
+                        shiftId,
+                        shift == null ? null : shift.getShiftCode(),
+                        shift == null ? null : shift.getShiftName(),
+                        item.path("daysCount").asInt(0)));
+            }
+        }
+        return new RotationPatternResponse(
+                pattern.getRotationPatternId(),
+                pattern.getPatternCode(),
+                pattern.getPatternName(),
+                pattern.getCycleDays(),
+                sequence,
+                pattern.getDescription(),
+                pattern.isActive(),
+                pattern.getCreatedAt(),
+                pattern.getUpdatedAt());
+    }
+
+    private RotationAssignmentResponse toResponse(
+            ShiftRotationAssignment assignment,
+            Employee employee,
+            ShiftRotationPattern pattern) {
+        return new RotationAssignmentResponse(
+                assignment.getRotationAssignmentId(),
+                assignment.getEmployeeId(),
+                employee == null ? null : employee.getEmployeeCode(),
+                employeeName(employee),
+                assignment.getRotationPatternId(),
+                pattern == null ? null : pattern.getPatternCode(),
+                pattern == null ? null : pattern.getPatternName(),
+                assignment.getPatternOffset(),
+                assignment.getEffectiveFrom(),
+                assignment.getEffectiveTo(),
+                assignment.getChangeReason(),
+                assignment.getCreatedAt());
+    }
+
+    private String employeeName(Employee employee) {
+        if (employee == null) {
+            return null;
+        }
+        return (employee.getFirstName() + " " + employee.getLastName()).trim();
+    }
+
+    private String trimToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+}

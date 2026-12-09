@@ -66,6 +66,21 @@ public class AttendancePolicyService {
                     request.fullDayMinimumMinutes(),
                     weeklyOffDays,
                     request.maxRegularizationDaysBack(),
+                    Boolean.TRUE.equals(request.compOffEnabled()),
+                    request.compOffExpiryDays() == null
+                            ? AttendancePolicy.DEFAULT_COMP_OFF_EXPIRY_DAYS
+                            : request.compOffExpiryDays(),
+                    request.compOffRequiresApproval() == null
+                            || request.compOffRequiresApproval(),
+                    request.compOffMinWorkedMinutes() == null
+                            ? AttendancePolicy.DEFAULT_COMP_OFF_MIN_WORKED_MINUTES
+                            : request.compOffMinWorkedMinutes(),
+                    request.swapMaxPerMonth() == null
+                            ? AttendancePolicy.DEFAULT_SWAP_MAX_PER_MONTH
+                            : request.swapMaxPerMonth(),
+                    request.swapMinNoticeHours() == null
+                            ? AttendancePolicy.DEFAULT_SWAP_MIN_NOTICE_HOURS
+                            : request.swapMinNoticeHours(),
                     request.description() == null ? null : request.description().trim(),
                     actorId);
             return AttendanceMapper.toResponse(policyRepository.saveAndFlush(policy));

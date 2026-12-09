@@ -136,6 +136,7 @@ describe('LeavePoliciesPage', () => {
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith('/leave/policies', {
         leaveTypeId: 'type-1',
+        leaveCategoryId: null,
         annualEntitlementDays: 12,
         accrualFrequency: 'NONE',
         carryForwardEnabled: false,

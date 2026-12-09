@@ -47,6 +47,9 @@ public class Shift extends BaseTenantEntity {
     @Column(name = "applicable_work_location_id")
     private UUID applicableWorkLocationId;
 
+    @Column(name = "applicable_department_id")
+    private UUID applicableDepartmentId;
+
     @Column(name = "description")
     private String description;
 
@@ -62,6 +65,7 @@ public class Shift extends BaseTenantEntity {
             int breakDurationMinutes,
             int gracePeriodMinutes,
             UUID applicableWorkLocationId,
+            UUID applicableDepartmentId,
             String description,
             UUID actorId) {
         this.shiftId = UUID.randomUUID();
@@ -73,6 +77,7 @@ public class Shift extends BaseTenantEntity {
         this.breakDurationMinutes = breakDurationMinutes;
         this.gracePeriodMinutes = gracePeriodMinutes;
         this.applicableWorkLocationId = applicableWorkLocationId;
+        this.applicableDepartmentId = applicableDepartmentId;
         this.description = description;
     }
 
@@ -84,6 +89,7 @@ public class Shift extends BaseTenantEntity {
             int breakDurationMinutes,
             int gracePeriodMinutes,
             UUID applicableWorkLocationId,
+            UUID applicableDepartmentId,
             String description,
             UUID actorId) {
         this.shiftCode = shiftCode;
@@ -93,6 +99,7 @@ public class Shift extends BaseTenantEntity {
         this.breakDurationMinutes = breakDurationMinutes;
         this.gracePeriodMinutes = gracePeriodMinutes;
         this.applicableWorkLocationId = applicableWorkLocationId;
+        this.applicableDepartmentId = applicableDepartmentId;
         this.description = description;
         touch(actorId);
     }
@@ -135,6 +142,10 @@ public class Shift extends BaseTenantEntity {
 
     public UUID getApplicableWorkLocationId() {
         return applicableWorkLocationId;
+    }
+
+    public UUID getApplicableDepartmentId() {
+        return applicableDepartmentId;
     }
 
     public String getDescription() {

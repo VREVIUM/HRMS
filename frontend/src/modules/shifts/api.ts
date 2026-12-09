@@ -6,8 +6,13 @@ import type {
   Shift,
   ShiftAssignment,
   ShiftAssignmentRequest,
+  RotationAssignment,
+  RotationAssignmentRequest,
+  RotationPattern,
+  RotationPatternRequest,
   ShiftListParams,
   ShiftRequest,
+  ShiftSwap,
 } from './types'
 
 export async function fetchShifts(params: ShiftListParams): Promise<PageResponse<Shift>> {
@@ -94,5 +99,91 @@ export async function endShiftAssignment(
 
 export async function fetchMyShift(): Promise<MyShift> {
   const response = await api.get<MyShift>('/shifts/me')
+  return response.data
+}
+
+export async function fetchRotationPatterns(): Promise<RotationPattern[]> {
+  const response = await api.get<RotationPattern[]>('/shifts/rotation-patterns')
+  return response.data
+}
+
+export async function createRotationPattern(
+  payload: RotationPatternRequest
+): Promise<RotationPattern> {
+  const response = await api.post<RotationPattern>('/shifts/rotation-patterns', payload)
+  return response.data
+}
+
+export async function updateRotationPattern(
+  rotationPatternId: string,
+  payload: RotationPatternRequest
+): Promise<RotationPattern> {
+  const response = await api.put<RotationPattern>(
+    `/shifts/rotation-patterns/${rotationPatternId}`,
+    payload
+  )
+  return response.data
+}
+
+export async function deleteRotationPattern(rotationPatternId: string): Promise<void> {
+  await api.delete(`/shifts/rotation-patterns/${rotationPatternId}`)
+}
+
+export async function fetchRotationAssignments(
+  employeeId: string
+): Promise<RotationAssignment[]> {
+  const response = await api.get<RotationAssignment[]>(
+    '/shifts/rotation-assignments',
+    { params: { employeeId } }
+  )
+  return response.data
+}
+
+export async function assignRotation(
+  payload: RotationAssignmentRequest
+): Promise<RotationAssignment> {
+  const response = await api.post<RotationAssignment>(
+    '/shifts/rotation-assignments',
+    payload
+  )
+  return response.data
+}
+
+export async function fetchShiftSwaps(status?: string): Promise<ShiftSwap[]> {
+  const response = await api.get<ShiftSwap[]>('/shifts/swap', {
+    params: status ? { status } : undefined,
+  })
+  return response.data
+}
+
+export async function createShiftSwap(payload: {
+  targetEmployeeId: string
+  swapDate: string
+  reason: string
+}): Promise<ShiftSwap> {
+  const response = await api.post<ShiftSwap>('/shifts/swap', payload)
+  return response.data
+}
+
+export async function reviewShiftSwap(
+  swapRequestId: string,
+  action: 'approve' | 'reject',
+  remarks?: string
+): Promise<ShiftSwap> {
+  const response = await api.post<ShiftSwap>(
+    `/shifts/swap/${swapRequestId}/${action}`,
+    { remarks: remarks ?? null }
+  )
+  return response.data
+}
+
+export async function cancelShiftSwap(
+  swapRequestId: string,
+  remarks?: string
+): Promise<ShiftSwap> {
+  const response = await api.post<ShiftSwap>(
+    `/shifts/swap/${swapRequestId}/cancel`,
+    { remarks: remarks ?? null }
+  )
   return response.data
 }

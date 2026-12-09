@@ -53,4 +53,17 @@ public interface LeaveLedgerRepository extends JpaRepository<LeaveLedger, UUID> 
             @Param("employeeId") UUID employeeId,
             @Param("leaveTypeId") UUID leaveTypeId,
             @Param("year") int year);
+
+    @Query("""
+            select count(l) > 0 from LeaveLedger l
+            where l.employeeId = :employeeId
+              and l.leaveTypeId = :leaveTypeId
+              and l.entryType = :entryType
+              and l.effectiveDate = :date
+            """)
+    boolean existsEntryOnDate(
+            @Param("employeeId") UUID employeeId,
+            @Param("leaveTypeId") UUID leaveTypeId,
+            @Param("entryType") String entryType,
+            @Param("date") java.time.LocalDate date);
 }

@@ -14,4 +14,7 @@ public interface SysWorkflowTemplateRepository extends JpaRepository<SysWorkflow
     Optional<SysWorkflowTemplate> findByTemplateIdAndIsDeletedFalse(UUID templateId);
 
     boolean existsByTemplateCodeIgnoreCaseAndIsDeletedFalse(String templateCode);
+
+    Optional<SysWorkflowTemplate> findFirstByTemplateCodeAndIsDeletedFalseOrderByVersionDesc(
+            String templateCode);
 }

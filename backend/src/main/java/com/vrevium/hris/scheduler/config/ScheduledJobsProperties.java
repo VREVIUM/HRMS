@@ -21,6 +21,15 @@ public class ScheduledJobsProperties {
     /** 03:00 daily on the application clock; it only deletes expired rows. */
     private String retentionCron = "0 0 3 * * *";
 
+    /** 02:45 every 1 January, tenant-local. */
+    private String leaveCarryForwardCron = "0 45 2 1 1 *";
+
+    /** 01:10 daily, tenant-local, after the previous day closes. */
+    private String overtimeCalculationCron = "0 10 1 * * *";
+
+    /** 01:05 daily, tenant-local. */
+    private String missingPunchDetectionCron = "0 5 1 * * *";
+
     public boolean isEnabled() {
         return enabled;
     }
@@ -51,5 +60,29 @@ public class ScheduledJobsProperties {
 
     public void setRetentionCron(String retentionCron) {
         this.retentionCron = retentionCron;
+    }
+
+    public String getLeaveCarryForwardCron() {
+        return leaveCarryForwardCron;
+    }
+
+    public void setLeaveCarryForwardCron(String leaveCarryForwardCron) {
+        this.leaveCarryForwardCron = leaveCarryForwardCron;
+    }
+
+    public String getOvertimeCalculationCron() {
+        return overtimeCalculationCron;
+    }
+
+    public void setOvertimeCalculationCron(String overtimeCalculationCron) {
+        this.overtimeCalculationCron = overtimeCalculationCron;
+    }
+
+    public String getMissingPunchDetectionCron() {
+        return missingPunchDetectionCron;
+    }
+
+    public void setMissingPunchDetectionCron(String missingPunchDetectionCron) {
+        this.missingPunchDetectionCron = missingPunchDetectionCron;
     }
 }

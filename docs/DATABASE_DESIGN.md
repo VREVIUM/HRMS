@@ -1489,3 +1489,57 @@ employees.
 `refresh_org_chart()`. `DELETE` is not granted on the business tables: the API soft-deletes. The
 encryption key table grants `SELECT, INSERT, UPDATE, DELETE` to the runtime role
 so keys can be rotated, and remains RLS-protected.
+
+## Phase 13: Advanced Time & Leave (Delivered)
+
+Migrations `V56`–`V70` add the following tenant-owned tables. Every table has
+`ENABLE` and `FORCE ROW LEVEL SECURITY` with the standard
+`tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid` policy,
+and the runtime role receives no `DELETE` grant.
+
+| Table | Key columns |
+| --- | --- |
+| `vrmhr_att.att_overtime_policies` | `eligibility_employment_type_ids`, daily/weekly/monthly caps, minimum minutes, weekday/weekend/holiday multipliers, `approval_required`, effective dates |
+| `vrmhr_att.att_overtime_entries` | employee, attendance date, attendance id, policy id, `ot_minutes`, `ot_type`, multiplier, `approval_status`, approver, rejection reason |
+| `vrmhr_att.att_missing_punches` | employee, attendance date, expected/actual check-in and check-out, gap minutes, `punch_status`, `regularization_request_id`, resolver |
+| `vrmhr_lev.lev_leave_encashment_policies` | leave type, max percent, eligibility months, rate (`BASIC`/`GROSS`/`CUSTOM`), custom amount, financial-year applicability |
+| `vrmhr_lev.lev_leave_encashment_requests` | employee, leave type, balance year, days, value, status, reviewer |
+| `vrmhr_lev.lev_leave_approval_workflows` | policy, `sys_workflow_templates` id, version |
+| `vrmhr_lev.lev_leave_approval_stages` | workflow, `stage_order`, stage name, approver type/config, mandatory flag, escalation hours, auto-approve |
+| `vrmhr_shift.shift_rotation_patterns` | code, name, `cycle_days`, `shift_sequence` JSON (`shiftId`, `daysCount`) |
+| `vrmhr_shift.shift_rotation_assignments` | employee, pattern, offset, effective from/to |
+| `vrmhr_shift.shift_swap_requests` | requester, target employee, both assignment ids, swap date, reason, status, reviewer |
+| `vrmhr_lev.lev_maternity_paternity_policies` | leave type, max weeks, eligibility months, salary percent, certificate flag, pre/post delivery weeks |
+
+Schema extensions:
+
+* `att_records.check_in_source` / `check_out_source` now accept `SELF_WEB`,
+  `SELF_MOBILE`, `KIOSK`, `BIOMETRIC`, `API`, `HR_MANUAL`; existing `SELF` and
+  `HR` rows are backfilled. Device/IP/geo columns are nullable.
+* `att_policies` gains comp-off configuration (`comp_off_enabled`,
+  `comp_off_expiry_days`, `comp_off_requires_approval`,
+  `comp_off_min_worked_minutes`) and swap limits (`swap_max_per_month`,
+  `swap_min_notice_hours`).
+* `lev_leave_policies` gains `leave_category_id` linked to
+  `sys_leave_categories`, with a category backfill in `V70`.
+* `shift_shifts` gains `applicable_department_id`; assignment validates that the
+  employee's department matches when set, in addition to work location.
+* `lev_leave_requests` gains `workflow_id` and `current_stage_order`;
+  `lev_leave_approvals` gains `stage_id` and `stage_order`.
+* `lev_leave_policies.last_carry_forward_run_at` makes the yearly carry-forward
+  job idempotent per policy.
+* `lev_leave_ledger.entry_type` adds `CARRY_FORWARD_IN`, `CARRY_FORWARD_OUT`,
+  `EXPIRY`, and `ENCASHMENT`.
+
+Scheduler registrations: `LEAVE_CARRY_FORWARD` (1 January, default
+`0 45 2 1 1 *`), `OVERTIME_CALCULATION` (daily `0 10 1 * * *`), and
+`MISSING_PUNCH_DETECTION` (daily `0 5 1 * * *`). All are disabled by default via
+`SCHEDULER_ENABLED=false` and can be triggered per tenant through
+`POST /api/v1/scheduler/jobs/{jobName}/run`.
+
+`V70` seeds the Indian leave-category defaults (including compensatory and
+maternity), maps existing policies to categories, seeds the
+`STANDARD_SINGLE_STAGE` and `MULTI_STAGE_MANAGER_HR` workflow templates, creates
+a default workflow for existing policies, and adds the Phase 13 audit actions
+and `SHIFT_SWAP_CREATE` / `SHIFT_SWAP_REVIEW` permissions. The script is
+idempotent.

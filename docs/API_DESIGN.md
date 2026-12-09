@@ -2370,3 +2370,82 @@ the organization read set and `ORG_CHART_READ`.
 | `EXIT_ALREADY_INITIATED` | 409 | An open exit process exists |
 | `LIFECYCLE_EVENT_ALREADY_RECORDED` | 409 | Same event type and effective date already recorded |
 | `NOT_FOUND` | 404 | Unknown resource, or a resource in another tenant |
+
+## Phase 13 Endpoints
+
+Phase 13 adds advanced time and leave configuration. Every response stays within
+the caller's tenant through RLS; an id from another tenant returns `404`.
+
+### Overtime
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| GET | `/attendance/policies/overtime` | `ATTENDANCE_POLICY_READ` | Current policy or `null` |
+| PUT | `/attendance/policies/overtime` | `ATTENDANCE_POLICY_WRITE` | Caps in minutes and weekday/weekend/holiday multipliers |
+| GET | `/attendance/overtime?employeeId&from&to&status` | `ATTENDANCE_READ` | Entries; both dates are required for a bounded list |
+| POST | `/attendance/overtime/{id}/approve` | `ATTENDANCE_WRITE` | PENDING -> APPROVED |
+| POST | `/attendance/overtime/{id}/reject` | `ATTENDANCE_WRITE` | PENDING -> REJECTED with a reason |
+
+### Missing punches
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| GET | `/attendance/missing-punches?from&to&status&employeeId` | `ATTENDANCE_READ` | `AUTO_DETECTED`, `REGULARIZED`, `IGNORED` |
+| POST | `/attendance/missing-punches/{id}/regularize` | `ATTENDANCE_WRITE` | Links an existing regularization request and marks the row `REGULARIZED` |
+
+### Leave approval workflow
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| GET | `/leave/policies/{id}/workflow` | `LEAVE_POLICY_READ` | Stages ordered by `stageOrder`; equal order = parallel |
+| PUT | `/leave/policies/{id}/workflow` | `LEAVE_POLICY_WRITE` | Replaces stages, bumps the workflow version |
+
+Stage fields: `stageOrder`, `stageName`, `approverType`
+(`MANAGER`, `SKIP_LEVEL`, `HR`, `DESIGNATION`, `USER_GROUP`), `approverConfig`,
+`isMandatory`, `escalationHours`, `autoApproveOnEscalation`. A policy created
+with `requiresHrFinalApproval` gets the two-stage manager -> HR default; other
+policies get one manager stage. Requests are deducted from the ledger only when
+the final mandatory stage approves.
+
+### Encashment
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| GET/POST | `/leave/encashment/policies` | `LEAVE_BALANCE_ADJUST` | One policy per leave type |
+| PUT | `/leave/encashment/policies/{id}` | `LEAVE_BALANCE_ADJUST` | Percent, eligibility months, rate |
+| GET/POST | `/leave/encashment` | `LEAVE_BALANCE_ADJUST` | List or create a request |
+| POST | `/leave/encashment/{id}/approve` | `LEAVE_BALANCE_ADJUST` | Posts an `ENCASHMENT` ledger entry |
+| POST | `/leave/encashment/{id}/reject` | `LEAVE_BALANCE_ADJUST` | Reason required |
+
+Encashment approval records the leave value only. Payroll payout and salary
+calculations remain out of scope.
+
+### Shift rotation and swap
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| GET/POST | `/shifts/rotation-patterns` | `SHIFT_READ` / `SHIFT_WRITE` | Sequence must add up to `cycleDays` |
+| PUT/DELETE | `/shifts/rotation-patterns/{id}` | `SHIFT_WRITE` | Assigned patterns cannot be deleted |
+| POST | `/shifts/rotation-assignments` | `SHIFT_ASSIGNMENT_WRITE` | Offset, effective dates, no overlaps |
+| GET | `/shifts/rotation-assignments?employeeId` | `SHIFT_ASSIGNMENT_READ` | Assignment history |
+| PATCH | `/shifts/rotation-assignments/{id}/end` | `SHIFT_ASSIGNMENT_WRITE` | Set `effectiveTo` |
+| GET | `/shifts/rotation-assignments/resolve?employeeId&date` | `SHIFT_READ` | Resolved shift and cycle day |
+| POST | `/shifts/swap` | `SHIFT_SWAP_CREATE` | Employee requests a one-day swap |
+| GET | `/shifts/swap?status` | `SHIFT_SWAP_CREATE` / `SHIFT_SWAP_REVIEW` | Employees see their own; reviewers see all |
+| POST | `/shifts/swap/{id}/approve` | `SHIFT_SWAP_REVIEW` | HR/tenant admin or a manager of either employee |
+| POST | `/shifts/swap/{id}/reject` | `SHIFT_SWAP_REVIEW` | Reason optional |
+| POST | `/shifts/swap/{id}/cancel` | `SHIFT_SWAP_CREATE` | Requester only, while pending |
+
+Shift resolution order is: an approved swap on the date (both employees work
+each other's shift), then the active rotation assignment, then the plain
+effective-dated assignment. Rotation assignments and swap requests reject
+overlaps and respect the attendance policy's notice and monthly limits.
+
+### Statutory leave
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| GET/PUT | `/leave/policies/maternity-paternity` | `LEAVE_POLICY_READ` / `LEAVE_POLICY_WRITE` | Weeks, eligibility, salary percent, certificate, pre/post delivery split |
+
+Leave policies also accept an optional `leaveCategoryId` from
+`GET /platform/leave-categories` for statutory reporting.

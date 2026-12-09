@@ -42,8 +42,22 @@ export interface AttendanceRecord {
   expectedEndAt: string | null
   checkInAt: string | null
   checkOutAt: string | null
-  checkInSource: 'SELF' | 'HR' | null
-  checkOutSource: 'SELF' | 'HR' | null
+  checkInSource:
+    | 'SELF_WEB'
+    | 'SELF_MOBILE'
+    | 'KIOSK'
+    | 'BIOMETRIC'
+    | 'API'
+    | 'HR_MANUAL'
+    | null
+  checkOutSource:
+    | 'SELF_WEB'
+    | 'SELF_MOBILE'
+    | 'KIOSK'
+    | 'BIOMETRIC'
+    | 'API'
+    | 'HR_MANUAL'
+    | null
   breakMinutes: number
   workedMinutes: number | null
   lateMinutes: number
@@ -142,6 +156,12 @@ export interface AttendancePolicy {
   fullDayMinimumMinutes: number
   weeklyOffDays: number[]
   maxRegularizationDaysBack: number
+  compOffEnabled: boolean
+  compOffExpiryDays: number
+  compOffRequiresApproval: boolean
+  compOffMinWorkedMinutes: number
+  swapMaxPerMonth: number
+  swapMinNoticeHours: number
   description: string | null
   active: boolean
   createdAt: string
@@ -158,6 +178,12 @@ export interface AttendancePolicyRequest {
   fullDayMinimumMinutes: number
   weeklyOffDays: number[]
   maxRegularizationDaysBack: number
+  compOffEnabled?: boolean
+  compOffExpiryDays?: number
+  compOffRequiresApproval?: boolean
+  compOffMinWorkedMinutes?: number
+  swapMaxPerMonth?: number
+  swapMinNoticeHours?: number
   description?: string | null
 }
 
@@ -233,4 +259,74 @@ export interface AttendancePeriodLock {
   reopenedAt: string | null
   reopenedBy: string | null
   createdAt: string
+}
+
+export type OvertimeType = 'WEEKDAY' | 'WEEKEND' | 'HOLIDAY'
+export type OvertimeStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
+
+export interface OvertimePolicy {
+  overtimePolicyId: string
+  policyName: string
+  eligibilityEmploymentTypeIds: string[] | null
+  dailyCapMinutes: number
+  weeklyCapMinutes: number
+  monthlyCapMinutes: number
+  minimumOtMinutes: number
+  weekdayMultiplier: number
+  weekendMultiplier: number
+  holidayMultiplier: number
+  approvalRequired: boolean
+  effectiveFrom: string
+  active: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface OvertimePolicyRequest {
+  policyName: string
+  eligibilityEmploymentTypeIds?: string[] | null
+  dailyCapMinutes: number
+  weeklyCapMinutes: number
+  monthlyCapMinutes: number
+  minimumOtMinutes: number
+  weekdayMultiplier: number
+  weekendMultiplier: number
+  holidayMultiplier: number
+  approvalRequired: boolean
+  effectiveFrom: string
+}
+
+export interface OvertimeEntry {
+  overtimeEntryId: string
+  employeeId: string
+  employeeCode: string | null
+  employeeName: string | null
+  attendanceDate: string
+  otMinutes: number
+  otType: OvertimeType
+  multiplier: number
+  approvalStatus: OvertimeStatus
+  approvedBy: string | null
+  approvedAt: string | null
+  rejectionReason: string | null
+  calculatedAt: string
+}
+
+export interface MissingPunch {
+  missingPunchId: string
+  employeeId: string
+  employeeCode: string | null
+  employeeName: string | null
+  attendanceDate: string
+  expectedCheckInAt: string | null
+  expectedCheckOutAt: string | null
+  actualCheckInAt: string | null
+  actualCheckOutAt: string | null
+  gapInMinutes: number | null
+  gapOutMinutes: number | null
+  punchStatus: 'AUTO_DETECTED' | 'REGULARIZED' | 'IGNORED'
+  detectedAt: string
+  regularizationRequestId: string | null
+  resolvedBy: string | null
+  resolvedAt: string | null
 }

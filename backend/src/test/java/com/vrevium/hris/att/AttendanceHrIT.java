@@ -53,8 +53,8 @@ class AttendanceHrIT extends AttendanceITSupport {
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         JsonNode record = created.getBody();
         assertThat(record.get("status").asText()).isEqualTo("PRESENT");
-        assertThat(record.get("checkInSource").asText()).isEqualTo("HR");
-        assertThat(record.get("checkOutSource").asText()).isEqualTo("HR");
+        assertThat(record.get("checkInSource").asText()).isEqualTo("HR_MANUAL");
+        assertThat(record.get("checkOutSource").asText()).isEqualTo("HR_MANUAL");
         assertThat(record.get("workedMinutes").asInt()).isEqualTo(530);
         assertThat(record.get("lateMinutes").asInt()).isEqualTo(5);
         assertThat(record.get("earlyDepartureMinutes").asInt()).isZero();

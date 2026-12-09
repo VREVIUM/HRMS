@@ -11,6 +11,8 @@ import com.vrevium.hris.lev.repository.LeavePolicyRepository;
 import com.vrevium.hris.lev.repository.LeaveTypeRepository;
 import com.vrevium.hris.lev.validation.LeaveValidation;
 import com.vrevium.hris.org.repository.WorkLocationRepository;
+import com.vrevium.hris.platform.entity.SysLeaveCategory;
+import com.vrevium.hris.platform.repository.SysLeaveCategoryRepository;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -33,6 +35,8 @@ public class LeavePolicyService {
     private final LeavePolicyRepository policyRepository;
     private final LeaveTypeRepository typeRepository;
     private final WorkLocationRepository workLocationRepository;
+    private final SysLeaveCategoryRepository categoryRepository;
+    private final LeaveWorkflowService workflowService;
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final AuditService auditService;
@@ -41,12 +45,16 @@ public class LeavePolicyService {
             LeavePolicyRepository policyRepository,
             LeaveTypeRepository typeRepository,
             WorkLocationRepository workLocationRepository,
+            SysLeaveCategoryRepository categoryRepository,
+            LeaveWorkflowService workflowService,
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
             AuditService auditService) {
         this.policyRepository = policyRepository;
         this.typeRepository = typeRepository;
         this.workLocationRepository = workLocationRepository;
+        this.categoryRepository = categoryRepository;
+        this.workflowService = workflowService;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
         this.auditService = auditService;
@@ -59,9 +67,18 @@ public class LeavePolicyService {
             List<LeavePolicy> policies = policyRepository.search(leaveTypeId, workLocationId);
             Map<UUID, LeaveType> types = typeMap(
                     policies.stream().map(LeavePolicy::getLeaveTypeId).toList());
+            Map<UUID, SysLeaveCategory> categories = categoryMap(
+                    policies.stream().map(LeavePolicy::getLeaveCategoryId).toList());
             return policies.stream()
-                    .map(policy -> LeaveMapper.toResponse(
-                            policy, types.get(policy.getLeaveTypeId())))
+                    .map(policy -> {
+                        SysLeaveCategory category = policy.getLeaveCategoryId() == null
+                                ? null : categories.get(policy.getLeaveCategoryId());
+                        return LeaveMapper.toResponse(
+                                policy,
+                                types.get(policy.getLeaveTypeId()),
+                                category == null ? null : category.getCode(),
+                                category == null ? null : category.getName());
+                    })
                     .toList();
         });
     }
@@ -78,6 +95,7 @@ public class LeavePolicyService {
             LeavePolicy policy = new LeavePolicy(
                     tenantId,
                     values.leaveTypeId(),
+                    values.leaveCategoryId(),
                     values.annualEntitlementDays(),
                     values.accrualFrequency(),
                     values.carryForwardEnabled(),
@@ -96,6 +114,7 @@ public class LeavePolicyService {
             }
             try {
                 LeavePolicy saved = policyRepository.saveAndFlush(policy);
+                workflowService.ensureDefaultWorkflow(tenantId, saved, actorId);
                 auditService.record("LEAVE_POLICY_CREATED", "LEAVE_POLICY",
                         saved.getLeavePolicyId(),
                         Map.of("leaveTypeId", saved.getLeaveTypeId()));
@@ -126,6 +145,7 @@ public class LeavePolicyService {
             ensureNoOverlap(values, leavePolicyId);
             boolean active = request.active() == null ? policy.isActive() : request.active();
             policy.update(
+                    values.leaveCategoryId(),
                     values.annualEntitlementDays(),
                     values.accrualFrequency(),
                     values.carryForwardEnabled(),
@@ -277,8 +297,13 @@ public class LeavePolicyService {
                         request.applicableWorkLocationId()).isEmpty()) {
             throw LeaveValidation.notFound("Work location");
         }
+        if (request.leaveCategoryId() != null
+                && categoryRepository.findById(request.leaveCategoryId()).isEmpty()) {
+            throw LeaveValidation.notFound("Leave category");
+        }
         return new ValidatedPolicy(
                 request.leaveTypeId(),
+                request.leaveCategoryId(),
                 entitlement,
                 accrual,
                 carryForward,
@@ -293,6 +318,18 @@ public class LeavePolicyService {
                 request.effectiveTo());
     }
 
+    private Map<UUID, SysLeaveCategory> categoryMap(List<UUID> categoryIds) {
+        List<UUID> distinct = categoryIds.stream()
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        if (distinct.isEmpty()) {
+            return Map.of();
+        }
+        return categoryRepository.findAllById(distinct).stream()
+                .collect(Collectors.toMap(SysLeaveCategory::getLeaveCategoryId, Function.identity()));
+    }
+
     private Map<UUID, LeaveType> typeMap(List<UUID> typeIds) {
         List<UUID> distinct = typeIds.stream().distinct().toList();
         if (distinct.isEmpty()) {
@@ -304,6 +341,7 @@ public class LeavePolicyService {
 
     private record ValidatedPolicy(
             UUID leaveTypeId,
+            UUID leaveCategoryId,
             BigDecimal annualEntitlementDays,
             String accrualFrequency,
             boolean carryForwardEnabled,

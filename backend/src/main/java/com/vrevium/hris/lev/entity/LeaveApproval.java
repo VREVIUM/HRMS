@@ -51,6 +51,12 @@ public class LeaveApproval {
     @Column(name = "remarks", updatable = false)
     private String remarks;
 
+    @Column(name = "stage_id", updatable = false)
+    private UUID stageId;
+
+    @Column(name = "stage_order", updatable = false)
+    private Integer stageOrder;
+
     protected LeaveApproval() {
     }
 
@@ -61,6 +67,18 @@ public class LeaveApproval {
             UUID actedBy,
             Instant actedAt,
             String remarks) {
+        this(tenantId, leaveRequestId, action, actedBy, actedAt, remarks, null, null);
+    }
+
+    public LeaveApproval(
+            UUID tenantId,
+            UUID leaveRequestId,
+            String action,
+            UUID actedBy,
+            Instant actedAt,
+            String remarks,
+            UUID stageId,
+            Integer stageOrder) {
         this.leaveApprovalId = UUID.randomUUID();
         this.tenantId = tenantId;
         this.leaveRequestId = leaveRequestId;
@@ -71,6 +89,8 @@ public class LeaveApproval {
         this.createdAt = Instant.now();
         this.rowVersion = 1;
         this.remarks = remarks;
+        this.stageId = stageId;
+        this.stageOrder = stageOrder;
     }
 
     public UUID getLeaveApprovalId() {
@@ -111,5 +131,13 @@ public class LeaveApproval {
 
     public String getRemarks() {
         return remarks;
+    }
+
+    public UUID getStageId() {
+        return stageId;
+    }
+
+    public Integer getStageOrder() {
+        return stageOrder;
     }
 }

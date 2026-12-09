@@ -54,6 +54,12 @@ const policySchema = z.object({
     .refine((value) => Number(value) >= 0 && Number(value) <= 365, {
       message: 'Regularization window must be between 0 and 365 days',
     }),
+  compOffEnabled: z.boolean(),
+  compOffExpiryDays: z.string(),
+  compOffRequiresApproval: z.boolean(),
+  compOffMinWorkedMinutes: z.string(),
+  swapMaxPerMonth: z.string(),
+  swapMinNoticeHours: z.string(),
   description: z.string().max(2000, 'Description supports up to 2000 characters'),
 })
 
@@ -69,6 +75,12 @@ const emptyPolicy: PolicyFormValues = {
   fullDayMinimumMinutes: '480',
   weeklyOffDays: [6, 7],
   maxRegularizationDaysBack: '7',
+  compOffEnabled: false,
+  compOffExpiryDays: '90',
+  compOffRequiresApproval: false,
+  compOffMinWorkedMinutes: '480',
+  swapMaxPerMonth: '4',
+  swapMinNoticeHours: '24',
   description: '',
 }
 
@@ -127,6 +139,12 @@ export function AttendancePolicyPage() {
         fullDayMinimumMinutes: String(policy.fullDayMinimumMinutes),
         weeklyOffDays: policy.weeklyOffDays,
         maxRegularizationDaysBack: String(policy.maxRegularizationDaysBack),
+        compOffEnabled: policy.compOffEnabled,
+        compOffExpiryDays: String(policy.compOffExpiryDays),
+        compOffRequiresApproval: policy.compOffRequiresApproval,
+        compOffMinWorkedMinutes: String(policy.compOffMinWorkedMinutes),
+        swapMaxPerMonth: String(policy.swapMaxPerMonth),
+        swapMinNoticeHours: String(policy.swapMinNoticeHours),
         description: policy.description ?? '',
       })
     }
@@ -144,6 +162,12 @@ export function AttendancePolicyPage() {
         fullDayMinimumMinutes: Number(values.fullDayMinimumMinutes),
         weeklyOffDays: values.weeklyOffDays,
         maxRegularizationDaysBack: Number(values.maxRegularizationDaysBack),
+        compOffEnabled: values.compOffEnabled,
+        compOffExpiryDays: Number(values.compOffExpiryDays),
+        compOffRequiresApproval: values.compOffRequiresApproval,
+        compOffMinWorkedMinutes: Number(values.compOffMinWorkedMinutes),
+        swapMaxPerMonth: Number(values.swapMaxPerMonth),
+        swapMinNoticeHours: Number(values.swapMinNoticeHours),
         description: values.description.trim() || null,
       }),
     onSuccess: () => {
@@ -267,6 +291,60 @@ export function AttendancePolicyPage() {
                 disabled={!canWrite}
                 error={errors.maxRegularizationDaysBack?.message}
                 {...register('maxRegularizationDaysBack')}
+              />
+              <label className="flex items-center gap-2 text-sm font-medium text-text-secondary">
+                <input
+                  type="checkbox"
+                  disabled={!canWrite}
+                  className="h-4 w-4 rounded border-border-default text-brand-blue"
+                  {...register('compOffEnabled')}
+                />
+                Compensatory off enabled
+              </label>
+              <TextField
+                label="Comp-off expiry (days)"
+                type="number"
+                min={0}
+                max={365}
+                disabled={!canWrite}
+                error={errors.compOffExpiryDays?.message}
+                {...register('compOffExpiryDays')}
+              />
+              <TextField
+                label="Comp-off minimum worked (minutes)"
+                type="number"
+                min={1}
+                max={1440}
+                disabled={!canWrite}
+                error={errors.compOffMinWorkedMinutes?.message}
+                {...register('compOffMinWorkedMinutes')}
+              />
+              <label className="flex items-center gap-2 text-sm font-medium text-text-secondary">
+                <input
+                  type="checkbox"
+                  disabled={!canWrite}
+                  className="h-4 w-4 rounded border-border-default text-brand-blue"
+                  {...register('compOffRequiresApproval')}
+                />
+                Comp-off needs approval
+              </label>
+              <TextField
+                label="Maximum swaps per month"
+                type="number"
+                min={0}
+                max={31}
+                disabled={!canWrite}
+                error={errors.swapMaxPerMonth?.message}
+                {...register('swapMaxPerMonth')}
+              />
+              <TextField
+                label="Swap notice (hours)"
+                type="number"
+                min={0}
+                max={720}
+                disabled={!canWrite}
+                error={errors.swapMinNoticeHours?.message}
+                {...register('swapMinNoticeHours')}
               />
             </div>
 

@@ -78,6 +78,12 @@ public class LeaveRequest extends BaseTenantEntity {
     @Column(name = "cancellation_reason")
     private String cancellationReason;
 
+    @Column(name = "workflow_id")
+    private UUID workflowId;
+
+    @Column(name = "current_stage_order")
+    private Integer currentStageOrder;
+
     protected LeaveRequest() {
     }
 
@@ -111,6 +117,22 @@ public class LeaveRequest extends BaseTenantEntity {
      * when a shift or holiday changes between apply and approve. The approval
      * value is authoritative and overwrites the apply-time snapshot.
      */
+    public void assignWorkflow(UUID workflowId, int firstStageOrder, UUID actorId) {
+        this.workflowId = workflowId;
+        this.currentStageOrder = firstStageOrder;
+        touch(actorId);
+    }
+
+    public void advanceStage(int stageOrder, UUID actorId) {
+        this.currentStageOrder = stageOrder;
+        touch(actorId);
+    }
+
+    public void clearStage(UUID actorId) {
+        this.currentStageOrder = null;
+        touch(actorId);
+    }
+
     public void updateTotalDays(BigDecimal totalDays, UUID actorId) {
         this.totalDays = totalDays;
         touch(actorId);
@@ -206,5 +228,13 @@ public class LeaveRequest extends BaseTenantEntity {
 
     public String getCancellationReason() {
         return cancellationReason;
+    }
+
+    public UUID getWorkflowId() {
+        return workflowId;
+    }
+
+    public Integer getCurrentStageOrder() {
+        return currentStageOrder;
     }
 }

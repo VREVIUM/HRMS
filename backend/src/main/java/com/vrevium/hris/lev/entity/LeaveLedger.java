@@ -26,10 +26,12 @@ public class LeaveLedger {
     public static final String ENTRY_CARRY_FORWARD_IN = "CARRY_FORWARD_IN";
     public static final String ENTRY_CARRY_FORWARD_OUT = "CARRY_FORWARD_OUT";
     public static final String ENTRY_EXPIRY = "EXPIRY";
+    public static final String ENTRY_ENCASHMENT = "ENCASHMENT";
 
     public static final String REFERENCE_LEAVE_REQUEST = "LEAVE_REQUEST";
     public static final String REFERENCE_MANUAL = "MANUAL";
     public static final String REFERENCE_SYSTEM = "SYSTEM";
+    public static final String REFERENCE_ENCASHMENT_REQUEST = "ENCASHMENT_REQUEST";
 
     @Id
     @Column(name = "leave_ledger_id", nullable = false, updatable = false)
