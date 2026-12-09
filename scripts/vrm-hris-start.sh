@@ -1,36 +1,63 @@
 #!/usr/bin/env bash
 # =============================================================================
-# vrm-hris-start.sh - Vrevium HRIS Universal Launcher (Linux)
+# vrm-hris-start.sh - Vrevium HRIS Universal Launcher (Linux/macOS)
 # =============================================================================
-# Universal menu-driven script to manage Vrevium HRIS stack.
-# Identical functionality to vrm-hris-start.ps1 (Windows PowerShell).
+# Menu-driven management for the Vrevium HRIS development stack. Provides the
+# same actions as vrm-hris-start.ps1:
+#   * start/stop/status for database, backend and frontend
+#   * start-all / stop-all / restart-all
+#   * backup / list / restore
+#   * standalone Flyway migrations (menu option 21)
+#
+# The launcher is safe to run repeatedly: migrations run before the backend,
+# the restricted runtime role is created/repaired automatically, runtime grants
+# are re-applied after a restore, and secrets never appear on Java's argv.
+#
+# Exit codes: 0 ok, 1 error, 2 usage, 3 config, 4 dependency, 5 timeout, 6 port.
 # =============================================================================
 
 set -Eeuo pipefail
 
-# ─── Colors & Logging ────────────────────────────────────────────────────────
+# -----------------------------------------------------------------------------
+# Colors and logging
+# -----------------------------------------------------------------------------
 if [[ -t 1 ]]; then
     C_RESET='\033[0m'; C_RED='\033[31m'; C_GREEN='\033[32m'; C_YELLOW='\033[33m'
     C_BLUE='\033[34m'; C_CYAN='\033[36m'; C_GRAY='\033[90m'; C_BOLD='\033[1m'
 else
-    C_RESET=''; C_RED=''; C_GREEN=''; C_YELLOW=''; C_BLUE=''; C_CYAN=''; C_GRAY=''; C_BOLD=''
+    C_RESET=''; C_RED=''; C_GREEN=''; C_YELLOW=''; C_BLUE=''
+    C_CYAN=''; C_GRAY=''; C_BOLD=''
 fi
 
 log() {
-    local comp="$1" msg="$2" level="${3:-INFO}" ts
-    ts=$(date '+%H:%M:%S')
-    local color="$C_RESET"
+    local comp="$1" msg="$2" level="${3:-INFO}" color="$C_GREEN"
     case "$level" in
-        INFO)  color="$C_GREEN" ;;
         WARN)  color="$C_YELLOW" ;;
         ERROR) color="$C_RED" ;;
         DEBUG) color="$C_GRAY" ;;
     esac
-    printf '%b%s%b [%s][%s] %s%b\n' "$color" "$ts" "$C_RESET" "vrm" "$comp" "$msg" "$C_RESET"
+    printf '%b%s [vrm][%s] %s%b\n' "$color" "$(date '+%H:%M:%S')" "$comp" "$msg" "$C_RESET"
 }
-mask() { local v="$1" vis="${2:-4}"; [[ -z "$v" ]] && { echo '****'; return; }; [[ ${#v} -le $((vis*2)) ]] && { echo '****'; return; }; echo "${v:0:vis}****${v: -vis}"; }
 
-# ─── Paths ────────────────────────────────────────────────────────────────────
+section() {
+    printf '\n%b  %s%b\n' "$C_YELLOW" "${1^^}" "$C_RESET"
+    printf '%b  ----------------------------------------------------%b\n' "$C_GRAY" "$C_RESET"
+}
+
+rule() {
+    local text="$1" color="${2:-$C_CYAN}"
+    printf '%b%s%b\n' "$color" "$text" "$C_RESET"
+}
+
+fail() {
+    local message="$1" code="${2:-1}"
+    log "error" "$message" "ERROR"
+    exit "$code"
+}
+
+# -----------------------------------------------------------------------------
+# Paths and constants
+# -----------------------------------------------------------------------------
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 BACKEND_DIR="$REPO_ROOT/backend"
@@ -47,428 +74,959 @@ FE_ENV_EXAMPLE="$FRONTEND_DIR/.env.example"
 PID_DIR="$REPO_ROOT/tmp/pids"
 LOG_DIR="$REPO_ROOT/tmp/logs"
 BACKUP_DIR="$REPO_ROOT/backups"
-
 mkdir -p "$PID_DIR" "$LOG_DIR" "$BACKUP_DIR"
 
-# ─── PID Management ──────────────────────────────────────────────────────────
-pid_file() { echo "$PID_DIR/$1.pid"; }
-log_file() { echo "$LOG_DIR/$1.log"; }
+CONTAINER="vrevium-hris-postgres"
+DB_NAME="vrevium_hris"
+IN_MENU=0
+MIGRATIONS_RAN=0
+DB_PASSWORD_MISMATCH=0
+OPT_BACKUP_FILE=""
+BACKEND_JAR=""
+RESTORE_FILE=""
 
-save_pid() { echo "$2" > "$(pid_file "$1")"; }
-load_pid() { local f=$(pid_file "$1"); [[ -f "$f" ]] && cat "$f" || echo ""; }
+pid_file() { printf '%s' "$PID_DIR/$1.pid"; }
+log_file() { printf '%s' "$LOG_DIR/$1.log"; }
+
+# -----------------------------------------------------------------------------
+# Process and port helpers
+# -----------------------------------------------------------------------------
+save_pid() {
+    printf '%s\n' "$2" > "$(pid_file "$1")"
+}
+
+load_pid() {
+    local file
+    file="$(pid_file "$1")"
+    [[ -f "$file" ]] || return 0
+    local value
+    value="$(head -n 1 "$file" 2>/dev/null | tr -dc '0-9' || true)"
+    [[ -n "$value" ]] && printf '%s' "$value"
+}
+
 remove_pid() { rm -f "$(pid_file "$1")"; }
 
-is_running() { local pid="$1"; [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; }
+is_running() {
+    local pid="${1:-}"
+    [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null
+}
 
 stop_by_pid() {
-    local name="$1" pid
-    pid=$(load_pid "$name")
+    local name="$1" pid t=0
+    pid="$(load_pid "$name")"
     if [[ -n "$pid" ]] && is_running "$pid"; then
-        kill -TERM "$pid" 2>/dev/null
-        local t=0
-        while is_running "$pid" && [[ $t -lt 10 ]]; do sleep 1; t=$((t+1)); done
-        is_running "$pid" && kill -KILL "$pid" 2>/dev/null
+        kill -TERM "$pid" 2>/dev/null || true
+        while is_running "$pid" && [[ $t -lt 10 ]]; do sleep 1; t=$((t + 1)); done
+        if is_running "$pid"; then kill -KILL "$pid" 2>/dev/null || true; fi
         log "$name" "Stopped (PID $pid)"
-        return 0
     fi
-    log "$name" "Not running" "WARN"
-    return 0
+    remove_pid "$name"
 }
 
 port_owner() {
     local port="$1" pid=""
     if command -v ss >/dev/null 2>&1; then
-        pid=$(ss -ltnpH "sport = :$port" 2>/dev/null | sed -n 's/.*pid=\([0-9]\+\).*/\1/p' | head -1 || true)
+        pid="$(ss -ltnpH "sport = :$port" 2>/dev/null | sed -n 's/.*pid=\([0-9]\+\).*/\1/p' | head -1 || true)"
     fi
     if [[ -z "$pid" ]] && command -v lsof >/dev/null 2>&1; then
-        pid=$(lsof -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null | head -1 || true)
+        pid="$(lsof -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null | head -1 || true)"
     fi
     if [[ -z "$pid" ]] && command -v fuser >/dev/null 2>&1; then
-        pid=$(fuser -n tcp "$port" 2>/dev/null | tr -dc '0-9' || true)
+        pid="$(fuser -n tcp "$port" 2>/dev/null | tr -dc '0-9' || true)"
     fi
-    echo "$pid"
+    printf '%s' "$pid"
 }
 
-assert_port_free() {
-    local port="$1" name="$2" owner tracked
-    owner=$(port_owner "$port")
-    [[ -z "$owner" ]] && return 0
-    tracked=$(load_pid "$name")
-    if [[ -n "$tracked" ]] && is_running "$tracked"; then
-        if [[ "$owner" != "$tracked" ]]; then save_pid "$name" "$owner"; fi
-        log "$name" "Already running (PID $owner) on port $port"
-        return 1
+wait_port_free() {
+    local port="$1" timeout="${2:-20}" t=0
+    while [[ $t -lt $timeout ]]; do
+        [[ -z "$(port_owner "$port")" ]] && return 0
+        sleep 1
+        t=$((t + 1))
+    done
+    [[ -z "$(port_owner "$port")" ]]
+}
+
+process_args() {
+    local pid="$1"
+    ps -p "$pid" -o args= 2>/dev/null || true
+}
+
+process_name() {
+    local pid="$1" name
+    name="$(ps -p "$pid" -o comm= 2>/dev/null || true)"
+    if [[ -n "$name" ]]; then
+        basename "$name" 2>/dev/null || printf '%s' "$name"
     fi
-    log "$name" "Port $port is already in use by PID $owner (untracked). Run 'Stop All' or stop that process first." "ERROR"
-    exit 6
 }
 
 stop_port_owner() {
-    local port="$1" name="$2" owner t=0
-    owner=$(port_owner "$port")
+    local port="$1" name="$2"; shift 2
+    local allowed=("$@") owner pname args ok t=0
+    owner="$(port_owner "$port")"
     [[ -z "$owner" ]] && return 0
-    is_running "$owner" || return 0
-    kill -TERM "$owner" 2>/dev/null || true
-    while is_running "$owner" && [[ $t -lt 5 ]]; do sleep 1; t=$((t+1)); done
-    if is_running "$owner"; then
-        kill -KILL "$owner" 2>/dev/null || true
-    fi
-    if is_running "$owner"; then
-        log "$name" "Could not stop process PID $owner on port $port" "WARN"
+    is_running "$owner" || { sleep 1; return 0; }
+
+    pname="$(process_name "$owner")"
+    args="$(process_args "$owner")"
+    ok=0
+    if [[ ${#allowed[@]} -eq 0 ]]; then
+        ok=1
     else
+        local item
+        for item in "${allowed[@]}"; do
+            [[ "$pname" == "$item" ]] && ok=1
+        done
+        [[ "$args" == *vrevium* ]] && ok=1
+    fi
+    if [[ $ok -ne 1 ]]; then
+        log "$name" "Port $port is held by unrelated PID $owner ($pname); not stopping it." "WARN"
+        return 0
+    fi
+
+    kill -TERM "$owner" 2>/dev/null || true
+    while is_running "$owner" && [[ $t -lt 10 ]]; do sleep 1; t=$((t + 1)); done
+    is_running "$owner" && kill -KILL "$owner" 2>/dev/null || true
+    if wait_port_free "$port" 10; then
         log "$name" "Stopped process holding port $port (PID $owner)"
+    else
+        log "$name" "Port $port is still in use by PID $owner." "WARN"
     fi
 }
 
-# ─── Environment Loading ─────────────────────────────────────────────────────
+# -----------------------------------------------------------------------------
+# Environment loading
+# -----------------------------------------------------------------------------
+read_env_file() {
+    local file="$1" line key value
+    [[ -f "$file" ]] || return 0
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        line="${line%$'\r'}"
+        line="${line#"${line%%[![:space:]]*}"}"
+        [[ -z "$line" || "$line" == \#* ]] && continue
+        [[ "$line" =~ ^(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=(.*)$ ]] || continue
+        key="${BASH_REMATCH[2]}"
+        value="${BASH_REMATCH[3]}"
+        value="${value#"${value%%[![:space:]]*}"}"
+        value="${value%"${value##*[![:space:]]}"}"
+        if [[ "$value" == \"*\" && ${#value} -ge 2 ]]; then
+            value="${value:1:${#value}-2}"
+        elif [[ "$value" == \'*\' && ${#value} -ge 2 ]]; then
+            value="${value:1:${#value}-2}"
+        else
+            value="${value%%[[:space:]]#*}"
+            value="${value%"${value##*[![:space:]]}"}"
+        fi
+        [[ -n "$key" && -n "$value" ]] || continue
+        export "$key=$value"
+    done < "$file"
+}
+
 load_env_files() {
-    # Backend .env
-    [[ -f "$BE_ENV" ]] || { [[ -f "$BE_ENV_EXAMPLE" ]] && cp "$BE_ENV_EXAMPLE" "$BE_ENV" && log "init" "Created backend/.env from example - EDIT SECRETS" || { log "init" "Missing backend/.env" "ERROR"; exit 3; } }
-    # Database .env
-    [[ -f "$DB_ENV" ]] || { [[ -f "$DB_ENV_EXAMPLE" ]] && cp "$DB_ENV_EXAMPLE" "$DB_ENV" && log "init" "Created database/.env from example - SET DB_PASSWORD" || { log "init" "Missing database/.env" "ERROR"; exit 3; } }
-    # Frontend .env
-    [[ -f "$FE_ENV" ]] || [[ ! -f "$FE_ENV_EXAMPLE" ]] || cp "$FE_ENV_EXAMPLE" "$FE_ENV"
+    if [[ ! -f "$BE_ENV" ]]; then
+        [[ -f "$BE_ENV_EXAMPLE" ]] || fail "Missing backend/.env and backend/.env.example." 3
+        cp "$BE_ENV_EXAMPLE" "$BE_ENV"
+        log "init" "Created backend/.env from example - edit secrets before starting."
+    fi
+    if [[ ! -f "$DB_ENV" ]]; then
+        [[ -f "$DB_ENV_EXAMPLE" ]] || fail "Missing database/.env and database/.env.example." 3
+        cp "$DB_ENV_EXAMPLE" "$DB_ENV"
+        log "init" "Created database/.env from example - set DB_PASSWORD."
+    fi
+    if [[ ! -f "$FE_ENV" && -f "$FE_ENV_EXAMPLE" ]]; then
+        cp "$FE_ENV_EXAMPLE" "$FE_ENV"
+    fi
 
-    # Load into environment
-    for f in "$BE_ENV" "$DB_ENV" "$FE_ENV"; do
-        [[ -f "$f" ]] || continue
-        while IFS= read -r line; do
-            line="${line%$'\r'}"  # .env files may use CRLF; drop the trailing CR
-            [[ "$line" =~ ^\s*# ]] && continue
-            [[ "$line" =~ ^\s*$ ]] && continue
-            if [[ "$line" =~ ^\s*([^#=\s]+)\s*=\s*(.*)$ ]]; then
-                local n="${BASH_REMATCH[1]}" v="${BASH_REMATCH[2]}"
-                v="${v%%#*}"  # strip inline comments
-                v="${v%\"}"; v="${v#\"}"; v="${v%\'}"; v="${v#\'}"  # strip quotes
-                [[ -n "$n" && -n "$v" ]] && export "$n"="$v"
-            fi
-        done < "$f"
+    local be_pass db_pass
+    read_env_file "$BE_ENV"
+    be_pass="${DB_PASSWORD:-}"
+    read_env_file "$DB_ENV"
+    db_pass="${DB_PASSWORD:-}"
+    if [[ -n "$be_pass" && -n "$db_pass" && "$be_pass" != "$db_pass" ]]; then
+        DB_PASSWORD_MISMATCH=1
+        log "init" "WARNING: DB_PASSWORD differs between backend/.env and database/.env. The volume only accepts the password it was created with." "WARN"
+    fi
+    read_env_file "$FE_ENV"
+}
+
+require_env() {
+    local missing=() name
+    for name in "$@"; do
+        [[ -n "${!name:-}" ]] || missing+=("$name")
     done
+    if [[ ${#missing[@]} -gt 0 ]]; then
+        fail "Missing required environment variables: ${missing[*]}. Edit backend/.env and database/.env." 3
+    fi
 }
 
-# ─── Pre-flight Checks ──────────────────────────────────────────────────────
-check_deps() {
-    local miss=()
-    for c in docker mvn java node npm; do command -v "$c" >/dev/null 2>&1 || miss+=("$c"); done
-    [[ ${#miss[@]} -eq 0 ]] || { log "init" "Missing: ${miss[*]}" "ERROR"; exit 4; }
-    java -version 2>&1 | grep -q 'version "21\.' || { log "init" "Java 21 required" "ERROR"; exit 4; }
-    docker info >/dev/null 2>&1 || { log "init" "Docker daemon not running" "ERROR"; exit 4; }
+owner_user() { printf '%s' "${DB_USERNAME:-vrevium_app}"; }
+runtime_user() { printf '%s' "${APP_DB_RUNTIME_USERNAME:-vrevium_runtime}"; }
+
+assert_backend_env() {
+    require_env DB_URL DB_USERNAME DB_PASSWORD APP_DB_RUNTIME_USERNAME APP_DB_RUNTIME_PASSWORD JWT_SECRET
+
+    local jwt_len
+    jwt_len=$(printf '%s' "$JWT_SECRET" | wc -c | tr -d ' ')
+    [[ $jwt_len -ge 32 ]] || fail "JWT_SECRET must contain at least 32 bytes." 3
+
+    local owner runtime
+    owner="$(owner_user)"
+    runtime="$(runtime_user)"
+    [[ "$owner" != "$runtime" ]] || fail "SECURITY: DB_USERNAME and APP_DB_RUNTIME_USERNAME must differ." 3
+    [[ "$owner" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || fail "DB_USERNAME '$owner' is not a valid PostgreSQL identifier." 3
+    [[ "$runtime" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || fail "APP_DB_RUNTIME_USERNAME '$runtime' is not a valid PostgreSQL identifier." 3
+    [[ $DB_PASSWORD_MISMATCH -eq 0 ]] || fail "DB_PASSWORD in backend/.env does not match database/.env. Make them identical." 3
 }
 
-check_required_vars() {
-    local req=(DB_URL DB_USERNAME DB_PASSWORD APP_DB_RUNTIME_USERNAME APP_DB_RUNTIME_PASSWORD JWT_SECRET)
-    local miss=()
-    for v in "${req[@]}"; do [[ -z "${!v:-}" ]] && miss+=("$v"); done
-    [[ ${#miss[@]} -eq 0 ]] || { log "init" "Missing: ${miss[*]}" "ERROR"; log "init" "Edit backend/.env and database/.env" "ERROR"; exit 3; }
-    local jwt_len; jwt_len=$(printf '%s' "$JWT_SECRET" | wc -c)
-    [[ $jwt_len -ge 32 ]] || { log "init" "JWT_SECRET must be >= 32 bytes" "ERROR"; exit 3; }
-    [[ "$DB_USERNAME" != "$APP_DB_RUNTIME_USERNAME" ]] || { log "init" "SECURITY: DB_USERNAME == APP_DB_RUNTIME_USERNAME (must differ: vrevium_app vs vrevium_runtime)" "ERROR"; exit 3; }
+# -----------------------------------------------------------------------------
+# Dependency checks
+# -----------------------------------------------------------------------------
+require_cmd() {
+    command -v "$1" >/dev/null 2>&1 || fail "Required command '$1' was not found in PATH." 4
 }
 
-check_ports() {
-    local busy=()
-    for port in 8080 5173 5432; do ss -ltn "sport = :$port" 2>/dev/null | grep -q LISTEN && busy+=("$port"); done
-    [[ ${#busy[@]} -eq 0 ]] || log "init" "Ports busy: ${busy[*]}" "WARN"
+assert_java21() {
+    require_cmd java
+    local out major
+    out="$(java -version 2>&1 || true)"
+    [[ "$out" =~ version\ \"([0-9]+) ]] || fail "Could not determine the Java version: $out" 4
+    major="${BASH_REMATCH[1]}"
+    [[ $major -ge 21 ]] || fail "Java 21 or newer is required (found $major)." 4
 }
 
-# ─── Docker Database ────────────────────────────────────────────────────────
-start_database() {
-    log "db" "Starting PostgreSQL 17..."
-    cd "$DATABASE_DIR"
-    docker compose up -d
-    log "db" "Waiting for healthcheck..."
-    for i in {1..45}; do
-        local st; st=$(docker inspect --format='{{.State.Health.Status}}' vrevium-hris-postgres 2>/dev/null || true)
-        [[ "$st" == "healthy" ]] && { log "db" "PostgreSQL 17 is healthy"; return; }
+assert_docker() {
+    require_cmd docker
+    docker info >/dev/null 2>&1 || fail "Docker daemon is not running. Start Docker and retry." 4
+}
+
+assert_node() {
+    require_cmd node
+    require_cmd npm
+}
+
+# -----------------------------------------------------------------------------
+# Database
+# -----------------------------------------------------------------------------
+db_state() {
+    docker inspect --format '{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$CONTAINER" 2>/dev/null || true
+}
+
+db_healthy() {
+    [[ "$(db_state)" == "running|healthy" ]]
+}
+
+wait_db_healthy() {
+    local timeout="${1:-120}" t=0
+    while [[ $t -lt $timeout ]]; do
+        db_healthy && return 0
         sleep 2
+        t=$((t + 2))
     done
-    log "db" "Healthcheck timeout" "ERROR"; docker compose logs postgres; exit 5
+    return 1
+}
+
+start_database() {
+    assert_docker
+    require_env DB_PASSWORD
+    if db_healthy; then
+        log "db" "PostgreSQL is already running and healthy."
+        return 0
+    fi
+    if [[ "${DB_PASSWORD:-}" == "change-me" || "${DB_PASSWORD:-}" == "your_secure_password_here" ]]; then
+        log "db" "DB_PASSWORD still contains the example placeholder." "WARN"
+    fi
+
+    log "db" "Starting PostgreSQL 17..."
+    if ! ( cd "$DATABASE_DIR" && docker compose up -d --remove-orphans ); then
+        fail "docker compose up failed." 1
+    fi
+    log "db" "Waiting for the PostgreSQL healthcheck..."
+    if ! wait_db_healthy 120; then
+        ( cd "$DATABASE_DIR" && docker compose logs --tail 60 postgres ) || true
+        fail "Database healthcheck timeout." 5
+    fi
+    log "db" "PostgreSQL 17 is healthy."
+}
+
+ensure_database() {
+    db_healthy && return 0
+    local state
+    state="$(db_state)"
+    if [[ -z "$state" || "$state" != running* ]]; then
+        log "db" "Database is not running; starting it first."
+        start_database
+        return 0
+    fi
+    log "db" "Waiting for the PostgreSQL healthcheck..."
+    if ! wait_db_healthy 120; then
+        ( cd "$DATABASE_DIR" && docker compose logs --tail 60 postgres ) || true
+        fail "Database is running but not healthy." 5
+    fi
 }
 
 stop_database() {
+    command -v docker >/dev/null 2>&1 || { log "db" "Docker is not installed; nothing to stop." "WARN"; return 0; }
+    local state
+    state="$(db_state)"
+    if [[ -z "$state" ]]; then
+        if ! docker info >/dev/null 2>&1; then
+            log "db" "Docker daemon is not running; no database container is active." "WARN"
+            return 0
+        fi
+        log "db" "Database container does not exist."
+        return 0
+    fi
+    [[ "$state" == running* ]] || { log "db" "Database is already stopped."; return 0; }
+
     log "db" "Stopping PostgreSQL..."
-    cd "$DATABASE_DIR" && docker compose stop
-    log "db" "Stopped"
+    if ! ( cd "$DATABASE_DIR" && docker compose stop ); then
+        fail "docker compose stop failed." 1
+    fi
+    log "db" "PostgreSQL stopped."
 }
 
 remove_database() {
-    log "db" "Removing database container and volume..."
-    cd "$DATABASE_DIR" && docker compose down -v
-    log "db" "Removed"
+    assert_docker
+    local pid
+    pid="$(load_pid backend)"
+    if { [[ -n "$pid" ]] && is_running "$pid"; } || [[ -n "$(port_owner 8080)" ]]; then
+        log "db" "Stopping the backend before removing its database..."
+        stop_backend quiet
+    fi
+    log "db" "Removing the database container and volume..."
+    if ! ( cd "$DATABASE_DIR" && docker compose down -v --remove-orphans ); then
+        fail "docker compose down failed." 1
+    fi
+    remove_pid backend
+    MIGRATIONS_RAN=0
+    log "db" "Database container and volume removed. The next start creates an empty database."
 }
 
 database_status() {
-    local st; st=$(docker inspect --format='{{.State.Status}} (Health: {{.State.Health.Status}})' vrevium-hris-postgres 2>/dev/null || true)
-    [[ -n "$st" ]] && log "db" "Status: $st" || log "db" "Not running" "WARN"
+    command -v docker >/dev/null 2>&1 || { log "db" "Docker is not installed." "WARN"; return 0; }
+    local state
+    state="$(db_state)"
+    if [[ -z "$state" ]]; then
+        log "db" "Not created / not running (container missing)." "WARN"
+        return 0
+    fi
+    local status health
+    status="${state%%|*}"
+    health="${state#*|}"
+    log "db" "Container: $status (health: $health)"
 }
 
-# ─── Backend ────────────────────────────────────────────────────────────────
+# -----------------------------------------------------------------------------
+# PostgreSQL role and grant repair
+# -----------------------------------------------------------------------------
+psql_stdin() {
+    local user="$1" sql="$2"
+    printf '%s\n' "$sql" | docker exec -i "$CONTAINER" \
+        psql -U "$user" -d "$DB_NAME" -X -q -v ON_ERROR_STOP=1 -f - 2>&1
+}
+
+# Single-value query: strip the trailing newline and any surrounding spaces
+# (tr -d '[:space:]' would also join multi-line results into one line).
+psql_scalar() {
+    local sql="$1" user="${2:-$(owner_user)}" out
+    out="$(docker exec -i "$CONTAINER" psql -U "$user" -d "$DB_NAME" -X -tA -v ON_ERROR_STOP=1 -c "$sql" 2>/dev/null)" || return 1
+    out="${out//$'\r'/}"
+    out="${out//$'\n'/}"
+    printf '%s' "$out" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'
+}
+
+# Multi-row query (one row per line, fields joined by the query itself).
+psql_rows() {
+    local sql="$1" user="${2:-$(owner_user)}" out
+    out="$(docker exec -i "$CONTAINER" psql -U "$user" -d "$DB_NAME" -X -tA -v ON_ERROR_STOP=1 -c "$sql" 2>/dev/null)" || return 1
+    printf '%s' "${out//$'\r'/}"
+}
+
+runtime_login_ok() {
+    local user="$1" pass="$2"
+    PGPASSWORD="$pass" docker exec -e PGPASSWORD "$CONTAINER" \
+        psql -h 127.0.0.1 -U "$user" -d "$DB_NAME" -X -tAc 'SELECT 1;' >/dev/null 2>&1
+}
+
+ensure_runtime_role() {
+    local runtime pass escaped exists out grant_sql
+    runtime="$(runtime_user)"
+    pass="${APP_DB_RUNTIME_PASSWORD:-}"
+    [[ -n "$pass" ]] || fail "APP_DB_RUNTIME_PASSWORD is required to create/repair the runtime role." 3
+    [[ "$runtime" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || fail "Invalid runtime role name '$runtime'." 3
+
+    exists="$(psql_scalar "SELECT 1 FROM pg_roles WHERE rolname = '$runtime';")" || fail "Could not query pg_roles." 1
+    escaped="${pass//\'/\'\'}"
+
+    if [[ "$exists" != "1" ]]; then
+        log "db" "Creating runtime role '$runtime'..."
+        out="$(psql_stdin "$(owner_user)" "CREATE ROLE $runtime LOGIN PASSWORD '$escaped' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;")" \
+            || { printf '%s\n' "$out"; fail "Could not create runtime role '$runtime'." 1; }
+        log "db" "Runtime role '$runtime' created."
+    elif ! runtime_login_ok "$runtime" "$pass"; then
+        log "db" "Runtime role '$runtime' exists but the password does not match; repairing..." "WARN"
+        out="$(psql_stdin "$(owner_user)" "ALTER ROLE $runtime WITH PASSWORD '$escaped';")" \
+            || { printf '%s\n' "$out"; fail "Could not repair the password for '$runtime'." 1; }
+        runtime_login_ok "$runtime" "$pass" || fail "Runtime role '$runtime' still cannot log in." 1
+        log "db" "Runtime role '$runtime' password repaired."
+    else
+        log "db" "Runtime role '$runtime' exists and the password is valid."
+    fi
+
+    grant_sql=$(cat <<'SQL'
+DO $$
+DECLARE
+    schema_name text;
+BEGIN
+    FOR schema_name IN
+        SELECT nspname FROM pg_namespace WHERE nspname LIKE 'vrmhr_%'
+    LOOP
+        EXECUTE format('GRANT USAGE ON SCHEMA %I TO __RUNTIME__', schema_name);
+        EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA %I TO __RUNTIME__', schema_name);
+        EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO __RUNTIME__', schema_name);
+        EXECUTE format('GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA %I TO __RUNTIME__', schema_name);
+        EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA %I GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO __RUNTIME__', schema_name);
+        EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA %I GRANT USAGE, SELECT ON SEQUENCES TO __RUNTIME__', schema_name);
+        EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA %I GRANT EXECUTE ON FUNCTIONS TO __RUNTIME__', schema_name);
+    END LOOP;
+END
+$$;
+SQL
+)
+    grant_sql="${grant_sql//__RUNTIME__/$runtime}"
+    out="$(psql_stdin "$(owner_user)" "$grant_sql")" \
+        || { printf '%s\n' "$out"; fail "Could not apply runtime grants to '$runtime'." 1; }
+}
+
+# -----------------------------------------------------------------------------
+# Migrations
+# -----------------------------------------------------------------------------
+find_backend_jar() {
+    ls -1t "$BACKEND_DIR"/target/vrevium-hris-*.jar 2>/dev/null \
+        | grep -v -E '(sources|javadoc|original)' | head -1 || true
+}
+
+jar_has_migrator() {
+    local jar="$1"
+    [[ -n "$jar" && -f "$jar" ]] || return 1
+    jar tf "$jar" 2>/dev/null | grep -q 'FlywayMigrator.class'
+}
+
 build_backend() {
-    log "api" "Building backend JAR..."
-    cd "$BACKEND_DIR"
-    mvn -DskipTests clean package 2>&1 | tee "$(log_file backend-build)" | tail -20
-    local jar; jar=$(find "$BACKEND_DIR/target" -maxdepth 1 -name 'vrevium-hris-*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' | head -1)
-    [[ -f "$jar" ]] || { log "api" "JAR not found after build" "ERROR"; exit 1; }
-    echo "$jar"
+    assert_java21
+    require_cmd mvn
+    local logf errf
+    logf="$(log_file backend-build)"
+    errf="$(log_file backend-build-error)"
+    log "api" "Building the backend JAR (mvn -DskipTests clean package)..."
+    if ! ( cd "$BACKEND_DIR" && mvn -DskipTests clean package >"$logf" 2>"$errf" ); then
+        tail -40 "$logf" 2>/dev/null || true
+        tail -40 "$errf" 2>/dev/null || true
+        fail "Backend build failed." 1
+    fi
+    BACKEND_JAR="$(find_backend_jar)"
+    [[ -n "$BACKEND_JAR" ]] || fail "Backend build finished but no runnable JAR was found." 1
+    log "api" "Built: $(basename "$BACKEND_JAR")"
+}
+
+resolve_backend_jar() {
+    local require_migrator="${1:-0}"
+    BACKEND_JAR="$(find_backend_jar)"
+    [[ -n "$BACKEND_JAR" ]] || build_backend
+    if [[ "$require_migrator" -eq 1 ]] && ! jar_has_migrator "$BACKEND_JAR"; then
+        log "api" "The JAR does not contain the standalone migration runner; rebuilding..." "WARN"
+        build_backend
+        jar_has_migrator "$BACKEND_JAR" || fail "Rebuilt JAR still does not contain FlywayMigrator." 1
+    fi
+}
+
+run_database_migrations() {
+    assert_docker
+    ensure_database
+    require_env DB_URL DB_USERNAME DB_PASSWORD APP_DB_RUNTIME_PASSWORD
+    assert_java21
+    resolve_backend_jar 1
+
+    local logf errf
+    logf="$(log_file flyway)"
+    errf="$(log_file flyway-error)"
+    log "migrate" "Running Flyway migrations (standalone, no web server)..."
+    if ! java -Duser.timezone=Asia/Kolkata \
+        -Dloader.main=com.vrevium.hris.platform.tools.FlywayMigrator \
+        -cp "$BACKEND_JAR" \
+        org.springframework.boot.loader.launch.PropertiesLauncher >"$logf" 2>"$errf"; then
+        tail -40 "$logf" 2>/dev/null || true
+        tail -40 "$errf" 2>/dev/null || true
+        fail "Database migration failed." 1
+    fi
+
+    grep '^\[flyway\]' "$logf" 2>/dev/null | while IFS= read -r line; do
+        log "migrate" "$line"
+    done || true
+    grep -q '^\[flyway\]' "$logf" 2>/dev/null || log "migrate" "Flyway completed successfully."
+
+    ensure_runtime_role
+    MIGRATIONS_RAN=1
+    log "migrate" "Database migrations completed successfully."
+}
+
+# -----------------------------------------------------------------------------
+# Backend
+# -----------------------------------------------------------------------------
+backend_healthy() {
+    local body
+    body="$(http_get 'http://localhost:8080/api/v1/health')" || return 1
+    grep -Eq '"status"[[:space:]]*:[[:space:]]*"UP"' <<< "$body" &&
+        grep -Eq '"service"[[:space:]]*:[[:space:]]*"vrevium-hris"' <<< "$body"
+}
+
+assert_backend_startable() {
+    local owner
+    owner="$(port_owner 8080)"
+    [[ -z "$owner" ]] && return 0
+
+    if backend_healthy; then
+        save_pid backend "$owner"
+        log "api" "Backend is already running (PID $owner) and healthy."
+        return 1
+    fi
+    fail "Port 8080 is already in use by PID $owner, but it is not a healthy Vrevium backend. Stop it first." 6
 }
 
 start_backend() {
-    assert_port_free 8080 backend || return 0
-    if ! find "$BACKEND_DIR/target" -maxdepth 1 -name 'vrevium-hris-*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' 2>/dev/null | grep -q .; then
-        build_backend >/dev/null
-    fi
-    local jar; jar=$(find "$BACKEND_DIR/target" -maxdepth 1 -name 'vrevium-hris-*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' | head -1)
+    require_env DB_URL DB_USERNAME DB_PASSWORD APP_DB_RUNTIME_USERNAME APP_DB_RUNTIME_PASSWORD JWT_SECRET
+    assert_backend_startable || return 0
+    assert_backend_env
+    assert_docker
+    ensure_database
 
-    local dbUrl="$DB_URL" rtUser="$APP_DB_RUNTIME_USERNAME" rtPass="$APP_DB_RUNTIME_PASSWORD"
-    local migUser="$DB_USERNAME" migPass="$DB_PASSWORD" jwt="$JWT_SECRET"
-    local cors="${CORS_ALLOWED_ORIGINS:-}" feBase="${FRONTEND_BASE_URL:-}" platPass="${APP_PLATFORM_ADMIN_PASSWORD:-}"
-
-    local args=(
-        "-Dspring.profiles.active=dev"
-        "-Dspring.datasource.hikari.initialization-fail-timeout=0"
-        "-Dspring.datasource.url=$dbUrl"
-        "-Dspring.datasource.username=$rtUser"
-        "-Dspring.datasource.password=$rtPass"
-        "-Dspring.flyway.url=$dbUrl"
-        "-Dspring.flyway.user=$migUser"
-        "-Dspring.flyway.password=$migPass"
-        "-Dspring.flyway.placeholders.runtimePassword=$rtPass"
-        "-Dapp.jwt.secret=$jwt"
-        "-Dapp.cors.allowed-origins=$cors"
-        "-Dapp.auth.frontend-base-url=$feBase"
-        "-Dapp.platform-admin.password=$platPass"
-        -jar "$jar"
-    )
-
-    # Pre-flight: confirm the runtime role can log in before starting Java, so a
-    # password mismatch fails loudly here instead of inside the Spring context.
-    # Skip when the role does not exist yet (fresh DB): Flyway V6 creates it.
-    local roleExists; roleExists=$(docker exec vrevium-hris-postgres psql -U "$DB_USERNAME" -d vrevium_hris -tAc "SELECT count(*) FROM pg_roles WHERE rolname='$rtUser';" 2>/dev/null || echo 0)
-    if [[ "$roleExists" == "1" ]] && ! PGPASSWORD="$rtPass" docker exec -e PGPASSWORD vrevium-hris-postgres psql -h 127.0.0.1 -U "$rtUser" -d vrevium_hris -tAc "SELECT 1;" >/dev/null 2>&1; then
-        log "api" "PRE-FLIGHT FAILED: $rtUser cannot log in with APP_DB_RUNTIME_PASSWORD. Not starting the backend." "ERROR"
-        exit 1
-    fi
-
-    local logf=$(log_file backend) errf=$(log_file backend-error)
-    nohup java "${args[@]}" >"$logf" 2>"$errf" &
-    local pid=$!
-    save_pid backend "$pid"
-    log "api" "Started (PID $pid) - Log: $logf"
-
-    for i in {1..60}; do
-        kill -0 "$(load_pid backend)" 2>/dev/null || { log "api" "Process died" "ERROR"; tail -50 "$(log_file backend)"; exit 1; }
-        if curl -fsS "http://localhost:8080/api/v1/health" >/dev/null 2>&1; then
-            local h1; h1=$(curl -fsS "http://localhost:8080/api/v1/health" 2>/dev/null || echo '{}')
-            if echo "$h1" | grep -q '"status":"UP"' && echo "$h1" | grep -q '"service":"vrevium-hris"'; then
-                local owner; owner=$(port_owner 8080)
-                if [[ -n "$owner" ]]; then save_pid backend "$owner"; fi
-                log "api" "Health check passed."
-    # Show Flyway migration status
-    local fver
-    fver=$(docker exec vrevium-hris-postgres psql -U vrevium_app -d vrevium_hris -c 'SELECT version, description, success, installed_on FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 5;' 2>/dev/null | tail -n +2)
-    if [[ -n "$fver" ]]; then
-        echo -e "${C_BOLD} DATABASE MIGRATION STATUS${C_RESET}"
-        echo -e "${C_GRAY}============================================================${C_RESET}"
-        echo -e "$fver"
-        echo -e "${C_GRAY}============================================================${C_RESET}"
+    if [[ $MIGRATIONS_RAN -ne 1 ]]; then
+        run_database_migrations
     else
-        echo -e "${C_YELLOW}Flyway status: unavailable${C_RESET}"
+        ensure_runtime_role
     fi
-    echo -e "${C_BOLD} Backend Log Tail (last 10 flyway lines)${C_RESET}"
-    grep -i "flyway" "$LOG_DIR/backend.log" | tail -n 10
-    log "api" "Last 20 lines of backend log:"; tail -n 20 "$(log_file backend)"; return
-            fi
+
+    resolve_backend_jar 0
+    local logf errf profile pid t=0
+    logf="$(log_file backend)"
+    errf="$(log_file backend-error)"
+    profile="${SPRING_PROFILES_ACTIVE:-dev}"
+
+    # Credentials are inherited from the exported .env values. They are not
+    # placed on the command line.
+    nohup java -Duser.timezone=Asia/Kolkata \
+        -Dspring.profiles.active="$profile" \
+        -Dspring.datasource.hikari.initialization-fail-timeout=30000 \
+        -jar "$BACKEND_JAR" >"$logf" 2>"$errf" &
+    pid=$!
+    save_pid backend "$pid"
+    log "api" "Started (PID $pid) - log: $logf"
+
+    while [[ $t -lt 150 ]]; do
+        if ! is_running "$pid"; then
+            log "api" "The backend process exited during startup." "ERROR"
+            tail -60 "$logf" 2>/dev/null || true
+            tail -40 "$errf" 2>/dev/null || true
+            fail "Backend failed to start." 1
+        fi
+        if backend_healthy; then
+            local owner
+            owner="$(port_owner 8080)"
+            [[ -n "$owner" ]] && save_pid backend "$owner"
+            log "api" "Health check passed."
+            show_flyway_status || true
+            return 0
         fi
         sleep 2
+        t=$((t + 2))
     done
-    log "api" "Health check timeout" "ERROR"; tail -80 "$(log_file backend)"; exit 5
+
+    log "api" "Backend did not pass its health check within 150 seconds." "ERROR"
+    tail -60 "$logf" 2>/dev/null || true
+    tail -40 "$errf" 2>/dev/null || true
+    fail "Backend health-check timeout." 5
 }
 
-stop_backend() { stop_by_pid backend; remove_pid backend; stop_port_owner 8080 backend; }
+stop_backend() {
+    local quiet="${1:-}"
+    stop_by_pid backend
+    stop_port_owner 8080 backend java
+    if ! wait_port_free 8080 20; then
+        [[ -n "$quiet" ]] || log "api" "Port 8080 is still in use after stopping the backend." "WARN"
+        return 0
+    fi
+    [[ -n "$quiet" ]] || log "api" "Backend stopped."
+}
 
 backend_status() {
-    local pid owner; pid=$(load_pid backend)
-    if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
-        if curl -fsS "http://localhost:8080/api/v1/health" | grep -q '"status":"UP"'; then
-            log "api" "Running (PID $pid) - Healthy"
+    local pid owner
+    pid="$(load_pid backend)"
+    if [[ -n "$pid" ]] && is_running "$pid"; then
+        if backend_healthy; then
+            log "api" "Running (PID $pid) - healthy"
         else
-            log "api" "Running (PID $pid) - Health check failed" "WARN"
+            log "api" "Running (PID $pid) - health check failed" "WARN"
+        fi
+        return 0
+    fi
+    owner="$(port_owner 8080)"
+    if [[ -n "$owner" ]]; then
+        if backend_healthy; then
+            log "api" "Running (PID $owner, untracked) - healthy"
+        else
+            log "api" "Port 8080 held by PID $owner (untracked) - health check failed" "WARN"
         fi
     else
-        owner=$(port_owner 8080)
-        if [[ -n "$owner" ]]; then
-            if curl -fsS "http://localhost:8080/api/v1/health" | grep -q '"status":"UP"'; then
-                log "api" "Running (PID $owner, untracked) - Healthy"
-            else
-                log "api" "Port 8080 held by PID $owner (untracked) - health check failed" "WARN"
-            fi
-        else
-            log "api" "Not running" "WARN"
-        fi
+        log "api" "Not running" "WARN"
     fi
 }
 
 follow_backend_logs() { tail -f "$(log_file backend)"; }
 follow_backend_error_logs() { tail -f "$(log_file backend-error)"; }
 
-# ─── Frontend ───────────────────────────────────────────────────────────────
-start_frontend() {
-    assert_port_free 5173 frontend || return 0
-    [[ -d "$FRONTEND_DIR/node_modules" ]] || { log "web" "Installing npm deps..."; cd "$FRONTEND_DIR"; npm install 2>&1 | tee "$(log_file frontend-install)" | tail -10; }
-    local logf=$(log_file frontend) errf=$(log_file frontend-error)
-    cd "$FRONTEND_DIR"
-    nohup npm run dev >"$logf" 2>"$errf" &
-    local pid=$!
-    save_pid frontend "$pid"
-    log "web" "Started (PID $pid) - Log: $logf"
-
-    for i in {1..30}; do
-        local tracked owner
-        tracked=$(load_pid frontend)
-        owner=$(port_owner 5173)
-        if ! is_running "$tracked" && [[ -z "$owner" ]]; then
-            log "web" "Process died" "ERROR"; tail -50 "$(log_file frontend)"; tail -20 "$(log_file frontend-error)"; exit 1
-        fi
-        if curl -fsS "http://localhost:5173" >/dev/null 2>&1; then
-            owner=$(port_owner 5173)
-            if [[ -n "$owner" ]]; then save_pid frontend "$owner"; fi
-            log "web" "Ready"; return
-        fi
-        sleep 2
-    done
-    log "web" "Health timeout" "ERROR"; tail -80 "$(log_file frontend)"; exit 5
-}
-
-stop_frontend() { stop_by_pid frontend; remove_pid frontend; stop_port_owner 5173 frontend; }
-
-frontend_status() {
-    local pid owner; pid=$(load_pid frontend)
-    if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
-        log "web" "Running (PID $pid)"
+# -----------------------------------------------------------------------------
+# HTTP helper and frontend
+# -----------------------------------------------------------------------------
+http_get() {
+    local url="$1"
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsS --max-time 5 "$url" 2>/dev/null
+    elif command -v wget >/dev/null 2>&1; then
+        wget -q -O - --timeout=5 "$url" 2>/dev/null
     else
-        owner=$(port_owner 5173)
-        if [[ -n "$owner" ]]; then
-            log "web" "Running (PID $owner, untracked)"
-        else
-            log "web" "Not running" "WARN"
-        fi
+        return 1
     fi
 }
+
+frontend_ready() {
+    http_get 'http://localhost:5173' >/dev/null 2>&1
+}
+
+assert_frontend_startable() {
+    local owner
+    owner="$(port_owner 5173)"
+    [[ -z "$owner" ]] && return 0
+    if frontend_ready; then
+        save_pid frontend "$owner"
+        log "web" "Frontend is already running (PID $owner)."
+        return 1
+    fi
+    fail "Port 5173 is already in use by PID $owner, but it is not a responding Vite server. Stop it first." 6
+}
+
+start_frontend() {
+    assert_frontend_startable || return 0
+    assert_node
+
+    if [[ ! -d "$FRONTEND_DIR/node_modules" ]]; then
+        log "web" "Installing npm dependencies (frontend/node_modules is missing)..."
+        if ! ( cd "$FRONTEND_DIR" && npm install >"$(log_file frontend-install)" 2>"$(log_file frontend-install-error)" ); then
+            tail -40 "$(log_file frontend-install)" 2>/dev/null || true
+            tail -40 "$(log_file frontend-install-error)" 2>/dev/null || true
+            fail "npm install failed." 1
+        fi
+    fi
+
+    local logf errf pid t=0 vite
+    logf="$(log_file frontend)"
+    errf="$(log_file frontend-error)"
+    vite="$FRONTEND_DIR/node_modules/vite/bin/vite.js"
+    [[ -f "$vite" ]] || fail "Vite is not installed at $vite. Remove frontend/node_modules and start the frontend again to reinstall." 4
+
+    cd "$FRONTEND_DIR" && nohup node "$vite" >"$logf" 2>"$errf" &
+    pid=$!
+    save_pid frontend "$pid"
+    log "web" "Started (PID $pid) - log: $logf"
+
+    while [[ $t -lt 120 ]]; do
+        local owner
+        owner="$(port_owner 5173)"
+        if frontend_ready; then
+            [[ -n "$owner" ]] && save_pid frontend "$owner"
+            log "web" "Vite dev server is ready on http://localhost:5173"
+            return 0
+        fi
+        if ! is_running "$pid" && [[ -z "$owner" ]]; then
+            log "web" "The frontend process exited during startup." "ERROR"
+            tail -50 "$logf" 2>/dev/null || true
+            tail -50 "$errf" 2>/dev/null || true
+            fail "Frontend failed to start." 1
+        fi
+        sleep 2
+        t=$((t + 2))
+    done
+
+    log "web" "Frontend did not become ready within 120 seconds." "ERROR"
+    tail -60 "$logf" 2>/dev/null || true
+    tail -40 "$errf" 2>/dev/null || true
+    fail "Frontend health-check timeout." 5
+}
+
+stop_frontend() {
+    local quiet="${1:-}"
+    stop_by_pid frontend
+    stop_port_owner 5173 frontend node npm
+    if ! wait_port_free 5173 20; then
+        [[ -n "$quiet" ]] || log "web" "Port 5173 is still in use after stopping the frontend." "WARN"
+        return 0
+    fi
+    [[ -n "$quiet" ]] || log "web" "Frontend stopped."
+}
+
+frontend_status() {
+    local pid owner
+    pid="$(load_pid frontend)"
+    owner="$(port_owner 5173)"
+    if [[ -n "$pid" ]] && is_running "$pid"; then
+        if frontend_ready; then log "web" "Running (PID $pid) - HTTP 200"
+        else log "web" "Running (PID $pid) - not responding yet" "WARN"; fi
+        return 0
+    fi
+    if [[ -n "$owner" ]]; then
+        if frontend_ready; then log "web" "Running (PID $owner, untracked) - HTTP 200"
+        else log "web" "Port 5173 held by PID $owner (untracked) - not responding" "WARN"; fi
+        return 0
+    fi
+    log "web" "Not running" "WARN"
+}
+
 follow_frontend_logs() { tail -f "$(log_file frontend)"; }
 
-# ─── Full Stack ─────────────────────────────────────────────────────────────
-start_all() { log "init" "Starting full stack..."; start_database; start_backend; start_frontend; show_summary; }
-stop_all() { log "init" "Stopping all..."; stop_frontend; stop_backend; stop_database; log "init" "All stopped"; }
-restart_all() { stop_all; sleep 3; start_all; }
+# -----------------------------------------------------------------------------
+# Combined actions and status
+# -----------------------------------------------------------------------------
+start_all() {
+    log "init" "Starting the full stack..."
+    start_database
+    run_database_migrations
+    start_backend
+    start_frontend
+    show_summary
+}
+
+stop_all() {
+    log "init" "Stopping all services..."
+    stop_frontend quiet
+    stop_backend quiet
+    stop_database
+    log "init" "All services stopped."
+}
+
+restart_all() {
+    stop_all
+    sleep 2
+    start_all
+}
+
+show_flyway_status() {
+    db_healthy || return 0
+    local sql rows line
+    sql="SELECT installed_rank || ' | ' || version || ' | ' || description || ' | ' || CASE WHEN success THEN 'OK' ELSE 'FAILED' END || ' | ' || to_char(installed_on, 'YYYY-MM-DD HH24:MI') FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 5;"
+    rows="$(psql_rows "$sql")" || {
+        log "db" "Flyway history is not available yet (no migrations applied)." "WARN"
+        return 0
+    }
+    [[ -n "$rows" ]] || { log "db" "Flyway history is empty." "WARN"; return 0; }
+
+    printf '\n'
+    rule "  DATABASE MIGRATION STATUS" "$C_CYAN"
+    rule "  ----------------------------------------------------------" "$C_GRAY"
+    printf '%b  rank | version | description | state | installed%b\n' "$C_GRAY" "$C_RESET"
+    while IFS= read -r line; do
+        [[ -n "$line" ]] && printf '%b  %s%b\n' "$C_GRAY" "$line" "$C_RESET"
+    done <<< "$rows"
+    rule "  ----------------------------------------------------------" "$C_GRAY"
+}
+
+show_full_status() {
+    database_status
+    backend_status
+    frontend_status
+    db_healthy && show_flyway_status || true
+}
 
 show_summary() {
-    echo ""
-    echo -e "${C_CYAN}============================================================${C_RESET}"
-    echo -e "${C_CYAN}  VREVIUM HRIS - Stack Ready${C_RESET}"
-    echo -e "${C_CYAN}============================================================${C_RESET}"
-    log "init" "Backend API:      http://localhost:8080/api/v1"
+    local b f
+    b="$(port_owner 8080)"; [[ -z "$b" ]] && b="$(load_pid backend)"
+    f="$(port_owner 5173)"; [[ -z "$f" ]] && f="$(load_pid frontend)"
 
+    printf '\n'
+    rule "================================================================" "$C_CYAN"
+    printf '%b  VREVIUM HRIS - STACK READY%b\n' "$C_BOLD" "$C_RESET"
+    rule "================================================================" "$C_CYAN"
+    log "init" "Backend API:      http://localhost:8080/api/v1"
     log "init" "Swagger UI:       http://localhost:8080/swagger-ui.html"
     log "init" "Actuator Health:  http://localhost:8080/actuator/health"
     log "init" "API Health:       http://localhost:8080/api/v1/health"
     log "init" "Frontend:         http://localhost:5173"
-    log "init" "Database:         localhost:5432 (container: vrevium-hris-postgres)"
-    local b; b=$(port_owner 8080); [[ -z "$b" ]] && b=$(load_pid backend)
-    local f; f=$(port_owner 5173); [[ -z "$f" ]] && f=$(load_pid frontend)
+    log "init" "Database:         localhost:5432 (container: $CONTAINER)"
     [[ -n "$b" ]] && log "init" "Backend PID:      $b"
     [[ -n "$f" ]] && log "init" "Frontend PID:     $f"
-    echo -e "${C_GRAY}------------------------------------------------------------${C_RESET}"
-    # Show Flyway migration summary from backend log
-    if [[ -f "$LOG_DIR/backend.log" ]]; then
-        echo -e "${C_BOLD} Flyway${C_RESET}"
-        grep -i "flyway" "$LOG_DIR/backend.log" | tail -n 10
-    fi
-    log "init" "Press Ctrl+C to stop all"
-    echo -e "${C_CYAN}============================================================${C_RESET}"
+    show_flyway_status || true
+    rule "================================================================" "$C_CYAN"
+    log "init" "Stop everything later with menu option 15 or --action stop-all."
 }
 
-show_full_status() { database_status; backend_status; frontend_status; }
+# -----------------------------------------------------------------------------
+# Backup and restore
+# -----------------------------------------------------------------------------
+list_backup_files() {
+    # Newest first. The glob keeps paths with spaces safe.
+    local files=("$BACKUP_DIR"/*.dump)
+    [[ -e "${files[0]}" ]] || return 0
+    ls -1t "${files[@]}" 2>/dev/null
+}
 
-# ─── Backup/Restore ─────────────────────────────────────────────────────────
 backup_database() {
-    local ts; ts=$(date '+%Y%m%d-%H%M%S')
-    local name="vrevium_hris_$ts.dump"
-    local file="$BACKUP_DIR/$name"
-    local remote="/tmp/$name"
-    log "db" "Backing up to $file..."
-    if ! docker exec vrevium-hris-postgres pg_dump -U vrevium_app -d vrevium_hris -Fc -f "$remote"; then
-        docker exec vrevium-hris-postgres rm -f "$remote" 2>/dev/null || true
-        log "db" "Backup failed: pg_dump returned an error" "ERROR"
-        return 1
+    assert_docker
+    ensure_database
+
+    local ts name file remote container_path size
+    ts="$(date '+%Y%m%d-%H%M%S')"
+    name="vrevium_hris_$ts.dump"
+    file="$BACKUP_DIR/$name"
+    remote="/tmp/$name"
+    container_path="$CONTAINER:$remote"
+
+    log "db" "Backing up the database to $file ..."
+    if ! docker exec "$CONTAINER" pg_dump -U "$(owner_user)" -d "$DB_NAME" -Fc -f "$remote"; then
+        docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
+        fail "pg_dump failed." 1
     fi
-    # Verify the archive is readable before reporting success.
-    if ! docker exec vrevium-hris-postgres pg_restore -l "$remote" >/dev/null; then
-        docker exec vrevium-hris-postgres rm -f "$remote" 2>/dev/null || true
-        log "db" "Backup failed: pg_restore cannot read the new archive" "ERROR"
-        return 1
+
+    if ! docker exec "$CONTAINER" pg_restore -l "$remote" >/dev/null 2>&1; then
+        docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
+        fail "The new dump cannot be read by pg_restore." 1
     fi
-    if ! docker cp "vrevium-hris-postgres:$remote" "$file"; then
-        docker exec vrevium-hris-postgres rm -f "$remote" 2>/dev/null || true
+
+    if ! docker cp "$container_path" "$file"; then
+        docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
         rm -f "$file"
-        log "db" "Backup failed: could not copy the archive out of the container" "ERROR"
-        return 1
+        fail "Could not copy the dump out of the container." 1
     fi
-    docker exec vrevium-hris-postgres rm -f "$remote" 2>/dev/null || true
-    log "db" "Backup complete and verified: $file ($(du -h "$file" | cut -f1))"
+    docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
+
+    [[ -s "$file" ]] || { rm -f "$file"; fail "The backup file is missing or empty." 1; }
+    size="$(du -h "$file" | cut -f1)"
+    log "db" "Backup complete and verified: $file ($size)"
 }
 
 list_backups() {
-    [[ -d "$BACKUP_DIR" ]] || { log "db" "No backups found" "WARN"; return; }
-    find "$BACKUP_DIR" -name '*.dump' -printf '%f\t%s\t%TY-%Tm-%Td %TH:%TM\n' | sort -r | while IFS=$'\t' read -r name size date; do
-        log "db" "$name - $((size/1024/1024)) MB - $date"
+    local file size when
+    local files=()
+    while IFS= read -r file; do files+=("$file"); done < <(list_backup_files)
+    if [[ ${#files[@]} -eq 0 ]]; then
+        log "db" "No backups found in $BACKUP_DIR" "WARN"
+        return 0
+    fi
+    log "db" "Backups in $BACKUP_DIR (newest first):"
+    for file in "${files[@]}"; do
+        size="$(du -h "$file" | cut -f1)"
+        when="$(date -r "$file" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || stat -c '%y' "$file" 2>/dev/null | cut -d. -f1 || stat -f '%Sm' -t '%Y-%m-%d %H:%M:%S' "$file" 2>/dev/null || true)"
+        log "db" "  $(basename "$file") - $size - $when"
     done
 }
 
+select_backup_file() {
+    RESTORE_FILE=""
+    if [[ -n "$OPT_BACKUP_FILE" ]]; then
+        RESTORE_FILE="$OPT_BACKUP_FILE"
+        if [[ "$RESTORE_FILE" != /* && ! -f "$RESTORE_FILE" ]]; then
+            RESTORE_FILE="$BACKUP_DIR/$OPT_BACKUP_FILE"
+        fi
+        [[ -f "$RESTORE_FILE" ]] || fail "Backup file not found: $OPT_BACKUP_FILE" 3
+        return 0
+    fi
+
+    local files=() file
+    while IFS= read -r file; do files+=("$file"); done < <(list_backup_files)
+    [[ ${#files[@]} -gt 0 ]] || fail "No backups found in $BACKUP_DIR. Create one with menu option 18 first." 1
+
+    if [[ $IN_MENU -eq 0 ]]; then
+        RESTORE_FILE="${files[0]}"
+        log "db" "No --backup-file supplied; restoring the newest backup: $(basename "$RESTORE_FILE")"
+        return 0
+    fi
+
+    printf '\nAvailable backups (newest first):\n'
+    local i
+    for i in "${!files[@]}"; do
+        printf '  %d. %s - %s\n' "$((i + 1))" "$(basename "${files[i]}")" "$(du -h "${files[i]}" | cut -f1)"
+    done
+    local choice
+    read -r -p "Select a backup number (1-${#files[@]}) or 0 to cancel: " choice
+    if [[ ! "$choice" =~ ^[0-9]+$ ]] || [[ "$choice" -lt 1 || "$choice" -gt ${#files[@]} ]]; then
+        fail "Restore cancelled." 1
+    fi
+    RESTORE_FILE="${files[$((choice - 1))]}"
+}
+
 restore_database() {
-    local files=($(find "$BACKUP_DIR" -name '*.dump' -printf '%T@\t%p\n' | sort -rn | cut -f2-))
-    [[ ${#files[@]} -eq 0 ]] && { log "db" "No backups" "WARN"; return; }
-    echo "Available backups:"
-    for i in "${!files[@]}"; do echo "  $((i+1)). $(basename "${files[i]}")"; done
-    read -p "Select (1-${#files[@]}) or 0: " choice
-    [[ "$choice" =~ ^[0-9]+$ ]] && [[ $choice -ge 1 && $choice -le ${#files[@]} ]] || { log "db" "Cancelled" "WARN"; return; }
-    local file="${files[$((choice-1))]}"
-    local remote="/tmp/vrevium_restore.dump"
-    log "db" "Restoring from $file..."
-    log "db" "Tip: stop the backend first (menu option 6) so it cannot hold locks on objects being replaced." "WARN"
-    if ! docker cp "$file" "vrevium-hris-postgres:$remote"; then
-        log "db" "Restore failed: could not copy the archive into the container" "ERROR"
-        return 1
+    assert_docker
+    ensure_database
+    select_backup_file
+
+    local remote container_path version backend_was_running=0 bpid
+    remote="/tmp/vrevium_restore.dump"
+    container_path="$CONTAINER:$remote"
+
+    bpid="$(load_pid backend)"
+    if { [[ -n "$bpid" ]] && is_running "$bpid"; } || [[ -n "$(port_owner 8080)" ]]; then
+        backend_was_running=1
     fi
-    # Validate the archive before touching the live database.
-    if ! docker exec vrevium-hris-postgres pg_restore -l "$remote" >/dev/null; then
-        docker exec vrevium-hris-postgres rm -f "$remote" 2>/dev/null || true
-        log "db" "Restore aborted: $(basename "$file") is corrupt or truncated" "ERROR"
-        return 1
+
+    log "db" "Restoring from $RESTORE_FILE ..."
+    if ! docker cp "$RESTORE_FILE" "$container_path"; then
+        fail "Could not copy the backup into the container." 1
     fi
-    # --single-transaction makes the restore all-or-nothing.
-    if docker exec vrevium-hris-postgres pg_restore -U vrevium_app -d vrevium_hris --clean --if-exists --no-owner --no-privileges --single-transaction "$remote"; then
-        local version
-        version=$(docker exec vrevium-hris-postgres psql -U vrevium_app -d vrevium_hris -tAc "select version from public.flyway_schema_history where success order by installed_rank desc limit 1" 2>/dev/null || echo "?")
-        log "db" "Restore complete: $(basename "$file") (Flyway schema version $version)"
-    else
-        log "db" "Restore failed; the database was left unchanged (transaction rolled back)" "ERROR"
+
+    if ! docker exec "$CONTAINER" pg_restore -l "$remote" >/dev/null 2>&1; then
+        docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
+        fail "Backup '$(basename "$RESTORE_FILE")' is corrupt or truncated." 1
     fi
-    docker exec vrevium-hris-postgres rm -f "$remote" 2>/dev/null || true
+
+    if [[ $backend_was_running -eq 1 ]]; then
+        log "db" "Stopping the backend so it cannot hold locks during the restore..."
+        stop_backend quiet
+    fi
+
+    if ! docker exec "$CONTAINER" pg_restore -U "$(owner_user)" -d "$DB_NAME" \
+        --clean --if-exists --no-owner --no-privileges --single-transaction "$remote"; then
+        docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
+        log "db" "Restore failed; the transaction was rolled back and the database is unchanged." "ERROR"
+        if [[ $backend_was_running -eq 1 ]]; then
+            log "db" "Restarting the backend after the failed restore..."
+            start_backend || true
+        fi
+        fail "Database restore failed." 1
+    fi
+    docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
+
+    version="$(psql_scalar "SELECT version FROM public.flyway_schema_history WHERE success ORDER BY installed_rank DESC LIMIT 1;" || echo unknown)"
+    log "db" "Restore complete: $(basename "$RESTORE_FILE") (Flyway schema version $version)"
+
+    ensure_runtime_role
+    MIGRATIONS_RAN=1
+    if ! run_database_migrations; then
+        fail "Restore completed, but post-restore migrations failed. Run menu option 21 after fixing the error." 1
+    fi
+
+    if [[ $backend_was_running -eq 1 ]]; then
+        log "db" "Restarting the backend after the restore..."
+        start_backend
+    fi
+    log "db" "Database restore completed successfully."
 }
 
-# ─── Menu System ────────────────────────────────────────────────────────────
+# -----------------------------------------------------------------------------
+# Menu
+# -----------------------------------------------------------------------------
 show_banner() {
-    if [[ -t 1 ]]; then clear; fi
-    echo -e "${C_CYAN}================================================================${C_RESET}"
-    echo -e "${C_CYAN}  VREVIUM HRIS LAUNCHER  v1.0.0${C_RESET}"
-    echo -e "${C_CYAN}  Multi-tenant SaaS HR Platform for India${C_RESET}"
-    echo -e "${C_CYAN}================================================================${C_RESET}"
-}
-
-section() {
-    echo ""
-    echo -e "${C_YELLOW}  ${1^^}${C_RESET}"
-    echo -e "${C_GRAY}  ----------------------------------------------------${C_RESET}"
+    [[ -t 1 ]] && clear 2>/dev/null || true
+    rule "================================================================" "$C_CYAN"
+    printf '%b  VREVIUM HRIS LAUNCHER  v1.1.0%b\n' "$C_BOLD" "$C_RESET"
+    printf '%b  Multi-tenant SaaS HR platform for India%b\n' "$C_CYAN" "$C_RESET"
+    rule "================================================================" "$C_CYAN"
 }
 
 show_menu() {
@@ -476,7 +1034,7 @@ show_menu() {
     section "Database"
     echo "    1. Start Database"
     echo "    2. Stop Database"
-    echo "    3. Remove Database + Volumes"
+    echo "    3. Remove Database + Volumes (deletes local data)"
     echo "    4. Database Status"
 
     section "Backend"
@@ -502,27 +1060,27 @@ show_menu() {
     echo "   18. Backup Database"
     echo "   19. List Backups"
     echo "   20. Restore Database"
+    echo "   21. Run Database Migrations (Flyway)"
 
     echo ""
-    echo -e "${C_RED}    0. Exit${C_RESET}"
-    echo ""
+    printf '%b    0. Exit%b\n\n' "$C_RED" "$C_RESET"
 }
 
 run_action() {
     case "$1" in
-        1) start_database ;;
-        2) stop_database ;;
-        3) remove_database ;;
-        4) database_status ;;
-        5) start_backend ;;
-        6) stop_backend ;;
-        7) backend_status ;;
-        8) follow_backend_logs ;;
-        9) tail -f "$(log_file backend-error)" ;;
+        1)  start_database ;;
+        2)  stop_database ;;
+        3)  remove_database ;;
+        4)  database_status ;;
+        5)  start_backend ;;
+        6)  stop_backend ;;
+        7)  backend_status ;;
+        8)  follow_backend_logs ;;
+        9)  follow_backend_error_logs ;;
         10) start_frontend ;;
         11) stop_frontend ;;
         12) frontend_status ;;
-        13) tail -f "$(log_file frontend)" ;;
+        13) follow_frontend_logs ;;
         14) start_all ;;
         15) stop_all ;;
         16) restart_all ;;
@@ -530,84 +1088,136 @@ run_action() {
         18) backup_database ;;
         19) list_backups ;;
         20) restore_database ;;
-        0) log "init" "Goodbye!"; exit 0 ;;
-        *) log "init" "Invalid choice" "WARN" ;;
+        21) run_database_migrations ;;
+        *)  fail "Invalid menu choice: $1" 2 ;;
     esac
 }
 
-# ─── Non-interactive Actions ────────────────────────────────────────────────
-run_non_interactive() {
-    case "$ACTION" in
-        start-all) start_all ;;
-        stop-all) stop_all ;;
-        restart-all) restart_all ;;
-        status) show_full_status ;;
-        start-db) start_database ;;
-        stop-db) stop_database ;;
-        remove-db) remove_database ;;
-        db-status) database_status ;;
-        start-backend) start_backend ;;
-        stop-backend) stop_backend ;;
-        backend-status) backend_status ;;
-        start-frontend) start_frontend ;;
-        stop-frontend) stop_frontend ;;
+run_named_action() {
+    case "$1" in
+        start-all)       start_all ;;
+        stop-all)        stop_all ;;
+        restart-all)     restart_all ;;
+        status)          show_full_status ;;
+        start-db)        start_database ;;
+        stop-db)         stop_database ;;
+        remove-db)       remove_database ;;
+        db-status)       database_status ;;
+        start-backend)   start_backend ;;
+        stop-backend)    stop_backend ;;
+        backend-status)  backend_status ;;
+        start-frontend)  start_frontend ;;
+        stop-frontend)   stop_frontend ;;
         frontend-status) frontend_status ;;
-        backup-db) backup_database ;;
-        list-backups) list_backups ;;
-        restore-db) restore_database ;;
-        *) log "init" "Unknown action: $ACTION" "ERROR"; exit 2 ;;
+        backup-db)       backup_database ;;
+        list-backups)    list_backups ;;
+        restore-db)      restore_database ;;
+        migrate-db)      run_database_migrations ;;
+        *)               fail "Unknown action '$1'. Use --help for the action list." 2 ;;
     esac
 }
 
-# ─── Main ───────────────────────────────────────────────────────────────────
 usage() {
-    cat <<EOF
-Usage: $0 [options] [action]
+    cat <<'EOF'
+Usage:
+  ./vrm-hris-start.sh                          Interactive menu
+  ./vrm-hris-start.sh --action <action>        Run one action
+  ./vrm-hris-start.sh --help                   Show this help
 
-Options:
-  --no-menu       Run non-interactive action
-  --action NAME   Non-interactive action to run
-  --help          Show this help
-
-Actions (for non-interactive use):
+Actions:
   start-all, stop-all, restart-all, status
   start-db, stop-db, remove-db, db-status
   start-backend, stop-backend, backend-status
   start-frontend, stop-frontend, frontend-status
-  backup-db, list-backups, restore-db
+  backup-db, list-backups, restore-db, migrate-db
 
-Interactive mode (default): Shows menu with options 1-20.
+Options:
+  --backup-file <path>   Backup used by restore-db (default: newest)
+  --no-menu              Require an --action instead of opening the menu
+
+Notes:
+  start-backend and start-all run pending Flyway migrations, create/repair
+  the vrevium_runtime role, and re-apply runtime grants before the JVM starts.
+  restore-db stops the backend during the restore and restarts it afterwards.
 EOF
-    exit 0
 }
 
-# Parse args
+# -----------------------------------------------------------------------------
+# Entry point
+# -----------------------------------------------------------------------------
 ACTION=""
 NO_MENU=0
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --help|-h) usage ;;
-        --no-menu) NO_MENU=1 ;;
-        --action) ACTION="$2"; shift ;;
-        *) log "init" "Unknown option: $1" "ERROR"; usage ;;
+        --help|-h)
+            usage
+            exit 0
+            ;;
+        --no-menu)
+            NO_MENU=1
+            shift
+            ;;
+        --action|-a)
+            [[ $# -ge 2 ]] || { usage >&2; exit 2; }
+            ACTION="$2"
+            shift 2
+            ;;
+        --action=*)
+            ACTION="${1#*=}"
+            shift
+            ;;
+        --backup-file)
+            [[ $# -ge 2 ]] || { usage >&2; exit 2; }
+            OPT_BACKUP_FILE="$2"
+            shift 2
+            ;;
+        --backup-file=*)
+            OPT_BACKUP_FILE="${1#*=}"
+            shift
+            ;;
+        *)
+            printf 'Unknown option: %s\n\n' "$1" >&2
+            usage >&2
+            exit 2
+            ;;
     esac
-    shift
 done
 
-# ─── Entry Point ────────────────────────────────────────────────────────────
+if [[ $NO_MENU -eq 1 && -z "$ACTION" ]]; then
+    usage >&2
+    exit 2
+fi
+
 load_env_files
-check_deps
-check_required_vars
 
 if [[ -n "$ACTION" ]]; then
-    run_non_interactive
+    run_named_action "$ACTION"
     exit 0
 fi
 
-# Interactive menu
+IN_MENU=1
 while true; do
     show_menu
-    read -p "Select option (0-20): " choice
-    [[ "$choice" =~ ^[0-9]+$ ]] && run_action "$choice" || log "init" "Invalid input" "WARN"
-    [[ "$choice" != "0" ]] && { echo ""; read -p "Press Enter to continue..."; }
+    if ! read -r -p "Select option (0-21): " choice; then
+        break
+    fi
+    if [[ "$choice" == "0" ]]; then
+        log "init" "Goodbye!"
+        break
+    fi
+    if [[ "$choice" =~ ^[0-9]+$ ]]; then
+        choice_number=$((10#$choice))
+        if [[ $choice_number -ge 1 && $choice_number -le 21 ]]; then
+            if ! ( run_action "$choice_number" ); then
+                log "init" "Action failed. The menu is still available." "WARN"
+            fi
+        else
+            log "init" "Invalid choice; enter a number from 0 to 21." "WARN"
+        fi
+    else
+        log "init" "Invalid input; enter a number from 0 to 21." "WARN"
+    fi
+    echo ""
+    read -r -p "Press Enter to continue..." _ || break
 done

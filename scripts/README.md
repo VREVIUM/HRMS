@@ -123,21 +123,45 @@ The backend validates these **six required variables** at startup (fail-fast):
 | `start-frontend` | Start Vite dev server |
 | `stop-frontend` | Stop frontend |
 | `frontend-status` | Show frontend status |
-| `backup-db` | Create pg_dump backup |
+| `backup-db` | Create a verified pg_dump backup |
 | `list-backups` | List available backups |
-| `restore-db` | Restore from backup |
+| `restore-db` | Restore from a backup (latest by default; use `-BackupFile`/`--backup-file` to choose) |
+| `migrate-db` | Run pending Flyway migrations without starting the web server |
 
 ### Database backups
 
-Use menu options 18/19/20, or `-Action backup-db` / `-Action restore-db`.
-Backups are written inside the PostgreSQL container and copied out with
-`docker cp`, then verified with `pg_restore --list`. Never redirect `pg_dump`
-with `>` from Windows PowerShell: PowerShell 5.1 treats native stdout as text
-and rewrites CR/LF bytes, silently corrupting the binary custom-format archive.
+Use menu options 18/19/20, or `-Action backup-db` / `-Action restore-db` /
+`--action backup-db` / `--action restore-db`. Backups are written inside the
+PostgreSQL container, copied out with `docker cp`, and verified with
+`pg_restore --list`. Never redirect `pg_dump` with `>` from Windows PowerShell:
+PowerShell 5.1 treats native stdout as text and rewrites CR/LF bytes, silently
+corrupting the binary custom-format archive.
+
+Non-interactive restores use the newest backup by default. To choose a specific
+file:
+
+```powershell
+.\scripts\vrm-hris-start.ps1 -Action restore-db -BackupFile backups\vrevium_hris_20260101-120000.dump
+```
+
+```bash
+./scripts/vrm-hris-start.sh --action restore-db --backup-file backups/vrevium_hris_20260101-120000.dump
+```
 
 Restores are validated before anything is changed and run with
 `--single-transaction`, so a bad or truncated dump leaves the live database
-untouched.
+untouched. The launcher stops a running backend during the restore, re-creates
+or repairs `vrevium_runtime`, re-applies runtime grants (a restore uses
+`--no-privileges`), applies any newer migrations, and restarts the backend when
+it was running before.
+
+### Manual migrations
+
+Menu option **21** (or `-Action migrate-db` / `--action migrate-db`) runs Flyway
+through the standalone `FlywayMigrator` class in the backend JAR. It does not
+start Tomcat, so it is safe to run while the backend is stopped and useful after
+a restore or when the database is at an unknown schema version. `start-backend`
+and `start-all` also run pending migrations automatically.
 
 ---
 
@@ -155,7 +179,7 @@ Run without arguments to launch the interactive menu:
 ./scripts/vrm-hris-start.sh
 ```
 
-**Menu Options (1-20):**
+**Menu Options (1-21):**
 ```
 Database:
   1. Start Database          2. Stop Database
@@ -176,7 +200,7 @@ Full Stack:
 
 Database Management:
  18. Backup Database        19. List Backups
- 20. Restore Database
+ 20. Restore Database       21. Run Database Migrations (Flyway)
 
   0. Exit
 ```
@@ -203,12 +227,21 @@ Database Management:
 - `APP_DB_RUNTIME_USERNAME` = `vrevium_runtime` → **Application runtime** (RLS enforced)
 
 ### Timezone Handling
-- **Windows**: `-Duser.timezone=Asia/Kolkata` applied via Maven profile
-- **Linux**: JVM default UTC; JDBC URL `TimeZone=Asia/Kolkata` handles it
+- The launcher starts Java with `-Duser.timezone=Asia/Kolkata` on both platforms.
+- The JDBC URL also uses `TimeZone=Asia/Kolkata`, so database sessions match.
 
 ### Health Gates
 - `/api/v1/health` → `{"status":"UP","service":"vrevium-hris"}`
 - `/actuator/health` → `{"status":"UP"}`
+
+### Startup safety
+- `start-backend` and `start-all` wait for PostgreSQL to be healthy.
+- Pending Flyway migrations run before the JVM starts.
+- `vrevium_runtime` is created if missing, its password is repaired when it no
+  longer matches `APP_DB_RUNTIME_PASSWORD`, and grants are re-applied to every
+  `vrmhr_*` schema.
+- Passwords are inherited through the process environment; they are no longer
+  placed on the Java command line.
 
 ---
 
@@ -222,7 +255,7 @@ Backups stored in `backups/` directory (auto-created):
 # List backups
 ./scripts/vrm-hris-start.sh --action list-backups
 
-# Restore (interactive selection)
+# Restore (newest backup; add --backup-file to choose one)
 ./scripts/vrm-hris-start.sh --action restore-db
 ```
 
@@ -273,9 +306,9 @@ netstat -ano | findstr ":8080\|:5173\|:5432"
 ```
 
 Before starting a service, the scripts check ports `8080` (backend) and `5173` (frontend):
-- If the service is already running and tracked, `start` is a safe no-op.
-- If an **untracked** process holds the port, the script stops with exit code `6` and prints its PID.
-- `stop-all` also terminates any process still holding those ports, so a stale PID file cannot leave the stack half-running.
+- If the service is already running and healthy, `start` adopts its PID and is a safe no-op.
+- If an **unrelated** process holds the port, the script stops with exit code `6` and prints its PID.
+- `stop-all` also terminates leftover Vrevium Java/Node processes holding those ports, so a stale PID file cannot leave the stack half-running.
 
 ### Docker Not Running
 ```bash
@@ -289,6 +322,27 @@ The scripts store the **actual listener PID** after startup:
 
 `frontend-status` and `stop-frontend` therefore remain accurate even though `npm` spawns child processes.
 
+### Runtime role missing after a restore
+
+A custom-format restore uses `--no-privileges`, so the `vrevium_runtime` role
+and its grants may not exist in the target database. The launcher repairs both
+automatically after a restore and before every backend start. To do it by hand:
+
+```bash
+docker exec -i vrevium-hris-postgres psql -U vrevium_app -d vrevium_hris <<'SQL'
+CREATE ROLE vrevium_runtime LOGIN PASSWORD '<APP_DB_RUNTIME_PASSWORD>'
+  NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+GRANT USAGE ON SCHEMA vrmhr_tenant, vrmhr_iam, vrmhr_sys TO vrevium_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA vrmhr_tenant, vrmhr_iam, vrmhr_sys TO vrevium_runtime;
+SQL
+```
+
+### Migration state after a restore
+
+If the restored backup is older than the backend, run menu option **21** (or
+`-Action migrate-db` / `--action migrate-db`) to apply the missing migrations.
+`restore-db` already attempts this automatically.
+
 ---
 
 ## Exit Codes
@@ -301,7 +355,7 @@ The scripts store the **actual listener PID** after startup:
 | 3 | Missing/invalid configuration |
 | 4 | Missing dependency |
 | 5 | Health check timeout |
-| 6 | Port in use |
+| 6 | Port held by an unrelated process |
 
 ---
 
