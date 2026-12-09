@@ -34,6 +34,9 @@ spring:
     url: ${DB_URL}
     user: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+    # Flyway uses #{...} so its placeholders cannot collide with Spring's ${...}.
+    placeholder-prefix: '#{'
+    placeholder-suffix: '}'
     placeholders:
       runtimePassword: ${APP_DB_RUNTIME_PASSWORD}
 

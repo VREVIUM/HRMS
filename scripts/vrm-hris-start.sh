@@ -44,8 +44,8 @@ BE_ENV_EXAMPLE="$BACKEND_DIR/.env.example"
 FE_ENV="$FRONTEND_DIR/.env"
 FE_ENV_EXAMPLE="$FRONTEND_DIR/.env.example"
 
-PID_DIR="/tmp/vrm-hris-pids"
-LOG_DIR="/tmp/vrm-hris-logs"
+PID_DIR="$REPO_ROOT/tmp/pids"
+LOG_DIR="$REPO_ROOT/tmp/logs"
 BACKUP_DIR="$REPO_ROOT/backups"
 
 mkdir -p "$PID_DIR" "$LOG_DIR" "$BACKUP_DIR"
@@ -133,6 +133,7 @@ load_env_files() {
     for f in "$BE_ENV" "$DB_ENV" "$FE_ENV"; do
         [[ -f "$f" ]] || continue
         while IFS= read -r line; do
+            line="${line%$'\r'}"  # .env files may use CRLF; drop the trailing CR
             [[ "$line" =~ ^\s*# ]] && continue
             [[ "$line" =~ ^\s*$ ]] && continue
             if [[ "$line" =~ ^\s*([^#=\s]+)\s*=\s*(.*)$ ]]; then
@@ -231,12 +232,22 @@ start_backend() {
         "-Dspring.flyway.url=$dbUrl"
         "-Dspring.flyway.user=$migUser"
         "-Dspring.flyway.password=$migPass"
+        "-Dspring.flyway.placeholders.runtimePassword=$rtPass"
         "-Dapp.jwt.secret=$jwt"
         "-Dapp.cors.allowed-origins=$cors"
         "-Dapp.auth.frontend-base-url=$feBase"
         "-Dapp.platform-admin.password=$platPass"
         -jar "$jar"
     )
+
+    # Pre-flight: confirm the runtime role can log in before starting Java, so a
+    # password mismatch fails loudly here instead of inside the Spring context.
+    # Skip when the role does not exist yet (fresh DB): Flyway V6 creates it.
+    local roleExists; roleExists=$(docker exec vrevium-hris-postgres psql -U "$DB_USERNAME" -d vrevium_hris -tAc "SELECT count(*) FROM pg_roles WHERE rolname='$rtUser';" 2>/dev/null || echo 0)
+    if [[ "$roleExists" == "1" ]] && ! PGPASSWORD="$rtPass" docker exec -e PGPASSWORD vrevium-hris-postgres psql -h 127.0.0.1 -U "$rtUser" -d vrevium_hris -tAc "SELECT 1;" >/dev/null 2>&1; then
+        log "api" "PRE-FLIGHT FAILED: $rtUser cannot log in with APP_DB_RUNTIME_PASSWORD. Not starting the backend." "ERROR"
+        exit 1
+    fi
 
     local logf=$(log_file backend) errf=$(log_file backend-error)
     nohup java "${args[@]}" >"$logf" 2>"$errf" &
@@ -251,7 +262,7 @@ start_backend() {
             if echo "$h1" | grep -q '"status":"UP"' && echo "$h1" | grep -q '"service":"vrevium-hris"'; then
                 local owner; owner=$(port_owner 8080)
                 if [[ -n "$owner" ]]; then save_pid backend "$owner"; fi
-                log "api" "Health check passed"; return
+                log "api" "Health check passed. Last 20 lines of backend log:"; tail -n 20 "$(log_file backend)"; return
             fi
         fi
         sleep 2

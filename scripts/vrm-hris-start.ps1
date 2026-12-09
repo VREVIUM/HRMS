@@ -95,9 +95,10 @@ $BE_ENV_EXAMPLE = Join-Path $BackendDir '.env.example'
 $FE_ENV = Join-Path $FrontendDir '.env'
 $FE_ENV_EXAMPLE = Join-Path $FrontendDir '.env.example'
 
-$PID_DIR = Join-Path $env:TEMP 'vrm-hris-pids'
-$LOG_DIR = Join-Path $env:TEMP 'vrm-hris-logs'
+$PID_DIR = Join-Path $RepoRoot 'tmp\pids'
+$LOG_DIR = Join-Path $RepoRoot 'tmp\logs'
 $BACKUP_DIR = Join-Path $RepoRoot 'backups'
+ foreach ($d in @($PID_DIR, $LOG_DIR)) { if (-not (Test-Path -LiteralPath $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null } }
 
 # ─── PID Management ─────────────────────────────────────────────────────────
 function Get-PidFile { param($name) Join-Path $PID_DIR "$name.pid" }
@@ -372,12 +373,26 @@ function Start-Backend {
         "-Dspring.flyway.url=$dbUrl"
         "-Dspring.flyway.user=$migUser"
         "-Dspring.flyway.password=$migPass"
+        "-Dspring.flyway.placeholders.runtimePassword=$rtPass"
         "-Dapp.jwt.secret=$jwt"
         "-Dapp.cors.allowed-origins=$cors"
         "-Dapp.auth.frontend-base-url=$feBase"
         "-Dapp.platform-admin.password=$platPass"
         '-jar', $jar.FullName
     )
+
+    # Pre-flight: confirm the runtime role can log in before starting Java, so a
+    # password mismatch fails loudly here instead of inside the Spring context.
+    # Skip when the role does not exist yet (fresh DB): Flyway V6 creates it.
+    $roleExists = docker exec vrevium-hris-postgres psql -U $migUser -d vrevium_hris -tAc "SELECT count(*) FROM pg_roles WHERE rolname='$rtUser';" 2>$null
+    $env:PGPASSWORD = $rtPass
+    docker exec -e PGPASSWORD vrevium-hris-postgres psql -h 127.0.0.1 -U $rtUser -d vrevium_hris -tAc 'SELECT 1;' *> $null
+    $preflightOk = ($LASTEXITCODE -eq 0)
+    Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+    if (($roleExists -eq '1') -and (-not $preflightOk)) {
+        Log 'api' "PRE-FLIGHT FAILED: $rtUser cannot log in with APP_DB_RUNTIME_PASSWORD. Not starting the backend." 'ERROR'
+        exit 1
+    }
 
     $log = Get-LogFile 'backend'
     $err = Get-LogFile 'backend-error'
@@ -403,7 +418,8 @@ function Start-Backend {
             if ($first.status -eq 'UP' -and $first.service -eq 'vrevium-hris') {
                 $owner = Get-PortOwnerPid 8080
                 if ($owner) { Save-Pid 'backend' $owner }
-                Log 'api' 'Health check passed'
+                Log 'api' 'Health check passed. Last 20 lines of backend log:'
+                Get-Content -LiteralPath (Get-LogFile 'backend') -Tail 20
                 return
             }
         } catch { }
