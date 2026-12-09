@@ -361,11 +361,29 @@ show_full_status() { database_status; backend_status; frontend_status; }
 # ─── Backup/Restore ─────────────────────────────────────────────────────────
 backup_database() {
     local ts; ts=$(date '+%Y%m%d-%H%M%S')
-    local file="$BACKUP_DIR/vrevium_hris_$ts.dump"
+    local name="vrevium_hris_$ts.dump"
+    local file="$BACKUP_DIR/$name"
+    local remote="/tmp/$name"
     log "db" "Backing up to $file..."
-    cd "$DATABASE_DIR"
-    docker exec vrevium-hris-postgres pg_dump -U vrevium_app -d vrevium_hris -Fc > "$file"
-    log "db" "Backup complete: $file"
+    if ! docker exec vrevium-hris-postgres pg_dump -U vrevium_app -d vrevium_hris -Fc -f "$remote"; then
+        docker exec vrevium-hris-postgres rm -f "$remote" 2>/dev/null || true
+        log "db" "Backup failed: pg_dump returned an error" "ERROR"
+        return 1
+    fi
+    # Verify the archive is readable before reporting success.
+    if ! docker exec vrevium-hris-postgres pg_restore -l "$remote" >/dev/null; then
+        docker exec vrevium-hris-postgres rm -f "$remote" 2>/dev/null || true
+        log "db" "Backup failed: pg_restore cannot read the new archive" "ERROR"
+        return 1
+    fi
+    if ! docker cp "vrevium-hris-postgres:$remote" "$file"; then
+        docker exec vrevium-hris-postgres rm -f "$remote" 2>/dev/null || true
+        rm -f "$file"
+        log "db" "Backup failed: could not copy the archive out of the container" "ERROR"
+        return 1
+    fi
+    docker exec vrevium-hris-postgres rm -f "$remote" 2>/dev/null || true
+    log "db" "Backup complete and verified: $file ($(du -h "$file" | cut -f1))"
 }
 
 list_backups() {
@@ -383,10 +401,28 @@ restore_database() {
     read -p "Select (1-${#files[@]}) or 0: " choice
     [[ "$choice" =~ ^[0-9]+$ ]] && [[ $choice -ge 1 && $choice -le ${#files[@]} ]] || { log "db" "Cancelled" "WARN"; return; }
     local file="${files[$((choice-1))]}"
+    local remote="/tmp/vrevium_restore.dump"
     log "db" "Restoring from $file..."
-    cd "$DATABASE_DIR"
-    docker exec -i vrevium-hris-postgres pg_restore -U vrevium_app -d vrevium_hris -c < "${files[$((choice-1))]}"
-    log "db" "Restore complete"
+    log "db" "Tip: stop the backend first (menu option 6) so it cannot hold locks on objects being replaced." "WARN"
+    if ! docker cp "$file" "vrevium-hris-postgres:$remote"; then
+        log "db" "Restore failed: could not copy the archive into the container" "ERROR"
+        return 1
+    fi
+    # Validate the archive before touching the live database.
+    if ! docker exec vrevium-hris-postgres pg_restore -l "$remote" >/dev/null; then
+        docker exec vrevium-hris-postgres rm -f "$remote" 2>/dev/null || true
+        log "db" "Restore aborted: $(basename "$file") is corrupt or truncated" "ERROR"
+        return 1
+    fi
+    # --single-transaction makes the restore all-or-nothing.
+    if docker exec vrevium-hris-postgres pg_restore -U vrevium_app -d vrevium_hris --clean --if-exists --no-owner --no-privileges --single-transaction "$remote"; then
+        local version
+        version=$(docker exec vrevium-hris-postgres psql -U vrevium_app -d vrevium_hris -tAc "select version from public.flyway_schema_history where success order by installed_rank desc limit 1" 2>/dev/null || echo "?")
+        log "db" "Restore complete: $(basename "$file") (Flyway schema version $version)"
+    else
+        log "db" "Restore failed; the database was left unchanged (transaction rolled back)" "ERROR"
+    fi
+    docker exec vrevium-hris-postgres rm -f "$remote" 2>/dev/null || true
 }
 
 # ─── Menu System ────────────────────────────────────────────────────────────

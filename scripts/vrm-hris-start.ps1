@@ -558,15 +558,47 @@ function Show-Full-Status {
 }
 
 # ─── Backup/Restore ─────────────────────────────────────────────────────────
+# NOTE: Never pipe pg_dump/pg_restore through PowerShell's text pipeline
+# (">", Get-Content, ...). Windows PowerShell 5.1 decodes native-command stdout
+# as text (OEM code page) and rewrites CR/LF bytes, which silently corrupts the
+# binary -Fc archive. Write the archive inside the container and copy it with
+# docker cp instead - that path is byte-for-byte safe.
 function Backup-Database {
     $ts = Get-Date -Format 'yyyyMMdd-HHmmss'
-    $file = Join-Path $BACKUP_DIR "vrevium_hris_$ts.dump"
-    if (-not (Test-Path $BACKUP_DIR)) { New-Item -ItemType Directory -Path $BACKUP_DIR | Out-Null }
+    $name = "vrevium_hris_$ts.dump"
+    $file = Join-Path $BACKUP_DIR $name
+    $remote = "/tmp/$name"
+    if (-not (Test-Path $BACKUP_DIR)) { New-Item -ItemType Directory -Path $BACKUP_DIR -Force | Out-Null }
     Log 'db' "Backing up to $file..."
-    Push-Location $DatabaseDir
-    docker exec vrevium-hris-postgres pg_dump -U vrevium_app -d vrevium_hris -Fc > $file
-    Pop-Location
-    Log 'db' "Backup complete: $file"
+
+    docker exec vrevium-hris-postgres pg_dump -U vrevium_app -d vrevium_hris -Fc -f $remote
+    if ($LASTEXITCODE -ne 0) {
+        docker exec vrevium-hris-postgres rm -f $remote 2>$null | Out-Null
+        Log 'db' 'Backup failed: pg_dump returned an error' 'ERROR'
+        return
+    }
+
+    # Read the TOC back before copying so a truncated/corrupt archive is never
+    # reported as a successful backup.
+    docker exec vrevium-hris-postgres pg_restore -l $remote | Out-Null
+    $valid = ($LASTEXITCODE -eq 0)
+    if (-not $valid) {
+        docker exec vrevium-hris-postgres rm -f $remote 2>$null | Out-Null
+        Log 'db' 'Backup failed: pg_restore cannot read the new archive' 'ERROR'
+        return
+    }
+
+    docker cp "vrevium-hris-postgres:$remote" $file
+    $copied = ($LASTEXITCODE -eq 0)
+    docker exec vrevium-hris-postgres rm -f $remote 2>$null | Out-Null
+    if (-not $copied) {
+        Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
+        Log 'db' 'Backup failed: could not copy the archive out of the container' 'ERROR'
+        return
+    }
+
+    $sizeMb = [Math]::Round((Get-Item -LiteralPath $file).Length / 1MB, 2)
+    Log 'db' "Backup complete and verified: $file ($sizeMb MB)"
 }
 
 function List-Backups {
@@ -581,15 +613,49 @@ function Restore-Database {
     $files = Get-ChildItem $BACKUP_DIR -Filter '*.dump' | Sort-Object LastWriteTime -Descending
     if (-not $files) { Log 'db' 'No backups to restore' 'WARN'; return }
     Write-Host "Available backups:"
-    for ($i=0; $i -lt $files.Count; $i++) { Write-Host "  $($i+1). $($files[$i].Name)" }
+    for ($i=0; $i -lt $files.Count; $i++) {
+        $mb = [Math]::Round($files[$i].Length / 1MB, 2)
+        Write-Host "  $($i+1). $($files[$i].Name) - $mb MB"
+    }
     $choice = Read-Host "Select backup number (1-$($files.Count)) or 0 to cancel"
-    if ($choice -match '^\d+$' -and [int]$choice -ge 1 -and [int]$choice -le $files.Count) {
-        $file = $files[([int]$choice)-1].FullName
-        Log 'db' "Restoring from $file..."
-        Push-Location $DatabaseDir
-        Get-Content -LiteralPath $file -Raw | docker exec -i vrevium-hris-postgres pg_restore -U vrevium_app -d vrevium_hris -c
-        Pop-Location
-        Log 'db' 'Restore complete'
+    if ($choice -notmatch '^\d+$' -or [int]$choice -lt 1 -or [int]$choice -gt $files.Count) {
+        Log 'db' 'Restore cancelled' 'WARN'
+        return
+    }
+    $file = $files[([int]$choice)-1]
+    $remote = '/tmp/vrevium_restore.dump'
+    Log 'db' "Restoring from $($file.FullName)..."
+    Log 'db' 'Tip: stop the backend first (menu option 6) so it cannot hold locks on objects being replaced.' 'WARN'
+
+    docker cp $file.FullName "vrevium-hris-postgres:$remote"
+    if ($LASTEXITCODE -ne 0) {
+        Log 'db' 'Restore failed: could not copy the archive into the container' 'ERROR'
+        return
+    }
+
+    # Validate the archive before touching the live database.
+    docker exec vrevium-hris-postgres pg_restore -l $remote | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        docker exec vrevium-hris-postgres rm -f $remote 2>$null | Out-Null
+        Log 'db' "Restore aborted: $($file.Name) is corrupt or truncated (was it created by an older launcher?)" 'ERROR'
+        return
+    }
+
+    # --single-transaction makes the restore all-or-nothing: if any object
+    # fails, everything rolls back and the current database is left untouched.
+    docker exec vrevium-hris-postgres pg_restore -U vrevium_app -d vrevium_hris --clean --if-exists --no-owner --no-privileges --single-transaction $remote
+    $ok = ($LASTEXITCODE -eq 0)
+    docker exec vrevium-hris-postgres rm -f $remote 2>$null | Out-Null
+
+    if ($ok) {
+        $version = docker exec vrevium-hris-postgres psql -U vrevium_app -d vrevium_hris -tAc "select version from public.flyway_schema_history where success order by installed_rank desc limit 1"
+        if ($LASTEXITCODE -eq 0) {
+            Log 'db' "Restore complete: $($file.Name) (Flyway schema version $(($version -join ' ').Trim()))"
+        } else {
+            Log 'db' "Restore complete: $($file.Name), but the post-restore check failed" 'WARN'
+        }
+    } else {
+        Log 'db' 'Restore failed; the database was left unchanged (transaction rolled back)' 'ERROR'
     }
 }
 

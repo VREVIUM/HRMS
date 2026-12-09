@@ -127,6 +127,18 @@ The backend validates these **six required variables** at startup (fail-fast):
 | `list-backups` | List available backups |
 | `restore-db` | Restore from backup |
 
+### Database backups
+
+Use menu options 18/19/20, or `-Action backup-db` / `-Action restore-db`.
+Backups are written inside the PostgreSQL container and copied out with
+`docker cp`, then verified with `pg_restore --list`. Never redirect `pg_dump`
+with `>` from Windows PowerShell: PowerShell 5.1 treats native stdout as text
+and rewrites CR/LF bytes, silently corrupting the binary custom-format archive.
+
+Restores are validated before anything is changed and run with
+`--single-transaction`, so a bad or truncated dump leaves the live database
+untouched.
+
 ---
 
 ## Interactive Menu Mode
