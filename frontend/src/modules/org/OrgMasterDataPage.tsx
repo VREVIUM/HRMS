@@ -58,6 +58,8 @@ interface OrgMasterDataPageProps<T extends MasterDataItem> {
   toFormValues: (item: T) => Record<string, string>
   buildPayload: (values: Record<string, string>) => Record<string, unknown>
   onAfterMutation?: () => Promise<unknown> | void
+  /** Hide the page header when the page is rendered inside a tab. */
+  embedded?: boolean
 }
 
 export function OrgMasterDataPage<T extends MasterDataItem>({
@@ -77,6 +79,7 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
   toFormValues,
   buildPayload,
   onAfterMutation,
+  embedded = false,
 }: OrgMasterDataPageProps<T>) {
   const { user } = useAuth()
   const { confirm, dialog } = useConfirm()
@@ -307,17 +310,19 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
   return (
     <RequirePermission permission={readPermission}>
       <div className="space-y-4">
-        <PageHeader
-          title={title}
-          description={description}
-          actions={
-            canWrite ? (
-              <Button type="button" onClick={openCreate}>
-                New {entityLabel.toLowerCase()}
-              </Button>
-            ) : undefined
-          }
-        />
+        {!embedded && (
+          <PageHeader
+            title={title}
+            description={description}
+            actions={
+              canWrite ? (
+                <Button type="button" onClick={openCreate}>
+                  New {entityLabel.toLowerCase()}
+                </Button>
+              ) : undefined
+            }
+          />
+        )}
 
         <Card as="form"
           className="p-4" padded={false}

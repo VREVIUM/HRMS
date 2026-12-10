@@ -7,6 +7,8 @@ import com.vrevium.hris.auth.service.EmailService;
 import com.vrevium.hris.exception.BusinessException;
 import com.vrevium.hris.org.entity.OrganizationProfile;
 import com.vrevium.hris.org.repository.OrganizationProfileRepository;
+import com.vrevium.hris.platform.service.PlatformDefaultsService;
+import com.vrevium.hris.platform.service.TenantSubscriptionService;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import com.vrevium.hris.tenant.dto.RegisteredTenantResponse;
 import com.vrevium.hris.tenant.dto.RegistrationRequest;
@@ -45,6 +47,8 @@ public class TenantService {
     private final EmailService emailService;
     private final AttendancePolicyService attendancePolicyService;
     private final AuditService auditService;
+    private final PlatformDefaultsService platformDefaultsService;
+    private final TenantSubscriptionService tenantSubscriptionService;
 
     public TenantService(
             TenantRepository tenantRepository,
@@ -57,7 +61,9 @@ public class TenantService {
             AuthService authService,
             EmailService emailService,
             AttendancePolicyService attendancePolicyService,
-            AuditService auditService) {
+            AuditService auditService,
+            PlatformDefaultsService platformDefaultsService,
+            TenantSubscriptionService tenantSubscriptionService) {
         this.tenantRepository = tenantRepository;
         this.tenantUserRepository = tenantUserRepository;
         this.tenantStatusHistoryRepository = tenantStatusHistoryRepository;
@@ -69,6 +75,8 @@ public class TenantService {
         this.emailService = emailService;
         this.attendancePolicyService = attendancePolicyService;
         this.auditService = auditService;
+        this.platformDefaultsService = platformDefaultsService;
+        this.tenantSubscriptionService = tenantSubscriptionService;
     }
 
     /**
@@ -108,10 +116,25 @@ public class TenantService {
                         actorId);
                 tenantRepository.saveAndFlush(tenant);
 
+                PlatformDefaultsService.TenantDefaults defaults = platformDefaultsService.load();
                 organizationProfileRepository.saveAndFlush(new OrganizationProfile(
-                        tenantId, request.organizationName().trim(), actorId));
+                        tenantId,
+                        request.organizationName().trim(),
+                        actorId,
+                        new OrganizationProfile.Defaults(
+                                defaults.country(),
+                                defaults.timezone(),
+                                defaults.dateFormat(),
+                                defaults.currency(),
+                                (short) defaults.weekStart(),
+                                (short) defaults.financialYearStartMonth(),
+                                (short) defaults.defaultWorkingDays())));
 
                 attendancePolicyService.createDefaultForTenant(tenantId, actorId);
+
+                // Phase 11: every new tenant starts on a TRIAL subscription linked
+                // to the platform default plan, with usage meters initialised.
+                tenantSubscriptionService.provisionTrial(tenantId, actorId);
 
                 tenantStatusHistoryRepository.save(new TenantStatusHistory(
                         tenantId,

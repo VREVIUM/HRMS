@@ -6,6 +6,7 @@ import java.util.UUID;
 
 public record LeavePolicyRequest(
         UUID leaveTypeId,
+        UUID leaveCategoryId,
         BigDecimal annualEntitlementDays,
         String accrualFrequency,
         Boolean carryForwardEnabled,

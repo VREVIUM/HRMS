@@ -44,6 +44,14 @@ public interface AttendanceRecordRepository extends JpaRepository<AttendanceReco
 
     @Query("""
             select r from AttendanceRecord r
+            where r.attendanceDate = :date
+              and r.isDeleted = false
+            order by r.employeeId asc
+            """)
+    List<AttendanceRecord> findForDate(@Param("date") LocalDate date);
+
+    @Query("""
+            select r from AttendanceRecord r
             where r.employeeId = :employeeId
               and r.attendanceDate = :date
               and r.isDeleted = false

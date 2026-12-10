@@ -1,0 +1,222 @@
+package com.vrevium.hris.platform.service;
+
+import com.vrevium.hris.exception.BusinessException;
+import com.vrevium.hris.platform.dto.PlatformWorkflowDtos.NotificationTemplateRequest;
+import com.vrevium.hris.platform.dto.PlatformWorkflowDtos.NotificationTemplateResponse;
+import com.vrevium.hris.platform.dto.PlatformWorkflowDtos.WorkflowStepRequest;
+import com.vrevium.hris.platform.dto.PlatformWorkflowDtos.WorkflowStepResponse;
+import com.vrevium.hris.platform.dto.PlatformWorkflowDtos.WorkflowTemplateRequest;
+import com.vrevium.hris.platform.dto.PlatformWorkflowDtos.WorkflowTemplateResponse;
+import com.vrevium.hris.platform.entity.SysNotificationTemplate;
+import com.vrevium.hris.platform.entity.SysWorkflowStep;
+import com.vrevium.hris.platform.entity.SysWorkflowTemplate;
+import com.vrevium.hris.platform.repository.SysNotificationTemplateRepository;
+import com.vrevium.hris.platform.repository.SysWorkflowStepRepository;
+import com.vrevium.hris.platform.repository.SysWorkflowTemplateRepository;
+import jakarta.persistence.EntityManager;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * PLATFORM_ADMIN operations for workflow templates and notification templates.
+ * Both are global template assets in {@code vrmhr_sys} and are not
+ * tenant-scoped.
+ */
+@Service
+public class PlatformWorkflowService {
+
+    private final SysWorkflowTemplateRepository workflowTemplateRepository;
+    private final SysWorkflowStepRepository workflowStepRepository;
+    private final SysNotificationTemplateRepository notificationTemplateRepository;
+    private final EntityManager entityManager;
+
+    public PlatformWorkflowService(
+            SysWorkflowTemplateRepository workflowTemplateRepository,
+            SysWorkflowStepRepository workflowStepRepository,
+            SysNotificationTemplateRepository notificationTemplateRepository,
+            EntityManager entityManager) {
+        this.workflowTemplateRepository = workflowTemplateRepository;
+        this.workflowStepRepository = workflowStepRepository;
+        this.notificationTemplateRepository = notificationTemplateRepository;
+        this.entityManager = entityManager;
+    }
+
+    // ------------------------------------------------------------------
+    // Workflow templates
+    // ------------------------------------------------------------------
+
+    @Transactional(readOnly = true)
+    public List<WorkflowTemplateResponse> listWorkflowTemplates() {
+        return workflowTemplateRepository.findAllByIsDeletedFalseOrderByTemplateCodeAsc().stream()
+                .map(this::toWorkflowTemplate)
+                .toList();
+    }
+
+    @Transactional
+    public WorkflowTemplateResponse createWorkflowTemplate(
+            WorkflowTemplateRequest request, UUID actorId) {
+        String code = normalizeCode(request.templateCode());
+        if (workflowTemplateRepository.existsByTemplateCodeIgnoreCaseAndIsDeletedFalse(code)) {
+            throw conflict("WORKFLOW_TEMPLATE_ALREADY_EXISTS",
+                    "A workflow template with this code already exists");
+        }
+        SysWorkflowTemplate template = new SysWorkflowTemplate(
+                code,
+                request.name().trim(),
+                request.entityType().trim().toUpperCase(Locale.ROOT),
+                request.version() == null ? 1 : request.version(),
+                request.description(),
+                Boolean.TRUE.equals(request.defaultTemplate()),
+                actorId);
+        workflowTemplateRepository.saveAndFlush(template);
+        replaceSteps(template.getTemplateId(), request.steps(), actorId);
+        return toWorkflowTemplate(template);
+    }
+
+    @Transactional
+    public WorkflowTemplateResponse updateWorkflowTemplate(
+            UUID templateId, WorkflowTemplateRequest request, UUID actorId) {
+        SysWorkflowTemplate template = workflowTemplateRepository
+                .findByTemplateIdAndIsDeletedFalse(templateId)
+                .orElseThrow(() -> notFound("Workflow template"));
+        template.update(
+                request.name().trim(),
+                request.description(),
+                Boolean.TRUE.equals(request.defaultTemplate()),
+                request.active() == null || request.active(),
+                actorId);
+        workflowTemplateRepository.saveAndFlush(template);
+        if (request.steps() != null) {
+            replaceSteps(templateId, request.steps(), actorId);
+        }
+        return toWorkflowTemplate(template);
+    }
+
+    private void replaceSteps(UUID templateId, List<WorkflowStepRequest> steps, UUID actorId) {
+        if (steps == null) {
+            return;
+        }
+        entityManager
+                .createNativeQuery("DELETE FROM vrmhr_sys.sys_workflow_steps WHERE template_id = ?1")
+                .setParameter(1, templateId)
+                .executeUpdate();
+        for (WorkflowStepRequest step : steps) {
+            workflowStepRepository.save(new SysWorkflowStep(
+                    templateId,
+                    step.stepOrder(),
+                    step.stepName().trim(),
+                    step.approverType().trim().toUpperCase(Locale.ROOT),
+                    step.approverResolverConfig() == null
+                            ? Map.of()
+                            : new LinkedHashMap<>(step.approverResolverConfig()),
+                    step.mandatory() == null || step.mandatory(),
+                    step.escalationHours(),
+                    actorId));
+        }
+        workflowStepRepository.flush();
+    }
+
+    // ------------------------------------------------------------------
+    // Notification templates
+    // ------------------------------------------------------------------
+
+    @Transactional(readOnly = true)
+    public List<NotificationTemplateResponse> listNotificationTemplates() {
+        return notificationTemplateRepository.findAllByIsDeletedFalseOrderByTemplateCodeAsc().stream()
+                .map(this::toNotificationTemplate)
+                .toList();
+    }
+
+    @Transactional
+    public NotificationTemplateResponse createNotificationTemplate(
+            NotificationTemplateRequest request, UUID actorId) {
+        SysNotificationTemplate template = new SysNotificationTemplate(
+                normalizeCode(request.templateCode()),
+                request.channel().trim().toUpperCase(Locale.ROOT),
+                request.locale() == null || request.locale().isBlank()
+                        ? "en"
+                        : request.locale().trim().toLowerCase(Locale.ROOT),
+                request.subjectTemplate(),
+                request.bodyTemplate(),
+                request.description(),
+                actorId);
+        notificationTemplateRepository.saveAndFlush(template);
+        return toNotificationTemplate(template);
+    }
+
+    @Transactional
+    public NotificationTemplateResponse updateNotificationTemplate(
+            UUID templateId, NotificationTemplateRequest request, UUID actorId) {
+        SysNotificationTemplate template = notificationTemplateRepository.findById(templateId)
+                .orElseThrow(() -> notFound("Notification template"));
+        template.update(
+                request.subjectTemplate(),
+                request.bodyTemplate(),
+                request.description(),
+                request.active() == null || request.active(),
+                actorId);
+        notificationTemplateRepository.saveAndFlush(template);
+        return toNotificationTemplate(template);
+    }
+
+    // ------------------------------------------------------------------
+    // Mapping
+    // ------------------------------------------------------------------
+
+    private WorkflowTemplateResponse toWorkflowTemplate(SysWorkflowTemplate template) {
+        List<WorkflowStepResponse> steps = workflowStepRepository
+                .findByTemplateIdAndIsDeletedFalseOrderByStepOrderAsc(template.getTemplateId())
+                .stream()
+                .map(step -> new WorkflowStepResponse(
+                        step.getStepId(),
+                        step.getStepOrder(),
+                        step.getStepName(),
+                        step.getApproverType(),
+                        step.getApproverResolverConfig(),
+                        step.isMandatory(),
+                        step.getEscalationHours(),
+                        step.isActive()))
+                .toList();
+        return new WorkflowTemplateResponse(
+                template.getTemplateId(),
+                template.getTemplateCode(),
+                template.getName(),
+                template.getEntityType(),
+                template.getVersion(),
+                template.getDescription(),
+                template.isDefaultTemplate(),
+                template.isActive(),
+                steps);
+    }
+
+    private NotificationTemplateResponse toNotificationTemplate(SysNotificationTemplate template) {
+        return new NotificationTemplateResponse(
+                template.getTemplateId(),
+                template.getTemplateCode(),
+                template.getChannel(),
+                template.getLocale(),
+                template.getSubjectTemplate(),
+                template.getBodyTemplate(),
+                template.getDescription(),
+                template.isActive());
+    }
+
+    private String normalizeCode(String code) {
+        return code.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private BusinessException conflict(String code, String message) {
+        return new BusinessException(HttpStatus.CONFLICT, code, message);
+    }
+
+    private BusinessException notFound(String label) {
+        return new BusinessException(HttpStatus.NOT_FOUND, "NOT_FOUND", label + " was not found");
+    }
+}

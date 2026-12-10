@@ -32,10 +32,38 @@ const PlatformTenantsPage = lazyPage(
   () => import('../modules/platform/PlatformTenantsPage'),
   'PlatformTenantsPage',
 )
+const GlobalMastersPage = lazyPage(
+  () => import('../modules/platform/GlobalMastersPage'),
+  'GlobalMastersPage',
+)
+const SubscriptionPlansPage = lazyPage(
+  () => import('../modules/platform/SubscriptionPlansPage'),
+  'SubscriptionPlansPage',
+)
+const NotificationTemplatesPage = lazyPage(
+  () => import('../modules/platform/NotificationTemplatesPage'),
+  'NotificationTemplatesPage',
+)
+const WorkflowTemplatesPage = lazyPage(
+  () => import('../modules/platform/WorkflowTemplatesPage'),
+  'WorkflowTemplatesPage',
+)
+const SubscriptionPage = lazyPage(
+  () => import('../modules/settings/SubscriptionPage'),
+  'SubscriptionPage',
+)
 const AuditLogPage = lazyPage(() => import('../modules/audit/AuditLogPage'), 'AuditLogPage')
 const PlatformAuditPage = lazyPage(() => import('../modules/audit/AuditLogPage'), 'PlatformAuditPage')
 const OperationsPage = lazyPage(() => import('../modules/operations/OperationsPage'), 'OperationsPage')
 const OrgProfilePage = lazyPage(() => import('../modules/org/OrgProfilePage'), 'OrgProfilePage')
+const OrgStructurePage = lazyPage(
+  () => import('../modules/org/OrgStructurePage'),
+  'OrgStructurePage'
+)
+const OrgChartPage = lazyPage(
+  () => import('../modules/org/OrgChartPage'),
+  'OrgChartPage'
+)
 const DepartmentsPage = lazyPage(() => import('../modules/org/DepartmentsPage'), 'DepartmentsPage')
 const DesignationsPage = lazyPage(() => import('../modules/org/DesignationsPage'), 'DesignationsPage')
 const BranchesPage = lazyPage(() => import('../modules/org/BranchesPage'), 'BranchesPage')
@@ -59,6 +87,14 @@ const ShiftsPage = lazyPage(() => import('../modules/shifts/ShiftsPage'), 'Shift
 const ShiftFormPage = lazyPage(() => import('../modules/shifts/ShiftFormPage'), 'ShiftFormPage')
 const ShiftDetailPage = lazyPage(() => import('../modules/shifts/ShiftDetailPage'), 'ShiftDetailPage')
 const MyShiftPage = lazyPage(() => import('../modules/shifts/MyShiftPage'), 'MyShiftPage')
+const RotationPatternsPage = lazyPage(
+  () => import('../modules/shifts/RotationPatternsPage'),
+  'RotationPatternsPage',
+)
+const ShiftSwapPage = lazyPage(
+  () => import('../modules/shifts/ShiftSwapPage'),
+  'ShiftSwapPage',
+)
 const MyAttendancePage = lazyPage(
   () => import('../modules/attendance/MyAttendancePage'),
   'MyAttendancePage',
@@ -84,6 +120,14 @@ const AttendancePolicyPage = lazyPage(
   'AttendancePolicyPage',
 )
 const HolidaysPage = lazyPage(() => import('../modules/attendance/HolidaysPage'), 'HolidaysPage')
+const OvertimePage = lazyPage(
+  () => import('../modules/attendance/OvertimePage'),
+  'OvertimePage',
+)
+const MissingPunchesPage = lazyPage(
+  () => import('../modules/attendance/MissingPunchesPage'),
+  'MissingPunchesPage',
+)
 const PeriodLocksPage = lazyPage(
   () => import('../modules/attendance/PeriodLocksPage'),
   'PeriodLocksPage',
@@ -101,6 +145,18 @@ const LeavePoliciesPage = lazyPage(
 const LeaveBalancesPage = lazyPage(
   () => import('../modules/leave/LeaveBalancesPage'),
   'LeaveBalancesPage',
+)
+const LeaveWorkflowPage = lazyPage(
+  () => import('../modules/leave/LeaveWorkflowPage'),
+  'LeaveWorkflowPage',
+)
+const LeaveEncashmentPage = lazyPage(
+  () => import('../modules/leave/LeaveEncashmentPage'),
+  'LeaveEncashmentPage',
+)
+const MaternityPaternityPolicyPage = lazyPage(
+  () => import('../modules/leave/MaternityPaternityPolicyPage'),
+  'MaternityPaternityPolicyPage',
 )
 
 const EMPLOYEE_READ_PERMISSIONS = [
@@ -169,6 +225,46 @@ export const router = createBrowserRouter([
               <RequireRole role="PLATFORM_ADMIN">
                 <PlatformTenantsPage />
               </RequireRole>
+            ),
+          },
+          {
+            path: 'platform/masters',
+            element: (
+              <RequireRole role="PLATFORM_ADMIN">
+                <GlobalMastersPage />
+              </RequireRole>
+            ),
+          },
+          {
+            path: 'platform/plans',
+            element: (
+              <RequireRole role="PLATFORM_ADMIN">
+                <SubscriptionPlansPage />
+              </RequireRole>
+            ),
+          },
+          {
+            path: 'platform/notifications',
+            element: (
+              <RequireRole role="PLATFORM_ADMIN">
+                <NotificationTemplatesPage />
+              </RequireRole>
+            ),
+          },
+          {
+            path: 'platform/workflows',
+            element: (
+              <RequireRole role="PLATFORM_ADMIN">
+                <WorkflowTemplatesPage />
+              </RequireRole>
+            ),
+          },
+          {
+            path: 'settings/subscription',
+            element: (
+              <RequirePermission permission="TENANT_SETTINGS_MANAGE">
+                <SubscriptionPage />
+              </RequirePermission>
             ),
           },
           {
@@ -284,6 +380,22 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            path: 'attendance/overtime',
+            element: (
+              <RequirePermission permission="ATTENDANCE_READ">
+                <OvertimePage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'attendance/missing-punches',
+            element: (
+              <RequirePermission permission="ATTENDANCE_READ">
+                <MissingPunchesPage />
+              </RequirePermission>
+            ),
+          },
+          {
             path: 'attendance/period-locks',
             element: (
               <RequirePermission permission="ATTENDANCE_PERIOD_LOCK_WRITE">
@@ -326,6 +438,35 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            path: 'leave/policies/maternity',
+            element: (
+              <RequirePermission permission="LEAVE_POLICY_READ">
+                <MaternityPaternityPolicyPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'leave/policies/:leavePolicyId/workflow',
+            element: (
+              <RequirePermission permission="LEAVE_POLICY_READ">
+                <LeaveWorkflowPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'leave/encashment',
+            element: (
+              <RequireAnyPermission
+                permissions={[
+                  'LEAVE_BALANCE_ADJUST',
+                  'LEAVE_REQUEST_SELF_CREATE',
+                ]}
+              >
+                <LeaveEncashmentPage />
+              </RequireAnyPermission>
+            ),
+          },
+          {
             path: 'leave/balances',
             element: (
               <RequireAnyPermission
@@ -337,6 +478,24 @@ export const router = createBrowserRouter([
                 ]}
               >
                 <LeaveBalancesPage />
+              </RequireAnyPermission>
+            ),
+          },
+          {
+            path: 'shifts/rotation-patterns',
+            element: (
+              <RequirePermission permission="SHIFT_READ">
+                <RotationPatternsPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'shifts/swap',
+            element: (
+              <RequireAnyPermission
+                permissions={['SHIFT_SWAP_CREATE', 'SHIFT_SWAP_REVIEW']}
+              >
+                <ShiftSwapPage />
               </RequireAnyPermission>
             ),
           },
@@ -369,6 +528,31 @@ export const router = createBrowserRouter([
             element: (
               <RequirePermission permission="SHIFT_WRITE">
                 <ShiftFormPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'organization/structure',
+            element: (
+              <RequireAnyPermission
+                permissions={[
+                  'ORG_DEPARTMENT_READ',
+                  'ORG_DIVISION_READ',
+                  'ORG_TEAM_READ',
+                  'ORG_JOB_GRADE_READ',
+                  'ORG_COST_CENTER_READ',
+                  'ORG_POSITION_READ',
+                ]}
+              >
+                <OrgStructurePage />
+              </RequireAnyPermission>
+            ),
+          },
+          {
+            path: 'organization/chart',
+            element: (
+              <RequirePermission permission="ORG_CHART_READ">
+                <OrgChartPage />
               </RequirePermission>
             ),
           },

@@ -13,6 +13,19 @@ import type {
   EmployeeRequest,
   EmployeeSummary,
   EmploymentStatus,
+  BankAccount,
+  BankAccountRequest,
+  ClearanceItem,
+  Education,
+  EducationRequest,
+  ExitProcess,
+  ExitRequest,
+  FamilyMember,
+  FamilyMemberRequest,
+  LifecycleEvent,
+  LifecycleEventRequest,
+  StatutoryId,
+  StatutoryIdRequest,
 } from '../../types/employee'
 
 export async function fetchEmployees(
@@ -181,4 +194,222 @@ export async function deleteDocument(
   documentId: string
 ): Promise<void> {
   await api.delete(`/employees/${employeeId}/documents/${documentId}`)
+}
+
+export async function fetchEducation(employeeId: string): Promise<Education[]> {
+  const response = await api.get<Education[]>(`/employees/${employeeId}/education`)
+  return response.data
+}
+
+export async function createEducation(
+  employeeId: string,
+  payload: EducationRequest
+): Promise<Education> {
+  const response = await api.post<Education>(`/employees/${employeeId}/education`, payload)
+  return response.data
+}
+
+export async function updateEducation(
+  employeeId: string,
+  educationId: string,
+  payload: EducationRequest
+): Promise<Education> {
+  const response = await api.put<Education>(
+    `/employees/${employeeId}/education/${educationId}`,
+    payload
+  )
+  return response.data
+}
+
+export async function deleteEducation(
+  employeeId: string,
+  educationId: string
+): Promise<void> {
+  await api.delete(`/employees/${employeeId}/education/${educationId}`)
+}
+
+export async function fetchFamily(employeeId: string): Promise<FamilyMember[]> {
+  const response = await api.get<FamilyMember[]>(`/employees/${employeeId}/family`)
+  return response.data
+}
+
+export async function createFamilyMember(
+  employeeId: string,
+  payload: FamilyMemberRequest
+): Promise<FamilyMember> {
+  const response = await api.post<FamilyMember>(`/employees/${employeeId}/family`, payload)
+  return response.data
+}
+
+export async function updateFamilyMember(
+  employeeId: string,
+  familyMemberId: string,
+  payload: FamilyMemberRequest
+): Promise<FamilyMember> {
+  const response = await api.put<FamilyMember>(
+    `/employees/${employeeId}/family/${familyMemberId}`,
+    payload
+  )
+  return response.data
+}
+
+export async function deleteFamilyMember(
+  employeeId: string,
+  familyMemberId: string
+): Promise<void> {
+  await api.delete(`/employees/${employeeId}/family/${familyMemberId}`)
+}
+
+export async function fetchBankAccounts(employeeId: string): Promise<BankAccount[]> {
+  const response = await api.get<BankAccount[]>(`/employees/${employeeId}/bank-accounts`)
+  return response.data
+}
+
+export async function createBankAccount(
+  employeeId: string,
+  payload: BankAccountRequest
+): Promise<BankAccount> {
+  const response = await api.post<BankAccount>(
+    `/employees/${employeeId}/bank-accounts`,
+    payload
+  )
+  return response.data
+}
+
+export async function updateBankAccount(
+  employeeId: string,
+  bankAccountId: string,
+  payload: BankAccountRequest
+): Promise<BankAccount> {
+  const response = await api.put<BankAccount>(
+    `/employees/${employeeId}/bank-accounts/${bankAccountId}`,
+    payload
+  )
+  return response.data
+}
+
+export async function verifyBankAccount(
+  employeeId: string,
+  bankAccountId: string
+): Promise<BankAccount> {
+  const response = await api.post<BankAccount>(
+    `/employees/${employeeId}/bank-accounts/${bankAccountId}/verify`
+  )
+  return response.data
+}
+
+export async function deleteBankAccount(
+  employeeId: string,
+  bankAccountId: string
+): Promise<void> {
+  await api.delete(`/employees/${employeeId}/bank-accounts/${bankAccountId}`)
+}
+
+export async function fetchStatutoryIds(employeeId: string): Promise<StatutoryId[]> {
+  const response = await api.get<StatutoryId[]>(`/employees/${employeeId}/statutory-ids`)
+  return response.data
+}
+
+export async function createStatutoryId(
+  employeeId: string,
+  payload: StatutoryIdRequest
+): Promise<StatutoryId> {
+  const response = await api.post<StatutoryId>(
+    `/employees/${employeeId}/statutory-ids`,
+    payload
+  )
+  return response.data
+}
+
+export async function updateStatutoryId(
+  employeeId: string,
+  statutoryIdId: string,
+  payload: StatutoryIdRequest
+): Promise<StatutoryId> {
+  const response = await api.put<StatutoryId>(
+    `/employees/${employeeId}/statutory-ids/${statutoryIdId}`,
+    payload
+  )
+  return response.data
+}
+
+export async function verifyStatutoryId(
+  employeeId: string,
+  statutoryIdId: string
+): Promise<StatutoryId> {
+  const response = await api.post<StatutoryId>(
+    `/employees/${employeeId}/statutory-ids/${statutoryIdId}/verify`
+  )
+  return response.data
+}
+
+export async function deleteStatutoryId(
+  employeeId: string,
+  statutoryIdId: string
+): Promise<void> {
+  await api.delete(`/employees/${employeeId}/statutory-ids/${statutoryIdId}`)
+}
+
+export async function fetchLifecycleEvents(employeeId: string): Promise<LifecycleEvent[]> {
+  const response = await api.get<LifecycleEvent[]>(
+    `/employees/${employeeId}/lifecycle-events`
+  )
+  return response.data
+}
+
+export async function recordLifecycleEvent(
+  employeeId: string,
+  payload: LifecycleEventRequest
+): Promise<LifecycleEvent> {
+  const response = await api.post<LifecycleEvent>(
+    `/employees/${employeeId}/lifecycle-events`,
+    payload
+  )
+  return response.data
+}
+
+export async function recordProbationReview(
+  employeeId: string,
+  payload: { effectiveDate?: string; remarks?: string }
+): Promise<LifecycleEvent> {
+  const response = await api.post<LifecycleEvent>(
+    `/employees/${employeeId}/probation-review`,
+    payload
+  )
+  return response.data
+}
+
+export async function fetchExitProcess(employeeId: string): Promise<ExitProcess | null> {
+  try {
+    const response = await api.get<ExitProcess>(`/employees/${employeeId}/exit`)
+    return response.data
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && 'response' in error) {
+      const status = (error as { response?: { status?: number } }).response?.status
+      if (status === 404) {
+        return null
+      }
+    }
+    throw error
+  }
+}
+
+export async function initiateExit(
+  employeeId: string,
+  payload: ExitRequest
+): Promise<ExitProcess> {
+  const response = await api.post<ExitProcess>(`/employees/${employeeId}/exit`, payload)
+  return response.data
+}
+
+export async function updateClearanceItem(
+  employeeId: string,
+  clearanceItemId: string,
+  payload: { status: string; remarks?: string }
+): Promise<ClearanceItem> {
+  const response = await api.put<ClearanceItem>(
+    `/employees/${employeeId}/exit/clearance/${clearanceItemId}`,
+    payload
+  )
+  return response.data
 }

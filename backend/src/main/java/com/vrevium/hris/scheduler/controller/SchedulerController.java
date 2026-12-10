@@ -29,7 +29,12 @@ import java.util.UUID;
 public class SchedulerController {
 
     private static final List<String> KNOWN_JOBS = List.of(
-            JobRun.AUTO_ABSENT_MARKER, JobRun.LEAVE_ACCRUAL, JobRun.AUDIT_RETENTION);
+            JobRun.AUTO_ABSENT_MARKER,
+            JobRun.LEAVE_ACCRUAL,
+            JobRun.AUDIT_RETENTION,
+            JobRun.LEAVE_CARRY_FORWARD,
+            JobRun.OVERTIME_CALCULATION,
+            JobRun.MISSING_PUNCH_DETECTION);
 
     private final TenantJobRunner runner;
     private final JobRunRepository jobRunRepository;

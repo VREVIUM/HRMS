@@ -95,3 +95,76 @@ export interface ShiftAssignmentRequest {
   effectiveTo?: string | null
   changeReason?: string | null
 }
+
+export interface RotationSequenceItem {
+  shiftId: string
+  shiftCode?: string | null
+  shiftName?: string | null
+  daysCount: number
+}
+
+export interface RotationPattern {
+  rotationPatternId: string
+  patternCode: string
+  patternName: string
+  cycleDays: number
+  shiftSequence: RotationSequenceItem[]
+  description: string | null
+  active: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface RotationPatternRequest {
+  patternCode: string
+  patternName: string
+  cycleDays: number
+  shiftSequence: Array<{ shiftId: string; daysCount: number }>
+  description?: string | null
+  active: boolean
+}
+
+export interface RotationAssignment {
+  rotationAssignmentId: string
+  employeeId: string
+  employeeCode: string | null
+  employeeName: string | null
+  rotationPatternId: string
+  patternCode: string | null
+  patternName: string | null
+  patternOffset: number
+  effectiveFrom: string
+  effectiveTo: string | null
+  changeReason: string | null
+  createdAt: string
+}
+
+export interface RotationAssignmentRequest {
+  employeeId: string
+  rotationPatternId: string
+  patternOffset: number
+  effectiveFrom: string
+  effectiveTo?: string | null
+  changeReason?: string | null
+}
+
+export type SwapStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
+
+export interface ShiftSwap {
+  swapRequestId: string
+  requesterId: string
+  requesterCode: string | null
+  requesterName: string | null
+  targetEmployeeId: string
+  targetCode: string | null
+  targetName: string | null
+  requesterAssignmentId: string | null
+  targetAssignmentId: string | null
+  swapDate: string
+  reason: string
+  status: SwapStatus
+  requestedAt: string
+  reviewedBy: string | null
+  reviewedAt: string | null
+  reviewRemarks: string | null
+}

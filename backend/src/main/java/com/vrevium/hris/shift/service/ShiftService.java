@@ -3,7 +3,9 @@ package com.vrevium.hris.shift.service;
 import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.common.dto.PageResponse;
+import com.vrevium.hris.org.entity.Department;
 import com.vrevium.hris.org.entity.WorkLocation;
+import com.vrevium.hris.org.repository.DepartmentRepository;
 import com.vrevium.hris.org.repository.WorkLocationRepository;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.shift.dto.ShiftRequest;
@@ -35,6 +37,7 @@ public class ShiftService {
     private final ShiftWorkingDayRepository workingDayRepository;
     private final ShiftAssignmentRepository assignmentRepository;
     private final WorkLocationRepository workLocationRepository;
+    private final DepartmentRepository departmentRepository;
     private final ShiftViewAssembler assembler;
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
@@ -45,6 +48,7 @@ public class ShiftService {
             ShiftWorkingDayRepository workingDayRepository,
             ShiftAssignmentRepository assignmentRepository,
             WorkLocationRepository workLocationRepository,
+            DepartmentRepository departmentRepository,
             ShiftViewAssembler assembler,
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
@@ -53,6 +57,7 @@ public class ShiftService {
         this.workingDayRepository = workingDayRepository;
         this.assignmentRepository = assignmentRepository;
         this.workLocationRepository = workLocationRepository;
+        this.departmentRepository = departmentRepository;
         this.assembler = assembler;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
@@ -95,6 +100,8 @@ public class ShiftService {
             ShiftValidation.requireAvailableCode(shiftRepository.existsActiveCode(code));
             WorkLocation applicableLocation =
                     resolveApplicableWorkLocation(request.applicableWorkLocationId());
+            Department applicableDepartment =
+                    resolveApplicableDepartment(request.applicableDepartmentId());
             Shift shift = new Shift(
                     tenantId,
                     code,
@@ -104,6 +111,8 @@ public class ShiftService {
                     breakMinutes,
                     graceMinutes,
                     applicableLocation == null ? null : applicableLocation.getWorkLocationId(),
+                    applicableDepartment == null
+                            ? null : applicableDepartment.getDepartmentId(),
                     ShiftValidation.normalizeOptional(request.description()),
                     actorId);
             if (!active) {
@@ -114,7 +123,10 @@ public class ShiftService {
             auditService.record("SHIFT_CREATED", "SHIFT", shift.getShiftId(),
                     Map.of("shiftCode", shift.getShiftCode()));
             return ShiftMapper.toResponse(
-                    shift, workingDays, locationName(applicableLocation));
+                    shift,
+                    workingDays,
+                    locationName(applicableLocation),
+                    departmentName(applicableDepartment));
         });
     }
 
@@ -134,6 +146,8 @@ public class ShiftService {
                     shiftRepository.existsActiveCodeExcluding(code, shiftId));
             WorkLocation applicableLocation =
                     resolveApplicableWorkLocation(request.applicableWorkLocationId());
+            Department applicableDepartment =
+                    resolveApplicableDepartment(request.applicableDepartmentId());
 
             // D-28: editing a shift never rewrites assignment history. Only the
             // shift definition and its working-day configuration change here.
@@ -145,6 +159,8 @@ public class ShiftService {
                     breakMinutes,
                     graceMinutes,
                     applicableLocation == null ? null : applicableLocation.getWorkLocationId(),
+                    applicableDepartment == null
+                            ? null : applicableDepartment.getDepartmentId(),
                     ShiftValidation.normalizeOptional(request.description()),
                     actorId);
             if (request.active() != null && request.active() != shift.isActive()) {
@@ -157,7 +173,10 @@ public class ShiftService {
             auditService.record("SHIFT_UPDATED", "SHIFT", shift.getShiftId(),
                     Map.of("shiftCode", shift.getShiftCode()));
             return ShiftMapper.toResponse(
-                    shift, workingDays, locationName(applicableLocation));
+                    shift,
+                    workingDays,
+                    locationName(applicableLocation),
+                    departmentName(applicableDepartment));
         });
     }
 
@@ -216,8 +235,24 @@ public class ShiftService {
         return location;
     }
 
+    private Department resolveApplicableDepartment(UUID departmentId) {
+        if (departmentId == null) {
+            return null;
+        }
+        Department department = departmentRepository.findActiveById(departmentId)
+                .orElseThrow(() -> ShiftValidation.notFound("Department"));
+        if (!department.isActive()) {
+            throw ShiftValidation.validationError("The selected department is inactive");
+        }
+        return department;
+    }
+
     private String locationName(WorkLocation location) {
         return location == null ? null : location.getWorkLocationName();
+    }
+
+    private String departmentName(Department department) {
+        return department == null ? null : department.getDepartmentName();
     }
 
     private void saveShift(Shift shift) {

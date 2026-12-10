@@ -235,7 +235,12 @@ class LeaveRequestIT extends LeaveITSupport {
     @Test
     void previewReturnsServerCalculatedWorkingDays() {
         Scenario scenario = setupScenario(POSTGRES, "req-preview", true);
+        // Anchor the range on a Monday so monday..wednesday is always three
+        // working days, whatever weekday the suite runs on.
         LocalDate monday = nextWorkingDay();
+        while (monday.getDayOfWeek() != DayOfWeek.MONDAY) {
+            monday = monday.plusDays(1);
+        }
         LocalDate wednesday = monday.plusDays(2);
 
         ResponseEntity<JsonNode> response = exchange(

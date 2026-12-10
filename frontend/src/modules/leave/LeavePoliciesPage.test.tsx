@@ -57,6 +57,9 @@ const policy: LeavePolicy = {
   leaveTypeId: 'type-1',
   leaveTypeCode: 'CL',
   leaveTypeName: 'Casual Leave',
+  leaveCategoryId: null,
+  leaveCategoryCode: null,
+  leaveCategoryName: null,
   annualEntitlementDays: 12,
   accrualFrequency: 'MONTHLY',
   carryForwardEnabled: true,
@@ -136,6 +139,7 @@ describe('LeavePoliciesPage', () => {
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith('/leave/policies', {
         leaveTypeId: 'type-1',
+        leaveCategoryId: null,
         annualEntitlementDays: 12,
         accrualFrequency: 'NONE',
         carryForwardEnabled: false,

@@ -12,6 +12,7 @@ export interface OrganizationProfile {
   state: string | null
   pinCode: string | null
   country: string | null
+  currency: string
   timezone: string
   dateFormat: string
   weekStart: number
@@ -34,6 +35,7 @@ export interface OrganizationProfileUpdate {
   state?: string
   pinCode?: string
   country?: string
+  currency?: string
   timezone: string
   dateFormat: string
   weekStart: number
@@ -137,4 +139,148 @@ export interface EmploymentTypeRequest {
   employmentTypeCode: string
   employmentTypeName: string
   description: string | null
+}
+
+export interface Division extends OrgMasterBase {
+  divisionId: string
+  divisionCode: string
+  divisionName: string
+  headEmployeeId: string | null
+  headEmployeeName: string | null
+  description: string | null
+}
+
+export interface DivisionRequest {
+  divisionCode: string
+  divisionName: string
+  headEmployeeId: string | null
+  description: string | null
+}
+
+export interface Team extends OrgMasterBase {
+  teamId: string
+  teamCode: string
+  teamName: string
+  parentTeamId: string | null
+  parentTeamName: string | null
+  divisionId: string | null
+  divisionName: string | null
+  departmentId: string | null
+  departmentName: string | null
+  leadEmployeeId: string | null
+  leadEmployeeName: string | null
+  memberCount: number
+  description: string | null
+}
+
+export interface TeamRequest {
+  teamCode: string
+  teamName: string
+  parentTeamId: string | null
+  divisionId: string | null
+  departmentId: string | null
+  leadEmployeeId: string | null
+  description: string | null
+}
+
+export interface TeamMember {
+  teamMemberId: string
+  teamId: string
+  employeeId: string
+  employeeCode: string
+  employeeName: string
+  role: string
+  effectiveFrom: string | null
+  effectiveTo: string | null
+}
+
+export interface TeamMemberRequest {
+  employeeId: string
+  role: string
+  effectiveFrom?: string
+  effectiveTo?: string
+}
+
+export interface JobGrade extends OrgMasterBase {
+  jobGradeId: string
+  gradeCode: string
+  gradeName: string
+  level: number
+  salaryBandMin: number | null
+  salaryBandMax: number | null
+  currencyId: string | null
+  currencyCode: string | null
+  description: string | null
+}
+
+export interface JobGradeRequest {
+  gradeCode: string
+  gradeName: string
+  level: number
+  salaryBandMin: number | null
+  salaryBandMax: number | null
+  description: string | null
+}
+
+export interface CostCenter extends OrgMasterBase {
+  costCenterId: string
+  costCenterCode: string
+  costCenterName: string
+  parentCostCenterId: string | null
+  parentCostCenterName: string | null
+  managerEmployeeId: string | null
+  managerEmployeeName: string | null
+  description: string | null
+}
+
+export interface CostCenterRequest {
+  costCenterCode: string
+  costCenterName: string
+  parentCostCenterId: string | null
+  managerEmployeeId: string | null
+  description: string | null
+}
+
+export interface Position extends OrgMasterBase {
+  positionId: string
+  positionCode: string
+  positionTitle: string
+  jobGradeId: string | null
+  gradeCode: string | null
+  departmentId: string | null
+  departmentName: string | null
+  workLocationId: string | null
+  workLocationName: string | null
+  designationId: string | null
+  designationName: string | null
+  fteBudget: number
+  status: string
+  incumbentEmployeeId: string | null
+  incumbentEmployeeName: string | null
+  description: string | null
+}
+
+export interface PositionRequest {
+  positionCode: string
+  positionTitle: string
+  jobGradeId: string | null
+  departmentId: string | null
+  workLocationId: string | null
+  designationId: string | null
+  fteBudget: number
+  status: string
+  description: string | null
+}
+
+export interface OrgChartNode {
+  employeeId: string
+  employeeCode: string
+  fullName: string
+  designationName: string | null
+  departmentName: string | null
+  reportingManagerId: string | null
+  employmentStatus: string
+  level: number
+  childCount: number
+  children: OrgChartNode[]
 }

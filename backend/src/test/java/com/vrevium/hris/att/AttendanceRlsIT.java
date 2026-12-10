@@ -50,7 +50,7 @@ class AttendanceRlsIT extends AttendanceITSupport {
                 WHERE n.nspname = 'vrmhr_att' AND c.relkind = 'r'
                 ORDER BY c.relname
                 """);
-        assertThat(tables).hasSize(6);
+        assertThat(tables).hasSize(9);
         for (Map<String, Object> table : tables) {
             assertThat(table.get("relrowsecurity")).isEqualTo(true);
             assertThat(table.get("relforcerowsecurity")).isEqualTo(true);
@@ -67,7 +67,7 @@ class AttendanceRlsIT extends AttendanceITSupport {
                   AND qual LIKE '%current_setting%'
                   AND with_check IS NOT NULL
                 """, Integer.class);
-        assertThat(policies).isEqualTo(6);
+        assertThat(policies).isEqualTo(9);
 
         Map<String, Integer> permissionCounts = new HashMap<>();
         owner.query("""

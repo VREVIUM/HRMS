@@ -1,0 +1,130 @@
+package com.vrevium.hris.lev;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Testcontainers
+class Phase13WorkflowIT extends LeaveITSupport {
+
+    @Container
+    static final PostgreSQLContainer<?> POSTGRES =
+            new PostgreSQLContainer<>("postgres:17")
+                    .withDatabaseName("phase13_workflow")
+                    .withUsername("postgres")
+                    .withPassword("postgres");
+
+    @DynamicPropertySource
+    static void databaseProperties(DynamicPropertyRegistry registry) {
+        databaseProperties(registry, POSTGRES);
+    }
+
+    @Test
+    void managerThenHrApprovalWritesTheDeductionOnlyAfterTheFinalStage() {
+        Scenario scenario = setupTeamScenario(POSTGRES, "wf", false);
+        ResponseEntity<JsonNode> type = exchange(
+                HttpMethod.POST,
+                "/api/v1/leave/types",
+                Map.of(
+                        "leaveTypeCode", "AL",
+                        "leaveTypeName", "Annual Leave",
+                        "paid", true,
+                        "active", true),
+                scenario.admin().token());
+        assertThat(type.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        String annualTypeId = type.getBody().get("leaveTypeId").asText();
+        String policyId = createPolicyWithHrStage(
+                scenario.admin(), annualTypeId);
+
+        ResponseEntity<JsonNode> workflow = exchange(
+                HttpMethod.GET,
+                "/api/v1/leave/policies/" + policyId + "/workflow",
+                null,
+                scenario.admin().token());
+        assertThat(workflow.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(workflow.getBody().get("stages")).hasSize(2);
+
+        LocalDate date = nextWorkingDay();
+        String requestId = requestId(applyLeave(
+                scenario.employee(),
+                annualTypeId,
+                date,
+                date,
+                false,
+                null,
+                "Phase 13 multi-stage"));
+
+        ResponseEntity<JsonNode> hrFirst = approveLeave(
+                scenario.admin(), requestId, "HR too early");
+        assertThat(hrFirst.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        ResponseEntity<JsonNode> managerApproval = approveLeave(
+                scenario.manager(), requestId, "Manager ok");
+        assertThat(managerApproval.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(managerApproval.getBody().get("request").get("status").asText())
+                .isEqualTo("PENDING");
+        assertThat(managerApproval.getBody().get("approvals")).hasSize(1);
+        assertThat(deductionCount(scenario, annualTypeId, date.getYear())).isZero();
+
+        ResponseEntity<JsonNode> hrApproval = approveLeave(
+                scenario.admin(), requestId, "HR final");
+        assertThat(hrApproval.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(hrApproval.getBody().get("request").get("status").asText())
+                .isEqualTo("APPROVED");
+        assertThat(hrApproval.getBody().get("approvals")).hasSize(2);
+        assertThat(deductionCount(scenario, annualTypeId, date.getYear())).isEqualTo(1);
+    }
+
+    private String createPolicyWithHrStage(
+            Session admin, String leaveTypeId) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("leaveTypeId", leaveTypeId);
+        body.put("annualEntitlementDays", new BigDecimal("12.00"));
+        body.put("accrualFrequency", "NONE");
+        body.put("carryForwardEnabled", false);
+        body.put("halfDayAllowed", false);
+        body.put("allowsNegativeBalance", false);
+        body.put("requiresManagerApproval", true);
+        body.put("requiresHrFinalApproval", true);
+        body.put("effectiveFrom", LocalDate.now().minusYears(1).toString());
+        body.put("active", true);
+        ResponseEntity<JsonNode> created = exchange(
+                HttpMethod.POST, "/api/v1/leave/policies", body, admin.token());
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        return created.getBody().get("leavePolicyId").asText();
+    }
+
+    private long deductionCount(
+            Scenario scenario, String leaveTypeId, int year) {
+        JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
+        Long count = owner.queryForObject("""
+                SELECT count(*) FROM vrmhr_lev.lev_leave_ledger
+                WHERE tenant_id = ? AND employee_id = ?::uuid
+                  AND leave_type_id = ?::uuid AND balance_year = ?
+                  AND entry_type = 'DEDUCTION'
+                """,
+                Long.class,
+                scenario.admin().tenantId(),
+                scenario.employeeId(),
+                leaveTypeId,
+                year);
+        return count == null ? 0 : count;
+    }
+}

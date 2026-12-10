@@ -1,5 +1,42 @@
 # Security
 
+## Phase 12 Status
+
+Phase 12 adds organization depth and the employee 360° records (education,
+family, bank accounts, statutory identifiers, lifecycle events, exit process)
+with field-level encryption for the two sensitive record types.
+
+- **Field-level encryption.** `emp_employee_bank_accounts.account_number_encrypted`
+  and `emp_employee_statutory_ids.id_value_encrypted` are encrypted with
+  AES-256-GCM before insert. Keys are envelope-encrypted: one DEK per tenant in
+  `vrmhr_emp.emp_tenant_data_keys`, wrapped by the master key
+  (`APP_ENCRYPTION_MASTER_KEY`). The payload is `[version=1][12-byte IV][ciphertext
+  + tag]` with AAD `tenantId|employeeId|fieldName`, so ciphertext cannot be
+  transplanted between tenants, employees or fields. Startup fails when the
+  master key is blank or malformed.
+- **Plaintext never leaves the API.** Statutory IDs and bank accounts return only
+  the masked value (`ABCD****234F`, `****9012`). `StatutoryIdResponse.idValue`
+  and `BankAccountResponse.accountNumber` are always `null`; `revealed` is always
+  `false`. Values can be replaced but never read back through the API. A bank
+  edit that leaves the account number blank keeps the existing ciphertext.
+- **Read auditing.** A caller holding `EMPLOYEE_STATUTORY_READ` or
+  `EMPLOYEE_BANK_READ` who lists the records writes `STATUTORY_ID_VIEWED` /
+  `BANK_ACCOUNT_VIEWED` for each row. Metadata contains only the employee ID and
+  the masked value; plaintext is never logged.
+- **Permissions.** `EMPLOYEE_BANK_READ` and `EMPLOYEE_STATUTORY_READ` (V41) are
+  granted only to `TENANT_ADMIN` and `HR_ADMIN`. `MANAGER` receives only the
+  organization read set and `ORG_CHART_READ`; `EMPLOYEE` receives neither
+  decrypt permission.
+- **Audit actions.** V55.1 extends the `ck_audit_events_action` allow-list with
+  the Phase 12 actions: `ORG_DIVISION_*`, `ORG_TEAM_*`, `ORG_TEAM_MEMBER_ADDED`,
+  `ORG_TEAM_MEMBER_REMOVED`, `ORG_JOB_GRADE_*`, `ORG_COST_CENTER_*`,
+  `ORG_POSITION_*`, `EMPLOYEE_EDUCATION_*`, `EMPLOYEE_FAMILY_*`,
+  `BANK_ACCOUNT_CREATED/UPDATED/VERIFIED/DELETED/VIEWED`,
+  `STATUTORY_ID_CREATED/UPDATED/VERIFIED/DELETED/VIEWED`,
+  `EMPLOYEE_LIFECYCLE_EVENT_RECORDED`, `EMPLOYEE_PROBATION_REVIEWED`,
+  `EMPLOYEE_EXIT_INITIATED` and `EMPLOYEE_EXIT_CLEARANCE_UPDATED`.
+  The append-only trigger and retention purge are unchanged.
+
 ## Phase 9 Status
 
 Phase 9 turns the security baseline into production readiness:

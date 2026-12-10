@@ -51,6 +51,7 @@ const profile: OrganizationProfile = {
   state: 'Maharashtra',
   pinCode: '411001',
   country: 'IN',
+  currency: 'INR',
   timezone: 'Asia/Kolkata',
   dateFormat: 'DD-MM-YYYY',
   weekStart: 1,
@@ -59,6 +60,75 @@ const profile: OrganizationProfile = {
   employeeCodePrefix: 'VRE',
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
+}
+
+function mockReferenceData() {
+  vi.mocked(api.get).mockImplementation(async (url: string) => {
+    if (url === '/org/profile') {
+      return { data: profile } as AxiosResponse
+    }
+    if (url === '/platform/countries') {
+      return {
+        data: {
+          content: [
+            { countryId: 'c1', isoCode: 'IN', iso3Code: 'IND', name: 'India', isDefault: true, active: true },
+          ],
+          page: 0,
+          size: 300,
+          totalElements: 1,
+          totalPages: 1,
+        },
+      } as AxiosResponse
+    }
+    if (url === '/platform/states') {
+      return {
+        data: [
+          {
+            stateId: 's1',
+            countryId: 'c1',
+            countryCode: 'IN',
+            code: 'MH',
+            name: 'Maharashtra',
+            stateType: 'STATE',
+            active: true,
+          },
+        ],
+      } as AxiosResponse
+    }
+    if (url === '/platform/cities') {
+      return {
+        data: [
+          { cityId: 'city1', stateId: 's1', stateName: 'Maharashtra', name: 'Pune', pinCode: '411001', active: true },
+        ],
+      } as AxiosResponse
+    }
+    if (url === '/platform/currencies') {
+      return {
+        data: [
+          { isoCode: 'INR', name: 'Indian Rupee', symbol: 'Rs', decimalDigits: 2, isDefault: true },
+        ],
+      } as AxiosResponse
+    }
+    if (url === '/platform/timezones') {
+      return {
+        data: [
+          {
+            zoneName: 'Asia/Kolkata',
+            displayName: 'India Standard Time (India)',
+            utcOffset: '+05:30',
+            dst: false,
+            isDefault: true,
+          },
+        ],
+      } as AxiosResponse
+    }
+    if (url === '/platform/date-formats') {
+      return {
+        data: [{ code: 'DD-MM-YYYY', pattern: 'dd-MM-yyyy', example: '31-12-2026', isDefault: true }],
+      } as AxiosResponse
+    }
+    throw new Error(`Unexpected GET ${url}`)
+  })
 }
 
 function renderPage() {
@@ -79,7 +149,7 @@ describe('OrgProfilePage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     authState.permissions = ['ORG_PROFILE_READ', 'ORG_PROFILE_WRITE']
-    vi.mocked(api.get).mockResolvedValue({ data: profile } as AxiosResponse)
+    mockReferenceData()
   })
 
   it('loads the profile into the form', async () => {
@@ -87,7 +157,14 @@ describe('OrgProfilePage', () => {
 
     expect(await screen.findByDisplayValue('Acme Corp')).toBeInTheDocument()
     expect(screen.getByDisplayValue('VRE')).toBeInTheDocument()
-    expect(screen.getByDisplayValue('Asia/Kolkata')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Country' })).toHaveTextContent('India')
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'State' })).toHaveTextContent('Maharashtra')
+    )
+    expect(screen.getByRole('combobox', { name: 'Timezone' })).toHaveTextContent(
+      'India Standard Time'
+    )
+    expect(screen.getByRole('combobox', { name: 'Currency' })).toHaveTextContent('Indian Rupee')
   })
 
   it('saves edited profile values', async () => {
@@ -109,6 +186,7 @@ describe('OrgProfilePage', () => {
           legalName: 'Acme Updated',
           employeeCodePrefix: 'VRE',
           timezone: 'Asia/Kolkata',
+          currency: 'INR',
         })
       )
     })

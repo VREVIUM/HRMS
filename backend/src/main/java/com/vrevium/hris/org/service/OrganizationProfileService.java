@@ -64,6 +64,9 @@ public class OrganizationProfileService {
                     OrgValidation.normalizeOptional(request.state()),
                     OrgValidation.normalizeOptional(request.pinCode()),
                     OrgValidation.normalizeCountry(request.country()),
+                    request.currency() == null || request.currency().isBlank()
+                            ? profile.getCurrency()
+                            : request.currency().trim().toUpperCase(Locale.ROOT),
                     request.timezone().trim(),
                     request.dateFormat().trim(),
                     request.weekStart().shortValue(),

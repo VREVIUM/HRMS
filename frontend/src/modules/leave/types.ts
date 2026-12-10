@@ -50,6 +50,9 @@ export interface LeavePolicy {
   leaveTypeId: string
   leaveTypeCode: string | null
   leaveTypeName: string | null
+  leaveCategoryId: string | null
+  leaveCategoryCode: string | null
+  leaveCategoryName: string | null
   annualEntitlementDays: number
   accrualFrequency: LeaveAccrualFrequency
   carryForwardEnabled: boolean
@@ -69,6 +72,7 @@ export interface LeavePolicy {
 
 export interface LeavePolicyRequest {
   leaveTypeId: string
+  leaveCategoryId?: string | null
   annualEntitlementDays: number
   accrualFrequency: LeaveAccrualFrequency
   carryForwardEnabled: boolean
@@ -211,4 +215,129 @@ export interface LeaveBalanceListParams {
   year: number
   employeeId?: string
   leaveTypeId?: string
+}
+
+export type LeaveApproverType =
+  | 'MANAGER'
+  | 'SKIP_LEVEL'
+  | 'HR'
+  | 'DESIGNATION'
+  | 'USER_GROUP'
+
+export const LEAVE_APPROVER_TYPES: Array<{
+  value: LeaveApproverType
+  label: string
+}> = [
+  { value: 'MANAGER', label: 'Reporting manager' },
+  { value: 'SKIP_LEVEL', label: "Manager's manager" },
+  { value: 'HR', label: 'HR' },
+  { value: 'DESIGNATION', label: 'Designation holder' },
+  { value: 'USER_GROUP', label: 'User group' },
+]
+
+export interface LeaveWorkflowStage {
+  stageId: string
+  stageOrder: number
+  stageName: string
+  approverType: LeaveApproverType
+  approverConfig: Record<string, unknown> | null
+  isMandatory: boolean
+  escalationHours: number | null
+  autoApproveOnEscalation: boolean
+}
+
+export interface LeaveWorkflow {
+  workflowId: string
+  leavePolicyId: string
+  workflowTemplateId: string | null
+  workflowTemplateCode: string | null
+  version: number
+  stages: LeaveWorkflowStage[]
+}
+
+export interface LeaveWorkflowStageRequest {
+  stageOrder: number
+  stageName: string
+  approverType: LeaveApproverType
+  approverConfig?: Record<string, unknown> | null
+  isMandatory: boolean
+  escalationHours?: number | null
+  autoApproveOnEscalation: boolean
+}
+
+export type EncashmentRate = 'BASIC' | 'GROSS' | 'CUSTOM'
+export type EncashmentStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'PROCESSED'
+
+export interface LeaveEncashmentPolicy {
+  encashmentPolicyId: string
+  leaveTypeId: string
+  leaveTypeCode: string | null
+  leaveTypeName: string | null
+  maxEncashmentPercent: number
+  eligibilityMonths: number
+  encashmentRate: EncashmentRate
+  customRateAmount: number | null
+  financialYearApplicability: string | null
+  active: boolean
+}
+
+export interface LeaveEncashmentPolicyRequest {
+  leaveTypeId: string
+  maxEncashmentPercent: number
+  eligibilityMonths: number
+  encashmentRate: EncashmentRate
+  customRateAmount?: number | null
+  financialYearApplicability?: string | null
+  active: boolean
+}
+
+export interface LeaveEncashmentRequest {
+  encashmentRequestId: string
+  employeeId: string
+  employeeCode: string | null
+  employeeName: string | null
+  leaveTypeId: string
+  leaveTypeCode: string | null
+  leaveTypeName: string | null
+  balanceYear: number
+  daysRequested: number
+  encashmentValue: number
+  status: EncashmentStatus
+  requestedAt: string
+  approvedBy: string | null
+  approvedAt: string | null
+  reviewRemarks: string | null
+}
+
+export interface LeaveEncashmentCreateRequest {
+  employeeId: string
+  leaveTypeId: string
+  daysRequested: number
+  balanceYear?: number | null
+  remarks?: string | null
+}
+
+export interface MaternityPaternityPolicy {
+  statutoryPolicyId: string
+  leaveTypeId: string
+  leaveTypeCode: string | null
+  leaveTypeName: string | null
+  maxWeeks: number
+  eligibilityMonths: number
+  salaryPercent: number
+  requiresMedicalCertificate: boolean
+  preDeliveryWeeks: number
+  postDeliveryWeeks: number
+  active: boolean
+}
+
+export interface MaternityPaternityPolicyRequest {
+  leaveTypeId: string
+  maxWeeks: number
+  eligibilityMonths: number
+  salaryPercent: number
+  requiresMedicalCertificate: boolean
+  preDeliveryWeeks: number
+  postDeliveryWeeks: number
+  active: boolean
 }

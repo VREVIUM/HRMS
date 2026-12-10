@@ -33,6 +33,9 @@ public class LeavePolicy extends BaseTenantEntity {
     @Column(name = "leave_type_id", nullable = false, updatable = false)
     private UUID leaveTypeId;
 
+    @Column(name = "leave_category_id")
+    private UUID leaveCategoryId;
+
     @Column(name = "annual_entitlement_days", nullable = false, precision = 5, scale = 2)
     private BigDecimal annualEntitlementDays;
 
@@ -66,6 +69,9 @@ public class LeavePolicy extends BaseTenantEntity {
     @Column(name = "last_accrual_run_at")
     private java.time.Instant lastAccrualRunAt;
 
+    @Column(name = "last_carry_forward_run_at")
+    private java.time.Instant lastCarryForwardRunAt;
+
     @Column(name = "effective_from", nullable = false)
     private LocalDate effectiveFrom;
 
@@ -78,6 +84,7 @@ public class LeavePolicy extends BaseTenantEntity {
     public LeavePolicy(
             UUID tenantId,
             UUID leaveTypeId,
+            UUID leaveCategoryId,
             BigDecimal annualEntitlementDays,
             String accrualFrequency,
             boolean carryForwardEnabled,
@@ -94,6 +101,7 @@ public class LeavePolicy extends BaseTenantEntity {
         this.leavePolicyId = UUID.randomUUID();
         initializeCommon(tenantId, actorId);
         this.leaveTypeId = leaveTypeId;
+        this.leaveCategoryId = leaveCategoryId;
         apply(
                 annualEntitlementDays,
                 accrualFrequency,
@@ -110,6 +118,7 @@ public class LeavePolicy extends BaseTenantEntity {
     }
 
     public void update(
+            UUID leaveCategoryId,
             BigDecimal annualEntitlementDays,
             String accrualFrequency,
             boolean carryForwardEnabled,
@@ -124,6 +133,7 @@ public class LeavePolicy extends BaseTenantEntity {
             LocalDate effectiveTo,
             boolean active,
             UUID actorId) {
+        this.leaveCategoryId = leaveCategoryId;
         apply(
                 annualEntitlementDays,
                 accrualFrequency,
@@ -175,6 +185,10 @@ public class LeavePolicy extends BaseTenantEntity {
         return leaveTypeId;
     }
 
+    public UUID getLeaveCategoryId() {
+        return leaveCategoryId;
+    }
+
     public BigDecimal getAnnualEntitlementDays() {
         return annualEntitlementDays;
     }
@@ -185,6 +199,15 @@ public class LeavePolicy extends BaseTenantEntity {
 
     public void markAccrualRun(java.time.Instant at, UUID actorId) {
         this.lastAccrualRunAt = at;
+        touch(actorId);
+    }
+
+    public java.time.Instant getLastCarryForwardRunAt() {
+        return lastCarryForwardRunAt;
+    }
+
+    public void markCarryForwardRun(java.time.Instant at, UUID actorId) {
+        this.lastCarryForwardRunAt = at;
         touch(actorId);
     }
 

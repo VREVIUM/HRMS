@@ -43,4 +43,22 @@ public class ScheduledJobTrigger {
         log.info("Triggering scheduled job {}", JobRun.AUDIT_RETENTION);
         runner.runForAllTenants(JobRun.AUDIT_RETENTION);
     }
+
+    @Scheduled(cron = "${app.scheduler.leave-carry-forward-cron:0 45 2 1 1 *}")
+    public void leaveCarryForward() {
+        log.info("Triggering scheduled job {}", JobRun.LEAVE_CARRY_FORWARD);
+        runner.runForAllTenants(JobRun.LEAVE_CARRY_FORWARD);
+    }
+
+    @Scheduled(cron = "${app.scheduler.overtime-calculation-cron:0 10 1 * * *}")
+    public void overtimeCalculation() {
+        log.info("Triggering scheduled job {}", JobRun.OVERTIME_CALCULATION);
+        runner.runForAllTenants(JobRun.OVERTIME_CALCULATION);
+    }
+
+    @Scheduled(cron = "${app.scheduler.missing-punch-detection-cron:0 5 1 * * *}")
+    public void missingPunchDetection() {
+        log.info("Triggering scheduled job {}", JobRun.MISSING_PUNCH_DETECTION);
+        runner.runForAllTenants(JobRun.MISSING_PUNCH_DETECTION);
+    }
 }

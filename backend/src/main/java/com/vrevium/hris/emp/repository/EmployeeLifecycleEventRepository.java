@@ -1,0 +1,30 @@
+package com.vrevium.hris.emp.repository;
+
+import com.vrevium.hris.emp.entity.EmployeeLifecycleEvent;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.util.List;
+import java.util.UUID;
+
+public interface EmployeeLifecycleEventRepository
+        extends JpaRepository<EmployeeLifecycleEvent, UUID> {
+
+    @Query("""
+            select e from EmployeeLifecycleEvent e
+            where e.employeeId = :employeeId
+            order by e.effectiveDate desc, e.createdAt desc
+            """)
+    List<EmployeeLifecycleEvent> findForEmployee(@Param("employeeId") UUID employeeId);
+
+    @Query("""
+            select count(e) > 0 from EmployeeLifecycleEvent e
+            where e.employeeId = :employeeId
+              and e.eventType = :eventType
+              and e.effectiveDate = :effectiveDate
+            """)
+    boolean existsForEmployeeOn(@Param("employeeId") UUID employeeId,
+                                @Param("eventType") String eventType,
+                                @Param("effectiveDate") java.time.LocalDate effectiveDate);
+}

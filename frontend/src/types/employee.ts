@@ -159,3 +159,162 @@ export interface EmployeeListParams {
   sort?: string
   direction?: 'asc' | 'desc'
 }
+
+export interface Education {
+  educationId: string
+  employeeId: string
+  degree: string
+  institution: string | null
+  fieldOfStudy: string | null
+  startDate: string | null
+  endDate: string | null
+  gradeOrCgpa: string | null
+  highest: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface EducationRequest {
+  degree: string
+  institution?: string
+  fieldOfStudy?: string
+  startDate?: string
+  endDate?: string
+  gradeOrCgpa?: string
+  highest: boolean
+}
+
+export interface FamilyMember {
+  familyMemberId: string
+  employeeId: string
+  relation: string
+  fullName: string
+  dateOfBirth: string | null
+  nominee: boolean
+  dependent: boolean
+  contactNumber: string | null
+  idType: string | null
+  maskedIdValue: string | null
+  nominationDetails: Record<string, number> | null
+  verificationStatus: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface FamilyMemberRequest {
+  relation: string
+  fullName: string
+  dateOfBirth?: string
+  nominee: boolean
+  dependent: boolean
+  contactNumber?: string
+  idType?: string
+  idValue?: string
+  nominationDetails?: Record<string, number>
+}
+
+export interface BankAccount {
+  bankAccountId: string
+  employeeId: string
+  accountHolderName: string
+  maskedAccountNumber: string
+  accountNumber: string | null
+  ifsc: string
+  bankName: string
+  branch: string | null
+  accountType: string
+  primary: boolean
+  verified: boolean
+  verifiedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface BankAccountRequest {
+  accountHolderName: string
+  /** Omit on edit to keep the existing encrypted number. */
+  accountNumber?: string
+  ifsc: string
+  bankName: string
+  branch?: string
+  accountType: string
+  primary: boolean
+}
+
+export interface StatutoryId {
+  statutoryIdId: string
+  employeeId: string
+  idType: string
+  idValue: string | null
+  maskedValue: string
+  revealed: boolean
+  verificationStatus: string
+  verifiedAt: string | null
+  source: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface StatutoryIdRequest {
+  idType: string
+  idValue: string
+  source?: string
+}
+
+export interface LifecycleEvent {
+  lifecycleEventId: string
+  employeeId: string
+  eventType: string
+  effectiveDate: string
+  oldValues: Record<string, unknown> | null
+  newValues: Record<string, unknown> | null
+  initiatedBy: string | null
+  approvedBy: string | null
+  approvedAt: string | null
+  workflowInstanceId: string | null
+  remarks: string | null
+  createdAt: string
+}
+
+export interface LifecycleEventRequest {
+  eventType: string
+  effectiveDate: string
+  oldValues?: Record<string, unknown>
+  newValues?: Record<string, unknown>
+  remarks?: string
+}
+
+export interface ClearanceItem {
+  clearanceItemId: string
+  category: string
+  itemName: string
+  status: string
+  clearedBy: string | null
+  clearedAt: string | null
+  remarks: string | null
+}
+
+export interface ExitProcess {
+  exitProcessId: string
+  employeeId: string
+  resignationDate: string
+  lastWorkingDay: string
+  exitType: string
+  noticePeriodDays: number | null
+  clearanceStatus: string
+  finalSettlementStatus: string
+  exitInterviewNotes: string | null
+  pendingClearanceCount: number
+  clearanceItems: ClearanceItem[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ExitRequest {
+  resignationDate: string
+  lastWorkingDay: string
+  exitType: string
+  noticePeriodDays?: number
+  exitInterviewNotes?: string
+  clearanceItems?: string[]
+}

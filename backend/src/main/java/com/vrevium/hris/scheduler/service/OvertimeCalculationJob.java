@@ -1,0 +1,242 @@
+package com.vrevium.hris.scheduler.service;
+
+import com.vrevium.hris.att.entity.AttendancePolicy;
+import com.vrevium.hris.att.entity.AttendanceRecord;
+import com.vrevium.hris.att.entity.OvertimeEntry;
+import com.vrevium.hris.att.entity.OvertimePolicy;
+import com.vrevium.hris.att.repository.AttendanceHolidayRepository;
+import com.vrevium.hris.att.repository.AttendancePolicyRepository;
+import com.vrevium.hris.att.repository.AttendanceRecordRepository;
+import com.vrevium.hris.att.repository.OvertimeEntryRepository;
+import com.vrevium.hris.att.service.AttendanceCalculationService;
+import com.vrevium.hris.att.service.OvertimeService;
+import com.vrevium.hris.audit.service.AuditService;
+import com.vrevium.hris.emp.entity.Employee;
+import com.vrevium.hris.emp.repository.EmployeeRepository;
+import com.vrevium.hris.lev.entity.LeavePolicy;
+import com.vrevium.hris.lev.entity.LeaveType;
+import com.vrevium.hris.lev.repository.LeaveLedgerRepository;
+import com.vrevium.hris.lev.repository.LeavePolicyRepository;
+import com.vrevium.hris.lev.repository.LeaveTypeRepository;
+import com.vrevium.hris.lev.service.LeaveBalanceService;
+import com.vrevium.hris.scheduler.entity.JobRun;
+import com.vrevium.hris.shift.repository.ShiftWorkingDayRepository;
+import org.springframework.stereotype.Component;
+
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Daily overtime calculation and compensatory-off accrual.
+ *
+ * <p>Reads yesterday's completed attendance, classifies the day as WEEKDAY,
+ * WEEKEND or HOLIDAY, and writes an idempotent PENDING overtime entry bounded by
+ * the policy's daily, weekly and monthly caps. When the attendance policy has
+ * comp-off enabled and the employee worked a holiday/weekly off, one COMP_OFF
+ * day is credited through the leave ledger.</p>
+ */
+@Component
+public class OvertimeCalculationJob implements TenantJob {
+
+    private static final UUID SYSTEM_ACTOR =
+            UUID.fromString("00000000-0000-0000-0000-000000000000");
+
+    private final AttendanceRecordRepository attendanceRepository;
+    private final AttendancePolicyRepository attendancePolicyRepository;
+    private final AttendanceHolidayRepository holidayRepository;
+    private final OvertimeEntryRepository overtimeEntryRepository;
+    private final OvertimeService overtimeService;
+    private final EmployeeRepository employeeRepository;
+    private final LeaveTypeRepository leaveTypeRepository;
+    private final LeavePolicyRepository leavePolicyRepository;
+    private final LeaveLedgerRepository leaveLedgerRepository;
+    private final LeaveBalanceService balanceService;
+    private final ShiftWorkingDayRepository workingDayRepository;
+    private final AttendanceCalculationService calculation;
+    private final AuditService auditService;
+
+    public OvertimeCalculationJob(
+            AttendanceRecordRepository attendanceRepository,
+            AttendancePolicyRepository attendancePolicyRepository,
+            AttendanceHolidayRepository holidayRepository,
+            OvertimeEntryRepository overtimeEntryRepository,
+            OvertimeService overtimeService,
+            EmployeeRepository employeeRepository,
+            LeaveTypeRepository leaveTypeRepository,
+            LeavePolicyRepository leavePolicyRepository,
+            LeaveLedgerRepository leaveLedgerRepository,
+            LeaveBalanceService balanceService,
+            ShiftWorkingDayRepository workingDayRepository,
+            AttendanceCalculationService calculation,
+            AuditService auditService) {
+        this.attendanceRepository = attendanceRepository;
+        this.attendancePolicyRepository = attendancePolicyRepository;
+        this.holidayRepository = holidayRepository;
+        this.overtimeEntryRepository = overtimeEntryRepository;
+        this.overtimeService = overtimeService;
+        this.employeeRepository = employeeRepository;
+        this.leaveTypeRepository = leaveTypeRepository;
+        this.leavePolicyRepository = leavePolicyRepository;
+        this.leaveLedgerRepository = leaveLedgerRepository;
+        this.balanceService = balanceService;
+        this.workingDayRepository = workingDayRepository;
+        this.calculation = calculation;
+        this.auditService = auditService;
+    }
+
+    @Override
+    public String name() {
+        return JobRun.OVERTIME_CALCULATION;
+    }
+
+    @Override
+    public int execute(UUID tenantId) {
+        LocalDate date = calculation.tenantToday(tenantId).minusDays(1);
+        OvertimePolicy overtimePolicy =
+                overtimeService.ensureDefault(tenantId, SYSTEM_ACTOR);
+        AttendancePolicy attendancePolicy = attendancePolicyRepository
+                .findActiveByTenantId(tenantId).orElse(null);
+        List<AttendanceRecord> records = attendanceRepository.findForDate(date);
+        int processed = 0;
+
+        for (AttendanceRecord record : records) {
+            if (record.getCheckInAt() == null
+                    || record.getCheckOutAt() == null
+                    || record.getWorkedMinutes() == null
+                    || record.getExpectedStartAt() == null
+                    || record.getExpectedEndAt() == null) {
+                continue;
+            }
+            Employee employee = employeeRepository.findActiveById(record.getEmployeeId())
+                    .orElse(null);
+            if (employee == null) {
+                continue;
+            }
+            if (overtimePolicy.getEligibilityEmploymentTypeIds() != null
+                    && !overtimePolicy.getEligibilityEmploymentTypeIds().isEmpty()
+                    && !overtimePolicy.getEligibilityEmploymentTypeIds()
+                            .contains(employee.getEmploymentTypeId())) {
+                continue;
+            }
+            boolean holiday = !holidayRepository.findForDate(
+                    date, employee.getWorkLocationId()).isEmpty();
+            boolean weeklyOff = isWeeklyOff(record, attendancePolicy, date);
+            String type = holiday
+                    ? OvertimeEntry.TYPE_HOLIDAY
+                    : weeklyOff ? OvertimeEntry.TYPE_WEEKEND
+                    : OvertimeEntry.TYPE_WEEKDAY;
+
+            int expectedMinutes = (int) Duration.between(
+                    record.getExpectedStartAt(), record.getExpectedEndAt()).toMinutes()
+                    - record.getBreakMinutes();
+            int rawOt = record.getWorkedMinutes() - Math.max(expectedMinutes, 0);
+            int otMinutes = capOvertime(
+                    employee, date, rawOt, overtimePolicy);
+            if (otMinutes >= overtimePolicy.getMinimumOtMinutes()
+                    && !overtimeEntryRepository.existsForEmployeeAndDate(
+                            employee.getEmployeeId(), date)) {
+                overtimeEntryRepository.saveAndFlush(new OvertimeEntry(
+                        tenantId,
+                        employee.getEmployeeId(),
+                        record.getAttendanceId(),
+                        date,
+                        overtimePolicy.getOvertimePolicyId(),
+                        otMinutes,
+                        type,
+                        overtimePolicy.multiplierFor(type),
+                        overtimePolicy.isApprovalRequired(),
+                        SYSTEM_ACTOR));
+                processed++;
+            }
+
+            if (attendancePolicy != null
+                    && attendancePolicy.isCompOffEnabled()
+                    && (holiday || weeklyOff)
+                    && record.getWorkedMinutes()
+                            >= attendancePolicy.getCompOffMinWorkedMinutes()) {
+                processed += grantCompOff(
+                        tenantId, employee, date, attendancePolicy);
+            }
+        }
+
+        auditService.recordSystem(tenantId, "OVERTIME_CALCULATION_JOB_RUN", "JOB_RUN",
+                null, Map.of("jobName", name(), "processedCount", processed));
+        return processed;
+    }
+
+    private int capOvertime(
+            Employee employee, LocalDate date, int rawOt, OvertimePolicy policy) {
+        if (rawOt <= 0) {
+            return 0;
+        }
+        int capped = Math.min(rawOt, policy.getDailyCapMinutes());
+        LocalDate weekStart = date.minusDays(6);
+        long weekly = overtimeEntryRepository.sumMinutesBetween(
+                employee.getEmployeeId(), weekStart, date);
+        capped = (int) Math.min(capped,
+                Math.max(policy.getWeeklyCapMinutes() - weekly, 0));
+        LocalDate monthStart = date.withDayOfMonth(1);
+        long monthly = overtimeEntryRepository.sumMinutesBetween(
+                employee.getEmployeeId(), monthStart, date);
+        capped = (int) Math.min(capped,
+                Math.max(policy.getMonthlyCapMinutes() - monthly, 0));
+        return Math.max(capped, 0);
+    }
+
+    private boolean isWeeklyOff(
+            AttendanceRecord record,
+            AttendancePolicy policy,
+            LocalDate date) {
+        if (record.getShiftId() != null) {
+            return !workingDayRepository.existsByShiftIdAndDayOfWeekAndIsDeletedFalse(
+                    record.getShiftId(), date.getDayOfWeek().getValue());
+        }
+        return policy != null
+                && policy.getWeeklyOffDays().contains(date.getDayOfWeek().getValue());
+    }
+
+    private int grantCompOff(
+            UUID tenantId,
+            Employee employee,
+            LocalDate date,
+            AttendancePolicy attendancePolicy) {
+        LeaveType type = leaveTypeRepository.findActiveByCode("COMPENSATORY")
+                .orElse(null);
+        if (type == null) {
+            return 0;
+        }
+        if (leaveLedgerRepository.existsEntryOnDate(
+                employee.getEmployeeId(),
+                type.getLeaveTypeId(),
+                com.vrevium.hris.lev.entity.LeaveLedger.ENTRY_ACCRUAL,
+                date)) {
+            return 0;
+        }
+        LeavePolicy policy = leavePolicyRepository
+                .findApplicable(type.getLeaveTypeId(), employee.getWorkLocationId(), date)
+                .stream()
+                .findFirst()
+                .orElse(null);
+        if (policy == null) {
+            return 0;
+        }
+        LocalDate expiry = attendancePolicy.getCompOffExpiryDays() > 0
+                ? date.plus(attendancePolicy.getCompOffExpiryDays(), ChronoUnit.DAYS)
+                : null;
+        return balanceService.creditCompOff(
+                tenantId,
+                employee,
+                policy,
+                date.getYear(),
+                BigDecimal.ONE,
+                date,
+                expiry,
+                SYSTEM_ACTOR);
+    }
+}

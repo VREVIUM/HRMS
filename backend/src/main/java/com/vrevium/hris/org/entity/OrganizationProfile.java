@@ -49,6 +49,9 @@ public class OrganizationProfile extends BaseTenantEntity {
     @Column(name = "country", nullable = false, length = 2)
     private String country;
 
+    @Column(name = "currency", nullable = false, length = 3)
+    private String currency;
+
     @Column(name = "timezone", nullable = false, length = 50)
     private String timezone;
 
@@ -73,16 +76,39 @@ public class OrganizationProfile extends BaseTenantEntity {
     protected OrganizationProfile() {
     }
 
+    /**
+     * Platform defaults inherited from {@code sys_app_settings} when a tenant is
+     * provisioned (Phase 11). Existing tenants keep their stored values.
+     */
+    public record Defaults(
+            String country,
+            String timezone,
+            String dateFormat,
+            String currency,
+            short weekStart,
+            short financialYearStartMonth,
+            short defaultWorkingDays) {
+
+        public static Defaults legacy() {
+            return new Defaults("IN", "Asia/Kolkata", "DD-MM-YYYY", "INR", (short) 1, (short) 4, (short) 5);
+        }
+    }
+
     public OrganizationProfile(UUID tenantId, String legalName, UUID actorId) {
+        this(tenantId, legalName, actorId, Defaults.legacy());
+    }
+
+    public OrganizationProfile(UUID tenantId, String legalName, UUID actorId, Defaults defaults) {
         this.organizationProfileId = UUID.randomUUID();
         initializeCommon(tenantId, actorId);
         this.legalName = legalName;
-        this.country = "IN";
-        this.timezone = "Asia/Kolkata";
-        this.dateFormat = "DD-MM-YYYY";
-        this.weekStart = 1;
-        this.financialYearStartMonth = 4;
-        this.defaultWorkingDays = 5;
+        this.country = defaults.country();
+        this.currency = defaults.currency();
+        this.timezone = defaults.timezone();
+        this.dateFormat = defaults.dateFormat();
+        this.weekStart = defaults.weekStart();
+        this.financialYearStartMonth = defaults.financialYearStartMonth();
+        this.defaultWorkingDays = defaults.defaultWorkingDays();
         this.employeeCodePrefix = "VRE";
         this.employeeCodeNextNumber = 1;
     }
@@ -99,6 +125,7 @@ public class OrganizationProfile extends BaseTenantEntity {
             String state,
             String pinCode,
             String country,
+            String currency,
             String timezone,
             String dateFormat,
             short weekStart,
@@ -117,6 +144,7 @@ public class OrganizationProfile extends BaseTenantEntity {
         this.state = state;
         this.pinCode = pinCode;
         this.country = country;
+        this.currency = currency;
         this.timezone = timezone;
         this.dateFormat = dateFormat;
         this.weekStart = weekStart;
@@ -184,6 +212,10 @@ public class OrganizationProfile extends BaseTenantEntity {
 
     public String getCountry() {
         return country;
+    }
+
+    public String getCurrency() {
+        return currency;
     }
 
     public String getTimezone() {

@@ -31,6 +31,15 @@ import {
   todayIsoDate,
 } from './format'
 
+const CHECK_IN_SOURCE_LABELS: Record<string, string> = {
+  SELF_WEB: 'Self service (web)',
+  SELF_MOBILE: 'Self service (mobile)',
+  HR_MANUAL: 'HR manual',
+  BIOMETRIC: 'Biometric',
+  KIOSK: 'Kiosk',
+  API: 'API',
+}
+
 const entrySchema = z
   .object({
     employeeId: z.string().min(1, 'Employee is required'),
@@ -223,7 +232,10 @@ export function AttendanceListPage() {
     {
       key: 'source',
       header: 'Source',
-      render: (record) => record.checkInSource ?? '-',
+      render: (record) =>
+        record.checkInSource
+          ? CHECK_IN_SOURCE_LABELS[record.checkInSource] ?? record.checkInSource
+          : '-',
     },
     {
       key: 'actions',

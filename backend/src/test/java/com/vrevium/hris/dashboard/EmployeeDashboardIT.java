@@ -177,10 +177,11 @@ class EmployeeDashboardIT extends DashboardITSupport {
         }
         long withTwentyRows = dashboardQueryCount(employee, "employee");
 
-        // The employee view reads profile, shift, attendance, balance, and leave
-        // sections; the count is a small constant, independent of history rows.
+        // The employee view reads profile, shift (including rotation and swap
+        // resolution), attendance, balance, and leave sections; the count is a
+        // small constant, independent of history rows.
         assertThat(withTwentyRows).isEqualTo(withOneRow);
-        assertThat(withOneRow).isLessThan(20);
+        assertThat(withOneRow).isLessThan(30);
     }
 
     @Test

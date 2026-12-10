@@ -2026,3 +2026,426 @@ controller creates the `sys_job_runs` row with status `RUNNING` and writes
 A failing job is recorded as `FAILED` with a bounded `errorMessage`; it does
 not roll back other tenants or the run row. Cron dispatch stays disabled until
 `SCHEDULER_ENABLED=true` is set by an operator after backup verification.
+## Phase 11 Endpoints
+
+Phase 11 introduces the platform-owned global masters (`vrmhr_sys`), the
+subscription catalog, and tenant subscriptions and usage meters. All masters are
+readable by tenant users through the same URLs the platform console uses;
+writes are always restricted to `PLATFORM_ADMIN`.
+
+### Global masters
+
+| Method | Path | Permission |
+|--------|------|------------|
+| GET | `/api/v1/platform/countries` | `PLATFORM_ADMIN` or `ORG_PROFILE_READ` |
+| POST | `/api/v1/platform/countries` | `PLATFORM_ADMIN` |
+| PUT | `/api/v1/platform/countries/{countryId}` | `PLATFORM_ADMIN` |
+| GET | `/api/v1/platform/states?countryCode=IN` | `PLATFORM_ADMIN` or `ORG_PROFILE_READ` |
+| POST | `/api/v1/platform/states` | `PLATFORM_ADMIN` |
+| PUT | `/api/v1/platform/states/{stateId}` | `PLATFORM_ADMIN` |
+| GET | `/api/v1/platform/cities?stateId=` | `PLATFORM_ADMIN` or `ORG_PROFILE_READ` |
+| POST | `/api/v1/platform/cities` | `PLATFORM_ADMIN` |
+| PUT | `/api/v1/platform/cities/{cityId}` | `PLATFORM_ADMIN` |
+| GET | `/api/v1/platform/currencies` | `PLATFORM_ADMIN` or `ORG_PROFILE_READ` |
+| GET | `/api/v1/platform/timezones` | `PLATFORM_ADMIN` or `ORG_PROFILE_READ` |
+| GET | `/api/v1/platform/date-formats` | `PLATFORM_ADMIN` or `ORG_PROFILE_READ` |
+| GET | `/api/v1/platform/employment-types` | `PLATFORM_ADMIN` or `ORG_EMPLOYMENT_TYPE_READ` |
+| POST/PUT | `/api/v1/platform/employment-types[/{id}]` | `PLATFORM_ADMIN` |
+| GET | `/api/v1/platform/genders` | `PLATFORM_ADMIN` or `EMPLOYEE_READ` |
+| POST/PUT | `/api/v1/platform/genders[/{id}]` | `PLATFORM_ADMIN` |
+| GET | `/api/v1/platform/marital-statuses` | `PLATFORM_ADMIN` or `EMPLOYEE_READ` |
+| POST/PUT | `/api/v1/platform/marital-statuses[/{id}]` | `PLATFORM_ADMIN` |
+| GET | `/api/v1/platform/leave-categories` | `PLATFORM_ADMIN` or `LEAVE_POLICY_READ` |
+| POST/PUT | `/api/v1/platform/leave-categories[/{id}]` | `PLATFORM_ADMIN` |
+| GET | `/api/v1/platform/punch-types` | `PLATFORM_ADMIN` or `ATTENDANCE_POLICY_READ` |
+| POST/PUT | `/api/v1/platform/punch-types[/{id}]` | `PLATFORM_ADMIN` |
+| GET | `/api/v1/platform/attendance-statuses` | `PLATFORM_ADMIN` or `ATTENDANCE_POLICY_READ` |
+
+**GET** `/api/v1/platform/countries?q=&page=0&size=50`
+
+Paginated and searchable by name. `size` is capped at 300 so a tenant form can
+request the full list in one call. Response `200 OK`:
+
+```json
+{
+  "content": [
+    {
+      "countryId": "3f0c8c1a-0d9a-4ab1-9c22-4f9b7d3f9a11",
+      "isoCode": "IN",
+      "iso3Code": "IND",
+      "name": "India",
+      "isDefault": true,
+      "active": true
+    }
+  ],
+  "page": 0,
+  "size": 50,
+  "totalElements": 249,
+  "totalPages": 5
+}
+```
+
+**POST** `/api/v1/platform/countries`
+
+```json
+{ "isoCode": "IN", "iso3Code": "IND", "name": "India", "isDefault": true }
+```
+
+Validated against `^[A-Za-z]{2}$` and `^[A-Za-z]{3}$`. A duplicate ISO code is
+`409 CONFLICT` with code `COUNTRY_ALREADY_EXISTS`. Setting `isDefault` clears
+the previous default in the same transaction. A tenant administrator receives
+`403 FORBIDDEN`.
+
+**GET** `/api/v1/platform/states?countryCode=IN`
+
+Returns states and union territories for one country. Response `200 OK`:
+
+```json
+[
+  {
+    "stateId": "0f0e6d34-2c1a-4acb-b1e5-1a2b3c4d5e6f",
+    "countryId": "3f0c8c1a-0d9a-4ab1-9c22-4f9b7d3f9a11",
+    "countryCode": "IN",
+    "code": "MH",
+    "name": "Maharashtra",
+    "stateType": "STATE",
+    "active": true
+  }
+]
+```
+
+**POST** `/api/v1/platform/states` takes `countryCode`, `code`, `name` and an
+optional `stateType` (`STATE` or `UNION_TERRITORY`).
+
+**GET** `/api/v1/platform/cities?stateId=` returns cities for one state.
+**POST** `/api/v1/platform/cities` takes `stateId`, `name` and an optional
+`pinCode` matching `^[1-9][0-9]{5}$`.
+
+**PUT** `/api/v1/platform/cities/{cityId}` takes the same body and edits the
+name and PIN code. The shared request shape requires `stateId`, but a city keeps
+its stored parent: moving a city between states is not supported. A rename that
+collides with another city in the same state returns `409 CITY_ALREADY_EXISTS`.
+Reads and writes share the same tables, so tenants see an edit on their next
+reference call without any cache invalidation step.
+
+The coded masters (`employment-types`, `genders`, `marital-statuses`,
+`leave-categories`, `punch-types`, `attendance-statuses`) share one payload:
+
+```json
+{ "id": "…", "code": "PERMANENT", "name": "Permanent", "description": "…", "active": true }
+```
+
+`POST` accepts `{ "code", "name", "description" }`; `PUT` additionally accepts
+`active`. `leave-categories` also accepts `paid` and `statutory`. Duplicate codes
+return `409 CONFLICT` with `CODE_ALREADY_EXISTS`.
+
+### Subscription catalog (PLATFORM_ADMIN)
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/v1/platform/subscription-plans` | Plans with their feature limit matrix |
+| GET | `/api/v1/platform/subscription-plans/{planId}` | One plan |
+| POST | `/api/v1/platform/subscription-plans` | Create plan + limits |
+| PUT | `/api/v1/platform/subscription-plans/{planId}` | Update plan + limits |
+| GET | `/api/v1/platform/features` | Feature catalog |
+| POST/PUT | `/api/v1/platform/features[/{featureId}]` | Create/update feature |
+| GET | `/api/v1/platform/dashboard/billing` | Tenant counts, MRR and plan distribution |
+
+`GET /api/v1/platform/dashboard/billing` reads every tenant's live subscription
+in one cross-tenant query. Subscriptions force RLS, so the platform transaction
+sets `app.is_platform_admin` and two SELECT-only policies (V40.1) admit the rows;
+the setting is transaction-local and never applies to tenant traffic. The
+response is `{ generatedAt, tenantCount, trialCount, activeCount, pastDueCount,
+mrr, currency, distribution }`.
+
+A plan limit of `null` means unlimited for that feature. Request shape:
+
+```json
+{
+  "code": "STARTER",
+  "name": "Starter",
+  "monthlyPrice": 1499,
+  "annualPrice": 14990,
+  "currencyCode": "INR",
+  "trialDays": 14,
+  "publicPlan": true,
+  "sortOrder": 20,
+  "active": true,
+  "featureLimits": { "MAX_EMPLOYEES": 100, "API_ACCESS": 0, "MAX_BRANCHES": null }
+}
+```
+
+`featureLimits` is upserted per feature code inside the same transaction;
+unknown codes return `400 VALIDATION_ERROR`.
+
+### Workflow and notification templates (PLATFORM_ADMIN)
+
+| Method | Path |
+|--------|------|
+| GET/POST | `/api/v1/platform/workflow-templates` |
+| PUT | `/api/v1/platform/workflow-templates/{templateId}` |
+| GET/POST | `/api/v1/platform/notification-templates` |
+| PUT | `/api/v1/platform/notification-templates/{templateId}` |
+
+A workflow template request carries its ordered steps:
+
+```json
+{
+  "templateCode": "LEAVE_APPROVAL_MULTI_STAGE",
+  "name": "Multi-stage leave approval",
+  "entityType": "LEAVE_REQUEST",
+  "version": 1,
+  "description": "Manager then HR",
+  "defaultTemplate": false,
+  "active": true,
+  "steps": [
+    {
+      "stepOrder": 1,
+      "stepName": "Reporting manager approval",
+      "approverType": "MANAGER",
+      "approverResolverConfig": {},
+      "mandatory": true,
+      "escalationHours": 48
+    }
+  ]
+}
+```
+
+`PUT` replaces the template's steps when `steps` is present. Notification
+templates use Handlebars placeholders in `subjectTemplate` and `bodyTemplate`.
+
+### Tenant subscription and usage
+
+| Method | Path | Permission |
+|--------|------|------------|
+| GET | `/api/v1/platform/tenants/{tenantId}/subscription` | `PLATFORM_ADMIN` |
+| POST | `/api/v1/platform/tenants/{tenantId}/subscription` | `PLATFORM_ADMIN` |
+| GET | `/api/v1/platform/tenants/{tenantId}/usage` | `PLATFORM_ADMIN` |
+| GET | `/api/v1/tenant/subscription` | `TENANT_SETTINGS_MANAGE` |
+| GET | `/api/v1/tenant/usage` | `TENANT_SETTINGS_MANAGE` |
+
+The tenant endpoints resolve the tenant from the JWT only. Response `200 OK` for
+`GET /api/v1/tenant/subscription`:
+
+```json
+{
+  "subscriptionId": "9a7c4f2e-1b2c-4d3e-8f90-0a1b2c3d4e5f",
+  "tenantId": "11111111-1111-1111-1111-111111111111",
+  "planCode": "FREE",
+  "planName": "Free",
+  "status": "TRIAL",
+  "currentPeriodStart": "2026-12-09",
+  "currentPeriodEnd": "2026-12-23",
+  "trialEndsAt": "2026-12-23T00:00:00Z",
+  "trialDaysRemaining": 14,
+  "usage": [
+    {
+      "featureCode": "MAX_EMPLOYEES",
+      "name": "Maximum employees",
+      "currentValue": 3,
+      "limitValue": 25,
+      "remaining": 22,
+      "unlimited": false,
+      "periodStart": "2026-12-01",
+      "periodEnd": "2026-12-31"
+    }
+  ]
+}
+```
+
+`MAX_EMPLOYEES` and `MAX_BRANCHES` are refreshed from live row counts on every
+read; other meters report their stored current value from
+`tenant_feature_usage`.
+
+`POST /api/v1/platform/tenants/{tenantId}/subscription` assigns or changes a
+plan (`planCode`, optional `status`, `periodStart`, `periodDays`, `resetUsage`)
+and re-syncs the tenant's meters.
+
+### Phase 11 errors
+
+| Status | Code | Cause |
+|--------|------|-------|
+| 403 | `FORBIDDEN` | A tenant user attempted a platform write, or a platform admin called a tenant-scoped endpoint |
+| 404 | `SUBSCRIPTION_NOT_FOUND` | The tenant has no live subscription |
+| 409 | `COUNTRY_ALREADY_EXISTS`, `STATE_ALREADY_EXISTS`, `CITY_ALREADY_EXISTS`, `CODE_ALREADY_EXISTS`, `PLAN_ALREADY_EXISTS`, `FEATURE_ALREADY_EXISTS`, `WORKFLOW_TEMPLATE_ALREADY_EXISTS` | Duplicate master or catalog key |
+| 400 | `VALIDATION_ERROR` | Unknown country/state/plan/feature code, or a malformed ISO code |
+
+## Phase 12 Endpoints
+
+Phase 12 adds the organization-depth resources and the employee 360° subresources.
+All tenant routes are prefixed with `/api/v1`, require a bearer token, and are
+tenant-scoped by RLS. A resource in another tenant always resolves to `404 NOT_FOUND`.
+
+### Organization depth
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| GET | `/org/divisions` | `ORG_DIVISION_READ` | Paged; `q`, `page`, `size` |
+| POST | `/org/divisions` | `ORG_DIVISION_WRITE` | `409 CODE_ALREADY_EXISTS` on duplicate code |
+| GET | `/org/divisions/{divisionId}` | `ORG_DIVISION_READ` | |
+| PUT | `/org/divisions/{divisionId}` | `ORG_DIVISION_WRITE` | |
+| PATCH | `/org/divisions/{divisionId}/status` | `ORG_DIVISION_WRITE` | `ACTIVE` / `INACTIVE` |
+| DELETE | `/org/divisions/{divisionId}` | `ORG_DIVISION_WRITE` | Soft delete |
+| GET | `/org/teams` | `ORG_TEAM_READ` | Paged; `q`, `divisionId`, `departmentId` |
+| POST | `/org/teams` | `ORG_TEAM_WRITE` | Parent team must be in the tenant |
+| PUT | `/org/teams/{teamId}` | `ORG_TEAM_WRITE` | |
+| PATCH | `/org/teams/{teamId}/status` | `ORG_TEAM_WRITE` | |
+| DELETE | `/org/teams/{teamId}` | `ORG_TEAM_WRITE` | |
+| GET | `/org/teams/{teamId}/members` | `ORG_TEAM_READ` | Active memberships |
+| POST | `/org/teams/{teamId}/members` | `ORG_TEAM_WRITE` | `employeeId`, `role` (`LEAD`/`MEMBER`) |
+| DELETE | `/org/teams/{teamId}/members/{teamMemberId}` | `ORG_TEAM_WRITE` | Ends the membership |
+| GET | `/org/job-grades` | `ORG_JOB_GRADE_READ` | Paged; `q` |
+| POST/PUT | `/org/job-grades`, `/org/job-grades/{id}` | `ORG_JOB_GRADE_WRITE` | `level` 1–20; optional salary band |
+| PATCH/DELETE | `/org/job-grades/{id}/status`, `/org/job-grades/{id}` | `ORG_JOB_GRADE_WRITE` | |
+| GET | `/org/cost-centers` | `ORG_COST_CENTER_READ` | Paged; `q` |
+| POST/PUT | `/org/cost-centers`, `/org/cost-centers/{id}` | `ORG_COST_CENTER_WRITE` | Parent must not create a cycle |
+| PATCH/DELETE | `/org/cost-centers/{id}/status`, `/org/cost-centers/{id}` | `ORG_COST_CENTER_WRITE` | |
+| GET | `/org/positions` | `ORG_POSITION_READ` | Paged; `q`, `status`, `departmentId` |
+| POST | `/org/positions` | `ORG_POSITION_WRITE` | Must be created `OPEN` or `ON_HOLD` |
+| PUT | `/org/positions/{id}` | `ORG_POSITION_WRITE` | `FILLED` requires an incumbent |
+| PUT | `/org/positions/{id}/incumbent` | `ORG_POSITION_WRITE` | `{ "employeeId": "…" }`; `null` vacates |
+| DELETE | `/org/positions/{id}` | `ORG_POSITION_WRITE` | Vacate a filled position first |
+| GET | `/org/chart` | `ORG_CHART_READ` | Optional `rootEmployeeId`; tree of `OrgChartNode` |
+| GET | `/employees/{employeeId}/hierarchy?depth=3` | `EMPLOYEE_READ*` | Ancestors and descendants |
+
+### Employee subresources
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| GET | `/employees/{id}/education` | `EMPLOYEE_READ*` | |
+| POST/PUT/DELETE | `/employees/{id}/education[/{educationId}]` | `EMPLOYEE_WRITE` | Only one record may be `highest` |
+| GET | `/employees/{id}/family` | `EMPLOYEE_READ*`, `EMPLOYEE_FAMILY_READ` | IDs masked |
+| POST/PUT/DELETE | `/employees/{id}/family[/{familyMemberId}]` | `EMPLOYEE_WRITE` | Nomination JSON is validated |
+| GET | `/employees/{id}/bank-accounts` | `EMPLOYEE_READ*`, `EMPLOYEE_BANK_READ` | Masked number only; `accountNumber` is always `null` |
+| POST/PUT | `/employees/{id}/bank-accounts[/{bankAccountId}]` | `EMPLOYEE_WRITE` | Account number encrypted with AES-GCM; blank on update keeps the existing number |
+| POST | `/employees/{id}/bank-accounts/{bankAccountId}/verify` | `EMPLOYEE_BANK_READ` | |
+| DELETE | `/employees/{id}/bank-accounts/{bankAccountId}` | `EMPLOYEE_WRITE` | |
+| GET | `/employees/{id}/statutory-ids` | `EMPLOYEE_READ*`, `EMPLOYEE_STATUTORY_READ` | Always masked; `idValue` is always `null` |
+| POST/PUT | `/employees/{id}/statutory-ids[/{statutoryIdId}]` | `EMPLOYEE_WRITE` | Values encrypted with AES-GCM |
+| POST | `/employees/{id}/statutory-ids/{statutoryIdId}/verify` | `EMPLOYEE_STATUTORY_READ` | |
+| DELETE | `/employees/{id}/statutory-ids/{statutoryIdId}` | `EMPLOYEE_WRITE` | |
+| GET | `/employees/{id}/lifecycle-events` | `EMPLOYEE_READ*`, `EMPLOYEE_LIFECYCLE_READ` | Append-only |
+| POST | `/employees/{id}/lifecycle-events` | `EMPLOYEE_WRITE` | One event per type per effective date |
+| POST | `/employees/{id}/probation-review` | `EMPLOYEE_WRITE` | Records `CONFIRMATION` |
+| GET | `/employees/{id}/exit` | `EMPLOYEE_READ`, `EMPLOYEE_WRITE` | `404` when no exit exists |
+| POST | `/employees/{id}/exit` | `EMPLOYEE_WRITE` | Creates six clearance items, sets `ON_NOTICE` |
+| GET | `/employees/{id}/exit/clearance` | `EMPLOYEE_READ`, `EMPLOYEE_WRITE` | |
+| PUT | `/employees/{id}/exit/clearance/{clearanceItemId}` | `EMPLOYEE_WRITE` | `PENDING` → `CLEARED` or `WAIVED` |
+
+### Field-level security
+
+Statutory IDs and bank accounts **never** return plaintext to the frontend,
+whatever permissions the caller holds.
+
+* `StatutoryIdResponse.maskedValue` is always present (`ABCD****234F`);
+  `bankAccount.maskedAccountNumber` is always present (`****9012`).
+* `StatutoryIdResponse.idValue` and `bankAccount.accountNumber` are always `null`,
+  and `revealed` is always `false`.
+* A caller with `EMPLOYEE_STATUTORY_READ` / `EMPLOYEE_BANK_READ` who lists the
+  records writes `STATUTORY_ID_VIEWED` / `BANK_ACCOUNT_VIEWED` per row. The
+  metadata contains only the employee ID and masked value (plus ID type for
+  statutory records).
+* Values can be replaced but not read back. Sending `accountNumber` as an empty
+  string (or omitting it) on `PUT /bank-accounts/{id}` keeps the existing
+  ciphertext and mask.
+
+### Phase 12 permissions
+
+`ORG_DIVISION_READ/WRITE`, `ORG_TEAM_READ/WRITE`, `ORG_JOB_GRADE_READ/WRITE`,
+`ORG_COST_CENTER_READ/WRITE`, `ORG_POSITION_READ/WRITE`, `ORG_CHART_READ`,
+`EMPLOYEE_FAMILY_READ`, `EMPLOYEE_BANK_READ`, `EMPLOYEE_STATUTORY_READ`,
+`EMPLOYEE_LIFECYCLE_READ`.
+
+Role grants: Tenant Admin receives every Phase 12 permission; HR Manager receives
+all read permissions plus `ORG_*_WRITE` where the plan allows; Manager receives
+the organization read set and `ORG_CHART_READ`.
+
+### Phase 12 error codes
+
+| Code | Status | Cause |
+| --- | --- | --- |
+| `VALIDATION_ERROR` | 400 | Invalid reference, duplicate highest education, filled position without incumbent |
+| `CODE_ALREADY_EXISTS` | 409 | Duplicate division/team/grade/cost-center/position code |
+| `STATUTORY_ID_ALREADY_EXISTS` | 409 | Same ID type already active for the employee |
+| `EXIT_ALREADY_INITIATED` | 409 | An open exit process exists |
+| `LIFECYCLE_EVENT_ALREADY_RECORDED` | 409 | Same event type and effective date already recorded |
+| `NOT_FOUND` | 404 | Unknown resource, or a resource in another tenant |
+
+## Phase 13 Endpoints
+
+Phase 13 adds advanced time and leave configuration. Every response stays within
+the caller's tenant through RLS; an id from another tenant returns `404`.
+
+### Overtime
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| GET | `/attendance/policies/overtime` | `ATTENDANCE_POLICY_READ` | Current policy or `null` |
+| PUT | `/attendance/policies/overtime` | `ATTENDANCE_POLICY_WRITE` | Caps in minutes and weekday/weekend/holiday multipliers |
+| GET | `/attendance/overtime?employeeId&from&to&status` | `ATTENDANCE_READ` | Entries; both dates are required for a bounded list |
+| POST | `/attendance/overtime/{id}/approve` | `ATTENDANCE_WRITE` | PENDING -> APPROVED |
+| POST | `/attendance/overtime/{id}/reject` | `ATTENDANCE_WRITE` | PENDING -> REJECTED with a reason |
+
+### Missing punches
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| GET | `/attendance/missing-punches?from&to&status&employeeId` | `ATTENDANCE_READ` | `AUTO_DETECTED`, `REGULARIZED`, `IGNORED` |
+| POST | `/attendance/missing-punches/{id}/regularize` | `ATTENDANCE_WRITE` | Links an existing regularization request and marks the row `REGULARIZED` |
+
+### Leave approval workflow
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| GET | `/leave/policies/{id}/workflow` | `LEAVE_POLICY_READ` | Stages ordered by `stageOrder`; equal order = parallel |
+| PUT | `/leave/policies/{id}/workflow` | `LEAVE_POLICY_WRITE` | Replaces stages, bumps the workflow version |
+
+Stage fields: `stageOrder`, `stageName`, `approverType`
+(`MANAGER`, `SKIP_LEVEL`, `HR`, `DESIGNATION`, `USER_GROUP`), `approverConfig`,
+`isMandatory`, `escalationHours`, `autoApproveOnEscalation`. A policy created
+with `requiresHrFinalApproval` gets the two-stage manager -> HR default; other
+policies get one manager stage. Requests are deducted from the ledger only when
+the final mandatory stage approves.
+
+### Encashment
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| GET/POST | `/leave/encashment/policies` | `LEAVE_BALANCE_ADJUST` | One policy per leave type |
+| PUT | `/leave/encashment/policies/{id}` | `LEAVE_BALANCE_ADJUST` | Percent, eligibility months, rate |
+| GET/POST | `/leave/encashment` | `LEAVE_BALANCE_ADJUST` | List or create a request |
+| POST | `/leave/encashment/{id}/approve` | `LEAVE_BALANCE_ADJUST` | Posts an `ENCASHMENT` ledger entry |
+| POST | `/leave/encashment/{id}/reject` | `LEAVE_BALANCE_ADJUST` | Reason required |
+
+Encashment approval records the leave value only. Payroll payout and salary
+calculations remain out of scope.
+
+### Shift rotation and swap
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| GET/POST | `/shifts/rotation-patterns` | `SHIFT_READ` / `SHIFT_WRITE` | Sequence must add up to `cycleDays` |
+| PUT/DELETE | `/shifts/rotation-patterns/{id}` | `SHIFT_WRITE` | Assigned patterns cannot be deleted |
+| POST | `/shifts/rotation-assignments` | `SHIFT_ASSIGNMENT_WRITE` | Offset, effective dates, no overlaps |
+| GET | `/shifts/rotation-assignments?employeeId` | `SHIFT_ASSIGNMENT_READ` | Assignment history |
+| PATCH | `/shifts/rotation-assignments/{id}/end` | `SHIFT_ASSIGNMENT_WRITE` | Set `effectiveTo` |
+| GET | `/shifts/rotation-assignments/resolve?employeeId&date` | `SHIFT_READ` | Resolved shift and cycle day |
+| POST | `/shifts/swap` | `SHIFT_SWAP_CREATE` | Employee requests a one-day swap |
+| GET | `/shifts/swap?status` | `SHIFT_SWAP_CREATE` / `SHIFT_SWAP_REVIEW` | Employees see their own; reviewers see all |
+| POST | `/shifts/swap/{id}/approve` | `SHIFT_SWAP_REVIEW` | HR/tenant admin or a manager of either employee |
+| POST | `/shifts/swap/{id}/reject` | `SHIFT_SWAP_REVIEW` | Reason optional |
+| POST | `/shifts/swap/{id}/cancel` | `SHIFT_SWAP_CREATE` | Requester only, while pending |
+
+Shift resolution order is: an approved swap on the date (both employees work
+each other's shift), then the active rotation assignment, then the plain
+effective-dated assignment. Rotation assignments and swap requests reject
+overlaps and respect the attendance policy's notice and monthly limits.
+
+### Statutory leave
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| GET/PUT | `/leave/policies/maternity-paternity` | `LEAVE_POLICY_READ` / `LEAVE_POLICY_WRITE` | Weeks, eligibility, salary percent, certificate, pre/post delivery split |
+
+Leave policies also accept an optional `leaveCategoryId` from
+`GET /platform/leave-categories` for statutory reporting.

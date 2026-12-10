@@ -44,6 +44,8 @@ public record ShiftRequest(
 
         UUID applicableWorkLocationId,
 
+        UUID applicableDepartmentId,
+
         @Size(max = 5000, message = "Description supports up to 5000 characters")
         String description,
 

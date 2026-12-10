@@ -55,7 +55,7 @@ class AttendanceSelfServiceIT extends AttendanceITSupport {
         assertThat(record.get("status").asText()).isEqualTo("PRESENT");
         assertThat(record.get("checkInAt").isNull()).isFalse();
         assertThat(record.get("checkOutAt").isNull()).isTrue();
-        assertThat(record.get("checkInSource").asText()).isEqualTo("SELF");
+        assertThat(record.get("checkInSource").asText()).isEqualTo("SELF_WEB");
         assertThat(record.get("employeeName").asText()).isEqualTo("Self Checkin");
 
         ResponseEntity<JsonNode> me = exchange(

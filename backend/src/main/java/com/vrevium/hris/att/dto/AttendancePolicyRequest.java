@@ -19,5 +19,11 @@ public record AttendancePolicyRequest(
         @NotNull @Min(1) @Max(1440) Integer fullDayMinimumMinutes,
         @NotNull List<Integer> weeklyOffDays,
         @NotNull @Min(0) @Max(365) Integer maxRegularizationDaysBack,
+        Boolean compOffEnabled,
+        @Min(0) @Max(365) Integer compOffExpiryDays,
+        Boolean compOffRequiresApproval,
+        @Min(1) @Max(1440) Integer compOffMinWorkedMinutes,
+        @Min(0) @Max(31) Integer swapMaxPerMonth,
+        @Min(0) @Max(720) Integer swapMinNoticeHours,
         @Size(max = 2000) String description) {
 }

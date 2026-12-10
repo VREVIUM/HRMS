@@ -27,4 +27,7 @@ public interface ShiftWorkingDayRepository extends JpaRepository<ShiftWorkingDay
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from ShiftWorkingDay w where w.shiftId = :shiftId")
     int deleteByShiftId(@Param("shiftId") UUID shiftId);
+
+    boolean existsByShiftIdAndDayOfWeekAndIsDeletedFalse(
+            UUID shiftId, int dayOfWeek);
 }
