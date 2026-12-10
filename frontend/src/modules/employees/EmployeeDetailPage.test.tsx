@@ -123,10 +123,10 @@ describe('EmployeeDetailPage', () => {
   it('renders detail fields and management actions', async () => {
     renderPage()
 
-    expect(await screen.findByText('Asha Rao')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Asha Rao' })).toBeInTheDocument()
     expect(screen.getByText('asha.personal@example.com')).toBeInTheDocument()
     expect(screen.getByText('B.E. Computer Science')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Edit employee' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Edit employee' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Delete employee' })).toBeInTheDocument()
     expect(screen.getByLabelText('Change employment status')).toBeInTheDocument()
     expect(await screen.findByText('No addresses recorded.')).toBeInTheDocument()
@@ -189,7 +189,7 @@ describe('EmployeeDetailPage', () => {
     })
     renderPage()
 
-    expect(await screen.findByText('Asha Rao')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Asha Rao' })).toBeInTheDocument()
     await user.click(screen.getByRole('tab', { name: 'History' }))
 
     expect(await screen.findByText('Department')).toBeInTheDocument()
@@ -203,8 +203,8 @@ describe('EmployeeDetailPage', () => {
     authState.permissions = ['EMPLOYEE_READ']
     renderPage()
 
-    expect(await screen.findByText('Asha Rao')).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Edit employee' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Asha Rao' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit employee' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Delete employee' })).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Change employment status')).not.toBeInTheDocument()
   })

@@ -17,6 +17,7 @@ public record OrganizationProfileResponse(
         String state,
         String pinCode,
         String country,
+        String currency,
         String timezone,
         String dateFormat,
         short weekStart,

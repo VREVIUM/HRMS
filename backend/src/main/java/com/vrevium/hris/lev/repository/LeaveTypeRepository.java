@@ -26,6 +26,14 @@ public interface LeaveTypeRepository extends JpaRepository<LeaveType, UUID> {
     List<LeaveType> findAllVisible(@Param("activeOnly") boolean activeOnly);
 
     @Query("""
+            select t from LeaveType t
+            where t.isDeleted = false
+              and t.isActive = true
+              and upper(t.leaveTypeCode) = upper(:code)
+            """)
+    Optional<LeaveType> findActiveByCode(@Param("code") String code);
+
+    @Query("""
             select count(t) > 0 from LeaveType t
             where t.isDeleted = false and lower(t.leaveTypeCode) = lower(:code)
             """)

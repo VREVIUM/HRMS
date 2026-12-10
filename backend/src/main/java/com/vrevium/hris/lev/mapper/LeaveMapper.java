@@ -32,11 +32,22 @@ public final class LeaveMapper {
     }
 
     public static LeavePolicyResponse toResponse(LeavePolicy policy, LeaveType type) {
+        return toResponse(policy, type, null, null);
+    }
+
+    public static LeavePolicyResponse toResponse(
+            LeavePolicy policy,
+            LeaveType type,
+            String leaveCategoryCode,
+            String leaveCategoryName) {
         return new LeavePolicyResponse(
                 policy.getLeavePolicyId(),
                 policy.getLeaveTypeId(),
                 type == null ? null : type.getLeaveTypeCode(),
                 type == null ? null : type.getLeaveTypeName(),
+                policy.getLeaveCategoryId(),
+                leaveCategoryCode,
+                leaveCategoryName,
                 policy.getAnnualEntitlementDays(),
                 policy.getAccrualFrequency(),
                 policy.isCarryForwardEnabled(),

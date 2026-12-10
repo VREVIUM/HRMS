@@ -18,6 +18,8 @@ public record ShiftResponse(
         String weeklyOffSummary,
         java.util.UUID applicableWorkLocationId,
         String applicableWorkLocationName,
+        java.util.UUID applicableDepartmentId,
+        String applicableDepartmentName,
         String description,
         boolean active,
         Instant createdAt,

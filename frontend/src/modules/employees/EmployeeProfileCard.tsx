@@ -22,7 +22,7 @@ export function EmployeeProfileCard({ employee }: { employee: EmployeeDetail }) 
     <Card className="p-6 space-y-6" padded={false}>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-text-primary">{fullName}</h1>
+          <h2 className="text-2xl font-semibold text-text-primary">{fullName}</h2>
           <p className="text-text-secondary mt-1 font-mono text-sm">{employee.employeeCode}</p>
         </div>
         <div className="flex items-center gap-3">

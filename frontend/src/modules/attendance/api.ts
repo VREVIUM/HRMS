@@ -13,7 +13,11 @@ import type {
   AttendancePolicy,
   AttendancePolicyRequest,
   AttendanceRecord,
+  MissingPunch,
   MyAttendance,
+  OvertimeEntry,
+  OvertimePolicy,
+  OvertimePolicyRequest,
   RegularizationCreateRequest,
   RegularizationListParams,
   RegularizationRequest,
@@ -200,6 +204,77 @@ export async function lockPeriod(payload: {
 export async function reopenPeriod(periodLockId: string): Promise<AttendancePeriodLock> {
   const response = await api.post<AttendancePeriodLock>(
     `/attendance/period-locks/${periodLockId}/reopen`
+  )
+  return response.data
+}
+
+export async function fetchOvertimePolicy(): Promise<OvertimePolicy | null> {
+  const response = await api.get<OvertimePolicy | null>('/attendance/policies/overtime')
+  return response.data
+}
+
+export async function updateOvertimePolicy(
+  payload: OvertimePolicyRequest
+): Promise<OvertimePolicy> {
+  const response = await api.put<OvertimePolicy>(
+    '/attendance/policies/overtime',
+    payload
+  )
+  return response.data
+}
+
+export async function fetchOvertimeEntries(params: {
+  from?: string
+  to?: string
+  employeeId?: string
+  status?: string
+}): Promise<OvertimeEntry[]> {
+  const response = await api.get<OvertimeEntry[]>('/attendance/overtime', { params })
+  return response.data
+}
+
+export async function approveOvertime(
+  overtimeEntryId: string,
+  remarks?: string
+): Promise<OvertimeEntry> {
+  const response = await api.post<OvertimeEntry>(
+    `/attendance/overtime/${overtimeEntryId}/approve`,
+    { remarks: remarks ?? null }
+  )
+  return response.data
+}
+
+export async function rejectOvertime(
+  overtimeEntryId: string,
+  remarks?: string
+): Promise<OvertimeEntry> {
+  const response = await api.post<OvertimeEntry>(
+    `/attendance/overtime/${overtimeEntryId}/reject`,
+    { remarks: remarks ?? null }
+  )
+  return response.data
+}
+
+export async function fetchMissingPunches(params: {
+  from?: string
+  to?: string
+  status?: string
+  employeeId?: string
+}): Promise<MissingPunch[]> {
+  const response = await api.get<MissingPunch[]>('/attendance/missing-punches', {
+    params,
+  })
+  return response.data
+}
+
+export async function regularizeMissingPunch(
+  missingPunchId: string,
+  regularizationRequestId: string,
+  notes?: string
+): Promise<MissingPunch> {
+  const response = await api.post<MissingPunch>(
+    `/attendance/missing-punches/${missingPunchId}/regularize`,
+    { regularizationRequestId, notes: notes ?? null }
   )
   return response.data
 }

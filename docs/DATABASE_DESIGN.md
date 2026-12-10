@@ -1243,3 +1243,303 @@ The Phase 8 admin dashboard recent-activity union is gone. `recentActivity`
 now reads `vrmhr_audit.audit_events` newest first, capped at 20, with the
 tenant filter explicit in the query in addition to RLS. Actor display names
 are batch-loaded once. No legacy history table is queried for the feed.
+## Phase 11: Global Foundation (Delivered)
+
+Phase 11 adds platform-owned reference data to `vrmhr_sys`, tenant-owned
+subscription state to `vrmhr_tenant`, and a default currency inherited by the
+organization profile.
+
+### Global master table inventory (V31–V39)
+
+| Migration | Table | Key columns |
+|-----------|-------|-------------|
+| V31 | `vrmhr_sys.sys_countries` | `iso_code CHAR(2)` unique, `iso3_code`, `name`, `is_default` (at most one) |
+| V31 | `vrmhr_sys.sys_states` | `country_id` FK, unique `(country_id, code)`, `state_type` |
+| V31 | `vrmhr_sys.sys_cities` | `state_id` FK, unique `(state_id, lower(name))`, optional `pin_code` |
+| V32 | `vrmhr_sys.sys_currencies` | `iso_code CHAR(3)` unique, `decimal_digits`, `is_default` |
+| V32 | `vrmhr_sys.sys_languages` | `iso_code` unique, `native_name`, `is_default` |
+| V32 | `vrmhr_sys.sys_timezones` | `zone_name` unique, `utc_offset`, `dst_flag`, `is_default` |
+| V32 | `vrmhr_sys.sys_date_formats` | `code` unique, `pattern`, `example`, `is_default` |
+| V32 | `vrmhr_sys.sys_number_formats` | `number_format_id` (`IN`/`US`/`EU`), separators, `is_default` |
+| V33 | `vrmhr_sys.sys_code_sets` | `code` unique (`GENDER`, `ATTENDANCE_STATUS`, …) |
+| V33 | `vrmhr_sys.sys_codes` | `code_set_id` FK, unique `(code_set_id, code)`, `parent_code_id` for nesting |
+| V34 | `vrmhr_sys.sys_employment_types` | `code` unique, `name`, `sort_order` |
+| V34 | `vrmhr_sys.sys_genders` | `code` unique |
+| V34 | `vrmhr_sys.sys_marital_statuses` | `code` unique |
+| V35 | `vrmhr_sys.sys_leave_categories` | `code` unique, `is_paid`, `is_statutory` |
+| V35 | `vrmhr_sys.sys_punch_types` | `code` unique (`SELF_MOBILE`, `SELF_WEB`, `KIOSK`, …) |
+| V35 | `vrmhr_sys.sys_attendance_statuses` | `code` unique, `counts_as_present` |
+| V36 | `vrmhr_sys.sys_features` | `feature_code` unique, `default_limit`, `is_metered` |
+| V36 | `vrmhr_sys.sys_subscription_plans` | `code` unique, prices in `currency_code`, `trial_days` |
+| V36 | `vrmhr_sys.sys_plan_features` | PK `(plan_id, feature_id)`, `limit_value` NULL = unlimited |
+| V38 | `vrmhr_sys.sys_notification_templates` | unique `(template_code, channel, locale)` |
+| V38 | `vrmhr_sys.sys_notification_channels` | unique `channel`, provider config JSONB, credential env-var name |
+| V39 | `vrmhr_sys.sys_workflow_templates` | unique `(template_code, version)`, `entity_type` |
+| V39 | `vrmhr_sys.sys_workflow_steps` | `template_id` FK, unique `(template_id, step_order)`, `approver_type` |
+
+Every global master carries the standard audit columns (`status`, `is_active`,
+`is_deleted`, `created_by/at`, `updated_by/at`, `deleted_by/at`, `row_version`,
+`remarks`) but **no `tenant_id`**. All tables in this section are
+**PLATFORM-owned and have no RLS**, by design: tenants read the same rows through
+the read-only endpoints and can never write them (`PLATFORM_ADMIN` only).
+
+### Tenant-owned subscription tables (V37)
+
+| Table | Columns |
+|-------|---------|
+| `vrmhr_tenant.tenant_subscriptions` | `subscription_id` PK, `tenant_id` FK → `tenant_tenants`, `plan_id` FK → `sys_subscription_plans`, `subscription_status` (`TRIAL`/`ACTIVE`/`PAST_DUE`/`CANCELLED`), `current_period_start/end`, `trial_ends_at`, `payment_ref`, `cancelled_at` + common columns |
+| `vrmhr_tenant.tenant_feature_usage` | `usage_id` PK, `tenant_id` FK, `feature_code`, `current_value`, `limit_value`, `period_start/end` + common columns |
+
+Constraints:
+
+- `uq_tenant_subscriptions_live` (partial unique on `tenant_id`) allows at most
+  one `TRIAL`/`ACTIVE`/`PAST_DUE` subscription per tenant. History rows with
+  other statuses remain.
+- `uq_tenant_feature_usage_period` is unique on
+  `(tenant_id, feature_code, period_start)`.
+- `ck_tenant_subscriptions_lifecycle`, `ck_tenant_feature_usage_values` and the
+  period checks keep status, counters and date ranges valid.
+- `subscription_status` is the business lifecycle; the common `status` column
+  remains the active/inactive flag required by the platform conventions.
+
+**RLS classification (Phase 11):**
+
+> Added in the re-enhancement pass: V40.1 appends SELECT-only policies
+> (`tenant_subscriptions_platform_read`, `tenant_feature_usage_platform_read`)
+> that admit rows when `current_setting('app.is_platform_admin', true) = 'true'`.
+> `PlatformAdminTransactionCallback` sets that flag transaction-locally, so the
+> platform billing summary is one cross-tenant read instead of one tenant
+> transaction per tenant. Permissive policies are OR-ed, so the tenant policy
+> below still governs every tenant request.
+
+| Table | RLS | Policy |
+|-------|-----|--------|
+| `tenant_subscriptions` | ENABLED + FORCED | `tenant_id = current_setting('app.tenant_id')` |
+| `tenant_feature_usage` | ENABLED + FORCED | `tenant_id = current_setting('app.tenant_id')` |
+| every `vrmhr_sys` Phase 11 table | none | platform-owned reference data |
+
+Because the tenant tables force RLS, the platform billing summary and tenant
+subscription assignment iterate tenants and open a tenant-scoped transaction
+rather than issuing one cross-tenant query.
+
+### V40 - Tenant onboarding defaults
+
+V40 adds no tables. It:
+
+1. Seeds `sys_app_settings`: `org.default.country`, `org.default.timezone`,
+   `org.default.date_format`, `org.default.currency`, `org.default.week_start`,
+   `org.default.financial_year_start_month`,
+   `org.default.default_working_days`, `subscription.default_plan_code` and
+   `subscription.trial_days`.
+2. Adds `org_organization_profiles.currency CHAR(3) NOT NULL DEFAULT 'INR'`
+   with `ck_org_organization_profiles_currency` and backfills it from
+   `org.default.currency`.
+3. Backfills a `TRIAL` subscription on the `FREE` plan, plus one
+   `tenant_feature_usage` row per plan feature for the current month, for every
+   existing tenant without a live subscription. The backfill switches
+   `app.tenant_id` per tenant because the tables force RLS, and every insert is
+   idempotent.
+4. Re-applies the platform defaults to organization profiles that still carry
+   only the legacy hardcoded values (`IN`, `Asia/Kolkata`); tenant-customised
+   values are never overwritten.
+
+Application-side, `TenantService.registerTenant` now reads the defaults through
+`PlatformDefaultsService` and calls `TenantSubscriptionService.provisionTrial`
+inside the same provisioning transaction, so a new tenant can never exist
+without a subscription.
+
+### Seeded data (Phase 11)
+
+- 249 ISO 3166-1 countries (India is the platform default).
+- 36 Indian states and union territories.
+- 67 Indian cities with representative PIN codes.
+- 10 currencies (INR default), 10 languages, 12 timezones, 4 date formats,
+  3 number formats.
+- Code sets and codes: `GENDER`, `ATTENDANCE_STATUS`, `LEAVE_REQUEST_STATUS`,
+  `EMPLOYMENT_STATUS`, `MARITAL_STATUS`.
+- Employment types, genders, marital statuses, 10 leave categories, 6 punch
+  types, 8 attendance statuses.
+- 4 subscription plans (FREE, STARTER, PROFESSIONAL, ENTERPRISE) and 5 features
+  with their per-plan limits, including unlimited (`NULL`) enterprise limits.
+- 5 notification templates, 4 notification channels, 3 workflow templates with
+  their steps.
+
+### Runtime grants
+
+No new GRANT statements are required: V6 already grants
+`SELECT, INSERT, UPDATE, DELETE` on all current and future tables in
+`vrmhr_sys` and `vrmhr_tenant` to `vrevium_runtime` through `ALTER DEFAULT
+PRIVILEGES`. RLS, not privileges, keeps tenant rows isolated.
+
+## Phase 12: Org Depth and Core HR (Delivered)
+
+Phase 12 adds seven `vrmhr_org` tables, six `vrmhr_emp` tables, one encrypted key
+table and one materialized view. Every tenant table has `ENABLE ROW LEVEL SECURITY`
+and `FORCE ROW LEVEL SECURITY`, the `tenant_isolation_*` policy with
+`current_setting('app.tenant_id')::uuid`, and the standard `status`/`is_deleted`
+pair.
+
+### V41–V42 - Organization depth
+
+| Table | Key columns | Constraints |
+| --- | --- | --- |
+| `vrmhr_org.org_divisions` | `division_id`, `division_code`, `head_employee_id` | Unique active code per tenant; head FK is tenant-scoped |
+| `vrmhr_org.org_teams` | `team_id`, `team_code`, `parent_team_id`, `division_id`, `department_id`, `lead_employee_id` | No self-parent; parent/division/department must be same tenant |
+| `vrmhr_org.org_team_members` | `team_member_id`, `team_id`, `employee_id`, `role`, `effective_from/to` | `role IN ('LEAD','MEMBER')`; one active membership per employee/team |
+| `vrmhr_org.org_job_grades` | `job_grade_id`, `grade_code`, `level`, salary band | `level` 1–20; band min ≤ max |
+| `vrmhr_org.org_cost_centers` | `cost_center_id`, `cost_center_code`, `parent_cost_center_id`, `manager_employee_id` | Parent cycle prevented in the service |
+| `vrmhr_org.org_positions` | `position_id`, `position_code`, `job_grade_id`, `department_id`, `status`, `incumbent_employee_id` | `status IN ('OPEN','FILLED','ON_HOLD')`; `FILLED` ⇔ incumbent not null; unique incumbent per tenant |
+
+`positions` keeps a `VARCHAR` status rather than the shared `SMALLINT` because its
+lifecycle (open/filled/on hold) is domain state, not activation state. Activation
+still uses `is_active`/`is_deleted`.
+
+### V43–V48 - Employee 360°
+
+| Table | Key columns | Constraints |
+| --- | --- | --- |
+| `vrmhr_emp.emp_employee_education` | `education_id`, `degree`, `institution`, `highest` | Partial unique index: one `highest = TRUE` per employee |
+| `vrmhr_emp.emp_employee_family` | `family_member_id`, `relation`, `nominee`, `dependent`, `nomination_details` | `nomination_details` must be a JSON object; shares are validated by the service |
+| `vrmhr_emp.emp_employee_bank_accounts` | `bank_account_id`, `account_number_encrypted` (BYTEA), `ifsc`, `primary` | Partial unique index: one primary account per employee |
+| `vrmhr_emp.emp_employee_statutory_ids` | `statutory_id_id`, `id_type`, `id_value_encrypted` (BYTEA), `masked_value` | One active row per employee/type; masked value is not sensitive |
+| `vrmhr_emp.emp_employee_lifecycle_events` | `lifecycle_event_id`, `event_type`, `effective_date`, `old_values`, `new_values` | Append-only trigger; unique employee/type/date |
+| `vrmhr_emp.emp_exit_process` | `exit_process_id`, dates, `clearance_status` | One open process per employee |
+| `vrmhr_emp.emp_exit_clearance_items` | `clearance_item_id`, `category`, `status` | `status IN ('PENDING','CLEARED','WAIVED')`; cleared rows must carry actor/time |
+
+`emp_employee_lifecycle_events` uses `fn_employee_lifecycle_events_append_only()`
+to reject `UPDATE` and `DELETE`, mirroring the audit and leave-ledger pattern.
+
+### V45–V46 - Envelope encryption
+
+`vrmhr_emp.emp_tenant_data_keys` stores one wrapped data-encryption key (DEK) per
+tenant:
+
+* `wrapped_key` is the tenant DEK encrypted with the application master key.
+* The master key comes from `app.encryption.master-key` (`APP_ENCRYPTION_MASTER_KEY`).
+  Startup fails when it is blank or not a 32-byte base64 value.
+* Ciphertext payload layout: `[1-byte version = 1][12-byte IV][ciphertext + 16-byte tag]`.
+* AAD is `tenantId|employeeId|fieldName`, so a ciphertext cannot be moved between
+  employees or fields.
+* The table is tenant-scoped and RLS-protected like every other `vrmhr_emp` table.
+* Rotation: inserting a new DEK row and re-encrypting on write is supported; the
+  service always reads the newest active key and falls back only for old payloads.
+
+### V49–V54 - Probation, chart, extensions
+
+* `vrmhr_org.org_employment_types` gains `probation_period_months`,
+  `confirmation_review_before_days` and `auto_confirm_enabled`, used by the
+  probation review endpoint and the Phase 13 confirmation scheduler.
+* `vrmhr_org.org_org_chart_mv` is a materialized view of active employees plus
+  `level` and `child_count`. PostgreSQL does not apply RLS to materialized views,
+  so every query filters `WHERE tenant_id = ?` explicitly.
+* `vrmhr_org.refresh_org_chart()` is `SECURITY DEFINER` and refreshes the view in
+  the caller's transaction. `EmployeeService` calls it after employee create,
+  update, status change and delete.
+* `vrmhr_emp.emp_employees` gains `cost_center_id` and `job_grade_id`, each with a
+  composite tenant FK.
+* `emp_employee_family.nomination_details` is JSONB with a per-scheme percentage
+  check.
+* `vrmhr_sys.sys_document_categories` seeds the document taxonomy used by the
+  employee document tab.
+
+### V55 - Backfill
+
+The backfill is idempotent:
+
+* Non-empty `emp_employees.qualification` strings become
+  `emp_employee_education` rows (`degree = qualification`, `highest = TRUE`), only
+  when the employee has no education rows yet.
+* Every non-deleted designation without a position creates an `OPEN`
+  `org_positions` row using the designation code as the position code.
+* Explicitly graded positions copy their `job_grade_id` back to the matching
+  designation, never inventing a grade.
+
+### V55.1 - Audit actions
+
+`ck_audit_events_action` is extended with the Phase 12 actions. The
+append-only trigger and retention purge behaviour are unchanged.
+
+| Group | Actions |
+| --- | --- |
+| Organization depth | `ORG_DIVISION_CREATED/UPDATED/DELETED`, `ORG_TEAM_CREATED/UPDATED/DELETED`, `ORG_TEAM_MEMBER_ADDED`, `ORG_TEAM_MEMBER_REMOVED`, `ORG_JOB_GRADE_CREATED/UPDATED/DELETED`, `ORG_COST_CENTER_CREATED/UPDATED/DELETED`, `ORG_POSITION_CREATED/UPDATED/FILLED/VACATED/DELETED` |
+| Employee 360° | `EMPLOYEE_EDUCATION_CREATED/UPDATED/DELETED`, `EMPLOYEE_FAMILY_CREATED/UPDATED/DELETED`, `EMPLOYEE_LIFECYCLE_EVENT_RECORDED`, `EMPLOYEE_PROBATION_REVIEWED` |
+| Bank accounts | `BANK_ACCOUNT_CREATED`, `BANK_ACCOUNT_UPDATED`, `BANK_ACCOUNT_VERIFIED`, `BANK_ACCOUNT_DELETED`, `BANK_ACCOUNT_VIEWED` |
+| Statutory IDs | `STATUTORY_ID_CREATED`, `STATUTORY_ID_UPDATED`, `STATUTORY_ID_VERIFIED`, `STATUTORY_ID_DELETED`, `STATUTORY_ID_VIEWED` |
+| Exit process | `EMPLOYEE_EXIT_INITIATED`, `EMPLOYEE_EXIT_CLEARANCE_UPDATED` |
+
+`BANK_ACCOUNT_VIEWED` and `STATUTORY_ID_VIEWED` are written when a caller with
+`EMPLOYEE_BANK_READ` / `EMPLOYEE_STATUTORY_READ` lists the records. Their
+`safe_metadata` contains only `employeeId` and the masked value (statutory rows
+also record `idType`); plaintext is never written to the audit log.
+
+### Phase 12 permission grants (V41)
+
+`EMPLOYEE_BANK_READ` (`…312`) and `EMPLOYEE_STATUTORY_READ` (`…313`) are inserted
+for every tenant (`tenant_id IS NULL`) and granted only to the `TENANT_ADMIN` and
+`HR_ADMIN` roles. `MANAGER` receives `ORG_DIVISION_READ`, `ORG_TEAM_READ`,
+`ORG_JOB_GRADE_READ`, `ORG_COST_CENTER_READ`, `ORG_POSITION_READ` and
+`ORG_CHART_READ`; `EMPLOYEE` receives none of the Phase 12 set. Bank and
+statutory read/write endpoints therefore remain unavailable to managers and
+employees.
+
+### Runtime grants
+
+`vrmhr_app` receives `SELECT, INSERT, UPDATE` on the new tenant tables and
+`SELECT` on `org_org_chart_mv`; `EXECUTE` is granted on
+`refresh_org_chart()`. `DELETE` is not granted on the business tables: the API soft-deletes. The
+encryption key table grants `SELECT, INSERT, UPDATE, DELETE` to the runtime role
+so keys can be rotated, and remains RLS-protected.
+
+## Phase 13: Advanced Time & Leave (Delivered)
+
+Migrations `V56`–`V70` add the following tenant-owned tables. Every table has
+`ENABLE` and `FORCE ROW LEVEL SECURITY` with the standard
+`tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid` policy,
+and the runtime role receives no `DELETE` grant.
+
+| Table | Key columns |
+| --- | --- |
+| `vrmhr_att.att_overtime_policies` | `eligibility_employment_type_ids`, daily/weekly/monthly caps, minimum minutes, weekday/weekend/holiday multipliers, `approval_required`, effective dates |
+| `vrmhr_att.att_overtime_entries` | employee, attendance date, attendance id, policy id, `ot_minutes`, `ot_type`, multiplier, `approval_status`, approver, rejection reason |
+| `vrmhr_att.att_missing_punches` | employee, attendance date, expected/actual check-in and check-out, gap minutes, `punch_status`, `regularization_request_id`, resolver |
+| `vrmhr_lev.lev_leave_encashment_policies` | leave type, max percent, eligibility months, rate (`BASIC`/`GROSS`/`CUSTOM`), custom amount, financial-year applicability |
+| `vrmhr_lev.lev_leave_encashment_requests` | employee, leave type, balance year, days, value, status, reviewer |
+| `vrmhr_lev.lev_leave_approval_workflows` | policy, `sys_workflow_templates` id, version |
+| `vrmhr_lev.lev_leave_approval_stages` | workflow, `stage_order`, stage name, approver type/config, mandatory flag, escalation hours, auto-approve |
+| `vrmhr_shift.shift_rotation_patterns` | code, name, `cycle_days`, `shift_sequence` JSON (`shiftId`, `daysCount`) |
+| `vrmhr_shift.shift_rotation_assignments` | employee, pattern, offset, effective from/to |
+| `vrmhr_shift.shift_swap_requests` | requester, target employee, both assignment ids, swap date, reason, status, reviewer |
+| `vrmhr_lev.lev_maternity_paternity_policies` | leave type, max weeks, eligibility months, salary percent, certificate flag, pre/post delivery weeks |
+
+Schema extensions:
+
+* `att_records.check_in_source` / `check_out_source` now accept `SELF_WEB`,
+  `SELF_MOBILE`, `KIOSK`, `BIOMETRIC`, `API`, `HR_MANUAL`; existing `SELF` and
+  `HR` rows are backfilled. Device/IP/geo columns are nullable.
+* `att_policies` gains comp-off configuration (`comp_off_enabled`,
+  `comp_off_expiry_days`, `comp_off_requires_approval`,
+  `comp_off_min_worked_minutes`) and swap limits (`swap_max_per_month`,
+  `swap_min_notice_hours`).
+* `lev_leave_policies` gains `leave_category_id` linked to
+  `sys_leave_categories`, with a category backfill in `V70`.
+* `shift_shifts` gains `applicable_department_id`; assignment validates that the
+  employee's department matches when set, in addition to work location.
+* `lev_leave_requests` gains `workflow_id` and `current_stage_order`;
+  `lev_leave_approvals` gains `stage_id` and `stage_order`.
+* `lev_leave_policies.last_carry_forward_run_at` makes the yearly carry-forward
+  job idempotent per policy.
+* `lev_leave_ledger.entry_type` adds `CARRY_FORWARD_IN`, `CARRY_FORWARD_OUT`,
+  `EXPIRY`, and `ENCASHMENT`.
+
+Scheduler registrations: `LEAVE_CARRY_FORWARD` (1 January, default
+`0 45 2 1 1 *`), `OVERTIME_CALCULATION` (daily `0 10 1 * * *`), and
+`MISSING_PUNCH_DETECTION` (daily `0 5 1 * * *`). All are disabled by default via
+`SCHEDULER_ENABLED=false` and can be triggered per tenant through
+`POST /api/v1/scheduler/jobs/{jobName}/run`.
+
+`V70` seeds the Indian leave-category defaults (including compensatory and
+maternity), maps existing policies to categories, seeds the
+`STANDARD_SINGLE_STAGE` and `MULTI_STAGE_MANAGER_HR` workflow templates, creates
+a default workflow for existing policies, and adds the Phase 13 audit actions
+and `SHIFT_SWAP_CREATE` / `SHIFT_SWAP_REVIEW` permissions. The script is
+idempotent.

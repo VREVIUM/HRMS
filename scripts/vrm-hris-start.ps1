@@ -1,34 +1,52 @@
-﻿<#
+<#
 .SYNOPSIS
-    Vrevium HRIS Universal Launcher - Menu-driven management for database, backend, and frontend
+    Vrevium HRIS Universal Launcher - management for database, backend, frontend.
 
 .DESCRIPTION
-    Universal script to manage Vrevium HRIS stack with a consistent menu interface.
-    Supports Windows (PowerShell) and Linux (Bash) with identical functionality.
+    Manages the complete Vrevium HRIS development stack on Windows PowerShell.
+    Every menu action is also available non-interactively through -Action.
+
+    The launcher is safe to run repeatedly:
+      * database migrations run before the backend starts;
+      * the restricted runtime role is created/repaired automatically;
+      * runtime grants are re-applied after a restore;
+      * healthy services already holding a port are adopted, not killed;
+      * secrets are passed to Java through environment variables, not argv.
 
 .NOTES
-    Author: Vrevium HRIS Team
-    Version: 1.0.0
-    Exit codes: 0=success, 1=error, 2=bad usage, 3=config error, 4=dependency missing, 5=timeout, 6=port in use
+    Version: 1.1.0
+    Exit codes:
+      0 success
+      1 generic error
+      2 bad usage / unknown action
+      3 missing or invalid configuration
+      4 missing dependency / Docker not running
+      5 health-check timeout
+      6 port held by an unrelated process
 #>
 
 [CmdletBinding()]
 param(
     [switch]$NoMenu,
     [string]$Action,
+    [string]$BackupFile,
     [switch]$Help
 )
 
-# ─── Strict mode ────────────────────────────────────────────────────────────
 Set-StrictMode -Version Latest
-$ErrorActionPreference = 'Stop'
+# Windows PowerShell 5.1 turns native-command stderr into terminating errors
+# when ErrorActionPreference is Stop (even with redirection). Every external
+# command is checked through its exit code instead, so Continue is safe here.
+$ErrorActionPreference = 'Continue'
+$LASTEXITCODE = 0
 
-# ─── Colors & Logging ───────────────────────────────────────────────────────
-try { $isTTY = -not [System.Console]::IsOutputRedirected } catch { $isTTY = $false }
+Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
 
-# ConsoleColor names understood by Write-Host -ForegroundColor.
-# Using the native enum avoids raw ANSI escapes (which PowerShell 5.1
-# renders literally as "33[36m") and keeps output readable everywhere.
+# ---------------------------------------------------------------------------
+# Colors and logging
+# ---------------------------------------------------------------------------
+try { $script:IsTTY = -not [System.Console]::IsOutputRedirected } catch { $script:IsTTY = $false }
+
 $Color = @{
     RESET  = 'White'
     RED    = 'Red'
@@ -38,6 +56,7 @@ $Color = @{
     CYAN   = 'Cyan'
     GRAY   = 'DarkGray'
     WHITE  = 'White'
+    BOLD   = 'White'
 }
 
 function Log {
@@ -50,40 +69,63 @@ function Log {
         'DEBUG' { $Color.GRAY }
         default { $Color.GREEN }
     }
-    if ($isTTY) {
+    if ($script:IsTTY) {
         Write-Host "$ts $prefix $Message" -ForegroundColor $consoleColor
     } else {
         Write-Host "$ts $prefix [$Level] $Message"
     }
 }
 
-function Mask {
-    param([string]$Value, [int]$Visible = 4)
-    if (-not $Value -or $Value.Length -le $Visible * 2) { return '****' }
-    return $Value.Substring(0, $Visible) + '****' + $Value.Substring($Value.Length - $Visible)
-}
-
-function Show-Banner {
-    if ($isTTY) {
-        try { Clear-Host } catch { }
-    }
-    $rule = '=' * 64
-    Write-Host $rule -ForegroundColor $Color.CYAN
-    Write-Host '  VREVIUM HRIS LAUNCHER  v1.0.0' -ForegroundColor $Color.CYAN
-    Write-Host '  Multi-tenant SaaS HR Platform for India' -ForegroundColor $Color.CYAN
-    Write-Host $rule -ForegroundColor $Color.CYAN
-}
-
 function Write-Section {
     param([string]$Title)
     Write-Host ''
-    Write-Host ("  " + $Title.ToUpper()) -ForegroundColor $Color.YELLOW
+    Write-Host ("  " + $Title.ToUpperInvariant()) -ForegroundColor $Color.YELLOW
     Write-Host ("  " + ('-' * 52)) -ForegroundColor $Color.GRAY
 }
 
-# ─── Paths ──────────────────────────────────────────────────────────────────
-$ScriptDir = Split-Path -Parent $PSScriptRoot
-$RepoRoot  = Resolve-Path $ScriptDir
+function Write-Rule {
+    param([string]$Text, [string]$ColorName = 'CYAN')
+    $c = $Color[$ColorName]
+    if (-not $c) { $c = 'Cyan' }
+    Write-Host $Text -ForegroundColor $c
+}
+
+# ---------------------------------------------------------------------------
+# Action failure handling
+# ---------------------------------------------------------------------------
+function Fail-Action {
+    param([string]$Message, [int]$Code = 1)
+    Log 'error' $Message 'ERROR'
+    $ex = New-Object System.Exception($Message)
+    $ex.Data['VrmExitCode'] = $Code
+    $ex.Data['VrmLogged'] = $true
+    throw $ex
+}
+
+function Get-ErrorExitCode {
+    param($ErrorRecord)
+    try {
+        if ($ErrorRecord.Exception.Data.Contains('VrmExitCode')) {
+            return [int]$ErrorRecord.Exception.Data['VrmExitCode']
+        }
+    } catch { }
+    return 1
+}
+
+function Test-ErrorWasLogged {
+    param($ErrorRecord)
+    try {
+        return [bool]$ErrorRecord.Exception.Data.Contains('VrmLogged')
+    } catch {
+        return $false
+    }
+}
+
+# ---------------------------------------------------------------------------
+# Paths
+# ---------------------------------------------------------------------------
+$ScriptsDir = $PSScriptRoot
+$RepoRoot = (Resolve-Path (Join-Path $ScriptsDir '..')).Path
 $BackendDir = Join-Path $RepoRoot 'backend'
 $DatabaseDir = Join-Path $RepoRoot 'database'
 $FrontendDir = Join-Path $RepoRoot 'frontend'
@@ -95,511 +137,1317 @@ $BE_ENV_EXAMPLE = Join-Path $BackendDir '.env.example'
 $FE_ENV = Join-Path $FrontendDir '.env'
 $FE_ENV_EXAMPLE = Join-Path $FrontendDir '.env.example'
 
-$PID_DIR = Join-Path $env:TEMP 'vrm-hris-pids'
-$LOG_DIR = Join-Path $env:TEMP 'vrm-hris-logs'
+$PID_DIR = Join-Path $RepoRoot 'tmp\pids'
+$LOG_DIR = Join-Path $RepoRoot 'tmp\logs'
 $BACKUP_DIR = Join-Path $RepoRoot 'backups'
-
-# ─── PID Management ─────────────────────────────────────────────────────────
-function Get-PidFile { param($name) Join-Path $PID_DIR "$name.pid" }
-function Get-LogFile { param($name) Join-Path $LOG_DIR "$name.log" }
-
-function Save-Pid { 
-    param($name, $processId) 
-    if (-not (Test-Path -LiteralPath $PID_DIR)) { New-Item -ItemType Directory -Path $PID_DIR -Force | Out-Null }
-    $processId | Out-File -LiteralPath (Get-PidFile $name) -Encoding ASCII 
-}
-function Load-Pid { param($name) $f = Get-PidFile $name; if (Test-Path -LiteralPath $f) { return [int](Get-Content -LiteralPath $f) } return $null }
-function Remove-Pid { param($name) Remove-Item -LiteralPath (Get-PidFile $name) -ErrorAction SilentlyContinue }
-
-function Is-ProcessRunning {
-    param($processId)
-    if (-not $processId) { return $false }
-    $p = Get-Process -Id $processId -ErrorAction SilentlyContinue
-    return $p -ne $null
-}
-
-function Stop-ProcessByPid {
-    param($name)
-    $processId = Load-Pid $name
-    if ($processId -and (Is-ProcessRunning $processId)) {
-        Stop-Process -Id $processId -Force
-        Log $name "Stopped (PID $processId)"
-        return $true
+foreach ($dir in @($PID_DIR, $LOG_DIR, $BACKUP_DIR)) {
+    if (-not (Test-Path -LiteralPath $dir)) {
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
     }
-    Log $name "Not running" 'WARN'
-    return $false
+}
+
+$script:ContainerName = 'vrevium-hris-postgres'
+$script:DatabaseName = 'vrevium_hris'
+$script:InMenu = $false
+$script:MigrationsRan = $false
+$script:OptBackupFile = $BackupFile
+$script:DbPasswordMismatch = $false
+
+function Get-PidFile { param([string]$Name) Join-Path $PID_DIR "$Name.pid" }
+function Get-LogFile { param([string]$Name) Join-Path $LOG_DIR "$Name.log" }
+
+# ---------------------------------------------------------------------------
+# Process and port helpers
+# ---------------------------------------------------------------------------
+function Save-Pid {
+    param([string]$Name, [int]$ProcessId)
+    if (-not (Test-Path -LiteralPath $PID_DIR)) {
+        New-Item -ItemType Directory -Path $PID_DIR -Force | Out-Null
+    }
+    Set-Content -LiteralPath (Get-PidFile $Name) -Value $ProcessId -Encoding ASCII
+}
+
+function Load-Pid {
+    param([string]$Name)
+    $file = Get-PidFile $Name
+    if (-not (Test-Path -LiteralPath $file)) { return $null }
+    try {
+        $text = Get-Content -LiteralPath $file -ErrorAction Stop | Select-Object -First 1
+        $value = 0
+        if ([int]::TryParse("$text".Trim(), [ref]$value) -and $value -gt 0) {
+            return $value
+        }
+    } catch { }
+    Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
+    return $null
+}
+
+function Remove-Pid {
+    param([string]$Name)
+    Remove-Item -LiteralPath (Get-PidFile $Name) -Force -ErrorAction SilentlyContinue
+}
+
+function Test-ProcessRunning {
+    param([int]$ProcessId)
+    if ($ProcessId -le 0) { return $false }
+    $process = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
+    return ($null -ne $process)
 }
 
 function Get-PortOwnerPid {
     param([int]$Port)
-    # Preferred: Get-NetTCPConnection (Windows 8+/Server 2012+)
     try {
-        $conn = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction Stop | Select-Object -First 1
-        if ($conn) { return [int]$conn.OwningProcess }
+        $connection = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction Stop |
+            Select-Object -First 1
+        if ($connection -and [int]$connection.OwningProcess -gt 0) {
+            return [int]$connection.OwningProcess
+        }
     } catch { }
-    # Fallback: parse netstat
+
     try {
-        $lines = netstat -ano 2>$null | Select-String -Pattern '^\s*TCP\s'
-        foreach ($line in $lines) {
-            $parts = $line.Line.Trim() -split '\s+'
-            if ($parts.Count -ge 5 -and $parts[1] -match ":$Port$") {
-                return [int]$parts[4]
+        $lines = & netstat.exe -ano 2>$null
+        foreach ($line in @($lines)) {
+            if ($line -match "^\s*TCP\s+\S+:$Port\s+\S+\s+LISTENING\s+(\d+)\s*$") {
+                return [int]$Matches[1]
             }
         }
     } catch { }
     return $null
 }
 
-function Assert-PortAvailable {
-    param([int]$Port, [string]$Name)
-    $owner = Get-PortOwnerPid $Port
-    if (-not $owner) { return $true }
-    $tracked = Load-Pid $Name
-    if ($tracked -and (Is-ProcessRunning $tracked)) {
-        if ($owner -ne $tracked) { Save-Pid $Name $owner }
-        Log $Name "Already running (PID $owner) on port $Port"
+function Wait-PortFree {
+    param([int]$Port, [int]$TimeoutSec = 20)
+    $deadline = (Get-Date).AddSeconds($TimeoutSec)
+    while ((Get-Date) -lt $deadline) {
+        if (-not (Get-PortOwnerPid $Port)) { return $true }
+        Start-Sleep -Milliseconds 500
+    }
+    return (-not (Get-PortOwnerPid $Port))
+}
+
+function Get-ProcessCommandLine {
+    param([int]$ProcessId)
+    try {
+        $info = Get-CimInstance Win32_Process -Filter "ProcessId=$ProcessId" -ErrorAction Stop
+        return $info.CommandLine
+    } catch {
+        return $null
+    }
+}
+
+function Stop-TrackedProcess {
+    param([string]$Name)
+    $processId = Load-Pid $Name
+    if (-not $processId -or -not (Test-ProcessRunning $processId)) {
+        Remove-Pid $Name
         return $false
     }
-    Log $Name "Port $Port is already in use by PID $owner (untracked). Run 'Stop All' or stop that process first." 'ERROR'
-    exit 6
+
+    # /T also stops children (npm.cmd -> node.exe).
+    $null = & taskkill.exe /PID $processId /T /F 2>&1
+    $deadline = (Get-Date).AddSeconds(15)
+    while ((Get-Date) -lt $deadline) {
+        if (-not (Test-ProcessRunning $processId)) { break }
+        Start-Sleep -Milliseconds 300
+    }
+    if (Test-ProcessRunning $processId) {
+        Stop-Process -Id $processId -Force -ErrorAction SilentlyContinue
+    }
+    Remove-Pid $Name
+    Log $Name "Stopped (PID $processId)"
+    return $true
 }
 
 function Stop-PortOwner {
-    param([int]$Port, [string]$Name)
+    param(
+        [int]$Port,
+        [string]$Name,
+        [string[]]$AllowedNames = @()
+    )
+
     $owner = Get-PortOwnerPid $Port
     if (-not $owner) { return }
-    try {
-        Stop-Process -Id $owner -Force -ErrorAction Stop
+
+    $process = Get-Process -Id $owner -ErrorAction SilentlyContinue
+    if (-not $process) {
+        $null = Wait-PortFree $Port 5
+        return
+    }
+
+    $allowed = ($AllowedNames.Count -eq 0) -or ($AllowedNames -contains $process.ProcessName)
+    if (-not $allowed) {
+        $cmd = Get-ProcessCommandLine $owner
+        if ($cmd -and $cmd -match 'vrevium') { $allowed = $true }
+    }
+    if (-not $allowed) {
+        Log $Name "Port $Port is held by unrelated PID $owner ($($process.ProcessName)); not stopping it." 'WARN'
+        return
+    }
+
+    $null = & taskkill.exe /PID $owner /T /F 2>&1
+    if (-not (Wait-PortFree $Port 15)) {
+        Log $Name "Port $Port is still in use by PID $owner after stopping it." 'WARN'
+    } else {
         Log $Name "Stopped process holding port $Port (PID $owner)"
-    } catch {
-        if (-not (Is-ProcessRunning $owner)) { return }
-        Log $Name "Could not stop process PID $owner on port $Port" 'WARN'
     }
 }
 
-# ─── Environment Loading ────────────────────────────────────────────────────
+# ---------------------------------------------------------------------------
+# Native command helper (never throws on stderr in PowerShell 5.1)
+# ---------------------------------------------------------------------------
+function Invoke-Native {
+    param(
+        [Parameter(Mandatory = $true)][string]$FilePath,
+        [string[]]$Arguments = @(),
+        [string]$WorkingDirectory
+    )
+    $previous = (Get-Location).Path
+    if ($WorkingDirectory) {
+        Set-Location -LiteralPath $WorkingDirectory
+    }
+    try {
+        $output = & $FilePath @Arguments 2>&1
+        $code = $LASTEXITCODE
+        return [pscustomobject]@{
+            ExitCode = [int]$code
+            Output   = @($output | ForEach-Object { $_.ToString() })
+        }
+    } finally {
+        Set-Location -LiteralPath $previous
+    }
+}
+
+function Show-OutputLines {
+    param([string[]]$Lines, [int]$Tail = 40)
+    if (-not $Lines) { return }
+    @($Lines) | Select-Object -Last $Tail | ForEach-Object { Write-Host $_ }
+}
+
+function Show-LogTail {
+    param([string]$Path, [int]$Lines = 40)
+    if (Test-Path -LiteralPath $Path) {
+        Get-Content -LiteralPath $Path -Tail $Lines | ForEach-Object { Write-Host $_ }
+    }
+}
+
+# ---------------------------------------------------------------------------
+# Environment loading
+# ---------------------------------------------------------------------------
+function Read-EnvFile {
+    param([string]$Path)
+    $result = @{}
+    if (-not (Test-Path -LiteralPath $Path)) { return $result }
+
+    foreach ($rawLine in (Get-Content -LiteralPath $Path -ErrorAction SilentlyContinue)) {
+        $line = "$rawLine".Trim()
+        if ($line -eq '' -or $line.StartsWith('#')) { continue }
+        if ($line -notmatch '^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$') { continue }
+
+        $name = $Matches[1]
+        $value = $Matches[2].Trim()
+
+        if ($value.StartsWith('"')) {
+            $end = $value.LastIndexOf('"')
+            if ($end -gt 0) { $value = $value.Substring(1, $end - 1) } else { $value = $value.Substring(1) }
+        } elseif ($value.StartsWith("'")) {
+            $end = $value.LastIndexOf("'")
+            if ($end -gt 0) { $value = $value.Substring(1, $end - 1) } else { $value = $value.Substring(1) }
+        } else {
+            $value = ($value -split '\s+#', 2)[0].Trim()
+        }
+
+        if ($value -ne '') { $result[$name] = $value }
+    }
+    return $result
+}
+
 function Load-EnvFiles {
-    # Backend .env
     if (-not (Test-Path -LiteralPath $BE_ENV)) {
         if (Test-Path -LiteralPath $BE_ENV_EXAMPLE) {
             Copy-Item -LiteralPath $BE_ENV_EXAMPLE -Destination $BE_ENV -Force
-            Log 'init' "Created backend/.env from example - PLEASE EDIT SECRETS"
+            Log 'init' 'Created backend/.env from example - edit secrets before starting.'
         } else {
-            Log 'init' "Missing backend/.env and no .env.example" 'ERROR'
-            exit 3
+            Fail-Action 'Missing backend/.env and backend/.env.example.' 3
         }
     }
-    # Database .env
     if (-not (Test-Path -LiteralPath $DB_ENV)) {
         if (Test-Path -LiteralPath $DB_ENV_EXAMPLE) {
             Copy-Item -LiteralPath $DB_ENV_EXAMPLE -Destination $DB_ENV -Force
-            Log 'init' "Created database/.env from example - SET DB_PASSWORD"
+            Log 'init' 'Created database/.env from example - set DB_PASSWORD.'
         } else {
-            Log 'init' "Missing database/.env" 'ERROR'
-            exit 3
+            Fail-Action 'Missing database/.env and database/.env.example.' 3
         }
     }
-    # Frontend .env (optional)
     if (-not (Test-Path -LiteralPath $FE_ENV) -and (Test-Path -LiteralPath $FE_ENV_EXAMPLE)) {
         Copy-Item -LiteralPath $FE_ENV_EXAMPLE -Destination $FE_ENV -Force
     }
 
-    # Load into process env
-    @($BE_ENV, $DB_ENV, $FE_ENV) | ForEach-Object {
-        if (Test-Path -LiteralPath $_) {
-            Get-Content -LiteralPath $_ | ForEach-Object {
-                $line = $_
-                if ($line -match '^\s*#' -or $line -match '^\s*$') { return }
-                if ($line -match '^\s*([^#=\s]+)\s*=\s*(.*)$') {
-                    $n = $matches[1].Trim()
-                    $v = $matches[2].Trim().Trim('"', "'")
-                    if ($n -and $v) { [Environment]::SetEnvironmentVariable($n, $v, 'Process') }
-                }
-            }
+    $backendEnv = Read-EnvFile $BE_ENV
+    $databaseEnv = Read-EnvFile $DB_ENV
+    $frontendEnv = Read-EnvFile $FE_ENV
+
+    $beDbPass = if ($backendEnv.ContainsKey('DB_PASSWORD')) { $backendEnv['DB_PASSWORD'] } else { $null }
+    $dbDbPass = if ($databaseEnv.ContainsKey('DB_PASSWORD')) { $databaseEnv['DB_PASSWORD'] } else { $null }
+    if ($beDbPass -and $dbDbPass -and $beDbPass -ne $dbDbPass) {
+        $script:DbPasswordMismatch = $true
+        Log 'init' 'WARNING: DB_PASSWORD differs between backend/.env and database/.env. The initial database volume only accepts the password it was created with.' 'WARN'
+    }
+
+    # Backend first, database last (database/.env drives docker compose).
+    foreach ($map in @($backendEnv, $databaseEnv, $frontendEnv)) {
+        foreach ($key in $map.Keys) {
+            [Environment]::SetEnvironmentVariable($key, $map[$key], 'Process')
         }
     }
 }
 
-# ─── Pre-flight Checks ──────────────────────────────────────────────────────
-function Check-Dependencies {
+function Get-ProcessEnv {
+    param([string]$Name)
+    return [Environment]::GetEnvironmentVariable($Name, 'Process')
+}
+
+function Get-OwnerUser {
+    $value = Get-ProcessEnv 'DB_USERNAME'
+    if ([string]::IsNullOrWhiteSpace($value)) { return 'vrevium_app' }
+    return $value
+}
+
+function Get-RuntimeUser {
+    $value = Get-ProcessEnv 'APP_DB_RUNTIME_USERNAME'
+    if ([string]::IsNullOrWhiteSpace($value)) { return 'vrevium_runtime' }
+    return $value
+}
+
+function Assert-RequiredEnv {
+    param([string[]]$Names)
     $missing = @()
-    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { $missing += 'docker' }
-    if (-not (Get-Command mvn -ErrorAction SilentlyContinue)) { $missing += 'maven' }
-    if (-not (Get-Command java -ErrorAction SilentlyContinue)) { $missing += 'java' }
-    if (-not (Get-Command node -ErrorAction SilentlyContinue)) { $missing += 'node' }
-    if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { $missing += 'npm' }
+    foreach ($name in $Names) {
+        if ([string]::IsNullOrWhiteSpace((Get-ProcessEnv $name))) { $missing += $name }
+    }
     if ($missing.Count -gt 0) {
-        Log 'init' "Missing dependencies: $($missing -join ', ')" 'ERROR'
-        exit 4
-    }
-    # Java 21 check - stderr doesn't count as error
-    $oldEAP = $ErrorActionPreference
-    $ErrorActionPreference = 'Continue'
-    $jav = java -version 2>&1
-    $ErrorActionPreference = $oldEAP
-    if ($jav -notmatch '21\.\d+') {
-        Log 'init' "Java 21 required, found: $jav" 'ERROR'
-        exit 4
-    }
-    # Docker running
-    $oldEAP = $ErrorActionPreference
-    $ErrorActionPreference = 'Continue'
-    $di = docker info 2>&1
-    $ErrorActionPreference = $oldEAP
-    if ($LASTEXITCODE -ne 0) {
-        Log 'init' 'Docker daemon not running' 'ERROR'
-        exit 4
+        Fail-Action "Missing required environment variables: $($missing -join ', '). Edit backend/.env and database/.env." 3
     }
 }
 
-function Check-RequiredVars {
-    $req = @('DB_URL','DB_USERNAME','DB_PASSWORD','APP_DB_RUNTIME_USERNAME','APP_DB_RUNTIME_PASSWORD','JWT_SECRET')
-    $miss = @()
-    foreach ($v in $req) {
-        $val = [Environment]::GetEnvironmentVariable($v, 'Process')
-        if ([String]::IsNullOrWhiteSpace($val)) { $miss += $v }
+function Assert-BackendEnv {
+    Assert-RequiredEnv @('DB_URL', 'DB_USERNAME', 'DB_PASSWORD', 'APP_DB_RUNTIME_USERNAME', 'APP_DB_RUNTIME_PASSWORD', 'JWT_SECRET')
+
+    $jwt = Get-ProcessEnv 'JWT_SECRET'
+    if ([System.Text.Encoding]::UTF8.GetByteCount($jwt) -lt 32) {
+        Fail-Action 'JWT_SECRET must contain at least 32 bytes.' 3
     }
-    if ($miss.Count -gt 0) {
-        Log 'init' "Missing required env vars: $($miss -join ', ')" 'ERROR'
-        Log 'init' "Edit backend/.env and database/.env" 'ERROR'
-        exit 3
+
+    $owner = Get-OwnerUser
+    $runtime = Get-RuntimeUser
+    if ($owner -eq $runtime) {
+        Fail-Action "SECURITY: DB_USERNAME and APP_DB_RUNTIME_USERNAME must differ ($owner vs $runtime)." 3
     }
-    # JWT_SECRET length
-    $jwt = [Environment]::GetEnvironmentVariable('JWT_SECRET', 'Process')
-    if ([System.Text.Encoding]::UTF8.GetBytes($jwt).Length -lt 32) {
-        Log 'init' 'JWT_SECRET must be >= 32 bytes' 'ERROR'
-        exit 3
+    if ($runtime -notmatch '^[A-Za-z_][A-Za-z0-9_]*$') {
+        Fail-Action "APP_DB_RUNTIME_USERNAME '$runtime' is not a valid PostgreSQL identifier." 3
     }
-    # Credential split
-    $dbUser = [Environment]::GetEnvironmentVariable('DB_USERNAME', 'Process')
-    $rtUser = [Environment]::GetEnvironmentVariable('APP_DB_RUNTIME_USERNAME', 'Process')
-    if ($dbUser -eq $rtUser) {
-        Log 'init' "SECURITY: DB_USERNAME == APP_DB_RUNTIME_USERNAME (must differ: vrevium_app vs vrevium_runtime)" 'ERROR'
-        exit 3
+    if ($owner -notmatch '^[A-Za-z_][A-Za-z0-9_]*$') {
+        Fail-Action "DB_USERNAME '$owner' is not a valid PostgreSQL identifier." 3
+    }
+
+    $dbPass = Get-ProcessEnv 'DB_PASSWORD'
+    if ($script:DbPasswordMismatch) {
+        Fail-Action 'DB_PASSWORD in backend/.env does not match database/.env. Make them identical (or restore the password the volume was created with).' 3
     }
 }
 
-function Check-Ports {
-    $ports = @{ 'backend' = 8080; 'frontend' = 5173; 'database' = 5432 }
-    $busy = @()
+# ---------------------------------------------------------------------------
+# Dependency checks
+# ---------------------------------------------------------------------------
+function Assert-Command {
+    param([string]$Name, [string]$Friendly)
+    if (-not (Get-Command $Name -ErrorAction SilentlyContinue)) {
+        $label = if ($Friendly) { $Friendly } else { $Name }
+        Fail-Action "Required command '$label' was not found in PATH." 4
+    }
+}
+
+function Assert-Java21 {
+    Assert-Command 'java' 'Java 21+'
+    $result = Invoke-Native 'java' @('-version')
+    $text = ($result.Output -join "`n")
+    if ($text -notmatch 'version "(\d+)') {
+        Fail-Action "Could not determine the Java version. Output: $text" 4
+    }
+    $major = [int]$Matches[1]
+    if ($major -lt 21) {
+        Fail-Action "Java 21 or newer is required (found $major). Update JAVA_HOME/PATH." 4
+    }
+}
+
+function Assert-DockerRunning {
+    Assert-Command 'docker' 'Docker'
+    $result = Invoke-Native 'docker' @('info')
+    if ($result.ExitCode -ne 0) {
+        Fail-Action 'Docker daemon is not running. Start Docker Desktop and retry.' 4
+    }
+}
+
+function Assert-Node {
+    Assert-Command 'node' 'Node.js'
+    Assert-Command 'npm' 'npm'
+}
+
+# ---------------------------------------------------------------------------
+# Database helpers
+# ---------------------------------------------------------------------------
+function Invoke-Docker {
+    param([string[]]$Arguments, [string]$WorkingDirectory)
+    return Invoke-Native 'docker' $Arguments $WorkingDirectory
+}
+
+function Get-DatabaseState {
+    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { return $null }
+    $format = '{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}'
+    $result = Invoke-Docker @('inspect', '--format', $format, $script:ContainerName)
+    if ($result.ExitCode -ne 0) { return $null }
+
+    $text = ($result.Output -join "`n").Trim()
+    if ($text -eq '') { return $null }
+    $parts = $text -split '\|', 2
+    if ($parts.Count -lt 2) {
+        return [pscustomobject]@{ Status = $text; Health = 'none' }
+    }
+    return [pscustomobject]@{ Status = $parts[0]; Health = $parts[1] }
+}
+
+function Test-DatabaseHealthy {
+    $state = Get-DatabaseState
+    return ($null -ne $state -and $state.Status -eq 'running' -and $state.Health -eq 'healthy')
+}
+
+function Test-BackendHealthy {
     try {
-        $ipProps = [System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties()
-        $tcp = $ipProps.GetActiveTcpListeners()
-        foreach ($k in $ports.Keys) {
-            $port = $ports[$k]
-            if ($tcp.Port -contains $port) { $busy += $k + ":" + $port }
-        }
-    } catch { }
-    if ($busy.Count -gt 0) {
-        Log 'init' "Ports in use: $($busy -join ', ')" 'WARN'
-        return $busy
+        $response = Invoke-RestMethod -Uri 'http://localhost:8080/api/v1/health' -Method Get -TimeoutSec 3 -ErrorAction Stop
+        $first = if ($response -is [array]) { $response[0] } else { $response }
+        return ($first.status -eq 'UP' -and $first.service -eq 'vrevium-hris')
+    } catch {
+        return $false
     }
-    return @()
 }
 
-# ─── Docker Database ────────────────────────────────────────────────────────
+function Test-FrontendReady {
+    try {
+        $response = Invoke-WebRequest -Uri 'http://localhost:5173' -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop
+        return ($response.StatusCode -eq 200)
+    } catch {
+        return $false
+    }
+}
+
+function Wait-DatabaseHealthy {
+    param([int]$TimeoutSec = 120)
+    $deadline = (Get-Date).AddSeconds($TimeoutSec)
+    while ((Get-Date) -lt $deadline) {
+        if (Test-DatabaseHealthy) { return $true }
+        Start-Sleep -Seconds 2
+    }
+    return $false
+}
+
 function Start-Database {
-    Log 'db' "Starting PostgreSQL 17..."
-    Push-Location $DatabaseDir
-    try {
-        docker compose up -d
-        Log 'db' 'Waiting for healthcheck...'
-        for ($i=0; $i -lt 45; $i++) {
-            $st = docker inspect --format='{{.State.Health.Status}}' vrevium-hris-postgres 2>$null
-            if ($st -eq 'healthy') { Log 'db' 'PostgreSQL 17 is healthy'; return }
-            Start-Sleep 2
-        }
-        Log 'db' 'Database healthcheck timeout' 'ERROR'
-        docker compose logs postgres
-        exit 5
-    } finally { Pop-Location }
+    Assert-DockerRunning
+    Assert-RequiredEnv @('DB_PASSWORD')
+
+    if (Test-DatabaseHealthy) {
+        Log 'db' 'PostgreSQL is already running and healthy.'
+        return
+    }
+
+    $dbPassword = Get-ProcessEnv 'DB_PASSWORD'
+    if ($dbPassword -in @('change-me', 'your_secure_password_here')) {
+        Log 'db' 'DB_PASSWORD still contains the example placeholder. Set a real value in database/.env.' 'WARN'
+    }
+
+    Log 'db' 'Starting PostgreSQL 17...'
+    $result = Invoke-Docker @('compose', 'up', '-d', '--remove-orphans') $DatabaseDir
+    if ($result.ExitCode -ne 0) {
+        Show-OutputLines $result.Output 40
+        Fail-Action 'docker compose up failed.' 1
+    }
+
+    Log 'db' 'Waiting for the PostgreSQL healthcheck...'
+    if (-not (Wait-DatabaseHealthy 120)) {
+        Log 'db' 'PostgreSQL did not become healthy within 120 seconds.' 'ERROR'
+        $logs = Invoke-Docker @('compose', 'logs', '--tail', '60', 'postgres') $DatabaseDir
+        Show-OutputLines $logs.Output 60
+        Fail-Action 'Database healthcheck timeout.' 5
+    }
+    Log 'db' 'PostgreSQL 17 is healthy.'
+}
+
+function Ensure-Database {
+    if (Test-DatabaseHealthy) { return }
+
+    $state = Get-DatabaseState
+    if ($null -eq $state -or $state.Status -ne 'running') {
+        Log 'db' 'Database is not running; starting it first.'
+        Start-Database
+        return
+    }
+
+    Log 'db' 'Waiting for the PostgreSQL healthcheck...'
+    if (-not (Wait-DatabaseHealthy 120)) {
+        $logs = Invoke-Docker @('compose', 'logs', '--tail', '60', 'postgres') $DatabaseDir
+        Show-OutputLines $logs.Output 60
+        Fail-Action 'Database is running but not healthy.' 5
+    }
 }
 
 function Stop-Database {
-    Log 'db' "Stopping PostgreSQL..."
-    Push-Location $DatabaseDir
-    docker compose stop
-    Pop-Location
-    Log 'db' 'Stopped'
+    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+        Log 'db' 'Docker is not installed; nothing to stop.' 'WARN'
+        return
+    }
+    $state = Get-DatabaseState
+    if ($null -eq $state) {
+        $info = Invoke-Docker @('info')
+        if ($info.ExitCode -ne 0) {
+            Log 'db' 'Docker daemon is not running; no database container is active.' 'WARN'
+            return
+        }
+        Log 'db' 'Database container does not exist.'
+        return
+    }
+    if ($state.Status -ne 'running') {
+        Log 'db' 'Database is already stopped.'
+        return
+    }
+
+    Log 'db' 'Stopping PostgreSQL...'
+    $result = Invoke-Docker @('compose', 'stop') $DatabaseDir
+    if ($result.ExitCode -ne 0) {
+        Show-OutputLines $result.Output 40
+        Fail-Action 'docker compose stop failed.' 1
+    }
+    Log 'db' 'PostgreSQL stopped.'
 }
 
 function Remove-Database {
-    Log 'db' "Removing database container and volume..."
-    Push-Location $DatabaseDir
-    docker compose down -v
-    Pop-Location
-    Log 'db' 'Removed'
+    Assert-DockerRunning
+
+    $backendPid = Load-Pid 'backend'
+    if (($backendPid -and (Test-ProcessRunning $backendPid)) -or (Get-PortOwnerPid 8080)) {
+        Log 'db' 'Stopping the backend before removing its database...'
+        Stop-Backend -Quiet
+    }
+
+    Log 'db' 'Removing the database container and volume...'
+    $result = Invoke-Docker @('compose', 'down', '-v', '--remove-orphans') $DatabaseDir
+    if ($result.ExitCode -ne 0) {
+        Show-OutputLines $result.Output 40
+        Fail-Action 'docker compose down failed.' 1
+    }
+
+    Remove-Pid 'backend'
+    $script:MigrationsRan = $false
+    Log 'db' 'Database container and volume removed. The next start creates an empty database and applies all migrations.'
 }
 
 function Database-Status {
-    $st = docker inspect --format='{{.State.Status}} (Health: {{.State.Health.Status}})' vrevium-hris-postgres 2>$null
-    if ($st) { Log 'db' "Status: $st" } else { Log 'db' 'Not running' 'WARN' }
+    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+        Log 'db' 'Docker is not installed; database status unavailable.' 'WARN'
+        return
+    }
+    $state = Get-DatabaseState
+    if ($null -eq $state) {
+        Log 'db' 'Not created / not running (container missing).' 'WARN'
+        return
+    }
+    Log 'db' "Container: $($state.Status) (health: $($state.Health))"
 }
 
-# ─── Backend ────────────────────────────────────────────────────────────────
+# ---------------------------------------------------------------------------
+# PostgreSQL role and grant repair
+# ---------------------------------------------------------------------------
+function Invoke-Psql {
+    param(
+        [Parameter(Mandatory = $true)][string]$Sql,
+        [string]$User,
+        [switch]$TuplesOnly
+    )
+    $psqlUser = if ($User) { $User } else { Get-OwnerUser }
+    $dockerArgs = @(
+        'exec', '-i', $script:ContainerName,
+        'psql', '-U', $psqlUser, '-d', $script:DatabaseName,
+        '-X', '-q', '-v', 'ON_ERROR_STOP=1'
+    )
+    if ($TuplesOnly) { $dockerArgs += @('-t', '-A') }
+    $dockerArgs += @('-f', '-')
+
+    $output = $Sql | & docker @dockerArgs 2>&1
+    return [pscustomobject]@{
+        ExitCode = [int]$LASTEXITCODE
+        Output   = @($output | ForEach-Object { $_.ToString() })
+    }
+}
+
+function Invoke-PsqlScalar {
+    param([Parameter(Mandatory = $true)][string]$Sql)
+    $result = Invoke-Psql -Sql $Sql -TuplesOnly
+    if ($result.ExitCode -ne 0) {
+        Show-OutputLines $result.Output 20
+        Fail-Action 'PostgreSQL query failed.' 1
+    }
+    return (($result.Output -join "`n").Trim())
+}
+
+function Test-RuntimeLogin {
+    param([string]$User, [string]$Password)
+    $previous = $env:PGPASSWORD
+    try {
+        $env:PGPASSWORD = $Password
+        $result = Invoke-Native 'docker' @(
+            'exec', '-e', 'PGPASSWORD', $script:ContainerName,
+            'psql', '-h', '127.0.0.1', '-U', $User, '-d', $script:DatabaseName,
+            '-X', '-tA', '-c', 'SELECT 1;'
+        )
+        return ($result.ExitCode -eq 0 -and (($result.Output -join '').Trim() -eq '1'))
+    } finally {
+        if ($null -eq $previous) {
+            Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+        } else {
+            $env:PGPASSWORD = $previous
+        }
+    }
+}
+
+function Ensure-RuntimeRole {
+    $runtimeUser = Get-RuntimeUser
+    $runtimePassword = Get-ProcessEnv 'APP_DB_RUNTIME_PASSWORD'
+    if ([string]::IsNullOrWhiteSpace($runtimePassword)) {
+        Fail-Action 'APP_DB_RUNTIME_PASSWORD is required to create/repair the runtime role.' 3
+    }
+    if ($runtimeUser -notmatch '^[A-Za-z_][A-Za-z0-9_]*$') {
+        Fail-Action "APP_DB_RUNTIME_USERNAME '$runtimeUser' is not a valid PostgreSQL identifier." 3
+    }
+
+    $exists = Invoke-PsqlScalar "SELECT 1 FROM pg_roles WHERE rolname = '$runtimeUser';"
+    $escapedPassword = $runtimePassword.Replace("'", "''")
+
+    if ($exists -ne '1') {
+        Log 'db' "Creating runtime role '$runtimeUser'..."
+        $sql = "CREATE ROLE $runtimeUser LOGIN PASSWORD '$escapedPassword' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;"
+        $result = Invoke-Psql $sql
+        if ($result.ExitCode -ne 0) {
+            Show-OutputLines $result.Output 20
+            Fail-Action "Could not create runtime role '$runtimeUser'." 1
+        }
+        Log 'db' "Runtime role '$runtimeUser' created."
+    } elseif (-not (Test-RuntimeLogin $runtimeUser $runtimePassword)) {
+        Log 'db' "Runtime role '$runtimeUser' exists but the password does not match; repairing..." 'WARN'
+        $sql = "ALTER ROLE $runtimeUser WITH PASSWORD '$escapedPassword';"
+        $result = Invoke-Psql $sql
+        if ($result.ExitCode -ne 0) {
+            Show-OutputLines $result.Output 20
+            Fail-Action "Could not repair the password for runtime role '$runtimeUser'." 1
+        }
+        if (-not (Test-RuntimeLogin $runtimeUser $runtimePassword)) {
+            Fail-Action "Runtime role '$runtimeUser' still cannot log in after the password repair." 1
+        }
+        Log 'db' "Runtime role '$runtimeUser' password repaired."
+    } else {
+        Log 'db' "Runtime role '$runtimeUser' exists and the password is valid."
+    }
+
+    # Re-apply grants to every module schema. This is what makes a restore with
+    # --no-privileges usable again, and it is idempotent on normal starts.
+    $grantSql = @'
+DO $$
+DECLARE
+    schema_name text;
+BEGIN
+    FOR schema_name IN
+        SELECT nspname FROM pg_namespace WHERE nspname LIKE 'vrmhr_%'
+    LOOP
+        EXECUTE format('GRANT USAGE ON SCHEMA %I TO __RUNTIME__', schema_name);
+        EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA %I TO __RUNTIME__', schema_name);
+        EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO __RUNTIME__', schema_name);
+        EXECUTE format('GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA %I TO __RUNTIME__', schema_name);
+        EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA %I GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO __RUNTIME__', schema_name);
+        EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA %I GRANT USAGE, SELECT ON SEQUENCES TO __RUNTIME__', schema_name);
+        EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA %I GRANT EXECUTE ON FUNCTIONS TO __RUNTIME__', schema_name);
+    END LOOP;
+END
+$$;
+'@
+    $grantSql = $grantSql.Replace('__RUNTIME__', $runtimeUser)
+    $grantResult = Invoke-Psql $grantSql
+    if ($grantResult.ExitCode -ne 0) {
+        Show-OutputLines $grantResult.Output 30
+        Fail-Action "Could not apply runtime grants to '$runtimeUser'." 1
+    }
+}
+
+# ---------------------------------------------------------------------------
+# Migrations
+# ---------------------------------------------------------------------------
+function Find-BackendJar {
+    $target = Join-Path $BackendDir 'target'
+    if (-not (Test-Path -LiteralPath $target)) { return $null }
+    $jar = Get-ChildItem -LiteralPath $target -Filter 'vrevium-hris-*.jar' -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -notmatch '(sources|javadoc|original)' } |
+        Sort-Object LastWriteTime -Descending |
+        Select-Object -First 1
+    return $jar
+}
+
+function Test-JarContains {
+    param([string]$JarPath, [string]$EntryName)
+    try {
+        $zip = [System.IO.Compression.ZipFile]::OpenRead($JarPath)
+        try {
+            $entry = $zip.Entries | Where-Object { $_.FullName -like "*$EntryName" } | Select-Object -First 1
+            return ($null -ne $entry)
+        } finally {
+            $zip.Dispose()
+        }
+    } catch {
+        return $false
+    }
+}
+
 function Build-Backend {
-    Log 'api' "Building backend JAR..."
-    Push-Location $BackendDir
-    mvn -DskipTests clean package 2>&1 | Out-File -FilePath (Get-LogFile 'backend-build') -Encoding UTF8
-    $jar = Get-ChildItem -Path (Join-Path $BackendDir 'target') -Filter 'vrevium-hris-*.jar' | Where-Object { $_.Name -notmatch 'sources|javadoc' } | Select-Object -First 1
-    if (-not $jar) { Log 'api' 'JAR not found after build' 'ERROR'; exit 1 }
-    Pop-Location
+    Assert-Java21
+    $mvn = Get-Command 'mvn.cmd' -ErrorAction SilentlyContinue
+    if (-not $mvn) { $mvn = Get-Command 'mvn' -ErrorAction SilentlyContinue }
+    if (-not $mvn) { Fail-Action "Required command 'Maven (mvn)' was not found in PATH." 4 }
+
+    $log = Get-LogFile 'backend-build'
+    $err = Get-LogFile 'backend-build-error'
+    Log 'api' 'Building the backend JAR (mvn -DskipTests clean package)...'
+    $process = Start-Process -FilePath $mvn.Source `
+        -ArgumentList @('-DskipTests', 'clean', 'package') `
+        -WorkingDirectory $BackendDir `
+        -RedirectStandardOutput $log -RedirectStandardError $err `
+        -PassThru -WindowStyle Hidden -Wait
+
+    if ($process.ExitCode -ne 0) {
+        Log 'api' "Backend build failed (exit code $($process.ExitCode))." 'ERROR'
+        Show-LogTail $log 40
+        Show-LogTail $err 40
+        Fail-Action 'Backend build failed.' 1
+    }
+
+    $jar = Find-BackendJar
+    if (-not $jar) {
+        Show-LogTail $log 40
+        Fail-Action 'Backend build finished but no runnable JAR was found in backend/target.' 1
+    }
     Log 'api' "Built: $($jar.Name)"
-    return $jar.FullName
+    return $jar
+}
+
+function Get-BackendJar {
+    param([switch]$RequireMigrator)
+    $jar = Find-BackendJar
+    if (-not $jar) { $jar = Build-Backend }
+
+    if ($RequireMigrator -and -not (Test-JarContains $jar.FullName 'FlywayMigrator.class')) {
+        Log 'api' 'The JAR does not contain the standalone migration runner; rebuilding...' 'WARN'
+        $jar = Build-Backend
+        if (-not (Test-JarContains $jar.FullName 'FlywayMigrator.class')) {
+            Fail-Action 'Rebuilt JAR still does not contain FlywayMigrator. Check backend sources and rebuild.' 1
+        }
+    }
+    return $jar
+}
+
+function Run-DatabaseMigrations {
+    Assert-DockerRunning
+    Ensure-Database
+    Assert-RequiredEnv @('DB_URL', 'DB_USERNAME', 'DB_PASSWORD', 'APP_DB_RUNTIME_PASSWORD')
+    Assert-Java21
+
+    $jar = Get-BackendJar -RequireMigrator
+    $log = Get-LogFile 'flyway'
+    $err = Get-LogFile 'flyway-error'
+
+    Log 'migrate' 'Running Flyway migrations (standalone, no web server)...'
+    $arguments = @(
+        '-Duser.timezone=Asia/Kolkata',
+        '-Dloader.main=com.vrevium.hris.platform.tools.FlywayMigrator',
+        '-cp', "`"$($jar.FullName)`"",
+        'org.springframework.boot.loader.launch.PropertiesLauncher'
+    )
+    $process = Start-Process -FilePath 'java' -ArgumentList $arguments `
+        -WorkingDirectory $BackendDir `
+        -RedirectStandardOutput $log -RedirectStandardError $err `
+        -PassThru -WindowStyle Hidden -Wait
+
+    if ($process.ExitCode -ne 0) {
+        Log 'migrate' "Flyway failed (exit code $($process.ExitCode))." 'ERROR'
+        Show-LogTail $log 40
+        Show-LogTail $err 40
+        Fail-Action 'Database migration failed.' 1
+    }
+
+    $summary = @()
+    if (Test-Path -LiteralPath $log) {
+        $summary = @(Get-Content -LiteralPath $log | Where-Object { $_ -match '^\[flyway\]' })
+    }
+    if ($summary.Count -eq 0) {
+        Log 'migrate' 'Flyway completed successfully.'
+    } else {
+        foreach ($line in $summary) { Log 'migrate' $line }
+    }
+
+    # Guarantees the role/password/grants even when the schema history says the
+    # V6 migration is already applied (for example after a restore).
+    Ensure-RuntimeRole
+    $script:MigrationsRan = $true
+    Log 'migrate' 'Database migrations completed successfully.'
+}
+
+# ---------------------------------------------------------------------------
+# Backend
+# ---------------------------------------------------------------------------
+function Assert-BackendStartable {
+    $owner = Get-PortOwnerPid 8080
+    if (-not $owner) { return $true }
+
+    if (Test-BackendHealthy) {
+        Save-Pid 'backend' $owner
+        Log 'api' "Backend is already running (PID $owner) and healthy."
+        return $false
+    }
+
+    Fail-Action "Port 8080 is already in use by PID $owner, but it is not a healthy Vrevium backend. Stop it first (menu option 6 or 'stop-all')." 6
+    return $false
 }
 
 function Start-Backend {
-    if (-not (Assert-PortAvailable 8080 'backend')) { return }
-    if (-not (Test-Path (Join-Path $BackendDir 'target\vrevium-hris-*.jar'))) { Build-Backend | Out-Null }
-    $jar = Get-ChildItem -Path (Join-Path $BackendDir 'target') -Filter 'vrevium-hris-*.jar' | Where-Object { $_.Name -notmatch 'sources|javadoc' } | Select-Object -First 1
+    param([switch]$SkipMigrations)
 
-    $dbUrl = [Environment]::GetEnvironmentVariable('DB_URL', 'Process')
-    $rtUser = [Environment]::GetEnvironmentVariable('APP_DB_RUNTIME_USERNAME', 'Process')
-    $rtPass = [Environment]::GetEnvironmentVariable('APP_DB_RUNTIME_PASSWORD', 'Process')
-    $migUser = [Environment]::GetEnvironmentVariable('DB_USERNAME', 'Process')
-    $migPass = [Environment]::GetEnvironmentVariable('DB_PASSWORD', 'Process')
-    $jwt = [Environment]::GetEnvironmentVariable('JWT_SECRET', 'Process')
-    $cors = [Environment]::GetEnvironmentVariable('CORS_ALLOWED_ORIGINS', 'Process')
-    $feBase = [Environment]::GetEnvironmentVariable('FRONTEND_BASE_URL', 'Process')
-    $platPass = [Environment]::GetEnvironmentVariable('APP_PLATFORM_ADMIN_PASSWORD', 'Process')
+    Assert-RequiredEnv @('DB_URL', 'DB_USERNAME', 'DB_PASSWORD', 'APP_DB_RUNTIME_USERNAME', 'APP_DB_RUNTIME_PASSWORD', 'JWT_SECRET')
 
-    $args = @(
-        '-Dspring.profiles.active=dev'
-        '-Dspring.datasource.hikari.initialization-fail-timeout=0'
-        "-Dspring.datasource.url=$dbUrl"
-        "-Dspring.datasource.username=$rtUser"
-        "-Dspring.datasource.password=$rtPass"
-        "-Dspring.flyway.url=$dbUrl"
-        "-Dspring.flyway.user=$migUser"
-        "-Dspring.flyway.password=$migPass"
-        "-Dapp.jwt.secret=$jwt"
-        "-Dapp.cors.allowed-origins=$cors"
-        "-Dapp.auth.frontend-base-url=$feBase"
-        "-Dapp.platform-admin.password=$platPass"
-        '-jar', $jar.FullName
-    )
+    if (-not (Assert-BackendStartable)) { return }
 
+    Assert-BackendEnv
+    Assert-DockerRunning
+    Ensure-Database
+
+    if (-not $SkipMigrations -and -not $script:MigrationsRan) {
+        Run-DatabaseMigrations
+    } else {
+        Ensure-RuntimeRole
+    }
+
+    $jar = Get-BackendJar
     $log = Get-LogFile 'backend'
     $err = Get-LogFile 'backend-error'
-    $proc = Start-Process -FilePath 'java' -ArgumentList $args -WorkingDirectory $BackendDir `
-        -RedirectStandardOutput $log -RedirectStandardError $err -PassThru -WindowStyle Hidden
-    Save-Pid 'backend' $proc.Id
-    Log 'api' "Started (PID $($proc.Id)) - Log: $log"
 
-    # Wait for health
-    for ($i=0; $i -lt 60; $i++) {
-        if (-not (Is-ProcessRunning (Load-Pid 'backend'))) {
-            Log 'api' 'Process died' 'ERROR'
-            $tail = Get-Content (Get-LogFile 'backend') -Tail 80
-            if ($tail -match 'password authentication failed') {
-                Log 'api' 'Database rejected the configured credentials. A Postgres volume keeps the password from its first initialization: if DB_PASSWORD changed afterwards, restore the old value, reset the role password, or recreate the volume (menu 3 deletes data).' 'ERROR'
-            }
-            $tail
-            exit 1
+    $profile = Get-ProcessEnv 'SPRING_PROFILES_ACTIVE'
+    if ([string]::IsNullOrWhiteSpace($profile)) { $profile = 'dev' }
+
+    # Credentials stay in the child process environment (loaded from .env).
+    # They must never appear on the Java command line.
+    $arguments = @(
+        '-Duser.timezone=Asia/Kolkata',
+        "-Dspring.profiles.active=$profile",
+        '-Dspring.datasource.hikari.initialization-fail-timeout=30000',
+        '-jar', "`"$($jar.FullName)`""
+    )
+
+    $process = Start-Process -FilePath 'java' -ArgumentList $arguments `
+        -WorkingDirectory $BackendDir `
+        -RedirectStandardOutput $log -RedirectStandardError $err `
+        -PassThru -WindowStyle Hidden
+
+    Save-Pid 'backend' $process.Id
+    Log 'api' "Started (PID $($process.Id)) - log: $log"
+
+    $deadline = (Get-Date).AddSeconds(150)
+    while ((Get-Date) -lt $deadline) {
+        if (-not (Test-ProcessRunning $process.Id)) {
+            Log 'api' 'The backend process exited during startup.' 'ERROR'
+            Show-LogTail $log 60
+            Show-LogTail $err 40
+            Fail-Action 'Backend failed to start.' 1
         }
-        try {
-            $r = Invoke-RestMethod -Uri 'http://localhost:8080/api/v1/health' -Method Get -TimeoutSec 5 -ErrorAction Stop
-            $first = if ($r -is [array]) { $r[0] } else { $r }
-            if ($first.status -eq 'UP' -and $first.service -eq 'vrevium-hris') {
-                $owner = Get-PortOwnerPid 8080
-                if ($owner) { Save-Pid 'backend' $owner }
-                Log 'api' 'Health check passed'
-                return
-            }
-        } catch { }
-        Start-Sleep 2
+
+        if (Test-BackendHealthy) {
+            $owner = Get-PortOwnerPid 8080
+            if ($owner) { Save-Pid 'backend' $owner }
+            Log 'api' 'Health check passed.'
+            Show-FlywayStatus | Out-Null
+            return
+        }
+        Start-Sleep -Seconds 2
     }
-    Log 'api' 'Health check timeout' 'ERROR'
-    Get-Content (Get-LogFile 'backend') -Tail 80
-    exit 5
+
+    Log 'api' 'Backend did not pass its health check within 150 seconds.' 'ERROR'
+    Show-LogTail $log 60
+    Show-LogTail $err 40
+    Fail-Action 'Backend health-check timeout.' 5
 }
 
 function Stop-Backend {
-    Stop-ProcessByPid 'backend' | Out-Null
+    param([switch]$Quiet)
+    Stop-TrackedProcess 'backend' | Out-Null
     Remove-Pid 'backend'
-    Stop-PortOwner 8080 'backend'
+    Stop-PortOwner 8080 'backend' @('java', 'javaw')
+    if (-not (Wait-PortFree 8080 20)) {
+        if (-not $Quiet) { Log 'api' 'Port 8080 is still in use after stopping the backend.' 'WARN' }
+        return
+    }
+    if (-not $Quiet) { Log 'api' 'Backend stopped.' }
 }
 
 function Backend-Status {
     $processId = Load-Pid 'backend'
-    if ($processId -and (Is-ProcessRunning $processId)) {
-        try {
-            $r = Invoke-RestMethod -Uri 'http://localhost:8080/api/v1/health' -Method Get -TimeoutSec 3 -ErrorAction Stop
-            Log 'api' "Running (PID $processId) - Healthy"
-        } catch {
-            Log 'api' "Running (PID $processId) - Health check failed" 'WARN'
+    if ($processId -and (Test-ProcessRunning $processId)) {
+        if (Test-BackendHealthy) {
+            Log 'api' "Running (PID $processId) - healthy"
+        } else {
+            Log 'api' "Running (PID $processId) - health check failed" 'WARN'
+        }
+        return
+    }
+
+    $owner = Get-PortOwnerPid 8080
+    if ($owner) {
+        if (Test-BackendHealthy) {
+            Log 'api' "Running (PID $owner, untracked) - healthy"
+        } else {
+            Log 'api' "Port 8080 held by PID $owner (untracked) - health check failed" 'WARN'
         }
     } else {
-        $owner = Get-PortOwnerPid 8080
-        if ($owner) {
-            try {
-                $r = Invoke-RestMethod -Uri 'http://localhost:8080/api/v1/health' -Method Get -TimeoutSec 3 -ErrorAction Stop
-                Log 'api' "Running (PID $owner, untracked) - Healthy"
-            } catch {
-                Log 'api' "Port 8080 held by PID $owner (untracked) - health check failed" 'WARN'
-            }
-        } else { Log 'api' 'Not running' 'WARN' }
+        Log 'api' 'Not running' 'WARN'
     }
 }
 
-function Follow-BackendLogs { Get-Content (Get-LogFile 'backend') -Wait -Tail 50 }
-function Follow-BackendErrorLogs { Get-Content (Get-LogFile 'backend-error') -Wait -Tail 50 }
+function Follow-BackendLogs {
+    $log = Get-LogFile 'backend'
+    if (-not (Test-Path -LiteralPath $log)) { Fail-Action "Log file not found: $log" 1 }
+    Get-Content -LiteralPath $log -Wait -Tail 50
+}
 
-# ─── Frontend ───────────────────────────────────────────────────────────────
-function Start-Frontend {
-    if (-not (Assert-PortAvailable 5173 'frontend')) { return }
-    if (-not (Test-Path (Join-Path $FrontendDir 'node_modules'))) {
-        Log 'web' 'Installing npm dependencies...'
-        Push-Location $FrontendDir
-        & npm install 2>&1 | Out-File (Get-LogFile 'frontend-install') -Encoding UTF8
-        Pop-Location
+function Follow-BackendErrorLogs {
+    $log = Get-LogFile 'backend-error'
+    if (-not (Test-Path -LiteralPath $log)) { Fail-Action "Log file not found: $log" 1 }
+    Get-Content -LiteralPath $log -Wait -Tail 50
+}
+
+# ---------------------------------------------------------------------------
+# Frontend
+# ---------------------------------------------------------------------------
+function Get-NpmCommand {
+    $cmd = Get-Command 'npm.cmd' -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+
+    $cmd = Get-Command 'npm' -ErrorAction SilentlyContinue
+    if (-not $cmd) { return $null }
+    if ($cmd.Source -like '*.ps1') {
+        $candidate = Join-Path (Split-Path -Parent $cmd.Source) 'npm.cmd'
+        if (Test-Path -LiteralPath $candidate) { return $candidate }
     }
+    return $cmd.Source
+}
+
+function Assert-FrontendStartable {
+    $owner = Get-PortOwnerPid 5173
+    if (-not $owner) { return $true }
+
+    if (Test-FrontendReady) {
+        Save-Pid 'frontend' $owner
+        Log 'web' "Frontend is already running (PID $owner)."
+        return $false
+    }
+
+    Fail-Action "Port 5173 is already in use by PID $owner, but it is not a responding Vite server. Stop it first (menu option 11 or 'stop-all')." 6
+    return $false
+}
+
+function Start-Frontend {
+    if (-not (Assert-FrontendStartable)) { return }
+    Assert-Node
+
+    if (-not (Test-Path -LiteralPath (Join-Path $FrontendDir 'node_modules'))) {
+        $npm = Get-NpmCommand
+        if (-not $npm) { Fail-Action "npm was not found in PATH." 4 }
+        Log 'web' 'Installing npm dependencies (frontend/node_modules is missing)...'
+        $installLog = Get-LogFile 'frontend-install'
+        $installErr = Get-LogFile 'frontend-install-error'
+        $install = Start-Process -FilePath $npm -ArgumentList @('install') `
+            -WorkingDirectory $FrontendDir `
+            -RedirectStandardOutput $installLog -RedirectStandardError $installErr `
+            -PassThru -WindowStyle Hidden -Wait
+        if ($install.ExitCode -ne 0) {
+            Show-LogTail $installLog 40
+            Show-LogTail $installErr 40
+            Fail-Action 'npm install failed.' 1
+        }
+    }
+
+    $vite = Join-Path $FrontendDir 'node_modules\vite\bin\vite.js'
+    if (-not (Test-Path -LiteralPath $vite)) {
+        Fail-Action "Vite is not installed at $vite. Remove frontend/node_modules and start the frontend again to reinstall." 4
+    }
+
     $log = Get-LogFile 'frontend'
     $err = Get-LogFile 'frontend-error'
-    if (-not (Test-Path -LiteralPath $LOG_DIR)) { New-Item -ItemType Directory -Path $LOG_DIR -Force | Out-Null }
-    # On Windows, npm is a PowerShell script (npm.ps1) - use npm.cmd explicitly
-    $npmCmd = Join-Path (Split-Path (Get-Command npm).Source) 'npm.cmd'
-    if (-not (Test-Path -LiteralPath $npmCmd)) {
-        Log 'web' 'npm.cmd not found, trying npm directly' 'WARN'
-        $proc = Start-Process -FilePath 'npm' -ArgumentList 'run dev' -WorkingDirectory $FrontendDir `
-            -RedirectStandardOutput $log -RedirectStandardError $err -PassThru -WindowStyle Hidden
-    } else {
-        $proc = Start-Process -FilePath $npmCmd -ArgumentList 'run dev' -WorkingDirectory $FrontendDir `
-            -RedirectStandardOutput $log -RedirectStandardError $err -PassThru -WindowStyle Hidden
-    }
-    Save-Pid 'frontend' $proc.Id
-    Log 'web' "Started (PID $($proc.Id)) - Log: $log, Err: $err"
+    # Start node directly instead of `npm run dev`: npm spawns a cmd.exe
+    # intermediary, which makes PID tracking and clean shutdown unreliable.
+    $process = Start-Process -FilePath 'node' -ArgumentList @("`"$vite`"") `
+        -WorkingDirectory $FrontendDir `
+        -RedirectStandardOutput $log -RedirectStandardError $err `
+        -PassThru -WindowStyle Hidden
 
-    for ($i=0; $i -lt 30; $i++) {
-        $tracked = Load-Pid 'frontend'
+    Save-Pid 'frontend' $process.Id
+    Log 'web' "Started (PID $($process.Id)) - log: $log"
+
+    $deadline = (Get-Date).AddSeconds(120)
+    while ((Get-Date) -lt $deadline) {
         $owner = Get-PortOwnerPid 5173
-        if (-not (Is-ProcessRunning $tracked) -and -not $owner) { Log 'web' 'Process died' 'ERROR'; Get-Content (Get-LogFile 'frontend') -Tail 50; Get-Content (Get-LogFile 'frontend-error') -Tail 50; exit 1 }
-        try {
-            $r = Invoke-RestMethod -Uri 'http://localhost:5173' -Method Get -TimeoutSec 5 -ErrorAction Stop
+        if (Test-FrontendReady) {
             $liveOwner = Get-PortOwnerPid 5173
             if ($liveOwner) { Save-Pid 'frontend' $liveOwner }
-            Log 'web' 'Ready'
+            Log 'web' 'Vite dev server is ready on http://localhost:5173'
             return
-        } catch { }
-        Start-Sleep 2
+        }
+        if (-not (Test-ProcessRunning $process.Id) -and -not $owner) {
+            Log 'web' 'The frontend process exited during startup.' 'ERROR'
+            Show-LogTail $log 50
+            Show-LogTail $err 50
+            Fail-Action 'Frontend failed to start.' 1
+        }
+        Start-Sleep -Seconds 2
     }
-    Log 'web' 'Health timeout' 'ERROR'
-    Get-Content (Get-LogFile 'frontend') -Tail 80
-    Get-Content (Get-LogFile 'frontend-error') -Tail 80
-    exit 5
+
+    Log 'web' 'Frontend did not become ready within 120 seconds.' 'ERROR'
+    Show-LogTail $log 60
+    Show-LogTail $err 40
+    Fail-Action 'Frontend health-check timeout.' 5
 }
 
 function Stop-Frontend {
-    Stop-ProcessByPid 'frontend' | Out-Null
+    param([switch]$Quiet)
+    Stop-TrackedProcess 'frontend' | Out-Null
     Remove-Pid 'frontend'
-    Stop-PortOwner 5173 'frontend'
+    Stop-PortOwner 5173 'frontend' @('node', 'npm', 'cmd')
+    if (-not (Wait-PortFree 5173 20)) {
+        if (-not $Quiet) { Log 'web' 'Port 5173 is still in use after stopping the frontend.' 'WARN' }
+        return
+    }
+    if (-not $Quiet) { Log 'web' 'Frontend stopped.' }
 }
 
 function Frontend-Status {
     $processId = Load-Pid 'frontend'
-    if ($processId -and (Is-ProcessRunning $processId)) { Log 'web' "Running (PID $processId)" }
-    else {
-        $owner = Get-PortOwnerPid 5173
-        if ($owner) { Log 'web' "Running (PID $owner, untracked)" }
-        else { Log 'web' 'Not running' 'WARN' }
+    $owner = Get-PortOwnerPid 5173
+    $ready = Test-FrontendReady
+
+    if ($processId -and (Test-ProcessRunning $processId)) {
+        if ($ready) { Log 'web' "Running (PID $processId) - HTTP 200" }
+        else { Log 'web' "Running (PID $processId) - not responding yet" 'WARN' }
+        return
     }
+
+    if ($owner) {
+        if ($ready) { Log 'web' "Running (PID $owner, untracked) - HTTP 200" }
+        else { Log 'web' "Port 5173 held by PID $owner (untracked) - not responding" 'WARN' }
+        return
+    }
+
+    Log 'web' 'Not running' 'WARN'
 }
 
-function Follow-FrontendLogs { Get-Content (Get-LogFile 'frontend') -Wait -Tail 50 }
+function Follow-FrontendLogs {
+    $log = Get-LogFile 'frontend'
+    if (-not (Test-Path -LiteralPath $log)) { Fail-Action "Log file not found: $log" 1 }
+    Get-Content -LiteralPath $log -Wait -Tail 50
+}
 
-# ─── Full Stack ─────────────────────────────────────────────────────────────
+# ---------------------------------------------------------------------------
+# Combined actions and status
+# ---------------------------------------------------------------------------
 function Start-All {
-    Log 'init' 'Starting full stack...'
+    Log 'init' 'Starting the full stack...'
     Start-Database
-    Start-Backend
+    Run-DatabaseMigrations
+    Start-Backend -SkipMigrations
     Start-Frontend
     Show-Summary
 }
 
 function Stop-All {
     Log 'init' 'Stopping all services...'
-    Stop-Frontend
-    Stop-Backend
+    Stop-Frontend -Quiet
+    Stop-Backend -Quiet
     Stop-Database
-    Log 'init' 'All stopped'
+    Log 'init' 'All services stopped.'
 }
 
 function Restart-All {
     Stop-All
-    Start-Sleep 3
+    Start-Sleep -Seconds 2
     Start-All
 }
 
-function Show-Summary {
-    $rule = '=' * 60
+function Show-FlywayStatus {
+    if (-not (Test-DatabaseHealthy)) { return $false }
+
+    $sql = "SELECT installed_rank || ' | ' || version || ' | ' || description || ' | ' || CASE WHEN success THEN 'OK' ELSE 'FAILED' END || ' | ' || to_char(installed_on, 'YYYY-MM-DD HH24:MI') FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 5;"
+    $result = Invoke-Psql -Sql $sql -TuplesOnly
+    if ($result.ExitCode -ne 0) {
+        Log 'db' 'Flyway history is not available yet (no migrations applied).' 'WARN'
+        return $false
+    }
+
+    $rows = @($result.Output | Where-Object { "$_".Trim() -ne '' })
+    if ($rows.Count -eq 0) {
+        Log 'db' 'Flyway history is empty.' 'WARN'
+        return $false
+    }
+
     Write-Host ''
-    Write-Host $rule -ForegroundColor $Color.CYAN
-    Write-Host '  VREVIUM HRIS - Stack Ready' -ForegroundColor $Color.CYAN
-    Write-Host $rule -ForegroundColor $Color.CYAN
-    Log 'init' 'Backend API:      http://localhost:8080/api/v1'
-    Log 'init' 'Swagger UI:       http://localhost:8080/swagger-ui.html'
-    Log 'init' 'Actuator Health:  http://localhost:8080/actuator/health'
-    Log 'init' 'API Health:       http://localhost:8080/api/v1/health'
-    Log 'init' 'Frontend:         http://localhost:5173'
-    Log 'init' 'Database:         localhost:5432 (container: vrevium-hris-postgres)'
-    $b = Get-PortOwnerPid 8080; if (-not $b) { $b = Load-Pid 'backend' }
-    $f = Get-PortOwnerPid 5173; if (-not $f) { $f = Load-Pid 'frontend' }
-    if ($b) { Log 'init' "Backend PID:      $b" }
-    if ($f) { Log 'init' "Frontend PID:     $f" }
-    Write-Host ('-' * 60) -ForegroundColor $Color.GRAY
-    Log 'init' 'Press Ctrl+C to stop all'
-    Write-Host $rule -ForegroundColor $Color.CYAN
+    Write-Rule '  DATABASE MIGRATION STATUS' 'CYAN'
+    Write-Rule ('  ' + ('-' * 58)) 'GRAY'
+    Write-Host '  rank | version | description | state | installed' -ForegroundColor $Color.GRAY
+    foreach ($row in $rows) {
+        Write-Host "  $row" -ForegroundColor $Color.GRAY
+    }
+    Write-Rule ('  ' + ('-' * 58)) 'GRAY'
+    return $true
 }
 
 function Show-Full-Status {
     Database-Status
     Backend-Status
     Frontend-Status
-}
-
-# ─── Backup/Restore ─────────────────────────────────────────────────────────
-function Backup-Database {
-    $ts = Get-Date -Format 'yyyyMMdd-HHmmss'
-    $file = Join-Path $BACKUP_DIR "vrevium_hris_$ts.dump"
-    if (-not (Test-Path $BACKUP_DIR)) { New-Item -ItemType Directory -Path $BACKUP_DIR | Out-Null }
-    Log 'db' "Backing up to $file..."
-    Push-Location $DatabaseDir
-    docker exec vrevium-hris-postgres pg_dump -U vrevium_app -d vrevium_hris -Fc > $file
-    Pop-Location
-    Log 'db' "Backup complete: $file"
-}
-
-function List-Backups {
-    if (Test-Path $BACKUP_DIR) {
-        Get-ChildItem $BACKUP_DIR -Filter '*.dump' | Sort-Object LastWriteTime -Descending | ForEach-Object {
-            Log 'db' "$($_.Name) - $($_.Length / 1MB) MB - $($_.LastWriteTime)"
-        }
-    } else { Log 'db' 'No backups found' 'WARN' }
-}
-
-function Restore-Database {
-    $files = Get-ChildItem $BACKUP_DIR -Filter '*.dump' | Sort-Object LastWriteTime -Descending
-    if (-not $files) { Log 'db' 'No backups to restore' 'WARN'; return }
-    Write-Host "Available backups:"
-    for ($i=0; $i -lt $files.Count; $i++) { Write-Host "  $($i+1). $($files[$i].Name)" }
-    $choice = Read-Host "Select backup number (1-$($files.Count)) or 0 to cancel"
-    if ($choice -match '^\d+$' -and [int]$choice -ge 1 -and [int]$choice -le $files.Count) {
-        $file = $files[([int]$choice)-1].FullName
-        Log 'db' "Restoring from $file..."
-        Push-Location $DatabaseDir
-        Get-Content -LiteralPath $file -Raw | docker exec -i vrevium-hris-postgres pg_restore -U vrevium_app -d vrevium_hris -c
-        Pop-Location
-        Log 'db' 'Restore complete'
+    if (Test-DatabaseHealthy) {
+        Show-FlywayStatus | Out-Null
     }
 }
 
-# ─── Menu System ────────────────────────────────────────────────────────────
+function Show-Summary {
+    $backendPid = Get-PortOwnerPid 8080
+    if (-not $backendPid) { $backendPid = Load-Pid 'backend' }
+    $frontendPid = Get-PortOwnerPid 5173
+    if (-not $frontendPid) { $frontendPid = Load-Pid 'frontend' }
+
+    Write-Host ''
+    Write-Rule ('=' * 64) 'CYAN'
+    Write-Host '  VREVIUM HRIS - STACK READY' -ForegroundColor $Color.BOLD
+    Write-Rule ('=' * 64) 'CYAN'
+    Log 'init' 'Backend API:      http://localhost:8080/api/v1'
+    Log 'init' 'Swagger UI:       http://localhost:8080/swagger-ui.html'
+    Log 'init' 'Actuator Health:  http://localhost:8080/actuator/health'
+    Log 'init' 'API Health:       http://localhost:8080/api/v1/health'
+    Log 'init' 'Frontend:         http://localhost:5173'
+    Log 'init' 'Database:         localhost:5432 (container: vrevium-hris-postgres)'
+    if ($backendPid) { Log 'init' "Backend PID:      $backendPid" }
+    if ($frontendPid) { Log 'init' "Frontend PID:     $frontendPid" }
+    Show-FlywayStatus | Out-Null
+    Write-Rule ('=' * 64) 'CYAN'
+    Log 'init' "Stop everything later with menu option 15 or -Action stop-all."
+}
+
+# ---------------------------------------------------------------------------
+# Backup and restore
+# ---------------------------------------------------------------------------
+function Get-SortedBackups {
+    if (-not (Test-Path -LiteralPath $BACKUP_DIR)) { return @() }
+    return @(
+        Get-ChildItem -LiteralPath $BACKUP_DIR -Filter '*.dump' -File -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending
+    )
+}
+
+function Backup-Database {
+    Assert-DockerRunning
+    Ensure-Database
+
+    $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+    $name = "vrevium_hris_$timestamp.dump"
+    $file = Join-Path $BACKUP_DIR $name
+    $remote = "/tmp/$name"
+    $containerPath = "$($script:ContainerName):$remote"
+
+    Log 'db' "Backing up the database to $file ..."
+    $dump = Invoke-Docker @(
+        'exec', $script:ContainerName,
+        'pg_dump', '-U', (Get-OwnerUser), '-d', $script:DatabaseName,
+        '-Fc', '-f', $remote
+    )
+    if ($dump.ExitCode -ne 0) {
+        Show-OutputLines $dump.Output 30
+        $null = Invoke-Docker @('exec', $script:ContainerName, 'rm', '-f', $remote)
+        Fail-Action 'pg_dump failed.' 1
+    }
+
+    # Verify the archive is readable before copying it out.
+    $verify = Invoke-Docker @('exec', $script:ContainerName, 'pg_restore', '-l', $remote)
+    if ($verify.ExitCode -ne 0) {
+        Show-OutputLines $verify.Output 30
+        $null = Invoke-Docker @('exec', $script:ContainerName, 'rm', '-f', $remote)
+        Fail-Action 'The new dump cannot be read by pg_restore.' 1
+    }
+
+    $copy = Invoke-Docker @('cp', $containerPath, $file)
+    $null = Invoke-Docker @('exec', $script:ContainerName, 'rm', '-f', $remote)
+    if ($copy.ExitCode -ne 0) {
+        Show-OutputLines $copy.Output 30
+        Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
+        Fail-Action 'Could not copy the dump out of the container.' 1
+    }
+
+    if (-not (Test-Path -LiteralPath $file) -or (Get-Item -LiteralPath $file).Length -eq 0) {
+        Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
+        Fail-Action 'The backup file is missing or empty.' 1
+    }
+
+    $sizeMb = [Math]::Round((Get-Item -LiteralPath $file).Length / 1MB, 2)
+    Log 'db' "Backup complete and verified: $file ($sizeMb MB)"
+}
+
+function List-Backups {
+    $files = @(Get-SortedBackups)
+    if ($files.Count -eq 0) {
+        Log 'db' "No backups found in $BACKUP_DIR" 'WARN'
+        return
+    }
+    Log 'db' "Backups in $BACKUP_DIR (newest first):"
+    foreach ($file in $files) {
+        $sizeMb = [Math]::Round($file.Length / 1MB, 2)
+        Log 'db' "  $($file.Name) - $sizeMb MB - $($file.LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss'))"
+    }
+}
+
+function Select-BackupFile {
+    param([string]$RequestedFile)
+
+    if ($RequestedFile) {
+        $file = $RequestedFile
+        if (-not [System.IO.Path]::IsPathRooted($file)) {
+            $candidate = Join-Path $BACKUP_DIR $file
+            if (Test-Path -LiteralPath $candidate) { $file = $candidate }
+        }
+        if (-not (Test-Path -LiteralPath $file)) {
+            Fail-Action "Backup file not found: $RequestedFile" 3
+        }
+        return (Get-Item -LiteralPath $file)
+    }
+
+    $files = @(Get-SortedBackups)
+    if ($files.Count -eq 0) {
+        Fail-Action "No backups found in $BACKUP_DIR. Create one with menu option 18 first." 1
+    }
+
+    if (-not $script:InMenu) {
+        Log 'db' "No -BackupFile supplied; restoring the newest backup: $($files[0].Name)"
+        return $files[0]
+    }
+
+    Write-Host ''
+    Write-Host 'Available backups (newest first):'
+    for ($i = 0; $i -lt $files.Count; $i++) {
+        $sizeMb = [Math]::Round($files[$i].Length / 1MB, 2)
+        Write-Host ("  {0}. {1} - {2} MB - {3}" -f ($i + 1), $files[$i].Name, $sizeMb, $files[$i].LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss'))
+    }
+    $choice = Read-Host "Select a backup number (1-$($files.Count)) or 0 to cancel"
+    if ($choice -notmatch '^\d+$') { Fail-Action 'Restore cancelled.' 1 }
+    $number = [int]$choice
+    if ($number -eq 0) { Fail-Action 'Restore cancelled.' 1 }
+    if ($number -lt 1 -or $number -gt $files.Count) { Fail-Action 'Invalid backup selection.' 2 }
+    return $files[$number - 1]
+}
+
+function Restore-Database {
+    param([string]$RequestedFile)
+
+    Assert-DockerRunning
+    Ensure-Database
+
+    $file = Select-BackupFile -RequestedFile $RequestedFile
+    $remote = '/tmp/vrevium_restore.dump'
+    $containerPath = "$($script:ContainerName):$remote"
+
+    $backendPid = Load-Pid 'backend'
+    $portOwner = Get-PortOwnerPid 8080
+    $backendWasRunning = [bool](($backendPid -and (Test-ProcessRunning $backendPid)) -or $portOwner)
+
+    Log 'db' "Restoring from $($file.FullName) ..."
+    $copy = Invoke-Docker @('cp', $file.FullName, $containerPath)
+    if ($copy.ExitCode -ne 0) {
+        Show-OutputLines $copy.Output 30
+        Fail-Action 'Could not copy the backup into the container.' 1
+    }
+
+    $verify = Invoke-Docker @('exec', $script:ContainerName, 'pg_restore', '-l', $remote)
+    if ($verify.ExitCode -ne 0) {
+        Show-OutputLines $verify.Output 30
+        $null = Invoke-Docker @('exec', $script:ContainerName, 'rm', '-f', $remote)
+        Fail-Action "Backup '$($file.Name)' is corrupt or truncated." 1
+    }
+
+    if ($backendWasRunning) {
+        Log 'db' 'Stopping the backend so it cannot hold locks during the restore...'
+        Stop-Backend -Quiet
+    }
+
+    $restore = Invoke-Docker @(
+        'exec', $script:ContainerName,
+        'pg_restore', '-U', (Get-OwnerUser), '-d', $script:DatabaseName,
+        '--clean', '--if-exists', '--no-owner', '--no-privileges',
+        '--single-transaction', $remote
+    )
+    $null = Invoke-Docker @('exec', $script:ContainerName, 'rm', '-f', $remote)
+
+    if ($restore.ExitCode -ne 0) {
+        Show-OutputLines $restore.Output 60
+        if ($backendWasRunning) {
+            Log 'db' 'Restarting the backend after the failed restore...'
+            try { Start-Backend -SkipMigrations } catch { Log 'api' "Backend restart failed: $($_.Exception.Message)" 'WARN' }
+        }
+        Fail-Action 'Restore failed; the transaction was rolled back and the database is unchanged.' 1
+    }
+
+    $version = 'unknown'
+    try {
+        $version = Invoke-PsqlScalar "SELECT version FROM public.flyway_schema_history WHERE success ORDER BY installed_rank DESC LIMIT 1;"
+    } catch { }
+    Log 'db' "Restore complete: $($file.Name) (Flyway schema version $version)"
+
+    # --no-privileges intentionally skips ACLs; repair the runtime role and
+    # grants, then apply any migrations newer than the backup.
+    Ensure-RuntimeRole
+    $script:MigrationsRan = $true
+    try {
+        Run-DatabaseMigrations
+    } catch {
+        Fail-Action "Restore completed, but post-restore migrations failed. Run menu option 21 (or -Action migrate-db) after fixing the error. $($_.Exception.Message)" 1
+    }
+
+    if ($backendWasRunning) {
+        Log 'db' 'Restarting the backend after the restore...'
+        Start-Backend -SkipMigrations
+    }
+    Log 'db' 'Database restore completed successfully.'
+}
+
+# ---------------------------------------------------------------------------
+# Menu
+# ---------------------------------------------------------------------------
+function Show-Banner {
+    if ($script:IsTTY) { try { Clear-Host } catch { } }
+    Write-Rule ('=' * 64) 'CYAN'
+    Write-Host '  VREVIUM HRIS LAUNCHER  v1.1.0' -ForegroundColor $Color.BOLD
+    Write-Host '  Multi-tenant SaaS HR platform for India' -ForegroundColor $Color.CYAN
+    Write-Rule ('=' * 64) 'CYAN'
+}
+
 function Show-Menu {
     Show-Banner
     Write-Section 'Database'
     Write-Host '    1. Start Database'
     Write-Host '    2. Stop Database'
-    Write-Host '    3. Remove Database + Volumes'
+    Write-Host '    3. Remove Database + Volumes (deletes local data)'
     Write-Host '    4. Database Status'
 
     Write-Section 'Backend'
@@ -625,24 +1473,25 @@ function Show-Menu {
     Write-Host '   18. Backup Database'
     Write-Host '   19. List Backups'
     Write-Host '   20. Restore Database'
+    Write-Host '   21. Run Database Migrations (Flyway)'
 
     Write-Host ''
     Write-Host '    0. Exit' -ForegroundColor $Color.RED
     Write-Host ''
 }
 
-function Run-Action {
-    param([int]$choice)
-    switch ($choice) {
-        1 { Start-Database }
-        2 { Stop-Database }
-        3 { Remove-Database }
-        4 { Database-Status }
-        5 { Start-Backend }
-        6 { Stop-Backend }
-        7 { Backend-Status }
-        8 { Follow-BackendLogs }
-        9 { Follow-BackendErrorLogs }
+function Invoke-MenuAction {
+    param([int]$Choice)
+    switch ($Choice) {
+        1  { Start-Database }
+        2  { Stop-Database }
+        3  { Remove-Database }
+        4  { Database-Status }
+        5  { Start-Backend }
+        6  { Stop-Backend }
+        7  { Backend-Status }
+        8  { Follow-BackendLogs }
+        9  { Follow-BackendErrorLogs }
         10 { Start-Frontend }
         11 { Stop-Frontend }
         12 { Frontend-Status }
@@ -654,73 +1503,146 @@ function Run-Action {
         18 { Backup-Database }
         19 { List-Backups }
         20 { Restore-Database }
-        0 { Log 'init' 'Goodbye!'; exit 0 }
-        default { Log 'init' 'Invalid choice' 'WARN' }
+        21 { Run-DatabaseMigrations }
+        default { Fail-Action "Invalid menu choice: $Choice" 2 }
     }
 }
 
-# ─── Main ───────────────────────────────────────────────────────────────────
+function Invoke-Action {
+    param([string]$Name)
+    switch ($Name.ToLowerInvariant()) {
+        'start-all'      { Start-All }
+        'stop-all'       { Stop-All }
+        'restart-all'    { Restart-All }
+        'status'         { Show-Full-Status }
+        'start-db'       { Start-Database }
+        'stop-db'        { Stop-Database }
+        'remove-db'      { Remove-Database }
+        'db-status'      { Database-Status }
+        'start-backend'  { Start-Backend }
+        'stop-backend'   { Stop-Backend }
+        'backend-status' { Backend-Status }
+        'start-frontend' { Start-Frontend }
+        'stop-frontend'  { Stop-Frontend }
+        'frontend-status'{ Frontend-Status }
+        'backup-db'      { Backup-Database }
+        'list-backups'   { List-Backups }
+        'restore-db'     { Restore-Database -RequestedFile $script:OptBackupFile }
+        'migrate-db'     { Run-DatabaseMigrations }
+        default          { Fail-Action "Unknown action '$Name'. Use -Help for the action list." 2 }
+    }
+}
+
+function Show-Usage {
+    @"
+Usage:
+  .\vrm-hris-start.ps1                      Interactive menu
+  .\vrm-hris-start.ps1 -Action <action>     Run one action
+  .\vrm-hris-start.ps1 -Help                Show this help
+
+Actions:
+  start-all, stop-all, restart-all, status
+  start-db, stop-db, remove-db, db-status
+  start-backend, stop-backend, backend-status
+  start-frontend, stop-frontend, frontend-status
+  backup-db, list-backups, restore-db, migrate-db
+
+Options:
+  -BackupFile <path>   Backup used by restore-db (default: newest backup)
+  -NoMenu              Require an -Action instead of opening the menu
+
+Notes:
+  start-backend and start-all run pending Flyway migrations, create/repair
+  the vrevium_runtime role, and re-apply runtime grants before the JVM starts.
+  restore-db stops the backend during the restore and restarts it afterwards.
+"@ | Write-Host
+}
+
+# ---------------------------------------------------------------------------
+# Entry point
+# ---------------------------------------------------------------------------
 function Main {
     if ($Help) {
-        Write-Host "Usage: .\vrm-hris-start.ps1 [-NoMenu] [-Action <name>] [-Help]"
-        Write-Host ""
-        Write-Host "Actions (for non-interactive use):"
-        Write-Host "  start-all, stop-all, restart-all, status,"
-        Write-Host "  start-db, stop-db, remove-db, db-status,"
-        Write-Host "  start-backend, stop-backend, backend-status,"
-        Write-Host "  start-frontend, stop-frontend, frontend-status,"
-        Write-Host "  backup-db, list-backups, restore-db"
-        exit 0
+        Show-Usage
+        return
+    }
+    if ($NoMenu -and [string]::IsNullOrWhiteSpace($Action)) {
+        Show-Usage
+        exit 2
     }
 
-    # Non-interactive action
-    if ($Action) {
+    try {
         Load-EnvFiles
-        Check-Dependencies
-        Check-RequiredVars
-        switch ($Action.ToLower()) {
-            'start-all' { Start-All; return }
-            'stop-all'  { Stop-All; return }
-            'restart-all' { Restart-All; return }
-            'status' { Show-Full-Status; return }
-            'start-db' { Start-Database; return }
-            'stop-db'  { Stop-Database; return }
-            'remove-db' { Remove-Database; return }
-            'db-status' { Database-Status; return }
-            'start-backend' { Start-Backend; return }
-            'stop-backend'  { Stop-Backend; return }
-            'backend-status' { Backend-Status; return }
-            'start-frontend' { Start-Frontend; return }
-            'stop-frontend'  { Stop-Frontend; return }
-            'frontend-status' { Frontend-Status; return }
-            'backup-db' { Backup-Database; return }
-            'list-backups' { List-Backups; return }
-            'restore-db' { Restore-Database; return }
-            default { Log 'init' "Unknown action: $Action" 'ERROR'; exit 2 }
+    } catch {
+        $code = Get-ErrorExitCode $_
+        if (-not (Test-ErrorWasLogged $_)) {
+            Log 'init' "Could not load configuration: $($_.Exception.Message)" 'ERROR'
+        }
+        exit $code
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($Action)) {
+        try {
+            Invoke-Action $Action
+            exit 0
+        } catch {
+            $code = Get-ErrorExitCode $_
+            if (-not (Test-ErrorWasLogged $_)) {
+                Log 'init' "Action failed: $($_.Exception.Message)" 'ERROR'
+            }
+            exit $code
         }
     }
 
-    # Interactive menu
-    Load-EnvFiles
-    Check-Dependencies
-    Check-RequiredVars
-
+    $script:InMenu = $true
     while ($true) {
-        Show-Menu
-        $choice = Read-Host 'Select option (0-20)'
-        if ($choice -match '^\d+$') {
-            $c = [int]$choice
-            Run-Action -choice $c
+        try {
+            Show-Menu
+        } catch {
+            Log 'init' "Could not render the menu: $($_.Exception.Message)" 'WARN'
         }
-        else {
-            Log 'init' 'Invalid input' 'WARN'
+
+        try {
+            $choice = Read-Host 'Select option (0-21)'
+        } catch {
+            break
         }
-        if ($choice -ne '0') {
-            Write-Host ''
+        if ($null -eq $choice) { break }
+        $choice = "$choice".Trim()
+
+        if ($choice -eq '0') {
+            Log 'init' 'Goodbye!'
+            break
+        }
+        if ($choice -notmatch '^\d+$') {
+            Log 'init' 'Invalid input; enter a number from 0 to 21.' 'WARN'
+            continue
+        }
+
+        $number = [int]$choice
+        if ($number -lt 1 -or $number -gt 21) {
+            Log 'init' 'Invalid choice; enter a number from 0 to 21.' 'WARN'
+            continue
+        }
+
+        try {
+            Invoke-MenuAction -Choice $number
+        } catch {
+            $code = Get-ErrorExitCode $_
+            if (-not (Test-ErrorWasLogged $_)) {
+                Log 'init' "Action failed: $($_.Exception.Message)" 'ERROR'
+            } else {
+                Log 'init' "Action failed with exit code $code. The menu is still available." 'WARN'
+            }
+        }
+
+        Write-Host ''
+        try {
             $null = Read-Host 'Press Enter to continue'
+        } catch {
+            break
         }
     }
 }
 
-# Run only when executed directly (allows dot-sourcing for tests)
 if ($MyInvocation.InvocationName -ne '.') { Main }

@@ -21,6 +21,8 @@ public record OrganizationProfileUpdateRequest(
         @Pattern(regexp = "^$|^[1-9][0-9]{5}$", message = "PIN code must be 6 digits and cannot start with 0")
         String pinCode,
         @Size(min = 2, max = 2) String country,
+        @Pattern(regexp = "^$|^[A-Za-z]{3}$", message = "Currency must be a three-letter ISO code")
+        String currency,
         @NotBlank @Size(max = 50) String timezone,
         @NotBlank @Size(max = 20) String dateFormat,
         @NotNull @Min(1) @Max(7) Integer weekStart,

@@ -23,6 +23,14 @@ public final class ShiftMapper {
 
     public static ShiftResponse toResponse(
             Shift shift, List<Integer> workingDays, String applicableWorkLocationName) {
+        return toResponse(shift, workingDays, applicableWorkLocationName, null);
+    }
+
+    public static ShiftResponse toResponse(
+            Shift shift,
+            List<Integer> workingDays,
+            String applicableWorkLocationName,
+            String applicableDepartmentName) {
         List<Integer> days = workingDays == null ? List.of() : workingDays;
         return new ShiftResponse(
                 shift.getShiftId(),
@@ -38,6 +46,8 @@ public final class ShiftMapper {
                 weeklyOffSummary(days),
                 shift.getApplicableWorkLocationId(),
                 applicableWorkLocationName,
+                shift.getApplicableDepartmentId(),
+                applicableDepartmentName,
                 shift.getDescription(),
                 shift.isActive(),
                 shift.getCreatedAt(),

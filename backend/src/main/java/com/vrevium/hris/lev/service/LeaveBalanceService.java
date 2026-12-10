@@ -348,6 +348,190 @@ public class LeaveBalanceService {
         return 1;
     }
 
+    /**
+     * Posts a compensatory-off credit. Unlike scheduled accrual this is not
+     * capped by the annual entitlement: entitlement is the regular allowance,
+     * while comp-off is earned by working a holiday or weekly off.
+     */
+    public int creditCompOff(
+            UUID tenantId,
+            Employee employee,
+            LeavePolicy policy,
+            int year,
+            BigDecimal days,
+            LocalDate effectiveDate,
+            LocalDate expiryDate,
+            UUID actorId) {
+        ensureBalance(tenantId, employee, policy.getLeaveTypeId(), policy, year, actorId);
+        LeaveBalance balance = balanceRepository.findActiveByKeyForUpdate(
+                        employee.getEmployeeId(), policy.getLeaveTypeId(), year)
+                .orElseThrow(() -> LeaveValidation.notFound("Leave balance"));
+        String note = expiryDate == null
+                ? "Compensatory off earned"
+                : "Compensatory off earned; expires " + expiryDate;
+        LeaveLedger ledger = new LeaveLedger(
+                tenantId,
+                employee.getEmployeeId(),
+                policy.getLeaveTypeId(),
+                year,
+                LeaveLedger.ENTRY_ACCRUAL,
+                days,
+                LeaveLedger.REFERENCE_SYSTEM,
+                balance.getLeaveBalanceId(),
+                effectiveDate,
+                note,
+                actorId);
+        ledgerRepository.saveAndFlush(ledger);
+        balance.addAccruedDays(days, actorId);
+        balance.setBalanceFromLedger(
+                ledgerRepository.sumAmounts(
+                        employee.getEmployeeId(), policy.getLeaveTypeId(), year),
+                actorId);
+        balanceRepository.saveAndFlush(balance);
+        return 1;
+    }
+
+    /**
+     * Posts an approved encashment. The ledger amount is negative and the
+     * request id is the reference, so the append-only history explains every
+     * balance change.
+     */
+    public LeaveBalance encash(
+            UUID tenantId,
+            Employee employee,
+            UUID leaveTypeId,
+            LeavePolicy policy,
+            int year,
+            UUID encashmentRequestId,
+            BigDecimal days,
+            LocalDate effectiveDate,
+            UUID actorId) {
+        ensureBalance(tenantId, employee, leaveTypeId, policy, year, actorId);
+        LeaveBalance balance = balanceRepository.findActiveByKeyForUpdate(
+                        employee.getEmployeeId(), leaveTypeId, year)
+                .orElseThrow(() -> LeaveValidation.notFound("Leave balance"));
+        LeaveLedger ledger = new LeaveLedger(
+                tenantId,
+                employee.getEmployeeId(),
+                leaveTypeId,
+                year,
+                LeaveLedger.ENTRY_ENCASHMENT,
+                days.negate(),
+                LeaveLedger.REFERENCE_ENCASHMENT_REQUEST,
+                encashmentRequestId,
+                effectiveDate,
+                "Leave encashment request " + encashmentRequestId,
+                actorId);
+        ledgerRepository.saveAndFlush(ledger);
+        balance.addUsedDays(days, actorId);
+        balance.setBalanceFromLedger(
+                ledgerRepository.sumAmounts(
+                        employee.getEmployeeId(), leaveTypeId, year),
+                actorId);
+        return balanceRepository.saveAndFlush(balance);
+    }
+
+    /**
+     * Moves unused days from one year to the next. Both sides of the movement
+     * are ledger entries so each year's balance remains explainable.
+     */
+    public int postCarryForward(
+            UUID tenantId,
+            Employee employee,
+            LeavePolicy policy,
+            int fromYear,
+            int toYear,
+            BigDecimal carryDays,
+            LocalDate effectiveDate,
+            UUID actorId) {
+        if (carryDays.compareTo(BigDecimal.ZERO) <= 0) {
+            return 0;
+        }
+        ensureBalance(tenantId, employee, policy.getLeaveTypeId(), policy, toYear, actorId);
+        LeaveBalance previous = balanceRepository.findActiveByKeyForUpdate(
+                        employee.getEmployeeId(), policy.getLeaveTypeId(), fromYear)
+                .orElse(null);
+        if (previous != null) {
+            ledgerRepository.saveAndFlush(new LeaveLedger(
+                    tenantId,
+                    employee.getEmployeeId(),
+                    policy.getLeaveTypeId(),
+                    fromYear,
+                    LeaveLedger.ENTRY_CARRY_FORWARD_OUT,
+                    carryDays.negate(),
+                    LeaveLedger.REFERENCE_SYSTEM,
+                    previous.getLeaveBalanceId(),
+                    effectiveDate,
+                    "Carried forward to " + toYear,
+                    actorId));
+            previous.setBalanceFromLedger(
+                    ledgerRepository.sumAmounts(
+                            employee.getEmployeeId(), policy.getLeaveTypeId(), fromYear),
+                    actorId);
+            balanceRepository.saveAndFlush(previous);
+        }
+        LeaveBalance current = balanceRepository.findActiveByKeyForUpdate(
+                        employee.getEmployeeId(), policy.getLeaveTypeId(), toYear)
+                .orElseThrow(() -> LeaveValidation.notFound("Leave balance"));
+        ledgerRepository.saveAndFlush(new LeaveLedger(
+                tenantId,
+                employee.getEmployeeId(),
+                policy.getLeaveTypeId(),
+                toYear,
+                LeaveLedger.ENTRY_CARRY_FORWARD_IN,
+                carryDays,
+                LeaveLedger.REFERENCE_SYSTEM,
+                current.getLeaveBalanceId(),
+                effectiveDate,
+                "Carried forward from " + fromYear,
+                actorId));
+        current.addCarriedForwardDays(carryDays, actorId);
+        current.setBalanceFromLedger(
+                ledgerRepository.sumAmounts(
+                        employee.getEmployeeId(), policy.getLeaveTypeId(), toYear),
+                actorId);
+        balanceRepository.saveAndFlush(current);
+        return 1;
+    }
+
+    /** Posts an expiry as a negative ledger amount for the given year. */
+    public int postExpiry(
+            UUID tenantId,
+            Employee employee,
+            LeavePolicy policy,
+            int year,
+            BigDecimal days,
+            LocalDate effectiveDate,
+            UUID actorId) {
+        if (days.compareTo(BigDecimal.ZERO) <= 0) {
+            return 0;
+        }
+        LeaveBalance balance = balanceRepository.findActiveByKeyForUpdate(
+                        employee.getEmployeeId(), policy.getLeaveTypeId(), year)
+                .orElse(null);
+        if (balance == null) {
+            return 0;
+        }
+        ledgerRepository.saveAndFlush(new LeaveLedger(
+                tenantId,
+                employee.getEmployeeId(),
+                policy.getLeaveTypeId(),
+                year,
+                LeaveLedger.ENTRY_EXPIRY,
+                days.negate(),
+                LeaveLedger.REFERENCE_SYSTEM,
+                balance.getLeaveBalanceId(),
+                effectiveDate,
+                "Unused leave expired after " + year,
+                actorId));
+        balance.setBalanceFromLedger(
+                ledgerRepository.sumAmounts(
+                        employee.getEmployeeId(), policy.getLeaveTypeId(), year),
+                actorId);
+        balanceRepository.saveAndFlush(balance);
+        return 1;
+    }
+
     public BigDecimal accrualAmount(LeavePolicy policy) {
         int divisor = switch (policy.getAccrualFrequency()) {
             case LeavePolicy.ACCRUAL_MONTHLY -> 12;

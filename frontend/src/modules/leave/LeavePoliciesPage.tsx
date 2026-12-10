@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useToast } from '../../components/ui/toastContext'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Card } from '../../components/ui/Card'
@@ -12,6 +13,7 @@ import { useAuth } from '../../auth/AuthContext'
 import { RequirePermission } from '../../components/RequirePermission'
 import { useConfirm } from '../../components/ui/useConfirm'
 import { SelectField, TextField } from '../../components/FormFields'
+import { Combobox } from '../../components/ui/Combobox'
 import { api } from '../../services/api'
 import type { PageResponse } from '../../types/auth'
 import type { WorkLocation } from '../../types/org'
@@ -32,6 +34,7 @@ import {
 const policySchema = z
   .object({
     leaveTypeId: z.string().min(1, 'Leave type is required'),
+    leaveCategoryId: z.string(),
     annualEntitlementDays: z
       .string()
       .trim()
@@ -91,6 +94,7 @@ type PolicyFormValues = z.infer<typeof policySchema>
 
 const emptyPolicy: PolicyFormValues = {
   leaveTypeId: '',
+  leaveCategoryId: '',
   annualEntitlementDays: '',
   accrualFrequency: 'NONE',
   carryForwardEnabled: false,
@@ -144,6 +148,17 @@ export function LeavePoliciesPage() {
     retry: false,
   })
 
+  const categoriesQuery = useQuery({
+    queryKey: ['leave-categories'],
+    queryFn: async () => {
+      const response = await api.get<
+        Array<{ id: string; code: string; name: string; active: boolean }>
+      >('/platform/leave-categories')
+      return response.data.filter((category) => category.active)
+    },
+    retry: false,
+  })
+
   const locationsQuery = useQuery({
     queryKey: ['work-locations', 'leave-policy-options'],
     queryFn: async () => {
@@ -175,6 +190,7 @@ export function LeavePoliciesPage() {
     if (editing) {
       reset({
         leaveTypeId: editing.leaveTypeId,
+        leaveCategoryId: editing.leaveCategoryId ?? '',
         annualEntitlementDays: String(editing.annualEntitlementDays),
         accrualFrequency: editing.accrualFrequency,
         carryForwardEnabled: editing.carryForwardEnabled,
@@ -202,6 +218,7 @@ export function LeavePoliciesPage() {
     mutationFn: (values: PolicyFormValues) => {
       const payload = {
         leaveTypeId: values.leaveTypeId,
+        leaveCategoryId: values.leaveCategoryId || null,
         annualEntitlementDays: Number(values.annualEntitlementDays),
         accrualFrequency: values.accrualFrequency,
         carryForwardEnabled: values.carryForwardEnabled,
@@ -256,6 +273,12 @@ export function LeavePoliciesPage() {
     typesQuery.data?.map((type) => ({
       value: type.leaveTypeId,
       label: `${type.leaveTypeCode} · ${type.leaveTypeName}`,
+    })) ?? []
+
+  const categoryOptions =
+    categoriesQuery.data?.map((category) => ({
+      value: category.id,
+      label: `${category.code} · ${category.name}`,
     })) ?? []
 
   const locationOptions =
@@ -325,6 +348,12 @@ export function LeavePoliciesPage() {
       render: (policy) =>
         canWrite ? (
           <div className="flex justify-end gap-3">
+            <Link
+              to={`/dashboard/leave/policies/${policy.leavePolicyId}/workflow`}
+              className="text-brand-blue hover:underline"
+            >
+              Workflow
+            </Link>
             <button
               type="button"
               onClick={() => {
@@ -405,6 +434,22 @@ export function LeavePoliciesPage() {
                     options={typeOptions}
                     placeholder="Select a leave type"
                     error={errors.leaveTypeId?.message}
+                  />
+                )}
+              />
+              <Controller
+                control={control}
+                name="leaveCategoryId"
+                render={({ field }) => (
+                  <Combobox
+                    label="Leave category"
+                    name="leaveCategoryId"
+                    value={field.value}
+                    onChange={field.onChange}
+                    options={categoryOptions}
+                    placeholder="Uncategorised"
+                    loading={categoriesQuery.isLoading}
+                    hint="Links this policy to statutory reporting categories."
                   />
                 )}
               />

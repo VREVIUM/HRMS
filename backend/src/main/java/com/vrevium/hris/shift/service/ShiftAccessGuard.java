@@ -64,7 +64,7 @@ public class ShiftAccessGuard {
                 .or(() -> employeeRepository.findActiveByOfficialEmail(principal.email()));
     }
 
-    private boolean hasAuthority(String authority) {
+    public boolean hasAuthority(String authority) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null) {
             return false;

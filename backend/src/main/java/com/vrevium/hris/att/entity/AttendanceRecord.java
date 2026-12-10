@@ -31,8 +31,16 @@ public class AttendanceRecord extends BaseTenantEntity {
     public static final String STATUS_WORK_FROM_HOME = "WORK_FROM_HOME";
     public static final String STATUS_NOT_MARKED = "NOT_MARKED";
 
-    public static final String SOURCE_SELF = "SELF";
-    public static final String SOURCE_HR = "HR";
+    public static final String SOURCE_SELF_WEB = "SELF_WEB";
+    public static final String SOURCE_SELF_MOBILE = "SELF_MOBILE";
+    public static final String SOURCE_KIOSK = "KIOSK";
+    public static final String SOURCE_BIOMETRIC = "BIOMETRIC";
+    public static final String SOURCE_API = "API";
+    public static final String SOURCE_HR_MANUAL = "HR_MANUAL";
+
+    /** Backward-compatible aliases for the Phase 6 call sites. */
+    public static final String SOURCE_SELF = SOURCE_SELF_WEB;
+    public static final String SOURCE_HR = SOURCE_HR_MANUAL;
 
     @Id
     @Column(name = "attendance_id", nullable = false, updatable = false)

@@ -3,12 +3,12 @@
 -- the database owner (vrevium_app in local development) because schema and role
 -- management require elevated privileges.
 --
--- The password is supplied by Flyway as the placeholder ${runtimePassword},
--- sourced from APP_DB_RUNTIME_PASSWORD. It must match backend/.env exactly.
+-- The password is supplied by Flyway from APP_DB_RUNTIME_PASSWORD. It must match
+-- backend/.env exactly.
 
 CREATE ROLE vrevium_runtime
     LOGIN
-    PASSWORD '${runtimePassword}'
+    PASSWORD '#{runtimePassword}'
     NOSUPERUSER
     NOCREATEDB
     NOCREATEROLE

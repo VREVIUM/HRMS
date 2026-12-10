@@ -2,7 +2,9 @@ package com.vrevium.hris.shift.mapper;
 
 import com.vrevium.hris.emp.entity.Employee;
 import com.vrevium.hris.emp.repository.EmployeeRepository;
+import com.vrevium.hris.org.entity.Department;
 import com.vrevium.hris.org.entity.WorkLocation;
+import com.vrevium.hris.org.repository.DepartmentRepository;
 import com.vrevium.hris.org.repository.WorkLocationRepository;
 import com.vrevium.hris.shift.dto.CurrentShiftResponse;
 import com.vrevium.hris.shift.dto.ShiftAssignmentResponse;
@@ -36,25 +38,30 @@ public class ShiftViewAssembler {
     private final EmployeeRepository employeeRepository;
     private final ShiftRepository shiftRepository;
     private final WorkLocationRepository workLocationRepository;
+    private final DepartmentRepository departmentRepository;
 
     public ShiftViewAssembler(
             ShiftWorkingDayRepository workingDayRepository,
             EmployeeRepository employeeRepository,
             ShiftRepository shiftRepository,
-            WorkLocationRepository workLocationRepository) {
+            WorkLocationRepository workLocationRepository,
+            DepartmentRepository departmentRepository) {
         this.workingDayRepository = workingDayRepository;
         this.employeeRepository = employeeRepository;
         this.shiftRepository = shiftRepository;
         this.workLocationRepository = workLocationRepository;
+        this.departmentRepository = departmentRepository;
     }
 
     public ShiftResponse toResponse(Shift shift) {
         Map<UUID, List<Integer>> days = workingDays(List.of(shift.getShiftId()));
         Map<UUID, String> locationNames = workLocationNames(List.of(shift));
+        Map<UUID, String> departmentNames = departmentNames(List.of(shift));
         return ShiftMapper.toResponse(
                 shift,
                 days.getOrDefault(shift.getShiftId(), List.of()),
-                locationName(locationNames, shift.getApplicableWorkLocationId()));
+                locationName(locationNames, shift.getApplicableWorkLocationId()),
+                departmentName(departmentNames, shift.getApplicableDepartmentId()));
     }
 
     public List<ShiftResponse> toResponses(List<Shift> shifts) {
@@ -64,11 +71,13 @@ public class ShiftViewAssembler {
         List<UUID> shiftIds = shifts.stream().map(Shift::getShiftId).toList();
         Map<UUID, List<Integer>> days = workingDays(shiftIds);
         Map<UUID, String> locationNames = workLocationNames(shifts);
+        Map<UUID, String> departmentNames = departmentNames(shifts);
         return shifts.stream()
                 .map(shift -> ShiftMapper.toResponse(
                         shift,
                         days.getOrDefault(shift.getShiftId(), List.of()),
-                        locationName(locationNames, shift.getApplicableWorkLocationId())))
+                        locationName(locationNames, shift.getApplicableWorkLocationId()),
+                        departmentName(departmentNames, shift.getApplicableDepartmentId())))
                 .toList();
     }
 
@@ -133,7 +142,26 @@ public class ShiftViewAssembler {
                         WorkLocation::getWorkLocationName));
     }
 
+    private Map<UUID, String> departmentNames(List<Shift> shifts) {
+        List<UUID> departmentIds = shifts.stream()
+                .map(Shift::getApplicableDepartmentId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        if (departmentIds.isEmpty()) {
+            return Map.of();
+        }
+        return departmentRepository.findAllById(departmentIds).stream()
+                .collect(Collectors.toMap(
+                        Department::getDepartmentId,
+                        Department::getDepartmentName));
+    }
+
     private static String locationName(Map<UUID, String> names, UUID locationId) {
         return locationId == null ? null : names.get(locationId);
+    }
+
+    private static String departmentName(Map<UUID, String> names, UUID departmentId) {
+        return departmentId == null ? null : names.get(departmentId);
     }
 }

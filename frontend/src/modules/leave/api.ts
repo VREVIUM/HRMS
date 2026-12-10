@@ -2,6 +2,14 @@ import { api } from '../../services/api'
 import type { PageResponse } from '../../types/auth'
 import type {
   LeaveApplyRequest,
+  LeaveEncashmentCreateRequest,
+  LeaveEncashmentPolicy,
+  LeaveEncashmentPolicyRequest,
+  LeaveEncashmentRequest,
+  LeaveWorkflow,
+  LeaveWorkflowStageRequest,
+  MaternityPaternityPolicy,
+  MaternityPaternityPolicyRequest,
   LeaveBalance,
   LeaveBalanceAdjustRequest,
   LeaveBalanceInitializeResponse,
@@ -184,6 +192,91 @@ export async function adjustLeaveBalance(
 ): Promise<LeaveBalance> {
   const response = await api.post<LeaveBalance>(
     `/leave/balances/${leaveBalanceId}/adjust`,
+    payload
+  )
+  return response.data
+}
+
+export async function fetchLeaveWorkflow(leavePolicyId: string): Promise<LeaveWorkflow> {
+  const response = await api.get<LeaveWorkflow>(`/leave/policies/${leavePolicyId}/workflow`)
+  return response.data
+}
+
+export async function updateLeaveWorkflow(
+  leavePolicyId: string,
+  payload: { workflowTemplateId?: string | null; stages: LeaveWorkflowStageRequest[] }
+): Promise<LeaveWorkflow> {
+  const response = await api.put<LeaveWorkflow>(
+    `/leave/policies/${leavePolicyId}/workflow`,
+    payload
+  )
+  return response.data
+}
+
+export async function fetchEncashmentPolicies(): Promise<LeaveEncashmentPolicy[]> {
+  const response = await api.get<LeaveEncashmentPolicy[]>('/leave/encashment/policies')
+  return response.data
+}
+
+export async function saveEncashmentPolicy(
+  payload: LeaveEncashmentPolicyRequest,
+  encashmentPolicyId?: string
+): Promise<LeaveEncashmentPolicy> {
+  const response = encashmentPolicyId
+    ? await api.put<LeaveEncashmentPolicy>(
+        `/leave/encashment/policies/${encashmentPolicyId}`,
+        payload
+      )
+    : await api.post<LeaveEncashmentPolicy>('/leave/encashment/policies', payload)
+  return response.data
+}
+
+export async function fetchEncashmentRequests(): Promise<LeaveEncashmentRequest[]> {
+  const response = await api.get<LeaveEncashmentRequest[]>('/leave/encashment')
+  return response.data
+}
+
+export async function createEncashmentRequest(
+  payload: LeaveEncashmentCreateRequest
+): Promise<LeaveEncashmentRequest> {
+  const response = await api.post<LeaveEncashmentRequest>('/leave/encashment', payload)
+  return response.data
+}
+
+export async function approveEncashment(
+  encashmentRequestId: string,
+  remarks?: string
+): Promise<LeaveEncashmentRequest> {
+  const response = await api.post<LeaveEncashmentRequest>(
+    `/leave/encashment/${encashmentRequestId}/approve`,
+    { remarks: remarks ?? null }
+  )
+  return response.data
+}
+
+export async function rejectEncashment(
+  encashmentRequestId: string,
+  remarks?: string
+): Promise<LeaveEncashmentRequest> {
+  const response = await api.post<LeaveEncashmentRequest>(
+    `/leave/encashment/${encashmentRequestId}/reject`,
+    { remarks: remarks ?? null }
+  )
+  return response.data
+}
+
+export async function fetchMaternityPaternityPolicy(): Promise<MaternityPaternityPolicy | null> {
+  const response = await api.get<MaternityPaternityPolicy | null>(
+    '/leave/policies/maternity-paternity'
+  )
+  return response.data
+}
+
+export async function updateMaternityPaternityPolicy(
+  payload: MaternityPaternityPolicyRequest
+): Promise<MaternityPaternityPolicy> {
+  const response = await api.put<MaternityPaternityPolicy>(
+    '/leave/policies/maternity-paternity',
     payload
   )
   return response.data

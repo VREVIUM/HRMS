@@ -16,6 +16,8 @@ import com.vrevium.hris.lev.dto.LeaveRequestPreviewResponse;
 import com.vrevium.hris.lev.dto.LeaveRequestResponse;
 import com.vrevium.hris.lev.dto.LeaveReviewRequest;
 import com.vrevium.hris.lev.entity.LeaveApproval;
+import com.vrevium.hris.lev.entity.LeaveApprovalStage;
+import com.vrevium.hris.lev.entity.LeaveApprovalWorkflow;
 import com.vrevium.hris.lev.entity.LeaveBalance;
 import com.vrevium.hris.lev.entity.LeavePolicy;
 import com.vrevium.hris.lev.entity.LeaveRequest;
@@ -52,6 +54,8 @@ import java.util.UUID;
 public class LeaveRequestService {
 
     private static final BigDecimal HALF_DAY = new BigDecimal("0.50");
+    private static final UUID SYSTEM_ACTOR =
+            UUID.fromString("00000000-0000-0000-0000-000000000000");
 
     private final LeaveRequestRepository requestRepository;
     private final LeaveTypeRepository typeRepository;
@@ -60,6 +64,7 @@ public class LeaveRequestService {
     private final EmployeeRepository employeeRepository;
     private final AttendanceRecordRepository attendanceRecordRepository;
     private final LeavePolicyService policyService;
+    private final LeaveWorkflowService workflowService;
     private final LeaveWorkingDayService workingDayService;
     private final LeaveAttendanceSyncService attendanceSyncService;
     private final LeaveBalanceService balanceService;
@@ -78,6 +83,7 @@ public class LeaveRequestService {
             EmployeeRepository employeeRepository,
             AttendanceRecordRepository attendanceRecordRepository,
             LeavePolicyService policyService,
+            LeaveWorkflowService workflowService,
             LeaveWorkingDayService workingDayService,
             LeaveAttendanceSyncService attendanceSyncService,
             LeaveBalanceService balanceService,
@@ -94,6 +100,7 @@ public class LeaveRequestService {
         this.employeeRepository = employeeRepository;
         this.attendanceRecordRepository = attendanceRecordRepository;
         this.policyService = policyService;
+        this.workflowService = workflowService;
         this.workingDayService = workingDayService;
         this.attendanceSyncService = attendanceSyncService;
         this.balanceService = balanceService;
@@ -144,6 +151,12 @@ public class LeaveRequestService {
                         balance.getBalanceDays(), plan.totalDays());
             }
 
+            LeaveApprovalWorkflow workflow = workflowService.ensureDefaultWorkflow(
+                    tenantId, plan.policy(), actorId);
+            List<LeaveApprovalStage> stages = workflowService.stagesFor(
+                    workflow.getWorkflowId());
+            int firstStageOrder = stages.isEmpty() ? 1 : stages.get(0).getStageOrder();
+
             LeaveRequest entity = new LeaveRequest(
                     tenantId,
                     self.getEmployeeId(),
@@ -155,6 +168,8 @@ public class LeaveRequestService {
                     plan.totalDays(),
                     reason,
                     actorId);
+            entity.assignWorkflow(
+                    workflow.getWorkflowId(), firstStageOrder, actorId);
             try {
                 LeaveRequest saved = requestRepository.saveAndFlush(entity);
                 auditService.record("LEAVE_APPLIED", "LEAVE_REQUEST",
@@ -310,6 +325,23 @@ public class LeaveRequestService {
                     request.getLeaveTypeId(),
                     employee.getWorkLocationId(),
                     request.getStartDate());
+            List<LeaveApprovalStage> workflowStages = workflowStagesFor(
+                    request, policy, principal, actorId);
+            LeaveApproval pendingFinalApproval = null;
+            if (!workflowStages.isEmpty()) {
+                WorkflowOutcome stageResult = advanceWorkflow(
+                        request,
+                        employee,
+                        type,
+                        workflowStages,
+                        reviewRemarks,
+                        actorId,
+                        principal);
+                if (stageResult.detail() != null) {
+                    return stageResult.detail();
+                }
+                pendingFinalApproval = stageResult.pendingFinalApproval();
+            }
             List<LocalDate> workingDates = workingDayService.workingDates(
                     tenantId, employee, request.getStartDate(), request.getEndDate());
             if (workingDates.isEmpty()) {
@@ -344,14 +376,29 @@ public class LeaveRequestService {
             Instant reviewedAt = Instant.now();
             request.updateTotalDays(approvalTotalDays, actorId);
             request.approve(actorId, reviewedAt, reviewRemarks, actorId);
+            request.clearStage(actorId);
             LeaveRequest saved = requestRepository.saveAndFlush(request);
-            approvalRepository.saveAndFlush(new LeaveApproval(
-                    tenantId,
-                    saved.getLeaveRequestId(),
-                    LeaveApproval.ACTION_APPROVED,
-                    actorId,
-                    reviewedAt,
-                    approvalRemarks(reviewRemarks, storedTotalDays, approvalTotalDays)));
+            if (workflowStages.isEmpty()) {
+                approvalRepository.saveAndFlush(new LeaveApproval(
+                        tenantId,
+                        saved.getLeaveRequestId(),
+                        LeaveApproval.ACTION_APPROVED,
+                        actorId,
+                        reviewedAt,
+                        approvalRemarks(reviewRemarks, storedTotalDays, approvalTotalDays)));
+            } else if (pendingFinalApproval != null) {
+                // The final stage action is persisted only after the recompute
+                // so its immutable remarks explain any day-count adjustment.
+                approvalRepository.saveAndFlush(new LeaveApproval(
+                        tenantId,
+                        saved.getLeaveRequestId(),
+                        LeaveApproval.ACTION_APPROVED,
+                        actorId,
+                        pendingFinalApproval.getActedAt(),
+                        approvalRemarks(reviewRemarks, storedTotalDays, approvalTotalDays),
+                        pendingFinalApproval.getStageId(),
+                        pendingFinalApproval.getStageOrder()));
+            }
             auditService.record("LEAVE_APPROVED", "LEAVE_REQUEST",
                     saved.getLeaveRequestId(),
                     Map.of(
@@ -439,6 +486,309 @@ public class LeaveRequestService {
                     .orElse(null);
             return detail(saved, self, type);
         });
+    }
+
+    /**
+     * Resolves the active workflow stages for a request. Requests created
+     * before Phase 13 have no workflow id; they are attached to the policy's
+     * default workflow at review time without changing their status.
+     */
+    private List<LeaveApprovalStage> workflowStagesFor(
+            LeaveRequest request,
+            LeavePolicy policy,
+            AuthenticatedUser principal,
+            UUID actorId) {
+        if (request.getWorkflowId() != null) {
+            List<LeaveApprovalStage> existing =
+                    workflowService.stagesFor(request.getWorkflowId());
+            if (!existing.isEmpty()) {
+                return existing;
+            }
+        }
+        LeaveApprovalWorkflow workflow = workflowService.ensureDefaultWorkflow(
+                request.getTenantId(), policy, actorId);
+        List<LeaveApprovalStage> stages =
+                workflowService.stagesFor(workflow.getWorkflowId());
+        if (!stages.isEmpty()
+                && !workflow.getWorkflowId().equals(request.getWorkflowId())) {
+            request.assignWorkflow(
+                    workflow.getWorkflowId(), stages.get(0).getStageOrder(), actorId);
+        }
+        return stages;
+    }
+
+    /**
+     * Records one stage approval. Returns a response when the request remains
+     * pending; returns null when every stage is complete and the caller must
+     * perform the final approval (ledger deduction and attendance sync).
+     */
+    private WorkflowOutcome advanceWorkflow(
+            LeaveRequest request,
+            Employee employee,
+            LeaveType type,
+            List<LeaveApprovalStage> stages,
+            String reviewRemarks,
+            UUID actorId,
+            AuthenticatedUser principal) {
+        int order = request.getCurrentStageOrder() == null
+                ? stages.get(0).getStageOrder()
+                : request.getCurrentStageOrder();
+        List<LeaveApproval> actions = approvalRepository.findForRequest(
+                request.getLeaveRequestId());
+        boolean escalated = escalateDueStages(stages, order, actions, request, actorId);
+        if (escalated) {
+            actions = approvalRepository.findForRequest(request.getLeaveRequestId());
+        }
+        List<LeaveApprovalStage> atOrder = stagesAtOrder(stages, order);
+        Integer next = nextStageOrder(stages, order);
+        while (next != null && allMandatoryApproved(atOrder, actions)) {
+            order = next;
+            atOrder = stagesAtOrder(stages, order);
+            next = nextStageOrder(stages, order);
+        }
+
+        if (allMandatoryApproved(atOrder, actions)) {
+            return null;
+        }
+
+        LeaveApprovalStage actionable = actionableStage(
+                atOrder, actions, employee, principal, request);
+        if (actionable == null) {
+            throw new BusinessException(
+                    HttpStatus.FORBIDDEN,
+                    "LEAVE_STAGE_NOT_ASSIGNED",
+                    "You are not an approver for the current leave approval stage");
+        }
+
+        Instant actedAt = Instant.now();
+        LeaveApproval action = new LeaveApproval(
+                request.getTenantId(),
+                request.getLeaveRequestId(),
+                LeaveApproval.ACTION_APPROVED,
+                actorId,
+                actedAt,
+                reviewRemarks,
+                actionable.getStageId(),
+                order);
+        actions.add(action);
+
+        if (!allMandatoryApproved(atOrder, actions)) {
+            approvalRepository.saveAndFlush(action);
+            auditService.record("LEAVE_APPROVAL_STAGE_APPROVED", "LEAVE_REQUEST",
+                    request.getLeaveRequestId(),
+                    Map.of("stageOrder", order,
+                            "stageName", actionable.getStageName()));
+            return new WorkflowOutcome(detail(request, employee, type), null);
+        }
+
+        Integer following = nextStageOrder(stages, order);
+        if (following != null) {
+            approvalRepository.saveAndFlush(action);
+            request.advanceStage(following, actorId);
+            LeaveRequest saved = requestRepository.saveAndFlush(request);
+            auditService.record("LEAVE_APPROVAL_STAGE_APPROVED", "LEAVE_REQUEST",
+                    saved.getLeaveRequestId(),
+                    Map.of("stageOrder", order,
+                            "stageName", actionable.getStageName(),
+                            "nextStageOrder", following));
+            return new WorkflowOutcome(detail(saved, employee, type), null);
+        }
+        return new WorkflowOutcome(null, action);
+    }
+
+    private record WorkflowOutcome(
+            LeaveRequestDetailResponse detail,
+            LeaveApproval pendingFinalApproval) {
+    }
+
+    private boolean escalateDueStages(
+            List<LeaveApprovalStage> stages,
+            int order,
+            List<LeaveApproval> actions,
+            LeaveRequest request,
+            UUID actorId) {
+        Instant enteredAt = actions.stream()
+                .filter(action -> action.getActedAt() != null)
+                .map(LeaveApproval::getActedAt)
+                .max(Instant::compareTo)
+                .orElse(request.getAppliedAt());
+        Instant now = Instant.now();
+        boolean changed = false;
+        for (LeaveApprovalStage stage : stagesAtOrder(stages, order)) {
+            if (stage.getEscalationHours() == null
+                    || !stage.isAutoApproveOnEscalation()
+                    || isStageApproved(stage, actions)) {
+                continue;
+            }
+            Instant dueAt = enteredAt.plusSeconds(stage.getEscalationHours() * 3600L);
+            if (now.isBefore(dueAt)) {
+                continue;
+            }
+            approvalRepository.saveAndFlush(new LeaveApproval(
+                    request.getTenantId(),
+                    request.getLeaveRequestId(),
+                    LeaveApproval.ACTION_APPROVED,
+                    SYSTEM_ACTOR,
+                    now,
+                    "Auto-approved after " + stage.getEscalationHours()
+                            + "h escalation",
+                    stage.getStageId(),
+                    order));
+            changed = true;
+        }
+        return changed;
+    }
+
+    private LeaveApprovalStage actionableStage(
+            List<LeaveApprovalStage> atOrder,
+            List<LeaveApproval> actions,
+            Employee employee,
+            AuthenticatedUser principal,
+            LeaveRequest request) {
+        for (LeaveApprovalStage stage : atOrder) {
+            if (isStageApproved(stage, actions)) {
+                continue;
+            }
+            if (actorMatches(stage, employee, principal)) {
+                return stage;
+            }
+            if (isEscalated(stage, actions, request)
+                    && isHrApprover(principal)) {
+                return stage;
+            }
+        }
+        return null;
+    }
+
+    private boolean actorMatches(
+            LeaveApprovalStage stage,
+            Employee employee,
+            AuthenticatedUser principal) {
+        UUID actorEmployeeId = employeeRepository
+                .findActiveByTenantUserId(principal.userId())
+                .or(() -> employeeRepository.findActiveByOfficialEmail(principal.email()))
+                .map(Employee::getEmployeeId)
+                .orElse(null);
+        return switch (stage.getApproverType()) {
+            case LeaveApprovalStage.APPROVER_MANAGER -> {
+                if (employee.getReportingManagerId() == null) {
+                    yield isHrApprover(principal);
+                }
+                yield employee.getReportingManagerId().equals(actorEmployeeId);
+            }
+            case LeaveApprovalStage.APPROVER_SKIP_LEVEL -> {
+                UUID managerId = employee.getReportingManagerId();
+                UUID skipLevelId = managerId == null ? null
+                        : employeeRepository.findActiveById(managerId)
+                                .map(Employee::getReportingManagerId)
+                                .orElse(null);
+                if (skipLevelId == null) {
+                    yield isHrApprover(principal);
+                }
+                yield skipLevelId.equals(actorEmployeeId);
+            }
+            case LeaveApprovalStage.APPROVER_HR -> isHrApprover(principal);
+            case LeaveApprovalStage.APPROVER_DESIGNATION -> {
+                String designationId = stage.getApproverConfig() == null
+                        ? null
+                        : stage.getApproverConfig().path("designationId").asText(null);
+                yield designationId != null
+                        && actorEmployeeId != null
+                        && designationId.equals(String.valueOf(employeeDesignation(actorEmployeeId)));
+            }
+            case LeaveApprovalStage.APPROVER_USER_GROUP -> {
+                if (stage.getApproverConfig() == null) {
+                    yield false;
+                }
+                var config = stage.getApproverConfig();
+                boolean byEmployee = false;
+                if (config.has("employeeIds") && actorEmployeeId != null) {
+                    for (var node : config.get("employeeIds")) {
+                        if (actorEmployeeId.toString().equals(node.asText())) {
+                            byEmployee = true;
+                            break;
+                        }
+                    }
+                }
+                boolean byRole = false;
+                if (config.has("roles")) {
+                    for (var node : config.get("roles")) {
+                        if (principal.roles() != null
+                                && principal.roles().contains(node.asText())) {
+                            byRole = true;
+                            break;
+                        }
+                    }
+                }
+                yield byEmployee || byRole;
+            }
+            default -> false;
+        };
+    }
+
+    private UUID employeeDesignation(UUID employeeId) {
+        return employeeRepository.findActiveById(employeeId)
+                .map(Employee::getDesignationId)
+                .orElse(null);
+    }
+
+    private boolean isHrApprover(AuthenticatedUser principal) {
+        if (accessGuard.hasAuthority(LeaveAccessGuard.REQUEST_READ)) {
+            return true;
+        }
+        if (principal.roles() == null) {
+            return false;
+        }
+        return principal.roles().contains("HR_ADMIN")
+                || principal.roles().contains("TENANT_ADMIN");
+    }
+
+    private boolean isStageApproved(
+            LeaveApprovalStage stage, List<LeaveApproval> actions) {
+        return actions.stream().anyMatch(action ->
+                LeaveApproval.ACTION_APPROVED.equals(action.getAction())
+                        && stage.getStageId().equals(action.getStageId()));
+    }
+
+    private boolean allMandatoryApproved(
+            List<LeaveApprovalStage> stages, List<LeaveApproval> actions) {
+        for (LeaveApprovalStage stage : stages) {
+            if (stage.isMandatory() && !isStageApproved(stage, actions)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private List<LeaveApprovalStage> stagesAtOrder(
+            List<LeaveApprovalStage> stages, int order) {
+        return stages.stream()
+                .filter(stage -> stage.getStageOrder() == order)
+                .toList();
+    }
+
+    private Integer nextStageOrder(List<LeaveApprovalStage> stages, int order) {
+        return stages.stream()
+                .map(LeaveApprovalStage::getStageOrder)
+                .filter(value -> value > order)
+                .min(Integer::compareTo)
+                .orElse(null);
+    }
+
+    private boolean isEscalated(
+            LeaveApprovalStage stage,
+            List<LeaveApproval> actions,
+            LeaveRequest request) {
+        if (stage.getEscalationHours() == null) {
+            return false;
+        }
+        Instant enteredAt = actions.stream()
+                .map(LeaveApproval::getActedAt)
+                .filter(java.util.Objects::nonNull)
+                .max(Instant::compareTo)
+                .orElse(request.getAppliedAt());
+        return Instant.now().isAfter(
+                enteredAt.plusSeconds(stage.getEscalationHours() * 3600L));
     }
 
     private Plan plan(
