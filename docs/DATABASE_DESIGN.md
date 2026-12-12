@@ -1642,6 +1642,22 @@ Seeds `EMAIL_VERIFICATION`, `PASSWORD_RESET` and `EMPLOYEE_ONBOARDING` into
 `sys_notification_templates` so tenant overrides have a platform row to point
 at. Existing platform rows are not overwritten.
 
+### V78 - Tenant admin permission parity
+
+Grants `TENANT_ADMIN` every active permission already held by `HR_ADMIN`.
+The migration is additive and idempotent (`NOT EXISTS` guard); no grant is
+removed. After it, `TENANT_ADMIN` is the highest-privilege tenant role.
+
+Phase 16 does not change the employee schema. `date_of_birth` and
+`contact_number` were already nullable (V10), so the auto-provisioned
+administrator employee needs no placeholder values. `tenant_user_id` (V25) is
+populated for the new administrator, and the partial unique index
+`uq_emp_employees_tenant_user` keeps one live employee per tenant user.
+`vrmhr_iam.iam_roles`, `iam_permissions` and `iam_role_permissions` remain
+global reference data without RLS; `iam_user_role_assignments` keeps
+`ENABLE` + `FORCE ROW LEVEL SECURITY`, and the role member counts are also
+filtered by `tenant_id` in the query.
+
 ### Statutory leave provisioning
 
 No schema change was needed. `TenantMasterSeedService` already copies the

@@ -2622,7 +2622,8 @@ highest-privilege tenant role (README §5.3).
 Member counts are active `iam_user_role_assignments` rows for the authenticated
 tenant only. Permission counts exclude deleted permissions. The four roles are
 global reference rows, so this surface is deliberately read-only; an unknown or
-non-tenant role code returns `404 NOT_FOUND`.
+non-tenant role code returns `404 NOT_FOUND`. After V78, `TENANT_ADMIN` has 85
+permissions, ahead of `HR_ADMIN` (80), `MANAGER` (41) and `EMPLOYEE` (23).
 
 `GET /api/v1/tenant/roles`:
 
@@ -2634,7 +2635,7 @@ non-tenant role code returns `404 NOT_FOUND`.
     "type": "BUILT_IN",
     "status": "ACTIVE",
     "scope": "ENTIRE_COMPANY",
-    "permissionCount": 86,
+    "permissionCount": 85,
     "memberCount": 1,
     "createdAt": "2026-12-02"
   }

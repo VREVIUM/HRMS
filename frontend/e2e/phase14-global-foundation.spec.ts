@@ -233,16 +233,11 @@ test.describe('Phase 14 global master synchronization', () => {
   }) => {
     test.setTimeout(180_000)
     const tenant = await registerTenant(request, 'phase14-punch')
-    const created = await request.post(`${API_BASE}/employees`, {
+    // Registration already provisions the administrator's employee profile.
+    const created = await request.get(`${API_BASE}/employees/me`, {
       headers: { Authorization: `Bearer ${tenant.token}` },
-      data: {
-        firstName: 'Punch',
-        lastName: 'Tester',
-        officialEmail: tenant.email,
-        dateOfJoining: '2025-01-06',
-      },
     })
-    expect(created.status(), await created.text()).toBe(201)
+    expect(created.status(), await created.text()).toBe(200)
 
     await loginViaUi(page, tenant.email)
     await page.goto('/dashboard/attendance/my')
@@ -254,7 +249,7 @@ test.describe('Phase 14 global master synchronization', () => {
 
     await page.goto('/dashboard/attendance/records')
     await expect(page.getByRole('heading', { name: 'Attendance Records' })).toBeVisible()
-    const row = page.locator('tbody tr').filter({ hasText: 'Punch Tester' }).first()
+    const row = page.locator('tbody tr').filter({ hasText: 'Phase 14 Admin' }).first()
     await expect(row).toBeVisible({ timeout: 20_000 })
     await expect(row).toContainText('Self (Web)')
     await expect(row).not.toContainText('SELF_WEB')

@@ -75,16 +75,17 @@ test.describe('@smoke Phase 4 organization and core HR', () => {
     await page.getByRole('button', { name: 'Save' }).click()
     await expect(page.getByRole('cell', { name: 'Engineering', exact: true })).toBeVisible()
 
-    // Create an employee whose official email matches the signed-in user.
+    // Rename the auto-provisioned administrator employee (its official email
+    // is already the signed-in user) and assign the new department.
     await navigateSidebar(page, 'Employees')
     await expect(page.locator('h1:has-text("Employees")')).toBeVisible()
-    await page.getByRole('link', { name: 'New employee' }).click()
-    await expect(page.locator('h1:has-text("New employee")')).toBeVisible()
+    await page.getByRole('link', { name: 'View', exact: true }).first().click()
+    await page.getByRole('button', { name: 'Edit employee' }).click()
+    await expect(page.getByLabel('First name *')).not.toHaveValue('')
     await page.getByLabel('First name *').fill('Smoke')
     await page.getByLabel('Last name *').fill('Employee')
-    await page.getByLabel('Official email *').fill(email)
     await page.getByLabel('Department').selectOption({ label: 'ENG · Engineering' })
-    await page.getByRole('button', { name: 'Create employee' }).click()
+    await page.getByRole('button', { name: 'Save employee' }).click()
 
     await expect(page.locator('h1:has-text("Smoke Employee")')).toBeVisible({
       timeout: 10000,

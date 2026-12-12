@@ -96,17 +96,30 @@ test.describe('@evidence Phase 14 visual verification', () => {
   test('employee, family, documents and attendance screens', async ({ page, request }) => {
     test.setTimeout(240_000)
     const tenant = await registerTenant(request, 'phase14-evidence')
-    const created = await request.post(`${API_BASE}/employees`, {
+    // Registration auto-provisions the administrator employee. Rename it so the
+    // evidence screens show a distinct test subject.
+    const selfResponse = await request.get(`${API_BASE}/employees/me`, {
+      headers: { Authorization: `Bearer ${tenant.token}` },
+    })
+    expect(selfResponse.status(), await selfResponse.text()).toBe(200)
+    const self = (await selfResponse.json()) as {
+      employeeId: string
+      employeeCode: string
+      officialEmail: string
+      dateOfJoining: string
+    }
+    const updated = await request.put(`${API_BASE}/employees/${self.employeeId}`, {
       headers: { Authorization: `Bearer ${tenant.token}` },
       data: {
+        employeeCode: self.employeeCode,
         firstName: 'Evidence',
         lastName: 'Subject',
-        officialEmail: tenant.email,
-        dateOfJoining: '2025-01-06',
+        officialEmail: self.officialEmail,
+        dateOfJoining: self.dateOfJoining,
       },
     })
-    expect(created.status(), await created.text()).toBe(201)
-    const employee = (await created.json()) as { employeeId: string }
+    expect(updated.status(), await updated.text()).toBe(200)
+    const employee = { employeeId: self.employeeId }
 
     await loginViaUi(page, tenant.email)
 

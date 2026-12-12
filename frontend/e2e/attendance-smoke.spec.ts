@@ -8,8 +8,9 @@ const PASSWORD = 'StrongPass#2026'
  * Local-only Phase 6 attendance smoke test. Tagged @smoke and not CI-gated.
  *
  * Requires the backend on :8080 with the dev profile (email capture enabled).
- * The employee uses the administrator's sign-in email as its official email so
- * self-service attendance and regularization resolve for the signed-in account.
+ * Registration auto-provisions the administrator's employee profile, so the
+ * test renames that profile and uses it for self-service attendance and
+ * regularization.
  */
 test.describe('@smoke Phase 6 attendance management', () => {
   test('checks in and out, submits a regularization, and reviews the queue', async ({
@@ -59,15 +60,15 @@ test.describe('@smoke Phase 6 attendance management', () => {
       timeout: 10000,
     })
 
-    // Create an employee linked to the signed-in account for self-service.
+    // Rename the auto-provisioned administrator employee for self-service.
     await navigateSidebar(page, 'Employees')
     await expect(page.locator('h1:has-text("Employees")')).toBeVisible()
-    await page.getByRole('link', { name: 'New employee' }).click()
-    await expect(page.locator('h1:has-text("New employee")')).toBeVisible()
+    await page.getByRole('link', { name: 'View', exact: true }).first().click()
+    await page.getByRole('button', { name: 'Edit employee' }).click()
+    await expect(page.getByLabel('First name *')).not.toHaveValue('')
     await page.getByLabel('First name *').fill('Smoke')
     await page.getByLabel('Last name *').fill('Attendee')
-    await page.getByLabel('Official email *').fill(email)
-    await page.getByRole('button', { name: 'Create employee' }).click()
+    await page.getByRole('button', { name: 'Save employee' }).click()
     await expect(page.locator('h1:has-text("Smoke Attendee")')).toBeVisible({
       timeout: 10000,
     })

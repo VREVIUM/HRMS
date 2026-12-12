@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -247,13 +247,23 @@ export function EmployeeFormPage() {
   const employmentTypeId = useWatch({ control, name: 'employmentTypeId' })
   const workLocationId = useWatch({ control, name: 'workLocationId' })
 
+  // Reset the form once per employee. The gender lookup loads separately; if it
+  // arrived later and re-ran this effect, an in-progress edit would be wiped.
+  const initializedEmployeeId = useRef<string | null>(null)
   useEffect(() => {
-    if (employeeQuery.data) {
-      const legacyGenderId = (genderRows ?? []).find(
-        (row) => row.code === employeeQuery.data?.gender
-      )?.id
-      reset(toFormValues(employeeQuery.data, legacyGenderId ?? ''))
+    const employee = employeeQuery.data
+    if (!employee || initializedEmployeeId.current === employee.employeeId) {
+      return
     }
+    // A legacy string gender needs the lookup rows before it can be mapped.
+    if (employee.genderId == null && employee.gender != null && genderRows === undefined) {
+      return
+    }
+    const legacyGenderId = (genderRows ?? []).find(
+      (row) => row.code === employee.gender
+    )?.id
+    reset(toFormValues(employee, legacyGenderId ?? ''))
+    initializedEmployeeId.current = employee.employeeId
   }, [employeeQuery.data, genderRows, reset])
 
   const saveMutation = useMutation({

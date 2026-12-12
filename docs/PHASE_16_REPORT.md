@@ -92,10 +92,10 @@ the existing primitives:
   skeleton, empty and error states.
 * Status uses the shared `Badge` (`success`/green for Active, `neutral` for
   Inactive); type uses the neutral badge.
-* Actions only exposes **View permissions**, which opens the standard `Modal`
-  with the role's permission count and code/description rows. There is no edit
-  or delete action for built-in roles.
-* The modal has loading (`SkeletonText`) and error (`ErrorState`) states with
+* Actions only exposes **View permissions**, which opens the standard `Drawer`
+  with the role's permission count and code/description rows, grouped by
+  module. There is no edit or delete action for built-in roles.
+* The drawer has loading (`SkeletonText`) and error (`ErrorState`) states with
   retry.
 
 Navigation adds **Roles & Permissions** to the tenant navigation group with the
@@ -161,7 +161,112 @@ employees. They now account for the administrator profile:
   SIGPIPE failed the gate. It now uses a here-string, which keeps the same
   comparison without the false negative.
 
-## 5. Known limitations and follow-ups
+## 5. Full-Stack System-Wide Audit
+
+Audit date: 2026-12-13. Branch: `feat/frontend-design-overhaul`. The audit
+covered migrations, schema, RLS, provisioning, API contracts, cross-module
+self-service, the RBAC UI and the onboarding flow.
+
+### 5.1 Database and migrations
+
+* Flyway validated every applied migration at startup (V1-V78, no checksum or
+  version mismatch), and `GET /actuator/health` stayed `UP`.
+* `emp_employees.date_of_birth` and `contact_number` are nullable in V10, so a
+  provisioned administrator needs no placeholder values. The live row for the
+  audit tenant had both as `NULL`.
+* `emp_employees.tenant_user_id` was populated for the new administrator. The
+  partial unique index `uq_emp_employees_tenant_user` still allows one live
+  employee per tenant user.
+* RLS remains `ENABLE` + `FORCE` on `emp_employees` and
+  `iam_user_role_assignments`. `iam_roles`, `iam_permissions` and
+  `iam_role_permissions` stay global reference data without RLS by design
+  (V5); the role member count is additionally filtered by `tenant_id` in the
+  query.
+* `V78__tenant_admin_permission_parity.sql` is additive and idempotent. It is
+  now documented in `docs/DATABASE_DESIGN.md`.
+
+### 5.2 Backend, API and cross-module integration
+
+* `TenantService.registerTenant` runs tenant, profile, policy, masters,
+  subscription, user, role assignment and the admin employee inside one
+  `TenantAwareTransactionCallback` block. Any failure rolls all of them back.
+* `GET /api/v1/tenant/roles` returned the four built-in roles in fixed order
+  and excluded `PLATFORM_ADMIN`: `TENANT_ADMIN` 85 permissions / 1 member,
+  `HR_ADMIN` 80 / 0, `MANAGER` 41 / 0, `EMPLOYEE` 23 / 0. An unknown or
+  platform role code returns `404 NOT_FOUND`.
+* `GET /api/v1/tenant/roles/TENANT_ADMIN/permissions` returned 85 mapped
+  permissions and the same count in `permissionCount`.
+* `POST /api/v1/auth/register` wrote the `EMPLOYEE_CREATED` audit event with
+  actor type `SYSTEM` and the generated code (`VRE-0001`), plus
+  `TENANT_CREATED` and `TENANT_MASTERS_SEEDED`.
+* Cross-module self-service for the new administrator returned `200`:
+  `GET /employees/me`, `GET /attendance/me`,
+  `POST /attendance/check-in` (`201`), `POST /attendance/check-out` (`200`),
+  `POST /leave/requests` (`201`), `GET /leave/types`, `GET /shifts/me` and
+  `GET /dashboard/admin`. No "no employee linked" error was raised.
+* `GET /dashboard/admin` reported `totalEmployees: 1` and
+  `activeEmployees: 1` for the fresh tenant.
+* `scripts/check-openapi-contract.sh` passed; the committed snapshot matches
+  the running contract and still contains both RBAC paths.
+
+### 5.3 Bugs found and fixed
+
+1. **RBAC permissions panel did not use `Drawer`.** The initial implementation
+   opened a flat `Modal`. `Drawer` gained an optional `panelClassName`, and the
+   permissions panel is now a right-side Drawer with a sticky header, a
+   scrollable body, module grouping (Employees, Attendance, Leave, Shifts,
+   Organization, Tenant Administration, Authentication, Audit, Notifications,
+   Scheduler, Other) and a per-group count. All 85 permissions stay readable.
+2. **Employee edit form reset while editing.** `EmployeeFormPage` reset the form
+   whenever the gender lookup resolved, so an edit made in that window was
+   discarded (found by the shift smoke test: first name reverted). The reset
+   now runs once per employee id and waits for the legacy-gender lookup when
+   that mapping is needed.
+3. **API document permission count.** The Phase 16 example claimed 86
+   permissions for `TENANT_ADMIN`; the live value is 85. Corrected in
+   `docs/API_DESIGN.md` and the role ordering is stated explicitly.
+4. **Stale end-to-end expectations.** Several Playwright specs created a
+   second employee with the administrator's email to make self-service work,
+   and two dashboard checks assumed an empty tenant. They now rename/use the
+   auto-provisioned administrator profile and expect the Phase 16 baseline
+   (one administrator employee; two after the test employee is created).
+5. **Database design gap.** `docs/DATABASE_DESIGN.md` had no V78 entry. Added
+   with the Phase 16 nullability and RLS notes.
+
+### 5.4 Verification
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Backend tests | `cd backend && mvn test` | 279 tests, 0 failures |
+| OpenAPI contract | `bash scripts/check-openapi-contract.sh` | pass |
+| TypeScript | `cd frontend && npx tsc --noEmit` | pass |
+| ESLint | `cd frontend && npm run lint` | 0 warnings, 0 errors (215 files) |
+| Frontend unit tests | `cd frontend && npm test` | 50 files, 212 tests passed |
+| Playwright suite | `cd frontend && npx playwright test` | 24 tests passed |
+
+Manual stack check: a fresh tenant (`Audit Phase 16 Org`,
+`testadmin@example.com`) was registered against the local stack, verified by
+email capture, and signed in through the real UI. `/dashboard/my-profile`
+showed `Test Admin`, `VRE-0001` and the sign-in email with no "Contact HR"
+state; `/dashboard/settings/roles` showed four rows; the admin dashboard showed
+1 active employee. The database row was confirmed directly:
+`VRE-0001 | Test | Admin | testadmin@example.com | linked = t |
+employment_status = ACTIVE`.
+
+### 5.5 Visual evidence
+
+| Screen | File |
+| --- | --- |
+| RBAC table | `docs/assets/phase-16/rbac-table.png` |
+| Permissions drawer | `docs/assets/phase-16/permissions-drawer.png` |
+| My Profile for a new admin | `docs/assets/phase-16/my-profile.png` |
+| Admin dashboard with 1 active employee | `docs/assets/phase-16/admin-dashboard.png` |
+
+Screenshots are reproducible with
+`node frontend/scripts/phase16-audit-screenshots.mjs` while the local stack
+runs.
+
+## 6. Known limitations and follow-ups
 
 * Tenant admins are auto-provisioned as a single employee; teams, departments
   and designations still need HR input. That is intentional and editable from

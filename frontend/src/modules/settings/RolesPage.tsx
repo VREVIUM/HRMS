@@ -1,18 +1,72 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ShieldCheck } from 'lucide-react'
+import { ShieldCheck, X } from 'lucide-react'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { DataTable, type Column } from '../../components/ui/DataTable'
+import { Drawer } from '../../components/ui/Drawer'
 import { ErrorState } from '../../components/ui/ErrorState'
-import { Modal } from '../../components/ui/Modal'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { SkeletonText } from '../../components/ui/Skeleton'
 import {
   fetchTenantRolePermissions,
   fetchTenantRoles,
   type TenantRole,
+  type TenantRolePermission,
 } from './rolesApi'
+
+/** Permission prefix → the module the permission belongs to. */
+const PERMISSION_GROUPS: { prefix: string; label: string }[] = [
+  { prefix: 'EMPLOYEE', label: 'Employees' },
+  { prefix: 'ATTENDANCE', label: 'Attendance' },
+  { prefix: 'LEAVE', label: 'Leave' },
+  { prefix: 'SHIFT', label: 'Shifts' },
+  { prefix: 'ORG', label: 'Organization' },
+  { prefix: 'TENANT', label: 'Tenant Administration' },
+  { prefix: 'AUTH', label: 'Authentication' },
+  { prefix: 'AUDIT', label: 'Audit' },
+  { prefix: 'NOTIFICATION', label: 'Notifications' },
+  { prefix: 'SCHEDULER', label: 'Scheduler' },
+]
+
+interface PermissionGroup {
+  label: string
+  permissions: TenantRolePermission[]
+}
+
+/**
+ * Groups the flat catalogue by the module prefix of each code, so a role with
+ * 85 permissions stays readable. Group order is fixed; unknown prefixes fall
+ * into a trailing "Other" group.
+ */
+function groupPermissions(permissions: TenantRolePermission[]): PermissionGroup[] {
+  const groups = new Map<string, TenantRolePermission[]>()
+  for (const permission of permissions) {
+    const matched = PERMISSION_GROUPS.find(
+      (group) =>
+        permission.code === group.prefix || permission.code.startsWith(`${group.prefix}_`),
+    )
+    const label = matched?.label ?? 'Other'
+    const bucket = groups.get(label)
+    if (bucket) {
+      bucket.push(permission)
+    } else {
+      groups.set(label, [permission])
+    }
+  }
+  const ordered: PermissionGroup[] = []
+  for (const group of PERMISSION_GROUPS) {
+    const bucket = groups.get(group.label)
+    if (bucket) {
+      ordered.push({ label: group.label, permissions: bucket })
+      groups.delete(group.label)
+    }
+  }
+  for (const label of [...groups.keys()].sort()) {
+    ordered.push({ label, permissions: groups.get(label) ?? [] })
+  }
+  return ordered
+}
 
 function formatCreatedDate(value: string | null): string {
   if (!value) {
@@ -26,13 +80,14 @@ function formatCreatedDate(value: string | null): string {
   return `${day}-${month}-${year}`
 }
 
-function RolePermissionsModal({
+function RolePermissionsDrawer({
   role,
   onClose,
 }: {
   role: TenantRole | null
   onClose: () => void
 }) {
+  const titleId = useId()
   const roleCode = role?.roleCode ?? ''
   const permissionsQuery = useQuery({
     queryKey: ['tenant-role-permissions', roleCode],
@@ -41,51 +96,89 @@ function RolePermissionsModal({
     retry: false,
   })
 
+  const groups = groupPermissions(permissionsQuery.data?.permissions ?? [])
+
   return (
-    <Modal
+    <Drawer
       open={Boolean(role)}
-      title={role ? `${role.roleName} permissions` : 'Role permissions'}
-      description={
-        role
-          ? `${role.permissionCount} permissions granted to the ${role.roleCode} role.`
-          : undefined
-      }
+      side="right"
       onClose={onClose}
-      footer={
+      labelledBy={titleId}
+      panelClassName="w-full max-w-md bg-white"
+    >
+      <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border-default px-4 py-3">
+        <div className="min-w-0">
+          <h2 id={titleId} className="text-base font-semibold text-text-primary">
+            {role ? `${role.roleName} permissions` : 'Role permissions'}
+          </h2>
+          {role && (
+            <p className="mt-0.5 text-sm text-text-secondary">
+              {role.permissionCount} permissions granted to the{' '}
+              <span className="font-mono text-xs">{role.roleCode}</span> role.
+            </p>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close permissions"
+          className="shrink-0 rounded-lg p-1.5 text-text-muted transition-colors hover:bg-surface-muted hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue"
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-4 py-3">
+        {permissionsQuery.isLoading && <SkeletonText lines={6} />}
+
+        {permissionsQuery.isError && (
+          <ErrorState
+            error={permissionsQuery.error}
+            onRetry={() => permissionsQuery.refetch()}
+            fallback="Unable to load role permissions."
+          />
+        )}
+
+        {permissionsQuery.data && permissionsQuery.data.permissions.length === 0 && (
+          <p className="text-sm text-text-secondary">This role has no permissions.</p>
+        )}
+
+        {permissionsQuery.data && groups.length > 0 && (
+          <div className="space-y-4">
+            {groups.map((group) => (
+              <section key={group.label} aria-label={group.label}>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <h3 className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                    {group.label}
+                  </h3>
+                  <Badge tone="neutral">{group.permissions.length}</Badge>
+                </div>
+                <ul className="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-default">
+                  {group.permissions.map((permission) => (
+                    <li key={permission.code} className="px-3 py-2">
+                      <p className="break-words font-mono text-xs font-semibold text-text-primary">
+                        {permission.code}
+                      </p>
+                      {permission.description && (
+                        <p className="mt-0.5 text-sm text-text-secondary">
+                          {permission.description}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="shrink-0 border-t border-border-default px-4 py-3">
         <Button variant="secondary" onClick={onClose}>
           Close
         </Button>
-      }
-    >
-      {permissionsQuery.isLoading && <SkeletonText lines={6} />}
-
-      {permissionsQuery.isError && (
-        <ErrorState
-          error={permissionsQuery.error}
-          onRetry={() => permissionsQuery.refetch()}
-          fallback="Unable to load role permissions."
-        />
-      )}
-
-      {permissionsQuery.data && permissionsQuery.data.permissions.length === 0 && (
-        <p className="text-sm text-text-secondary">This role has no permissions.</p>
-      )}
-
-      {permissionsQuery.data && permissionsQuery.data.permissions.length > 0 && (
-        <ul className="divide-y divide-border-subtle overflow-hidden rounded-lg border border-border-default">
-          {permissionsQuery.data.permissions.map((permission) => (
-            <li key={permission.code} className="px-3 py-2">
-              <p className="font-mono text-xs font-semibold text-text-primary">
-                {permission.code}
-              </p>
-              {permission.description && (
-                <p className="mt-0.5 text-sm text-text-secondary">{permission.description}</p>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </Modal>
+      </div>
+    </Drawer>
   )
 }
 
@@ -179,7 +272,7 @@ export function RolesPage() {
         }}
       />
 
-      <RolePermissionsModal role={selectedRole} onClose={() => setSelectedRole(null)} />
+      <RolePermissionsDrawer role={selectedRole} onClose={() => setSelectedRole(null)} />
     </div>
   )
 }

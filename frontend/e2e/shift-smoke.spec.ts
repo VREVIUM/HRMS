@@ -8,9 +8,8 @@ const PASSWORD = 'StrongPass#2026'
  * Local-only Phase 5 smoke test. Tagged @smoke and not CI-gated.
  *
  * Requires the backend on :8080 with the dev profile (email capture enabled).
- * The employee uses the administrator's sign-in email as its official email so
- * the self-service /shifts/me view resolves without tenant-user provisioning,
- * which is still outside the current phase scope.
+ * Registration auto-provisions the administrator's employee profile, so the
+ * test renames that profile and assigns the shift to it.
  */
 test.describe('@smoke Phase 5 shift management', () => {
   test('creates an overnight shift, assigns it and reads it on My Shift', async ({
@@ -80,15 +79,16 @@ test.describe('@smoke Phase 5 shift management', () => {
       page.locator('text=Monday, Tuesday, Wednesday, Thursday, Friday')
     ).toBeVisible()
 
-    // Create an employee linked to the signed-in account for self-service.
+    // Rename the auto-provisioned administrator employee, then assign the
+    // shift to it from its detail page.
     await navigateSidebar(page, 'Employees')
     await expect(page.locator('h1:has-text("Employees")')).toBeVisible()
-    await page.getByRole('link', { name: 'New employee' }).click()
-    await expect(page.locator('h1:has-text("New employee")')).toBeVisible()
+    await page.getByRole('link', { name: 'View', exact: true }).first().click()
+    await page.getByRole('button', { name: 'Edit employee' }).click()
+    await expect(page.getByLabel('First name *')).not.toHaveValue('')
     await page.getByLabel('First name *').fill('Smoke')
     await page.getByLabel('Last name *').fill('Shifter')
-    await page.getByLabel('Official email *').fill(email)
-    await page.getByRole('button', { name: 'Create employee' }).click()
+    await page.getByRole('button', { name: 'Save employee' }).click()
     await expect(page.locator('h1:has-text("Smoke Shifter")')).toBeVisible({
       timeout: 10000,
     })

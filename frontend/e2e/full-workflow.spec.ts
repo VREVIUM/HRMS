@@ -343,7 +343,9 @@ test.describe('@phase9 full workflow', () => {
     expect(dashboardBody.attendanceToday.present).toBeGreaterThanOrEqual(1)
     expect(dashboardBody.leave.pendingApprovals).toBe(0)
     expect(dashboardBody.leave.approvedThisMonth).toBeGreaterThanOrEqual(1)
-    expect(dashboardBody.employees.totalEmployees).toBe(1)
+    // Phase 16: the registered administrator is auto-provisioned as an
+    // employee, so the created employee plus the administrator totals two.
+    expect(dashboardBody.employees.totalEmployees).toBe(2)
 
     await page.goto('/login')
     await page.getByLabel('Email').fill(tenantA.email)
@@ -394,7 +396,7 @@ test.describe('@phase9 full workflow', () => {
 
     const tenantBAdmin = await get(request, '/dashboard/admin', tenantB.token)
     expect(tenantBAdmin.status()).toBe(200)
-    expect((await tenantBAdmin.json()).employees.totalEmployees).toBe(0)
+    expect((await tenantBAdmin.json()).employees.totalEmployees).toBe(1)
 
     await employeeContext.close()
   })
