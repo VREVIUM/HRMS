@@ -19,7 +19,7 @@ public interface BranchRepository extends JpaRepository<Branch, UUID> {
     @Query("""
             select b from Branch b
             where b.isDeleted = false
-              and (:q is null
+              and (coalesce(:q, '') = ''
                    or lower(b.branchName) like :q
                    or lower(b.branchCode) like :q)
             """)

@@ -12,6 +12,7 @@ import com.vrevium.hris.org.mapper.OrgMapper;
 import com.vrevium.hris.org.repository.BranchRepository;
 import com.vrevium.hris.org.repository.WorkLocationRepository;
 import com.vrevium.hris.org.validation.OrgValidation;
+import com.vrevium.hris.platform.service.PlatformReferenceLookup;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.data.domain.Pageable;
@@ -30,6 +31,7 @@ public class WorkLocationService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final AuditService auditService;
+    private final PlatformReferenceLookup referenceLookup;
 
     public WorkLocationService(
             WorkLocationRepository workLocationRepository,
@@ -37,13 +39,15 @@ public class WorkLocationService {
             OrgReferenceGuard referenceGuard,
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
-            AuditService auditService) {
+            AuditService auditService,
+            PlatformReferenceLookup referenceLookup) {
         this.workLocationRepository = workLocationRepository;
         this.branchRepository = branchRepository;
         this.referenceGuard = referenceGuard;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
         this.auditService = auditService;
+        this.referenceLookup = referenceLookup;
     }
 
     public PageResponse<WorkLocationResponse> list(
@@ -76,6 +80,7 @@ public class WorkLocationService {
             Branch branch = loadBranch(request.branchId());
             OrgValidation.requireAvailableCode(
                     workLocationRepository.existsActiveCode(code), "Work location");
+            Geography geography = resolveGeography(request);
             WorkLocation location = new WorkLocation(
                     tenantId,
                     request.branchId(),
@@ -86,6 +91,9 @@ public class WorkLocationService {
                     OrgValidation.normalizeOptional(request.city()),
                     OrgValidation.normalizeOptional(request.state()),
                     OrgValidation.normalizeOptional(request.pinCode()),
+                    geography.countryId(),
+                    geography.stateId(),
+                    geography.cityId(),
                     actorId);
             workLocationRepository.saveAndFlush(location);
             auditService.record("ORG_WORK_LOCATION_CREATED", "WORK_LOCATION",
@@ -107,6 +115,7 @@ public class WorkLocationService {
             OrgValidation.requireAvailableCode(
                     workLocationRepository.existsActiveCodeExcluding(code, workLocationId),
                     "Work location");
+            Geography geography = resolveGeography(request);
             location.update(
                     request.branchId(),
                     code,
@@ -116,6 +125,9 @@ public class WorkLocationService {
                     OrgValidation.normalizeOptional(request.city()),
                     OrgValidation.normalizeOptional(request.state()),
                     OrgValidation.normalizeOptional(request.pinCode()),
+                    geography.countryId(),
+                    geography.stateId(),
+                    geography.cityId(),
                     actorId);
             workLocationRepository.saveAndFlush(location);
             auditService.record("ORG_WORK_LOCATION_UPDATED", "WORK_LOCATION",
@@ -155,6 +167,31 @@ public class WorkLocationService {
                     Map.of("workLocationCode", location.getWorkLocationCode()));
             return null;
         });
+    }
+
+    private Geography resolveGeography(WorkLocationRequest request) {
+        UUID countryId = request.countryId();
+        UUID stateId = request.stateId();
+        UUID cityId = request.cityId();
+        if (stateId != null && countryId == null) {
+            throw OrgValidation.validationError("Select a country before a state");
+        }
+        if (cityId != null && stateId == null) {
+            throw OrgValidation.validationError("Select a state before a city");
+        }
+        if (countryId != null) {
+            referenceLookup.requireCountryById(countryId);
+        }
+        if (stateId != null) {
+            referenceLookup.requireStateForCountry(countryId, stateId);
+        }
+        if (cityId != null) {
+            referenceLookup.requireCityForState(stateId, cityId);
+        }
+        return new Geography(countryId, stateId, cityId);
+    }
+
+    private record Geography(UUID countryId, UUID stateId, UUID cityId) {
     }
 
     private WorkLocation loadActive(UUID workLocationId) {

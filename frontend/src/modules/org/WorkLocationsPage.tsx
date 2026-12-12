@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../../services/api'
 import type { PageResponse } from '../../types/auth'
 import type { Branch, WorkLocation } from '../../types/org'
+import { GeographyFields } from './GeographyFields'
 import { OrgMasterDataPage } from './OrgMasterDataPage'
 
 const pinCodeValidation = (value: string) =>
@@ -94,7 +95,15 @@ export function WorkLocationsPage() {
           maxLength: 6,
           validate: pinCodeValidation,
         },
+        { name: 'countryId', label: 'Country id', hidden: true },
+        { name: 'stateId', label: 'State id', hidden: true },
+        { name: 'cityId', label: 'City id', hidden: true },
       ]}
+      fieldRenderers={{
+        countryId: ({ values, setValue, disabled }) => (
+          <GeographyFields values={values} onChange={setValue} disabled={disabled} />
+        ),
+      }}
       emptyValues={{
         branchId: '',
         workLocationCode: '',
@@ -104,6 +113,9 @@ export function WorkLocationsPage() {
         city: '',
         state: '',
         pinCode: '',
+        countryId: '',
+        stateId: '',
+        cityId: '',
       }}
       toFormValues={(location) => ({
         branchId: location.branchId,
@@ -114,6 +126,9 @@ export function WorkLocationsPage() {
         city: location.city ?? '',
         state: location.state ?? '',
         pinCode: location.pinCode ?? '',
+        countryId: location.countryId ?? '',
+        stateId: location.stateId ?? '',
+        cityId: location.cityId ?? '',
       })}
       buildPayload={(values) => ({
         branchId: values.branchId,
@@ -124,6 +139,9 @@ export function WorkLocationsPage() {
         city: values.city?.trim() || null,
         state: values.state?.trim() || null,
         pinCode: values.pinCode?.trim() || null,
+        countryId: values.countryId || null,
+        stateId: values.stateId || null,
+        cityId: values.cityId || null,
       })}
     />
   )

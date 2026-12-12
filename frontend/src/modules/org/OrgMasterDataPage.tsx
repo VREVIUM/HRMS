@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Controller, useForm } from 'react-hook-form'
+import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -29,6 +29,8 @@ export interface MasterDataField {
   maxLength?: number
   hint?: string
   validate?: (value: string) => string | null
+  /** Keep the value in the form schema but render it through fieldRenderers. */
+  hidden?: boolean
 }
 
 export interface MasterDataColumn<T> {
@@ -62,6 +64,16 @@ interface OrgMasterDataPageProps<T extends MasterDataItem> {
   onAfterMutation?: () => Promise<unknown> | void
   /** Hide the page header when the page is rendered inside a tab. */
   embedded?: boolean
+  /** Replace a standard input with a composed control (for example geography). */
+  fieldRenderers?: Record<
+    string,
+    (context: {
+      values: Record<string, string>
+      setValue: (name: string, value: string) => void
+      error?: string
+      disabled: boolean
+    }) => ReactNode
+  >
 }
 
 export function OrgMasterDataPage<T extends MasterDataItem>({
@@ -83,6 +95,7 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
   buildPayload,
   onAfterMutation,
   embedded = false,
+  fieldRenderers = {},
 }: OrgMasterDataPageProps<T>) {
   const { user } = useAuth()
   const { confirm, dialog } = useConfirm()
@@ -133,11 +146,14 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
     control,
     handleSubmit: submitForm,
     reset,
+    setValue,
     formState: { errors },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: emptyValues,
   })
+
+  const watchedValues = useWatch({ control }) as Record<string, string>
 
   const listQuery = useQuery({
     queryKey: [queryKey, page, appliedSearch, filters],
@@ -428,6 +444,23 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {fields.map((field) => {
                 const error = errors[field.name]?.message as string | undefined
+                const customRenderer = fieldRenderers[field.name]
+                if (customRenderer) {
+                  return (
+                    <div key={field.name} className="sm:col-span-2">
+                      {customRenderer({
+                        values: watchedValues,
+                        setValue: (name, value) =>
+                          setValue(name, value, { shouldDirty: true, shouldValidate: true }),
+                        error,
+                        disabled: !canWrite,
+                      })}
+                    </div>
+                  )
+                }
+                if (field.hidden) {
+                  return null
+                }
                 if (field.type === 'select') {
                   return (
                     <Controller

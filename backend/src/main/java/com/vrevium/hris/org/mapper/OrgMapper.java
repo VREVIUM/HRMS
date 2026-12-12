@@ -83,6 +83,9 @@ public final class OrgMapper {
                 branch.getPinCode(),
                 branch.getCountry(),
                 branch.getTimezone(),
+                branch.getCountryId(),
+                branch.getStateId(),
+                branch.getCityId(),
                 branch.isActive(),
                 branch.getCreatedAt(),
                 branch.getUpdatedAt());
@@ -100,6 +103,9 @@ public final class OrgMapper {
                 workLocation.getCity(),
                 workLocation.getState(),
                 workLocation.getPinCode(),
+                workLocation.getCountryId(),
+                workLocation.getStateId(),
+                workLocation.getCityId(),
                 workLocation.isActive(),
                 workLocation.getCreatedAt(),
                 workLocation.getUpdatedAt());

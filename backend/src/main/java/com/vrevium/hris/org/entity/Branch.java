@@ -43,6 +43,15 @@ public class Branch extends BaseTenantEntity {
     @Column(name = "timezone", length = 50)
     private String timezone;
 
+    @Column(name = "country_id")
+    private UUID countryId;
+
+    @Column(name = "state_id")
+    private UUID stateId;
+
+    @Column(name = "city_id")
+    private UUID cityId;
+
     protected Branch() {
     }
 
@@ -57,6 +66,9 @@ public class Branch extends BaseTenantEntity {
             String pinCode,
             String country,
             String timezone,
+            UUID countryId,
+            UUID stateId,
+            UUID cityId,
             UUID actorId) {
         this.branchId = UUID.randomUUID();
         initializeCommon(tenantId, actorId);
@@ -69,6 +81,9 @@ public class Branch extends BaseTenantEntity {
         this.pinCode = pinCode;
         this.country = country;
         this.timezone = timezone;
+        this.countryId = countryId;
+        this.stateId = stateId;
+        this.cityId = cityId;
     }
 
     public void update(
@@ -81,6 +96,9 @@ public class Branch extends BaseTenantEntity {
             String pinCode,
             String country,
             String timezone,
+            UUID countryId,
+            UUID stateId,
+            UUID cityId,
             UUID actorId) {
         this.branchCode = branchCode;
         this.branchName = branchName;
@@ -91,6 +109,9 @@ public class Branch extends BaseTenantEntity {
         this.pinCode = pinCode;
         this.country = country;
         this.timezone = timezone;
+        this.countryId = countryId;
+        this.stateId = stateId;
+        this.cityId = cityId;
         touch(actorId);
     }
 
@@ -132,5 +153,17 @@ public class Branch extends BaseTenantEntity {
 
     public String getTimezone() {
         return timezone;
+    }
+
+    public UUID getCountryId() {
+        return countryId;
+    }
+
+    public UUID getStateId() {
+        return stateId;
+    }
+
+    public UUID getCityId() {
+        return cityId;
     }
 }

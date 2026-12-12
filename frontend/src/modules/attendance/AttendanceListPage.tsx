@@ -12,6 +12,7 @@ import { EmployeePicker } from '../../components/EmployeePicker'
 import { SelectField, TextAreaField, TextField } from '../../components/FormFields'
 import { StatusBadge } from '../../components/StatusBadge'
 import { Button } from '../../components/ui/Button'
+import { useCodeSetLabel } from '../platform/codeSetApi'
 import { DataTable, type Column, type DataTableSort } from '../../components/ui/DataTable'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { useToast } from '../../components/ui/toastContext'
@@ -95,6 +96,9 @@ const emptyEntry: EntryFormValues = {
 }
 
 export function AttendanceListPage() {
+  const resolveStatusLabel = useCodeSetLabel('ATTENDANCE_STATUS')
+  const displayStatusLabel = (status: string) =>
+    resolveStatusLabel(status, statusLabel(status))
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const { push } = useToast()
@@ -224,7 +228,7 @@ export function AttendanceListPage() {
       header: 'Status',
       sortable: true,
       render: (record) => (
-        <StatusBadge status={record.status} label={statusLabel(record.status)} />
+        <StatusBadge status={record.status} label={displayStatusLabel(record.status)} />
       ),
     },
     {
@@ -313,7 +317,7 @@ export function AttendanceListPage() {
                 value={selectedStatus}
                 onChange={(value) => setValue('status', value as EntryFormValues['status'])}
                 options={ATTENDANCE_STATUSES.filter((status) => status !== 'NOT_MARKED').map(
-                  (status) => ({ value: status, label: statusLabel(status) })
+                  (status) => ({ value: status, label: displayStatusLabel(status) })
                 )}
                 error={errors.status?.message}
               />
@@ -400,7 +404,7 @@ export function AttendanceListPage() {
               placeholder="All statuses"
               options={ATTENDANCE_STATUSES.map((status) => ({
                 value: status,
-                label: statusLabel(status),
+                label: displayStatusLabel(status),
               }))}
               onChange={(value) => {
                 setStatusFilter(value)

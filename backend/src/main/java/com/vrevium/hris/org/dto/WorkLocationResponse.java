@@ -14,6 +14,9 @@ public record WorkLocationResponse(
         String city,
         String state,
         String pinCode,
+        UUID countryId,
+        UUID stateId,
+        UUID cityId,
         boolean active,
         Instant createdAt,
         Instant updatedAt

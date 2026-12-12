@@ -8,6 +8,7 @@ import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { useAuth } from '../../auth/AuthContext'
 import { RequirePermission } from '../../components/RequirePermission'
 import { StatusBadge } from '../../components/StatusBadge'
+import { useCodeSetLabel } from '../platform/codeSetApi'
 import type { AttendanceRecord } from './types'
 import { checkIn, checkOut, fetchMyAttendance } from './api'
 import {
@@ -20,6 +21,9 @@ import {
 } from './format'
 
 export function MyAttendancePage() {
+  const resolveStatusLabel = useCodeSetLabel('ATTENDANCE_STATUS')
+  const displayStatusLabel = (status: string) =>
+    resolveStatusLabel(status, statusLabel(status))
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const [month, setMonth] = useState(currentMonthValue)
@@ -70,7 +74,7 @@ export function MyAttendancePage() {
       key: 'status',
       header: 'Status',
       render: (record) => (
-        <StatusBadge status={record.status} label={statusLabel(record.status)} />
+        <StatusBadge status={record.status} label={displayStatusLabel(record.status)} />
       ),
     },
     { key: 'checkIn', header: 'Check in', render: (record) => formatTime(record.checkInAt) },

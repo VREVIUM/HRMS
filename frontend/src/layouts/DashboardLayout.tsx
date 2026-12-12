@@ -389,6 +389,14 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         icon: FileText,
       },
       {
+        name: 'Notification Overrides',
+        iconClassName: 'text-sky-400',
+        href: '/dashboard/settings/notifications',
+        end: false,
+        permission: 'TENANT_NOTIFICATION_READ',
+        icon: Bell,
+      },
+      {
         name: 'Subscription & Usage',
         iconClassName: 'text-emerald-400',
         href: '/dashboard/settings/subscription',

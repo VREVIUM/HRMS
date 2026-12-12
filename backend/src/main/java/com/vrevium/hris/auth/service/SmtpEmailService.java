@@ -46,7 +46,7 @@ public class SmtpEmailService implements EmailService {
         String link = frontendBaseUrl + "/verify-email?token=" + rawToken;
         String name = user.getDisplayName();
         NotificationTemplateResolver.Rendered template = resolve(
-                "EMAIL_VERIFICATION", name, link, "24 hours");
+                user.getTenantId(), "EMAIL_VERIFICATION", name, link, "24 hours");
         send(user.getEmail(),
                 template == null ? "Verify your Vrevium HRIS email" : template.subject(),
                 template == null
@@ -61,7 +61,7 @@ public class SmtpEmailService implements EmailService {
         String link = frontendBaseUrl + "/reset-password?token=" + rawToken;
         String name = user.getDisplayName();
         NotificationTemplateResolver.Rendered template = resolve(
-                "PASSWORD_RESET", name, link, "60 minutes");
+                user.getTenantId(), "PASSWORD_RESET", name, link, "60 minutes");
         send(user.getEmail(),
                 template == null ? "Reset your Vrevium HRIS password" : template.subject(),
                 template == null
@@ -76,7 +76,7 @@ public class SmtpEmailService implements EmailService {
         String link = frontendBaseUrl + "/onboarding?token=" + rawToken;
         String name = user.getDisplayName();
         NotificationTemplateResolver.Rendered template = resolve(
-                "EMPLOYEE_ONBOARDING", name, link, "24 hours");
+                user.getTenantId(), "EMPLOYEE_ONBOARDING", name, link, "24 hours");
         send(user.getEmail(),
                 template == null ? "Welcome to Vrevium HRIS - set your password" : template.subject(),
                 template == null
@@ -88,11 +88,11 @@ public class SmtpEmailService implements EmailService {
     }
 
     private NotificationTemplateResolver.Rendered resolve(
-            String code, String name, String link, String expiry) {
+            java.util.UUID tenantId, String code, String name, String link, String expiry) {
         if (templateResolver == null) {
             return null;
         }
-        return templateResolver.resolve(code, "EMAIL", "en", java.util.Map.of(
+        return templateResolver.resolve(tenantId, code, "EMAIL", "en", java.util.Map.of(
                 "name", name,
                 "link", link,
                 "expiry", expiry)).orElse(null);

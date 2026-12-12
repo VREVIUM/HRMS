@@ -1600,3 +1600,51 @@ backfill. All statements are idempotent.
 `ck_audit_events_action` adds `TENANT_MASTERS_SEEDED`,
 `PLATFORM_MASTER_BROADCAST`, `ORG_EMPLOYMENT_TYPES_IMPORTED` and
 `LEAVE_TYPES_IMPORTED`.
+
+## Phase 15: Global Foundation Finalization (Delivered)
+
+Migrations `V75`–`V77` close the deferred notification, geography and auth-copy
+gaps. Legacy `emp_employees.gender` and
+`emp_employee_documents.document_type` columns remain for one more release.
+
+### V75 - Tenant notification overrides
+
+`vrmhr_sys.tenant_notification_templates` is the copy-on-write table:
+
+| Column group | Columns |
+| --- | --- |
+| Identity | `template_id` PK, `tenant_id` FK → `tenant_tenants`, `sys_template_id` FK → `sys_notification_templates` |
+| Copy | `subject_template`, `body_template` (both nullable; null inherits the platform value) |
+| Lifecycle | `status`, `is_active`, `is_deleted`, `deleted_by/at`, `row_version`, `remarks` |
+| Audit | `created_by/at`, `updated_by/at` |
+
+A partial unique index on `(tenant_id, sys_template_id)` keeps one live override
+per platform row. Empty bodies are rejected by a CHECK. The table has both
+`ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY`; the
+`tenant_notification_templates_tenant_policy` uses the standard
+`current_setting('app.tenant_id', true)` expression. The runtime role receives
+DML grants. `TENANT_NOTIFICATION_READ` and `TENANT_NOTIFICATION_WRITE` are
+granted to the platform `TENANT_ADMIN` role.
+
+### V76 - Branch and work-location geography
+
+* `org_branches` and `org_work_locations` gain nullable `country_id`, `state_id`,
+  `city_id` FKs to `sys_countries`, `sys_states` and `sys_cities`.
+* Each table gets supporting `(tenant_id, <fk>)` indexes.
+* The backfill loops tenants with `app.tenant_id` set, matches country ISO codes
+  and exact state/city names inside the parent scope, and copies a branch's
+  country to its work locations. Unmatched text stays NULL rather than being
+  guessed. All statements are idempotent.
+
+### V77 - Auth notification template seeds
+
+Seeds `EMAIL_VERIFICATION`, `PASSWORD_RESET` and `EMPLOYEE_ONBOARDING` into
+`sys_notification_templates` so tenant overrides have a platform row to point
+at. Existing platform rows are not overwritten.
+
+### Statutory leave provisioning
+
+No schema change was needed. `TenantMasterSeedService` already copies the
+`sys_leave_categories` starter policies, including `MATERNITY` (182 days) and
+`PATERNITY` (15 days), with `accrual_frequency = 'NONE'`. The Phase 15 check
+confirms the existing path remains idempotent.

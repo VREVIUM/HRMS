@@ -10,6 +10,7 @@ import { useAuth } from '../../auth/AuthContext'
 import { RequireAnyPermission } from '../../components/RequirePermission'
 import { SelectField, TextAreaField, TextField } from '../../components/FormFields'
 import { StatusBadge } from '../../components/StatusBadge'
+import { useCodeSetLabel } from '../platform/codeSetApi'
 import { correctAttendanceRecord, fetchAttendanceHistory, fetchAttendanceRecord } from './api'
 import { ATTENDANCE_STATUSES, PRESENCE_STATUSES, type AttendanceHistoryEntry } from './types'
 import { Card } from '../../components/ui/Card'
@@ -79,6 +80,9 @@ const emptyCorrection: CorrectionFormValues = {
 }
 
 export function AttendanceDetailPage() {
+  const resolveStatusLabel = useCodeSetLabel('ATTENDANCE_STATUS')
+  const displayStatusLabel = (status: string) =>
+    resolveStatusLabel(status, statusLabel(status))
   const { push } = useToast()
   const notifySuccess = (message: string) => {
     setSuccessMessage(message)
@@ -241,7 +245,7 @@ export function AttendanceDetailPage() {
                     {formatDate(record.attendanceDate)}
                   </p>
                 </div>
-                <StatusBadge status={record.status} label={statusLabel(record.status)} />
+                <StatusBadge status={record.status} label={displayStatusLabel(record.status)} />
               </div>
             </Card>
 
@@ -316,7 +320,7 @@ export function AttendanceDetailPage() {
                     }}
                     options={ATTENDANCE_STATUSES.filter(
                       (status) => status !== 'NOT_MARKED'
-                    ).map((status) => ({ value: status, label: statusLabel(status) }))}
+                    ).map((status) => ({ value: status, label: displayStatusLabel(status) }))}
                     error={errors.status?.message}
                   />
                   <TextField

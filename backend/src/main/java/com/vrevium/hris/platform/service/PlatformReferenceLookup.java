@@ -22,6 +22,50 @@ public class PlatformReferenceLookup {
         this.entityManager = entityManager;
     }
 
+    public UUID requireCountryById(UUID countryId) {
+        UUID id = single("""
+                SELECT country_id FROM vrmhr_sys.sys_countries
+                WHERE country_id = ?1 AND is_deleted = FALSE
+                """, countryId);
+        if (id == null) {
+            throw invalid("Unknown country");
+        }
+        return id;
+    }
+
+    public String countryIsoById(UUID countryId) {
+        List<?> rows = query("""
+                SELECT iso_code FROM vrmhr_sys.sys_countries
+                WHERE country_id = ?1 AND is_deleted = FALSE
+                """, countryId);
+        if (rows.isEmpty() || rows.get(0) == null) {
+            throw invalid("Unknown country");
+        }
+        return rows.get(0).toString();
+    }
+
+    public UUID requireStateForCountry(UUID countryId, UUID stateId) {
+        UUID id = single("""
+                SELECT state_id FROM vrmhr_sys.sys_states
+                WHERE state_id = ?1 AND country_id = ?2 AND is_deleted = FALSE
+                """, stateId, countryId);
+        if (id == null) {
+            throw invalid("The selected state does not belong to the selected country");
+        }
+        return id;
+    }
+
+    public UUID requireCityForState(UUID stateId, UUID cityId) {
+        UUID id = single("""
+                SELECT city_id FROM vrmhr_sys.sys_cities
+                WHERE city_id = ?1 AND state_id = ?2 AND is_deleted = FALSE
+                """, cityId, stateId);
+        if (id == null) {
+            throw invalid("The selected city does not belong to the selected state");
+        }
+        return id;
+    }
+
     public UUID requireCountry(String isoCode) {
         String code = normalize(isoCode);
         UUID id = single("""

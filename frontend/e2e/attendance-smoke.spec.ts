@@ -84,7 +84,7 @@ test.describe('@smoke Phase 6 attendance management', () => {
       timeout: 10000,
     })
     await expect(
-      page.locator('tbody').getByText('Half day', { exact: true })
+      page.locator('tbody').getByText('Half Day', { exact: true })
     ).toBeVisible()
 
     // Submit a regularization request.

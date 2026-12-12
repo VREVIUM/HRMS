@@ -592,7 +592,6 @@ export function EmployeeContactsSection({
 }
 
 const emptyDocument: Record<string, string> = {
-  documentType: '',
   documentCategoryId: '',
   documentName: '',
   documentUrl: '',
@@ -613,7 +612,6 @@ export function EmployeeDocumentsSection({
   const [values, setValues] = useState<Record<string, string>>({ ...emptyDocument })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [actionError, setActionError] = useState<string | null>(null)
-  const [editingLegacy, setEditingLegacy] = useState(false)
   const { confirm, dialog } = useConfirm()
 
   const query = useQuery({
@@ -661,7 +659,6 @@ export function EmployeeDocumentsSection({
 
   const openCreate = () => {
     setEditingId(null)
-    setEditingLegacy(false)
     setValues({ ...emptyDocument })
     setErrors({})
     setActionError(null)
@@ -670,9 +667,7 @@ export function EmployeeDocumentsSection({
 
   const openEdit = (document: EmployeeDocument) => {
     setEditingId(document.employeeDocumentId)
-    setEditingLegacy(!document.documentCategoryId)
     setValues({
-      documentType: document.documentType,
       documentCategoryId: document.documentCategoryId ?? '',
       documentName: document.documentName,
       documentUrl: document.documentUrl,
@@ -687,7 +682,7 @@ export function EmployeeDocumentsSection({
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
     const nextErrors: Record<string, string> = {}
-    if (!values.documentCategoryId && !(editingLegacy && values.documentType?.trim())) {
+    if (!values.documentCategoryId) {
       nextErrors.documentCategoryId = 'Document category is required'
     }
     if (!values.documentName?.trim()) nextErrors.documentName = 'Document name is required'
@@ -702,7 +697,6 @@ export function EmployeeDocumentsSection({
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) return
     saveMutation.mutate({
-      documentType: values.documentCategoryId ? undefined : values.documentType?.trim() || undefined,
       documentCategoryId: values.documentCategoryId || undefined,
       documentName: values.documentName?.trim() ?? '',
       documentUrl: values.documentUrl?.trim() ?? '',
@@ -741,19 +735,6 @@ export function EmployeeDocumentsSection({
                 setValues((current) => ({ ...current, documentCategoryId: value }))
               }
             />
-            {editingLegacy && !values.documentCategoryId && (
-              <TextField
-                label="Legacy document type *"
-                name="documentType"
-                value={values.documentType ?? ''}
-                maxLength={50}
-                placeholder="CONTRACT"
-                error={errors.documentType}
-                onChange={(event) =>
-                  setValues((current) => ({ ...current, documentType: event.target.value }))
-                }
-              />
-            )}
             <TextField
               label="Document name *"
               name="documentName"

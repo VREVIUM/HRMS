@@ -19,7 +19,7 @@ public interface WorkLocationRepository extends JpaRepository<WorkLocation, UUID
     @Query("""
             select w from WorkLocation w
             where w.isDeleted = false
-              and (:q is null
+              and (coalesce(:q, '') = ''
                    or lower(w.workLocationName) like :q
                    or lower(w.workLocationCode) like :q)
               and (:branchId is null or w.branchId = :branchId)

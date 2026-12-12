@@ -35,7 +35,7 @@ public class LoggingEmailService implements EmailService {
     @Override
     public void sendVerificationEmail(TenantUser user, String rawToken) {
         String link = frontendBaseUrl + "/verify-email?token=" + rawToken;
-        emailLinkLog.info("[{}] to={} link={}", subject("EMAIL_VERIFICATION",
+        emailLinkLog.info("[{}] to={} link={}", subject(user.getTenantId(), "EMAIL_VERIFICATION",
                 "Verify your Vrevium HRIS email"), user.getEmail(), link);
         captureService.record(user.getEmail(), "EMAIL_VERIFICATION", rawToken, link);
     }
@@ -43,7 +43,7 @@ public class LoggingEmailService implements EmailService {
     @Override
     public void sendPasswordResetEmail(TenantUser user, String rawToken) {
         String link = frontendBaseUrl + "/reset-password?token=" + rawToken;
-        emailLinkLog.info("[{}] to={} link={}", subject("PASSWORD_RESET",
+        emailLinkLog.info("[{}] to={} link={}", subject(user.getTenantId(), "PASSWORD_RESET",
                 "Reset your Vrevium HRIS password"), user.getEmail(), link);
         captureService.record(user.getEmail(), "PASSWORD_RESET", rawToken, link);
     }
@@ -51,13 +51,13 @@ public class LoggingEmailService implements EmailService {
     @Override
     public void sendOnboardingEmail(TenantUser user, String rawToken) {
         String link = frontendBaseUrl + "/onboarding?token=" + rawToken;
-        emailLinkLog.info("[{}] to={} link={}", subject("EMPLOYEE_ONBOARDING",
+        emailLinkLog.info("[{}] to={} link={}", subject(user.getTenantId(), "EMPLOYEE_ONBOARDING",
                 "Welcome to Vrevium HRIS - set your password"), user.getEmail(), link);
         captureService.record(user.getEmail(), "EMPLOYEE_ONBOARDING", rawToken, link);
     }
 
-    private String subject(String code, String fallback) {
-        return templateResolver.resolve(code, "EMAIL", "en", java.util.Map.of())
+    private String subject(java.util.UUID tenantId, String code, String fallback) {
+        return templateResolver.resolve(tenantId, code, "EMAIL", "en", java.util.Map.of())
                 .map(NotificationTemplateResolver.Rendered::subject)
                 .filter(value -> value != null && !value.isBlank())
                 .orElse(fallback);

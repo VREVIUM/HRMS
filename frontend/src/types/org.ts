@@ -90,6 +90,9 @@ export interface Branch extends OrgMasterBase {
   pinCode: string | null
   country: string | null
   timezone: string | null
+  countryId: string | null
+  stateId: string | null
+  cityId: string | null
 }
 
 export interface BranchRequest {
@@ -102,6 +105,9 @@ export interface BranchRequest {
   pinCode: string | null
   country: string | null
   timezone: string | null
+  countryId?: string | null
+  stateId?: string | null
+  cityId?: string | null
 }
 
 export interface WorkLocation extends OrgMasterBase {
@@ -115,6 +121,9 @@ export interface WorkLocation extends OrgMasterBase {
   city: string | null
   state: string | null
   pinCode: string | null
+  countryId?: string | null
+  stateId?: string | null
+  cityId?: string | null
 }
 
 export interface WorkLocationRequest {
@@ -126,6 +135,9 @@ export interface WorkLocationRequest {
   city: string | null
   state: string | null
   pinCode: string | null
+  countryId: string | null
+  stateId: string | null
+  cityId: string | null
 }
 
 export interface EmploymentType extends OrgMasterBase {

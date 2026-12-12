@@ -2513,3 +2513,75 @@ leave/attendance codes are available for senders added in a later phase.
 
 New audit actions: `TENANT_MASTERS_SEEDED`, `PLATFORM_MASTER_BROADCAST`,
 `ORG_EMPLOYMENT_TYPES_IMPORTED`, `LEAVE_TYPES_IMPORTED`.
+
+## Phase 15 Endpoints
+
+### Tenant notification overrides
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| GET | `/tenant/notifications/templates` | `TENANT_NOTIFICATION_READ` | Returns every platform template merged with this tenant's override |
+| POST | `/tenant/notifications/templates` | `TENANT_NOTIFICATION_WRITE` | Creates or upserts the override for `sysTemplateId`; `201 Created` |
+| PUT | `/tenant/notifications/templates/{sysTemplateId}` | `TENANT_NOTIFICATION_WRITE` | Upserts the override; `200 OK` |
+
+Payload:
+
+```json
+{
+  "sysTemplateId": "uuid",
+  "subjectTemplate": "Tenant subject for {{employeeName}}",
+  "bodyTemplate": "Tenant body for {{employeeName}}",
+  "active": true
+}
+```
+
+Response rows include both platform and effective copy:
+
+```json
+{
+  "templateId": "uuid-or-null",
+  "sysTemplateId": "uuid",
+  "templateCode": "LEAVE_APPROVED",
+  "channel": "EMAIL",
+  "locale": "en",
+  "description": "Sent when a leave request is approved",
+  "platformSubjectTemplate": "Your leave request was approved",
+  "platformBodyTemplate": "Hello {{employeeName}}...",
+  "subjectTemplate": "Tenant subject for {{employeeName}}",
+  "bodyTemplate": "Tenant body for {{employeeName}}",
+  "overridden": true,
+  "active": true,
+  "updatedAt": "2026-12-12T06:30:00Z"
+}
+```
+
+The override is resolved before the platform row by
+`NotificationTemplateResolver`. An empty subject/body inherits the platform
+field; an inactive override falls back to the platform row. Auth email sends now
+also pass the user's `tenantId`, so `EMAIL_VERIFICATION`, `PASSWORD_RESET` and
+`EMPLOYEE_ONBOARDING` overrides apply. The platform defaults for those three
+codes are seeded by V77.
+
+### Branch and work-location geography
+
+`BranchRequest`, `WorkLocationRequest`, their responses, and the organization
+profile request accept `countryId`, `stateId`, `cityId` in addition to the
+legacy text address fields. The branch service validates the chain with
+`PlatformReferenceLookup` and derives the two-letter `country` code from the
+country row. Invalid parent/child combinations return `400 VALIDATION_ERROR`.
+
+### Code-set labels
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| GET | `/reference/code-sets/{codeSetCode}` | authenticated | Returns `{ codeSet, codes: [{ code, label }] }` from `sys_codes` |
+
+The frontend attendance and employee status labels consume this endpoint and
+fall back to their existing local maps if it is unavailable. `CodeSetLabelResolver`
+is the backend source for the same labels.
+
+### Statutory provisioning
+
+Tenant provisioning continues to copy starter policies from
+`sys_leave_categories`, including maternity (182 days) and paternity (15 days),
+via `TenantMasterSeedService`. No API shape changed for this item.
