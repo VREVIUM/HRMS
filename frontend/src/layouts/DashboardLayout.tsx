@@ -397,6 +397,14 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         icon: Bell,
       },
       {
+        name: 'Roles & Permissions',
+        iconClassName: 'text-indigo-400',
+        href: '/dashboard/settings/roles',
+        end: false,
+        permission: 'TENANT_SETTINGS_MANAGE',
+        icon: ShieldCheck,
+      },
+      {
         name: 'Subscription & Usage',
         iconClassName: 'text-emerald-400',
         href: '/dashboard/settings/subscription',

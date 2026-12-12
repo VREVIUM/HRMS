@@ -128,9 +128,13 @@ class ShiftVisibilityIT extends ShiftITSupport {
     @Test
     void accountWithoutEmployeeProfileGetsNotFoundForMyShift() {
         Session admin = registerAndLogin("no-profile");
+        // The administrator now always has a profile, so the unlinked account
+        // must be an additional tenant user provisioned without an employee.
+        Session unlinked = createTenantUserWithRole(
+                admin, "unlinked-" + admin.slug() + "@example.com", "EMPLOYEE");
 
         ResponseEntity<JsonNode> me = exchange(
-                HttpMethod.GET, "/api/v1/shifts/me", null, admin.token());
+                HttpMethod.GET, "/api/v1/shifts/me", null, unlinked.token());
         assertThat(me.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(me.getBody().get("code").asText()).isEqualTo("NOT_FOUND");
     }

@@ -6853,6 +6853,70 @@
         },
         "type" : "object"
       },
+      "TenantRolePermissionResponse" : {
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "TenantRolePermissionsResponse" : {
+        "properties" : {
+          "permissionCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "permissions" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TenantRolePermissionResponse"
+            },
+            "type" : "array"
+          },
+          "roleCode" : {
+            "type" : "string"
+          },
+          "roleName" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "TenantRoleResponse" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "memberCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "permissionCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "roleCode" : {
+            "type" : "string"
+          },
+          "roleName" : {
+            "type" : "string"
+          },
+          "scope" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "TenantStatusUpdateRequest" : {
         "properties" : {
           "reason" : {
@@ -7682,7 +7746,7 @@
     },
     "/api/v1/attendance/missing-punches" : {
       "get" : {
-        "operationId" : "list_35",
+        "operationId" : "list_36",
         "parameters" : [ {
           "in" : "query",
           "name" : "from",
@@ -7772,7 +7836,7 @@
     },
     "/api/v1/attendance/overtime" : {
       "get" : {
-        "operationId" : "list_34",
+        "operationId" : "list_35",
         "parameters" : [ {
           "in" : "query",
           "name" : "employeeId",
@@ -10109,7 +10173,7 @@
     },
     "/api/v1/employees/{employeeId}/history" : {
       "get" : {
-        "operationId" : "list_33",
+        "operationId" : "list_34",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -10641,7 +10705,7 @@
     },
     "/api/v1/leave/balances" : {
       "get" : {
-        "operationId" : "list_32",
+        "operationId" : "list_33",
         "parameters" : [ {
           "in" : "query",
           "name" : "year",
@@ -16285,6 +16349,53 @@
           }
         },
         "tags" : [ "tenant-notification-controller" ]
+      }
+    },
+    "/api/v1/tenant/roles" : {
+      "get" : {
+        "operationId" : "list_32",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/TenantRoleResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tenant-role-controller" ]
+      }
+    },
+    "/api/v1/tenant/roles/{roleCode}/permissions" : {
+      "get" : {
+        "operationId" : "permissions",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "roleCode",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TenantRolePermissionsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tenant-role-controller" ]
       }
     },
     "/api/v1/tenant/subscription" : {

@@ -95,6 +95,14 @@ abstract class ShiftITSupport extends AbstractPostgresIT {
             String firstName,
             String lastName,
             String workLocationId) {
+        // Phase 16 auto-provisioned the administrator's employee profile, so a
+        // create with the session address resolves to that existing record.
+        if (officialEmail != null && officialEmail.equalsIgnoreCase(session.email())) {
+            ResponseEntity<JsonNode> me = exchange(
+                    HttpMethod.GET, "/api/v1/employees/me", null, session.token());
+            assertThat(me.getStatusCode()).isEqualTo(HttpStatus.OK);
+            return me.getBody().get("employeeId").asText();
+        }
         Map<String, Object> body = new HashMap<>();
         body.put("firstName", firstName);
         body.put("lastName", lastName);

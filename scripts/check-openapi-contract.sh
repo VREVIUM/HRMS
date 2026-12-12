@@ -104,7 +104,10 @@ CHANGED="$(
   } | sort -u
 )"
 
-if printf '%s\n' "$CHANGED" | grep -Fxq "$API_DESIGN"; then
+# Here-string instead of a pipe: `grep -q` exits at the first match, which
+# gives the writer SIGPIPE, and `pipefail` would turn that into a false
+# contract failure on large diffs.
+if grep -Fxq "$API_DESIGN" <<< "$CHANGED"; then
   echo "OpenAPI contract changed and ${API_DESIGN} was updated in the same change."
   git --no-pager diff --stat HEAD -- "$SNAPSHOT"
   exit 0

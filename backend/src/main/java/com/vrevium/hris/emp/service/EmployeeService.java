@@ -28,6 +28,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -131,6 +132,67 @@ public class EmployeeService {
             Employee employee = accessGuard.requireSelf(principal);
             return assembler.toDetail(employee);
         });
+    }
+
+    /**
+     * Phase 16: creates the employee profile for a self-registered tenant
+     * administrator inside the registration transaction. The record is created
+     * directly instead of through {@link #create(EmployeeRequest, AuthenticatedUser)}
+     * so the public request validation (joining-date lookahead, duplicate-email
+     * conflict) does not apply to trusted provisioning. An employee that already
+     * uses the sign-in email is linked instead of duplicated, so the tenant
+     * unique-email index stays satisfied.
+     */
+    public Employee provisionAdminEmployee(
+            UUID tenantId,
+            String fullName,
+            String email,
+            UUID tenantUserId,
+            UUID actorId) {
+        String officialEmail = EmpValidation.normalizeEmail(email);
+        if (officialEmail == null) {
+            throw OrgValidation.validationError("Official email is required");
+        }
+
+        Employee existing = employeeRepository.findActiveByOfficialEmail(officialEmail).orElse(null);
+        if (existing != null) {
+            if (existing.getTenantUserId() == null) {
+                existing.linkTenantUser(tenantUserId, actorId);
+                employeeRepository.saveAndFlush(existing);
+            }
+            return existing;
+        }
+
+        String[] names = splitFullName(fullName);
+        Employee employee = new Employee(
+                tenantId,
+                employeeCodeGenerator.nextCode(tenantId, actorId),
+                names[0],
+                null,
+                names[1],
+                null,
+                null,
+                null,
+                null,
+                null,
+                officialEmail,
+                null,
+                LocalDate.now(),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                actorId);
+        employee.linkTenantUser(tenantUserId, actorId);
+        employeeRepository.saveAndFlush(employee);
+
+        auditService.recordSystem(tenantId, "EMPLOYEE_CREATED", "EMPLOYEE",
+                employee.getEmployeeId(), Map.of("employeeCode", employee.getEmployeeCode()));
+        return employee;
     }
 
     public List<EmployeeSummaryResponse> myTeam(AuthenticatedUser principal) {
@@ -387,6 +449,16 @@ public class EmployeeService {
     private Employee loadActive(UUID employeeId) {
         return employeeRepository.findActiveById(employeeId)
                 .orElseThrow(() -> OrgValidation.notFound("Employee"));
+    }
+
+    /** First word becomes the first name; the remainder becomes the last name. */
+    private String[] splitFullName(String fullName) {
+        String normalized = EmpValidation.normalizeOptional(fullName);
+        if (normalized == null) {
+            return new String[]{"Tenant", "Administrator"};
+        }
+        String[] parts = normalized.split("\\s+", 2);
+        return new String[]{parts[0], parts.length > 1 ? parts[1] : ""};
     }
 
     private String normalizeCodeOrNull(String value) {

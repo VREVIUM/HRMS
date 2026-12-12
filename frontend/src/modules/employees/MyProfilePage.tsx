@@ -2,12 +2,19 @@ import { useQuery } from '@tanstack/react-query'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { isAxiosError } from 'axios'
 import { RequirePermission } from '../../components/RequirePermission'
+import { useAuth } from '../../auth/AuthContext'
 import { fetchMyProfile } from './api'
 import { EmployeeProfileCard } from './EmployeeProfileCard'
 import { EmployeeSubresources } from './EmployeeSubresources'
 import { Card } from '../../components/ui/Card'
 
 export function MyProfilePage() {
+  const { user } = useAuth()
+  // Tenant and HR administrators are the HR team, so the "Contact HR" copy is
+  // redundant for them; the linking guidance only targets EMPLOYEE accounts.
+  const isHrRole =
+    user?.roles.some((role) => role === 'TENANT_ADMIN' || role === 'HR_ADMIN') ?? false
+
   const profileQuery = useQuery({
     queryKey: ['employees', 'me'],
     queryFn: fetchMyProfile,
@@ -22,7 +29,14 @@ export function MyProfilePage() {
   return (
     <RequirePermission permission="EMPLOYEE_READ_SELF">
       <div className="max-w-5xl mx-auto space-y-4">
-        <PageHeader title="My Profile" description="Your employee record. Contact HR if any information needs correction." />
+        <PageHeader
+          title="My Profile"
+          description={
+            isHrRole
+              ? 'Your employee record.'
+              : 'Your employee record. Contact HR if any information needs correction.'
+          }
+        />
 
         {profileQuery.isLoading && (
           <Card className="p-6 text-text-secondary" padded={false}>
@@ -33,9 +47,9 @@ export function MyProfilePage() {
         {notLinked && (
           <Card className="p-6" padded={false}>
             <p className="text-text-secondary text-sm">
-              No employee profile is linked to your account yet. An employee record must use
-              your sign-in email as its official email. Please ask your HR administrator to
-              create or update it.
+              {isHrRole
+                ? 'No employee profile is linked to your account yet. Create your employee record from the Employees page so self-service pages can use it.'
+                : 'No employee profile is linked to your account yet. An employee record must use your sign-in email as its official email. Please ask your HR administrator to create or update it.'}
             </p>
           </Card>
         )}

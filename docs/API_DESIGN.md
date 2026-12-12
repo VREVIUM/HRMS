@@ -2585,3 +2585,79 @@ is the backend source for the same labels.
 Tenant provisioning continues to copy starter policies from
 `sys_leave_categories`, including maternity (182 days) and paternity (15 days),
 via `TenantMasterSeedService`. No API shape changed for this item.
+
+## Phase 16 Endpoints
+
+### Administrator employee auto-provisioning
+
+`POST /api/v1/auth/register` now creates the tenant administrator's employee
+profile in the same tenant transaction, after the `TENANT_ADMIN` role
+assignment. The profile uses:
+
+* `firstName`/`lastName` split from `adminFullName` (first word, remainder);
+* `officialEmail` = `adminEmail`, lower-cased;
+* `dateOfJoining` = the registration date;
+* `employmentStatus` = `ACTIVE`;
+* `tenant_user_id` = the new tenant user, so `GET /api/v1/employees/me` resolves
+  the record directly instead of falling back to an email match.
+
+The registration response is unchanged. Department, designation, employment
+type, work location, manager, contact number and demographics stay empty until
+HR edits the record. Provisioning bypasses the public request validation
+(joining-date lookahead and duplicate-email conflict) because the values are
+trusted; an existing employee with the same official email is linked instead of
+duplicated. Audit action: `EMPLOYEE_CREATED` with the generated employee code.
+
+`V78__tenant_admin_permission_parity.sql` grants `TENANT_ADMIN` the same
+permissions as `HR_ADMIN`, so the tenant administrator remains the
+highest-privilege tenant role (README §5.3).
+
+### Tenant roles (read-only)
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| GET | `/api/v1/tenant/roles` | `TENANT_SETTINGS_MANAGE` or `TENANT_USER_MANAGE` | Built-in roles in fixed order: `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER`, `EMPLOYEE` |
+| GET | `/api/v1/tenant/roles/{roleCode}/permissions` | `TENANT_SETTINGS_MANAGE` or `TENANT_USER_MANAGE` | Granular permission catalogue for one built-in role |
+
+Member counts are active `iam_user_role_assignments` rows for the authenticated
+tenant only. Permission counts exclude deleted permissions. The four roles are
+global reference rows, so this surface is deliberately read-only; an unknown or
+non-tenant role code returns `404 NOT_FOUND`.
+
+`GET /api/v1/tenant/roles`:
+
+```json
+[
+  {
+    "roleCode": "TENANT_ADMIN",
+    "roleName": "Tenant Administrator",
+    "type": "BUILT_IN",
+    "status": "ACTIVE",
+    "scope": "ENTIRE_COMPANY",
+    "permissionCount": 86,
+    "memberCount": 1,
+    "createdAt": "2026-12-02"
+  }
+]
+```
+
+`GET /api/v1/tenant/roles/TENANT_ADMIN/permissions`:
+
+```json
+{
+  "roleCode": "TENANT_ADMIN",
+  "roleName": "Tenant Administrator",
+  "permissionCount": 2,
+  "permissions": [
+    { "code": "EMPLOYEE_READ", "description": "View all employees in the tenant" },
+    { "code": "EMPLOYEE_WRITE", "description": "Create, update and delete employees" }
+  ]
+}
+```
+
+### Phase 16 errors
+
+| Status | Code | Cause |
+|--------|------|-------|
+| 403 | `FORBIDDEN` | The caller lacks `TENANT_SETTINGS_MANAGE` and `TENANT_USER_MANAGE`, or has no tenant context |
+| 404 | `NOT_FOUND` | The role code is not one of the four built-in tenant roles |

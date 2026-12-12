@@ -54,13 +54,11 @@ class DashboardPermissionIT extends DashboardITSupport {
                 "Nina",
                 "None");
 
-        // The seeded admin and HR roles also hold the team read codes, but
-        // neither has an employee row, so the manager dashboard is a 404 link
-        // response rather than an authority failure.
-        ResponseEntity<JsonNode> adminWithoutEmployee = dashboard(admin, "employee");
-        assertThat(adminWithoutEmployee.getStatusCode())
-                .isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(adminWithoutEmployee.getBody().get("canLink").asBoolean()).isFalse();
+        // Phase 16 auto-provisions the administrator's employee profile, so the
+        // employee dashboard now resolves instead of returning the link hint.
+        ResponseEntity<JsonNode> adminEmployeeDashboard = dashboard(admin, "employee");
+        assertThat(adminEmployeeDashboard.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(adminEmployeeDashboard.getBody().get("profile")).isNotNull();
         // The seeded HR role holds the team read codes and has an employee row,
         // so it reaches the manager endpoint and sees an empty team.
         ResponseEntity<JsonNode> hrManager = dashboard(hr, "manager");
@@ -131,8 +129,9 @@ class DashboardPermissionIT extends DashboardITSupport {
         JsonNode dashboard = adminDashboard(employeeOnly);
 
         assertThat(dashboard.get("employees")).isNotNull();
-        assertThat(dashboard.get("employees").get("totalEmployees").asLong()).isEqualTo(1);
-        assertThat(dashboard.get("setupProgress").get("employees").asLong()).isEqualTo(1);
+        // The administrator's auto-provisioned profile plus this user's profile.
+        assertThat(dashboard.get("employees").get("totalEmployees").asLong()).isEqualTo(2);
+        assertThat(dashboard.get("setupProgress").get("employees").asLong()).isEqualTo(2);
         assertThat(dashboard.get("recentActivity")).isNotNull();
         assertThat(isJsonNull(dashboard.get("attendanceTrend"))).isTrue();
         assertThat(isJsonNull(dashboard.get("leaveByType"))).isTrue();

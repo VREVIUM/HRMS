@@ -4,6 +4,7 @@ import com.vrevium.hris.att.service.AttendancePolicyService;
 import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.auth.service.AuthService;
 import com.vrevium.hris.auth.service.EmailService;
+import com.vrevium.hris.emp.service.EmployeeService;
 import com.vrevium.hris.exception.BusinessException;
 import com.vrevium.hris.org.entity.OrganizationProfile;
 import com.vrevium.hris.org.repository.OrganizationProfileRepository;
@@ -50,6 +51,7 @@ public class TenantService {
     private final PlatformDefaultsService platformDefaultsService;
     private final TenantSubscriptionService tenantSubscriptionService;
     private final TenantMasterSeedService tenantMasterSeedService;
+    private final EmployeeService employeeService;
 
     public TenantService(
             TenantRepository tenantRepository,
@@ -65,7 +67,8 @@ public class TenantService {
             AuditService auditService,
             PlatformDefaultsService platformDefaultsService,
             TenantSubscriptionService tenantSubscriptionService,
-            TenantMasterSeedService tenantMasterSeedService) {
+            TenantMasterSeedService tenantMasterSeedService,
+            EmployeeService employeeService) {
         this.tenantRepository = tenantRepository;
         this.tenantUserRepository = tenantUserRepository;
         this.tenantStatusHistoryRepository = tenantStatusHistoryRepository;
@@ -80,6 +83,7 @@ public class TenantService {
         this.platformDefaultsService = platformDefaultsService;
         this.tenantSubscriptionService = tenantSubscriptionService;
         this.tenantMasterSeedService = tenantMasterSeedService;
+        this.employeeService = employeeService;
     }
 
     /**
@@ -162,6 +166,12 @@ public class TenantService {
 
                 UUID tenantAdminRoleId = findGlobalRoleId(TENANT_ADMIN_ROLE_CODE);
                 insertRoleAssignment(tenantId, tenantUserId, tenantAdminRoleId, actorId);
+
+                // Phase 16: the tenant administrator is also an employee, so the
+                // self-service pages (profile, attendance, leave, shift) work from
+                // the first sign-in. This runs in the registration transaction.
+                employeeService.provisionAdminEmployee(
+                        tenantId, request.adminFullName(), adminEmail, tenantUserId, actorId);
 
                 auditService.recordSystem(tenantId, "TENANT_CREATED", "TENANT", tenantId,
                         Map.of("slug", slug));

@@ -96,12 +96,13 @@ class AdminDashboardIT extends DashboardITSupport {
         JsonNode dashboard = adminDashboard(admin);
 
         JsonNode setup = dashboard.get("setupProgress");
-        assertThat(setup.get("employees").asLong()).isEqualTo(8);
+        // Includes the auto-provisioned administrator profile.
+        assertThat(setup.get("employees").asLong()).isEqualTo(9);
         assertThat(setup.get("leaveTypes").asLong()).isEqualTo(1);
 
         JsonNode employees = dashboard.get("employees");
-        assertThat(employees.get("totalEmployees").asLong()).isEqualTo(8);
-        assertThat(employees.get("activeEmployees").asLong()).isEqualTo(6);
+        assertThat(employees.get("totalEmployees").asLong()).isEqualTo(9);
+        assertThat(employees.get("activeEmployees").asLong()).isEqualTo(7);
         assertThat(employees.get("inactiveEmployees").asLong()).isEqualTo(1);
         assertThat(employees.get("onNoticeEmployees").asLong()).isEqualTo(1);
         assertThat(employees.get("terminatedEmployees").asLong()).isZero();
@@ -123,7 +124,9 @@ class AdminDashboardIT extends DashboardITSupport {
         assertThat(attendance.get("onLeave").asLong()).isZero();
         assertThat(attendance.get("weeklyOff").asLong()).isEqualTo(1);
         assertThat(attendance.get("holiday").asLong()).isEqualTo(1);
-        assertThat(attendance.get("notMarked").asLong()).isEqualTo(1);
+        // The administrator has no attendance row today, so the derived
+        // remainder is the seeded NOT_MARKED employee plus the administrator.
+        assertThat(attendance.get("notMarked").asLong()).isEqualTo(2);
 
         JsonNode trend = dashboard.get("attendanceTrend");
         assertThat(trend.size()).isEqualTo(7);
@@ -175,7 +178,7 @@ class AdminDashboardIT extends DashboardITSupport {
         JsonNode dashboard = adminDashboard(admin);
 
         JsonNode setup = dashboard.get("setupProgress");
-        assertThat(setup.get("employees").asLong()).isZero();
+        assertThat(setup.get("employees").asLong()).isEqualTo(1);
         assertThat(setup.get("departments").asLong()).isZero();
         assertThat(setup.get("leaveTypes").asLong()).isZero();
         assertThat(setup.get("shifts").asLong()).isZero();
@@ -185,24 +188,28 @@ class AdminDashboardIT extends DashboardITSupport {
         assertThat(trend.get(6).get("date").asText()).isEqualTo(LocalDate.now().toString());
         for (JsonNode point : trend) {
             assertThat(point.get("present").asLong()).isZero();
-            assertThat(point.get("notMarked").asLong()).isZero();
+            // The administrator profile is the one active employee and has no rows.
+            assertThat(point.get("notMarked").asLong()).isEqualTo(1);
         }
         assertThat(dashboard.get("leaveByType")).isEmpty();
 
-        assertThat(dashboard.get("employees").get("totalEmployees").asLong()).isZero();
-        assertThat(dashboard.get("employees").get("activeEmployees").asLong()).isZero();
+        assertThat(dashboard.get("employees").get("totalEmployees").asLong()).isEqualTo(1);
+        assertThat(dashboard.get("employees").get("activeEmployees").asLong()).isEqualTo(1);
         assertThat(dashboard.get("employees").get("terminatedEmployees").asLong()).isZero();
         assertThat(dashboard.get("attendanceToday").get("present").asLong()).isZero();
         assertThat(dashboard.get("attendanceToday").get("absent").asLong()).isZero();
-        assertThat(dashboard.get("attendanceToday").get("notMarked").asLong()).isZero();
+        assertThat(dashboard.get("attendanceToday").get("notMarked").asLong()).isEqualTo(1);
         assertThat(dashboard.get("leave").get("pendingApprovals").asLong()).isZero();
         assertThat(dashboard.get("leave").get("approvedThisMonth").asLong()).isZero();
         assertThat(dashboard.get("upcomingHolidays")).isEmpty();
         assertThat(dashboard.get("pendingRegularizations").asLong()).isZero();
-        // Registration itself writes exactly one audit event for the new tenant.
-        assertThat(dashboard.get("recentActivity").size()).isEqualTo(1);
-        assertThat(dashboard.get("recentActivity").get(0).get("eventType").asText())
-                .isEqualTo("TENANT_CREATED");
+        // Registration writes the tenant event and the administrator profile event.
+        JsonNode emptyActivity = dashboard.get("recentActivity");
+        assertThat(emptyActivity.size()).isEqualTo(2);
+        List<String> emptyEventTypes = new ArrayList<>();
+        emptyActivity.forEach(node -> emptyEventTypes.add(node.get("eventType").asText()));
+        assertThat(emptyEventTypes).containsExactlyInAnyOrder(
+                "TENANT_CREATED", "EMPLOYEE_CREATED");
     }
 
     @Test
@@ -356,8 +363,9 @@ class AdminDashboardIT extends DashboardITSupport {
         JsonNode dashboardA = adminDashboard(adminA);
         JsonNode dashboardB = adminDashboard(adminB);
 
-        assertThat(dashboardA.get("employees").get("totalEmployees").asLong()).isEqualTo(1);
-        assertThat(dashboardB.get("employees").get("totalEmployees").asLong()).isEqualTo(1);
+        // Each tenant sees its own administrator profile plus the created employee.
+        assertThat(dashboardA.get("employees").get("totalEmployees").asLong()).isEqualTo(2);
+        assertThat(dashboardB.get("employees").get("totalEmployees").asLong()).isEqualTo(2);
         assertThat(dashboardA.get("attendanceToday").get("absent").asLong()).isZero();
         assertThat(dashboardB.get("attendanceToday").get("absent").asLong()).isEqualTo(1);
         assertThat(dashboardA.get("attendanceToday").get("present").asLong()).isZero();
