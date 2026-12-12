@@ -11,6 +11,7 @@ import { SelectField, TextField } from '../../components/FormFields'
 import type { PageResponse } from '../../types/auth'
 import type { Department, Designation, EmploymentType, WorkLocation } from '../../types/org'
 import type { EmployeeDetail, EmployeeRequest, EmployeeSummary } from '../../types/employee'
+import { fetchMasterRows } from '../platform/api'
 import { createEmployee, fetchEmployee, updateEmployee } from './api'
 import { Card } from '../../components/ui/Card'
 
@@ -31,6 +32,8 @@ const employeeSchema = z.object({
       'Date of birth must be in the past'
     ),
   gender: z.string(),
+  genderId: z.string(),
+  maritalStatusId: z.string(),
   personalEmail: optionalEmail,
   officialEmail: z
     .string()
@@ -63,6 +66,8 @@ const emptyEmployee: EmployeeFormValues = {
   lastName: '',
   dateOfBirth: '',
   gender: '',
+  genderId: '',
+  maritalStatusId: '',
   personalEmail: '',
   officialEmail: '',
   contactNumber: '',
@@ -77,7 +82,10 @@ const emptyEmployee: EmployeeFormValues = {
   profilePhotoUrl: '',
 }
 
-function toFormValues(employee: EmployeeDetail): EmployeeFormValues {
+function toFormValues(
+  employee: EmployeeDetail,
+  fallbackGenderId = ''
+): EmployeeFormValues {
   return {
     employeeCode: employee.employeeCode,
     firstName: employee.firstName,
@@ -85,6 +93,8 @@ function toFormValues(employee: EmployeeDetail): EmployeeFormValues {
     lastName: employee.lastName,
     dateOfBirth: employee.dateOfBirth ?? '',
     gender: employee.gender ?? '',
+    genderId: employee.genderId ?? fallbackGenderId,
+    maritalStatusId: employee.maritalStatusId ?? '',
     personalEmail: employee.personalEmail ?? '',
     officialEmail: employee.officialEmail,
     contactNumber: employee.contactNumber ?? '',
@@ -108,7 +118,9 @@ function employeePayload(values: EmployeeFormValues): EmployeeRequest {
     middleName: values.middleName.trim() || undefined,
     lastName: values.lastName.trim(),
     dateOfBirth: values.dateOfBirth || undefined,
-    gender: values.gender || undefined,
+    gender: values.genderId ? undefined : values.gender || undefined,
+    genderId: values.genderId || undefined,
+    maritalStatusId: values.maritalStatusId || undefined,
     personalEmail: values.personalEmail.trim() || undefined,
     officialEmail: values.officialEmail.trim(),
     contactNumber: values.contactNumber.trim() || undefined,
@@ -198,6 +210,23 @@ export function EmployeeFormPage() {
       (employee) => employee.employeeId
     ).filter((option) => option.value !== employeeId)
 
+  const gendersQuery = useQuery({
+    queryKey: ['platform-genders'],
+    queryFn: () => fetchMasterRows('genders'),
+  })
+  const maritalStatusesQuery = useQuery({
+    queryKey: ['platform-marital-statuses'],
+    queryFn: () => fetchMasterRows('marital-statuses'),
+  })
+
+  const genderRows = gendersQuery.data
+  const genders = (genderRows ?? [])
+    .filter((row) => row.active)
+    .map((row) => ({ value: row.id, label: row.name }))
+  const maritalStatuses = (maritalStatusesQuery.data ?? [])
+    .filter((row) => row.active)
+    .map((row) => ({ value: row.id, label: row.name }))
+
   const {
     register,
     handleSubmit,
@@ -210,6 +239,8 @@ export function EmployeeFormPage() {
     defaultValues: emptyEmployee,
   })
 
+  const genderId = useWatch({ control, name: 'genderId' })
+  const maritalStatusId = useWatch({ control, name: 'maritalStatusId' })
   const departmentId = useWatch({ control, name: 'departmentId' })
   const designationId = useWatch({ control, name: 'designationId' })
   const reportingManagerId = useWatch({ control, name: 'reportingManagerId' })
@@ -218,9 +249,12 @@ export function EmployeeFormPage() {
 
   useEffect(() => {
     if (employeeQuery.data) {
-      reset(toFormValues(employeeQuery.data))
+      const legacyGenderId = (genderRows ?? []).find(
+        (row) => row.code === employeeQuery.data?.gender
+      )?.id
+      reset(toFormValues(employeeQuery.data, legacyGenderId ?? ''))
     }
-  }, [employeeQuery.data, reset])
+  }, [employeeQuery.data, genderRows, reset])
 
   const saveMutation = useMutation({
     mutationFn: async (values: EmployeeFormValues) => {
@@ -319,18 +353,22 @@ export function EmployeeFormPage() {
                 error={errors.dateOfBirth?.message}
                 {...register('dateOfBirth')}
               />
-              <label className="block text-sm font-medium text-text-secondary">
-                Gender
-                <select
-                  className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
-                  {...register('gender')}
-                >
-                  <option value="">Not specified</option>
-                  <option value="MALE">Male</option>
-                  <option value="FEMALE">Female</option>
-                  <option value="OTHER">Other</option>
-                </select>
-              </label>
+              <SelectField
+                label="Gender"
+                name="genderId"
+                value={genderId ?? ''}
+                options={genders}
+                placeholder="Not specified"
+                onChange={(value) => setValue('genderId', value)}
+              />
+              <SelectField
+                label="Marital status"
+                name="maritalStatusId"
+                value={maritalStatusId ?? ''}
+                options={maritalStatuses}
+                placeholder="Not specified"
+                onChange={(value) => setValue('maritalStatusId', value)}
+              />
               <TextField
                 label="Personal email"
                 type="email"

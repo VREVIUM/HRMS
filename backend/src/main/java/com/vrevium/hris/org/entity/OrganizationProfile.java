@@ -49,6 +49,15 @@ public class OrganizationProfile extends BaseTenantEntity {
     @Column(name = "country", nullable = false, length = 2)
     private String country;
 
+    @Column(name = "country_id")
+    private UUID countryId;
+
+    @Column(name = "state_id")
+    private UUID stateId;
+
+    @Column(name = "city_id")
+    private UUID cityId;
+
     @Column(name = "currency", nullable = false, length = 3)
     private String currency;
 
@@ -125,6 +134,9 @@ public class OrganizationProfile extends BaseTenantEntity {
             String state,
             String pinCode,
             String country,
+            UUID countryId,
+            UUID stateId,
+            UUID cityId,
             String currency,
             String timezone,
             String dateFormat,
@@ -144,6 +156,9 @@ public class OrganizationProfile extends BaseTenantEntity {
         this.state = state;
         this.pinCode = pinCode;
         this.country = country;
+        this.countryId = countryId;
+        this.stateId = stateId;
+        this.cityId = cityId;
         this.currency = currency;
         this.timezone = timezone;
         this.dateFormat = dateFormat;
@@ -212,6 +227,18 @@ public class OrganizationProfile extends BaseTenantEntity {
 
     public String getCountry() {
         return country;
+    }
+
+    public UUID getCountryId() {
+        return countryId;
+    }
+
+    public UUID getStateId() {
+        return stateId;
+    }
+
+    public UUID getCityId() {
+        return cityId;
     }
 
     public String getCurrency() {

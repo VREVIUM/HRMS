@@ -85,11 +85,17 @@ public class AttendanceRecord extends BaseTenantEntity {
     @Column(name = "check_out_at")
     private Instant checkOutAt;
 
-    @Column(name = "check_in_source", length = 10)
+    @Column(name = "check_in_source", length = 40)
     private String checkInSource;
 
-    @Column(name = "check_out_source", length = 10)
+    @Column(name = "check_out_source", length = 40)
     private String checkOutSource;
+
+    @Column(name = "check_in_punch_type_id")
+    private UUID checkInPunchTypeId;
+
+    @Column(name = "check_out_punch_type_id")
+    private UUID checkOutPunchTypeId;
 
     @Column(name = "break_minutes", nullable = false)
     private int breakMinutes;
@@ -165,6 +171,12 @@ public class AttendanceRecord extends BaseTenantEntity {
         touch(actorId);
     }
 
+    /** Links the governed punch-type masters while keeping the code snapshot. */
+    public void linkPunchTypes(UUID checkInPunchTypeId, UUID checkOutPunchTypeId) {
+        this.checkInPunchTypeId = checkInPunchTypeId;
+        this.checkOutPunchTypeId = checkOutPunchTypeId;
+    }
+
     public UUID getAttendanceId() {
         return attendanceId;
     }
@@ -227,6 +239,14 @@ public class AttendanceRecord extends BaseTenantEntity {
 
     public String getCheckOutSource() {
         return checkOutSource;
+    }
+
+    public UUID getCheckInPunchTypeId() {
+        return checkInPunchTypeId;
+    }
+
+    public UUID getCheckOutPunchTypeId() {
+        return checkOutPunchTypeId;
     }
 
     public int getBreakMinutes() {

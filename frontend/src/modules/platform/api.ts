@@ -225,6 +225,14 @@ export async function fetchMasterRows(path: string): Promise<MasterRow[]> {
   return response.data
 }
 
+export function fetchDocumentCategories(): Promise<MasterRow[]> {
+  return fetchMasterRows('document-categories')
+}
+
+export function fetchMasterOptions(rows: MasterRow[]): Array<{ value: string; label: string }> {
+  return rows.map((row) => ({ value: row.id, label: row.name }))
+}
+
 export async function fetchPlans(): Promise<SubscriptionPlan[]> {
   const response = await api.get<SubscriptionPlan[]>('/platform/subscription-plans')
   return response.data

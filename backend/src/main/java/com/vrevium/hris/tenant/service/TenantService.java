@@ -49,6 +49,7 @@ public class TenantService {
     private final AuditService auditService;
     private final PlatformDefaultsService platformDefaultsService;
     private final TenantSubscriptionService tenantSubscriptionService;
+    private final TenantMasterSeedService tenantMasterSeedService;
 
     public TenantService(
             TenantRepository tenantRepository,
@@ -63,7 +64,8 @@ public class TenantService {
             AttendancePolicyService attendancePolicyService,
             AuditService auditService,
             PlatformDefaultsService platformDefaultsService,
-            TenantSubscriptionService tenantSubscriptionService) {
+            TenantSubscriptionService tenantSubscriptionService,
+            TenantMasterSeedService tenantMasterSeedService) {
         this.tenantRepository = tenantRepository;
         this.tenantUserRepository = tenantUserRepository;
         this.tenantStatusHistoryRepository = tenantStatusHistoryRepository;
@@ -77,6 +79,7 @@ public class TenantService {
         this.auditService = auditService;
         this.platformDefaultsService = platformDefaultsService;
         this.tenantSubscriptionService = tenantSubscriptionService;
+        this.tenantMasterSeedService = tenantMasterSeedService;
     }
 
     /**
@@ -131,6 +134,10 @@ public class TenantService {
                                 (short) defaults.defaultWorkingDays())));
 
                 attendancePolicyService.createDefaultForTenant(tenantId, actorId);
+
+                // Phase 14: copy the platform HR baseline so the tenant can
+                // create employees and leave requests immediately.
+                tenantMasterSeedService.seedDefaults(tenantId, actorId);
 
                 // Phase 11: every new tenant starts on a TRIAL subscription linked
                 // to the platform default plan, with usage meters initialised.

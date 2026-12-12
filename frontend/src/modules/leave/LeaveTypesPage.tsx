@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
+import { api } from '../../services/api'
 import { useAuth } from '../../auth/AuthContext'
 import { RequirePermission } from '../../components/RequirePermission'
 import { useConfirm } from '../../components/ui/useConfirm'
@@ -124,6 +125,30 @@ export function LeaveTypesPage() {
     onError: (error) => {
       setSuccessMessage(null)
       notifyFailure(error, 'Unable to save the leave type.', setFormError)
+    },
+  })
+
+  const importMutation = useMutation({
+    mutationFn: async () => {
+      const response = await api.post<{ inserted: number; skipped: number }>(
+        '/leave/types/import-platform-defaults'
+      )
+      return response.data
+    },
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ['leave-types'] })
+      queryClient.invalidateQueries({ queryKey: ['leave-policies'] })
+      push({
+        tone: 'success',
+        title: `${result.inserted} leave types imported.`,
+        description:
+          result.skipped > 0
+            ? `${result.skipped} already existed and were left unchanged.`
+            : undefined,
+      })
+    },
+    onError: (error) => {
+      notifyFailure(error, 'Unable to import platform defaults.', setFormError)
     },
   })
 
@@ -302,7 +327,19 @@ export function LeaveTypesPage() {
           error={typesQuery.isError ? typesQuery.error : undefined}
           onRetry={() => typesQuery.refetch()}
           caption="Leave types"
-          empty={{ title: 'No leave types configured yet.' }}
+          empty={{
+            title: 'No leave types configured yet.',
+            description: 'Start from the platform baseline or create a custom type.',
+            action:
+              canWrite
+                ? {
+                    label: importMutation.isPending
+                      ? 'Importing...'
+                      : 'Import platform defaults',
+                    onClick: () => importMutation.mutate(),
+                  }
+                : undefined,
+          }}
         />
       </div>
     </RequirePermission>

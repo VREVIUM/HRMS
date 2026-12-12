@@ -12,6 +12,7 @@ import com.vrevium.hris.org.repository.EmploymentTypeRepository;
 import com.vrevium.hris.org.validation.OrgValidation;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
+import com.vrevium.hris.tenant.service.TenantMasterSeedService;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
@@ -26,18 +27,40 @@ public class EmploymentTypeService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final AuditService auditService;
+    private final TenantMasterSeedService masterSeedService;
 
     public EmploymentTypeService(
             EmploymentTypeRepository employmentTypeRepository,
             OrgReferenceGuard referenceGuard,
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
-            AuditService auditService) {
+            AuditService auditService,
+            TenantMasterSeedService masterSeedService) {
         this.employmentTypeRepository = employmentTypeRepository;
         this.referenceGuard = referenceGuard;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
         this.auditService = auditService;
+        this.masterSeedService = masterSeedService;
+    }
+
+    /** Recovery path for tenants that already created their own employment types. */
+    public Map<String, Integer> importPlatformDefaults(AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            TenantMasterSeedService.SeedResult result = masterSeedService.seedMissing(
+                    tenantId, actorId,
+                    java.util.EnumSet.of(TenantMasterSeedService.MasterKind.EMPLOYMENT_TYPES));
+            int skipped = (int) Math.max(0,
+                    masterSeedService.countActivePlatformMasters(
+                            TenantMasterSeedService.MasterKind.EMPLOYMENT_TYPES)
+                            - result.employmentTypesInserted());
+            auditService.record("ORG_EMPLOYMENT_TYPES_IMPORTED", "EMPLOYMENT_TYPE", tenantId,
+                    Map.of("inserted", result.employmentTypesInserted(), "skipped", skipped));
+            return Map.of("inserted", result.employmentTypesInserted(), "skipped", skipped);
+        });
     }
 
     public PageResponse<EmploymentTypeResponse> list(

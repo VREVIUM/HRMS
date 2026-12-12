@@ -31,11 +31,16 @@ public final class EmpMapper {
             UUID workLocationId,
             String workLocationName,
             UUID branchId,
-            String branchName
+            String branchName,
+            String genderCode,
+            String genderName,
+            String maritalStatusCode,
+            String maritalStatusName
     ) {
         public static LookupNames empty() {
             return new LookupNames(
-                    null, null, null, null, null, null, null, null, null, null, null, null);
+                    null, null, null, null, null, null, null, null, null, null, null, null,
+                    null, null, null, null);
         }
     }
 
@@ -74,6 +79,12 @@ public final class EmpMapper {
                 employee.getLastName(),
                 employee.getDateOfBirth(),
                 employee.getGender(),
+                employee.getGenderId(),
+                names.genderCode(),
+                names.genderName(),
+                employee.getMaritalStatusId(),
+                names.maritalStatusCode(),
+                names.maritalStatusName(),
                 employee.getPersonalEmail(),
                 employee.getOfficialEmail(),
                 employee.getContactNumber(),
@@ -129,10 +140,18 @@ public final class EmpMapper {
     }
 
     public static EmployeeDocumentResponse toResponse(EmployeeDocument document) {
+        return toResponse(document, null, null);
+    }
+
+    public static EmployeeDocumentResponse toResponse(
+            EmployeeDocument document, String categoryCode, String categoryName) {
         return new EmployeeDocumentResponse(
                 document.getEmployeeDocumentId(),
                 document.getEmployeeId(),
                 document.getDocumentType(),
+                document.getDocumentCategoryId(),
+                categoryCode,
+                categoryName,
                 document.getDocumentName(),
                 document.getDocumentUrl(),
                 document.getIssuedDate(),

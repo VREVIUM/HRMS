@@ -17,6 +17,9 @@ import com.vrevium.hris.org.repository.EmploymentTypeRepository;
 import com.vrevium.hris.org.repository.WorkLocationRepository;
 import com.vrevium.hris.org.service.OrgChartRefresher;
 import com.vrevium.hris.org.validation.OrgValidation;
+import com.vrevium.hris.platform.entity.SysGender;
+import com.vrevium.hris.platform.repository.SysGenderRepository;
+import com.vrevium.hris.platform.repository.SysMaritalStatusRepository;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.beans.factory.annotation.Value;
@@ -40,6 +43,8 @@ public class EmployeeService {
     private final DesignationRepository designationRepository;
     private final EmploymentTypeRepository employmentTypeRepository;
     private final WorkLocationRepository workLocationRepository;
+    private final SysGenderRepository genderRepository;
+    private final SysMaritalStatusRepository maritalStatusRepository;
     private final EmployeeCodeGenerator employeeCodeGenerator;
     private final EmployeeViewAssembler assembler;
     private final EmployeeAccessGuard accessGuard;
@@ -56,6 +61,8 @@ public class EmployeeService {
             DesignationRepository designationRepository,
             EmploymentTypeRepository employmentTypeRepository,
             WorkLocationRepository workLocationRepository,
+            SysGenderRepository genderRepository,
+            SysMaritalStatusRepository maritalStatusRepository,
             EmployeeCodeGenerator employeeCodeGenerator,
             EmployeeViewAssembler assembler,
             EmployeeAccessGuard accessGuard,
@@ -70,6 +77,8 @@ public class EmployeeService {
         this.designationRepository = designationRepository;
         this.employmentTypeRepository = employmentTypeRepository;
         this.workLocationRepository = workLocationRepository;
+        this.genderRepository = genderRepository;
+        this.maritalStatusRepository = maritalStatusRepository;
         this.employeeCodeGenerator = employeeCodeGenerator;
         this.assembler = assembler;
         this.accessGuard = accessGuard;
@@ -165,7 +174,9 @@ public class EmployeeService {
                     EmpValidation.normalizeOptional(request.middleName()),
                     EmpValidation.normalizeName(request.lastName()),
                     request.dateOfBirth(),
-                    EmpValidation.normalizeGender(request.gender()),
+                    deriveLegacyGender(request),
+                    request.genderId(),
+                    request.maritalStatusId(),
                     EmpValidation.normalizeEmail(request.personalEmail()),
                     officialEmail,
                     EmpValidation.normalizeOptional(request.contactNumber()),
@@ -218,7 +229,9 @@ public class EmployeeService {
                     EmpValidation.normalizeOptional(request.middleName()),
                     EmpValidation.normalizeName(request.lastName()),
                     request.dateOfBirth(),
-                    EmpValidation.normalizeGender(request.gender()),
+                    deriveLegacyGender(request),
+                    request.genderId(),
+                    request.maritalStatusId(),
                     EmpValidation.normalizeEmail(request.personalEmail()),
                     officialEmail,
                     EmpValidation.normalizeOptional(request.contactNumber()),
@@ -303,6 +316,16 @@ public class EmployeeService {
                 .findActiveById(request.workLocationId()).isEmpty()) {
             throw OrgValidation.validationError("Work location does not exist in this tenant");
         }
+        if (request.genderId() != null && genderRepository.findById(request.genderId())
+                .filter(gender -> !gender.isDeleted() && gender.isActive()).isEmpty()) {
+            throw OrgValidation.validationError("Gender does not exist in the global masters");
+        }
+        if (request.maritalStatusId() != null && maritalStatusRepository
+                .findById(request.maritalStatusId())
+                .filter(status -> !status.isDeleted() && status.isActive()).isEmpty()) {
+            throw OrgValidation.validationError(
+                    "Marital status does not exist in the global masters");
+        }
         if (request.reportingManagerId() != null) {
             if (request.reportingManagerId().equals(employeeId)) {
                 throw OrgValidation.validationError("An employee cannot report to themselves");
@@ -334,6 +357,31 @@ public class EmployeeService {
                     ? null
                     : employeeRepository.findActiveById(next).orElse(null);
         }
+    }
+
+    /**
+     * Keeps the legacy gender column in step with the selected platform master
+     * so the existing CHECK constraint and exported reports keep working.
+     */
+    private String deriveLegacyGender(EmployeeRequest request) {
+        String legacy = EmpValidation.normalizeGender(request.gender());
+        if (request.genderId() == null) {
+            return legacy;
+        }
+        SysGender gender = genderRepository.findById(request.genderId())
+                .filter(value -> !value.isDeleted() && value.isActive())
+                .orElseThrow(() -> OrgValidation.validationError(
+                        "Gender does not exist in the global masters"));
+        String derived = switch (gender.getCode()) {
+            case "MALE" -> "MALE";
+            case "FEMALE" -> "FEMALE";
+            default -> "OTHER";
+        };
+        if (legacy != null && !legacy.equals(derived)) {
+            throw OrgValidation.validationError(
+                    "The legacy gender value does not match the selected gender");
+        }
+        return derived;
     }
 
     private Employee loadActive(UUID employeeId) {

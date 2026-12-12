@@ -6,6 +6,8 @@ import { useConfirm } from '../../components/ui/useConfirm'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { SelectField, TextField } from '../../components/FormFields'
+import { Combobox } from '../../components/ui/Combobox'
+import { fetchDocumentCategories } from '../platform/api'
 import type {
   Address,
   AddressRequest,
@@ -613,6 +615,7 @@ export function EmployeeContactsSection({
 
 const emptyDocument: Record<string, string> = {
   documentType: '',
+  documentCategoryId: '',
   documentName: '',
   documentUrl: '',
   issuedDate: '',
@@ -632,12 +635,21 @@ export function EmployeeDocumentsSection({
   const [values, setValues] = useState<Record<string, string>>({ ...emptyDocument })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [actionError, setActionError] = useState<string | null>(null)
+  const [editingLegacy, setEditingLegacy] = useState(false)
   const { confirm, dialog } = useConfirm()
 
   const query = useQuery({
     queryKey: ['employee-documents', employeeId],
     queryFn: () => fetchDocuments(employeeId),
   })
+
+  const categoriesQuery = useQuery({
+    queryKey: ['platform-document-categories'],
+    queryFn: fetchDocumentCategories,
+  })
+  const categoryOptions = (categoriesQuery.data ?? [])
+    .filter((category) => category.active)
+    .map((category) => ({ value: category.id, label: category.name }))
 
   const saveMutation = useMutation({
     mutationFn: async (payload: EmployeeDocumentRequest) => {
@@ -671,6 +683,7 @@ export function EmployeeDocumentsSection({
 
   const openCreate = () => {
     setEditingId(null)
+    setEditingLegacy(false)
     setValues({ ...emptyDocument })
     setErrors({})
     setActionError(null)
@@ -679,8 +692,10 @@ export function EmployeeDocumentsSection({
 
   const openEdit = (document: EmployeeDocument) => {
     setEditingId(document.employeeDocumentId)
+    setEditingLegacy(!document.documentCategoryId)
     setValues({
       documentType: document.documentType,
+      documentCategoryId: document.documentCategoryId ?? '',
       documentName: document.documentName,
       documentUrl: document.documentUrl,
       issuedDate: document.issuedDate ?? '',
@@ -694,7 +709,9 @@ export function EmployeeDocumentsSection({
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
     const nextErrors: Record<string, string> = {}
-    if (!values.documentType?.trim()) nextErrors.documentType = 'Document type is required'
+    if (!values.documentCategoryId && !(editingLegacy && values.documentType?.trim())) {
+      nextErrors.documentCategoryId = 'Document category is required'
+    }
     if (!values.documentName?.trim()) nextErrors.documentName = 'Document name is required'
     if (!values.documentUrl?.trim()) nextErrors.documentUrl = 'Document URL is required'
     if (
@@ -707,7 +724,8 @@ export function EmployeeDocumentsSection({
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) return
     saveMutation.mutate({
-      documentType: values.documentType?.trim() ?? '',
+      documentType: values.documentCategoryId ? undefined : values.documentType?.trim() || undefined,
+      documentCategoryId: values.documentCategoryId || undefined,
       documentName: values.documentName?.trim() ?? '',
       documentUrl: values.documentUrl?.trim() ?? '',
       issuedDate: values.issuedDate || undefined,
@@ -733,17 +751,31 @@ export function EmployeeDocumentsSection({
           className="border border-border-default rounded-lg p-4 space-y-4"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <TextField
-              label="Document type *"
-              name="documentType"
-              value={values.documentType ?? ''}
-              maxLength={50}
-              placeholder="CONTRACT"
-              error={errors.documentType}
-              onChange={(event) =>
-                setValues((current) => ({ ...current, documentType: event.target.value }))
+            <Combobox
+              label="Document category *"
+              name="documentCategoryId"
+              value={values.documentCategoryId ?? ''}
+              options={categoryOptions}
+              placeholder="Select a category"
+              loading={categoriesQuery.isLoading}
+              error={errors.documentCategoryId}
+              onChange={(value) =>
+                setValues((current) => ({ ...current, documentCategoryId: value }))
               }
             />
+            {editingLegacy && !values.documentCategoryId && (
+              <TextField
+                label="Legacy document type *"
+                name="documentType"
+                value={values.documentType ?? ''}
+                maxLength={50}
+                placeholder="CONTRACT"
+                error={errors.documentType}
+                onChange={(event) =>
+                  setValues((current) => ({ ...current, documentType: event.target.value }))
+                }
+              />
+            )}
             <TextField
               label="Document name *"
               name="documentName"
@@ -813,7 +845,7 @@ export function EmployeeDocumentsSection({
                 <p className="font-medium text-text-primary">
                   {document.documentName}{' '}
                   <span className="text-xs font-mono text-text-muted">
-                    {document.documentType}
+                    {document.documentCategoryName ?? document.documentType}
                   </span>
                 </p>
                 <a

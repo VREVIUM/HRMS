@@ -1543,3 +1543,60 @@ maternity), maps existing policies to categories, seeds the
 a default workflow for existing policies, and adds the Phase 13 audit actions
 and `SHIFT_SWAP_CREATE` / `SHIFT_SWAP_REVIEW` permissions. The script is
 idempotent.
+
+## Phase 14: Global Master Synchronization (Delivered)
+
+Migrations `V72`–`V74` bridge the platform masters and tenant provisioning.
+
+### V72 - Global master links
+
+Pattern A (tenant copies keep provenance):
+
+* `vrmhr_org.org_employment_types.sys_employment_type_id` ->
+  `vrmhr_sys.sys_employment_types`, with a partial unique index on
+  `(tenant_id, sys_employment_type_id)` for non-deleted rows.
+* `vrmhr_lev.lev_leave_types.sys_leave_category_id` ->
+  `vrmhr_sys.sys_leave_categories`, with the same partial unique rule.
+
+Pattern B (live platform references):
+
+* `vrmhr_emp.emp_employees.gender_id` -> `sys_genders`; the legacy `gender`
+  string is retained and derived from the master (`MALE`/`FEMALE`/`OTHER`).
+  `marital_status_id` already existed from V52.
+* `vrmhr_att.att_records.check_in_punch_type_id` and
+  `check_out_punch_type_id` -> `sys_punch_types`. The legacy source columns
+  widen to `VARCHAR(40)`; the hardcoded value CHECKs become null-pair CHECKs so
+  the FK is authoritative and a status/timestamp mismatch is still rejected.
+* `vrmhr_org.org_organization_profiles.country_id`, `state_id` and `city_id` ->
+  `sys_countries`, `sys_states`, `sys_cities`. The text columns remain for
+  reporting.
+* `sys_genders` gains `OTHER` (sort order 45) so every legacy value has a row.
+* `sys_leave_categories` gains `default_entitlement_days` and
+  `seed_default_policy`; the CHECK allows a seeded policy only with a positive
+  entitlement up to 365 days. Starter values: earned 18, sick 12, casual 12,
+  maternity 182, paternity 15, bereavement 5, marriage 5, study 10. Compensatory
+  and unpaid stay type-only.
+
+### V73 - Backfill and existing-tenant seeding
+
+Because tenant tables use `FORCE ROW LEVEL SECURITY`, the migration loops every
+non-deleted tenant and sets `app.tenant_id` transaction-locally before each
+backfill. All statements are idempotent.
+
+* Employment-type and leave-type provenance is linked by matching code (leave
+  types also match by name). Only the oldest unlinked duplicate is linked, and a
+  row is never linked when another row already claims that platform id.
+* `gender_id` is linked by exact legacy code; unknown values stay `NULL`.
+* Punch-type ids are linked from the normalized source codes.
+* Document categories normalize free text (`ID Proof`, `id-proof`, `ID_PROOF`)
+  and leave unmatched rows `NULL` for review.
+* Profile geography links only exact ISO/name matches inside the parent scope.
+* A tenant master table is seeded only when it has zero rows including
+  soft-deleted rows. Empty tenants receive the active employment types, leave
+  types, and starter policies for categories with `seed_default_policy = TRUE`.
+
+### V74 - Audit actions
+
+`ck_audit_events_action` adds `TENANT_MASTERS_SEEDED`,
+`PLATFORM_MASTER_BROADCAST`, `ORG_EMPLOYMENT_TYPES_IMPORTED` and
+`LEAVE_TYPES_IMPORTED`.

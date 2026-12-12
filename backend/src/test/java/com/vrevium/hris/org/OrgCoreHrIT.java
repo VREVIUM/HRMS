@@ -415,7 +415,7 @@ class OrgCoreHrIT extends AbstractPostgresIT {
                 HttpMethod.POST,
                 new HttpEntity<>(
                         Map.of(
-                                "email", "platform.admin@vrevium.local",
+                                "email", "vrevium@gmail.com",
                                 "password", platformAdminPassword),
                         jsonHeaders(null)),
                 LoginResponse.class);

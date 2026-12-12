@@ -212,6 +212,9 @@
                              the shared integration suite disables it so parallel
                              auth flows are not throttled. -->
                         <RATE_LIMIT_ENABLED>false</RATE_LIMIT_ENABLED>
+                        <!-- Most integration suites start from an empty tenant.
+                             The provisioning-seed test opts back in explicitly. -->
+                        <app.master.seed.enabled>false</app.master.seed.enabled>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>

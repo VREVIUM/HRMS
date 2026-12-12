@@ -73,6 +73,13 @@ public class EmploymentTypeController {
         return employmentTypeService.get(employmentTypeId, principal);
     }
 
+    @PostMapping("/import-platform-defaults")
+    @PreAuthorize("hasAuthority('ORG_EMPLOYMENT_TYPE_WRITE')")
+    public Map<String, Integer> importPlatformDefaults(
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return employmentTypeService.importPlatformDefaults(principal);
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('ORG_EMPLOYMENT_TYPE_WRITE')")

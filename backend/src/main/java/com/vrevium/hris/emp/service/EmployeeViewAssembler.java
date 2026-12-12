@@ -15,6 +15,10 @@ import com.vrevium.hris.org.repository.DepartmentRepository;
 import com.vrevium.hris.org.repository.DesignationRepository;
 import com.vrevium.hris.org.repository.EmploymentTypeRepository;
 import com.vrevium.hris.org.repository.WorkLocationRepository;
+import com.vrevium.hris.platform.entity.SysGender;
+import com.vrevium.hris.platform.entity.SysMaritalStatus;
+import com.vrevium.hris.platform.repository.SysGenderRepository;
+import com.vrevium.hris.platform.repository.SysMaritalStatusRepository;
 import org.springframework.stereotype.Component;
 
 import java.util.Collection;
@@ -40,6 +44,8 @@ public class EmployeeViewAssembler {
     private final EmploymentTypeRepository employmentTypeRepository;
     private final WorkLocationRepository workLocationRepository;
     private final BranchRepository branchRepository;
+    private final SysGenderRepository genderRepository;
+    private final SysMaritalStatusRepository maritalStatusRepository;
 
     public EmployeeViewAssembler(
             EmployeeRepository employeeRepository,
@@ -47,13 +53,17 @@ public class EmployeeViewAssembler {
             DesignationRepository designationRepository,
             EmploymentTypeRepository employmentTypeRepository,
             WorkLocationRepository workLocationRepository,
-            BranchRepository branchRepository) {
+            BranchRepository branchRepository,
+            SysGenderRepository genderRepository,
+            SysMaritalStatusRepository maritalStatusRepository) {
         this.employeeRepository = employeeRepository;
         this.departmentRepository = departmentRepository;
         this.designationRepository = designationRepository;
         this.employmentTypeRepository = employmentTypeRepository;
         this.workLocationRepository = workLocationRepository;
         this.branchRepository = branchRepository;
+        this.genderRepository = genderRepository;
+        this.maritalStatusRepository = maritalStatusRepository;
     }
 
     public EmployeeSummaryResponse toSummary(Employee employee) {
@@ -76,6 +86,9 @@ public class EmployeeViewAssembler {
         UUID branchId = location == null ? null : location.getBranchId();
         Branch branch = branchId == null ? null : context.branches().get(branchId);
         Employee manager = context.employees().get(employee.getReportingManagerId());
+        SysGender gender = context.genders().get(employee.getGenderId());
+        SysMaritalStatus maritalStatus =
+                context.maritalStatuses().get(employee.getMaritalStatusId());
 
         return new EmpMapper.LookupNames(
                 employee.getDepartmentId(),
@@ -89,7 +102,11 @@ public class EmployeeViewAssembler {
                 employee.getWorkLocationId(),
                 location == null ? null : location.getWorkLocationName(),
                 branchId,
-                branch == null ? null : branch.getBranchName());
+                branch == null ? null : branch.getBranchName(),
+                gender == null ? null : gender.getCode(),
+                gender == null ? null : gender.getName(),
+                maritalStatus == null ? null : maritalStatus.getCode(),
+                maritalStatus == null ? null : maritalStatus.getName());
     }
 
     private LookupContext contextFor(Collection<Employee> employees) {
@@ -101,6 +118,8 @@ public class EmployeeViewAssembler {
         Set<UUID> employmentTypeIds = ids(employees, Employee::getEmploymentTypeId);
         Set<UUID> locationIds = ids(employees, Employee::getWorkLocationId);
         Set<UUID> managerIds = ids(employees, Employee::getReportingManagerId);
+        Set<UUID> genderIds = ids(employees, Employee::getGenderId);
+        Set<UUID> maritalStatusIds = ids(employees, Employee::getMaritalStatusId);
 
         Map<UUID, Department> departments = departmentRepository.findAllById(departmentIds).stream()
                 .filter(department -> !department.isDeleted())
@@ -121,6 +140,14 @@ public class EmployeeViewAssembler {
         Map<UUID, Branch> branches = branchRepository.findAllById(branchIds).stream()
                 .filter(branch -> !branch.isDeleted())
                 .collect(Collectors.toMap(Branch::getBranchId, Function.identity()));
+        Map<UUID, SysGender> genders = genderRepository.findAllById(genderIds).stream()
+                .filter(gender -> !gender.isDeleted())
+                .collect(Collectors.toMap(SysGender::getGenderId, Function.identity()));
+        Map<UUID, SysMaritalStatus> maritalStatuses =
+                maritalStatusRepository.findAllById(maritalStatusIds).stream()
+                        .filter(status -> !status.isDeleted())
+                        .collect(Collectors.toMap(
+                                SysMaritalStatus::getMaritalStatusId, Function.identity()));
 
         Set<UUID> missingManagerIds = new LinkedHashSet<>(managerIds);
         missingManagerIds.removeAll(employeeIds);
@@ -135,7 +162,8 @@ public class EmployeeViewAssembler {
         }
 
         return new LookupContext(
-                departments, designations, employmentTypes, locations, branches, employeeMap);
+                departments, designations, employmentTypes, locations, branches,
+                genders, maritalStatuses, employeeMap);
     }
 
     private static Set<UUID> ids(Collection<Employee> employees, Function<Employee, UUID> extractor) {
@@ -155,6 +183,8 @@ public class EmployeeViewAssembler {
             Map<UUID, EmploymentType> employmentTypes,
             Map<UUID, WorkLocation> workLocations,
             Map<UUID, Branch> branches,
+            Map<UUID, SysGender> genders,
+            Map<UUID, SysMaritalStatus> maritalStatuses,
             Map<UUID, Employee> employees) {
     }
 }

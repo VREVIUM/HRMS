@@ -107,8 +107,16 @@
             "format" : "date-time",
             "type" : "string"
           },
+          "checkInPunchTypeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
           "checkOutAt" : {
             "format" : "date-time",
+            "type" : "string"
+          },
+          "checkOutPunchTypeId" : {
+            "format" : "uuid",
             "type" : "string"
           },
           "remarks" : {
@@ -220,8 +228,16 @@
             "format" : "date-time",
             "type" : "string"
           },
+          "checkInPunchTypeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
           "checkOutAt" : {
             "format" : "date-time",
+            "type" : "string"
+          },
+          "checkOutPunchTypeId" : {
+            "format" : "uuid",
             "type" : "string"
           },
           "employeeId" : {
@@ -486,11 +502,19 @@
             "format" : "date-time",
             "type" : "string"
           },
+          "checkInPunchTypeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
           "checkInSource" : {
             "type" : "string"
           },
           "checkOutAt" : {
             "format" : "date-time",
+            "type" : "string"
+          },
+          "checkOutPunchTypeId" : {
+            "format" : "uuid",
             "type" : "string"
           },
           "checkOutSource" : {
@@ -1843,7 +1867,27 @@
           "gender" : {
             "type" : "string"
           },
+          "genderCode" : {
+            "type" : "string"
+          },
+          "genderId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "genderName" : {
+            "type" : "string"
+          },
           "lastName" : {
+            "type" : "string"
+          },
+          "maritalStatusCode" : {
+            "type" : "string"
+          },
+          "maritalStatusId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "maritalStatusName" : {
             "type" : "string"
           },
           "middleName" : {
@@ -1894,6 +1938,10 @@
       },
       "EmployeeDocumentRequest" : {
         "properties" : {
+          "documentCategoryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
           "documentName" : {
             "maxLength" : 200,
             "minLength" : 0,
@@ -1918,13 +1966,23 @@
             "type" : "string"
           }
         },
-        "required" : [ "documentName", "documentType", "documentUrl" ],
+        "required" : [ "documentName", "documentUrl" ],
         "type" : "object"
       },
       "EmployeeDocumentResponse" : {
         "properties" : {
           "createdAt" : {
             "format" : "date-time",
+            "type" : "string"
+          },
+          "documentCategoryCode" : {
+            "type" : "string"
+          },
+          "documentCategoryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "documentCategoryName" : {
             "type" : "string"
           },
           "documentName" : {
@@ -2120,9 +2178,17 @@
             "pattern" : "^$|MALE|FEMALE|OTHER",
             "type" : "string"
           },
+          "genderId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
           "lastName" : {
             "maxLength" : 100,
             "minLength" : 0,
+            "type" : "string"
+          },
+          "maritalStatusId" : {
+            "format" : "uuid",
             "type" : "string"
           },
           "middleName" : {
@@ -4394,10 +4460,18 @@
           "city" : {
             "type" : "string"
           },
+          "cityId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
           "contactNumber" : {
             "type" : "string"
           },
           "country" : {
+            "type" : "string"
+          },
+          "countryId" : {
+            "format" : "uuid",
             "type" : "string"
           },
           "createdAt" : {
@@ -4435,6 +4509,10 @@
             "type" : "string"
           },
           "state" : {
+            "type" : "string"
+          },
+          "stateId" : {
+            "format" : "uuid",
             "type" : "string"
           },
           "tenantId" : {
@@ -11430,6 +11508,28 @@
         "tags" : [ "leave-type-controller" ]
       }
     },
+    "/api/v1/leave/types/import-platform-defaults" : {
+      "post" : {
+        "operationId" : "importPlatformDefaults_1",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : {
+                    "format" : "int32",
+                    "type" : "integer"
+                  },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "leave-type-controller" ]
+      }
+    },
     "/api/v1/leave/types/{leaveTypeId}" : {
       "delete" : {
         "operationId" : "delete_11",
@@ -12599,6 +12699,28 @@
               }
             },
             "description" : "Created"
+          }
+        },
+        "tags" : [ "employment-type-controller" ]
+      }
+    },
+    "/api/v1/org/employment-types/import-platform-defaults" : {
+      "post" : {
+        "operationId" : "importPlatformDefaults",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : {
+                    "format" : "int32",
+                    "type" : "integer"
+                  },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
           }
         },
         "tags" : [ "employment-type-controller" ]
@@ -14028,6 +14150,90 @@
         "tags" : [ "platform-master-data-controller" ]
       }
     },
+    "/api/v1/platform/document-categories" : {
+      "get" : {
+        "operationId" : "listDocumentCategories",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/MasterResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      },
+      "post" : {
+        "operationId" : "createDocumentCategory",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MasterRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MasterResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      }
+    },
+    "/api/v1/platform/document-categories/{id}" : {
+      "put" : {
+        "operationId" : "updateDocumentCategory",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MasterRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MasterResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-master-data-controller" ]
+      }
+    },
     "/api/v1/platform/employment-types" : {
       "get" : {
         "operationId" : "listEmploymentTypes",
@@ -14446,6 +14652,33 @@
           }
         },
         "tags" : [ "platform-master-data-controller" ]
+      }
+    },
+    "/api/v1/platform/masters/{master}/broadcast" : {
+      "post" : {
+        "operationId" : "broadcast",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "master",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : { },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-master-broadcast-controller" ]
       }
     },
     "/api/v1/platform/notification-templates" : {

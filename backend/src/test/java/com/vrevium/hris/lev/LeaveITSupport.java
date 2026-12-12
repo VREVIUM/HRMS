@@ -295,12 +295,13 @@ public abstract class LeaveITSupport extends AttendanceITSupport {
         owner.update("""
                 INSERT INTO vrmhr_att.att_records
                     (attendance_id, tenant_id, employee_id, attendance_date,
-                     attendance_status, check_in_at, break_minutes, late_minutes,
+                     attendance_status, check_in_at, check_in_source,
+                     break_minutes, late_minutes,
                      early_departure_minutes, status, is_active, is_deleted,
                      created_by, updated_by)
                 VALUES
-                    (gen_random_uuid(), ?, ?::uuid, ?, 'PRESENT', now(), 0, 0, 0,
-                     1, TRUE, FALSE, ?, ?)
+                    (gen_random_uuid(), ?, ?::uuid, ?, 'PRESENT', now(), 'HR_MANUAL',
+                     0, 0, 0, 1, TRUE, FALSE, ?, ?)
                 """, tenantId, employeeId, date, SYSTEM_ACTOR, SYSTEM_ACTOR);
     }
 

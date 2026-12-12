@@ -24,6 +24,8 @@ public record AttendanceRecordResponse(
         Instant checkOutAt,
         String checkInSource,
         String checkOutSource,
+        UUID checkInPunchTypeId,
+        UUID checkOutPunchTypeId,
         int breakMinutes,
         Integer workedMinutes,
         int lateMinutes,

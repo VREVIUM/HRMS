@@ -2449,3 +2449,67 @@ overlaps and respect the attendance policy's notice and monthly limits.
 
 Leave policies also accept an optional `leaveCategoryId` from
 `GET /platform/leave-categories` for statutory reporting.
+
+## Phase 14 Endpoints
+
+Provisioning copies the platform HR baseline into every new tenant in the same
+registration transaction. Existing tenants can import missing rows or a
+platform administrator can broadcast explicitly. Neither import nor broadcast
+updates or deletes tenant-owned rows.
+
+### Tenant import (recovery path)
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| POST | `/org/employment-types/import-platform-defaults` | `ORG_EMPLOYMENT_TYPE_WRITE` | Inserts missing active platform employment types; returns `{ "inserted": n, "skipped": m }` |
+| POST | `/leave/types/import-platform-defaults` | `LEAVE_TYPE_WRITE` | Inserts missing active leave types plus starter policies for `seed_default_policy`; same response shape |
+
+Both endpoints are idempotent and write `ORG_EMPLOYMENT_TYPES_IMPORTED` /
+`LEAVE_TYPES_IMPORTED` (plus `TENANT_MASTERS_SEEDED` when rows were added).
+
+### Platform broadcast
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| POST | `/platform/masters/{master}/broadcast` | `PLATFORM_ADMIN` | `master` = `EMPLOYMENT_TYPES` or `LEAVE_TYPES`; processes live tenants page by page |
+
+Response:
+
+```json
+{
+  "master": "EMPLOYMENT_TYPES",
+  "tenantsScanned": 12,
+  "tenantsUpdated": 3,
+  "rowsInserted": 9,
+  "failures": []
+}
+```
+
+One tenant transaction is opened per tenant. Per-tenant failures are reported in
+`failures`; other tenants continue. The action writes
+`PLATFORM_MASTER_BROADCAST` and a per-tenant `TENANT_MASTERS_SEEDED` event for
+every tenant that changed.
+
+### Pattern B masters and DTO changes
+
+| Area | Change |
+| --- | --- |
+| Document categories | `GET/POST/PUT /platform/document-categories`; reads accept `EMPLOYEE_READ`, writes require `PLATFORM_ADMIN` |
+| Gender | `EmployeeRequest.genderId`, `EmployeeDetailResponse.genderId/genderCode/genderName`; the legacy `gender` is derived from the selected master |
+| Marital status | `EmployeeRequest.maritalStatusId` and detail `maritalStatusId/maritalStatusCode/maritalStatusName`; employee and family values are validated against active masters |
+| Documents | `EmployeeDocumentRequest.documentCategoryId` and optional `documentType`; the response adds category id/code/name. A blank type is derived from the category name |
+| Attendance | `AttendanceManualEntryRequest` and `AttendanceCorrectionRequest` accept optional `checkInPunchTypeId` / `checkOutPunchTypeId`; the service derives the source code and rejects unknown ids. Responses include both ids |
+| Org profile | `country`, `state`, `city`, `currency`, `timezone` and `dateFormat` are validated against `vrmhr_sys`; profile reads also return `countryId`, `stateId`, `cityId` |
+
+Validation failures use the existing `VALIDATION_ERROR` / `400` convention.
+
+### Notification template resolver
+
+`NotificationTemplateResolver` reads `sys_notification_templates` by
+`(templateCode, channel, locale)`, falls back to locale `en`, then to the
+caller's hardcoded copy. Tokens use `{{placeholder}}` substitution. The SMTP and
+logging email services resolve their account-email copy through it; the seeded
+leave/attendance codes are available for senders added in a later phase.
+
+New audit actions: `TENANT_MASTERS_SEEDED`, `PLATFORM_MASTER_BROADCAST`,
+`ORG_EMPLOYMENT_TYPES_IMPORTED`, `LEAVE_TYPES_IMPORTED`.

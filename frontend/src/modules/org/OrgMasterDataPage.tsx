@@ -45,6 +45,8 @@ interface OrgMasterDataPageProps<T extends MasterDataItem> {
   title: string
   description: string
   endpoint: string
+  /** Optional recovery endpoint that copies missing platform defaults. */
+  importEndpoint?: string
   idKey: keyof T & string
   queryKey: string
   entityLabel: string
@@ -66,6 +68,7 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
   title,
   description,
   endpoint,
+  importEndpoint,
   idKey,
   queryKey,
   entityLabel,
@@ -157,6 +160,33 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
     await queryClient.invalidateQueries({ queryKey: [queryKey] })
     await onAfterMutation?.()
   }
+
+  const importMutation = useMutation({
+    mutationFn: async () => {
+      const response = await api.post<{ inserted: number; skipped: number }>(
+        importEndpoint as string
+      )
+      return response.data
+    },
+    onSuccess: async (result) => {
+      push({
+        tone: 'success',
+        title: `${result.inserted} ${entityLabelPlural.toLowerCase()} imported.`,
+        description:
+          result.skipped > 0
+            ? `${result.skipped} already existed and were left unchanged.`
+            : undefined,
+      })
+      await invalidate()
+    },
+    onError: (error) => {
+      push({
+        tone: 'error',
+        title: 'Unable to import platform defaults',
+        description: apiErrorMessage(error, 'The import did not complete.'),
+      })
+    },
+  })
 
   const saveMutation = useMutation({
     mutationFn: async (formValues: Record<string, string>) => {
@@ -471,7 +501,16 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
           caption={entityLabelPlural}
           empty={{
             title: `No ${entityLabelPlural.toLowerCase()} found.`,
-            description: 'Adjust the search or add the first record.',
+            description: 'Adjust the search, add the first record, or import the platform baseline.',
+            action:
+              importEndpoint && canWrite
+                ? {
+                    label: importMutation.isPending
+                      ? 'Importing...'
+                      : 'Import platform defaults',
+                    onClick: () => importMutation.mutate(),
+                  }
+                : undefined,
           }}
           pagination={
             listQuery.data

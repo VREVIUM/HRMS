@@ -9,6 +9,7 @@ import com.vrevium.hris.org.entity.OrganizationProfile;
 import com.vrevium.hris.org.mapper.OrgMapper;
 import com.vrevium.hris.org.repository.OrganizationProfileRepository;
 import com.vrevium.hris.org.validation.OrgValidation;
+import com.vrevium.hris.platform.service.PlatformReferenceLookup;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.http.HttpStatus;
@@ -25,16 +26,19 @@ public class OrganizationProfileService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final AuditService auditService;
+    private final PlatformReferenceLookup referenceLookup;
 
     public OrganizationProfileService(
             OrganizationProfileRepository profileRepository,
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
-            AuditService auditService) {
+            AuditService auditService,
+            PlatformReferenceLookup referenceLookup) {
         this.profileRepository = profileRepository;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
         this.auditService = auditService;
+        this.referenceLookup = referenceLookup;
     }
 
     public OrganizationProfileResponse get(AuthenticatedUser principal) {
@@ -52,6 +56,26 @@ public class OrganizationProfileService {
         return transactionCallback.executeInTenant(tenantId, () -> {
             OrganizationProfile profile = loadProfile(tenantId);
 
+            String country = OrgValidation.normalizeCountry(request.country());
+            String currency = request.currency() == null || request.currency().isBlank()
+                    ? profile.getCurrency()
+                    : request.currency().trim().toUpperCase(Locale.ROOT);
+            String timezone = request.timezone().trim();
+            String dateFormat = request.dateFormat().trim();
+            String state = OrgValidation.normalizeOptional(request.state());
+            String city = OrgValidation.normalizeOptional(request.city());
+
+            var countryId = referenceLookup.requireCountry(country);
+            var stateId = state == null ? null : referenceLookup.requireState(countryId, state);
+            var cityId = city == null ? null : referenceLookup.requireCity(
+                    stateId == null
+                            ? throwCityWithoutState()
+                            : stateId,
+                    city);
+            referenceLookup.requireCurrency(currency);
+            referenceLookup.requireTimezone(timezone);
+            referenceLookup.requireDateFormat(dateFormat);
+
             profile.update(
                     OrgValidation.normalizeOptional(request.legalName()),
                     OrgValidation.normalizeOptional(request.logoUrl()),
@@ -60,15 +84,16 @@ public class OrganizationProfileService {
                     OrgValidation.normalizeOptional(request.contactNumber()),
                     OrgValidation.normalizeOptional(request.addressLine1()),
                     OrgValidation.normalizeOptional(request.addressLine2()),
-                    OrgValidation.normalizeOptional(request.city()),
-                    OrgValidation.normalizeOptional(request.state()),
+                    city,
+                    state,
                     OrgValidation.normalizeOptional(request.pinCode()),
-                    OrgValidation.normalizeCountry(request.country()),
-                    request.currency() == null || request.currency().isBlank()
-                            ? profile.getCurrency()
-                            : request.currency().trim().toUpperCase(Locale.ROOT),
-                    request.timezone().trim(),
-                    request.dateFormat().trim(),
+                    country,
+                    countryId,
+                    stateId,
+                    cityId,
+                    currency,
+                    timezone,
+                    dateFormat,
                     request.weekStart().shortValue(),
                     request.financialYearStartMonth().shortValue(),
                     request.defaultWorkingDays().shortValue(),
@@ -89,6 +114,13 @@ public class OrganizationProfileService {
                         HttpStatus.NOT_FOUND,
                         "NOT_FOUND",
                         "Organization profile was not found"));
+    }
+
+    private UUID throwCityWithoutState() {
+        throw new BusinessException(
+                HttpStatus.BAD_REQUEST,
+                "VALIDATION_ERROR",
+                "A state is required when a city is provided");
     }
 
     private String normalizeEmail(String value) {

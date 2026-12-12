@@ -15,6 +15,7 @@ import { Button } from '../../components/ui/Button'
 import { DataTable, type Column, type DataTableSort } from '../../components/ui/DataTable'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { useToast } from '../../components/ui/toastContext'
+import { fetchMasterRows } from '../platform/api'
 import { createAttendanceRecord, fetchAttendanceRecords } from './api'
 import {
   ATTENDANCE_STATUSES,
@@ -111,6 +112,20 @@ export function AttendanceListPage() {
     field: 'date',
     direction: 'desc',
   })
+
+  const punchTypesQuery = useQuery({
+    queryKey: ['platform-punch-types'],
+    queryFn: () => fetchMasterRows('punch-types'),
+  })
+  const punchTypes = Array.isArray(punchTypesQuery.data) ? punchTypesQuery.data : []
+  const checkInSourceLabels: Record<string, string> = {
+    ...CHECK_IN_SOURCE_LABELS,
+    ...Object.fromEntries(
+      punchTypes
+        .filter((type) => type.active)
+        .map((type) => [type.code, type.name])
+    ),
+  }
 
   const recordsQuery = useQuery({
     queryKey: ['attendance-records', { from, to, employeeFilter, statusFilter, page, sort }],
@@ -234,7 +249,7 @@ export function AttendanceListPage() {
       header: 'Source',
       render: (record) =>
         record.checkInSource
-          ? CHECK_IN_SOURCE_LABELS[record.checkInSource] ?? record.checkInSource
+          ? checkInSourceLabels[record.checkInSource] ?? record.checkInSource
           : '-',
     },
     {

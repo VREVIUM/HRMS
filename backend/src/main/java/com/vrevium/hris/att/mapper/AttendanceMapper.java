@@ -41,6 +41,8 @@ public final class AttendanceMapper {
                 record.getCheckOutAt(),
                 record.getCheckInSource(),
                 record.getCheckOutSource(),
+                record.getCheckInPunchTypeId(),
+                record.getCheckOutPunchTypeId(),
                 record.getBreakMinutes(),
                 record.getWorkedMinutes(),
                 record.getLateMinutes(),

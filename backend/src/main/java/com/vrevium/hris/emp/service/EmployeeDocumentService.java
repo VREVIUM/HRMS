@@ -10,6 +10,8 @@ import com.vrevium.hris.emp.repository.EmployeeDocumentRepository;
 import com.vrevium.hris.emp.repository.EmployeeRepository;
 import com.vrevium.hris.emp.validation.EmpValidation;
 import com.vrevium.hris.org.validation.OrgValidation;
+import com.vrevium.hris.platform.entity.SysDocumentCategory;
+import com.vrevium.hris.platform.repository.SysDocumentCategoryRepository;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.stereotype.Service;
@@ -26,18 +28,21 @@ public class EmployeeDocumentService {
     private final EmployeeAccessGuard accessGuard;
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
+    private final SysDocumentCategoryRepository categoryRepository;
 
     public EmployeeDocumentService(
             EmployeeRepository employeeRepository,
             EmployeeDocumentRepository documentRepository,
             EmployeeAccessGuard accessGuard,
             TenantAwareTransactionCallback transactionCallback,
-            AuditActor auditActor) {
+            AuditActor auditActor,
+            SysDocumentCategoryRepository categoryRepository) {
         this.employeeRepository = employeeRepository;
         this.documentRepository = documentRepository;
         this.accessGuard = accessGuard;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
+        this.categoryRepository = categoryRepository;
     }
 
     public List<EmployeeDocumentResponse> list(UUID employeeId, AuthenticatedUser principal) {
@@ -45,8 +50,19 @@ public class EmployeeDocumentService {
         return transactionCallback.executeInTenant(tenantId, () -> {
             Employee employee = loadEmployee(employeeId);
             accessGuard.requireReadable(employee, principal);
-            return documentRepository.findActiveByEmployeeId(employeeId).stream()
-                    .map(EmpMapper::toResponse)
+            List<EmployeeDocument> documents = documentRepository.findActiveByEmployeeId(employeeId);
+            java.util.Set<UUID> categoryIds = documents.stream()
+                    .map(EmployeeDocument::getDocumentCategoryId)
+                    .filter(java.util.Objects::nonNull)
+                    .collect(java.util.stream.Collectors.toSet());
+            java.util.Map<UUID, SysDocumentCategory> categories = categoryIds.isEmpty()
+                    ? java.util.Map.of()
+                    : categoryRepository.findAllById(categoryIds).stream()
+                            .collect(java.util.stream.Collectors.toMap(
+                                    SysDocumentCategory::getDocumentCategoryId,
+                                    category -> category));
+            return documents.stream()
+                    .map(document -> toResponse(document, categories))
                     .toList();
         });
     }
@@ -59,17 +75,19 @@ public class EmployeeDocumentService {
 
         return transactionCallback.executeInTenant(tenantId, () -> {
             loadEmployee(employeeId);
+            SysDocumentCategory category = resolveCategory(request.documentCategoryId());
             EmployeeDocument document = new EmployeeDocument(
                     tenantId,
                     employeeId,
-                    EmpValidation.normalizeName(request.documentType()),
+                    resolveDocumentType(request.documentType(), category),
+                    request.documentCategoryId(),
                     EmpValidation.normalizeName(request.documentName()),
                     EmpValidation.normalizeName(request.documentUrl()),
                     request.issuedDate(),
                     request.expiryDate(),
                     actorId);
             documentRepository.saveAndFlush(document);
-            return EmpMapper.toResponse(document);
+            return toResponse(document, category);
         });
     }
 
@@ -85,15 +103,17 @@ public class EmployeeDocumentService {
         return transactionCallback.executeInTenant(tenantId, () -> {
             loadEmployee(employeeId);
             EmployeeDocument document = loadDocument(employeeId, documentId);
+            SysDocumentCategory category = resolveCategory(request.documentCategoryId());
             document.update(
-                    EmpValidation.normalizeName(request.documentType()),
+                    resolveDocumentType(request.documentType(), category),
+                    request.documentCategoryId(),
                     EmpValidation.normalizeName(request.documentName()),
                     EmpValidation.normalizeName(request.documentUrl()),
                     request.issuedDate(),
                     request.expiryDate(),
                     actorId);
             documentRepository.saveAndFlush(document);
-            return EmpMapper.toResponse(document);
+            return toResponse(document, category);
         });
     }
 
@@ -108,6 +128,43 @@ public class EmployeeDocumentService {
             documentRepository.saveAndFlush(document);
             return null;
         });
+    }
+
+    private SysDocumentCategory resolveCategory(UUID categoryId) {
+        if (categoryId == null) {
+            return null;
+        }
+        return categoryRepository.findById(categoryId)
+                .filter(category -> !category.isDeleted() && category.isActive())
+                .orElseThrow(() -> OrgValidation.validationError(
+                        "Document category does not exist in the global masters"));
+    }
+
+    private String resolveDocumentType(String requestedType, SysDocumentCategory category) {
+        String type = EmpValidation.normalizeOptional(requestedType);
+        if (type != null) {
+            return type.length() <= 50 ? type : type.substring(0, 50);
+        }
+        if (category == null) {
+            throw OrgValidation.validationError("Document type or category is required");
+        }
+        String name = category.getName();
+        return name.length() <= 50 ? name : name.substring(0, 50);
+    }
+
+    private EmployeeDocumentResponse toResponse(
+            EmployeeDocument document, SysDocumentCategory category) {
+        return EmpMapper.toResponse(
+                document,
+                category == null ? null : category.getCode(),
+                category == null ? null : category.getName());
+    }
+
+    private EmployeeDocumentResponse toResponse(
+            EmployeeDocument document, java.util.Map<UUID, SysDocumentCategory> categories) {
+        UUID categoryId = document.getDocumentCategoryId();
+        SysDocumentCategory category = categoryId == null ? null : categories.get(categoryId);
+        return toResponse(document, category);
     }
 
     private void validateDates(LocalDate issuedDate, LocalDate expiryDate) {

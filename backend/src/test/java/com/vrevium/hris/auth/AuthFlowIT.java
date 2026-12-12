@@ -319,7 +319,7 @@ class AuthFlowIT extends AbstractPostgresIT {
         assertThat(forbidden.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
 
         ResponseEntity<LoginResponse> platformLogin =
-                login("platform.admin@vrevium.local", platformAdminPassword);
+                login("vrevium@gmail.com", platformAdminPassword);
         assertThat(platformLogin.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(platformLogin.getBody().tenantId()).isNull();
         assertThat(platformLogin.getBody().roles()).containsExactly("PLATFORM_ADMIN");
