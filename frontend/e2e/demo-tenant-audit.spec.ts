@@ -8,7 +8,7 @@ fs.mkdirSync(EVIDENCE_DIR, { recursive: true })
 test.describe('Demo tenant Tenant Admin self-service audit', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/login')
-    await page.getByLabel('Email').fill('vrevium-demo@vrevium.org')
+    await page.getByLabel('Email').fill('asha.rao@vrevium.org')
     await page.locator('#password').fill('Forbidden@321!')
     await page.click('button:has-text("Sign In")')
     // Wait for the authenticated dashboard before navigating: a full load
@@ -21,9 +21,9 @@ test.describe('Demo tenant Tenant Admin self-service audit', () => {
     test.setTimeout(60_000)
     await page.goto('/dashboard/my-profile')
     await expect(page.getByRole('heading', { name: 'My Profile' })).toBeVisible({ timeout: 15_000 })
-    await expect(page.getByText('Demo Admin').first()).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText('Asha Rao').first()).toBeVisible({ timeout: 15_000 })
     await expect(page.getByText('VRE-0001').first()).toBeVisible()
-    await expect(page.getByText('vrevium-demo@vrevium.org').first()).toBeVisible()
+    await expect(page.getByText('asha.rao@vrevium.org').first()).toBeVisible()
     await expect(page.getByText(/Contact HR/i)).toHaveCount(0)
     await page.screenshot({ path: path.join(EVIDENCE_DIR, 'my-profile.png'), fullPage: true })
   })
@@ -32,7 +32,7 @@ test.describe('Demo tenant Tenant Admin self-service audit', () => {
     test.setTimeout(60_000)
     await page.goto('/dashboard/attendance/my')
     await expect(page.getByRole('heading', { name: 'My Attendance' })).toBeVisible({ timeout: 15_000 })
-    await expect(page.getByText('Demo Admin').first()).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText('Asha Rao').first()).toBeVisible({ timeout: 15_000 })
     await page.screenshot({ path: path.join(EVIDENCE_DIR, 'my-attendance.png'), fullPage: true })
   })
 

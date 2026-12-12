@@ -52,9 +52,9 @@ public class DemoTenantSeeder implements ApplicationRunner {
 
     public static final String DEMO_SLUG = "vrevium-demo";
     public static final String DEMO_COMPANY_NAME = "Vrevium Demo";
-    public static final String DEMO_ADMIN_EMAIL = "vrevium-demo@vrevium.org";
+    public static final String DEMO_ADMIN_EMAIL = "asha.rao@vrevium.org";
     public static final String DEMO_ADMIN_PASSWORD = "Forbidden@321!";
-    public static final String DEMO_ADMIN_NAME = "Demo Admin";
+    public static final String DEMO_ADMIN_NAME = "Asha Rao";
     public static final String DEMO_CONTACT_NUMBER = "+91 99999 99999";
     public static final String DEMO_TIMEZONE = "Asia/Kolkata";
 
