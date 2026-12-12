@@ -346,9 +346,21 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
             description={description}
             actions={
               canWrite ? (
-                <Button type="button" onClick={openCreate}>
-                  New {entityLabel.toLowerCase()}
-                </Button>
+                <>
+                  {importEndpoint && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      loading={importMutation.isPending}
+                      onClick={() => importMutation.mutate()}
+                    >
+                      Import platform defaults
+                    </Button>
+                  )}
+                  <Button type="button" onClick={openCreate}>
+                    New {entityLabel.toLowerCase()}
+                  </Button>
+                </>
               ) : undefined
             }
           />
@@ -388,12 +400,9 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
                 />
               </div>
             ))}
-            <button
-              type="submit"
-              className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-            >
+            <Button type="submit" variant="secondary">
               Search
-            </button>
+            </Button>
           </div>
         </Card>
 
@@ -407,13 +416,9 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
               <h2 className="text-lg font-semibold text-text-primary">
                 {editing ? `Edit ${entityLabel.toLowerCase()}` : `New ${entityLabel.toLowerCase()}`}
               </h2>
-              <button
-                type="button"
-                onClick={() => setFormOpen(false)}
-                className="text-sm text-text-muted hover:text-text-primary"
-              >
+              <Button type="button" variant="ghost" size="sm" onClick={() => setFormOpen(false)}>
                 Cancel
-              </button>
+              </Button>
             </div>
             {formError && (
               <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg">
@@ -480,13 +485,9 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
               })}
             </div>
             <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={saveMutation.isPending}
-                className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-50"
-              >
-                {saveMutation.isPending ? 'Saving...' : 'Save'}
-              </button>
+              <Button type="submit" loading={saveMutation.isPending}>
+                Save
+              </Button>
             </div>
           </Card>
         )}

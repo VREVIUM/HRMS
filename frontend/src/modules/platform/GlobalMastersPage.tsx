@@ -32,6 +32,7 @@ type TabId =
   | 'employment-types'
   | 'genders'
   | 'marital-statuses'
+  | 'document-categories'
   | 'leave-categories'
   | 'punch-types'
   | 'attendance-statuses'
@@ -43,6 +44,7 @@ const TABS: Array<{ id: TabId; label: string }> = [
   { id: 'employment-types', label: 'Employment Types' },
   { id: 'genders', label: 'Genders' },
   { id: 'marital-statuses', label: 'Marital Statuses' },
+  { id: 'document-categories', label: 'Document Categories' },
   { id: 'leave-categories', label: 'Leave Categories' },
   { id: 'punch-types', label: 'Punch Types' },
   { id: 'attendance-statuses', label: 'Attendance Statuses' },
@@ -67,6 +69,12 @@ const CODED_TABS: Record<string, { listPath: string; title: string; hint: string
     title: 'Marital statuses',
     hint: 'Marital status values used on employee records.',
     noun: 'marital status',
+  },
+  'document-categories': {
+    listPath: 'document-categories',
+    title: 'Document categories',
+    hint: 'Employee document categories used by the document register.',
+    noun: 'document category',
   },
   'leave-categories': {
     listPath: 'leave-categories',

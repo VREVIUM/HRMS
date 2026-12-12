@@ -295,7 +295,7 @@ test.describe('@phase9 full workflow', () => {
     // 8. Employee checks in through the UI.
     await employeePage.goto('/login')
     await employeePage.getByLabel('Email').fill(employeeEmail)
-    await employeePage.getByLabel('Password').fill(EMPLOYEE_PASSWORD)
+    await employeePage.locator('#password').fill(EMPLOYEE_PASSWORD)
     await employeePage.getByRole('button', { name: 'Sign In' }).click()
     await expect(
       employeePage.locator('h1:has-text("Welcome,")')
@@ -347,7 +347,7 @@ test.describe('@phase9 full workflow', () => {
 
     await page.goto('/login')
     await page.getByLabel('Email').fill(tenantA.email)
-    await page.getByLabel('Password').fill(ADMIN_PASSWORD)
+    await page.locator('#password').fill(ADMIN_PASSWORD)
     await page.getByRole('button', { name: 'Sign In' }).click()
     await expect(
       page.locator(`h1:has-text("Welcome, ${tenantA.adminFullName}")`)

@@ -14,7 +14,7 @@ test.describe('@smoke Login', () => {
   test('renders the login form and validation errors', async ({ page }) => {
     await page.goto('/login')
 
-    await expect(page.locator('h2:has-text("Sign in to your workspace")')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible()
     await expect(page.locator('label:has-text("Email")')).toBeVisible()
     await expect(page.locator('label:has-text("Password")')).toBeVisible()
 
@@ -61,13 +61,13 @@ test.describe('@smoke Login', () => {
 
     await page.goto('/login')
     await page.getByLabel('Email').fill(email)
-    await page.getByLabel('Password').fill(PASSWORD)
+    await page.locator('#password').fill(PASSWORD)
     await page.click('button:has-text("Sign In")')
 
     await expect(page.locator('h1:has-text("Welcome, Smoke Admin")')).toBeVisible({
       timeout: 10000,
     })
-    await expect(page.locator(`text=${slug}`).first()).toBeVisible()
+    await expect(page.locator(`text=Smoke Org ${suffix}`).first()).toBeVisible()
 
     // A reload has no in-memory access token; the httpOnly refresh cookie must
     // restore the session through the axios refresh interceptor.

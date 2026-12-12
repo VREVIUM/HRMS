@@ -361,30 +361,26 @@ export function AttendanceListPage() {
           }}
         >
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            <label className="block text-sm font-medium text-text-secondary">
-              From
-              <input
-                type="date"
-                value={from}
-                onChange={(event) => {
-                  setFrom(event.target.value)
-                  setPage(0)
-                }}
-                className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
-              />
-            </label>
-            <label className="block text-sm font-medium text-text-secondary">
-              To
-              <input
-                type="date"
-                value={to}
-                onChange={(event) => {
-                  setTo(event.target.value)
-                  setPage(0)
-                }}
-                className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
-              />
-            </label>
+            <TextField
+              label="From"
+              name="attendance-from"
+              type="date"
+              value={from}
+              onChange={(event) => {
+                setFrom(event.target.value)
+                setPage(0)
+              }}
+            />
+            <TextField
+              label="To"
+              name="attendance-to"
+              type="date"
+              value={to}
+              onChange={(event) => {
+                setTo(event.target.value)
+                setPage(0)
+              }}
+            />
             <div>
               <EmployeePicker
                 label="Employee"
@@ -397,31 +393,24 @@ export function AttendanceListPage() {
                 placeholder="All employees"
               />
             </div>
-            <label className="block text-sm font-medium text-text-secondary">
-              Status
-              <select
-                value={statusFilter}
-                onChange={(event) => {
-                  setStatusFilter(event.target.value)
-                  setPage(0)
-                }}
-                className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
-              >
-                <option value="">All statuses</option>
-                {ATTENDANCE_STATUSES.map((status) => (
-                  <option key={status} value={status}>
-                    {statusLabel(status)}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <SelectField
+              label="Status"
+              name="attendance-status"
+              value={statusFilter}
+              placeholder="All statuses"
+              options={ATTENDANCE_STATUSES.map((status) => ({
+                value: status,
+                label: statusLabel(status),
+              }))}
+              onChange={(value) => {
+                setStatusFilter(value)
+                setPage(0)
+              }}
+            />
             <div className="flex items-end">
-              <button
-                type="submit"
-                className="w-full px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-              >
+              <Button type="submit" variant="secondary" fullWidth>
                 Apply filters
-              </button>
+              </Button>
             </div>
           </div>
         </Card>

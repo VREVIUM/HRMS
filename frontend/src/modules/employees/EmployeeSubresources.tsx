@@ -1,5 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { cardClassName } from '../../components/ui/Card'
+import { Button } from '../../components/ui/Button'
+import { EmptyState } from '../../components/ui/EmptyState'
 import { ErrorState } from '../../components/ui/ErrorState'
 import { SkeletonText } from '../../components/ui/Skeleton'
 import { useConfirm } from '../../components/ui/useConfirm'
@@ -32,10 +34,6 @@ import {
 } from './api'
 
 const cardClasses = `${cardClassName} p-6 space-y-4`
-const actionButtonClasses =
-  'px-2 py-1 text-xs font-medium text-brand-blue bg-brand-blue/5 rounded-lg hover:bg-brand-blue/10'
-const deleteButtonClasses =
-  'ml-2 px-2 py-1 text-xs font-medium text-red-700 bg-red-50 rounded-lg hover:bg-red-100'
 
 function SectionHeader({
   title,
@@ -55,13 +53,9 @@ function SectionHeader({
         <p className="text-sm text-text-secondary">{description}</p>
       </div>
       {canWrite && (
-        <button
-          type="button"
-          onClick={onAdd}
-          className="px-3 py-1.5 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-        >
+        <Button type="button" size="sm" onClick={onAdd}>
           Add
-        </button>
+        </Button>
       )}
     </div>
   )
@@ -86,20 +80,12 @@ function FormActions({
 }) {
   return (
     <div className="flex justify-end gap-2">
-      <button
-        type="button"
-        onClick={onCancel}
-        className="px-3 py-2 text-sm font-medium text-text-secondary bg-white border border-border-default rounded-lg hover:bg-surface-hover"
-      >
+      <Button type="button" variant="secondary" onClick={onCancel}>
         Cancel
-      </button>
-      <button
-        type="submit"
-        disabled={pending}
-        className="px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-50"
-      >
-        {pending ? 'Saving...' : label}
-      </button>
+      </Button>
+      <Button type="submit" loading={pending}>
+        {label}
+      </Button>
     </div>
   )
 }
@@ -335,16 +321,13 @@ export function EmployeeAddressesSection({
                 {address.country && <p className="text-text-muted">{address.country}</p>}
               </div>
               {canWrite && (
-                <div className="whitespace-nowrap">
-                  <button
-                    type="button"
-                    onClick={() => openEdit(address)}
-                    className={actionButtonClasses}
-                  >
+                <div className="flex items-start gap-1 whitespace-nowrap">
+                  <Button variant="ghost" size="sm" onClick={() => openEdit(address)}>
                     Edit
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    size="sm"
                     onClick={async () => {
                       const confirmed = await confirm({
                         title: 'Delete address?',
@@ -356,10 +339,9 @@ export function EmployeeAddressesSection({
                         deleteMutation.mutate(address.employeeAddressId)
                       }
                     }}
-                    className={deleteButtonClasses}
                   >
                     Delete
-                  </button>
+                  </Button>
                 </div>
               )}
             </li>
@@ -578,16 +560,13 @@ export function EmployeeContactsSection({
                 )}
               </div>
               {canWrite && (
-                <div className="whitespace-nowrap">
-                  <button
-                    type="button"
-                    onClick={() => openEdit(contact)}
-                    className={actionButtonClasses}
-                  >
+                <div className="flex items-start gap-1 whitespace-nowrap">
+                  <Button variant="ghost" size="sm" onClick={() => openEdit(contact)}>
                     Edit
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    size="sm"
                     onClick={async () => {
                       const confirmed = await confirm({
                         title: 'Delete contact?',
@@ -599,10 +578,9 @@ export function EmployeeContactsSection({
                         deleteMutation.mutate(contact.employeeContactId)
                       }
                     }}
-                    className={deleteButtonClasses}
                   >
                     Delete
-                  </button>
+                  </Button>
                 </div>
               )}
             </li>
@@ -835,7 +813,11 @@ export function EmployeeDocumentsSection({
         />
       )}
       {query.data && query.data.length === 0 && !formOpen && (
-        <p className="text-sm text-text-muted">No documents recorded.</p>
+        <EmptyState
+          title="No documents recorded."
+          description="Link a document category and URL to start the employee document register."
+          action={canWrite ? { label: 'Add document', onClick: openCreate } : undefined}
+        />
       )}
       {query.data && query.data.length > 0 && (
         <ul className="divide-y divide-border-subtle">
@@ -865,16 +847,13 @@ export function EmployeeDocumentsSection({
                 )}
               </div>
               {canWrite && (
-                <div className="whitespace-nowrap">
-                  <button
-                    type="button"
-                    onClick={() => openEdit(document)}
-                    className={actionButtonClasses}
-                  >
+                <div className="flex items-start gap-1 whitespace-nowrap">
+                  <Button variant="ghost" size="sm" onClick={() => openEdit(document)}>
                     Edit
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    size="sm"
                     onClick={async () => {
                       const confirmed = await confirm({
                         title: 'Delete document?',
@@ -886,10 +865,9 @@ export function EmployeeDocumentsSection({
                         deleteMutation.mutate(document.employeeDocumentId)
                       }
                     }}
-                    className={deleteButtonClasses}
                   >
                     Delete
-                  </button>
+                  </Button>
                 </div>
               )}
             </li>

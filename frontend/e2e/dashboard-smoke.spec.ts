@@ -1,10 +1,11 @@
 import { test, expect } from '@playwright/test'
+import { navigateSidebar } from './support/sidebar'
 
 const API_BASE = 'http://localhost:8080/api/v1'
 const PASSWORD = 'StrongPass#2026'
-const PLATFORM_EMAIL = 'platform.admin@vrevium.local'
+const PLATFORM_EMAIL = 'vrevium@gmail.com'
 const PLATFORM_PASSWORD =
-  process.env.APP_PLATFORM_ADMIN_PASSWORD ?? 'TestPlatformAdmin#2026'
+  process.env.APP_PLATFORM_ADMIN_PASSWORD ?? 'Forbidden@321!'
 
 /**
  * Local-only Phase 8 dashboard smoke test. Tagged @smoke and not CI-gated.
@@ -60,23 +61,26 @@ test.describe('@smoke Phase 8 dashboards', () => {
     // Tenant admin lands on the admin dashboard.
     await page.goto('/login')
     await page.getByLabel('Email').fill(email)
-    await page.getByLabel('Password').fill(PASSWORD)
+    await page.locator('#password').fill(PASSWORD)
     await page.click('button:has-text("Sign In")')
     await expect(page.locator('h1:has-text("Welcome, Dashboard Smoke Admin")')).toBeVisible({
       timeout: 10000,
     })
 
-    await page.getByRole('link', { name: 'Dashboard', exact: true }).click()
+    await page
+      .getByRole('navigation', { name: 'Main navigation' })
+      .getByRole('link', { name: 'Dashboard', exact: true })
+      .click()
     await expect(page.locator('text=Total employees')).toBeVisible({ timeout: 10000 })
     await expect(page.locator('text=Pending leave approvals')).toBeVisible()
     await expect(page.locator('text=Attendance today')).toBeVisible()
     // Registration writes a TENANT_CREATED audit row, so the Phase 9 feed is
     // already populated rather than empty.
     await expect(page.locator('text=Recent activity')).toBeVisible()
-    await expect(page.locator('text=Tenant created')).toBeVisible()
+    await expect(page.locator('text=created the workspace')).toBeVisible()
 
     // Creating an employee refreshes the counts and the activity feed.
-    await page.getByRole('link', { name: 'Employees', exact: true }).click()
+    await navigateSidebar(page, 'Employees')
     await expect(page.locator('h1:has-text("Employees")')).toBeVisible()
     await page.getByRole('link', { name: 'New employee' }).click()
     await expect(page.locator('h1:has-text("New employee")')).toBeVisible()
@@ -86,27 +90,27 @@ test.describe('@smoke Phase 8 dashboards', () => {
     await page.getByRole('button', { name: 'Create employee' }).click()
     await expect(page.locator('h1:has-text("Dash Board")')).toBeVisible({ timeout: 10000 })
 
-    await page.getByRole('link', { name: 'Dashboard', exact: true }).click()
+    await page
+      .getByRole('navigation', { name: 'Main navigation' })
+      .getByRole('link', { name: 'Dashboard', exact: true })
+      .click()
     await expect(page.locator('text=Total employees')).toBeVisible({ timeout: 10000 })
     await expect(
-      page
-        .locator('div.rounded-lg:has(p:text-is("Total employees"))')
-        .locator('p')
-        .nth(1)
-    ).toHaveText('1', { timeout: 10000 })
+      page.getByRole('link', { name: 'Total employees 1' })
+    ).toBeVisible({ timeout: 10000 })
 
     // Sign out and verify the platform dashboard exposes tenant counts only.
     await page.getByRole('button', { name: 'Sign Out' }).click()
     await expect(page).toHaveURL(/\/login$/, { timeout: 10000 })
     await page.getByLabel('Email').fill(PLATFORM_EMAIL)
-    await page.getByLabel('Password').fill(PLATFORM_PASSWORD)
+    await page.locator('#password').fill(PLATFORM_PASSWORD)
     await page.click('button:has-text("Sign In")')
     await expect(page.locator('h1:has-text("Platform dashboard")')).toBeVisible({
       timeout: 10000,
     })
-    await expect(page.locator('text=Total tenants')).toBeVisible()
-    await expect(page.locator('text=Active tenants')).toBeVisible()
-    await expect(page.locator('text=Recently created tenants')).toBeVisible()
+    await expect(page.getByText('Total tenants', { exact: true })).toBeVisible()
+    await expect(page.getByText('Active tenants', { exact: true })).toBeVisible()
+    await expect(page.getByText('Recently created tenants', { exact: true })).toBeVisible()
     await expect(page.locator(`text=${organizationName}`)).toBeVisible({
       timeout: 10000,
     })

@@ -27,6 +27,9 @@ import {
   EmployeeLifecycleSection,
 } from './EmployeeLifecyclePanel'
 import { Card } from '../../components/ui/Card'
+import { ErrorState } from '../../components/ui/ErrorState'
+import { SkeletonText } from '../../components/ui/Skeleton'
+import { SelectField } from '../../components/FormFields'
 
 function allowedTransitions(current: EmploymentStatus): EmploymentStatus[] {
   switch (current) {
@@ -132,7 +135,7 @@ export function EmployeeDetailPage() {
     <RequireAnyPermission
       permissions={['EMPLOYEE_READ', 'EMPLOYEE_READ_SELF', 'EMPLOYEE_READ_TEAM']}
     >
-      <div className="max-w-5xl mx-auto space-y-4">
+      <div className="space-y-4">
         <div>
           <Link to="/dashboard/employees" className="text-sm text-brand-blue hover:underline">
             ← Back to employees
@@ -140,22 +143,21 @@ export function EmployeeDetailPage() {
         </div>
 
         {employeeQuery.isLoading && (
-          <Card className="p-6 text-text-secondary" padded={false}>
-            Loading employee...
+          <Card className="p-6" padded={false}>
+            <div role="status" aria-busy="true">
+              <SkeletonText lines={8} />
+              <span className="sr-only">Loading employee…</span>
+            </div>
           </Card>
         )}
 
         {employeeQuery.isError && (
-          <Card className="p-6" padded={false}>
-            <p className="text-red-700 text-sm">Unable to load this employee.</p>
-            <button
-              type="button"
-              onClick={() => employeeQuery.refetch()}
-              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-            >
-              Retry
-            </button>
-          </Card>
+          <ErrorState
+            error={employeeQuery.error}
+            fallback="Unable to load this employee."
+            fallbackForUnknownError
+            onRetry={() => employeeQuery.refetch()}
+          />
         )}
 
         {employeeQuery.data && (
@@ -212,31 +214,26 @@ export function EmployeeDetailPage() {
 
             {canChangeStatus && allowedTransitions(employeeQuery.data.employmentStatus).length > 0 && (
               <Card className="p-4 flex flex-col gap-2 sm:flex-row sm:items-end" padded={false}>
-                <label className="block text-sm font-medium text-text-secondary sm:w-64">
-                  Change employment status
-                  <select
+                <div className="sm:w-64">
+                  <SelectField
+                    label="Change employment status"
+                    name="employment-status"
                     value={nextStatus}
-                    onChange={(event) => setNextStatus(event.target.value)}
-                    className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
-                  >
-                    <option value="">Select a status</option>
-                    {allowedTransitions(employeeQuery.data.employmentStatus).map((status) => (
-                      <option key={status} value={status}>
-                        {status.replaceAll('_', ' ')}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button
+                    options={allowedTransitions(employeeQuery.data.employmentStatus).map(
+                      (status) => ({ value: status, label: status.replaceAll('_', ' ') })
+                    )}
+                    placeholder="Select a status"
+                    onChange={setNextStatus}
+                  />
+                </div>
+                <Button
                   type="button"
-                  disabled={!nextStatus || statusMutation.isPending}
-                  onClick={() =>
-                    statusMutation.mutate(nextStatus as EmploymentStatus)
-                  }
-                  className="px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-50"
+                  disabled={!nextStatus}
+                  loading={statusMutation.isPending}
+                  onClick={() => statusMutation.mutate(nextStatus as EmploymentStatus)}
                 >
                   Update status
-                </button>
+                </Button>
               </Card>
             )}
 

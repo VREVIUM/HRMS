@@ -14,6 +14,10 @@ import type { EmployeeDetail, EmployeeRequest, EmployeeSummary } from '../../typ
 import { fetchMasterRows } from '../platform/api'
 import { createEmployee, fetchEmployee, updateEmployee } from './api'
 import { Card } from '../../components/ui/Card'
+import { Button } from '../../components/ui/Button'
+import { ErrorState } from '../../components/ui/ErrorState'
+import { PageHeader } from '../../components/ui/PageHeader'
+import { SkeletonText } from '../../components/ui/Skeleton'
 
 const optionalEmail = z.union([
   z.literal(''),
@@ -280,40 +284,46 @@ export function EmployeeFormPage() {
 
   if (isEdit && employeeQuery.isLoading) {
     return (
-      <Card className="max-w-4xl mx-auto p-6 text-text-secondary" padded={false}>
-        Loading employee...
+      <Card className="p-6" padded={false}>
+        <div role="status" aria-busy="true">
+          <SkeletonText lines={8} />
+          <span className="sr-only">Loading employee…</span>
+        </div>
       </Card>
     )
   }
 
   if (isEdit && employeeQuery.isError) {
     return (
-      <Card className="max-w-4xl mx-auto p-6" padded={false}>
-        <p className="text-red-700 text-sm">Unable to load this employee.</p>
+      <div className="space-y-4">
+        <ErrorState
+          error={employeeQuery.error}
+          fallback="Unable to load this employee."
+          fallbackForUnknownError
+          onRetry={() => employeeQuery.refetch()}
+        />
         <Link
           to="/dashboard/employees"
-          className="mt-3 inline-block px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
+          className="inline-block text-sm font-medium text-brand-blue hover:underline"
         >
-          Back to employees
+          ← Back to employees
         </Link>
-      </Card>
+      </div>
     )
   }
 
   return (
     <RequirePermission permission="EMPLOYEE_WRITE">
-      <div className="max-w-4xl mx-auto space-y-4">
+      <div className="space-y-4">
         <div>
           <Link to="/dashboard/employees" className="text-sm text-brand-blue hover:underline">
             ← Back to employees
           </Link>
-          <h1 className="text-2xl font-semibold text-text-primary mt-2">
-            {isEdit ? 'Edit employee' : 'New employee'}
-          </h1>
-          <p className="text-text-secondary mt-1">
-            Personal details are restricted to authorized employee readers.
-          </p>
         </div>
+        <PageHeader
+          title={isEdit ? 'Edit employee' : 'New employee'}
+          description="Personal details are restricted to authorized employee readers."
+        />
 
         {submitError && (
           <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg">
@@ -474,19 +484,18 @@ export function EmployeeFormPage() {
           </section>
 
           <div className="flex justify-end gap-2 border-t border-border-default pt-4">
-            <Link
-              to={isEdit && employeeId ? `/dashboard/employees/${employeeId}` : '/dashboard/employees'}
-              className="px-4 py-2 text-sm font-medium text-text-secondary bg-white border border-border-default rounded-lg hover:bg-surface-hover"
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() =>
+                navigate(isEdit && employeeId ? `/dashboard/employees/${employeeId}` : '/dashboard/employees')
+              }
             >
               Cancel
-            </Link>
-            <button
-              type="submit"
-              disabled={saveMutation.isPending}
-              className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-50"
-            >
-              {saveMutation.isPending ? 'Saving...' : isEdit ? 'Save employee' : 'Create employee'}
-            </button>
+            </Button>
+            <Button type="submit" loading={saveMutation.isPending}>
+              {isEdit ? 'Save employee' : 'Create employee'}
+            </Button>
           </div>
         </Card>
       </div>

@@ -81,8 +81,8 @@ category has `seed_default_policy = TRUE`, using the category entitlement and
 
 ### Imports and broadcast
 
-* `POST /api/v1/org/employment-types/import-defaults`
-* `POST /api/v1/leave/types/import-defaults`
+* `POST /api/v1/org/employment-types/import-platform-defaults`
+* `POST /api/v1/leave/types/import-platform-defaults`
 * `POST /api/v1/platform/masters/{master}/broadcast`, where `{master}` is
   `EMPLOYMENT_TYPES` or `LEAVE_TYPES`
 
@@ -148,8 +148,9 @@ All commands were run from the repository root after the final code changes.
 | Backend compile + full tests | `cd backend && mvn -q test` | **276 tests, 60 classes, 0 failures, 0 errors, 0 skipped** |
 | OpenAPI contract | `bash scripts/check-openapi-contract.sh` | pass; `docs/audit/openapi.json` regenerated (+234 lines) |
 | TypeScript | `cd frontend && npx tsc --noEmit` | pass |
-| ESLint | `cd frontend && npm run lint` | 0 warnings, 0 errors (205 files) |
+| ESLint | `cd frontend && npm run lint` | 0 warnings, 0 errors (208 files) |
 | Frontend unit tests | `cd frontend && npm test` | **50 files, 212 tests passed** |
+| Playwright | `cd frontend && npx playwright test` | **22 tests passed**, including TC-GF-15/15b/15c/15d and the visual-evidence suite |
 
 Backend integration coverage includes TC-GF-01 in
 `PlatformGlobalFoundationIT`, which registers a tenant with seeding enabled and
@@ -174,9 +175,10 @@ Test-suite repairs made during verification:
 
 ## 6. Known limitations and follow-ups
 
-* The Playwright acceptance spec required by plan §0.4 item 6 was not added in
-  this pass. The frontend was verified by typecheck, lint and unit tests, not by
-  a browser-driven end-to-end run.
+* The Playwright suites need the local stack on `:8080`/`:5173` with tenant
+  registration enabled; they are not wired into this repository's CI pipeline.
+  The local backend runs with `RATE_LIMIT_ENABLED=false` for the full suite (the
+  configuration already documents disabling the limiter for automated runs).
 * Geography ids cover the organization profile only. Branch/location geography
   ids are deferred to Phase 15, as planned.
 * Tenant-level notification-template overrides remain Phase 15 work; Phase 14
@@ -186,3 +188,112 @@ Test-suite repairs made during verification:
   remain tenant-owned by design.
 * Seeding is disabled in the shared backend test profile. TC-GF-01 enables it
   explicitly; other suites that need provisioning behavior should do the same.
+
+## 7. Re-Enhancement Pass
+
+Date: 2026-12-12. Scope: browser verification, DESIGN_SYSTEM enforcement, the
+missing Playwright acceptance spec and evidence capture. No backend contract or
+schema was changed in this pass.
+
+### 7.1 Clean stack and data
+
+* `stop-all` was followed by `remove-db` and `start-all`. The fresh volume
+  applied **76 migrations**, current schema version **74**; the launcher printed
+  the Flyway status table, including V72–V74.
+* Platform administration signed in as `vrevium@gmail.com`. A fresh tenant was
+  registered through `/register`, verified through the dev email capture and
+  signed in as its administrator, which exercised the provisioning seed.
+* Confirmed platform data: 8 document categories, 5 genders (including
+  `NON_BINARY`, `PREFER_NOT_TO_SAY` and `OTHER`), 6 punch types, 5 employment
+  types and 10 leave categories.
+* Automated runs locally use `RATE_LIMIT_ENABLED=false`. This is a local `.env`
+  setting only; no default was changed in the repository.
+
+### 7.2 Screens verified
+
+Every screen was inspected in Chromium at 1440px and 390px. The evidence spec
+asserts `documentElement.scrollWidth` does not exceed the viewport at 390px, and
+the following states were exercised or code-reviewed:
+
+| # | Screen | Result |
+| --- | --- | --- |
+| 1 | `/dashboard/employees/new` | `PageHeader`, full-width form, `SelectField` gender from `/platform/genders` (Non-binary, Prefer not to say), `Permanent` provisioned without visiting settings. Loading uses `SkeletonText`; load errors use `ErrorState`. |
+| 2 | Employee detail → Family | Gender and marital-status selects load from platform masters; short form dialog; skeleton/empty/error states come from `DataTable`. |
+| 3 | Employee detail → Documents | Category is a searchable `Combobox` with all 8 categories; keyboard Up/Down/Enter/Escape works; empty state offers an add action; document rows show the category name. |
+| 4 | `/dashboard/attendance/records` | Source column resolves `SELF_WEB` to **Self (Web)** from `/platform/punch-types`; filter controls now use `TextField`/`SelectField`/`Button`; table scrolls horizontally on mobile without page overflow. |
+| 5 | `/dashboard/organization/profile` | Country → State → City combobox chain; a stale reference returning `400` is mapped to the owning field (`aria-invalid`) as well as the page alert; loading uses skeletons and errors use `ErrorState`. |
+| 6 | `/dashboard/organization/employment-types` | Empty tenant shows **Import platform defaults**; importing adds `PERMANENT`, `CONTRACT`, `INTERN`, `TRAINEE`, `CONSULTANT`; repeated import is additive. |
+| 7 | `/dashboard/leave/types` | Seeded list (including Sick Leave and Maternity Leave) and the import action are present; full-width table; mobile has no page overflow. |
+| 8 | `/dashboard/platform/masters` → Document Categories | New tab wired to `/platform/document-categories`; lists the 8 seeded categories; add/edit modal uses the standard primitives. |
+
+### 7.3 DESIGN_SYSTEM deviations fixed
+
+* Added the missing **Document Categories** tab to Global Masters. It was a real
+  user-visible gap: the endpoint and employee combobox existed, but platform
+  administration could not manage or inspect the categories.
+* Removed narrow `max-w-4xl`/`max-w-5xl` wrappers from the employee form, employee
+  detail, organization profile and leave types pages so the 1440px shell is the
+  only content constraint (DS §4.4).
+* Replaced hand-rolled headers with `PageHeader` on the employee form (DS §5.1).
+* Replaced raw action/filter controls with `Button`, `TextField`, and
+  `SelectField` on the audited screens (DS §7).
+* Replaced text-only loading/error states with `SkeletonText`/`ErrorState`, and
+  the document empty state with `EmptyState` (DS §11).
+* Added visible focus rings to `Tabs` and verified the combobox keyboard model
+  (Enter/Space/Arrow keys/Escape) (DS §14).
+* Added `ErrorState.fallbackForUnknownError` so converted pages keep their
+  page-owned copy for non-API runtime errors instead of exposing internal
+  messages. Documented in DESIGN_SYSTEM Appendix A.
+* Corrected the import endpoint names in this report to
+  `…/import-platform-defaults`.
+
+### 7.4 Playwright coverage added
+
+`frontend/e2e/phase14-global-foundation.spec.ts`:
+
+* **TC-GF-15** — registers a tenant through `/register`, verifies the email,
+  signs in, opens `/dashboard/employees/new` directly, and asserts `Permanent`
+  plus `Non-binary`/`Prefer not to say`; also asserts only the expected
+  anonymous `/auth/me` and `/auth/refresh` 401 probes occur and no other console
+  or page errors are logged.
+* **TC-GF-15b** — deletes the seeded employment types to create a genuinely
+  empty tenant state, asserts the empty-state import action, imports, and
+  confirms the table is populated.
+* **TC-GF-15c** — creates an employee, opens the document form, selects a
+  category with the keyboard only, saves, and confirms the document shows the
+  platform category.
+* **TC-GF-15d** — self check-in, then asserts the HR attendance row contains
+  `Self (Web)` and not the raw `SELF_WEB` code.
+
+`frontend/e2e/phase14-visual-evidence.spec.ts` holds the screenshot flow and the
+organization-profile geography `400` field-mapping check.
+
+Existing smoke specs were repaired against the current shell: `support/sidebar.ts`
+expands a collapsed navigation group before clicking its links (collapsed groups
+are `inert`), stale labels were updated (`Organization Profile`, `Regularization
+Review`, `Attendance Review`), and the leave-cancel confirmation dialog, balance
+row scoping, platform-administrator seed credentials and dashboard stat-card
+markup were aligned with the shipped UI. No assertion was weakened.
+
+### 7.5 Evidence screenshots
+
+All files are in `docs/assets/phase-14/`:
+
+* `employee-form-gender-dropdown.png` + `-mobile.png`
+* `employee-family-marital-status.png` + `-mobile.png`
+* `employee-document-category-combobox.png` + `-mobile.png`
+* `attendance-punch-labels.png` + `-mobile.png`
+* `employment-types-empty-import-state.png` + `-mobile.png`
+* `employment-types-after-import.png` + `-mobile.png`
+* `document-categories-platform-tab.png` + `-mobile.png`
+
+### 7.6 Verification after the pass
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Backend tests | `cd backend && mvn -q test` | 276 tests, 60 classes, 0 failures, 0 errors, 0 skipped |
+| TypeScript | `cd frontend && npx tsc --noEmit` | pass |
+| ESLint | `cd frontend && npm run lint` | 0 warnings, 0 errors (208 files) |
+| Frontend unit tests | `cd frontend && npm test` | 50 files, 212 tests passed |
+| Playwright | `cd frontend && npx playwright test` | 22 tests passed |
+| OpenAPI contract | `bash scripts/check-openapi-contract.sh` | pass; snapshot unchanged |
