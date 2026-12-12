@@ -147,6 +147,7 @@ public class EmployeeService {
             UUID tenantId,
             String fullName,
             String email,
+            String contactNumber,
             UUID tenantUserId,
             UUID actorId) {
         String officialEmail = EmpValidation.normalizeEmail(email);
@@ -176,7 +177,7 @@ public class EmployeeService {
                 null,
                 null,
                 officialEmail,
-                null,
+                contactNumber,
                 LocalDate.now(),
                 null,
                 null,

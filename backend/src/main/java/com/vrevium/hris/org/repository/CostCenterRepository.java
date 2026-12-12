@@ -22,7 +22,7 @@ public interface CostCenterRepository extends JpaRepository<CostCenter, UUID> {
     @Query("""
             select c from CostCenter c
             where c.isDeleted = false
-              and (:q is null
+              and (coalesce(:q, '') = ''
                    or lower(c.costCenterName) like :q
                    or lower(c.costCenterCode) like :q)
             """)

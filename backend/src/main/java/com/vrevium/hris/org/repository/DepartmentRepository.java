@@ -19,7 +19,7 @@ public interface DepartmentRepository extends JpaRepository<Department, UUID> {
     @Query("""
             select d from Department d
             where d.isDeleted = false
-              and (:q is null
+              and (coalesce(:q, '') = ''
                    or lower(d.departmentName) like :q
                    or lower(d.departmentCode) like :q)
             """)

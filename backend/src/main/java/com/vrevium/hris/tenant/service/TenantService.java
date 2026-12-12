@@ -124,7 +124,7 @@ public class TenantService {
                 tenantRepository.saveAndFlush(tenant);
 
                 PlatformDefaultsService.TenantDefaults defaults = platformDefaultsService.load();
-                organizationProfileRepository.saveAndFlush(new OrganizationProfile(
+                OrganizationProfile organizationProfile = new OrganizationProfile(
                         tenantId,
                         request.organizationName().trim(),
                         actorId,
@@ -135,7 +135,12 @@ public class TenantService {
                                 defaults.currency(),
                                 (short) defaults.weekStart(),
                                 (short) defaults.financialYearStartMonth(),
-                                (short) defaults.defaultWorkingDays())));
+                                (short) defaults.defaultWorkingDays()));
+                organizationProfile.applyRegistrationContact(
+                        request.businessEmail().trim().toLowerCase(Locale.ROOT),
+                        request.contactNumber().trim(),
+                        actorId);
+                organizationProfileRepository.saveAndFlush(organizationProfile);
 
                 attendancePolicyService.createDefaultForTenant(tenantId, actorId);
 
@@ -171,7 +176,8 @@ public class TenantService {
                 // self-service pages (profile, attendance, leave, shift) work from
                 // the first sign-in. This runs in the registration transaction.
                 employeeService.provisionAdminEmployee(
-                        tenantId, request.adminFullName(), adminEmail, tenantUserId, actorId);
+                        tenantId, request.adminFullName(), adminEmail,
+                        request.contactNumber().trim(), tenantUserId, actorId);
 
                 auditService.recordSystem(tenantId, "TENANT_CREATED", "TENANT", tenantId,
                         Map.of("slug", slug));

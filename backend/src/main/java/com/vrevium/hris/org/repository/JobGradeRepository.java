@@ -19,7 +19,7 @@ public interface JobGradeRepository extends JpaRepository<JobGrade, UUID> {
     @Query("""
             select g from JobGrade g
             where g.isDeleted = false
-              and (:q is null
+              and (coalesce(:q, '') = ''
                    or lower(g.gradeName) like :q
                    or lower(g.gradeCode) like :q)
             """)

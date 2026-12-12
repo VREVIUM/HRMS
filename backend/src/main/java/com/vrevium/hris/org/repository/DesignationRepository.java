@@ -19,7 +19,7 @@ public interface DesignationRepository extends JpaRepository<Designation, UUID> 
     @Query("""
             select d from Designation d
             where d.isDeleted = false
-              and (:q is null
+              and (coalesce(:q, '') = ''
                    or lower(d.designationName) like :q
                    or lower(d.designationCode) like :q)
             """)

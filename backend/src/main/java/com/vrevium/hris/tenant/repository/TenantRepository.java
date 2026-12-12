@@ -6,11 +6,14 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface TenantRepository extends JpaRepository<Tenant, UUID> {
 
     boolean existsBySlugIgnoreCase(String slug);
+
+    Optional<Tenant> findBySlugIgnoreCase(String slug);
 
     @Query("""
             select t.status, count(t) from Tenant t

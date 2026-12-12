@@ -122,6 +122,17 @@ public class OrganizationProfile extends BaseTenantEntity {
         this.employeeCodeNextNumber = 1;
     }
 
+    /**
+     * Copies the contact details captured during public tenant registration.
+     * Legal name and platform defaults are already set by the constructor.
+     */
+    public void applyRegistrationContact(
+            String businessEmail, String contactNumber, UUID actorId) {
+        this.businessEmail = businessEmail;
+        this.contactNumber = contactNumber;
+        touch(actorId);
+    }
+
     public void update(
             String legalName,
             String logoUrl,

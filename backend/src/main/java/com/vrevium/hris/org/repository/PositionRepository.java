@@ -22,10 +22,10 @@ public interface PositionRepository extends JpaRepository<Position, UUID> {
     @Query("""
             select p from Position p
             where p.isDeleted = false
-              and (:q is null
+              and (coalesce(:q, '') = ''
                    or lower(p.positionTitle) like :q
                    or lower(p.positionCode) like :q)
-              and (:status is null or p.status = :status)
+              and (coalesce(:status, '') = '' or p.status = :status)
               and (:departmentId is null or p.departmentId = :departmentId)
             """)
     Page<Position> search(@Param("q") String q,

@@ -215,6 +215,9 @@
                         <!-- Most integration suites start from an empty tenant.
                              The provisioning-seed test opts back in explicitly. -->
                         <app.master.seed.enabled>false</app.master.seed.enabled>
+                        <!-- The demo tenant seeder must never run inside the test
+                             suite; tests create their own tenants explicitly. -->
+                        <app.demo.seed-enabled>false</app.demo.seed-enabled>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>
