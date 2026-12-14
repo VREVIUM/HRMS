@@ -2,6 +2,7 @@ package com.vrevium.hris.att.controller;
 
 import com.vrevium.hris.att.dto.AttendanceCheckInRequest;
 import com.vrevium.hris.att.dto.AttendanceCheckOutRequest;
+import com.vrevium.hris.att.dto.AttendanceCompanySummaryResponse;
 import com.vrevium.hris.att.dto.AttendanceCorrectionRequest;
 import com.vrevium.hris.att.dto.AttendanceHistoryResponse;
 import com.vrevium.hris.att.dto.AttendanceManualEntryRequest;
@@ -90,6 +91,15 @@ public class AttendanceController {
             @RequestParam(required = false) LocalDate to,
             @AuthenticationPrincipal AuthenticatedUser principal) {
         return recordService.summary(employeeId, from, to, principal);
+    }
+
+    @GetMapping("/summary/company")
+    @PreAuthorize("hasAuthority('ATTENDANCE_READ')")
+    public AttendanceCompanySummaryResponse companySummary(
+            @RequestParam(required = false) LocalDate from,
+            @RequestParam(required = false) LocalDate to,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return recordService.companySummary(from, to, principal);
     }
 
     @GetMapping

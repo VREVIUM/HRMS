@@ -120,6 +120,10 @@ class TenantRegistrationIT extends AbstractPostgresIT {
         String slug = uniqueSlug("rbac");
         String adminEmail = "admin-" + slug + "@example.com";
         assertThat(register(slug, adminEmail).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        ownerJdbcTemplate(POSTGRES).update(
+                "UPDATE vrmhr_tenant.tenant_users SET email_verified = TRUE "
+                        + "WHERE lower(email) = lower(?)",
+                adminEmail);
 
         ResponseEntity<LoginResponse> login = restTemplate.exchange(
                 "/api/v1/auth/login",

@@ -96,6 +96,51 @@
         },
         "type" : "object"
       },
+      "AttendanceCompanySummaryResponse" : {
+        "properties" : {
+          "absent" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "halfDay" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "late" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "notMarked" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "onLeave" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "present" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "totalRecords" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "workFromHome" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "AttendanceCorrectionRequest" : {
         "properties" : {
           "changeReason" : {
@@ -823,6 +868,9 @@
       "AuditEventResponse" : {
         "properties" : {
           "action" : {
+            "type" : "string"
+          },
+          "actorName" : {
             "type" : "string"
           },
           "actorType" : {
@@ -3530,6 +3578,9 @@
             "format" : "date-time",
             "type" : "string"
           },
+          "canReview" : {
+            "type" : "boolean"
+          },
           "cancellationReason" : {
             "type" : "string"
           },
@@ -3544,6 +3595,16 @@
           "createdAt" : {
             "format" : "date-time",
             "type" : "string"
+          },
+          "currentApproverName" : {
+            "type" : "string"
+          },
+          "currentStageName" : {
+            "type" : "string"
+          },
+          "currentStageOrder" : {
+            "format" : "int32",
+            "type" : "integer"
           },
           "employeeCode" : {
             "type" : "string"
@@ -6025,6 +6086,10 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "designations" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
           "employees" : {
             "format" : "int64",
             "type" : "integer"
@@ -6034,6 +6099,10 @@
             "type" : "integer"
           },
           "shifts" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "workLocations" : {
             "format" : "int64",
             "type" : "integer"
           }
@@ -8405,6 +8474,41 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/AttendanceSummaryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "attendance-controller" ]
+      }
+    },
+    "/api/v1/attendance/summary/company" : {
+      "get" : {
+        "operationId" : "companySummary",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AttendanceCompanySummaryResponse"
                 }
               }
             },

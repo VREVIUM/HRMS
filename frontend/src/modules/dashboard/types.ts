@@ -23,6 +23,8 @@ export type AttendanceToday = AttendanceCounts
 export interface SetupProgress {
   employees: number
   departments: number
+  designations: number
+  workLocations: number
   leaveTypes: number
   shifts: number
 }

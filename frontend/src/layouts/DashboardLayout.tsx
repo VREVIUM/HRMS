@@ -318,7 +318,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
     iconClassName: 'text-indigo-400',
     items: [
       {
-        name: 'Org Structure',
+        name: 'Org Masters',
         iconClassName: 'text-indigo-400',
         href: '/dashboard/organization/structure',
         end: false,

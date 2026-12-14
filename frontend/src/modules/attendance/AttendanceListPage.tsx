@@ -17,7 +17,11 @@ import { DataTable, type Column, type DataTableSort } from '../../components/ui/
 import { PageHeader } from '../../components/ui/PageHeader'
 import { useToast } from '../../components/ui/toastContext'
 import { fetchMasterRows } from '../platform/api'
-import { createAttendanceRecord, fetchAttendanceRecords } from './api'
+import {
+  createAttendanceRecord,
+  fetchAttendanceRecords,
+  fetchCompanyAttendanceSummary,
+} from './api'
 import {
   ATTENDANCE_STATUSES,
   PRESENCE_STATUSES,
@@ -130,6 +134,12 @@ export function AttendanceListPage() {
         .map((type) => [type.code, type.name])
     ),
   }
+
+  const companySummaryQuery = useQuery({
+    queryKey: ['attendance-company-summary', { from, to }],
+    queryFn: () => fetchCompanyAttendanceSummary({ from, to }),
+    retry: false,
+  })
 
   const recordsQuery = useQuery({
     queryKey: ['attendance-records', { from, to, employeeFilter, statusFilter, page, sort }],
@@ -289,6 +299,28 @@ export function AttendanceListPage() {
             ) : undefined
           }
         />
+
+        {companySummaryQuery.data && (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+            {[
+              { label: 'Present', value: companySummaryQuery.data.present },
+              { label: 'Work from home', value: companySummaryQuery.data.workFromHome },
+              { label: 'Half day', value: companySummaryQuery.data.halfDay },
+              { label: 'Absent', value: companySummaryQuery.data.absent },
+              { label: 'On leave', value: companySummaryQuery.data.onLeave },
+              { label: 'Not marked', value: companySummaryQuery.data.notMarked },
+            ].map((item) => (
+              <Card key={item.label} className="p-3" padded={false}>
+                <p className="text-xs font-medium uppercase tracking-wide text-text-muted">
+                  {item.label}
+                </p>
+                <p className="mt-1 text-xl font-semibold text-text-primary tabular-nums">
+                  {item.value}
+                </p>
+              </Card>
+            ))}
+          </div>
+        )}
 
         {showEntry && canWrite && (
           <Card as="form"

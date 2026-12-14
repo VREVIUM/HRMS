@@ -15,6 +15,10 @@ import { EmployeeHistoryTimeline } from './EmployeeHistoryTimeline'
 import { EmployeeProfileCard } from './EmployeeProfileCard'
 import { EmployeeSubresources } from './EmployeeSubresources'
 import { EmployeeShiftPanel } from '../shifts/EmployeeShiftPanel'
+import {
+  EmployeeAttendancePanel,
+  EmployeeLeavePanel,
+} from './EmployeeAttendanceLeavePanels'
 import { EmployeeUserAccountPanel } from './EmployeeUserAccountPanel'
 import {
   EmployeeBankSection,
@@ -56,6 +60,8 @@ export function EmployeeDetailPage() {
   const canReadShift =
     (user?.permissions.includes('SHIFT_ASSIGNMENT_READ') ?? false) ||
     (user?.permissions.includes('SHIFT_SELF_READ') ?? false)
+  const canReadAttendance = user?.permissions.includes('ATTENDANCE_READ') ?? false
+  const canReadLeave = user?.permissions.includes('LEAVE_REQUEST_READ') ?? false
   const hasAny = (permissions: string[]) =>
     permissions.some((permission) => user?.permissions.includes(permission) ?? false)
   const canReadRecords = hasAny([
@@ -79,11 +85,25 @@ export function EmployeeDetailPage() {
 
   const { confirm, dialog } = useConfirm()
   const requestedTab = searchParams.get('tab')
-  const activeTab: 'overview' | 'history' | 'shift' | RecordTab =
+  const activeTab:
+    | 'overview'
+    | 'history'
+    | 'shift'
+    | 'attendance'
+    | 'leave'
+    | RecordTab =
     requestedTab === 'history' ||
     (requestedTab === 'shift' && canReadShift) ||
+    (requestedTab === 'attendance' && canReadAttendance) ||
+    (requestedTab === 'leave' && canReadLeave) ||
     (isRecordTab(requestedTab) && canReadRecords && (requestedTab !== 'exit' || canWrite))
-      ? requestedTab
+      ? (requestedTab as
+          | 'overview'
+          | 'history'
+          | 'shift'
+          | 'attendance'
+          | 'leave'
+          | RecordTab)
       : 'overview'
   const setActiveTab = (tab: string) => {
     setSearchParams(tab === 'overview' ? {} : { tab }, { replace: true })
@@ -245,6 +265,8 @@ export function EmployeeDetailPage() {
                 { id: 'overview', label: 'Overview' },
                 { id: 'history', label: 'History' },
                 ...(canReadShift ? [{ id: 'shift', label: 'Shift' }] : []),
+                ...(canReadAttendance ? [{ id: 'attendance', label: 'Attendance' }] : []),
+                ...(canReadLeave ? [{ id: 'leave', label: 'Leave' }] : []),
                 ...(canReadRecords
                   ? [
                       { id: 'education', label: 'Education' },
@@ -335,6 +357,18 @@ export function EmployeeDetailPage() {
                   employeeId={employeeQuery.data.employeeId}
                   canWrite={canWrite}
                 />
+              </div>
+            )}
+
+            {activeTab === 'attendance' && canReadAttendance && (
+              <div role="tabpanel" id="panel-attendance" aria-labelledby="tab-attendance">
+                <EmployeeAttendancePanel employeeId={employeeQuery.data.employeeId} />
+              </div>
+            )}
+
+            {activeTab === 'leave' && canReadLeave && (
+              <div role="tabpanel" id="panel-leave" aria-labelledby="tab-leave">
+                <EmployeeLeavePanel employeeId={employeeQuery.data.employeeId} />
               </div>
             )}
 

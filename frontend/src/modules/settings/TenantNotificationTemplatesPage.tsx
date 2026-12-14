@@ -171,15 +171,19 @@ function NotificationOverrideModal({
           placeholder={template.platformSubjectTemplate ?? 'Inherit the platform subject'}
           onChange={(event) => setSubject(event.target.value)}
         />
-        <TextAreaField
-          label="Body"
-          name="tenantNotificationBody"
-          rows={8}
-          value={body}
-          placeholder={template.platformBodyTemplate}
-          hint="Use {{employeeName}} style placeholders. The preview below uses sample values."
-          onChange={setBody}
-        />
+        <>
+          <TextAreaField
+            label="Body"
+            name="tenantNotificationBody"
+            rows={8}
+            value={body}
+            placeholder={template.platformBodyTemplate}
+            onChange={setBody}
+          />
+          <p className="mt-1 text-xs text-text-muted">
+            Use {'{{employeeName}}'} style placeholders. The preview below uses sample values.
+          </p>
+        </>
         <label className="flex items-center gap-2 text-sm text-text-secondary">
           <input
             type="checkbox"

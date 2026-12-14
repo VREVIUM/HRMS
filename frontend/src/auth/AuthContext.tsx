@@ -27,13 +27,19 @@ let bootstrapPromise: Promise<AuthUser | null> | null = null
 
 async function bootstrapSession(): Promise<AuthUser | null> {
   if (!bootstrapPromise) {
-    // The axios interceptor transparently refreshes an expired access token
-    // when /auth/me returns 401. With no refresh cookie the request fails and
-    // the session is treated as anonymous.
+    // Try the refresh cookie first. This avoids the expected 401 on /auth/me
+    // on every hard page load when only the refresh token survives.
     bootstrapPromise = api
-      .get<AuthUser>('/auth/me')
+      .post<{ accessToken: string }>('/auth/refresh', {})
+      .then((response) => {
+        setAccessToken(response.data.accessToken)
+        return api.get<AuthUser>('/auth/me')
+      })
       .then((response) => response.data)
-      .catch(() => null)
+      .catch(() => {
+        clearAccessToken()
+        return null
+      })
   }
   return bootstrapPromise
 }

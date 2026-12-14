@@ -189,6 +189,10 @@ class EmployeeHistoryIT extends AbstractPostgresIT {
                 new HttpEntity<>(registration, jsonHeaders(null)),
                 TenantRegistrationResponse.class);
         assertThat(registered.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        ownerJdbcTemplate(POSTGRES).update(
+                "UPDATE vrmhr_tenant.tenant_users SET email_verified = TRUE "
+                        + "WHERE tenant_id = ? AND lower(email) = lower(?)",
+                registered.getBody().tenantId(), email);
 
         ResponseEntity<LoginResponse> login = restTemplate.exchange(
                 "/api/v1/auth/login",

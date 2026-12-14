@@ -115,8 +115,22 @@ class AuthFlowIT extends AbstractPostgresIT {
         assertThat(me.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(me.getBody()).containsEntry("email", tenant.email());
         assertThat(me.getBody()).containsEntry("tenantSlug", tenant.slug());
-        assertThat(me.getBody()).containsEntry("emailVerified", false);
+        assertThat(me.getBody()).containsEntry("emailVerified", true);
         assertThat((List<?>) me.getBody().get("permissions")).isNotEmpty();
+    }
+
+    @Test
+    void loginRejectsUnverifiedEmail() {
+        Registered tenant = register("unverified");
+        setEmailVerified(tenant.tenantId(), tenant.email(), false);
+
+        ResponseEntity<Map<String, Object>> response = exchangeMap(
+                "/api/v1/auth/login",
+                HttpMethod.POST,
+                Map.of("email", tenant.email(), "password", PASSWORD));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(response.getBody()).containsEntry("code", "EMAIL_NOT_VERIFIED");
     }
 
     @Test
@@ -441,7 +455,18 @@ class AuthFlowIT extends AbstractPostgresIT {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(response.getBody()).isNotNull();
+        // Most auth tests exercise post-verification behaviour. The dedicated
+        // unverified-login test clears this flag again.
+        setEmailVerified(response.getBody().tenantId(), email, true);
         return new Registered(response.getBody().tenantId(), slug, email);
+    }
+
+    private void setEmailVerified(UUID tenantId, String email, boolean verified) {
+        ownerJdbcTemplate(POSTGRES).update("""
+                UPDATE vrmhr_tenant.tenant_users
+                SET email_verified = ?
+                WHERE tenant_id = ? AND lower(email) = lower(?)
+                """, verified, tenantId, email);
     }
 
     private ResponseEntity<LoginResponse> login(String email, String password) {

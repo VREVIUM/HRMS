@@ -43,7 +43,14 @@ const fullDashboard: AdminDashboardData = {
     onNoticeEmployees: 1,
     terminatedEmployees: 0,
   },
-  setupProgress: { employees: 8, departments: 2, leaveTypes: 2, shifts: 1 },
+  setupProgress: {
+    employees: 8,
+    departments: 2,
+    designations: 3,
+    workLocations: 1,
+    leaveTypes: 2,
+    shifts: 1,
+  },
   attendanceToday: {
     date: '2026-12-06',
     present: 2,
@@ -104,7 +111,14 @@ const emptyDashboard: AdminDashboardData = {
     onNoticeEmployees: 0,
     terminatedEmployees: 0,
   },
-  setupProgress: { employees: 0, departments: 0, leaveTypes: 0, shifts: 0 },
+  setupProgress: {
+    employees: 0,
+    departments: 0,
+    designations: 0,
+    workLocations: 0,
+    leaveTypes: 0,
+    shifts: 0,
+  },
   attendanceToday: {
     date: '2026-12-06',
     present: 0,

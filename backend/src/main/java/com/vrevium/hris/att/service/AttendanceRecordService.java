@@ -3,6 +3,7 @@ package com.vrevium.hris.att.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.vrevium.hris.att.dto.AttendanceCheckInRequest;
+import com.vrevium.hris.att.dto.AttendanceCompanySummaryResponse;
 import com.vrevium.hris.att.dto.AttendanceCheckOutRequest;
 import com.vrevium.hris.att.dto.AttendanceCorrectionRequest;
 import com.vrevium.hris.att.dto.AttendanceHistoryResponse;
@@ -271,6 +272,49 @@ public class AttendanceRecordService {
                     employee.getEmployeeId(), effectiveFrom, effectiveTo);
             return calculation.summarize(
                     tenantId, employee, effectiveFrom, effectiveTo, records);
+        });
+    }
+
+    /**
+     * Tenant-wide totals for the admin records page. Only stored records are
+     * counted; not-marked is the remainder of active employee-days.
+     */
+    public AttendanceCompanySummaryResponse companySummary(
+            LocalDate from,
+            LocalDate to,
+            AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        LocalDate today = calculation.tenantToday(tenantId);
+        LocalDate effectiveFrom = from == null ? today.withDayOfMonth(1) : from;
+        LocalDate effectiveTo = to == null ? today : (to.isAfter(today) ? today : to);
+        AttendanceValidation.validateRange(effectiveFrom, effectiveTo);
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Map<String, Long> counts = new HashMap<>();
+            for (Object[] row : recordRepository.countByStatusForRange(
+                    effectiveFrom, effectiveTo)) {
+                counts.put((String) row[0], ((Number) row[1]).longValue());
+            }
+            long present = counts.getOrDefault(AttendanceRecord.STATUS_PRESENT, 0L);
+            long workFromHome = counts.getOrDefault(
+                    AttendanceRecord.STATUS_WORK_FROM_HOME, 0L);
+            long halfDay = counts.getOrDefault(AttendanceRecord.STATUS_HALF_DAY, 0L);
+            long absent = counts.getOrDefault(AttendanceRecord.STATUS_ABSENT, 0L);
+            long onLeave = counts.getOrDefault(AttendanceRecord.STATUS_ON_LEAVE, 0L);
+            long marked = present + workFromHome + halfDay + absent + onLeave;
+            long days = java.time.temporal.ChronoUnit.DAYS.between(
+                    effectiveFrom, effectiveTo) + 1;
+            long employeeDays = employeeRepository.countActiveWorkforce() * days;
+            return new AttendanceCompanySummaryResponse(
+                    effectiveFrom,
+                    effectiveTo,
+                    marked,
+                    present,
+                    workFromHome,
+                    halfDay,
+                    absent,
+                    onLeave,
+                    Math.max(0L, employeeDays - marked),
+                    recordRepository.countLateForRange(effectiveFrom, effectiveTo));
         });
     }
 
@@ -556,6 +600,19 @@ public class AttendanceRecordService {
         if (checkIn == null) {
             throw AttendanceValidation.validationError(
                     "An approved regularization that adds a check-out requires an existing check-in");
+        }
+        // Partial requests merge with the existing record. When the retained
+        // legacy stamp contradicts the approved correction, the requested
+        // stamp wins and the conflicting stamp is dropped instead of blocking
+        // the approval. A conflict between two explicitly requested times is
+        // still rejected.
+        if (checkOut != null && !checkOut.isAfter(checkIn)) {
+            if (requestedCheckIn != null && requestedCheckOut == null) {
+                checkOut = null;
+            } else {
+                throw AttendanceValidation.validationError(
+                        "Check-out time must be after check-in time; correct both times in one request");
+            }
         }
         AttendanceValidation.validateStatusTimes(AttendanceRecord.STATUS_PRESENT, checkIn, checkOut);
 

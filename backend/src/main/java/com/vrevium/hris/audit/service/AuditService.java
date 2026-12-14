@@ -7,6 +7,7 @@ import com.vrevium.hris.common.dto.PageResponse;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.PlatformAdminTransactionCallback;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
+import com.vrevium.hris.tenant.repository.TenantUserRepository;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.MDC;
@@ -73,14 +74,17 @@ public class AuditService {
     private final AuditEventRepository repository;
     private final TenantAwareTransactionCallback transactionCallback;
     private final PlatformAdminTransactionCallback platformAdminCallback;
+    private final TenantUserRepository tenantUserRepository;
 
     public AuditService(
             AuditEventRepository repository,
             TenantAwareTransactionCallback transactionCallback,
-            PlatformAdminTransactionCallback platformAdminCallback) {
+            PlatformAdminTransactionCallback platformAdminCallback,
+            TenantUserRepository tenantUserRepository) {
         this.repository = repository;
         this.transactionCallback = transactionCallback;
         this.platformAdminCallback = platformAdminCallback;
+        this.tenantUserRepository = tenantUserRepository;
     }
 
     /**
@@ -236,6 +240,7 @@ public class AuditService {
                 event.getTenantId(),
                 event.getActorUserId(),
                 event.getActorType(),
+                actorName(event),
                 event.getAction(),
                 event.getEntityType(),
                 event.getEntityId(),
@@ -244,6 +249,21 @@ public class AuditService {
                 event.getUserAgent(),
                 event.getSafeMetadata(),
                 event.getOccurredAt());
+    }
+
+    private String actorName(AuditEvent event) {
+        if (AuditEvent.ACTOR_SYSTEM.equals(event.getActorType())) {
+            return "System";
+        }
+        if (AuditEvent.ACTOR_PLATFORM_ADMIN.equals(event.getActorType())) {
+            return "Platform Administrator";
+        }
+        if (event.getActorUserId() == null) {
+            return null;
+        }
+        return tenantUserRepository.findById(event.getActorUserId())
+                .map(user -> user.getDisplayName())
+                .orElse(null);
     }
 
     /**

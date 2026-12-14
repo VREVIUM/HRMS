@@ -23,6 +23,7 @@ import com.vrevium.hris.lev.entity.LeaveType;
 import com.vrevium.hris.lev.repository.LeaveRequestRepository;
 import com.vrevium.hris.lev.repository.LeaveTypeRepository;
 import com.vrevium.hris.org.repository.DepartmentRepository;
+import com.vrevium.hris.org.repository.DesignationRepository;
 import com.vrevium.hris.org.repository.WorkLocationRepository;
 import com.vrevium.hris.shift.repository.ShiftRepository;
 import com.vrevium.hris.security.AuthenticatedUser;
@@ -69,6 +70,7 @@ public class AdminDashboardService {
     private final AuditEventRepository auditEventRepository;
     private final WorkLocationRepository workLocationRepository;
     private final DepartmentRepository departmentRepository;
+    private final DesignationRepository designationRepository;
     private final LeaveTypeRepository leaveTypeRepository;
     private final ShiftRepository shiftRepository;
     private final TenantUserRepository tenantUserRepository;
@@ -86,6 +88,7 @@ public class AdminDashboardService {
             AuditEventRepository auditEventRepository,
             WorkLocationRepository workLocationRepository,
             DepartmentRepository departmentRepository,
+            DesignationRepository designationRepository,
             LeaveTypeRepository leaveTypeRepository,
             ShiftRepository shiftRepository,
             TenantUserRepository tenantUserRepository,
@@ -101,6 +104,7 @@ public class AdminDashboardService {
         this.auditEventRepository = auditEventRepository;
         this.workLocationRepository = workLocationRepository;
         this.departmentRepository = departmentRepository;
+        this.designationRepository = designationRepository;
         this.leaveTypeRepository = leaveTypeRepository;
         this.shiftRepository = shiftRepository;
         this.tenantUserRepository = tenantUserRepository;
@@ -190,6 +194,8 @@ public class AdminDashboardService {
         return new SetupProgress(
                 employees.totalEmployees(),
                 departmentRepository.countByIsDeletedFalse(),
+                designationRepository.countByIsDeletedFalse(),
+                workLocationRepository.countByIsDeletedFalse(),
                 leaveTypeRepository.countByIsDeletedFalseAndIsActiveTrue(),
                 shiftRepository.countByIsDeletedFalse());
     }

@@ -5,12 +5,15 @@ import com.vrevium.hris.auth.dto.LoginResponse;
 import com.vrevium.hris.auth.dto.TenantRegistrationRequest;
 import com.vrevium.hris.auth.dto.TenantRegistrationResponse;
 import com.vrevium.hris.support.AbstractPostgresIT;
+import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.LocalDate;
 import java.util.HashMap;
@@ -25,6 +28,12 @@ import static org.assertj.core.api.Assertions.assertThat;
  * classes own their PostgreSQL container and dynamic properties.
  */
 abstract class ShiftITSupport extends AbstractPostgresIT {
+
+    @Autowired
+    private TenantAwareTransactionCallback transactionCallback;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     protected static final String PASSWORD = "StrongPass#2026";
 
@@ -49,6 +58,11 @@ abstract class ShiftITSupport extends AbstractPostgresIT {
                 new HttpEntity<>(registration, jsonHeaders(null)),
                 TenantRegistrationResponse.class);
         assertThat(registered.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        transactionCallback.executeInTenant(registered.getBody().tenantId(), () -> jdbcTemplate.update("""
+                UPDATE vrmhr_tenant.tenant_users
+                SET email_verified = TRUE
+                WHERE tenant_id = ? AND lower(email) = lower(?)
+                """, registered.getBody().tenantId(), email));
 
         ResponseEntity<LoginResponse> login = restTemplate.exchange(
                 "/api/v1/auth/login",

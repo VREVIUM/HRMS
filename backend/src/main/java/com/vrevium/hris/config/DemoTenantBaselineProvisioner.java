@@ -1,5 +1,13 @@
 package com.vrevium.hris.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.vrevium.hris.att.dto.AttendanceRegularizationCreateRequest;
+import com.vrevium.hris.att.entity.AttendanceHoliday;
+import com.vrevium.hris.att.entity.AttendanceRecord;
+import com.vrevium.hris.att.repository.AttendanceHolidayRepository;
+import com.vrevium.hris.att.repository.AttendanceRecordRepository;
+import com.vrevium.hris.att.service.AttendanceRegularizationService;
+import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.emp.dto.EmployeeRequest;
 import com.vrevium.hris.emp.dto.EmployeeSummaryResponse;
 import com.vrevium.hris.emp.entity.Employee;
@@ -8,11 +16,20 @@ import com.vrevium.hris.emp.service.EmployeeService;
 import com.vrevium.hris.exception.BusinessException;
 import com.vrevium.hris.lev.dto.LeaveApplyRequest;
 import com.vrevium.hris.lev.dto.LeaveBalanceInitializeResponse;
+import com.vrevium.hris.lev.dto.LeavePolicyRequest;
+import com.vrevium.hris.lev.dto.LeavePolicyResponse;
+import com.vrevium.hris.lev.dto.LeaveReviewRequest;
+import com.vrevium.hris.lev.dto.LeaveWorkflowResponse;
+import com.vrevium.hris.lev.dto.LeaveWorkflowStageRequest;
+import com.vrevium.hris.lev.dto.LeaveWorkflowUpdateRequest;
+import com.vrevium.hris.lev.entity.LeaveRequest;
 import com.vrevium.hris.lev.entity.LeaveType;
 import com.vrevium.hris.lev.repository.LeaveRequestRepository;
 import com.vrevium.hris.lev.repository.LeaveTypeRepository;
 import com.vrevium.hris.lev.service.LeaveBalanceService;
+import com.vrevium.hris.lev.service.LeavePolicyService;
 import com.vrevium.hris.lev.service.LeaveRequestService;
+import com.vrevium.hris.lev.service.LeaveWorkflowService;
 import com.vrevium.hris.org.dto.BranchRequest;
 import com.vrevium.hris.org.dto.BranchResponse;
 import com.vrevium.hris.org.dto.DepartmentRequest;
@@ -41,6 +58,7 @@ import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.shift.dto.ShiftAssignmentRequest;
 import com.vrevium.hris.shift.dto.ShiftRequest;
 import com.vrevium.hris.shift.dto.ShiftResponse;
+import com.vrevium.hris.shift.entity.ShiftAssignment;
 import com.vrevium.hris.shift.repository.ShiftAssignmentRepository;
 import com.vrevium.hris.shift.service.ShiftAssignmentService;
 import com.vrevium.hris.shift.service.ShiftService;
@@ -61,13 +79,21 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
 import jakarta.persistence.EntityManager;
+import java.math.BigDecimal;
 import java.time.DayOfWeek;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.time.temporal.TemporalAdjusters;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -118,6 +144,14 @@ public class DemoTenantBaselineProvisioner {
     private static final String DEMO_PASSWORD = "Forbidden@321!";
     private static final String DEMO_LEAVE_REASON =
             "Demo baseline: two-day casual leave request";
+    static final LocalDate CEO_JOINING_DATE = LocalDate.of(2020, 1, 1);
+    static final LocalDate MANAGER_JOINING_DATE = LocalDate.of(2021, 1, 1);
+    static final LocalDate STAFF_JOINING_DATE = LocalDate.of(2022, 2, 1);
+    static final LocalDate SHIFT_EFFECTIVE_FROM = LocalDate.of(2020, 1, 1);
+    private static final ZoneId DEMO_ZONE = ZoneId.of("Asia/Kolkata");
+    private static final int DEMO_ATTENDANCE_DAYS = 10;
+    private static final Set<String> MANAGER_CODES = Set.of(
+            "VRE-0002", "VRE-0005", "VRE-0014", "VRE-0020");
 
     private static final List<MasterCode> DEPARTMENTS = List.of(
             new MasterCode(EXEC, "Executive"),
@@ -156,6 +190,13 @@ public class DemoTenantBaselineProvisioner {
     private final LeaveTypeRepository leaveTypeRepository;
     private final LeaveRequestRepository leaveRequestRepository;
     private final LeaveRequestService leaveRequestService;
+    private final LeavePolicyService leavePolicyService;
+    private final LeaveWorkflowService leaveWorkflowService;
+    private final AttendanceRecordRepository attendanceRecordRepository;
+    private final AttendanceHolidayRepository attendanceHolidayRepository;
+    private final AttendanceRegularizationService regularizationService;
+    private final AuditService auditService;
+    private final ObjectMapper objectMapper;
     private final TenantAwareTransactionCallback transactionCallback;
     private final TenantUserRepository tenantUserRepository;
     private final PasswordEncoder passwordEncoder;
@@ -179,6 +220,13 @@ public class DemoTenantBaselineProvisioner {
             LeaveTypeRepository leaveTypeRepository,
             LeaveRequestRepository leaveRequestRepository,
             LeaveRequestService leaveRequestService,
+            LeavePolicyService leavePolicyService,
+            LeaveWorkflowService leaveWorkflowService,
+            AttendanceRecordRepository attendanceRecordRepository,
+            AttendanceHolidayRepository attendanceHolidayRepository,
+            AttendanceRegularizationService regularizationService,
+            AuditService auditService,
+            ObjectMapper objectMapper,
             TenantAwareTransactionCallback transactionCallback,
             TenantUserRepository tenantUserRepository,
             PasswordEncoder passwordEncoder,
@@ -200,6 +248,13 @@ public class DemoTenantBaselineProvisioner {
         this.leaveTypeRepository = leaveTypeRepository;
         this.leaveRequestRepository = leaveRequestRepository;
         this.leaveRequestService = leaveRequestService;
+        this.leavePolicyService = leavePolicyService;
+        this.leaveWorkflowService = leaveWorkflowService;
+        this.attendanceRecordRepository = attendanceRecordRepository;
+        this.attendanceHolidayRepository = attendanceHolidayRepository;
+        this.regularizationService = regularizationService;
+        this.auditService = auditService;
+        this.objectMapper = objectMapper;
         this.transactionCallback = transactionCallback;
         this.tenantUserRepository = tenantUserRepository;
         this.passwordEncoder = passwordEncoder;
@@ -228,7 +283,12 @@ public class DemoTenantBaselineProvisioner {
             UUID shiftId = ensureShift(principal, workLocationId);
             ensureShiftAssignments(tenant.getTenantId(), principal, employees, shiftId);
             ensureLeaveBalancesForAll(principal, employees);
-            ensureDemoLeaveRequests(tenant.getTenantId(), principal, employees);
+            ensureTwoStageSickWorkflow(principal);
+            ensureHolidays(tenant.getTenantId(), principal, workLocationId);
+            ensureAttendanceHistory(
+                    tenant.getTenantId(), principal, employees, shiftId, workLocationId);
+            ensurePendingApprovalStories(tenant.getTenantId(), principal, employees);
+            ensurePendingRegularization(tenant.getTenantId(), principal, employees);
             return null;
         });
 
@@ -382,10 +442,14 @@ public class DemoTenantBaselineProvisioner {
         UUID execDeptId = departments.get(EXEC);
         UUID ceoDesigId = designations.get(CEO);
 
+        LocalDate ceoDob = demographicsFor("VRE-0001").dateOfBirth();
         boolean needsUpdate = !ceoDesigId.equals(employee.getDesignationId())
                 || !execDeptId.equals(employee.getDepartmentId())
                 || !workLocationId.equals(employee.getWorkLocationId())
-                || employmentTypeId != null && !employmentTypeId.equals(employee.getEmploymentTypeId());
+                || employmentTypeId != null && !employmentTypeId.equals(employee.getEmploymentTypeId())
+                || !CEO_JOINING_DATE.equals(employee.getDateOfJoining())
+                || !ceoDob.equals(employee.getDateOfBirth())
+                || !"FEMALE".equals(employee.getGender());
 
         if (!needsUpdate) {
             return;
@@ -396,21 +460,21 @@ public class DemoTenantBaselineProvisioner {
                 "Asha",
                 null,
                 "Rao",
-                employee.getDateOfBirth(),
-                employee.getGender(),
+                ceoDob,
+                "FEMALE",
                 employee.getGenderId(),
                 employee.getMaritalStatusId(),
                 employee.getPersonalEmail(),
                 employee.getOfficialEmail(), // asha.rao@vrevium.org
                 employee.getContactNumber(),
-                employee.getDateOfJoining(),
+                CEO_JOINING_DATE,
                 execDeptId,
                 ceoDesigId,
                 null, // CEO has no reporting manager
                 employmentTypeId,
                 workLocationId,
-                employee.getQualification(),
-                employee.getWorkExperienceYears(),
+                demographicsFor("VRE-0001").qualification(),
+                BigDecimal.valueOf(demographicsFor("VRE-0001").experienceYears()),
                 employee.getProfilePhotoUrl()), principal);
         log.info("Demo baseline: updated CEO profile for {}", employee.getEmployeeCode());
     }
@@ -424,7 +488,7 @@ public class DemoTenantBaselineProvisioner {
             UUID workLocationId) {
 
         Map<String, UUID> employeeIds = new HashMap<>();
-        LocalDate joiningDate = LocalDate.now().minusDays(30); // Joined 30 days ago
+        LocalDate joiningDate = CEO_JOINING_DATE;
 
         // Define all 25 employees with their properties
         List<EmployeeSpec> specs = List.of(
@@ -526,34 +590,73 @@ public class DemoTenantBaselineProvisioner {
         // First check if employee already exists (outside transaction to avoid rollback issues)
         var existingPage = employeeService.list(principal, spec.employeeCode(), null, null, null, null, null, PageRequest.of(0, 1));
         if (!existingPage.content().isEmpty()) {
-            return existingPage.content().get(0).employeeId();
+            UUID existingId = existingPage.content().get(0).employeeId();
+            syncDemoDemographics(tenantId, existingId, spec.employeeCode(), principal);
+            return existingId;
         }
 
         // Employee doesn't exist, create it within a transaction
         return transactionCallback.executeInTenant(tenantId, () -> {
+            Demographic demographic = demographicsFor(spec.employeeCode());
             EmployeeRequest request = new EmployeeRequest(
                     spec.employeeCode(),
                     spec.firstName(),
                     spec.middleName(),
                     spec.lastName(),
-                    LocalDate.of(1990, 1, 1), // Default DOB
-                    "FEMALE", // Default gender
+                    demographic.dateOfBirth(),
+                    demographic.gender(),
                     null, // genderId
                     null, // maritalStatusId
                     null, // personalEmail
                     spec.email(),
                     spec.contactNumber(),
-                    spec.dateOfJoining(),
+                    joiningDateFor(spec.employeeCode()),
                     spec.departmentId(),
                     spec.designationId(),
                     managerId,
                     employmentTypeId,
                     workLocationId,
-                    "B.Tech / M.Tech", // Default qualification
-                    java.math.BigDecimal.valueOf(3.0), // Default experience
+                    demographic.qualification(),
+                    BigDecimal.valueOf(demographic.experienceYears()),
                     null // profilePhotoUrl
             );
             return employeeService.create(request, principal).employeeId();
+        });
+    }
+
+    /**
+     * Corrects the demographics and joining date of a seeded employee without
+     * emitting an audit event for every baseline row. Direct SQL is used only
+     * for this demo-baseline convergence step.
+     */
+    private void syncDemoDemographics(
+            UUID tenantId, UUID employeeId, String employeeCode, AuthenticatedUser principal) {
+        Demographic demographic = demographicsFor(employeeCode);
+        transactionCallback.executeInTenant(tenantId, () -> {
+            entityManager.createNativeQuery("""
+                            UPDATE vrmhr_emp.emp_employees
+                            SET date_of_birth = ?1,
+                                gender = ?2,
+                                qualification = ?3,
+                                work_experience_years = ?4,
+                                date_of_joining = ?5,
+                                updated_by = ?6,
+                                updated_at = now(),
+                                row_version = row_version + 1
+                            WHERE employee_id = ?7
+                              AND tenant_id = ?8
+                              AND is_deleted = FALSE
+                            """)
+                    .setParameter(1, demographic.dateOfBirth())
+                    .setParameter(2, demographic.gender())
+                    .setParameter(3, demographic.qualification())
+                    .setParameter(4, BigDecimal.valueOf(demographic.experienceYears()))
+                    .setParameter(5, joiningDateFor(employeeCode))
+                    .setParameter(6, principal.userId())
+                    .setParameter(7, employeeId)
+                    .setParameter(8, tenantId)
+                    .executeUpdate();
+            return null;
         });
     }
 
@@ -630,6 +733,10 @@ public class DemoTenantBaselineProvisioner {
                             .orElse(null);
                     if (existingUser != null) {
                         ensureRoleAssignment(tenantId, existingUser.getTenantUserId(), roleCode);
+                        if (!existingUser.isEmailVerified()) {
+                            existingUser.markEmailVerified();
+                            tenantUserRepository.saveAndFlush(existingUser);
+                        }
                     }
                     continue;
                 }
@@ -643,6 +750,9 @@ public class DemoTenantBaselineProvisioner {
                         employee.firstName() + " " + employee.lastName(),
                         TENANT_ADMIN.equals(roleCode), // isTenantAdmin flag
                         employeeId); // Use employeeId as actorId for creation
+                // Demo accounts must be usable immediately; the demo seeder
+                // provisions them already verified.
+                user.markEmailVerified();
 
                 tenantUserRepository.saveAndFlush(user);
 
@@ -837,27 +947,62 @@ public class DemoTenantBaselineProvisioner {
                 });
     }
 
+    /**
+     * Bulk baseline shift assignment. Direct inserts plus one summary audit
+     * event replace 25 identical "Shift assigned" rows in Recent activity
+     * (TA-20). Existing demo assignments are backdated so historical
+     * attendance can resolve the shift.
+     */
     private void ensureShiftAssignments(
             UUID tenantId,
             AuthenticatedUser principal,
             Map<String, UUID> employees,
             UUID shiftId) {
-
-        for (Map.Entry<String, UUID> entry : employees.entrySet()) {
-            UUID employeeId = entry.getValue();
-            boolean hasCurrent = transactionCallback.executeInTenant(tenantId,
-                    () -> shiftAssignmentRepository.findCurrent(employeeId, LocalDate.now())
-                            .isPresent());
-            if (hasCurrent) {
-                continue;
+        int created = transactionCallback.executeInTenant(tenantId, () -> {
+            int inserted = 0;
+            for (UUID employeeId : employees.values()) {
+                List<ShiftAssignment> history =
+                        shiftAssignmentRepository.findHistory(employeeId);
+                ShiftAssignment current = history.stream()
+                        .filter(assignment -> assignment.getEffectiveTo() == null)
+                        .findFirst()
+                        .orElse(null);
+                if (current == null) {
+                    shiftAssignmentRepository.saveAndFlush(new ShiftAssignment(
+                            tenantId,
+                            employeeId,
+                            shiftId,
+                            SHIFT_EFFECTIVE_FROM,
+                            null,
+                            principal.userId(),
+                            "Demo baseline shift assignment"));
+                    inserted++;
+                } else if (current.getEffectiveFrom().isAfter(SHIFT_EFFECTIVE_FROM)
+                        && history.size() == 1) {
+                    entityManager.createNativeQuery("""
+                                    UPDATE vrmhr_shift.shift_assignments
+                                    SET effective_from = ?1,
+                                        updated_by = ?2,
+                                        updated_at = now(),
+                                        row_version = row_version + 1
+                                    WHERE shift_assignment_id = ?3
+                                      AND tenant_id = ?4
+                                    """)
+                            .setParameter(1, SHIFT_EFFECTIVE_FROM)
+                            .setParameter(2, principal.userId())
+                            .setParameter(3, current.getShiftAssignmentId())
+                            .setParameter(4, tenantId)
+                            .executeUpdate();
+                }
             }
-            shiftAssignmentService.assign(employeeId, new ShiftAssignmentRequest(
-                    shiftId,
-                    LocalDate.now(),
-                    null,
-                    "Demo baseline shift assignment"), principal);
+            return inserted;
+        });
+        if (created > 0) {
+            auditService.record("SHIFT_ASSIGNMENTS_BULK_ASSIGNED", "SHIFT", shiftId,
+                    Map.of("shiftCode", SHIFT_CODE, "employeeCount", employees.size()));
         }
-        log.info("Demo baseline: assigned shift {} to {} employees", SHIFT_NAME, employees.size());
+        log.info("Demo baseline: shift {} assigned to {} employees ({} new)",
+                SHIFT_NAME, employees.size(), created);
     }
 
     private void ensureLeaveBalancesForAll(
@@ -945,6 +1090,466 @@ public class DemoTenantBaselineProvisioner {
         }
     }
 
+    /**
+     * Gives the sample Sick policy a two-stage manager-then-HR workflow so the
+     * demo can show a request waiting at the HR stage.
+     */
+    private void ensureTwoStageSickWorkflow(AuthenticatedUser principal) {
+        LeaveType sick = transactionCallback.executeInTenant(principal.tenantId(),
+                () -> leaveTypeRepository.findActiveByCode("SICK").orElse(null));
+        if (sick == null) {
+            log.warn("Demo baseline: SICK leave type missing; two-stage workflow skipped");
+            return;
+        }
+        LeavePolicyResponse policy = leavePolicyService.list(sick.getLeaveTypeId(), null, principal)
+                .stream().findFirst().orElse(null);
+        if (policy == null) {
+            return;
+        }
+        if (!policy.requiresHrFinalApproval()) {
+            leavePolicyService.update(policy.leavePolicyId(), new LeavePolicyRequest(
+                    policy.leaveTypeId(),
+                    policy.leaveCategoryId(),
+                    policy.annualEntitlementDays(),
+                    policy.accrualFrequency(),
+                    policy.carryForwardEnabled(),
+                    policy.maxCarryForwardDays(),
+                    policy.maxConsecutiveDays(),
+                    policy.halfDayAllowed(),
+                    policy.allowsNegativeBalance(),
+                    policy.requiresManagerApproval(),
+                    true,
+                    policy.applicableWorkLocationId(),
+                    policy.effectiveFrom(),
+                    policy.effectiveTo(),
+                    policy.active()), principal);
+        }
+        LeaveWorkflowResponse workflow = leaveWorkflowService.get(
+                policy.leavePolicyId(), principal);
+        if (workflow.stages() != null && workflow.stages().size() >= 2) {
+            return;
+        }
+        leaveWorkflowService.update(policy.leavePolicyId(),
+                new LeaveWorkflowUpdateRequest(
+                        workflow.workflowTemplateId(),
+                        List.of(
+                                new LeaveWorkflowStageRequest(1,
+                                        "Reporting manager approval",
+                                        "MANAGER",
+                                        objectMapper.createObjectNode(),
+                                        true, 48, false),
+                                new LeaveWorkflowStageRequest(2,
+                                        "HR approval",
+                                        "HR",
+                                        objectMapper.createObjectNode(),
+                                        true, 48, false))),
+                principal);
+        log.info("Demo baseline: Sick leave now uses a manager + HR workflow");
+    }
+
+    private void ensureHolidays(
+            UUID tenantId, AuthenticatedUser principal, UUID workLocationId) {
+        List<HolidaySpec> holidays = List.of(
+                new HolidaySpec(LocalDate.of(2026, 12, 25), "Christmas Day", null,
+                        "Christmas holiday"),
+                new HolidaySpec(LocalDate.of(2027, 1, 1), "New Year's Day", null,
+                        "New Year holiday"),
+                new HolidaySpec(LocalDate.of(2027, 1, 26), "Republic Day", null,
+                        "National holiday"),
+                new HolidaySpec(LocalDate.of(2027, 3, 4), "Holi", null,
+                        "Festival of colours"),
+                new HolidaySpec(LocalDate.of(2027, 4, 14), "Dr. Ambedkar Jayanti", null,
+                        "National holiday"),
+                new HolidaySpec(LocalDate.of(2027, 8, 15), "Independence Day", null,
+                        "National holiday"),
+                new HolidaySpec(LocalDate.of(2027, 10, 21), "Diwali", null,
+                        "Festival of lights"),
+                new HolidaySpec(LocalDate.of(2027, 2, 19),
+                        "Chhatrapati Shivaji Maharaj Jayanti", workLocationId,
+                        "Pune location holiday"));
+
+        int created = transactionCallback.executeInTenant(tenantId, () -> {
+            int inserted = 0;
+            for (HolidaySpec spec : holidays) {
+                if (attendanceHolidayRepository.existsScope(
+                        spec.date(), spec.workLocationId())) {
+                    continue;
+                }
+                attendanceHolidayRepository.saveAndFlush(new AttendanceHoliday(
+                        tenantId,
+                        spec.date(),
+                        spec.name(),
+                        spec.workLocationId(),
+                        spec.description(),
+                        principal.userId()));
+                inserted++;
+            }
+            return inserted;
+        });
+        if (created > 0) {
+            log.info("Demo baseline: seeded {} holidays", created);
+        }
+    }
+
+    /**
+     * Seeds the last ten working days for every employee with a realistic mix:
+     * mostly present, some late arrivals, one half-day, one absence and one
+     * work-from-home day. Records link the GEN shift snapshot directly.
+     */
+    private void ensureAttendanceHistory(
+            UUID tenantId,
+            AuthenticatedUser principal,
+            Map<String, UUID> employees,
+            UUID shiftId,
+            UUID workLocationId) {
+        List<LocalDate> dates = recentWorkingDates(DEMO_ATTENDANCE_DAYS);
+        int created = transactionCallback.executeInTenant(tenantId, () -> {
+            int refreshed = 0;
+            for (Map.Entry<String, UUID> entry : employees.entrySet()) {
+                int number = employeeNumber(entry.getKey());
+                UUID employeeId = entry.getValue();
+                for (int dayIndex = 0; dayIndex < dates.size(); dayIndex++) {
+                    LocalDate date = dates.get(dayIndex);
+                    Optional<AttendanceRecord> existing = attendanceRecordRepository
+                            .findActiveByEmployeeAndDate(employeeId, date);
+                    if (existing.isPresent()) {
+                        AttendanceRecord current = existing.get();
+                        // Preserve approved leave, holidays, weekly offs and any
+                        // real punch captured by a person using the demo.
+                        if (AttendanceRecord.STATUS_ON_LEAVE.equals(
+                                current.getAttendanceStatus())
+                                || AttendanceRecord.STATUS_HOLIDAY.equals(
+                                current.getAttendanceStatus())
+                                || AttendanceRecord.STATUS_WEEKLY_OFF.equals(
+                                current.getAttendanceStatus())) {
+                            continue;
+                        }
+                    }
+                    if (attendanceHolidayRepository.existsScope(date, workLocationId)) {
+                        continue;
+                    }
+                    AttendanceRecord record = existing.orElseGet(() -> new AttendanceRecord(
+                            tenantId, employeeId, date, principal.userId()));
+                    Instant expectedStart = LocalDateTime.of(date, LocalTime.of(9, 0))
+                            .atZone(DEMO_ZONE).toInstant();
+                    Instant expectedEnd = LocalDateTime.of(date, LocalTime.of(18, 0))
+                            .atZone(DEMO_ZONE).toInstant();
+                    record.applySnapshot(
+                            shiftId, SHIFT_CODE, SHIFT_NAME,
+                            LocalTime.of(9, 0), LocalTime.of(18, 0), false,
+                            expectedStart, expectedEnd, 60);
+
+                    String status;
+                    Instant checkIn = null;
+                    Instant checkOut = null;
+                    Integer workedMinutes = null;
+                    int lateMinutes = 0;
+                    if (number == 11 && dayIndex == 0) {
+                        status = AttendanceRecord.STATUS_ABSENT;
+                    } else if (number == 12 && dayIndex == 0) {
+                        status = AttendanceRecord.STATUS_HALF_DAY;
+                        checkIn = expectedStart;
+                        checkOut = LocalDateTime.of(date, LocalTime.of(13, 30))
+                                .atZone(DEMO_ZONE).toInstant();
+                        workedMinutes = 210;
+                    } else if (number == 6 && dayIndex == 1) {
+                        status = AttendanceRecord.STATUS_WORK_FROM_HOME;
+                        checkIn = LocalDateTime.of(date, LocalTime.of(9, 5))
+                                .atZone(DEMO_ZONE).toInstant();
+                        checkOut = LocalDateTime.of(date, LocalTime.of(18, 10))
+                                .atZone(DEMO_ZONE).toInstant();
+                        workedMinutes = 485;
+                    } else {
+                        status = AttendanceRecord.STATUS_PRESENT;
+                        int lateOffset = number % 7 == 3 ? 37 : 2;
+                        checkIn = LocalDateTime.of(date, LocalTime.of(9, 0))
+                                .plusMinutes(lateOffset)
+                                .atZone(DEMO_ZONE).toInstant();
+                        checkOut = LocalDateTime.of(date, LocalTime.of(18, 5))
+                                .atZone(DEMO_ZONE).toInstant();
+                        lateMinutes = lateOffset > 10 ? lateOffset - 10 : 0;
+                        workedMinutes = (int) java.time.Duration.between(
+                                checkIn, checkOut).toMinutes() - 60;
+                    }
+                    record.applyValues(
+                            status, checkIn, checkOut,
+                            checkIn == null ? null : AttendanceRecord.SOURCE_HR_MANUAL,
+                            checkOut == null ? null : AttendanceRecord.SOURCE_HR_MANUAL,
+                            workedMinutes, lateMinutes, 0,
+                            "Demo baseline attendance", principal.userId());
+                    attendanceRecordRepository.saveAndFlush(record);
+                    refreshed++;
+                }
+            }
+            return refreshed;
+        });
+        if (created > 0) {
+            log.info("Demo baseline: seeded/refreshed {} attendance records", created);
+        }
+    }
+
+    private void ensurePendingApprovalStories(
+            UUID tenantId,
+            AuthenticatedUser principal,
+            Map<String, UUID> employees) {
+        LeaveType casual = transactionCallback.executeInTenant(tenantId,
+                () -> leaveTypeRepository.findActiveByCode("CASUAL").orElse(null));
+        LeaveType sick = transactionCallback.executeInTenant(tenantId,
+                () -> leaveTypeRepository.findActiveByCode("SICK").orElse(null));
+        if (casual == null || sick == null) {
+            log.warn("Demo baseline: CASUAL/SICK leave types missing; pending stories skipped");
+            return;
+        }
+
+        LocalDate first = nextWeekday(LocalDate.now(DEMO_ZONE).plusDays(7));
+        List<PendingStory> stories = List.of(
+                new PendingStory("VRE-0006", casual.getLeaveTypeId(), first,
+                        "Family function in Bengaluru", false),
+                new PendingStory("VRE-0015", sick.getLeaveTypeId(),
+                        nextWeekday(first.plusDays(7)), "Viral fever, doctor advised rest", true),
+                new PendingStory("VRE-0021", sick.getLeaveTypeId(),
+                        nextWeekday(first.plusDays(14)), "Medical check-up and recovery", true));
+
+        cancelStalePendingLeaveRequests(tenantId, principal, stories, employees);
+
+        for (PendingStory story : stories) {
+            UUID employeeId = employees.get(story.employeeCode());
+            if (employeeId == null) {
+                continue;
+            }
+            LocalDate start = story.startDate();
+            LocalDate end = storyEnd(start);
+            boolean alreadyPending = transactionCallback.executeInTenant(tenantId,
+                    () -> leaveRequestRepository.findForEmployee(employeeId).stream()
+                            .anyMatch(request -> LeaveRequest.STATUS_PENDING.equals(
+                                    request.getRequestStatus())
+                                    && start.equals(request.getStartDate())
+                                    && end.equals(request.getEndDate())));
+            if (alreadyPending) {
+                continue;
+            }
+            if (start.getYear() != LocalDate.now(DEMO_ZONE).getYear()) {
+                leaveBalanceService.initialize(start.getYear(), principal);
+            }
+            AuthenticatedUser employee = employeePrincipal(tenantId, employeeId, "EMPLOYEE");
+            if (employee == null) {
+                continue;
+            }
+            try {
+                LeaveRequest created = transactionCallback.executeInTenant(tenantId, () -> {
+                    runAs(employee, () -> leaveRequestService.apply(new LeaveApplyRequest(
+                            story.leaveTypeId(), start, end, false, null,
+                            story.reason()), employee));
+                    return leaveRequestRepository.findForEmployee(employeeId).stream()
+                            .filter(request -> LeaveRequest.STATUS_PENDING.equals(
+                                    request.getRequestStatus()))
+                            .findFirst()
+                            .orElse(null);
+                });
+                if (created != null && story.hrStage()) {
+                    UUID managerId = transactionCallback.executeInTenant(tenantId,
+                            () -> employeeRepository.findActiveById(employeeId)
+                                    .map(employeeEntity -> employeeEntity.getReportingManagerId())
+                                    .orElse(null));
+                    AuthenticatedUser manager = managerId == null ? null
+                            : employeePrincipal(tenantId, managerId, "MANAGER");
+                    if (manager != null) {
+                        runAs(manager, () -> leaveRequestService.approve(
+                                created.getLeaveRequestId(),
+                                new LeaveReviewRequest("Approved by reporting manager"),
+                                manager));
+                    }
+                }
+            } catch (BusinessException exception) {
+                log.warn("Demo baseline: pending leave story for {} skipped ({}): {}",
+                        story.employeeCode(), exception.getCode(), exception.getMessage());
+            }
+        }
+    }
+
+    /**
+     * Older demo seeds left unrelated pending leave requests behind. The demo
+     * contract is exactly three approval stories, so any other pending request
+     * in the tenant is cancelled once. The update is idempotent because only
+     * pending rows are touched.
+     */
+    private void cancelStalePendingLeaveRequests(
+            UUID tenantId,
+            AuthenticatedUser principal,
+            List<PendingStory> stories,
+            Map<String, UUID> employees) {
+        Set<String> expected = new HashSet<>();
+        for (PendingStory story : stories) {
+            UUID employeeId = employees.get(story.employeeCode());
+            if (employeeId != null) {
+                expected.add(storyKey(employeeId, story.startDate(), storyEnd(story.startDate())));
+            }
+        }
+        int cancelled = transactionCallback.executeInTenant(tenantId, () -> {
+            @SuppressWarnings("unchecked")
+            List<Object[]> rows = entityManager.createNativeQuery("""
+                    SELECT leave_request_id, employee_id, start_date, end_date
+                    FROM vrmhr_lev.lev_leave_requests
+                    WHERE tenant_id = ?1 AND request_status = 'PENDING'
+                    """)
+                    .setParameter(1, tenantId)
+                    .getResultList();
+            int count = 0;
+            for (Object[] row : rows) {
+                UUID requestId = UUID.fromString(row[0].toString());
+                UUID employeeId = UUID.fromString(row[1].toString());
+                LocalDate start = LocalDate.parse(row[2].toString());
+                LocalDate end = LocalDate.parse(row[3].toString());
+                if (expected.contains(storyKey(employeeId, start, end))) {
+                    continue;
+                }
+                count += entityManager.createNativeQuery("""
+                        UPDATE vrmhr_lev.lev_leave_requests
+                        SET request_status = 'CANCELLED',
+                            cancelled_at = now(),
+                            cancelled_by = ?1,
+                            cancellation_reason = ?2,
+                            current_stage_order = NULL,
+                            updated_at = now(),
+                            updated_by = ?1
+                        WHERE leave_request_id = ?3 AND tenant_id = ?4
+                        """)
+                        .setParameter(1, principal.userId())
+                        .setParameter(2, "Superseded by refreshed demo baseline")
+                        .setParameter(3, requestId)
+                        .setParameter(4, tenantId)
+                        .executeUpdate();
+            }
+            return count;
+        });
+        if (cancelled > 0) {
+            log.info("Demo baseline: cancelled {} stale pending leave request(s)", cancelled);
+        }
+    }
+
+    private LocalDate storyEnd(LocalDate start) {
+        return nextWeekday(start.plusDays(1));
+    }
+
+    private String storyKey(UUID employeeId, LocalDate start, LocalDate end) {
+        return employeeId + "|" + start + "|" + end;
+    }
+
+    private void ensurePendingRegularization(
+            UUID tenantId,
+            AuthenticatedUser principal,
+            Map<String, UUID> employees) {
+        UUID employeeId = employees.get("VRE-0009");
+        if (employeeId == null) {
+            return;
+        }
+        AuthenticatedUser employee = employeePrincipal(tenantId, employeeId, "EMPLOYEE");
+        if (employee == null) {
+            return;
+        }
+        LocalDate date = previousWorkingDate(LocalDate.now(DEMO_ZONE).minusDays(1));
+        try {
+            runAs(employee, () -> regularizationService.create(
+                    new AttendanceRegularizationCreateRequest(
+                            date,
+                            LocalDateTime.of(date, LocalTime.of(9, 15)),
+                            null,
+                            "Forgot to punch in on time (demo baseline)"),
+                    employee));
+            log.info("Demo baseline: seeded one pending regularization for {}", date);
+        } catch (BusinessException exception) {
+            log.debug("Demo baseline: regularization not seeded ({}): {}",
+                    exception.getCode(), exception.getMessage());
+        }
+    }
+
+    private AuthenticatedUser employeePrincipal(
+            UUID tenantId, UUID employeeId, String role) {
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Employee employee = employeeRepository.findActiveById(employeeId).orElse(null);
+            if (employee == null || employee.getTenantUserId() == null) {
+                return null;
+            }
+            return new AuthenticatedUser(
+                    employee.getTenantUserId(),
+                    tenantId,
+                    employee.getOfficialEmail(),
+                    List.of(role),
+                    List.of());
+        });
+    }
+
+    private List<LocalDate> recentWorkingDates(int count) {
+        List<LocalDate> dates = new ArrayList<>();
+        LocalDate cursor = LocalDate.now(DEMO_ZONE);
+        while (dates.size() < count) {
+            if (cursor.getDayOfWeek() != DayOfWeek.SATURDAY
+                    && cursor.getDayOfWeek() != DayOfWeek.SUNDAY) {
+                dates.add(cursor);
+            }
+            cursor = cursor.minusDays(1);
+        }
+        return dates;
+    }
+
+    private LocalDate previousWorkingDate(LocalDate date) {
+        LocalDate cursor = date;
+        while (cursor.getDayOfWeek() == DayOfWeek.SATURDAY
+                || cursor.getDayOfWeek() == DayOfWeek.SUNDAY) {
+            cursor = cursor.minusDays(1);
+        }
+        return cursor;
+    }
+
+    private LocalDate nextWeekday(LocalDate date) {
+        LocalDate cursor = date;
+        while (cursor.getDayOfWeek() == DayOfWeek.SATURDAY
+                || cursor.getDayOfWeek() == DayOfWeek.SUNDAY) {
+            cursor = cursor.plusDays(1);
+        }
+        return cursor;
+    }
+
+    private int employeeNumber(String employeeCode) {
+        return Integer.parseInt(employeeCode.substring(employeeCode.length() - 4));
+    }
+
+    private LocalDate joiningDateFor(String employeeCode) {
+        if ("VRE-0001".equals(employeeCode)) {
+            return CEO_JOINING_DATE;
+        }
+        int number = employeeNumber(employeeCode);
+        if (MANAGER_CODES.contains(employeeCode)) {
+            return MANAGER_JOINING_DATE.plusDays(number * 3L);
+        }
+        return STAFF_JOINING_DATE.plusDays(number * 9L);
+    }
+
+    private Demographic demographicsFor(String employeeCode) {
+        int number = employeeNumber(employeeCode);
+        String gender = Set.of(1, 2, 4, 7, 9, 11, 13, 15, 17, 19, 20, 22, 24)
+                .contains(number) ? "FEMALE" : "MALE";
+        int birthYear = number == 1 ? 1985
+                : MANAGER_CODES.contains(employeeCode) ? 1987 + (number % 3)
+                : 1992 + (number % 7);
+        LocalDate dob = LocalDate.of(
+                birthYear,
+                1 + (number % 12),
+                1 + ((number * 7) % 27));
+        String qualification = switch (number % 6) {
+            case 0 -> "B.Com";
+            case 1 -> "B.Tech";
+            case 2 -> "MBA";
+            case 3 -> "M.Tech";
+            case 4 -> "B.Sc";
+            default -> "MCA";
+        };
+        int experience = MANAGER_CODES.contains(employeeCode) || number == 1
+                ? 10 + (number % 6)
+                : 2 + (number % 7);
+        return new Demographic(dob, gender, qualification, experience);
+    }
+
     private void runAs(AuthenticatedUser principal, Runnable action) {
         runAs(principal, () -> {
             action.run();
@@ -954,11 +1559,26 @@ public class DemoTenantBaselineProvisioner {
 
     private <T> T runAs(AuthenticatedUser principal, Supplier<T> action) {
         Authentication previous = SecurityContextHolder.getContext().getAuthentication();
+        List<SimpleGrantedAuthority> authorities = new ArrayList<>();
+        for (String role : principal.roles()) {
+            authorities.add(new SimpleGrantedAuthority("ROLE_" + role));
+            if ("TENANT_ADMIN".equals(role) || "HR_ADMIN".equals(role)) {
+                authorities.add(new SimpleGrantedAuthority("LEAVE_REQUEST_APPROVE"));
+                authorities.add(new SimpleGrantedAuthority("LEAVE_REQUEST_READ"));
+                authorities.add(new SimpleGrantedAuthority("ATTENDANCE_READ"));
+            } else if ("MANAGER".equals(role)) {
+                authorities.add(new SimpleGrantedAuthority("LEAVE_REQUEST_APPROVE"));
+                authorities.add(new SimpleGrantedAuthority("LEAVE_REQUEST_READ_TEAM"));
+            }
+        }
+        if (authorities.isEmpty()) {
+            authorities.add(new SimpleGrantedAuthority("ROLE_TENANT_ADMIN"));
+        }
         UsernamePasswordAuthenticationToken authentication =
                 UsernamePasswordAuthenticationToken.authenticated(
                         principal,
                         null,
-                        List.of(new SimpleGrantedAuthority("ROLE_TENANT_ADMIN")));
+                        authorities);
         SecurityContextHolder.getContext().setAuthentication(authentication);
         try {
             return action.get();
@@ -976,6 +1596,28 @@ public class DemoTenantBaselineProvisioner {
     }
 
     private record MasterCode(String code, String name) {
+    }
+
+    private record Demographic(
+            LocalDate dateOfBirth,
+            String gender,
+            String qualification,
+            int experienceYears) {
+    }
+
+    private record HolidaySpec(
+            LocalDate date,
+            String name,
+            UUID workLocationId,
+            String description) {
+    }
+
+    private record PendingStory(
+            String employeeCode,
+            UUID leaveTypeId,
+            LocalDate startDate,
+            String reason,
+            boolean hrStage) {
     }
 
     private record EmployeeSpec(

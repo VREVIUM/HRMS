@@ -844,6 +844,7 @@ manually by HR; leave approval performs the write atomically (D-41).
 | `POST /api/v1/attendance/check-out` | `ATTENDANCE_CHECK_OUT` | `200 OK`; server time is the check-out |
 | `GET /api/v1/attendance/me?from&to` | `ATTENDANCE_SELF_READ` | Own records plus monthly summary |
 | `GET /api/v1/attendance/summary?employeeId&from&to` | `ATTENDANCE_SELF_READ`, `ATTENDANCE_READ`, or `ATTENDANCE_TEAM_READ` | Self when `employeeId` omitted; object-level check otherwise |
+| `GET /api/v1/attendance/summary/company?from&to` | `ATTENDANCE_READ` | Tenant-wide totals for the selected range |
 | `GET /api/v1/attendance?from&to&employeeId&status&page&size` | `ATTENDANCE_READ` or `ATTENDANCE_TEAM_READ` | Tenant-wide for `ATTENDANCE_READ`; direct/indirect reports for team readers |
 | `GET /api/v1/attendance/{attendanceId}` | `ATTENDANCE_SELF_READ`, `ATTENDANCE_READ`, or `ATTENDANCE_TEAM_READ` | Object-level self/team check |
 | `GET /api/v1/attendance/{attendanceId}/history` | Same as detail | Read-only append-only timeline |
@@ -987,7 +988,13 @@ The summary derives calendar holidays and weekly offs from the holiday
 calendar, active shift pattern (or policy weekly offs when no shift applies),
 and the policy, up to today. Explicit records are counted by their stored
 status, so manual `ON_LEAVE`, `ABSENT`, `HOLIDAY`, and `WEEKLY_OFF` rows are not
-lost. Future dates are excluded from derived counts.
+lost. Future dates are excluded from derived counts. `totalDays` is capped at
+the requested window, and approved future leave is included in `onLeaveDays`.
+
+The company summary returns the same window fields plus tenant-wide counts:
+`totalRecords`, `present`, `workFromHome`, `halfDay`, `absent`, `onLeave`,
+`notMarked`, and `late`. It uses one aggregate query and is gated by
+`ATTENDANCE_READ`.
 
 Attendance history entries use the same shape as employee history:
 
@@ -1423,6 +1430,10 @@ wraps the request and its approval trail:
     "cancelledAt": null,
     "cancelledBy": null,
     "cancellationReason": null,
+    "currentStageOrder": 1,
+    "currentStageName": "Reporting manager approval",
+    "currentApproverName": "Mira Manager",
+    "canReview": false,
     "createdAt": "2026-03-01T04:00:00Z",
     "updatedAt": "2026-03-01T04:00:00Z"
   },
@@ -1440,8 +1451,13 @@ Optional review payload:
 
 Approval requires a `PENDING` request, an assigned manager relationship in the
 reporting chain (or tenant-wide request read for HR), and `LEAVE_REQUEST_APPROVE`.
-Self-approval returns `403 LEAVE_SELF_APPROVAL_FORBIDDEN` unless explicitly
-enabled. In one transaction approval deducts the ledger, updates the balance,
+`currentStageOrder`, `currentStageName`, and `currentApproverName` describe the
+open workflow stage; `canReview` tells the caller whether they may act now.
+`TENANT_ADMIN` and `HR_ADMIN` may override any open stage. The history row then
+stores `action=OVERRIDE`, and the override still counts as an approved stage.
+Self-approval returns `403 LEAVE_SELF_APPROVAL_FORBIDDEN` even for an
+administrator. Final-stage `reviewRemarks` are saved on both the request and the
+approval history row. In one transaction approval deducts the ledger, updates the balance,
 writes `ON_LEAVE` attendance for every approved working date with a
 `LEAVE_APPROVED` history row, marks the request `APPROVED`, and appends the
 approval. A locked period or an existing presence stamp rolls the whole approval
@@ -1660,7 +1676,7 @@ means "not permitted" and never "no data".
 | Section | Fields | Gated by |
 |---------|--------|----------|
 | `employees` | `totalEmployees`, `activeEmployees`, `inactiveEmployees`, `onNoticeEmployees`, `terminatedEmployees` | `EMPLOYEE_READ` |
-| `setupProgress` | `employees`, `departments`, `leaveTypes`, `shifts` | `EMPLOYEE_READ` |
+| `setupProgress` | `employees`, `departments`, `designations`, `workLocations`, `leaveTypes`, `shifts` | `EMPLOYEE_READ` |
 | `attendanceToday` | `date`, `present`, `workFromHome`, `halfDays`, `absent`, `onLeave`, `weeklyOff`, `holiday`, `notMarked` | `ATTENDANCE_READ` |
 | `attendanceTrend` | Seven entries of `date`, `present`, `absent`, `onLeave`, `notMarked` | `ATTENDANCE_READ` |
 | `leave` | `pendingApprovals`, `approvedThisMonth`, `employeesOnLeaveToday` | `LEAVE_REQUEST_READ` |
@@ -1691,11 +1707,11 @@ capped at 20 events; actor display names are batch-loaded (D-50 delivered in
 Phase 9). The actor name plus `entityType`/`entityId` are what the client uses
 to render a human phrase and a link to the referenced record (DASH-012).
 
-`setupProgress` is four scalar counts used only to decide whether the new-tenant
-checklist is complete: employee records, non-deleted departments, active leave
-types, and non-deleted shifts. `complete` is not a response field; the client
-marks each step from its count and hides the checklist when all four are
-non-zero (DASH-005). `attendanceTrend` covers the seven tenant-local days
+`setupProgress` is six scalar counts used only to decide whether the new-tenant
+checklist is complete: employee records, non-deleted departments, non-deleted
+designations, non-deleted work locations, active leave types, and non-deleted
+shifts. `complete` is not a response field; the client marks each step from its
+count and hides the checklist when all six are non-zero (DASH-005). `attendanceTrend` covers the seven tenant-local days
 ending today, oldest first, and every day is present even when no attendance
 was recorded. Its counts use the `attendanceToday` definitions, and `notMarked`
 uses the same active-roster remainder, so the last point reconciles with the

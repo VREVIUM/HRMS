@@ -78,6 +78,17 @@ public class OrgReferenceGuard {
                 """, tenantId, branchId));
     }
 
+    public void assertNoActiveWorkLocationsForBranch(UUID tenantId, UUID branchId) {
+        OrgValidation.requireNotInUse(count("""
+                SELECT count(*)
+                FROM vrmhr_org.org_work_locations w
+                WHERE w.tenant_id = ?1
+                  AND w.branch_id = ?2
+                  AND w.is_deleted = FALSE
+                  AND w.is_active = TRUE
+                """, tenantId, branchId));
+    }
+
     private long count(String sql, UUID tenantId, UUID referenceId) {
         Number result = (Number) entityManager.createNativeQuery(sql)
                 .setParameter(1, tenantId)

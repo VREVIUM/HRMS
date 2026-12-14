@@ -146,6 +146,9 @@ public class BranchService {
         transactionCallback.executeInTenant(tenantId, () -> {
             Branch branch = loadActive(branchId);
             referenceGuard.assertNoActiveEmployeesForBranch(tenantId, branchId);
+            // A branch with active work locations must not be deleted: the
+            // children would remain with a dangling branch reference.
+            referenceGuard.assertNoActiveWorkLocationsForBranch(tenantId, branchId);
             branch.softDelete(actorId);
             branchRepository.saveAndFlush(branch);
             auditService.record("ORG_BRANCH_DELETED", "BRANCH", branch.getBranchId(),

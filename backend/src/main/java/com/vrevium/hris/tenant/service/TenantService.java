@@ -101,11 +101,13 @@ public class TenantService {
         UUID tenantId = UUID.randomUUID();
         UUID tenantUserId = UUID.randomUUID();
 
-        if (tenantUserRepository.existsByTenantIdAndEmailIgnoreCase(tenantId, adminEmail)) {
+        // A tenant user signs in with only an email, so the account address must
+        // be unique across every tenant, not just inside the new one.
+        if (tenantUserRepository.existsByEmailIgnoreCaseAndIsDeletedFalse(adminEmail)) {
             throw new BusinessException(
                     HttpStatus.CONFLICT,
-                    "CONSTRAINT_VIOLATION",
-                    "A tenant administrator with this email already exists");
+                    "TENANT_EMAIL_TAKEN",
+                    "This email already belongs to an active user account");
         }
 
         try {

@@ -113,11 +113,15 @@ export interface LeaveRequest {
   cancellationReason: string | null
   createdAt: string
   updatedAt: string
+  currentStageOrder: number | null
+  currentStageName: string | null
+  currentApproverName: string | null
+  canReview: boolean
 }
 
 export interface LeaveApproval {
   leaveApprovalId: string
-  action: 'APPROVED' | 'REJECTED' | 'CANCELLED'
+  action: 'APPROVED' | 'OVERRIDE' | 'REJECTED' | 'CANCELLED'
   actedBy: string
   actedAt: string
   remarks: string | null

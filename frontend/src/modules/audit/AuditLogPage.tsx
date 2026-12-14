@@ -45,12 +45,10 @@ function AuditTable({ page }: { page: AuditEventPage }) {
       key: 'actor',
       header: 'Actor',
       render: (event) => (
-        <>
-          {event.actorType}
-          {event.actorUserId && (
-            <span className="block text-xs text-text-muted">{event.actorUserId}</span>
-          )}
-        </>
+        <span className="text-text-primary">
+          {event.actorName
+            ?? (event.actorType === 'SYSTEM' ? 'System' : event.actorType)}
+        </span>
       ),
     },
     {

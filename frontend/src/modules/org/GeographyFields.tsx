@@ -34,7 +34,7 @@ export function GeographyFields({ values, onChange, disabled = false }: Geograph
   const stateId = values.stateId
   const citiesQuery = useQuery({
     queryKey: ['reference-cities', stateId],
-    queryFn: () => fetchCities(stateId),
+    queryFn: () => fetchCities(stateId ?? ''),
     enabled: Boolean(stateId),
     staleTime: 5 * 60_000,
   })

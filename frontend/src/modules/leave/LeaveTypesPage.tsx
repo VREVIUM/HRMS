@@ -231,7 +231,18 @@ export function LeaveTypesPage() {
         {dialog}
         <PageHeader
           title="Leave Types"
-          description="Configure the leave categories available to employees, including paid and unpaid classifications."
+          description="Configure the leave categories available to employees. Annual entitlement is set per type on the Leave Policies page."
+          meta={
+            <span>
+              Looking for annual entitlement, carry-forward or approval rules? Open{' '}
+              <a
+                href="/dashboard/leave/policies"
+                className="font-medium text-brand-blue hover:underline"
+              >
+                Leave Policies
+              </a>.
+            </span>
+          }
           actions={
             canWrite ? (
               <Button

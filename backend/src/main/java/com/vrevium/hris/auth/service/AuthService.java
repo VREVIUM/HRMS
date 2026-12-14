@@ -140,6 +140,17 @@ public class AuthService {
             throw new InvalidCredentialsException();
         }
 
+        // README §4.3 item 8: an unverified address cannot receive a session.
+        // The check runs after the password check so it cannot be used to
+        // discover registered addresses.
+        if (!user.emailVerified()) {
+            loginAttemptService.recordFailure(email, ipAddress, "EMAIL_NOT_VERIFIED");
+            throw new BusinessException(
+                    HttpStatus.FORBIDDEN,
+                    "EMAIL_NOT_VERIFIED",
+                    "Verify your email address before signing in");
+        }
+
         TenantSession session = transactionCallback.executeInTenant(user.tenantId(), () -> {
             List<String> roles = loadRoles(user.tenantId(), user.tenantUserId());
             List<String> permissions = loadPermissions(user.tenantId(), user.tenantUserId());

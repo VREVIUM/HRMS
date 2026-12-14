@@ -108,6 +108,19 @@ export interface AttendanceHistoryEntry {
   changeReason: string | null
 }
 
+export interface CompanyAttendanceSummary {
+  from: string
+  to: string
+  totalRecords: number
+  present: number
+  workFromHome: number
+  halfDay: number
+  absent: number
+  onLeave: number
+  notMarked: number
+  late: number
+}
+
 export interface AttendanceListParams {
   page: number
   size: number

@@ -37,9 +37,9 @@ type TabId =
   | 'positions'
 
 const TABS: Array<{ id: TabId; label: string }> = [
+  { id: 'teams', label: 'Teams' },
   { id: 'departments', label: 'Departments' },
   { id: 'divisions', label: 'Divisions' },
-  { id: 'teams', label: 'Teams' },
   { id: 'job-grades', label: 'Job Grades' },
   { id: 'cost-centers', label: 'Cost Centers' },
   { id: 'positions', label: 'Positions' },
@@ -76,9 +76,9 @@ export function OrgStructurePage() {
   const requested = searchParams.get('tab') as TabId | null
   const activeTab: TabId = TABS.some((tab) => tab.id === requested)
     ? (requested as TabId)
-    : 'departments'
+    : 'teams'
   const setActiveTab = (tab: string) => {
-    setSearchParams(tab === 'departments' ? {} : { tab }, { replace: true })
+    setSearchParams(tab === 'teams' ? {} : { tab }, { replace: true })
   }
 
   const queryClient = useQueryClient()
@@ -164,8 +164,8 @@ export function OrgStructurePage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Organization Structure"
-        description="Departments, divisions, teams, grades, cost centers and approved positions in one place."
+        title="Org Masters"
+        description="Teams open by default; departments, divisions, grades, cost centers and positions share the same workspace."
         meta={lookupsQuery.isLoading ? 'Loading structure lookups…' : undefined}
       />
 

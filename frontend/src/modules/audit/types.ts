@@ -5,6 +5,7 @@ export interface AuditEvent {
   tenantId: string | null
   actorUserId: string | null
   actorType: 'USER' | 'SYSTEM' | 'PLATFORM_ADMIN'
+  actorName?: string | null
   action: string
   entityType: string | null
   entityId: string | null

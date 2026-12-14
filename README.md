@@ -1759,3 +1759,205 @@ No unnecessary complexity. No premature enterprise features. No scope expansion 
 
 - [Deployment guide](docs/DEPLOYMENT.md)
 - [Operations runbook](docs/OPERATIONS.md)
+
+---
+
+# 27. CURRENT STATE & GAP ANALYSIS (TENANT ADMIN FOCUS)
+
+**Audit date:** 2026-12-13  
+**Auditor role:** Lead System Architect / QA Analyst  
+**Scope:** Tenant Admin persona only (`asha.rao@vrevium.org`, tenant `vrevium-demo`)  
+**Method:** live stack (PostgreSQL 17, Spring Boot on `:8080`, Vite/React on `:5173`), full sidebar route crawl in Chromium (37 routes), direct API probes with a real JWT, and SQL verification of the seeded tenant  
+**Evidence:** detection screenshots in [`docs/assets/tenant-admin-audit/`](docs/assets/tenant-admin-audit/)
+
+> This section reports observations. It contains **no code changes**. Existing PRD sections 1–26 are unchanged.
+
+## 27.1 Executive summary
+
+The Tenant Admin module is **structurally complete and stable to navigate**: all 37 sidebar destinations load without a crash, empty state, or unhandled React error, and the 25-employee organization renders correctly everywhere it is used (directory, org chart, org structure, teams, dashboards). Master-data CRUD, employee create/edit/delete, shift assignment, holiday creation, manual attendance entry and attendance correction all work end to end.
+
+The two **core approval loops are not usable by the Tenant Admin**, however. A tenant administrator can see every pending leave request and is shown an **Approve** button, but the API rejects the action with `403 LEAVE_STAGE_NOT_ASSIGNED` because the request is at a manager stage. Regularization approval fails with `400` when the request supplies only a check-in time. In addition, the seeded demo has **no pending leave, almost no attendance history, and no holidays**, so the dashboard trend chart, monthly summary and “upcoming holidays” tile are empty or misleading. These four items are the difference between “demo tenant exists” and “demo tenant demonstrates the product”.
+
+Separately, the earlier findings on authentication (duplicate admin email across tenants, unverified email login) remain open and apply to this tenant: all 25 seeded users are stored with `email_verified = false` and receive full sessions.
+
+**Readiness verdict:** the Tenant Admin surface is **demo-ready for browse and master-data stories**, and **not demo-ready for approval and analytics stories** until the P0 items below are closed.
+
+## 27.2 Demo environment status
+
+### 27.2.1 Seeded tenant (verified in PostgreSQL and through the API)
+
+| Entity | Expected | Actual | Status |
+|---|---:|---:|---|
+| Employees (active) | 25 | 25 | Pass |
+| Departments | 5 | 5 (`EXEC`, `HR`, `ENG`, `SALES`, `MKT`) | Pass |
+| Designations | 10 | 10 (`CEO` … `MS`) | Pass |
+| Teams | 5 | 5 (`EXEC-CORE`, `HR-CORE`, `ENG-CORE`, `SALES-CORE`, `MKT-CORE`) | Pass |
+| Tenant users with roles | 25 | 25 (`TENANT_ADMIN` 1, `HR_ADMIN` 1, `MANAGER` 3, `EMPLOYEE` 20) | Pass |
+| Shift | 1 (`General Shift`, 09:00–18:00, Mon–Fri) | 1 | Pass |
+| Shift assignments | 25 | 25 | Pass |
+| Leave balances | 200 (25 × 8 types) | 200 | Pass |
+| Holidays (seeded) | — | **0** | Gap |
+| Attendance records (seeded) | — | **3** | Gap |
+| Leave requests (seeded) | at least 1 pending | **1 approved, 0 pending** | Gap |
+| Email-verified users | 25 | **0** | Gap |
+
+### 27.2.2 Hierarchy (org chart and database agree)
+
+| Level | Employee | Reports |
+|---|---|---|
+| 1 | **Asha Rao** `VRE-0001` — CEO, Executive | — (no reporting manager) |
+| 2 | Priya Sharma `VRE-0002` — HR Manager | Asha |
+| 3 | Rahul Verma `VRE-0003`, Neha Gupta `VRE-0004` | Priya |
+| 2 | Rohan Desai `VRE-0005` — Engineering Manager | Asha |
+| 3 | 8 employees `VRE-0006` … `VRE-0013` | Rohan |
+| 2 | Vikram Singh `VRE-0014` — Sales Manager | Asha |
+| 3 | 5 employees `VRE-0015` … `VRE-0019` | Vikram |
+| 2 | Sneha Patel `VRE-0020` — Marketing Manager | Asha |
+| 3 | 5 employees `VRE-0021` … `VRE-0025` | Sneha |
+
+The chart, `/org/chart` API and database all agree: 1 root, 4 direct reports, 20 third-level employees, no cycles, no orphan managers. RLS is enforced (`ENABLE` + `FORCE`) on `emp_employees` and `org_departments`.
+
+### 27.2.3 Changes made to demo data during this audit (for transparency)
+
+| Change | Detail | Kept? |
+|---|---|---|
+| Approved one leave request | Rahul Verma `VRE-0003`, 21–22 Dec 2026, approved as Priya Sharma (manager stage). Balance Casual 12 → 8, attendance `ON_LEAVE` created for both days | Kept as approval-loop evidence |
+| Created one pending leave request | Kavya Nair `VRE-0007`, 28–29 Dec 2026, reason “Family function in Bengaluru” | **Kept** — gives the demo one pending approval |
+| Cancelled one earlier pending request | Kavya Nair, 24 Dec 2026 (audit test) | Cancelled |
+| Manual attendance | Arjun Mehta `VRE-0006`, 10 Dec 2026, `PRESENT` 09:02–18:05, then corrected with reason (history has `HR_ENTRY` + `HR_CORRECTION`) | Kept |
+| Temp master data | Department `AUDIT`, designation `AUDE`, branch `TMPB`, work location `TMPW`, employee `VRE-9026` | Deleted |
+| Temp holidays | `Audit Diwali Holiday` (08-11-2026), `Christmas Audit` (25-12-2026) | Deleted |
+
+## 27.3 What was verified working
+
+| Area | Check | Result |
+|---|---|---|
+| Navigation | 37 Tenant Admin routes opened in Chromium | All render a page; 0 React page errors |
+| Dashboard | `/dashboard/admin` | 25 total / 25 active / 5 departments / 10 leave types / 1 shift; pending tile and quick links resolve |
+| Org chart | CEO at top, 4 managers, 20 staff | Correct |
+| Departments / Designations / Branches / Work locations | Create → update → delete via API and UI | 201 / 200 / 204 |
+| Employee directory | 25 rows, 10 per page, search `Rao` = 2, department filter `ENG` = 9 | Correct |
+| Employee profile | CEO reporting manager empty; `VRE-0006` shows Rohan Desai; 9 tabs render | Correct |
+| Employee create | Empty submit shows inline field errors (no toast); full create returns 201; duplicate code returns `409 CODE_ALREADY_EXISTS` | Correct |
+| Employee edit | Prefilled form saves and returns to profile; audit row written | Correct |
+| Shift assignment | `POST /employees/{id}/shift-assignments` assigns `GEN` from 01-12-2026 | Correct |
+| Leave apply | Employee apply returns 201 `PENDING` | Correct |
+| Leave approval by manager | Priya approves Rahul’s request: status `APPROVED`, remarks ignored, balance 12 → 8, `ON_LEAVE` attendance for 21–22 Dec | Correct (except remarks) |
+| Holiday create | UI form saves, toast “Holiday created.”, row appears, `/dashboard/admin.upcomingHolidays` returns it | Correct |
+| Attendance manual entry | 201, `HR_MANUAL` source, status `PRESENT`; duplicate date returns `409` | Correct (shift not linked) |
+| Attendance correction | 200 with `changeReason`; history shows `HR_ENTRY` then `HR_CORRECTION` | Correct |
+| Leave policy entitlement | `PUT /leave/policies/{id}` 10 → 11 → 10 days | Correct |
+| Roles & Permissions | 4 built-in roles: 85 / 80 / 41 / 20 permissions, 1 / 1 / 3 / 20 members | Correct |
+| Audit log | Captures this audit’s creates, deletes, updates and approvals | Correct (actor naming gap) |
+
+## 27.4 Discovered gaps and bugs
+
+Legend — **Broken**: API error or dead action. **Missing UI**: API exists but no screen. **Missing backend**: screen expects data the API does not provide. **UX/Polish**: works but confuses. Severity: **High**, **Med**, **Low**; two items carry the earlier **Critical** security rating.
+
+### 27.4.1 Broken behaviour
+
+| ID | Sev | Area | Screen / API | Expected (PRD) | Actual | Recommended plan |
+|---|---|---|---|---|---|---|
+| TA-01 | **High** | Leave / approvals | Leave Approvals → Approve; `POST /leave/requests/{id}/approve` | §5.3 Tenant Admin has access to all tenant HR modules; §9.5 Employee → Manager → HR | Admin sees the request and an **Approve** button, then gets `403 LEAVE_STAGE_NOT_ASSIGNED` (“You are not an approver for the current leave approval stage”). Only the reporting manager can act. | Add an explicit admin override: `TENANT_ADMIN`/`HR_ADMIN` may approve/reject any open stage, recorded as `action=OVERRIDE` with actor, stage and remarks. Keep the self-approval guard. Add an integration test for admin approval of a manager-stage request. |
+| TA-02 | **High** | Attendance / regularization | Regularization Review → Approve; `POST /attendance/regularization/{id}/approve` | §8.6 HR reviews a correction and approves it | `400 VALIDATION_ERROR “Check-out time must be after check-in time”` when the request supplies only a check-in (the existing record’s check-out is kept, so the merged pair is invalid). | Define merge semantics for partial regularization: missing requested time falls back to the existing record, and when both exist validate order before the mutation. Cover check-in-only, check-out-only and both-times cases. |
+| TA-03 | **Med** | Org / master data | Branches → Delete; `DELETE /org/branches/{id}` | §6.2 master data must stay consistent | Delete returns `204` while child work locations remain active with a dangling `branch_id` (verified with `TMPB` → `TMPW`). Departments, teams and cost centers already guard children. | Add the same child guard (`referenceGuard` / count active work locations) before soft delete, and return `409` with an actionable message. |
+| TA-04 | **Med** | Attendance | Attendance Records → manual entry; `POST /attendance` | §8.5 calculations must consider the assigned shift | Created record has `shiftId`, `shiftCode`, `shiftName` = `null` although the employee has `GEN` assigned; only the default policy window is applied. | Resolve the effective shift assignment for the attendance date in manual entry and correction, and persist the same shift snapshot as self-service punches. |
+| TA-05 | **Med** | Attendance / summary | `GET /attendance/summary?from=…&to=…`; My Attendance monthly card | §8.2 monthly attendance summary | For 01–31 Dec: `totalDays=31` but components only account for 13 days (`expectedWorkingDays=9`, `weeklyOffDays=4`); approved leave on 21–22 Dec is **not** counted (`onLeaveDays=0`). | Cap `totalDays` at the accounted window, or count approved future leave as on-leave so the response is internally consistent. Add a July-style full-range test. |
+| TA-06 | **Med** | Leave / audit | Approve / Reject with remarks | §9.5 review remarks; §18 audit trail | Remarks typed in “Review remarks” are stored as `null` on both the approval row and the request, for stage and final approval. | Thread `reviewRemarks` through the final-approval path; assert in the workflow test that remarks persist. |
+| TA-07 | **High** | Demo data | Leave Approvals, dashboard pending tile | A demo must show the approval loop | Seed has **1 approved request and 0 pending**, so “Pending leave approvals” is 0 and the page is empty on a clean database. | Seed 3 pending requests (one per manager) with different leave types and dates; keep one needing HR final approval to demo the two-stage flow. |
+| TA-08 | **High** | Demo data | Dashboard trend chart, My Attendance, summaries | §11.1 attendance summary and trend | Seed has **3 attendance records** for 25 employees. The 7-day trend is 100 % “not marked”; present/absent/on-leave are all 0; monthly summaries show 9 not-marked days and 0 worked minutes. | Seed the last 10 working days for all 25 employees: mostly present, some late, 1 half-day, 1 absent, 1 on-leave, 1 WFH. This also exercises late/early-departure counters. |
+| TA-09 | **High** | Demo data | Holidays, “Upcoming holidays · next 30 days” | §8.2 holiday identification; §12.3 Indian holiday calendar | **0 holidays seeded.** The page is empty and the dashboard tile says “No holidays scheduled in the next 30 days”. Adding one via the UI works and immediately appears on the dashboard. | Seed 2026–2027 holidays (Diwali, Christmas, New Year, Republic Day, Holi, Independence Day) globally and one location-specific holiday. |
+| TA-10 | **Med** | Demo data | Employee profile, org chart chronology | §7.2 employment information | CEO `VRE-0001` `date_of_joining = 2026-12-13`; all 24 reports joined 2026-11-14 … 2026-12-07. The CEO joined after every subordinate. | Derive dates relative to a single anchor (CEO earliest, managers next, staff after) and keep them in the past. |
+| TA-11 | **Med** | Demo data | Employee profiles | Realistic directory | All 24 seeded employees share DOB `1990-01-01`, gender `FEMALE`, qualification `B.Tech / M.Tech`, experience `3.0`. Male employees display as Female. | Add per-employee demographics to the employee spec and stop defaulting gender. |
+| TA-12 | **Critical** | Security / IAM | Registration, login | §4.3 tenant registration; §5.1 authentication | Duplicate tenant-admin email across tenants still succeeds and locks the second admin out (`AUD-01`, open). This audit’s tenant is unaffected because its email is unique. | Implement global uniqueness (or tenant-scoped login) as previously planned; add the duplicate-email test. |
+| TA-13 | **High** | Security / auth | Login | §4.3 item 8 email verification | All 25 seeded users have `email_verified = false` yet receive full sessions; verification is advisory (`AUD-02`, open). | Enforce verification (or issue a restricted session). Mark demo users verified inside the demo provisioning transaction. |
+
+### 27.4.2 Missing UI
+
+| ID | Sev | Area | Screen / API | Expected (PRD) | Actual | Recommended plan |
+|---|---|---|---|---|---|---|
+| TA-14 | **Med** | Employee profile | `/dashboard/employees/{id}` | Profile shows the employee’s work record (attendance, leave, documents) | Tabs are Overview, History, Shift, Education, Family, Bank, Statutory, Lifecycle, Exit. Documents live on Overview; **attendance and leave have no tab** although the APIs exist. | Add read-only Attendance and Leave tabs (reuse `/attendance?employeeId=` and `/leave/requests?employeeId=`), gated by `ATTENDANCE_READ` / `LEAVE_REQUEST_READ`. |
+| TA-15 | **Med** | Holidays | `/dashboard/attendance/holidays` | “Add a holiday and see it reflected in the calendar” | Only a list + year filter; there is no month/week calendar view anywhere, so “reflected in the calendar” cannot be demonstrated. Leave apply also does not show holidays. | Add a month calendar view (holidays + weekly offs) on the Holidays page, and mark holidays in the leave date picker. |
+| TA-16 | **Med** | Attendance | Attendance Records | §11.1 company attendance summary | Only a per-employee summary endpoint exists; the admin sees raw records and no company-wide Present / Absent / Half-day / On-leave totals for a month. | Add a summary strip or tab on Attendance Records (present, absent, half-day, on-leave, not-marked, late) for the selected month. |
+| TA-17 | **Low** | Audit log | `/dashboard/audit-log` | §18 readable audit trail | “Actor” shows `USER` plus the raw `actor_user_id` UUID; no name or email. | Resolve actor display names server-side (or join on user) and show “System” for system actions. |
+| TA-18 | **Low** | Employee profile | Overview → User account | Clear, safe account information | Panel prints “Provisioned (`fecf5414-…`)”, exposing a raw tenant user UUID. | Replace the UUID with the sign-in email and a short status line. |
+| TA-19 | **Low** | Onboarding | Tenant Admin dashboard | §4.3 first-run experience | A fresh tenant lands on mostly empty cards with no next-step guidance (`AUD-04`, open). | Post-registration checklist: organization profile, branch, work location, department, designation, shift, leave balance init. Hide it once complete. |
+
+### 27.4.3 UX and polish
+
+| ID | Sev | Area | Screen / API | Expected (PRD) | Actual | Recommended plan |
+|---|---|---|---|---|---|---|
+| TA-20 | **Med** | Dashboard activity | Recent activity | §11.1 recent HR activities | Seeder writes 25 identical “Shift assigned” events, which dominate the feed (4 of the first 10 rows). Meaningful actions scroll away. | Do not emit per-employee audit events for bulk baseline work, or collapse consecutive identical events into one summary row. |
+| TA-21 | **Med** | Leave approvals | Review panel | Clear approver context | The admin cannot see which stage the request is at or who must act; the panel offers Approve/Reject that will fail (TA-01). | Show “Stage 1 · Manager (Priya Sharma)” and disable actions the current user cannot perform, with an inline reason. |
+| TA-22 | **Low** | Navigation | Org Structure vs Departments | Clear information architecture | “Org Structure” opens on a Departments tab that duplicates the Departments page almost exactly. | Rename to “Org Masters”, or default to Teams and keep departments under one entry. |
+| TA-23 | **Low** | Session bootstrap | Every hard page load | No failed requests in the console | Each hard load fires `GET /auth/me` without an access token (`401`) before the refresh cookie restores the session; the retry then succeeds. | Bootstrap through `/auth/refresh` first, or treat the first 401 as expected and silent. |
+| TA-24 | **Low** | Leave policies | `PUT /leave/policies/{id}` | Editable policy without losing links | PUT is replace-all: omitting `leaveCategoryId` clears it (`leaveCategoryName` becomes null). | Use PATCH semantics, or always round-trip the category from the edit form and validate required links. |
+| TA-25 | **Low** | Leave policy UX | Leave Types | §9.3 configurable entitlements | Entitlement is not on the Leave Type screen (it is on Leave Policies). Admins look for “annual entitlement” on the wrong page. | Add a hint/link from Leave Types to the matching policy, or show entitlement inline. |
+
+### 27.4.4 Counts and severity summary
+
+| Severity | Count | IDs |
+|---|---:|---|
+| Critical | 1 | TA-12 |
+| High | 6 | TA-01, TA-02, TA-07, TA-08, TA-09, TA-13 |
+| Medium | 11 | TA-03, TA-04, TA-05, TA-06, TA-10, TA-11, TA-14, TA-15, TA-16, TA-20, TA-21 |
+| Low | 7 | TA-17, TA-18, TA-19, TA-22, TA-23, TA-24, TA-25 |
+
+## 27.5 Prioritized implementation plan (no code)
+
+### P0 — Blockers for a stable demo (do first, in this order)
+
+1. **Make Tenant Admin approvals authoritative (TA-01 / TA-21).**
+   - Decide the rule: `TENANT_ADMIN` and `HR_ADMIN` may act on any open stage as an override; self-approval stays forbidden.
+   - Record the override as its own approval action with actor, stage and remarks; write an audit event.
+   - Show the current stage and required approver in the Leave Approvals panel; hide or disable actions the user cannot perform.
+   - Acceptance: admin approves a manager-stage request; status, balance, attendance and audit all update; manager approval still works; self-approval still returns 403.
+2. **Fix regularization approval for partial times (TA-02).**
+   - Define merge rules for check-in only, check-out only and both.
+   - Validate the merged times before applying; return a field-level error the UI can display.
+   - Acceptance: the existing pending regularization for Ananya Reddy (`VRE-0009`) approves without a 400.
+3. **Seed a demo-complete month (TA-07 / TA-08 / TA-09 / TA-10).**
+   - 10 working days of attendance for all 25 employees, with late, half-day, absent, on-leave and WFH samples.
+   - 3 pending leave requests across departments, one requiring a two-stage approval.
+   - 1 pending regularization, 1 missing punch, 1 overtime entry, 1 period lock example.
+   - 6–8 holidays for the next 12 months, at least one location-specific.
+   - Correct joining-date chronology and remove the identical-dob/gender defaults.
+   - Acceptance: dashboard trend is non-grey, summary totals reconcile, upcoming holidays show, approval lists are non-empty, and a restart does not duplicate rows.
+4. **Restore session bootstrap quietness (TA-23).** Startup should not log a 401 on every page load; verify the login → refresh → protected-route path still works.
+
+### P1 — High-value missing behaviour
+
+1. **Attendance correctness:** link the assigned shift on manual entry/correction (TA-04); fix the summary window and future-leave accounting (TA-05); add a company-wide monthly summary (TA-16).
+2. **Data integrity:** block branch deletion when active work locations exist (TA-03); thread review remarks through final approval (TA-06).
+3. **Demo realism:** unique demographics per employee (TA-11); collapse or suppress baseline audit noise (TA-20).
+4. **Employee profile completeness:** Attendance and Leave tabs (TA-14); holiday calendar view (TA-15).
+5. **Security carry-overs:** global tenant-user email uniqueness (TA-12) and enforced email verification with a verified demo seed (TA-13).
+6. **Onboarding:** post-registration checklist and next-best-action on the dashboard (TA-19).
+
+### P2 — UX polish and edge cases
+
+1. Audit log actor names instead of UUIDs (TA-17); remove the UUID from the user-account panel (TA-18).
+2. Approval panel copy for “awaiting manager” (TA-21); clarify Leave Types vs Leave Policies (TA-25).
+3. Policy update semantics (TA-24); navigation overlap between Org Structure and Departments (TA-22).
+4. Empty-state copy for missing punches, overtime and period locks when no seed exists.
+5. Responsive review of the org chart at 1280 px and below (the chart is a tall vertical tree).
+
+### Suggested execution order and gates
+
+| Phase | Contents | Gate |
+|---|---|---|
+| A | TA-01, TA-02, TA-06 | Backend workflow + regularization tests pass; manual admin approval verified through the UI |
+| B | TA-07, TA-08, TA-09, TA-10, TA-11, TA-20 | Clean-volume seed run; dashboard, summaries and lists visually verified |
+| C | TA-04, TA-05, TA-03, TA-16 | Attendance and org tests pass; summary reconciles for a full month |
+| D | TA-12, TA-13, TA-19 | Auth tests pass; onboarding checklist visible on a fresh tenant |
+| E | TA-14, TA-15, TA-17, TA-18, TA-21 … TA-25 | UI review against `docs/DESIGN_SYSTEM.md`; screenshot evidence |
+
+## 27.6 Next steps after the Tenant Admin scope
+
+Once P0 is closed, test the same tenant from the other personas. The seed already provides the accounts (shared demo password, documented in the demo seeder).
+
+1. **Manager scope** (`rohan.desai@vrevium.org`, `vikram.singh@vrevium.org`, `sneha.patel@vrevium.org`, `priya.sharma@vrevium.org`): team-only visibility, team attendance, approval of own team only, escalation, team leave calendar, My Team counts.
+2. **HR Admin scope** (`priya.sharma@vrevium.org`): parity with Tenant Admin minus tenant settings; verify every permission difference between 85 and 80 permissions is intentional.
+3. **Employee scope** (`rahul.verma@vrevium.org` and others): self check-in/out, shift view, leave apply/cancel, balance ledger view, regularization request, shift swap request, profile edit restrictions.
+4. **Cross-cutting checks:** timezone and date-boundary behaviour around midnight and month end, overnight shift punches, notifications for approved/rejected leave, escalation scheduler, and mobile/responsive layouts.
+5. **Re-run this audit** after Phase B so the dashboard, trend, summary and holiday tiles are validated with real data, not empty states.

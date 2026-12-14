@@ -334,10 +334,11 @@ class AdminDashboardIT extends DashboardITSupport {
         // The audit actor-name lookup is one batched query, so the total may differ
         // by at most one statement and must never grow per employee.
         assertThat(withFiftyEmployees - withOneEmployee).isLessThanOrEqualTo(1);
-        // Phase 10-D adds the seven-day trend, leave-by-type and three setup
-        // counts. Every addition is one constant query; none scales with the
-        // roster, which is what this bound protects.
-        assertThat(withOneEmployee).isLessThan(18);
+        // Phase 10-D adds the seven-day trend, leave-by-type and setup counts
+        // (now including designations and work locations). Every addition is
+        // one constant query; none scales with the roster, which is what this
+        // bound protects.
+        assertThat(withOneEmployee).isLessThan(20);
     }
 
     @Test

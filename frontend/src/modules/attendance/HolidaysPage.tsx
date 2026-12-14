@@ -58,6 +58,7 @@ export function HolidaysPage() {
   const queryClient = useQueryClient()
   const { confirm, dialog } = useConfirm()
   const [year, setYear] = useState(() => new Date().getFullYear())
+  const [month, setMonth] = useState(() => new Date().getMonth())
   const [editing, setEditing] = useState<AttendanceHoliday | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [, setSuccessMessage] = useState<string | null>(null)
@@ -231,6 +232,16 @@ export function HolidaysPage() {
           </label>
         </div>
 
+        <HolidayMonthCalendar
+          year={year}
+          month={month}
+          holidays={holidaysQuery.data ?? []}
+          onMonthChange={(nextYear, nextMonth) => {
+            setYear(nextYear)
+            setMonth(nextMonth)
+          }}
+        />
+
         {canWrite && (
           <Card as="form"
             onSubmit={handleSubmit((values) => {
@@ -349,5 +360,115 @@ export function HolidaysPage() {
         />
       </div>
     </RequirePermission>
+  )
+}
+
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+]
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+
+/** Month grid so a holiday can be seen in the calendar, not only a table. */
+function HolidayMonthCalendar({
+  year,
+  month,
+  holidays,
+  onMonthChange,
+}: {
+  year: number
+  month: number
+  holidays: AttendanceHoliday[]
+  onMonthChange: (year: number, month: number) => void
+}) {
+  const holidaysByDay = new Map<number, AttendanceHoliday[]>()
+  for (const holiday of holidays) {
+    const date = new Date(`${holiday.holidayDate}T00:00:00`)
+    if (date.getFullYear() !== year || date.getMonth() !== month) {
+      continue
+    }
+    const day = date.getDate()
+    holidaysByDay.set(day, [...(holidaysByDay.get(day) ?? []), holiday])
+  }
+
+  const firstWeekday = (new Date(year, month, 1).getDay() + 6) % 7
+  const daysInMonth = new Date(year, month + 1, 0).getDate()
+  const cells: Array<number | null> = [
+    ...Array.from({ length: firstWeekday }, () => null),
+    ...Array.from({ length: daysInMonth }, (_, index) => index + 1),
+  ]
+  const [today] = useState(() => new Date())
+
+  const move = (offset: number) => {
+    const next = new Date(year, month + offset, 1)
+    onMonthChange(next.getFullYear(), next.getMonth())
+  }
+
+  return (
+    <Card className="p-4" padded={false}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-base font-semibold text-text-primary">
+          {MONTH_NAMES[month]} {year}
+        </h2>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => move(-1)}
+            aria-label="Previous month"
+            className="rounded-lg border border-border-default px-2 py-1 text-sm hover:bg-surface-muted"
+          >
+            ←
+          </button>
+          <button
+            type="button"
+            onClick={() => move(1)}
+            aria-label="Next month"
+            className="rounded-lg border border-border-default px-2 py-1 text-sm hover:bg-surface-muted"
+          >
+            →
+          </button>
+        </div>
+      </div>
+      <div className="mt-4 grid grid-cols-7 gap-1 text-center text-xs font-medium text-text-muted">
+        {WEEKDAYS.map((day) => (
+          <span key={day} className="py-1">
+            {day}
+          </span>
+        ))}
+      </div>
+      <div className="mt-1 grid grid-cols-7 gap-1">
+        {cells.map((day, index) => {
+          if (day === null) {
+            return <span key={`blank-${index}`} />
+          }
+          const dayHolidays = holidaysByDay.get(day) ?? []
+          const isToday =
+            today.getFullYear() === year &&
+            today.getMonth() === month &&
+            today.getDate() === day
+          return (
+            <div
+              key={day}
+              className={`min-h-16 rounded-lg border p-1.5 text-left ${
+                dayHolidays.length > 0
+                  ? 'border-amber-300 bg-amber-50'
+                  : 'border-border-subtle bg-white'
+              } ${isToday ? 'ring-2 ring-brand-blue/30' : ''}`}
+            >
+              <span className="text-xs font-medium text-text-secondary">{day}</span>
+              {dayHolidays.map((holiday) => (
+                <span
+                  key={holiday.holidayId}
+                  title={holiday.holidayName}
+                  className="mt-1 block truncate text-[11px] font-medium text-amber-800"
+                >
+                  {holiday.holidayName}
+                </span>
+              ))}
+            </div>
+          )
+        })}
+      </div>
+    </Card>
   )
 }

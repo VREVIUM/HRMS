@@ -13,6 +13,8 @@ import java.util.UUID;
 
 public interface DesignationRepository extends JpaRepository<Designation, UUID> {
 
+    long countByIsDeletedFalse();
+
     @Query("select d from Designation d where d.designationId = :id and d.isDeleted = false")
     Optional<Designation> findActiveById(@Param("id") UUID id);
 

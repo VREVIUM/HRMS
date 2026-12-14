@@ -8,10 +8,17 @@ package com.vrevium.hris.dashboard.dto;
 public record SetupProgress(
         long employees,
         long departments,
+        long designations,
+        long workLocations,
         long leaveTypes,
         long shifts) {
 
     public boolean complete() {
-        return employees > 0 && departments > 0 && leaveTypes > 0 && shifts > 0;
+        return employees > 0
+                && departments > 0
+                && designations > 0
+                && workLocations > 0
+                && leaveTypes > 0
+                && shifts > 0;
     }
 }
