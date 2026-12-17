@@ -23,6 +23,8 @@ import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.common.dto.PageResponse;
 import com.vrevium.hris.emp.entity.Employee;
+import com.vrevium.hris.emp.entity.EmployeeExitProcess;
+import com.vrevium.hris.emp.repository.EmployeeExitProcessRepository;
 import com.vrevium.hris.emp.repository.EmployeeRepository;
 import com.vrevium.hris.exception.BusinessException;
 import com.vrevium.hris.observability.HrisMetrics;
@@ -64,6 +66,7 @@ public class AttendanceRecordService {
     private final HrisMetrics metrics;
     private final ObjectMapper objectMapper;
     private final SysPunchTypeRepository punchTypeRepository;
+    private final EmployeeExitProcessRepository exitProcessRepository;
 
     public AttendanceRecordService(
             AttendanceRecordRepository recordRepository,
@@ -78,7 +81,8 @@ public class AttendanceRecordService {
             AuditService auditService,
             HrisMetrics metrics,
             ObjectMapper objectMapper,
-            SysPunchTypeRepository punchTypeRepository) {
+            SysPunchTypeRepository punchTypeRepository,
+            EmployeeExitProcessRepository exitProcessRepository) {
         this.recordRepository = recordRepository;
         this.historyRepository = historyRepository;
         this.policyRepository = policyRepository;
@@ -92,6 +96,7 @@ public class AttendanceRecordService {
         this.metrics = metrics;
         this.objectMapper = objectMapper;
         this.punchTypeRepository = punchTypeRepository;
+        this.exitProcessRepository = exitProcessRepository;
     }
 
     public AttendanceRecordResponse checkIn(
@@ -301,9 +306,7 @@ public class AttendanceRecordService {
             long absent = counts.getOrDefault(AttendanceRecord.STATUS_ABSENT, 0L);
             long onLeave = counts.getOrDefault(AttendanceRecord.STATUS_ON_LEAVE, 0L);
             long marked = present + workFromHome + halfDay + absent + onLeave;
-            long days = java.time.temporal.ChronoUnit.DAYS.between(
-                    effectiveFrom, effectiveTo) + 1;
-            long employeeDays = employeeRepository.countActiveWorkforce() * days;
+            long employeeDays = expectedEmployeeDays(tenantId, effectiveFrom, effectiveTo);
             return new AttendanceCompanySummaryResponse(
                     effectiveFrom,
                     effectiveTo,
@@ -316,6 +319,40 @@ public class AttendanceRecordService {
                     Math.max(0L, employeeDays - marked),
                     recordRepository.countLateForRange(effectiveFrom, effectiveTo));
         });
+    }
+
+    /**
+     * Expected employee-days for the company summary (PA-06). Each employee's
+     * window starts no earlier than their joining date, ends no later than
+     * their exit last-working day, and counts only shift working days that are
+     * not holidays for the employee's work location.
+     */
+    private long expectedEmployeeDays(UUID tenantId, LocalDate from, LocalDate to) {
+        AttendancePolicy policy = calculation.requirePolicy(tenantId);
+        long total = 0L;
+        for (Employee employee : employeeRepository.findAttendanceWorkforce(to)) {
+            LocalDate start = employee.getDateOfJoining() != null
+                    && employee.getDateOfJoining().isAfter(from)
+                    ? employee.getDateOfJoining()
+                    : from;
+            Optional<EmployeeExitProcess> exit =
+                    exitProcessRepository.findOpenByEmployee(employee.getEmployeeId());
+            LocalDate end = to;
+            if (exit.isPresent() && exit.get().getLastWorkingDay() != null
+                    && exit.get().getLastWorkingDay().isBefore(end)) {
+                end = exit.get().getLastWorkingDay();
+            }
+            boolean workingStatus = Employee.STATUS_ACTIVE.equals(employee.getEmploymentStatus())
+                    || Employee.STATUS_ON_NOTICE.equals(employee.getEmploymentStatus());
+            if (!workingStatus && exit.isEmpty()) {
+                continue;
+            }
+            if (start.isAfter(end)) {
+                continue;
+            }
+            total += calculation.expectedWorkingDays(employee, start, end, policy);
+        }
+        return total;
     }
 
     public PageResponse<AttendanceRecordResponse> list(

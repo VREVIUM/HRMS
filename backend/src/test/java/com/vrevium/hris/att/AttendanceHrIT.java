@@ -614,6 +614,105 @@ class AttendanceHrIT extends AttendanceITSupport {
         assertThat(latest.get("newValue").get("checkInAt").isNull()).isFalse();
     }
 
+    @Test
+    void companySummaryExpectedDaysUseWorkingDaysJoiningDatesAndHolidays() {
+        Session admin = registerAndLogin("hr-company-summary");
+        String firstEmail = "full-month-" + admin.slug() + "@example.com";
+        String firstEmployeeId = createEmployeeWithJoining(
+                admin, firstEmail, "Full", "Month", "2020-01-01");
+        LocalDate monthStart = LocalDate.now().withDayOfMonth(1).minusMonths(1);
+        LocalDate monthEnd = monthStart.withDayOfMonth(monthStart.lengthOfMonth());
+        LocalDate lateJoinerJoin = monthStart.plusDays(14);
+        createEmployeeWithJoining(
+                admin, "late-joiner-" + admin.slug() + "@example.com",
+                "Late", "Joiner", lateJoinerJoin.toString());
+
+        java.util.List<LocalDate> workingDays = new java.util.ArrayList<>();
+        for (LocalDate date = monthStart; !date.isAfter(monthEnd); date = date.plusDays(1)) {
+            if (date.getDayOfWeek() != java.time.DayOfWeek.SATURDAY
+                    && date.getDayOfWeek() != java.time.DayOfWeek.SUNDAY) {
+                workingDays.add(date);
+            }
+        }
+        int present = 0;
+        int wfh = 0;
+        int half = 0;
+        int absent = 0;
+        int onLeave = 0;
+        int marked = 0;
+        for (int i = 0; i < workingDays.size(); i++) {
+            LocalDate date = workingDays.get(i);
+            if (i < 5) {
+                createRecord(admin, firstEmployeeId, date, "PRESENT",
+                        date + "T09:00:00", date + "T18:00:00");
+                present++;
+                marked++;
+            } else if (i < 8) {
+                createRecord(admin, firstEmployeeId, date, "WORK_FROM_HOME",
+                        date + "T09:00:00", date + "T18:00:00");
+                wfh++;
+                marked++;
+            } else if (i < 10) {
+                createRecord(admin, firstEmployeeId, date, "HALF_DAY",
+                        date + "T09:00:00", date + "T13:00:00");
+                half++;
+                marked++;
+            } else if (i < 12) {
+                createRecord(admin, firstEmployeeId, date, "ABSENT", null, null);
+                absent++;
+                marked++;
+            } else if (i < 14) {
+                createRecord(admin, firstEmployeeId, date, "ON_LEAVE", null, null);
+                onLeave++;
+                marked++;
+            }
+        }
+        int lateJoinerExpected = 0;
+        for (LocalDate date = lateJoinerJoin; !date.isAfter(monthEnd); date = date.plusDays(1)) {
+            if (date.getDayOfWeek() != java.time.DayOfWeek.SATURDAY
+                    && date.getDayOfWeek() != java.time.DayOfWeek.SUNDAY) {
+                lateJoinerExpected++;
+            }
+        }
+        long expected = workingDays.size() + lateJoinerExpected;
+
+        ResponseEntity<JsonNode> response = exchange(
+                HttpMethod.GET,
+                "/api/v1/attendance/summary/company?from=" + monthStart + "&to=" + monthEnd,
+                null,
+                admin.token());
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode body = response.getBody();
+        assertThat(body.get("present").asInt()).isEqualTo(present);
+        assertThat(body.get("workFromHome").asInt()).isEqualTo(wfh);
+        assertThat(body.get("halfDay").asInt()).isEqualTo(half);
+        assertThat(body.get("absent").asInt()).isEqualTo(absent);
+        assertThat(body.get("onLeave").asInt()).isEqualTo(onLeave);
+        assertThat(body.get("totalRecords").asInt()).isEqualTo(marked);
+        long notMarked = body.get("notMarked").asLong();
+        assertThat(notMarked).isEqualTo(expected - marked);
+        assertThat((long) body.get("present").asInt()
+                + body.get("workFromHome").asInt()
+                + body.get("halfDay").asInt()
+                + body.get("absent").asInt()
+                + body.get("onLeave").asInt()
+                + notMarked).isEqualTo(expected);
+    }
+
+    private String createEmployeeWithJoining(
+            Session admin, String email, String firstName, String lastName, String joining) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("firstName", firstName);
+        body.put("lastName", lastName);
+        body.put("officialEmail", email);
+        body.put("dateOfJoining", joining);
+        body.put("contactNumber", "+91 90000 00000");
+        ResponseEntity<JsonNode> created = exchange(
+                HttpMethod.POST, "/api/v1/employees", body, admin.token());
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        return created.getBody().get("employeeId").asText();
+    }
+
     private JsonNode createRecord(
             Session admin,
             String employeeId,

@@ -378,6 +378,52 @@ public class AttendanceCalculationService {
                 earlyDepartureCount);
     }
 
+    /**
+     * Counts expected working days for one employee in an inclusive range
+     * using the employee's shift working days, the attendance-policy weekly
+     * offs (fallback), and location-scoped holidays (PA-06).
+     */
+    public int expectedWorkingDays(
+            Employee employee,
+            LocalDate from,
+            LocalDate to,
+            AttendancePolicy policy) {
+        if (from.isAfter(to)) {
+            return 0;
+        }
+        List<ShiftAssignment> assignments =
+                assignmentRepository.findHistory(employee.getEmployeeId());
+        Set<UUID> shiftIds = assignments.stream()
+                .map(ShiftAssignment::getShiftId)
+                .collect(Collectors.toSet());
+        Map<UUID, Shift> shifts = shiftIds.isEmpty()
+                ? Map.of()
+                : shiftRepository.findAllById(shiftIds).stream()
+                        .collect(Collectors.toMap(Shift::getShiftId, Function.identity()));
+        Map<UUID, Set<Integer>> workingDays = shiftIds.isEmpty()
+                ? Map.of()
+                : workingDayRepository.findByShiftIds(shiftIds).stream()
+                        .collect(Collectors.groupingBy(
+                                ShiftWorkingDay::getShiftId,
+                                Collectors.mapping(
+                                        day -> (int) day.getDayOfWeek(),
+                                        Collectors.toSet())));
+        Set<LocalDate> holidays = holidayRepository
+                .findForRange(from, to, employee.getWorkLocationId()).stream()
+                .map(AttendanceHoliday::getHolidayDate)
+                .collect(Collectors.toSet());
+        int expected = 0;
+        for (LocalDate date = from; !date.isAfter(to); date = date.plusDays(1)) {
+            if (holidays.contains(date)) {
+                continue;
+            }
+            if (isWorkingDay(date, employee, assignments, shifts, workingDays, policy)) {
+                expected++;
+            }
+        }
+        return expected;
+    }
+
     private boolean isWorkingDay(
             LocalDate date,
             Employee employee,
