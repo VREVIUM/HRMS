@@ -9,7 +9,7 @@ test.describe('Demo tenant Tenant Admin self-service audit', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/login')
     await page.getByLabel('Email').fill('asha.rao@vrevium.org')
-    await page.locator('#password').fill('Forbidden@321!')
+    await page.locator('#password').fill(process.env.DEMO_ADMIN_PASSWORD ?? '')
     await page.click('button:has-text("Sign In")')
     // Wait for the authenticated dashboard before navigating: a full load
     // aborts the in-flight login and drops the in-memory access token.

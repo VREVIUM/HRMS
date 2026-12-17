@@ -15,6 +15,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
@@ -46,14 +47,13 @@ import java.util.UUID;
 @ConditionalOnProperty(
         name = "app.demo.seed-enabled",
         havingValue = "true",
-        matchIfMissing = true)
+        matchIfMissing = false)
 @Order(100)
 public class DemoTenantSeeder implements ApplicationRunner {
 
     public static final String DEMO_SLUG = "vrevium-demo";
     public static final String DEMO_COMPANY_NAME = "Vrevium Demo";
     public static final String DEMO_ADMIN_EMAIL = "asha.rao@vrevium.org";
-    public static final String DEMO_ADMIN_PASSWORD = "Forbidden@321!";
     public static final String DEMO_ADMIN_NAME = "Asha Rao";
     public static final String DEMO_CONTACT_NUMBER = "+91 99999 99999";
     public static final String DEMO_TIMEZONE = "Asia/Kolkata";
@@ -66,6 +66,7 @@ public class DemoTenantSeeder implements ApplicationRunner {
     private final TenantAwareTransactionCallback transactionCallback;
     private final EmployeeRepository employeeRepository;
     private final DemoTenantBaselineProvisioner baselineProvisioner;
+    private final String demoAdminPassword;
 
     public DemoTenantSeeder(
             TenantRepository tenantRepository,
@@ -73,17 +74,24 @@ public class DemoTenantSeeder implements ApplicationRunner {
             TenantService tenantService,
             TenantAwareTransactionCallback transactionCallback,
             EmployeeRepository employeeRepository,
-            DemoTenantBaselineProvisioner baselineProvisioner) {
+            DemoTenantBaselineProvisioner baselineProvisioner,
+            @Value("${app.demo.admin-password:}") String demoAdminPassword) {
         this.tenantRepository = tenantRepository;
         this.tenantUserRepository = tenantUserRepository;
         this.tenantService = tenantService;
         this.transactionCallback = transactionCallback;
         this.employeeRepository = employeeRepository;
         this.baselineProvisioner = baselineProvisioner;
+        this.demoAdminPassword = demoAdminPassword;
     }
 
     @Override
     public void run(ApplicationArguments args) {
+        if (demoAdminPassword == null || demoAdminPassword.isBlank()) {
+            log.error("[DEMO-SEED] Demo seeding is enabled but DEMO_ADMIN_PASSWORD is not set; "
+                    + "skipping demo tenant provisioning.");
+            return;
+        }
         Optional<Tenant> existing = tenantRepository.findBySlugIgnoreCase(DEMO_SLUG);
         if (existing.isPresent()) {
             Tenant tenant = existing.get();
@@ -105,7 +113,7 @@ public class DemoTenantSeeder implements ApplicationRunner {
                             DEMO_CONTACT_NUMBER,
                             DEMO_ADMIN_NAME,
                             DEMO_ADMIN_EMAIL,
-                            DEMO_ADMIN_PASSWORD));
+                            demoAdminPassword));
             log.info("Demo tenant provisioned: tenantId={}, adminUserId={}, slug={}",
                     response.tenantId(), response.tenantUserId(), response.slug());
             tenantRepository.findById(response.tenantId()).ifPresentOrElse(

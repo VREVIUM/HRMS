@@ -141,7 +141,6 @@ public class DemoTenantBaselineProvisioner {
 
     private static final String FULL_TIME = "FULL_TIME";
 
-    private static final String DEMO_PASSWORD = "Forbidden@321!";
     private static final String DEMO_LEAVE_REASON =
             "Demo baseline: two-day casual leave request";
     static final LocalDate CEO_JOINING_DATE = LocalDate.of(2020, 1, 1);
@@ -201,6 +200,7 @@ public class DemoTenantBaselineProvisioner {
     private final TenantUserRepository tenantUserRepository;
     private final PasswordEncoder passwordEncoder;
     private final EntityManager entityManager;
+    private final String demoPassword;
 
     public DemoTenantBaselineProvisioner(
             OrganizationProfileService organizationProfileService,
@@ -230,7 +230,8 @@ public class DemoTenantBaselineProvisioner {
             TenantAwareTransactionCallback transactionCallback,
             TenantUserRepository tenantUserRepository,
             PasswordEncoder passwordEncoder,
-            EntityManager entityManager) {
+            EntityManager entityManager,
+            @Value("${app.demo.admin-password:}") String demoPassword) {
         this.organizationProfileService = organizationProfileService;
         this.branchService = branchService;
         this.workLocationService = workLocationService;
@@ -259,6 +260,7 @@ public class DemoTenantBaselineProvisioner {
         this.tenantUserRepository = tenantUserRepository;
         this.passwordEncoder = passwordEncoder;
         this.entityManager = entityManager;
+        this.demoPassword = demoPassword;
     }
 
     public void provision(Tenant tenant, TenantUser adminUser, Employee adminEmployee) {
@@ -746,7 +748,7 @@ public class DemoTenantBaselineProvisioner {
                         UUID.randomUUID(),
                         tenantId,
                         email,
-                        passwordEncoder.encode(DEMO_PASSWORD),
+                        passwordEncoder.encode(demoPassword),
                         employee.firstName() + " " + employee.lastName(),
                         TENANT_ADMIN.equals(roleCode), // isTenantAdmin flag
                         employeeId); // Use employeeId as actorId for creation
