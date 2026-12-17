@@ -1,8 +1,9 @@
 name: CI
 
-# Disabled automatic triggers to conserve GitHub Actions minutes.
-# Run manually via "Run workflow" in Actions tab or: gh workflow run CI
 on:
+  pull_request:
+  push:
+    branches: [dev, main]
   workflow_dispatch:
 
 # Least privilege by default. Jobs that need more (dependency review) elevate
