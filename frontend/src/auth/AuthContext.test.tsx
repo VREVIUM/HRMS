@@ -54,7 +54,11 @@ describe('AuthContext', () => {
     vi.resetModules()
   })
 
+  // Session bootstrap calls POST /auth/refresh first, then GET /auth/me with
+  // the new access token. Login calls POST /auth/login, then GET /auth/me.
+
   it('restores an authenticated session from the refresh cookie', async () => {
+    postMock.mockResolvedValueOnce({ data: { accessToken: 'access-123' } })
     getMock.mockResolvedValue({ data: AUTH_USER })
     const { auth } = await loadAuthModules()
 
@@ -68,11 +72,12 @@ describe('AuthContext', () => {
       expect(screen.getByTestId('status')).toHaveTextContent('authenticated')
     })
     expect(screen.getByTestId('email')).toHaveTextContent('asha@acme.example')
+    expect(postMock).toHaveBeenCalledWith('/auth/refresh', {})
     expect(getMock).toHaveBeenCalledWith('/auth/me')
   })
 
   it('treats a failed bootstrap as anonymous', async () => {
-    getMock.mockRejectedValue(new Error('401'))
+    postMock.mockRejectedValue(new Error('401'))
     const { auth } = await loadAuthModules()
 
     render(
@@ -85,10 +90,11 @@ describe('AuthContext', () => {
       expect(screen.getByTestId('status')).toHaveTextContent('anonymous')
     })
     expect(screen.getByTestId('email')).toHaveTextContent('none')
+    expect(getMock).not.toHaveBeenCalledWith('/auth/me')
   })
 
   it('stores the access token in memory on login and clears it on logout', async () => {
-    getMock.mockRejectedValueOnce(new Error('401'))
+    postMock.mockRejectedValueOnce(new Error('401'))
     postMock.mockResolvedValueOnce({ data: { accessToken: 'access-123' } })
     getMock.mockResolvedValueOnce({ data: AUTH_USER })
     const { auth, token } = await loadAuthModules()
@@ -122,5 +128,6 @@ describe('AuthContext', () => {
       expect(screen.getByTestId('status')).toHaveTextContent('anonymous')
     })
     expect(token.getAccessToken()).toBeNull()
+    expect(postMock).toHaveBeenCalledWith('/auth/logout')
   })
 })
