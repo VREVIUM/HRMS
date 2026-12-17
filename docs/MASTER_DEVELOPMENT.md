@@ -40,6 +40,11 @@ Statuses and test counts are as reported at the time by each phase report (archi
 | 15 | Global foundation finalization, CI | V75–V77 | Delivered |
 | 16 | Admin auto-provisioning, RBAC UI | — | Verified |
 | After 16 | Demo tenant, gap fixes | V78–V81 | See audit |
+| Stabilization S0 | Gate baseline, date-safe tests | — | Complete (PA-04, PA-19) |
+| Stabilization S1 | Security hardening | V82–V83 | Complete; PA-15 owner actions deferred |
+| Stabilization S2 | Attendance, leave and demo data correctness | — | Complete (PA-06, PA-07, PA-10, PA-11, PA-12, PA-18) |
+| Stabilization S3 | Persona, overnight/month-end, backup verification | — | Complete locally; staging scheduler run not available |
+| Stabilization S4 | Docs, chunking, date picker, dependency line | — | PA-14/PA-16/PA-17 closed; PA-13 deferred for owner decision |
 
 ## 3. Phase detail
 
@@ -79,6 +84,8 @@ Statuses and test counts are as reported at the time by each phase report (archi
 
 **After Phase 16.** 25-employee demo tenant; `V78` admin permission parity, `V79` globally unique login email, `V80`–`V81` audited leave-approval override.
 
+**Stabilization (2026-12-17, `stabilize/2026-12-17`).** S0: fixed frontend bootstrap tests (PA-04), re-enabled PR CI (PA-05), made working-day tests date-safe (PA-19). S1: `V82` disables the committed platform-admin credential and `PlatformAdminPasswordBootstrap` syncs from environment (PA-01); demo seeding is opt-in with password from environment (PA-02); rate limiting uses socket peer and trusted proxies only (PA-03); leave reject enforces stage assignment (PA-08); `V83` adds explicit `LEAVE_REQUEST_OVERRIDE` (PA-09). S2: company expected days use working calendar and joining dates (PA-06); demo seeder inserts only missing attendance rows and writes baseline audit in the tenant transaction (PA-07, PA-20); conflicting partial regularization rejects (PA-10); upcoming leave is reported separately (PA-11); team leads become members in the same transaction (PA-12); `beforeMigrate.sql` pre-checks duplicate emails before `V79` (PA-18). S3: persona Playwright journeys for Manager, HR Admin and Employee (PA-21–PA-23 fix stale clean-volume specs); clear-volume demo seed and backup/restore drill verified locally; scheduler integration tests pass, staging scheduler run remains owner/staging verification. S4: docs aligned (PA-14), vendor chunks split (PA-16), leave date picker marks holidays/weekly offs (PA-17), Spring Boot line decision pending owner (PA-13); secrets/dumps/`tmp/` cleanup pending owner (PA-15).
+
 ## 4. Backend modules
 
 `tenant`, `auth`, `security`, `platform`, `org`, `emp`, `shift`, `att`, `lev`, `dashboard`, `audit`, `scheduler`, `observability`, `common`, `exception`, `config`.
@@ -87,10 +94,10 @@ Statuses and test counts are as reported at the time by each phase report (archi
 
 | Phase | Goal | Status |
 |---|---|---|
-| S0 | Green, enforced quality gate | Open |
-| S1 | Close security findings | Open |
-| S2 | Correct attendance and demo data | Open |
-| S3 | Verify all personas | Open |
-| S4 | Supported dependencies and polish | Open |
+| S0 | Green, enforced quality gate | Complete |
+| S1 | Close security findings | Complete; PA-15 owner actions deferred |
+| S2 | Correct attendance and demo data | Complete |
+| S3 | Verify all personas | Complete locally; staging scheduler run not verified |
+| S4 | Supported dependencies and polish | PA-14/16/17 complete; PA-13 deferred pending owner decision |
 
 Detail and acceptance criteria: [`audit/IMPLEMENTATION_PLAN.md`](audit/IMPLEMENTATION_PLAN.md).

@@ -377,10 +377,13 @@ adds a narrow pre-authentication lookup role:
 | `APP_DB_RUNTIME_PASSWORD` | `vrevium_runtime` | Runtime role password |
 | `JWT_SECRET` | application | HS256 signing secret, at least 32 bytes |
 
-`APP_PLATFORM_ADMIN_PASSWORD` is optional in dev/test but must be supplied for
-a production deployment that still has the V4 placeholder hash. The backend
-fails fast at startup if any required variable is missing or empty; there are
-no credential fallbacks.
+`PlatformAdminPasswordBootstrap` synchronizes the platform admin email from
+`APP_PLATFORM_ADMIN_EMAIL` (default `platform.admin@vrevium.local`) and the
+password hash from `APP_PLATFORM_ADMIN_PASSWORD` on startup; V82 resets the
+previously committed V71 credential to the placeholder. The password is optional
+in dev/test but must be supplied for a production deployment that still has the
+placeholder hash. The backend fails fast at startup if any required variable is
+missing or empty; there are no credential fallbacks.
 
 ## Tenant Context Propagation
 
@@ -697,11 +700,12 @@ the production CSP would break the dev server.
 `RateLimitFilter` applies per-IP fixed windows to the three public auth
 endpoints: login 10 requests per 60 seconds, forgot-password 5 per 300 seconds,
 and registration 3 per 3600 seconds. A blocked request returns `429` with a
-`Retry-After` header and a `RATE_LIMITED` error body. The first
-`X-Forwarded-For` entry is used only because the deployment documentation
-requires the reverse proxy to set it. The window map is in-memory, so limits
-are per instance: a multi-instance deployment must enforce equivalent limits at
-the proxy or shared edge (D-61).
+`Retry-After` header and a `RATE_LIMITED` error body. The client key is the
+socket peer address. `X-Forwarded-For` is parsed only when the peer is listed in
+`RATE_LIMIT_TRUSTED_PROXIES`, and then the right-most untrusted hop is used
+(PA-03). The window map is in-memory, so limits are per instance: a
+multi-instance deployment must enforce equivalent limits at the proxy or shared
+edge (D-61).
 
 ### Observability
 
@@ -838,9 +842,12 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
 12. **Tenant context per transaction via `set_config`.** `TenantAwareTransactionCallback`
     calls `set_config('app.tenant_id', ?, true)` per transaction; context never
     leaks across connections.
-13. **PlatformAdminSeedGuard blocks prod with placeholder password.** On `prod`
-    profile, startup fails if the seeded platform admin still has
-    `password_hash='CHANGE_ME_AT_RUNTIME'`.
+13. **PlatformAdminSeedGuard blocks prod with placeholder password.** V82 resets
+    the committed V71 credential to the placeholder. On `prod` profile, startup
+    fails if the seeded platform admin still has
+    `password_hash='CHANGE_ME_AT_RUNTIME'`; `PlatformAdminPasswordBootstrap`
+    sets the email and BCrypt hash from `APP_PLATFORM_ADMIN_EMAIL` and
+    `APP_PLATFORM_ADMIN_PASSWORD` on every startup.
 14. **Phase 2 auth surface limited to `POST /api/v1/auth/register`.** All other
     `/api/v1/**` paths returned 401; login, JWT, refresh tokens, email
     verification, and platform administration were delivered in Phase 3.

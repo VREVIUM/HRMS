@@ -1510,6 +1510,8 @@ Acceptance criteria:
 
 ## Phase 9 — Security and Production Readiness
 
+> **Roadmap note (PA-14).** This roadmap covers Phases 1–9 as originally specified. Phases 10–16 and the stabilization work (S0–S4) are delivered and tracked in [Master development document](docs/MASTER_DEVELOPMENT.md).
+
 Deliverables:
 
 - Security testing.
@@ -1665,6 +1667,7 @@ Every development task must follow these rules.
 - Review changes before committing.
 - Run relevant tests before merging.
 - Never remove existing functionality without approval.
+- Update `README.md` and `docs/MASTER_DEVELOPMENT.md` in the same pull request as any behaviour change (PA-14).
 
 ---
 
@@ -1767,6 +1770,7 @@ No unnecessary complexity. No premature enterprise features. No scope expansion 
 This README is the product specification (sections 1–26). Status is tracked only in these documents:
 
 - [Master development document](docs/MASTER_DEVELOPMENT.md): all phases, what was built, what is next
-- [Project audit](docs/audit/PROJECT_AUDIT.md): current gaps
-- [Implementation plan](docs/audit/IMPLEMENTATION_PLAN.md): how and in what order to close them
+- [Project audit](docs/audit/PROJECT_AUDIT.md): findings, status and closing commits/tests
+- [Implementation plan](docs/audit/IMPLEMENTATION_PLAN.md): how and in what order to close them and current phase status
+- [API design](docs/API_DESIGN.md), [architecture](docs/ARCHITECTURE.md), [database design](docs/DATABASE_DESIGN.md), [security](docs/SECURITY.md), [deployment](docs/DEPLOYMENT.md), [operations](docs/OPERATIONS.md)
 - [Stabilization prompt](docs/STABILIZATION_PROMPT.md): instructions for an autonomous coding agent
