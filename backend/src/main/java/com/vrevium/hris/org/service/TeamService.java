@@ -8,6 +8,7 @@ import com.vrevium.hris.org.dto.OrgDepthDtos.TeamResponse;
 import com.vrevium.hris.org.dto.OrgStatusUpdateRequest;
 import com.vrevium.hris.org.entity.Division;
 import com.vrevium.hris.org.entity.Team;
+import com.vrevium.hris.org.entity.TeamMember;
 import com.vrevium.hris.org.repository.DivisionRepository;
 import com.vrevium.hris.org.repository.TeamMemberRepository;
 import com.vrevium.hris.org.repository.TeamRepository;
@@ -18,6 +19,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -82,6 +84,7 @@ public class TeamService {
                     request.leadEmployeeId(),
                     OrgValidation.normalizeOptional(request.description()), actorId);
             teamRepository.saveAndFlush(team);
+            ensureLeadMembership(tenantId, team, actorId);
             auditService.record("ORG_TEAM_CREATED", "TEAM", team.getTeamId(),
                     Map.of("teamCode", team.getTeamCode()));
             return toResponse(team, teamNames());
@@ -103,6 +106,7 @@ public class TeamService {
                     request.leadEmployeeId(),
                     OrgValidation.normalizeOptional(request.description()), actorId);
             teamRepository.saveAndFlush(team);
+            ensureLeadMembership(tenantId, team, actorId);
             auditService.record("ORG_TEAM_UPDATED", "TEAM", team.getTeamId(),
                     Map.of("teamCode", team.getTeamCode()));
             return toResponse(team, teamNames());
@@ -143,6 +147,27 @@ public class TeamService {
                     Map.of("teamCode", team.getTeamCode()));
             return null;
         });
+    }
+
+    private void ensureLeadMembership(UUID tenantId, Team team, UUID actorId) {
+        UUID leadEmployeeId = team.getLeadEmployeeId();
+        if (leadEmployeeId == null) {
+            return;
+        }
+        boolean alreadyMember = teamMemberRepository.findActiveByTeam(team.getTeamId())
+                .stream()
+                .anyMatch(member -> leadEmployeeId.equals(member.getEmployeeId())
+                        && member.getEffectiveTo() == null);
+        if (!alreadyMember) {
+            teamMemberRepository.saveAndFlush(new TeamMember(
+                    tenantId,
+                    team.getTeamId(),
+                    leadEmployeeId,
+                    TeamMember.ROLE_LEAD,
+                    LocalDate.now(),
+                    null,
+                    actorId));
+        }
     }
 
     Team loadActive(UUID teamId) {
