@@ -288,6 +288,13 @@ class LeaveApprovalIT extends LeaveITSupport {
     void approvalRechecksBalanceAndRejects() {
         Scenario scenario = setupScenario(POSTGRES, "appr-recheck", true);
         LocalDate firstMonday = nextMonday();
+        if (firstMonday.plusDays(11).getYear() != firstMonday.getYear()) {
+            // Keep both full weeks inside one calendar year (year-end edge).
+            firstMonday = LocalDate.of(firstMonday.getYear() + 1, 1, 1);
+            while (firstMonday.getDayOfWeek() != DayOfWeek.MONDAY) {
+                firstMonday = firstMonday.plusDays(1);
+            }
+        }
         LocalDate firstFriday = firstMonday.plusDays(4);
         LocalDate secondMonday = firstMonday.plusWeeks(1);
         LocalDate secondFriday = secondMonday.plusDays(4);
@@ -402,6 +409,9 @@ class LeaveApprovalIT extends LeaveITSupport {
     void managerApprovalDeductsBalanceAndMarksAttendance() {
         Scenario scenario = setupTeamScenario(POSTGRES, "appr-manager", true);
         LocalDate monday = nextWorkingDay();
+        if (monday.getDayOfWeek() == DayOfWeek.FRIDAY) {
+            monday = monday.plusDays(3);
+        }
         LocalDate tuesday = monday.plusDays(1);
         ResponseEntity<JsonNode> applied = applyLeave(
                 scenario.employee(),
@@ -863,4 +873,5 @@ class LeaveApprovalIT extends LeaveITSupport {
                 day,
                 day)).containsExactly("LEAVE_APPROVED");
     }
+
 }
