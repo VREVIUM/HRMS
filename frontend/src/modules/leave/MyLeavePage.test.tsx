@@ -187,7 +187,9 @@ describe('MyLeavePage', () => {
     renderPage()
 
     expect((await screen.findAllByText('Casual Leave')).length).toBeGreaterThan(0)
-    expect(screen.getByText('10')).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('table', { name: 'My leave balances' })).getByText('10')
+    ).toBeInTheDocument()
     expect(await screen.findByText('Family function')).toBeInTheDocument()
     const requestRow = screen.getByText('Family function').closest('tr')
     expect(requestRow).not.toBeNull()
