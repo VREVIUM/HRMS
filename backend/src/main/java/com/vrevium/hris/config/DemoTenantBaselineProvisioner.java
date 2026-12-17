@@ -1422,8 +1422,18 @@ public class DemoTenantBaselineProvisioner {
         }
     }
 
-    private LocalDate storyEnd(LocalDate start) {
-        return nextWeekday(start.plusDays(1));
+    static LocalDate storyEnd(LocalDate start) {
+        LocalDate end = start.plusDays(1);
+        while (end.getDayOfWeek() == DayOfWeek.SATURDAY
+                || end.getDayOfWeek() == DayOfWeek.SUNDAY) {
+            end = end.plusDays(1);
+        }
+        // Leave requests must start and end in the same calendar year; near
+        // year-end keep the story on its start day instead of crossing over.
+        if (end.getYear() != start.getYear()) {
+            return start;
+        }
+        return end;
     }
 
     private String storyKey(UUID employeeId, LocalDate start, LocalDate end) {
