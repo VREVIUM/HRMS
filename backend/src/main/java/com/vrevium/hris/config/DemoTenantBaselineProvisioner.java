@@ -1566,6 +1566,7 @@ public class DemoTenantBaselineProvisioner {
             authorities.add(new SimpleGrantedAuthority("ROLE_" + role));
             if ("TENANT_ADMIN".equals(role) || "HR_ADMIN".equals(role)) {
                 authorities.add(new SimpleGrantedAuthority("LEAVE_REQUEST_APPROVE"));
+                authorities.add(new SimpleGrantedAuthority("LEAVE_REQUEST_OVERRIDE"));
                 authorities.add(new SimpleGrantedAuthority("LEAVE_REQUEST_READ"));
                 authorities.add(new SimpleGrantedAuthority("ATTENDANCE_READ"));
             } else if ("MANAGER".equals(role)) {

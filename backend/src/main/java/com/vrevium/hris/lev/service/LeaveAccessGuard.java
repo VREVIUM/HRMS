@@ -32,6 +32,7 @@ public class LeaveAccessGuard {
     public static final String REQUEST_READ = "LEAVE_REQUEST_READ";
     public static final String REQUEST_TEAM_READ = "LEAVE_REQUEST_READ_TEAM";
     public static final String REQUEST_APPROVE = "LEAVE_REQUEST_APPROVE";
+    public static final String REQUEST_OVERRIDE = "LEAVE_REQUEST_OVERRIDE";
     public static final String BALANCE_SELF_READ = "LEAVE_BALANCE_SELF_READ";
     public static final String BALANCE_READ = "LEAVE_BALANCE_READ";
     public static final String BALANCE_TEAM_READ = "LEAVE_BALANCE_READ_TEAM";

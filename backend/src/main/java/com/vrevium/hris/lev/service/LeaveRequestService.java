@@ -771,14 +771,9 @@ public class LeaveRequestService {
     }
 
     private boolean isHrApprover(AuthenticatedUser principal) {
-        if (accessGuard.hasAuthority(LeaveAccessGuard.REQUEST_READ)) {
-            return true;
-        }
-        if (principal.roles() == null) {
-            return false;
-        }
-        return principal.roles().contains("HR_ADMIN")
-                || principal.roles().contains("TENANT_ADMIN");
+        // PA-09: override is an explicit permission, not a side effect of
+        // holding the tenant-wide read permission.
+        return accessGuard.hasAuthority(LeaveAccessGuard.REQUEST_OVERRIDE);
     }
 
     private boolean isStageApproved(
