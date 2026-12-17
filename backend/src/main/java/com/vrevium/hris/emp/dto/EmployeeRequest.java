@@ -21,6 +21,8 @@ public record EmployeeRequest(
         @Past LocalDate dateOfBirth,
         @Pattern(regexp = "^$|MALE|FEMALE|OTHER", message = "Gender must be MALE, FEMALE or OTHER")
         String gender,
+        UUID genderId,
+        UUID maritalStatusId,
         @Email @Size(max = 255) String personalEmail,
         @NotBlank @Email @Size(max = 255) String officialEmail,
         @Size(max = 30) String contactNumber,

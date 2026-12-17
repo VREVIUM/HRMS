@@ -318,7 +318,7 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
     iconClassName: 'text-indigo-400',
     items: [
       {
-        name: 'Org Structure',
+        name: 'Org Masters',
         iconClassName: 'text-indigo-400',
         href: '/dashboard/organization/structure',
         end: false,
@@ -387,6 +387,22 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         end: false,
         permission: 'ORG_EMPLOYMENT_TYPE_READ',
         icon: FileText,
+      },
+      {
+        name: 'Notification Overrides',
+        iconClassName: 'text-sky-400',
+        href: '/dashboard/settings/notifications',
+        end: false,
+        permission: 'TENANT_NOTIFICATION_READ',
+        icon: Bell,
+      },
+      {
+        name: 'Roles & Permissions',
+        iconClassName: 'text-indigo-400',
+        href: '/dashboard/settings/roles',
+        end: false,
+        permission: 'TENANT_SETTINGS_MANAGE',
+        icon: ShieldCheck,
       },
       {
         name: 'Subscription & Usage',

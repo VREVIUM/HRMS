@@ -19,7 +19,7 @@ public interface DivisionRepository extends JpaRepository<Division, UUID> {
     @Query("""
             select d from Division d
             where d.isDeleted = false
-              and (:q is null
+              and (coalesce(:q, '') = ''
                    or lower(d.divisionName) like :q
                    or lower(d.divisionCode) like :q)
             """)

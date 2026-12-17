@@ -844,6 +844,7 @@ manually by HR; leave approval performs the write atomically (D-41).
 | `POST /api/v1/attendance/check-out` | `ATTENDANCE_CHECK_OUT` | `200 OK`; server time is the check-out |
 | `GET /api/v1/attendance/me?from&to` | `ATTENDANCE_SELF_READ` | Own records plus monthly summary |
 | `GET /api/v1/attendance/summary?employeeId&from&to` | `ATTENDANCE_SELF_READ`, `ATTENDANCE_READ`, or `ATTENDANCE_TEAM_READ` | Self when `employeeId` omitted; object-level check otherwise |
+| `GET /api/v1/attendance/summary/company?from&to` | `ATTENDANCE_READ` | Tenant-wide totals for the selected range |
 | `GET /api/v1/attendance?from&to&employeeId&status&page&size` | `ATTENDANCE_READ` or `ATTENDANCE_TEAM_READ` | Tenant-wide for `ATTENDANCE_READ`; direct/indirect reports for team readers |
 | `GET /api/v1/attendance/{attendanceId}` | `ATTENDANCE_SELF_READ`, `ATTENDANCE_READ`, or `ATTENDANCE_TEAM_READ` | Object-level self/team check |
 | `GET /api/v1/attendance/{attendanceId}/history` | Same as detail | Read-only append-only timeline |
@@ -987,7 +988,13 @@ The summary derives calendar holidays and weekly offs from the holiday
 calendar, active shift pattern (or policy weekly offs when no shift applies),
 and the policy, up to today. Explicit records are counted by their stored
 status, so manual `ON_LEAVE`, `ABSENT`, `HOLIDAY`, and `WEEKLY_OFF` rows are not
-lost. Future dates are excluded from derived counts.
+lost. Future dates are excluded from derived counts. `totalDays` is capped at
+the requested window, and approved future leave is included in `onLeaveDays`.
+
+The company summary returns the same window fields plus tenant-wide counts:
+`totalRecords`, `present`, `workFromHome`, `halfDay`, `absent`, `onLeave`,
+`notMarked`, and `late`. It uses one aggregate query and is gated by
+`ATTENDANCE_READ`.
 
 Attendance history entries use the same shape as employee history:
 
@@ -1423,6 +1430,10 @@ wraps the request and its approval trail:
     "cancelledAt": null,
     "cancelledBy": null,
     "cancellationReason": null,
+    "currentStageOrder": 1,
+    "currentStageName": "Reporting manager approval",
+    "currentApproverName": "Mira Manager",
+    "canReview": false,
     "createdAt": "2026-03-01T04:00:00Z",
     "updatedAt": "2026-03-01T04:00:00Z"
   },
@@ -1440,8 +1451,13 @@ Optional review payload:
 
 Approval requires a `PENDING` request, an assigned manager relationship in the
 reporting chain (or tenant-wide request read for HR), and `LEAVE_REQUEST_APPROVE`.
-Self-approval returns `403 LEAVE_SELF_APPROVAL_FORBIDDEN` unless explicitly
-enabled. In one transaction approval deducts the ledger, updates the balance,
+`currentStageOrder`, `currentStageName`, and `currentApproverName` describe the
+open workflow stage; `canReview` tells the caller whether they may act now.
+`TENANT_ADMIN` and `HR_ADMIN` may override any open stage. The history row then
+stores `action=OVERRIDE`, and the override still counts as an approved stage.
+Self-approval returns `403 LEAVE_SELF_APPROVAL_FORBIDDEN` even for an
+administrator. Final-stage `reviewRemarks` are saved on both the request and the
+approval history row. In one transaction approval deducts the ledger, updates the balance,
 writes `ON_LEAVE` attendance for every approved working date with a
 `LEAVE_APPROVED` history row, marks the request `APPROVED`, and appends the
 approval. A locked period or an existing presence stamp rolls the whole approval
@@ -1660,7 +1676,7 @@ means "not permitted" and never "no data".
 | Section | Fields | Gated by |
 |---------|--------|----------|
 | `employees` | `totalEmployees`, `activeEmployees`, `inactiveEmployees`, `onNoticeEmployees`, `terminatedEmployees` | `EMPLOYEE_READ` |
-| `setupProgress` | `employees`, `departments`, `leaveTypes`, `shifts` | `EMPLOYEE_READ` |
+| `setupProgress` | `employees`, `departments`, `designations`, `workLocations`, `leaveTypes`, `shifts` | `EMPLOYEE_READ` |
 | `attendanceToday` | `date`, `present`, `workFromHome`, `halfDays`, `absent`, `onLeave`, `weeklyOff`, `holiday`, `notMarked` | `ATTENDANCE_READ` |
 | `attendanceTrend` | Seven entries of `date`, `present`, `absent`, `onLeave`, `notMarked` | `ATTENDANCE_READ` |
 | `leave` | `pendingApprovals`, `approvedThisMonth`, `employeesOnLeaveToday` | `LEAVE_REQUEST_READ` |
@@ -1691,11 +1707,11 @@ capped at 20 events; actor display names are batch-loaded (D-50 delivered in
 Phase 9). The actor name plus `entityType`/`entityId` are what the client uses
 to render a human phrase and a link to the referenced record (DASH-012).
 
-`setupProgress` is four scalar counts used only to decide whether the new-tenant
-checklist is complete: employee records, non-deleted departments, active leave
-types, and non-deleted shifts. `complete` is not a response field; the client
-marks each step from its count and hides the checklist when all four are
-non-zero (DASH-005). `attendanceTrend` covers the seven tenant-local days
+`setupProgress` is six scalar counts used only to decide whether the new-tenant
+checklist is complete: employee records, non-deleted departments, non-deleted
+designations, non-deleted work locations, active leave types, and non-deleted
+shifts. `complete` is not a response field; the client marks each step from its
+count and hides the checklist when all six are non-zero (DASH-005). `attendanceTrend` covers the seven tenant-local days
 ending today, oldest first, and every day is present even when no attendance
 was recorded. Its counts use the `attendanceToday` definitions, and `notMarked`
 uses the same active-roster remainder, so the last point reconciles with the
@@ -2449,3 +2465,216 @@ overlaps and respect the attendance policy's notice and monthly limits.
 
 Leave policies also accept an optional `leaveCategoryId` from
 `GET /platform/leave-categories` for statutory reporting.
+
+## Phase 14 Endpoints
+
+Provisioning copies the platform HR baseline into every new tenant in the same
+registration transaction. Existing tenants can import missing rows or a
+platform administrator can broadcast explicitly. Neither import nor broadcast
+updates or deletes tenant-owned rows.
+
+### Tenant import (recovery path)
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| POST | `/org/employment-types/import-platform-defaults` | `ORG_EMPLOYMENT_TYPE_WRITE` | Inserts missing active platform employment types; returns `{ "inserted": n, "skipped": m }` |
+| POST | `/leave/types/import-platform-defaults` | `LEAVE_TYPE_WRITE` | Inserts missing active leave types plus starter policies for `seed_default_policy`; same response shape |
+
+Both endpoints are idempotent and write `ORG_EMPLOYMENT_TYPES_IMPORTED` /
+`LEAVE_TYPES_IMPORTED` (plus `TENANT_MASTERS_SEEDED` when rows were added).
+
+### Platform broadcast
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| POST | `/platform/masters/{master}/broadcast` | `PLATFORM_ADMIN` | `master` = `EMPLOYMENT_TYPES` or `LEAVE_TYPES`; processes live tenants page by page |
+
+Response:
+
+```json
+{
+  "master": "EMPLOYMENT_TYPES",
+  "tenantsScanned": 12,
+  "tenantsUpdated": 3,
+  "rowsInserted": 9,
+  "failures": []
+}
+```
+
+One tenant transaction is opened per tenant. Per-tenant failures are reported in
+`failures`; other tenants continue. The action writes
+`PLATFORM_MASTER_BROADCAST` and a per-tenant `TENANT_MASTERS_SEEDED` event for
+every tenant that changed.
+
+### Pattern B masters and DTO changes
+
+| Area | Change |
+| --- | --- |
+| Document categories | `GET/POST/PUT /platform/document-categories`; reads accept `EMPLOYEE_READ`, writes require `PLATFORM_ADMIN` |
+| Gender | `EmployeeRequest.genderId`, `EmployeeDetailResponse.genderId/genderCode/genderName`; the legacy `gender` is derived from the selected master |
+| Marital status | `EmployeeRequest.maritalStatusId` and detail `maritalStatusId/maritalStatusCode/maritalStatusName`; employee and family values are validated against active masters |
+| Documents | `EmployeeDocumentRequest.documentCategoryId` and optional `documentType`; the response adds category id/code/name. A blank type is derived from the category name |
+| Attendance | `AttendanceManualEntryRequest` and `AttendanceCorrectionRequest` accept optional `checkInPunchTypeId` / `checkOutPunchTypeId`; the service derives the source code and rejects unknown ids. Responses include both ids |
+| Org profile | `country`, `state`, `city`, `currency`, `timezone` and `dateFormat` are validated against `vrmhr_sys`; profile reads also return `countryId`, `stateId`, `cityId` |
+
+Validation failures use the existing `VALIDATION_ERROR` / `400` convention.
+
+### Notification template resolver
+
+`NotificationTemplateResolver` reads `sys_notification_templates` by
+`(templateCode, channel, locale)`, falls back to locale `en`, then to the
+caller's hardcoded copy. Tokens use `{{placeholder}}` substitution. The SMTP and
+logging email services resolve their account-email copy through it; the seeded
+leave/attendance codes are available for senders added in a later phase.
+
+New audit actions: `TENANT_MASTERS_SEEDED`, `PLATFORM_MASTER_BROADCAST`,
+`ORG_EMPLOYMENT_TYPES_IMPORTED`, `LEAVE_TYPES_IMPORTED`.
+
+## Phase 15 Endpoints
+
+### Tenant notification overrides
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| GET | `/tenant/notifications/templates` | `TENANT_NOTIFICATION_READ` | Returns every platform template merged with this tenant's override |
+| POST | `/tenant/notifications/templates` | `TENANT_NOTIFICATION_WRITE` | Creates or upserts the override for `sysTemplateId`; `201 Created` |
+| PUT | `/tenant/notifications/templates/{sysTemplateId}` | `TENANT_NOTIFICATION_WRITE` | Upserts the override; `200 OK` |
+
+Payload:
+
+```json
+{
+  "sysTemplateId": "uuid",
+  "subjectTemplate": "Tenant subject for {{employeeName}}",
+  "bodyTemplate": "Tenant body for {{employeeName}}",
+  "active": true
+}
+```
+
+Response rows include both platform and effective copy:
+
+```json
+{
+  "templateId": "uuid-or-null",
+  "sysTemplateId": "uuid",
+  "templateCode": "LEAVE_APPROVED",
+  "channel": "EMAIL",
+  "locale": "en",
+  "description": "Sent when a leave request is approved",
+  "platformSubjectTemplate": "Your leave request was approved",
+  "platformBodyTemplate": "Hello {{employeeName}}...",
+  "subjectTemplate": "Tenant subject for {{employeeName}}",
+  "bodyTemplate": "Tenant body for {{employeeName}}",
+  "overridden": true,
+  "active": true,
+  "updatedAt": "2026-12-12T06:30:00Z"
+}
+```
+
+The override is resolved before the platform row by
+`NotificationTemplateResolver`. An empty subject/body inherits the platform
+field; an inactive override falls back to the platform row. Auth email sends now
+also pass the user's `tenantId`, so `EMAIL_VERIFICATION`, `PASSWORD_RESET` and
+`EMPLOYEE_ONBOARDING` overrides apply. The platform defaults for those three
+codes are seeded by V77.
+
+### Branch and work-location geography
+
+`BranchRequest`, `WorkLocationRequest`, their responses, and the organization
+profile request accept `countryId`, `stateId`, `cityId` in addition to the
+legacy text address fields. The branch service validates the chain with
+`PlatformReferenceLookup` and derives the two-letter `country` code from the
+country row. Invalid parent/child combinations return `400 VALIDATION_ERROR`.
+
+### Code-set labels
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| GET | `/reference/code-sets/{codeSetCode}` | authenticated | Returns `{ codeSet, codes: [{ code, label }] }` from `sys_codes` |
+
+The frontend attendance and employee status labels consume this endpoint and
+fall back to their existing local maps if it is unavailable. `CodeSetLabelResolver`
+is the backend source for the same labels.
+
+### Statutory provisioning
+
+Tenant provisioning continues to copy starter policies from
+`sys_leave_categories`, including maternity (182 days) and paternity (15 days),
+via `TenantMasterSeedService`. No API shape changed for this item.
+
+## Phase 16 Endpoints
+
+### Administrator employee auto-provisioning
+
+`POST /api/v1/auth/register` now creates the tenant administrator's employee
+profile in the same tenant transaction, after the `TENANT_ADMIN` role
+assignment. The profile uses:
+
+* `firstName`/`lastName` split from `adminFullName` (first word, remainder);
+* `officialEmail` = `adminEmail`, lower-cased;
+* `dateOfJoining` = the registration date;
+* `employmentStatus` = `ACTIVE`;
+* `tenant_user_id` = the new tenant user, so `GET /api/v1/employees/me` resolves
+  the record directly instead of falling back to an email match.
+
+The registration response is unchanged. Department, designation, employment
+type, work location, manager, contact number and demographics stay empty until
+HR edits the record. Provisioning bypasses the public request validation
+(joining-date lookahead and duplicate-email conflict) because the values are
+trusted; an existing employee with the same official email is linked instead of
+duplicated. Audit action: `EMPLOYEE_CREATED` with the generated employee code.
+
+`V78__tenant_admin_permission_parity.sql` grants `TENANT_ADMIN` the same
+permissions as `HR_ADMIN`, so the tenant administrator remains the
+highest-privilege tenant role (README §5.3).
+
+### Tenant roles (read-only)
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| GET | `/api/v1/tenant/roles` | `TENANT_SETTINGS_MANAGE` or `TENANT_USER_MANAGE` | Built-in roles in fixed order: `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER`, `EMPLOYEE` |
+| GET | `/api/v1/tenant/roles/{roleCode}/permissions` | `TENANT_SETTINGS_MANAGE` or `TENANT_USER_MANAGE` | Granular permission catalogue for one built-in role |
+
+Member counts are active `iam_user_role_assignments` rows for the authenticated
+tenant only. Permission counts exclude deleted permissions. The four roles are
+global reference rows, so this surface is deliberately read-only; an unknown or
+non-tenant role code returns `404 NOT_FOUND`. After V78, `TENANT_ADMIN` has 85
+permissions, ahead of `HR_ADMIN` (80), `MANAGER` (41) and `EMPLOYEE` (23).
+
+`GET /api/v1/tenant/roles`:
+
+```json
+[
+  {
+    "roleCode": "TENANT_ADMIN",
+    "roleName": "Tenant Administrator",
+    "type": "BUILT_IN",
+    "status": "ACTIVE",
+    "scope": "ENTIRE_COMPANY",
+    "permissionCount": 85,
+    "memberCount": 1,
+    "createdAt": "2026-12-02"
+  }
+]
+```
+
+`GET /api/v1/tenant/roles/TENANT_ADMIN/permissions`:
+
+```json
+{
+  "roleCode": "TENANT_ADMIN",
+  "roleName": "Tenant Administrator",
+  "permissionCount": 2,
+  "permissions": [
+    { "code": "EMPLOYEE_READ", "description": "View all employees in the tenant" },
+    { "code": "EMPLOYEE_WRITE", "description": "Create, update and delete employees" }
+  ]
+}
+```
+
+### Phase 16 errors
+
+| Status | Code | Cause |
+|--------|------|-------|
+| 403 | `FORBIDDEN` | The caller lacks `TENANT_SETTINGS_MANAGE` and `TENANT_USER_MANAGE`, or has no tenant context |
+| 404 | `NOT_FOUND` | The role code is not one of the four built-in tenant roles |

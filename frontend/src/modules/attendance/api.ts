@@ -13,6 +13,7 @@ import type {
   AttendancePolicy,
   AttendancePolicyRequest,
   AttendanceRecord,
+  CompanyAttendanceSummary,
   MissingPunch,
   MyAttendance,
   OvertimeEntry,
@@ -46,6 +47,16 @@ export async function fetchAttendanceRecords(
   params: AttendanceListParams
 ): Promise<PageResponse<AttendanceRecord>> {
   const response = await api.get<PageResponse<AttendanceRecord>>('/attendance', { params })
+  return response.data
+}
+
+export async function fetchCompanyAttendanceSummary(params: {
+  from?: string
+  to?: string
+}): Promise<CompanyAttendanceSummary> {
+  const response = await api.get<CompanyAttendanceSummary>('/attendance/summary/company', {
+    params,
+  })
   return response.data
 }
 

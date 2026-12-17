@@ -52,6 +52,11 @@ const SubscriptionPage = lazyPage(
   () => import('../modules/settings/SubscriptionPage'),
   'SubscriptionPage',
 )
+const TenantNotificationTemplatesPage = lazyPage(
+  () => import('../modules/settings/TenantNotificationTemplatesPage'),
+  'TenantNotificationTemplatesPage',
+)
+const RolesPage = lazyPage(() => import('../modules/settings/RolesPage'), 'RolesPage')
 const AuditLogPage = lazyPage(() => import('../modules/audit/AuditLogPage'), 'AuditLogPage')
 const PlatformAuditPage = lazyPage(() => import('../modules/audit/AuditLogPage'), 'PlatformAuditPage')
 const OperationsPage = lazyPage(() => import('../modules/operations/OperationsPage'), 'OperationsPage')
@@ -264,6 +269,22 @@ export const router = createBrowserRouter([
             element: (
               <RequirePermission permission="TENANT_SETTINGS_MANAGE">
                 <SubscriptionPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'settings/roles',
+            element: (
+              <RequirePermission permission="TENANT_SETTINGS_MANAGE">
+                <RolesPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'settings/notifications',
+            element: (
+              <RequirePermission permission="TENANT_NOTIFICATION_READ">
+                <TenantNotificationTemplatesPage />
               </RequirePermission>
             ),
           },

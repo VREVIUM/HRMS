@@ -138,7 +138,7 @@ class OrgCoreHrIT extends AbstractPostgresIT {
                 Map.of("employmentTypeCode", "FULL", "employmentTypeName", "Full Time"));
 
         Map<String, Object> request = employeeRequest(
-                session.email(),
+                "lifecycle-" + session.slug() + "@example.com",
                 "personal-" + session.slug() + "@example.com",
                 LocalDate.now().minusYears(28),
                 LocalDate.now(),
@@ -151,7 +151,8 @@ class OrgCoreHrIT extends AbstractPostgresIT {
                 HttpMethod.POST, "/api/v1/employees", request, session.token());
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         String employeeId = created.getBody().get("employeeId").asText();
-        assertThat(created.getBody().get("employeeCode").asText()).isEqualTo("VRE-0001");
+        // VRE-0001 belongs to the auto-provisioned administrator profile.
+        assertThat(created.getBody().get("employeeCode").asText()).isEqualTo("VRE-0002");
         assertThat(created.getBody().get("personalEmail").asText())
                 .isEqualTo("personal-" + session.slug() + "@example.com");
         assertThat(created.getBody().get("dateOfBirth").asText())
@@ -160,8 +161,15 @@ class OrgCoreHrIT extends AbstractPostgresIT {
         ResponseEntity<JsonNode> list = exchange(
                 HttpMethod.GET, "/api/v1/employees", null, session.token());
         assertThat(list.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(list.getBody().get("totalElements").asInt()).isEqualTo(1);
-        JsonNode summary = list.getBody().get("content").get(0);
+        // The registered administrator now always has a profile of their own.
+        assertThat(list.getBody().get("totalElements").asInt()).isEqualTo(2);
+        JsonNode summary = null;
+        for (JsonNode row : list.getBody().get("content")) {
+            if (employeeId.equals(row.get("employeeId").asText())) {
+                summary = row;
+            }
+        }
+        assertThat(summary).isNotNull();
         assertThat(summary.has("personalEmail")).isFalse();
         assertThat(summary.has("contactNumber")).isFalse();
         assertThat(summary.has("dateOfBirth")).isFalse();
@@ -171,7 +179,8 @@ class OrgCoreHrIT extends AbstractPostgresIT {
         ResponseEntity<JsonNode> me = exchange(
                 HttpMethod.GET, "/api/v1/employees/me", null, session.token());
         assertThat(me.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(me.getBody().get("employeeId").asText()).isEqualTo(employeeId);
+        assertThat(me.getBody().get("officialEmail").asText()).isEqualTo(session.email());
+        assertThat(me.getBody().get("employeeCode").asText()).isEqualTo("VRE-0001");
 
         ResponseEntity<JsonNode> address = exchange(
                 HttpMethod.POST,
@@ -300,7 +309,7 @@ class OrgCoreHrIT extends AbstractPostgresIT {
                         employmentTypeId),
                 session.token());
         assertThat(second.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(second.getBody().get("employeeCode").asText()).isEqualTo("VRE-0002");
+        assertThat(second.getBody().get("employeeCode").asText()).isEqualTo("VRE-0003");
 
         ResponseEntity<JsonNode> deleted = exchange(
                 HttpMethod.DELETE, "/api/v1/employees/" + employeeId, null, session.token());
@@ -415,7 +424,7 @@ class OrgCoreHrIT extends AbstractPostgresIT {
                 HttpMethod.POST,
                 new HttpEntity<>(
                         Map.of(
-                                "email", "platform.admin@vrevium.local",
+                                "email", "vrevium@gmail.com",
                                 "password", platformAdminPassword),
                         jsonHeaders(null)),
                 LoginResponse.class);
@@ -436,7 +445,8 @@ class OrgCoreHrIT extends AbstractPostgresIT {
         Session tenantA = registerAndLogin("iso-a");
         Session tenantB = registerAndLogin("iso-b");
         String departmentA = createDepartment(tenantA, "SECRET", "Secret Department", null);
-        createEmployeeFor(tenantA, "iso-a-" + tenantA.slug() + "@example.com", null, departmentA);
+        String employeeA = createEmployeeFor(
+                tenantA, "iso-a-" + tenantA.slug() + "@example.com", null, departmentA);
 
         ResponseEntity<JsonNode> hidden = exchange(
                 HttpMethod.GET,
@@ -448,7 +458,10 @@ class OrgCoreHrIT extends AbstractPostgresIT {
         ResponseEntity<JsonNode> tenantBEmployees = exchange(
                 HttpMethod.GET, "/api/v1/employees", null, tenantB.token());
         assertThat(tenantBEmployees.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(tenantBEmployees.getBody().get("totalElements").asInt()).isZero();
+        // Tenant B sees only its own auto-provisioned administrator profile.
+        assertThat(tenantBEmployees.getBody().get("totalElements").asInt()).isEqualTo(1);
+        assertThat(tenantBEmployees.getBody().get("content").get(0).get("employeeId").asText())
+                .isNotEqualTo(employeeA);
 
         ResponseEntity<JsonNode> crossTenantReference = exchange(
                 HttpMethod.POST,
@@ -490,6 +503,10 @@ class OrgCoreHrIT extends AbstractPostgresIT {
                 new HttpEntity<>(registration, jsonHeaders(null)),
                 TenantRegistrationResponse.class);
         assertThat(registered.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        ownerJdbcTemplate(POSTGRES).update(
+                "UPDATE vrmhr_tenant.tenant_users SET email_verified = TRUE "
+                        + "WHERE tenant_id = ? AND lower(email) = lower(?)",
+                registered.getBody().tenantId(), email);
 
         ResponseEntity<LoginResponse> login = restTemplate.exchange(
                 "/api/v1/auth/login",
@@ -533,6 +550,14 @@ class OrgCoreHrIT extends AbstractPostgresIT {
 
     private String createEmployeeFor(
             Session session, String officialEmail, String managerId, String departmentId) {
+        // A new tenant already owns the administrator's employee profile, so the
+        // session address resolves to that record instead of a duplicate create.
+        if (officialEmail != null && officialEmail.equalsIgnoreCase(session.email())) {
+            ResponseEntity<JsonNode> me = exchange(
+                    HttpMethod.GET, "/api/v1/employees/me", null, session.token());
+            assertThat(me.getStatusCode()).isEqualTo(HttpStatus.OK);
+            return me.getBody().get("employeeId").asText();
+        }
         ResponseEntity<JsonNode> created = exchange(
                 HttpMethod.POST,
                 "/api/v1/employees",

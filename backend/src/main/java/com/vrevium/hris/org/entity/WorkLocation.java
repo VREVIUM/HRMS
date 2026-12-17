@@ -40,6 +40,15 @@ public class WorkLocation extends BaseTenantEntity {
     @Column(name = "pin_code", length = 10)
     private String pinCode;
 
+    @Column(name = "country_id")
+    private UUID countryId;
+
+    @Column(name = "state_id")
+    private UUID stateId;
+
+    @Column(name = "city_id")
+    private UUID cityId;
+
     protected WorkLocation() {
     }
 
@@ -53,6 +62,9 @@ public class WorkLocation extends BaseTenantEntity {
             String city,
             String state,
             String pinCode,
+            UUID countryId,
+            UUID stateId,
+            UUID cityId,
             UUID actorId) {
         this.workLocationId = UUID.randomUUID();
         initializeCommon(tenantId, actorId);
@@ -64,6 +76,9 @@ public class WorkLocation extends BaseTenantEntity {
         this.city = city;
         this.state = state;
         this.pinCode = pinCode;
+        this.countryId = countryId;
+        this.stateId = stateId;
+        this.cityId = cityId;
     }
 
     public void update(
@@ -75,6 +90,9 @@ public class WorkLocation extends BaseTenantEntity {
             String city,
             String state,
             String pinCode,
+            UUID countryId,
+            UUID stateId,
+            UUID cityId,
             UUID actorId) {
         this.branchId = branchId;
         this.workLocationCode = workLocationCode;
@@ -84,6 +102,9 @@ public class WorkLocation extends BaseTenantEntity {
         this.city = city;
         this.state = state;
         this.pinCode = pinCode;
+        this.countryId = countryId;
+        this.stateId = stateId;
+        this.cityId = cityId;
         touch(actorId);
     }
 
@@ -121,5 +142,17 @@ public class WorkLocation extends BaseTenantEntity {
 
     public String getPinCode() {
         return pinCode;
+    }
+
+    public UUID getCountryId() {
+        return countryId;
+    }
+
+    public UUID getStateId() {
+        return stateId;
+    }
+
+    public UUID getCityId() {
+        return cityId;
     }
 }

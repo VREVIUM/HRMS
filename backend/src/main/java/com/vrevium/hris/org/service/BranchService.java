@@ -10,6 +10,7 @@ import com.vrevium.hris.org.entity.Branch;
 import com.vrevium.hris.org.mapper.OrgMapper;
 import com.vrevium.hris.org.repository.BranchRepository;
 import com.vrevium.hris.org.validation.OrgValidation;
+import com.vrevium.hris.platform.service.PlatformReferenceLookup;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.data.domain.Pageable;
@@ -26,18 +27,21 @@ public class BranchService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final AuditService auditService;
+    private final PlatformReferenceLookup referenceLookup;
 
     public BranchService(
             BranchRepository branchRepository,
             OrgReferenceGuard referenceGuard,
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
-            AuditService auditService) {
+            AuditService auditService,
+            PlatformReferenceLookup referenceLookup) {
         this.branchRepository = branchRepository;
         this.referenceGuard = referenceGuard;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
         this.auditService = auditService;
+        this.referenceLookup = referenceLookup;
     }
 
     public PageResponse<BranchResponse> list(
@@ -61,6 +65,7 @@ public class BranchService {
 
         return transactionCallback.executeInTenant(tenantId, () -> {
             OrgValidation.requireAvailableCode(branchRepository.existsActiveCode(code), "Branch");
+            Geography geography = resolveGeography(request);
             Branch branch = new Branch(
                     tenantId,
                     code,
@@ -70,8 +75,13 @@ public class BranchService {
                     OrgValidation.normalizeOptional(request.city()),
                     OrgValidation.normalizeOptional(request.state()),
                     OrgValidation.normalizeOptional(request.pinCode()),
-                    OrgValidation.normalizeCountry(request.country()),
+                    geography.countryCode() == null
+                            ? OrgValidation.normalizeCountry(request.country())
+                            : geography.countryCode(),
                     OrgValidation.normalizeOptional(request.timezone()),
+                    geography.countryId(),
+                    geography.stateId(),
+                    geography.cityId(),
                     actorId);
             branchRepository.saveAndFlush(branch);
             auditService.record("ORG_BRANCH_CREATED", "BRANCH", branch.getBranchId(),
@@ -90,6 +100,7 @@ public class BranchService {
             Branch branch = loadActive(branchId);
             OrgValidation.requireAvailableCode(
                     branchRepository.existsActiveCodeExcluding(code, branchId), "Branch");
+            Geography geography = resolveGeography(request);
             branch.update(
                     code,
                     OrgValidation.normalizeName(request.branchName()),
@@ -98,8 +109,13 @@ public class BranchService {
                     OrgValidation.normalizeOptional(request.city()),
                     OrgValidation.normalizeOptional(request.state()),
                     OrgValidation.normalizeOptional(request.pinCode()),
-                    OrgValidation.normalizeCountry(request.country()),
+                    geography.countryCode() == null
+                            ? OrgValidation.normalizeCountry(request.country())
+                            : geography.countryCode(),
                     OrgValidation.normalizeOptional(request.timezone()),
+                    geography.countryId(),
+                    geography.stateId(),
+                    geography.cityId(),
                     actorId);
             branchRepository.saveAndFlush(branch);
             auditService.record("ORG_BRANCH_UPDATED", "BRANCH", branch.getBranchId(),
@@ -130,12 +146,42 @@ public class BranchService {
         transactionCallback.executeInTenant(tenantId, () -> {
             Branch branch = loadActive(branchId);
             referenceGuard.assertNoActiveEmployeesForBranch(tenantId, branchId);
+            // A branch with active work locations must not be deleted: the
+            // children would remain with a dangling branch reference.
+            referenceGuard.assertNoActiveWorkLocationsForBranch(tenantId, branchId);
             branch.softDelete(actorId);
             branchRepository.saveAndFlush(branch);
             auditService.record("ORG_BRANCH_DELETED", "BRANCH", branch.getBranchId(),
                     Map.of("branchCode", branch.getBranchCode()));
             return null;
         });
+    }
+
+    private Geography resolveGeography(BranchRequest request) {
+        UUID countryId = request.countryId();
+        UUID stateId = request.stateId();
+        UUID cityId = request.cityId();
+        if (stateId != null && countryId == null) {
+            throw OrgValidation.validationError("Select a country before a state");
+        }
+        if (cityId != null && stateId == null) {
+            throw OrgValidation.validationError("Select a state before a city");
+        }
+        String countryCode = null;
+        if (countryId != null) {
+            referenceLookup.requireCountryById(countryId);
+            countryCode = referenceLookup.countryIsoById(countryId);
+        }
+        if (stateId != null) {
+            referenceLookup.requireStateForCountry(countryId, stateId);
+        }
+        if (cityId != null) {
+            referenceLookup.requireCityForState(stateId, cityId);
+        }
+        return new Geography(countryId, stateId, cityId, countryCode);
+    }
+
+    private record Geography(UUID countryId, UUID stateId, UUID cityId, String countryCode) {
     }
 
     private Branch loadActive(UUID branchId) {

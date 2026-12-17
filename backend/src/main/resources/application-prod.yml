@@ -24,6 +24,9 @@ management:
       application: vrevium-hris
 
 app:
+  demo:
+    # Belt-and-braces: @Profile("!prod") already excludes this profile.
+    seed-enabled: false
   security:
     public-api-docs: false
     # Safe only because management.server.address is loopback above.

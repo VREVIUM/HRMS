@@ -1,5 +1,6 @@
 package com.vrevium.hris.auth.service;
 
+import com.vrevium.hris.platform.service.NotificationTemplateResolver;
 import com.vrevium.hris.tenant.entity.TenantUser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,32 +21,45 @@ public class LoggingEmailService implements EmailService {
 
     private final EmailCaptureService captureService;
     private final String frontendBaseUrl;
+    private final NotificationTemplateResolver templateResolver;
 
     public LoggingEmailService(
             EmailCaptureService captureService,
-            @Value("${app.auth.frontend-base-url:http://localhost:5173}") String frontendBaseUrl) {
+            @Value("${app.auth.frontend-base-url:http://localhost:5173}") String frontendBaseUrl,
+            NotificationTemplateResolver templateResolver) {
         this.captureService = captureService;
         this.frontendBaseUrl = frontendBaseUrl;
+        this.templateResolver = templateResolver;
     }
 
     @Override
     public void sendVerificationEmail(TenantUser user, String rawToken) {
         String link = frontendBaseUrl + "/verify-email?token=" + rawToken;
-        emailLinkLog.info("[EMAIL_VERIFICATION] to={} link={}", user.getEmail(), link);
+        emailLinkLog.info("[{}] to={} link={}", subject(user.getTenantId(), "EMAIL_VERIFICATION",
+                "Verify your Vrevium HRIS email"), user.getEmail(), link);
         captureService.record(user.getEmail(), "EMAIL_VERIFICATION", rawToken, link);
     }
 
     @Override
     public void sendPasswordResetEmail(TenantUser user, String rawToken) {
         String link = frontendBaseUrl + "/reset-password?token=" + rawToken;
-        emailLinkLog.info("[PASSWORD_RESET] to={} link={}", user.getEmail(), link);
+        emailLinkLog.info("[{}] to={} link={}", subject(user.getTenantId(), "PASSWORD_RESET",
+                "Reset your Vrevium HRIS password"), user.getEmail(), link);
         captureService.record(user.getEmail(), "PASSWORD_RESET", rawToken, link);
     }
 
     @Override
     public void sendOnboardingEmail(TenantUser user, String rawToken) {
         String link = frontendBaseUrl + "/onboarding?token=" + rawToken;
-        emailLinkLog.info("[EMPLOYEE_ONBOARDING] to={} link={}", user.getEmail(), link);
+        emailLinkLog.info("[{}] to={} link={}", subject(user.getTenantId(), "EMPLOYEE_ONBOARDING",
+                "Welcome to Vrevium HRIS - set your password"), user.getEmail(), link);
         captureService.record(user.getEmail(), "EMPLOYEE_ONBOARDING", rawToken, link);
+    }
+
+    private String subject(java.util.UUID tenantId, String code, String fallback) {
+        return templateResolver.resolve(tenantId, code, "EMAIL", "en", java.util.Map.of())
+                .map(NotificationTemplateResolver.Rendered::subject)
+                .filter(value -> value != null && !value.isBlank())
+                .orElse(fallback);
     }
 }

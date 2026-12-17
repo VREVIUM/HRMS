@@ -5,7 +5,14 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { SetupChecklist } from './SetupChecklist'
 import { setupStorageKey } from './setupStorage'
 
-const emptySetup = { employees: 0, departments: 0, leaveTypes: 0, shifts: 0 }
+const emptySetup = {
+  employees: 0,
+  departments: 0,
+  designations: 0,
+  workLocations: 0,
+  leaveTypes: 0,
+  shifts: 0,
+}
 
 function renderChecklist() {
   return render(
@@ -20,7 +27,7 @@ describe('SetupChecklist', () => {
     window.localStorage.clear()
   })
 
-  it('links each of the four steps to its module', () => {
+  it('links each setup step to its module', () => {
     renderChecklist()
 
     expect(screen.getByText('Set up your workspace')).toBeInTheDocument()
@@ -56,7 +63,14 @@ describe('SetupChecklist', () => {
     render(
       <MemoryRouter>
         <SetupChecklist
-          setup={{ employees: 1, departments: 1, leaveTypes: 1, shifts: 1 }}
+          setup={{
+            employees: 1,
+            departments: 1,
+            designations: 1,
+            workLocations: 1,
+            leaveTypes: 1,
+            shifts: 1,
+          }}
           tenantSlug="acme"
         />
       </MemoryRouter>

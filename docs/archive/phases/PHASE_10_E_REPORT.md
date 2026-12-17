@@ -38,17 +38,17 @@
 
 ## 2. Screenshots
 
-All images are committed under [`docs/assets/phase-10/modules/`](assets/phase-10/modules/). Captured against the local demo tenant at 1440×1000.
+All images are committed under [`docs/assets/phase-10/modules/`](../../assets/phase-10/modules/). Captured against the local demo tenant at 1440×1000.
 
 | Screen | Evidence |
 |---|---|
-| Employees list with server sort + filters | ![Employees](assets/phase-10/modules/employees.png) |
-| Attendance records with searchable employee picker | ![Attendance](assets/phase-10/modules/attendance.png) |
-| Employee Detail — URL-synced tabs | ![Employee detail](assets/phase-10/modules/employee-detail-tabs.png) |
-| Employee Detail — History tab | ![Employee history](assets/phase-10/modules/employee-detail-history.png) |
-| Org master (departments) with DataTable | ![Departments](assets/phase-10/modules/org-master-data.png) |
-| Leave Types — RHF form + DataTable | ![Leave types](assets/phase-10/modules/leave-types.png) |
-| Operations — completed run and last result | ![Operations](assets/phase-10/modules/operations.png) |
+| Employees list with server sort + filters | ![Employees](../../assets/phase-10/modules/employees.png) |
+| Attendance records with searchable employee picker | ![Attendance](../../assets/phase-10/modules/attendance.png) |
+| Employee Detail — URL-synced tabs | ![Employee detail](../../assets/phase-10/modules/employee-detail-tabs.png) |
+| Employee Detail — History tab | ![Employee history](../../assets/phase-10/modules/employee-detail-history.png) |
+| Org master (departments) with DataTable | ![Departments](../../assets/phase-10/modules/org-master-data.png) |
+| Leave Types — RHF form + DataTable | ![Leave types](../../assets/phase-10/modules/leave-types.png) |
+| Operations — completed run and last result | ![Operations](../../assets/phase-10/modules/operations.png) |
 
 ---
 

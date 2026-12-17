@@ -17,6 +17,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -34,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Testcontainers
+@TestPropertySource(properties = "app.master.seed.enabled=true")
 class PlatformGlobalFoundationIT extends AbstractPostgresIT {
 
     @Container
@@ -105,6 +107,36 @@ class PlatformGlobalFoundationIT extends AbstractPostgresIT {
                 HttpMethod.GET, "/api/v1/platform/employment-types", null, session.token());
         assertThat(employmentTypes.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(employmentTypes.getBody()).isNotEmpty();
+    }
+
+    @Test
+    void newTenantReceivesPlatformEmploymentTypesWithoutManualSetup() {
+        // TC-GF-01: provisioning copies the Pattern A baseline in the same
+        // transaction as the tenant, so the first authenticated read succeeds.
+        Session session = registerAndLogin("gseed");
+
+        ResponseEntity<JsonNode> types = exchange(
+                HttpMethod.GET, "/api/v1/org/employment-types?size=100", null, session.token());
+        assertThat(types.getStatusCode()).isEqualTo(HttpStatus.OK);
+        boolean permanent = false;
+        for (JsonNode type : types.getBody().get("content")) {
+            if ("Permanent".equals(type.get("employmentTypeName").asText())) {
+                permanent = true;
+            }
+        }
+        assertThat(permanent).isTrue();
+
+        ResponseEntity<JsonNode> leaveTypes = exchange(
+                HttpMethod.GET, "/api/v1/leave/types", null, session.token());
+        assertThat(leaveTypes.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(leaveTypes.getBody()).isNotEmpty();
+
+        // The import endpoint is idempotent: a second run inserts nothing.
+        ResponseEntity<JsonNode> imported = exchange(
+                HttpMethod.POST, "/api/v1/org/employment-types/import-platform-defaults",
+                null, session.token());
+        assertThat(imported.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(imported.getBody().get("inserted").asInt()).isZero();
     }
 
     @Test
@@ -247,7 +279,7 @@ class PlatformGlobalFoundationIT extends AbstractPostgresIT {
                 "/api/v1/auth/login",
                 HttpMethod.POST,
                 new HttpEntity<>(
-                        Map.of("email", "platform.admin@vrevium.local",
+                        Map.of("email", "vrevium@gmail.com",
                                 "password", platformAdminPassword),
                         jsonHeaders(null)),
                 LoginResponse.class);
@@ -275,6 +307,10 @@ class PlatformGlobalFoundationIT extends AbstractPostgresIT {
                 new HttpEntity<>(registration, jsonHeaders(null)),
                 TenantRegistrationResponse.class);
         assertThat(registered.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        ownerJdbcTemplate(POSTGRES).update(
+                "UPDATE vrmhr_tenant.tenant_users SET email_verified = TRUE "
+                        + "WHERE tenant_id = ? AND lower(email) = lower(?)",
+                registered.getBody().tenantId(), email);
 
         ResponseEntity<LoginResponse> login = restTemplate.exchange(
                 "/api/v1/auth/login",

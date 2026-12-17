@@ -49,6 +49,12 @@ export interface EmployeeDetail extends EmployeeSummary {
   provisioned: boolean
   dateOfBirth: string | null
   gender: string | null
+  genderId: string | null
+  genderCode: string | null
+  genderName: string | null
+  maritalStatusId: string | null
+  maritalStatusCode: string | null
+  maritalStatusName: string | null
   personalEmail: string | null
   contactNumber: string | null
   employmentTypeId: string | null
@@ -64,6 +70,8 @@ export interface EmployeeRequest {
   lastName: string
   dateOfBirth?: string
   gender?: string
+  genderId?: string
+  maritalStatusId?: string
   personalEmail?: string
   officialEmail: string
   contactNumber?: string
@@ -124,6 +132,9 @@ export interface EmployeeDocument {
   employeeDocumentId: string
   employeeId: string
   documentType: string
+  documentCategoryId: string | null
+  documentCategoryCode: string | null
+  documentCategoryName: string | null
   documentName: string
   documentUrl: string
   issuedDate: string | null
@@ -133,7 +144,8 @@ export interface EmployeeDocument {
 }
 
 export interface EmployeeDocumentRequest {
-  documentType: string
+  documentType?: string
+  documentCategoryId?: string
   documentName: string
   documentUrl: string
   issuedDate?: string
@@ -190,6 +202,8 @@ export interface FamilyMember {
   relation: string
   fullName: string
   dateOfBirth: string | null
+  genderId: string | null
+  maritalStatusId: string | null
   nominee: boolean
   dependent: boolean
   contactNumber: string | null
@@ -205,6 +219,8 @@ export interface FamilyMemberRequest {
   relation: string
   fullName: string
   dateOfBirth?: string
+  genderId?: string
+  maritalStatusId?: string
   nominee: boolean
   dependent: boolean
   contactNumber?: string

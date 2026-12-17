@@ -16,6 +16,9 @@ public record WorkLocationRequest(
         @Size(max = 100) String city,
         @Size(max = 100) String state,
         @Pattern(regexp = "^$|^[1-9][0-9]{5}$", message = "PIN code must be 6 digits and cannot start with 0")
-        String pinCode
+        String pinCode,
+        UUID countryId,
+        UUID stateId,
+        UUID cityId
 ) {
 }

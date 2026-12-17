@@ -18,7 +18,7 @@ public interface ShiftRepository extends JpaRepository<Shift, UUID> {
     @Query("""
             select s from Shift s
             where s.isDeleted = false
-              and (:q is null
+              and (coalesce(:q, '') = ''
                    or lower(s.shiftName) like :q
                    or lower(s.shiftCode) like :q)
               and (:active is null or s.isActive = :active)

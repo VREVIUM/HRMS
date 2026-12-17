@@ -67,6 +67,16 @@ public final class LeaveMapper {
 
     public static LeaveRequestResponse toResponse(
             LeaveRequest request, Employee employee, LeaveType type) {
+        return toResponse(request, employee, type, null, null, false);
+    }
+
+    public static LeaveRequestResponse toResponse(
+            LeaveRequest request,
+            Employee employee,
+            LeaveType type,
+            String currentStageName,
+            String currentApproverName,
+            boolean canReview) {
         return new LeaveRequestResponse(
                 request.getLeaveRequestId(),
                 request.getEmployeeId(),
@@ -91,7 +101,11 @@ public final class LeaveMapper {
                 request.getCancelledBy(),
                 request.getCancellationReason(),
                 request.getCreatedAt(),
-                request.getUpdatedAt());
+                request.getUpdatedAt(),
+                request.getCurrentStageOrder(),
+                currentStageName,
+                currentApproverName,
+                canReview);
     }
 
     public static LeaveApprovalResponse toResponse(LeaveApproval approval) {

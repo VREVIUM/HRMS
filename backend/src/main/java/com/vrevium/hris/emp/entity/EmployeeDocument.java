@@ -23,6 +23,9 @@ public class EmployeeDocument extends BaseTenantEntity {
     @Column(name = "document_type", nullable = false, length = 50)
     private String documentType;
 
+    @Column(name = "document_category_id")
+    private UUID documentCategoryId;
+
     @Column(name = "document_name", nullable = false, length = 200)
     private String documentName;
 
@@ -42,6 +45,7 @@ public class EmployeeDocument extends BaseTenantEntity {
             UUID tenantId,
             UUID employeeId,
             String documentType,
+            UUID documentCategoryId,
             String documentName,
             String documentUrl,
             LocalDate issuedDate,
@@ -51,6 +55,7 @@ public class EmployeeDocument extends BaseTenantEntity {
         initializeCommon(tenantId, actorId);
         this.employeeId = employeeId;
         this.documentType = documentType;
+        this.documentCategoryId = documentCategoryId;
         this.documentName = documentName;
         this.documentUrl = documentUrl;
         this.issuedDate = issuedDate;
@@ -59,12 +64,14 @@ public class EmployeeDocument extends BaseTenantEntity {
 
     public void update(
             String documentType,
+            UUID documentCategoryId,
             String documentName,
             String documentUrl,
             LocalDate issuedDate,
             LocalDate expiryDate,
             UUID actorId) {
         this.documentType = documentType;
+        this.documentCategoryId = documentCategoryId;
         this.documentName = documentName;
         this.documentUrl = documentUrl;
         this.issuedDate = issuedDate;
@@ -82,6 +89,10 @@ public class EmployeeDocument extends BaseTenantEntity {
 
     public String getDocumentType() {
         return documentType;
+    }
+
+    public UUID getDocumentCategoryId() {
+        return documentCategoryId;
     }
 
     public String getDocumentName() {

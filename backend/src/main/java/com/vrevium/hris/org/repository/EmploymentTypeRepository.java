@@ -19,7 +19,7 @@ public interface EmploymentTypeRepository extends JpaRepository<EmploymentType, 
     @Query("""
             select e from EmploymentType e
             where e.isDeleted = false
-              and (:q is null
+              and (coalesce(:q, '') = ''
                    or lower(e.employmentTypeName) like :q
                    or lower(e.employmentTypeCode) like :q)
             """)

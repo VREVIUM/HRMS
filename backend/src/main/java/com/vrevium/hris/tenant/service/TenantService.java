@@ -4,6 +4,7 @@ import com.vrevium.hris.att.service.AttendancePolicyService;
 import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.auth.service.AuthService;
 import com.vrevium.hris.auth.service.EmailService;
+import com.vrevium.hris.emp.service.EmployeeService;
 import com.vrevium.hris.exception.BusinessException;
 import com.vrevium.hris.org.entity.OrganizationProfile;
 import com.vrevium.hris.org.repository.OrganizationProfileRepository;
@@ -49,6 +50,8 @@ public class TenantService {
     private final AuditService auditService;
     private final PlatformDefaultsService platformDefaultsService;
     private final TenantSubscriptionService tenantSubscriptionService;
+    private final TenantMasterSeedService tenantMasterSeedService;
+    private final EmployeeService employeeService;
 
     public TenantService(
             TenantRepository tenantRepository,
@@ -63,7 +66,9 @@ public class TenantService {
             AttendancePolicyService attendancePolicyService,
             AuditService auditService,
             PlatformDefaultsService platformDefaultsService,
-            TenantSubscriptionService tenantSubscriptionService) {
+            TenantSubscriptionService tenantSubscriptionService,
+            TenantMasterSeedService tenantMasterSeedService,
+            EmployeeService employeeService) {
         this.tenantRepository = tenantRepository;
         this.tenantUserRepository = tenantUserRepository;
         this.tenantStatusHistoryRepository = tenantStatusHistoryRepository;
@@ -77,6 +82,8 @@ public class TenantService {
         this.auditService = auditService;
         this.platformDefaultsService = platformDefaultsService;
         this.tenantSubscriptionService = tenantSubscriptionService;
+        this.tenantMasterSeedService = tenantMasterSeedService;
+        this.employeeService = employeeService;
     }
 
     /**
@@ -94,11 +101,13 @@ public class TenantService {
         UUID tenantId = UUID.randomUUID();
         UUID tenantUserId = UUID.randomUUID();
 
-        if (tenantUserRepository.existsByTenantIdAndEmailIgnoreCase(tenantId, adminEmail)) {
+        // A tenant user signs in with only an email, so the account address must
+        // be unique across every tenant, not just inside the new one.
+        if (tenantUserRepository.existsByEmailIgnoreCaseAndIsDeletedFalse(adminEmail)) {
             throw new BusinessException(
                     HttpStatus.CONFLICT,
-                    "CONSTRAINT_VIOLATION",
-                    "A tenant administrator with this email already exists");
+                    "TENANT_EMAIL_TAKEN",
+                    "This email already belongs to an active user account");
         }
 
         try {
@@ -117,7 +126,7 @@ public class TenantService {
                 tenantRepository.saveAndFlush(tenant);
 
                 PlatformDefaultsService.TenantDefaults defaults = platformDefaultsService.load();
-                organizationProfileRepository.saveAndFlush(new OrganizationProfile(
+                OrganizationProfile organizationProfile = new OrganizationProfile(
                         tenantId,
                         request.organizationName().trim(),
                         actorId,
@@ -128,9 +137,18 @@ public class TenantService {
                                 defaults.currency(),
                                 (short) defaults.weekStart(),
                                 (short) defaults.financialYearStartMonth(),
-                                (short) defaults.defaultWorkingDays())));
+                                (short) defaults.defaultWorkingDays()));
+                organizationProfile.applyRegistrationContact(
+                        request.businessEmail().trim().toLowerCase(Locale.ROOT),
+                        request.contactNumber().trim(),
+                        actorId);
+                organizationProfileRepository.saveAndFlush(organizationProfile);
 
                 attendancePolicyService.createDefaultForTenant(tenantId, actorId);
+
+                // Phase 14: copy the platform HR baseline so the tenant can
+                // create employees and leave requests immediately.
+                tenantMasterSeedService.seedDefaults(tenantId, actorId);
 
                 // Phase 11: every new tenant starts on a TRIAL subscription linked
                 // to the platform default plan, with usage meters initialised.
@@ -155,6 +173,13 @@ public class TenantService {
 
                 UUID tenantAdminRoleId = findGlobalRoleId(TENANT_ADMIN_ROLE_CODE);
                 insertRoleAssignment(tenantId, tenantUserId, tenantAdminRoleId, actorId);
+
+                // Phase 16: the tenant administrator is also an employee, so the
+                // self-service pages (profile, attendance, leave, shift) work from
+                // the first sign-in. This runs in the registration transaction.
+                employeeService.provisionAdminEmployee(
+                        tenantId, request.adminFullName(), adminEmail,
+                        request.contactNumber().trim(), tenantUserId, actorId);
 
                 auditService.recordSystem(tenantId, "TENANT_CREATED", "TENANT", tenantId,
                         Map.of("slug", slug));

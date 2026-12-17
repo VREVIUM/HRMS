@@ -1759,3 +1759,14 @@ No unnecessary complexity. No premature enterprise features. No scope expansion 
 
 - [Deployment guide](docs/DEPLOYMENT.md)
 - [Operations runbook](docs/OPERATIONS.md)
+
+---
+
+# 27. PROJECT DOCUMENTATION
+
+This README is the product specification (sections 1–26). Status is tracked only in these documents:
+
+- [Master development document](docs/MASTER_DEVELOPMENT.md): all phases, what was built, what is next
+- [Project audit](docs/audit/PROJECT_AUDIT.md): current gaps
+- [Implementation plan](docs/audit/IMPLEMENTATION_PLAN.md): how and in what order to close them
+- [Stabilization prompt](docs/STABILIZATION_PROMPT.md): instructions for an autonomous coding agent

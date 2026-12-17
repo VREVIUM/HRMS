@@ -10,6 +10,7 @@ import { DataTable, type Column } from '../../components/ui/DataTable'
 import { Modal } from '../../components/ui/Modal'
 import { SelectField, TextField } from '../../components/FormFields'
 import { useToast } from '../../components/ui/toastContext'
+import { fetchMasterRows } from '../platform/api'
 import type {
   BankAccount,
   BankAccountRequest,
@@ -361,6 +362,21 @@ export function EmployeeFamilySection({
     queryFn: () => fetchFamily(employeeId),
   })
 
+  const gendersQuery = useQuery({
+    queryKey: ['platform-genders'],
+    queryFn: () => fetchMasterRows('genders'),
+  })
+  const maritalStatusesQuery = useQuery({
+    queryKey: ['platform-marital-statuses'],
+    queryFn: () => fetchMasterRows('marital-statuses'),
+  })
+  const genderOptions = (gendersQuery.data ?? [])
+    .filter((row) => row.active)
+    .map((row) => ({ value: row.id, label: row.name }))
+  const maritalStatusOptions = (maritalStatusesQuery.data ?? [])
+    .filter((row) => row.active)
+    .map((row) => ({ value: row.id, label: row.name }))
+
   const saveMutation = useMutation({
     mutationFn: async (payload: FamilyMemberRequest) => {
       if (editing) {
@@ -399,7 +415,13 @@ export function EmployeeFamilySection({
 
   const openCreate = () => {
     setEditing(null)
-    setValues({ relation: 'SPOUSE', nominee: 'false', dependent: 'true' })
+    setValues({
+      relation: 'SPOUSE',
+      nominee: 'false',
+      dependent: 'true',
+      genderId: '',
+      maritalStatusId: '',
+    })
     setOpen(true)
   }
   const openEdit = (record: FamilyMember) => {
@@ -408,6 +430,8 @@ export function EmployeeFamilySection({
       relation: record.relation,
       fullName: record.fullName,
       dateOfBirth: record.dateOfBirth ?? '',
+      genderId: record.genderId ?? '',
+      maritalStatusId: record.maritalStatusId ?? '',
       contactNumber: record.contactNumber ?? '',
       nominee: String(record.nominee),
       dependent: String(record.dependent),
@@ -435,6 +459,8 @@ export function EmployeeFamilySection({
       relation: values.relation ?? '',
       fullName: values.fullName?.trim() ?? '',
       dateOfBirth: values.dateOfBirth || undefined,
+      genderId: values.genderId || undefined,
+      maritalStatusId: values.maritalStatusId || undefined,
       contactNumber: values.contactNumber?.trim() || undefined,
       nominee: values.nominee === 'true',
       dependent: values.dependent === 'true',
@@ -558,6 +584,22 @@ export function EmployeeFamilySection({
             type="date"
             value={values.dateOfBirth ?? ''}
             onChange={(event) => setValues((v) => ({ ...v, dateOfBirth: event.target.value }))}
+          />
+          <SelectField
+            label="Gender"
+            name="family-gender"
+            value={values.genderId ?? ''}
+            options={genderOptions}
+            placeholder="Not specified"
+            onChange={(value) => setValues((v) => ({ ...v, genderId: value }))}
+          />
+          <SelectField
+            label="Marital status"
+            name="family-marital"
+            value={values.maritalStatusId ?? ''}
+            options={maritalStatusOptions}
+            placeholder="Not specified"
+            onChange={(value) => setValues((v) => ({ ...v, maritalStatusId: value }))}
           />
           <TextField
             label="Contact number"

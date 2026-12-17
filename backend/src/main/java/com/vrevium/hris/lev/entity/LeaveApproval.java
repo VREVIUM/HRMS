@@ -17,6 +17,7 @@ import java.util.UUID;
 public class LeaveApproval {
 
     public static final String ACTION_APPROVED = "APPROVED";
+    public static final String ACTION_OVERRIDE = "OVERRIDE";
     public static final String ACTION_REJECTED = "REJECTED";
     public static final String ACTION_CANCELLED = "CANCELLED";
 

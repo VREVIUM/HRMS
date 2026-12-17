@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { navigateSidebar } from './support/sidebar'
 
 const API_BASE = 'http://localhost:8080/api/v1'
 const PASSWORD = 'StrongPass#2026'
@@ -7,8 +8,9 @@ const PASSWORD = 'StrongPass#2026'
  * Local-only Phase 6 attendance smoke test. Tagged @smoke and not CI-gated.
  *
  * Requires the backend on :8080 with the dev profile (email capture enabled).
- * The employee uses the administrator's sign-in email as its official email so
- * self-service attendance and regularization resolve for the signed-in account.
+ * Registration auto-provisions the administrator's employee profile, so the
+ * test renames that profile and uses it for self-service attendance and
+ * regularization.
  */
 test.describe('@smoke Phase 6 attendance management', () => {
   test('checks in and out, submits a regularization, and reviews the queue', async ({
@@ -52,27 +54,27 @@ test.describe('@smoke Phase 6 attendance management', () => {
 
     await page.goto('/login')
     await page.getByLabel('Email').fill(email)
-    await page.getByLabel('Password').fill(PASSWORD)
+    await page.locator('#password').fill(PASSWORD)
     await page.click('button:has-text("Sign In")')
     await expect(page.locator('h1:has-text("Welcome, Attendance Smoke Admin")')).toBeVisible({
       timeout: 10000,
     })
 
-    // Create an employee linked to the signed-in account for self-service.
-    await page.getByRole('link', { name: 'Employees', exact: true }).click()
+    // Rename the auto-provisioned administrator employee for self-service.
+    await navigateSidebar(page, 'Employees')
     await expect(page.locator('h1:has-text("Employees")')).toBeVisible()
-    await page.getByRole('link', { name: 'New employee' }).click()
-    await expect(page.locator('h1:has-text("New employee")')).toBeVisible()
+    await page.getByRole('link', { name: 'View', exact: true }).first().click()
+    await page.getByRole('button', { name: 'Edit employee' }).click()
+    await expect(page.getByLabel('First name *')).not.toHaveValue('')
     await page.getByLabel('First name *').fill('Smoke')
     await page.getByLabel('Last name *').fill('Attendee')
-    await page.getByLabel('Official email *').fill(email)
-    await page.getByRole('button', { name: 'Create employee' }).click()
+    await page.getByRole('button', { name: 'Save employee' }).click()
     await expect(page.locator('h1:has-text("Smoke Attendee")')).toBeVisible({
       timeout: 10000,
     })
 
     // Self check-in then check-out from My Attendance.
-    await page.getByRole('link', { name: 'My Attendance', exact: true }).click()
+    await navigateSidebar(page, 'My Attendance')
     await expect(page.locator('h1:has-text("My Attendance")')).toBeVisible()
     await page.getByRole('button', { name: 'Check in' }).click()
     await expect(page.getByRole('button', { name: 'Check out' })).toBeVisible({
@@ -83,11 +85,11 @@ test.describe('@smoke Phase 6 attendance management', () => {
       timeout: 10000,
     })
     await expect(
-      page.locator('tbody').getByText('Half day', { exact: true })
+      page.locator('tbody').getByText('Half Day', { exact: true })
     ).toBeVisible()
 
     // Submit a regularization request.
-    await page.getByRole('link', { name: 'My Regularizations', exact: true }).click()
+    await navigateSidebar(page, 'My Regularizations')
     await expect(page.locator('h1:has-text("My Regularizations")')).toBeVisible()
 
     const today = new Date()
@@ -105,24 +107,24 @@ test.describe('@smoke Phase 6 attendance management', () => {
     await expect(page.locator('text=Smoke test missed punch correction')).toBeVisible()
 
     // The tenant admin can see the request in the HR review queue.
-    await page.getByRole('link', { name: 'Review Requests', exact: true }).click()
+    await navigateSidebar(page, 'Regularization Review')
     await expect(page.locator('h1:has-text("Regularization Requests")')).toBeVisible()
     await expect(page.locator('text=Smoke test missed punch correction')).toBeVisible({
       timeout: 10000,
     })
-    await page.getByRole('button', { name: 'Review' }).click()
+    await page.getByRole('button', { name: 'Review', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Approve' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Reject' })).toBeVisible()
     await page.getByRole('button', { name: 'Close' }).click()
 
     // HR attendance list and policy are reachable with the seeded permissions.
-    await page.getByRole('link', { name: 'Attendance Records', exact: true }).click()
+    await navigateSidebar(page, 'Attendance Review')
     await expect(page.locator('h1:has-text("Attendance Records")')).toBeVisible()
     await expect(page.locator('td').getByText('Smoke Attendee').first()).toBeVisible({
       timeout: 10000,
     })
 
-    await page.getByRole('link', { name: 'Attendance Policy', exact: true }).click()
+    await navigateSidebar(page, 'Attendance Policy')
     await expect(page.locator('h1:has-text("Attendance Policy")')).toBeVisible()
     await expect(page.getByLabel('Policy name')).toHaveValue('Default Attendance Policy')
   })

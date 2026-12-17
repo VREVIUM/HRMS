@@ -10,7 +10,10 @@ test.describe('@smoke Registration Page', () => {
   })
 
   test('loads registration page with all form fields', async ({ page }) => {
-    await expect(page.locator('h1:has-text("Vrevium HRIS")')).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: 'Create your organization' })
+    ).toBeVisible()
+    await expect(page.getByRole('img', { name: 'VREVIUM HRIS' })).toBeVisible()
     await expect(page.locator('label:has-text("Organization Name")')).toBeVisible()
     await expect(page.locator('label:has-text("Slug")')).toBeVisible()
     await expect(page.locator('label:has-text("Business Email")')).toBeVisible()

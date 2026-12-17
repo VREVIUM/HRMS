@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Controller, useForm } from 'react-hook-form'
+import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -29,6 +29,8 @@ export interface MasterDataField {
   maxLength?: number
   hint?: string
   validate?: (value: string) => string | null
+  /** Keep the value in the form schema but render it through fieldRenderers. */
+  hidden?: boolean
 }
 
 export interface MasterDataColumn<T> {
@@ -45,6 +47,8 @@ interface OrgMasterDataPageProps<T extends MasterDataItem> {
   title: string
   description: string
   endpoint: string
+  /** Optional recovery endpoint that copies missing platform defaults. */
+  importEndpoint?: string
   idKey: keyof T & string
   queryKey: string
   entityLabel: string
@@ -60,12 +64,23 @@ interface OrgMasterDataPageProps<T extends MasterDataItem> {
   onAfterMutation?: () => Promise<unknown> | void
   /** Hide the page header when the page is rendered inside a tab. */
   embedded?: boolean
+  /** Replace a standard input with a composed control (for example geography). */
+  fieldRenderers?: Record<
+    string,
+    (context: {
+      values: Record<string, string>
+      setValue: (name: string, value: string) => void
+      error?: string
+      disabled: boolean
+    }) => ReactNode
+  >
 }
 
 export function OrgMasterDataPage<T extends MasterDataItem>({
   title,
   description,
   endpoint,
+  importEndpoint,
   idKey,
   queryKey,
   entityLabel,
@@ -80,6 +95,7 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
   buildPayload,
   onAfterMutation,
   embedded = false,
+  fieldRenderers = {},
 }: OrgMasterDataPageProps<T>) {
   const { user } = useAuth()
   const { confirm, dialog } = useConfirm()
@@ -130,11 +146,14 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
     control,
     handleSubmit: submitForm,
     reset,
+    setValue,
     formState: { errors },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: emptyValues,
   })
+
+  const watchedValues = useWatch({ control }) as Record<string, string>
 
   const listQuery = useQuery({
     queryKey: [queryKey, page, appliedSearch, filters],
@@ -157,6 +176,33 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
     await queryClient.invalidateQueries({ queryKey: [queryKey] })
     await onAfterMutation?.()
   }
+
+  const importMutation = useMutation({
+    mutationFn: async () => {
+      const response = await api.post<{ inserted: number; skipped: number }>(
+        importEndpoint as string
+      )
+      return response.data
+    },
+    onSuccess: async (result) => {
+      push({
+        tone: 'success',
+        title: `${result.inserted} ${entityLabelPlural.toLowerCase()} imported.`,
+        description:
+          result.skipped > 0
+            ? `${result.skipped} already existed and were left unchanged.`
+            : undefined,
+      })
+      await invalidate()
+    },
+    onError: (error) => {
+      push({
+        tone: 'error',
+        title: 'Unable to import platform defaults',
+        description: apiErrorMessage(error, 'The import did not complete.'),
+      })
+    },
+  })
 
   const saveMutation = useMutation({
     mutationFn: async (formValues: Record<string, string>) => {
@@ -316,9 +362,21 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
             description={description}
             actions={
               canWrite ? (
-                <Button type="button" onClick={openCreate}>
-                  New {entityLabel.toLowerCase()}
-                </Button>
+                <>
+                  {importEndpoint && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      loading={importMutation.isPending}
+                      onClick={() => importMutation.mutate()}
+                    >
+                      Import platform defaults
+                    </Button>
+                  )}
+                  <Button type="button" onClick={openCreate}>
+                    New {entityLabel.toLowerCase()}
+                  </Button>
+                </>
               ) : undefined
             }
           />
@@ -358,12 +416,9 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
                 />
               </div>
             ))}
-            <button
-              type="submit"
-              className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-            >
+            <Button type="submit" variant="secondary">
               Search
-            </button>
+            </Button>
           </div>
         </Card>
 
@@ -377,13 +432,9 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
               <h2 className="text-lg font-semibold text-text-primary">
                 {editing ? `Edit ${entityLabel.toLowerCase()}` : `New ${entityLabel.toLowerCase()}`}
               </h2>
-              <button
-                type="button"
-                onClick={() => setFormOpen(false)}
-                className="text-sm text-text-muted hover:text-text-primary"
-              >
+              <Button type="button" variant="ghost" size="sm" onClick={() => setFormOpen(false)}>
                 Cancel
-              </button>
+              </Button>
             </div>
             {formError && (
               <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg">
@@ -393,6 +444,23 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {fields.map((field) => {
                 const error = errors[field.name]?.message as string | undefined
+                const customRenderer = fieldRenderers[field.name]
+                if (customRenderer) {
+                  return (
+                    <div key={field.name} className="sm:col-span-2">
+                      {customRenderer({
+                        values: watchedValues,
+                        setValue: (name, value) =>
+                          setValue(name, value, { shouldDirty: true, shouldValidate: true }),
+                        error,
+                        disabled: !canWrite,
+                      })}
+                    </div>
+                  )
+                }
+                if (field.hidden) {
+                  return null
+                }
                 if (field.type === 'select') {
                   return (
                     <Controller
@@ -450,13 +518,9 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
               })}
             </div>
             <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={saveMutation.isPending}
-                className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-50"
-              >
-                {saveMutation.isPending ? 'Saving...' : 'Save'}
-              </button>
+              <Button type="submit" loading={saveMutation.isPending}>
+                Save
+              </Button>
             </div>
           </Card>
         )}
@@ -471,7 +535,16 @@ export function OrgMasterDataPage<T extends MasterDataItem>({
           caption={entityLabelPlural}
           empty={{
             title: `No ${entityLabelPlural.toLowerCase()} found.`,
-            description: 'Adjust the search or add the first record.',
+            description: 'Adjust the search, add the first record, or import the platform baseline.',
+            action:
+              importEndpoint && canWrite
+                ? {
+                    label: importMutation.isPending
+                      ? 'Importing...'
+                      : 'Import platform defaults',
+                    onClick: () => importMutation.mutate(),
+                  }
+                : undefined,
           }}
           pagination={
             listQuery.data

@@ -19,6 +19,18 @@ const STEPS = [
     to: '/dashboard/organization/departments',
   },
   {
+    key: 'designations',
+    title: 'Add designations',
+    description: 'Name the job titles employees hold.',
+    to: '/dashboard/organization/designations',
+  },
+  {
+    key: 'workLocations',
+    title: 'Add a work location',
+    description: 'Attendance and holidays can be scoped to a location.',
+    to: '/dashboard/organization/work-locations',
+  },
+  {
     key: 'leaveTypes',
     title: 'Configure leave types',
     description: 'Define the leave employees can request.',
@@ -63,7 +75,7 @@ export function SetupChecklist({
         <div>
           <h2 className="text-base font-semibold text-text-primary">Set up your workspace</h2>
           <p className="mt-1 text-sm text-text-secondary">
-            Four quick steps make the rest of the product useful. You can come back to any of
+            Six quick steps make the rest of the product useful. You can come back to any of
             them from the sidebar.
           </p>
         </div>

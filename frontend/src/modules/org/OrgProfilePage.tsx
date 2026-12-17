@@ -20,6 +20,9 @@ import {
 } from '../platform/api'
 import type { OrganizationProfile, OrganizationProfileUpdate } from '../../types/org'
 import { Card } from '../../components/ui/Card'
+import { Button } from '../../components/ui/Button'
+import { ErrorState } from '../../components/ui/ErrorState'
+import { SkeletonText } from '../../components/ui/Skeleton'
 
 const profileSchema = z.object({
   legalName: z.string().max(200, 'Legal name supports up to 200 characters'),
@@ -109,6 +112,26 @@ function emptyToUndefined(value: string): string | undefined {
   return trimmed === '' ? undefined : trimmed
 }
 
+/** Map a platform-reference rejection to the field the user can correct. */
+function serverErrorField(message: string):
+  | 'country'
+  | 'state'
+  | 'city'
+  | 'currency'
+  | 'timezone'
+  | 'dateFormat'
+  | null {
+  const normalized = message.toLowerCase()
+  if (normalized.includes('a state is required')) return 'state'
+  if (normalized.includes('country')) return 'country'
+  if (normalized.includes('city')) return 'city'
+  if (normalized.includes('state')) return 'state'
+  if (normalized.includes('currency')) return 'currency'
+  if (normalized.includes('timezone')) return 'timezone'
+  if (normalized.includes('date format')) return 'dateFormat'
+  return null
+}
+
 export function OrgProfilePage() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
@@ -129,6 +152,8 @@ export function OrgProfilePage() {
     handleSubmit,
     reset,
     setValue,
+    setError,
+    clearErrors,
     control,
     formState: { errors },
   } = useForm<ProfileFormValues>({
@@ -207,20 +232,26 @@ export function OrgProfilePage() {
       setSaved(true)
     },
     onError: (error) => {
+      const message = apiErrorMessage(error, 'Unable to save the organization profile.')
       setSaved(false)
-      setSaveError(apiErrorMessage(error, 'Unable to save the organization profile.'))
+      setSaveError(message)
+      const field = serverErrorField(message)
+      if (field) {
+        setError(field, { type: 'server', message })
+      }
     },
   })
 
   const onSubmit = handleSubmit((values) => {
     setSaved(false)
     setSaveError(null)
+    clearErrors()
     saveMutation.mutate(values)
   })
 
   return (
     <RequirePermission permission="ORG_PROFILE_READ">
-      <div className="max-w-4xl mx-auto space-y-4">
+      <div className="space-y-4">
         <PageHeader title="Organization Profile" description="Company identity, contact details, and HR defaults for this tenant." />
 
         {!canWrite && (
@@ -232,22 +263,21 @@ export function OrgProfilePage() {
         )}
 
         {profileQuery.isLoading && (
-          <Card className="p-6 text-text-secondary" padded={false}>
-            Loading organization profile...
+          <Card className="p-6" padded={false}>
+            <div role="status" aria-busy="true">
+              <SkeletonText lines={10} />
+              <span className="sr-only">Loading organization profile…</span>
+            </div>
           </Card>
         )}
 
         {profileQuery.isError && (
-          <Card className="p-6" padded={false}>
-            <p className="text-red-700 text-sm">Unable to load the organization profile.</p>
-            <button
-              type="button"
-              onClick={() => profileQuery.refetch()}
-              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-            >
-              Retry
-            </button>
-          </Card>
+          <ErrorState
+            error={profileQuery.error}
+            fallback="Unable to load the organization profile."
+            fallbackForUnknownError
+            onRetry={() => profileQuery.refetch()}
+          />
         )}
 
         {profileQuery.data && (
@@ -494,13 +524,9 @@ export function OrgProfilePage() {
 
             {canWrite && (
               <div className="flex justify-end border-t border-border-default pt-4">
-                <button
-                  type="submit"
-                  disabled={saveMutation.isPending}
-                  className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-50"
-                >
-                  {saveMutation.isPending ? 'Saving...' : 'Save profile'}
-                </button>
+                <Button type="submit" loading={saveMutation.isPending}>
+                  Save profile
+                </Button>
               </div>
             )}
           </Card>

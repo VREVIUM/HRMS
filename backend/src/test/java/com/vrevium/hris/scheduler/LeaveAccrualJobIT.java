@@ -63,7 +63,9 @@ class LeaveAccrualJobIT extends Phase9ITSupport {
 
         JsonNode first = triggerJob(admin, "LEAVE_ACCRUAL");
         assertThat(first.get("status").asText()).isEqualTo("COMPLETED");
-        assertThat(first.get("processedCount").asInt()).isEqualTo(1);
+        // Two active employees accrue: the created employee and the
+        // auto-provisioned administrator profile.
+        assertThat(first.get("processedCount").asInt()).isEqualTo(2);
 
         JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
         BigDecimal accrued = owner.queryForObject("""

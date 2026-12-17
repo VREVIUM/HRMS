@@ -1543,3 +1543,124 @@ maternity), maps existing policies to categories, seeds the
 a default workflow for existing policies, and adds the Phase 13 audit actions
 and `SHIFT_SWAP_CREATE` / `SHIFT_SWAP_REVIEW` permissions. The script is
 idempotent.
+
+## Phase 14: Global Master Synchronization (Delivered)
+
+Migrations `V72`–`V74` bridge the platform masters and tenant provisioning.
+
+### V72 - Global master links
+
+Pattern A (tenant copies keep provenance):
+
+* `vrmhr_org.org_employment_types.sys_employment_type_id` ->
+  `vrmhr_sys.sys_employment_types`, with a partial unique index on
+  `(tenant_id, sys_employment_type_id)` for non-deleted rows.
+* `vrmhr_lev.lev_leave_types.sys_leave_category_id` ->
+  `vrmhr_sys.sys_leave_categories`, with the same partial unique rule.
+
+Pattern B (live platform references):
+
+* `vrmhr_emp.emp_employees.gender_id` -> `sys_genders`; the legacy `gender`
+  string is retained and derived from the master (`MALE`/`FEMALE`/`OTHER`).
+  `marital_status_id` already existed from V52.
+* `vrmhr_att.att_records.check_in_punch_type_id` and
+  `check_out_punch_type_id` -> `sys_punch_types`. The legacy source columns
+  widen to `VARCHAR(40)`; the hardcoded value CHECKs become null-pair CHECKs so
+  the FK is authoritative and a status/timestamp mismatch is still rejected.
+* `vrmhr_org.org_organization_profiles.country_id`, `state_id` and `city_id` ->
+  `sys_countries`, `sys_states`, `sys_cities`. The text columns remain for
+  reporting.
+* `sys_genders` gains `OTHER` (sort order 45) so every legacy value has a row.
+* `sys_leave_categories` gains `default_entitlement_days` and
+  `seed_default_policy`; the CHECK allows a seeded policy only with a positive
+  entitlement up to 365 days. Starter values: earned 18, sick 12, casual 12,
+  maternity 182, paternity 15, bereavement 5, marriage 5, study 10. Compensatory
+  and unpaid stay type-only.
+
+### V73 - Backfill and existing-tenant seeding
+
+Because tenant tables use `FORCE ROW LEVEL SECURITY`, the migration loops every
+non-deleted tenant and sets `app.tenant_id` transaction-locally before each
+backfill. All statements are idempotent.
+
+* Employment-type and leave-type provenance is linked by matching code (leave
+  types also match by name). Only the oldest unlinked duplicate is linked, and a
+  row is never linked when another row already claims that platform id.
+* `gender_id` is linked by exact legacy code; unknown values stay `NULL`.
+* Punch-type ids are linked from the normalized source codes.
+* Document categories normalize free text (`ID Proof`, `id-proof`, `ID_PROOF`)
+  and leave unmatched rows `NULL` for review.
+* Profile geography links only exact ISO/name matches inside the parent scope.
+* A tenant master table is seeded only when it has zero rows including
+  soft-deleted rows. Empty tenants receive the active employment types, leave
+  types, and starter policies for categories with `seed_default_policy = TRUE`.
+
+### V74 - Audit actions
+
+`ck_audit_events_action` adds `TENANT_MASTERS_SEEDED`,
+`PLATFORM_MASTER_BROADCAST`, `ORG_EMPLOYMENT_TYPES_IMPORTED` and
+`LEAVE_TYPES_IMPORTED`.
+
+## Phase 15: Global Foundation Finalization (Delivered)
+
+Migrations `V75`–`V77` close the deferred notification, geography and auth-copy
+gaps. Legacy `emp_employees.gender` and
+`emp_employee_documents.document_type` columns remain for one more release.
+
+### V75 - Tenant notification overrides
+
+`vrmhr_sys.tenant_notification_templates` is the copy-on-write table:
+
+| Column group | Columns |
+| --- | --- |
+| Identity | `template_id` PK, `tenant_id` FK → `tenant_tenants`, `sys_template_id` FK → `sys_notification_templates` |
+| Copy | `subject_template`, `body_template` (both nullable; null inherits the platform value) |
+| Lifecycle | `status`, `is_active`, `is_deleted`, `deleted_by/at`, `row_version`, `remarks` |
+| Audit | `created_by/at`, `updated_by/at` |
+
+A partial unique index on `(tenant_id, sys_template_id)` keeps one live override
+per platform row. Empty bodies are rejected by a CHECK. The table has both
+`ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY`; the
+`tenant_notification_templates_tenant_policy` uses the standard
+`current_setting('app.tenant_id', true)` expression. The runtime role receives
+DML grants. `TENANT_NOTIFICATION_READ` and `TENANT_NOTIFICATION_WRITE` are
+granted to the platform `TENANT_ADMIN` role.
+
+### V76 - Branch and work-location geography
+
+* `org_branches` and `org_work_locations` gain nullable `country_id`, `state_id`,
+  `city_id` FKs to `sys_countries`, `sys_states` and `sys_cities`.
+* Each table gets supporting `(tenant_id, <fk>)` indexes.
+* The backfill loops tenants with `app.tenant_id` set, matches country ISO codes
+  and exact state/city names inside the parent scope, and copies a branch's
+  country to its work locations. Unmatched text stays NULL rather than being
+  guessed. All statements are idempotent.
+
+### V77 - Auth notification template seeds
+
+Seeds `EMAIL_VERIFICATION`, `PASSWORD_RESET` and `EMPLOYEE_ONBOARDING` into
+`sys_notification_templates` so tenant overrides have a platform row to point
+at. Existing platform rows are not overwritten.
+
+### V78 - Tenant admin permission parity
+
+Grants `TENANT_ADMIN` every active permission already held by `HR_ADMIN`.
+The migration is additive and idempotent (`NOT EXISTS` guard); no grant is
+removed. After it, `TENANT_ADMIN` is the highest-privilege tenant role.
+
+Phase 16 does not change the employee schema. `date_of_birth` and
+`contact_number` were already nullable (V10), so the auto-provisioned
+administrator employee needs no placeholder values. `tenant_user_id` (V25) is
+populated for the new administrator, and the partial unique index
+`uq_emp_employees_tenant_user` keeps one live employee per tenant user.
+`vrmhr_iam.iam_roles`, `iam_permissions` and `iam_role_permissions` remain
+global reference data without RLS; `iam_user_role_assignments` keeps
+`ENABLE` + `FORCE ROW LEVEL SECURITY`, and the role member counts are also
+filtered by `tenant_id` in the query.
+
+### Statutory leave provisioning
+
+No schema change was needed. `TenantMasterSeedService` already copies the
+`sys_leave_categories` starter policies, including `MATERNITY` (182 days) and
+`PATERNITY` (15 days), with `accrual_frequency = 'NONE'`. The Phase 15 check
+confirms the existing path remains idempotent.

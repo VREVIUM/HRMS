@@ -17,11 +17,25 @@ import {
   type EmployeeSummary,
 } from '../../types/employee'
 import { fetchEmployees } from './api'
+import { useCodeSetLabel } from '../platform/codeSetApi'
 
 const PAGE_SIZE = 10
 
+const EMPLOYMENT_STATUS_FALLBACK: Record<string, string> = {
+  ACTIVE: 'Active',
+  INACTIVE: 'Inactive',
+  ON_NOTICE: 'On notice',
+  TERMINATED: 'Terminated',
+}
+
 export function EmployeesPage() {
   const { user } = useAuth()
+  const resolveEmploymentStatusLabel = useCodeSetLabel('EMPLOYMENT_STATUS')
+  const employmentStatusLabel = (status: string) =>
+    resolveEmploymentStatusLabel(
+      status,
+      EMPLOYMENT_STATUS_FALLBACK[status] ?? status.replaceAll('_', ' ').toLowerCase(),
+    )
   const canWrite = user?.permissions.includes('EMPLOYEE_WRITE') ?? false
 
   const [page, setPage] = useState(0)
@@ -106,7 +120,12 @@ export function EmployeesPage() {
       key: 'status',
       header: 'Status',
       sortable: true,
-      render: (employee) => <StatusBadge status={employee.employmentStatus} />,
+      render: (employee) => (
+        <StatusBadge
+          status={employee.employmentStatus}
+          label={employmentStatusLabel(employee.employmentStatus)}
+        />
+      ),
     },
     {
       key: 'joiningDate',

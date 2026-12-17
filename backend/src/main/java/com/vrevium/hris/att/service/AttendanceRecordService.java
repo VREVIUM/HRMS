@@ -3,6 +3,7 @@ package com.vrevium.hris.att.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.vrevium.hris.att.dto.AttendanceCheckInRequest;
+import com.vrevium.hris.att.dto.AttendanceCompanySummaryResponse;
 import com.vrevium.hris.att.dto.AttendanceCheckOutRequest;
 import com.vrevium.hris.att.dto.AttendanceCorrectionRequest;
 import com.vrevium.hris.att.dto.AttendanceHistoryResponse;
@@ -25,6 +26,8 @@ import com.vrevium.hris.emp.entity.Employee;
 import com.vrevium.hris.emp.repository.EmployeeRepository;
 import com.vrevium.hris.exception.BusinessException;
 import com.vrevium.hris.observability.HrisMetrics;
+import com.vrevium.hris.platform.entity.SysPunchType;
+import com.vrevium.hris.platform.repository.SysPunchTypeRepository;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.data.domain.Page;
@@ -60,6 +63,7 @@ public class AttendanceRecordService {
     private final AuditService auditService;
     private final HrisMetrics metrics;
     private final ObjectMapper objectMapper;
+    private final SysPunchTypeRepository punchTypeRepository;
 
     public AttendanceRecordService(
             AttendanceRecordRepository recordRepository,
@@ -73,7 +77,8 @@ public class AttendanceRecordService {
             AuditActor auditActor,
             AuditService auditService,
             HrisMetrics metrics,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            SysPunchTypeRepository punchTypeRepository) {
         this.recordRepository = recordRepository;
         this.historyRepository = historyRepository;
         this.policyRepository = policyRepository;
@@ -86,6 +91,7 @@ public class AttendanceRecordService {
         this.auditService = auditService;
         this.metrics = metrics;
         this.objectMapper = objectMapper;
+        this.punchTypeRepository = punchTypeRepository;
     }
 
     public AttendanceRecordResponse checkIn(
@@ -141,6 +147,7 @@ public class AttendanceRecordService {
                     0,
                     remarks,
                     actorId);
+            record.linkPunchTypes(punchTypeId(AttendanceRecord.SOURCE_SELF_WEB), null);
 
             AttendanceRecord saved = recordRepository.saveAndFlush(record);
             writeHistory(
@@ -198,6 +205,9 @@ public class AttendanceRecordService {
                             now, window, policy.getEarlyDepartureGraceMinutes()),
                     remarks,
                     actorId);
+            record.linkPunchTypes(
+                    record.getCheckInPunchTypeId(),
+                    punchTypeId(AttendanceRecord.SOURCE_SELF_WEB));
 
             AttendanceRecord saved = recordRepository.saveAndFlush(record);
             writeHistory(
@@ -262,6 +272,49 @@ public class AttendanceRecordService {
                     employee.getEmployeeId(), effectiveFrom, effectiveTo);
             return calculation.summarize(
                     tenantId, employee, effectiveFrom, effectiveTo, records);
+        });
+    }
+
+    /**
+     * Tenant-wide totals for the admin records page. Only stored records are
+     * counted; not-marked is the remainder of active employee-days.
+     */
+    public AttendanceCompanySummaryResponse companySummary(
+            LocalDate from,
+            LocalDate to,
+            AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        LocalDate today = calculation.tenantToday(tenantId);
+        LocalDate effectiveFrom = from == null ? today.withDayOfMonth(1) : from;
+        LocalDate effectiveTo = to == null ? today : (to.isAfter(today) ? today : to);
+        AttendanceValidation.validateRange(effectiveFrom, effectiveTo);
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Map<String, Long> counts = new HashMap<>();
+            for (Object[] row : recordRepository.countByStatusForRange(
+                    effectiveFrom, effectiveTo)) {
+                counts.put((String) row[0], ((Number) row[1]).longValue());
+            }
+            long present = counts.getOrDefault(AttendanceRecord.STATUS_PRESENT, 0L);
+            long workFromHome = counts.getOrDefault(
+                    AttendanceRecord.STATUS_WORK_FROM_HOME, 0L);
+            long halfDay = counts.getOrDefault(AttendanceRecord.STATUS_HALF_DAY, 0L);
+            long absent = counts.getOrDefault(AttendanceRecord.STATUS_ABSENT, 0L);
+            long onLeave = counts.getOrDefault(AttendanceRecord.STATUS_ON_LEAVE, 0L);
+            long marked = present + workFromHome + halfDay + absent + onLeave;
+            long days = java.time.temporal.ChronoUnit.DAYS.between(
+                    effectiveFrom, effectiveTo) + 1;
+            long employeeDays = employeeRepository.countActiveWorkforce() * days;
+            return new AttendanceCompanySummaryResponse(
+                    effectiveFrom,
+                    effectiveTo,
+                    marked,
+                    present,
+                    workFromHome,
+                    halfDay,
+                    absent,
+                    onLeave,
+                    Math.max(0L, employeeDays - marked),
+                    recordRepository.countLateForRange(effectiveFrom, effectiveTo));
         });
     }
 
@@ -390,13 +443,29 @@ public class AttendanceRecordService {
                     window.expectedStartAt(),
                     window.expectedEndAt(),
                     window.breakMinutes());
+            String checkInSource = AttendanceRecord.SOURCE_HR;
+            String checkOutSource = AttendanceRecord.SOURCE_HR;
+            UUID checkInPunchTypeId = null;
+            UUID checkOutPunchTypeId = null;
+            if (request.checkInPunchTypeId() != null) {
+                SysPunchType type = requirePunchType(request.checkInPunchTypeId());
+                checkInSource = type.getCode();
+                checkInPunchTypeId = type.getPunchTypeId();
+            }
+            if (request.checkOutPunchTypeId() != null) {
+                SysPunchType type = requirePunchType(request.checkOutPunchTypeId());
+                checkOutSource = type.getCode();
+                checkOutPunchTypeId = type.getPunchTypeId();
+            }
             applyTimes(
                     record,
                     status,
                     checkIn,
                     checkOut,
-                    AttendanceRecord.SOURCE_HR,
-                    AttendanceRecord.SOURCE_HR,
+                    checkInSource,
+                    checkOutSource,
+                    checkInPunchTypeId,
+                    checkOutPunchTypeId,
                     window,
                     policy,
                     AttendanceValidation.normalizeOptional(request.remarks()),
@@ -447,15 +516,35 @@ public class AttendanceRecordService {
                     windowFor(record, tenantId, employee, policy);
             ObjectNode oldValue = snapshot(record);
 
+            String checkInSource = record.getCheckInSource() == null
+                    ? AttendanceRecord.SOURCE_HR
+                    : record.getCheckInSource();
+            String checkOutSource = AttendanceRecord.SOURCE_HR;
+            UUID checkInPunchTypeId = request.checkInAt() == null
+                    ? record.getCheckInPunchTypeId()
+                    : null;
+            UUID checkOutPunchTypeId = request.checkOutAt() == null
+                    ? record.getCheckOutPunchTypeId()
+                    : null;
+            if (request.checkInPunchTypeId() != null) {
+                SysPunchType type = requirePunchType(request.checkInPunchTypeId());
+                checkInSource = type.getCode();
+                checkInPunchTypeId = type.getPunchTypeId();
+            }
+            if (request.checkOutPunchTypeId() != null) {
+                SysPunchType type = requirePunchType(request.checkOutPunchTypeId());
+                checkOutSource = type.getCode();
+                checkOutPunchTypeId = type.getPunchTypeId();
+            }
             applyTimes(
                     record,
                     status,
                     checkIn,
                     checkOut,
-                    record.getCheckInSource() == null
-                            ? AttendanceRecord.SOURCE_HR
-                            : record.getCheckInSource(),
-                    AttendanceRecord.SOURCE_HR,
+                    checkInSource,
+                    checkOutSource,
+                    checkInPunchTypeId,
+                    checkOutPunchTypeId,
                     window,
                     policy,
                     AttendanceValidation.normalizeOptional(request.remarks()),
@@ -512,6 +601,19 @@ public class AttendanceRecordService {
             throw AttendanceValidation.validationError(
                     "An approved regularization that adds a check-out requires an existing check-in");
         }
+        // Partial requests merge with the existing record. When the retained
+        // legacy stamp contradicts the approved correction, the requested
+        // stamp wins and the conflicting stamp is dropped instead of blocking
+        // the approval. A conflict between two explicitly requested times is
+        // still rejected.
+        if (checkOut != null && !checkOut.isAfter(checkIn)) {
+            if (requestedCheckIn != null && requestedCheckOut == null) {
+                checkOut = null;
+            } else {
+                throw AttendanceValidation.validationError(
+                        "Check-out time must be after check-in time; correct both times in one request");
+            }
+        }
         AttendanceValidation.validateStatusTimes(AttendanceRecord.STATUS_PRESENT, checkIn, checkOut);
 
         boolean workFromHome =
@@ -544,6 +646,8 @@ public class AttendanceRecordService {
                 checkOut,
                 checkInSource,
                 checkOutSource,
+                record.getCheckInPunchTypeId(),
+                record.getCheckOutPunchTypeId(),
                 window,
                 policy,
                 remarks,
@@ -567,6 +671,8 @@ public class AttendanceRecordService {
             Instant checkOut,
             String checkInSource,
             String checkOutSource,
+            UUID checkInPunchTypeId,
+            UUID checkOutPunchTypeId,
             AttendanceCalculationService.ExpectedWindow window,
             AttendancePolicy policy,
             String remarks,
@@ -595,6 +701,23 @@ public class AttendanceRecordService {
                 earlyDepartureMinutes,
                 remarks,
                 actorId);
+        record.linkPunchTypes(
+                presence ? checkInPunchTypeId : null,
+                presence && checkOut != null ? checkOutPunchTypeId : null);
+    }
+
+    private UUID punchTypeId(String code) {
+        return punchTypeRepository.findByCodeAndIsDeletedFalse(code)
+                .filter(SysPunchType::isActive)
+                .map(SysPunchType::getPunchTypeId)
+                .orElse(null);
+    }
+
+    private SysPunchType requirePunchType(UUID punchTypeId) {
+        return punchTypeRepository.findById(punchTypeId)
+                .filter(type -> !type.isDeleted() && type.isActive())
+                .orElseThrow(() -> AttendanceValidation.validationError(
+                        "Punch type does not exist in the global masters"));
     }
 
     private AttendanceCalculationService.ExpectedWindow windowFor(

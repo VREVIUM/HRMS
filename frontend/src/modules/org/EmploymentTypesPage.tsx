@@ -7,6 +7,7 @@ export function EmploymentTypesPage() {
       title="Employment Types"
       description="Employment categories such as full time, part time, or contract."
       endpoint="/org/employment-types"
+      importEndpoint="/org/employment-types/import-platform-defaults"
       idKey="employmentTypeId"
       queryKey="org-employment-types"
       entityLabel="Employment type"

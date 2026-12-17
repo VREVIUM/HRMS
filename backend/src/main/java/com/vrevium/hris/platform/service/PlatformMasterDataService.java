@@ -17,6 +17,7 @@ import com.vrevium.hris.platform.dto.PlatformMasterDtos.TimezoneResponse;
 import com.vrevium.hris.platform.entity.SysAttendanceStatus;
 import com.vrevium.hris.platform.entity.SysCity;
 import com.vrevium.hris.platform.entity.SysCountry;
+import com.vrevium.hris.platform.entity.SysDocumentCategory;
 import com.vrevium.hris.platform.entity.SysEmploymentType;
 import com.vrevium.hris.platform.entity.SysGender;
 import com.vrevium.hris.platform.entity.SysLeaveCategory;
@@ -28,6 +29,7 @@ import com.vrevium.hris.platform.repository.SysCityRepository;
 import com.vrevium.hris.platform.repository.SysCountryRepository;
 import com.vrevium.hris.platform.repository.SysCurrencyRepository;
 import com.vrevium.hris.platform.repository.SysDateFormatRepository;
+import com.vrevium.hris.platform.repository.SysDocumentCategoryRepository;
 import com.vrevium.hris.platform.repository.SysEmploymentTypeRepository;
 import com.vrevium.hris.platform.repository.SysGenderRepository;
 import com.vrevium.hris.platform.repository.SysLeaveCategoryRepository;
@@ -62,6 +64,7 @@ public class PlatformMasterDataService {
     private final SysCurrencyRepository currencyRepository;
     private final SysTimezoneRepository timezoneRepository;
     private final SysDateFormatRepository dateFormatRepository;
+    private final SysDocumentCategoryRepository documentCategoryRepository;
     private final SysEmploymentTypeRepository employmentTypeRepository;
     private final SysGenderRepository genderRepository;
     private final SysMaritalStatusRepository maritalStatusRepository;
@@ -76,6 +79,7 @@ public class PlatformMasterDataService {
             SysCurrencyRepository currencyRepository,
             SysTimezoneRepository timezoneRepository,
             SysDateFormatRepository dateFormatRepository,
+            SysDocumentCategoryRepository documentCategoryRepository,
             SysEmploymentTypeRepository employmentTypeRepository,
             SysGenderRepository genderRepository,
             SysMaritalStatusRepository maritalStatusRepository,
@@ -88,6 +92,7 @@ public class PlatformMasterDataService {
         this.currencyRepository = currencyRepository;
         this.timezoneRepository = timezoneRepository;
         this.dateFormatRepository = dateFormatRepository;
+        this.documentCategoryRepository = documentCategoryRepository;
         this.employmentTypeRepository = employmentTypeRepository;
         this.genderRepository = genderRepository;
         this.maritalStatusRepository = maritalStatusRepository;
@@ -339,6 +344,35 @@ public class PlatformMasterDataService {
                 100, request.active() == null || request.active(), actorId);
         employmentTypeRepository.saveAndFlush(type);
         return toMaster(type.getEmploymentTypeId(), type, type.getDescription());
+    }
+
+    @Transactional(readOnly = true)
+    public List<MasterResponse> listDocumentCategories() {
+        return documentCategoryRepository.findAllByIsDeletedFalseOrderBySortOrderAsc().stream()
+                .map(category -> toMaster(
+                        category.getDocumentCategoryId(), category, category.getDescription()))
+                .toList();
+    }
+
+    @Transactional
+    public MasterResponse createDocumentCategory(MasterRequest request, UUID actorId) {
+        requireUniqueCode(documentCategoryRepository
+                .existsByCodeIgnoreCaseAndIsDeletedFalse(request.code()), "Document category");
+        SysDocumentCategory category = new SysDocumentCategory(
+                normalizeCode(request.code()), request.name().trim(),
+                request.description(), 100, actorId);
+        documentCategoryRepository.saveAndFlush(category);
+        return toMaster(category.getDocumentCategoryId(), category, category.getDescription());
+    }
+
+    @Transactional
+    public MasterResponse updateDocumentCategory(UUID id, MasterRequest request, UUID actorId) {
+        SysDocumentCategory category = documentCategoryRepository.findById(id)
+                .orElseThrow(() -> notFound("Document category"));
+        category.update(normalizeCode(request.code()), request.name().trim(),
+                request.description(), 100, request.active() == null || request.active(), actorId);
+        documentCategoryRepository.saveAndFlush(category);
+        return toMaster(category.getDocumentCategoryId(), category, category.getDescription());
     }
 
     @Transactional(readOnly = true)

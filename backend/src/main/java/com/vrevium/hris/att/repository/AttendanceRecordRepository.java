@@ -142,6 +142,26 @@ public interface AttendanceRecordRepository extends JpaRepository<AttendanceReco
             @Param("date") LocalDate date,
             @Param("employeeIds") Collection<UUID> employeeIds);
 
+    @Query("""
+            select r.attendanceStatus, count(r) from AttendanceRecord r
+            where r.isDeleted = false
+              and r.attendanceDate between :from and :to
+            group by r.attendanceStatus
+            """)
+    List<Object[]> countByStatusForRange(
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to);
+
+    @Query("""
+            select count(r) from AttendanceRecord r
+            where r.isDeleted = false
+              and r.attendanceDate between :from and :to
+              and r.lateMinutes > 0
+            """)
+    long countLateForRange(
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to);
+
     /**
      * Phase 10 dashboard trend (DASH-006): one grouped read for the whole
      * seven-day window instead of one query per day.

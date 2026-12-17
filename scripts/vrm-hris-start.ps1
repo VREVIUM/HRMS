@@ -215,6 +215,14 @@ function Get-PortOwnerPid {
     return $null
 }
 
+function Test-JavaListenerOnPort {
+    param([int]$Port)
+    $ownerPid = Get-PortOwnerPid $Port
+    if (-not $ownerPid) { return $false }
+    $process = Get-Process -Id $ownerPid -ErrorAction SilentlyContinue
+    return ($process -and @('java', 'javaw') -contains $process.ProcessName)
+}
+
 function Wait-PortFree {
     param([int]$Port, [int]$TimeoutSec = 20)
     $deadline = (Get-Date).AddSeconds($TimeoutSec)
@@ -796,6 +804,42 @@ function Find-BackendJar {
     return $jar
 }
 
+function Get-BackendBuildInputTime {
+    # The timestamp of the newest file that Maven packages into the JAR.
+    $paths = @(
+        (Join-Path $BackendDir 'src\main'),
+        (Join-Path $BackendDir 'pom.xml')
+    )
+    $newest = [datetime]::MinValue
+    foreach ($path in $paths) {
+        if (-not (Test-Path -LiteralPath $path)) { continue }
+        $item = Get-Item -LiteralPath $path
+        if ($item.PSIsContainer) {
+            $latest = Get-ChildItem -LiteralPath $path -Recurse -File -ErrorAction SilentlyContinue |
+                Sort-Object LastWriteTime -Descending |
+                Select-Object -First 1
+            if ($latest -and $latest.LastWriteTime -gt $newest) { $newest = $latest.LastWriteTime }
+        } elseif ($item.LastWriteTime -gt $newest) {
+            $newest = $item.LastWriteTime
+        }
+    }
+    return $newest
+}
+
+function Test-BackendJarStale {
+    param([System.IO.FileInfo]$Jar)
+    if (-not $Jar) { return $true }
+    return ((Get-BackendBuildInputTime) -gt $Jar.LastWriteTime)
+}
+
+function Test-BackendRebuildRequired {
+    # A stale JAR can only be replaced after the running backend is stopped.
+    $jar = Find-BackendJar
+    if (-not $jar) { return $false }
+    if (-not (Test-BackendJarStale $jar)) { return $false }
+    return (Test-JavaListenerOnPort 8080)
+}
+
 function Test-JarContains {
     param([string]$JarPath, [string]$EntryName)
     try {
@@ -845,6 +889,16 @@ function Build-Backend {
 function Get-BackendJar {
     param([switch]$RequireMigrator)
     $jar = Find-BackendJar
+
+    if ($jar -and (Test-BackendJarStale $jar)) {
+        # The JAR is locked by a running JVM on Windows, so it must be stopped first.
+        if (Test-JavaListenerOnPort 8080) {
+            Fail-Action 'The backend JAR is older than backend/src, so rebuilding is required but the JAR is locked by the running backend. Stop the backend (menu option 6) and retry.' 1
+        }
+        Log 'api' 'The backend JAR is older than backend sources or migrations; rebuilding...' 'WARN'
+        $jar = $null
+    }
+
     if (-not $jar) { $jar = Build-Backend }
 
     if ($RequireMigrator -and -not (Test-JarContains $jar.FullName 'FlywayMigrator.class')) {
@@ -924,6 +978,11 @@ function Start-Backend {
     param([switch]$SkipMigrations)
 
     Assert-RequiredEnv @('DB_URL', 'DB_USERNAME', 'DB_PASSWORD', 'APP_DB_RUNTIME_USERNAME', 'APP_DB_RUNTIME_PASSWORD', 'JWT_SECRET')
+
+    if (Test-BackendRebuildRequired) {
+        Log 'api' 'Backend sources or migrations changed since the last build; restarting to rebuild...' 'WARN'
+        Stop-Backend -Quiet
+    }
 
     if (-not (Assert-BackendStartable)) { return }
 
@@ -1169,6 +1228,12 @@ function Follow-FrontendLogs {
 function Start-All {
     Log 'init' 'Starting the full stack...'
     Start-Database
+
+    if (Test-BackendRebuildRequired) {
+        Log 'api' 'Backend sources or migrations changed since the last build; restarting to rebuild...' 'WARN'
+        Stop-Backend -Quiet
+    }
+
     Run-DatabaseMigrations
     Start-Backend -SkipMigrations
     Start-Frontend

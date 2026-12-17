@@ -12,10 +12,16 @@ import { EmployeePicker } from '../../components/EmployeePicker'
 import { SelectField, TextAreaField, TextField } from '../../components/FormFields'
 import { StatusBadge } from '../../components/StatusBadge'
 import { Button } from '../../components/ui/Button'
+import { useCodeSetLabel } from '../platform/codeSetApi'
 import { DataTable, type Column, type DataTableSort } from '../../components/ui/DataTable'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { useToast } from '../../components/ui/toastContext'
-import { createAttendanceRecord, fetchAttendanceRecords } from './api'
+import { fetchMasterRows } from '../platform/api'
+import {
+  createAttendanceRecord,
+  fetchAttendanceRecords,
+  fetchCompanyAttendanceSummary,
+} from './api'
 import {
   ATTENDANCE_STATUSES,
   PRESENCE_STATUSES,
@@ -94,6 +100,9 @@ const emptyEntry: EntryFormValues = {
 }
 
 export function AttendanceListPage() {
+  const resolveStatusLabel = useCodeSetLabel('ATTENDANCE_STATUS')
+  const displayStatusLabel = (status: string) =>
+    resolveStatusLabel(status, statusLabel(status))
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const { push } = useToast()
@@ -110,6 +119,26 @@ export function AttendanceListPage() {
   const [sort, setSort] = useState<{ field: string; direction: 'asc' | 'desc' }>({
     field: 'date',
     direction: 'desc',
+  })
+
+  const punchTypesQuery = useQuery({
+    queryKey: ['platform-punch-types'],
+    queryFn: () => fetchMasterRows('punch-types'),
+  })
+  const punchTypes = Array.isArray(punchTypesQuery.data) ? punchTypesQuery.data : []
+  const checkInSourceLabels: Record<string, string> = {
+    ...CHECK_IN_SOURCE_LABELS,
+    ...Object.fromEntries(
+      punchTypes
+        .filter((type) => type.active)
+        .map((type) => [type.code, type.name])
+    ),
+  }
+
+  const companySummaryQuery = useQuery({
+    queryKey: ['attendance-company-summary', { from, to }],
+    queryFn: () => fetchCompanyAttendanceSummary({ from, to }),
+    retry: false,
   })
 
   const recordsQuery = useQuery({
@@ -209,7 +238,7 @@ export function AttendanceListPage() {
       header: 'Status',
       sortable: true,
       render: (record) => (
-        <StatusBadge status={record.status} label={statusLabel(record.status)} />
+        <StatusBadge status={record.status} label={displayStatusLabel(record.status)} />
       ),
     },
     {
@@ -234,7 +263,7 @@ export function AttendanceListPage() {
       header: 'Source',
       render: (record) =>
         record.checkInSource
-          ? CHECK_IN_SOURCE_LABELS[record.checkInSource] ?? record.checkInSource
+          ? checkInSourceLabels[record.checkInSource] ?? record.checkInSource
           : '-',
     },
     {
@@ -271,6 +300,28 @@ export function AttendanceListPage() {
           }
         />
 
+        {companySummaryQuery.data && (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+            {[
+              { label: 'Present', value: companySummaryQuery.data.present },
+              { label: 'Work from home', value: companySummaryQuery.data.workFromHome },
+              { label: 'Half day', value: companySummaryQuery.data.halfDay },
+              { label: 'Absent', value: companySummaryQuery.data.absent },
+              { label: 'On leave', value: companySummaryQuery.data.onLeave },
+              { label: 'Not marked', value: companySummaryQuery.data.notMarked },
+            ].map((item) => (
+              <Card key={item.label} className="p-3" padded={false}>
+                <p className="text-xs font-medium uppercase tracking-wide text-text-muted">
+                  {item.label}
+                </p>
+                <p className="mt-1 text-xl font-semibold text-text-primary tabular-nums">
+                  {item.value}
+                </p>
+              </Card>
+            ))}
+          </div>
+        )}
+
         {showEntry && canWrite && (
           <Card as="form"
             onSubmit={handleSubmit(onSubmit)}
@@ -298,7 +349,7 @@ export function AttendanceListPage() {
                 value={selectedStatus}
                 onChange={(value) => setValue('status', value as EntryFormValues['status'])}
                 options={ATTENDANCE_STATUSES.filter((status) => status !== 'NOT_MARKED').map(
-                  (status) => ({ value: status, label: statusLabel(status) })
+                  (status) => ({ value: status, label: displayStatusLabel(status) })
                 )}
                 error={errors.status?.message}
               />
@@ -346,30 +397,26 @@ export function AttendanceListPage() {
           }}
         >
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            <label className="block text-sm font-medium text-text-secondary">
-              From
-              <input
-                type="date"
-                value={from}
-                onChange={(event) => {
-                  setFrom(event.target.value)
-                  setPage(0)
-                }}
-                className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
-              />
-            </label>
-            <label className="block text-sm font-medium text-text-secondary">
-              To
-              <input
-                type="date"
-                value={to}
-                onChange={(event) => {
-                  setTo(event.target.value)
-                  setPage(0)
-                }}
-                className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
-              />
-            </label>
+            <TextField
+              label="From"
+              name="attendance-from"
+              type="date"
+              value={from}
+              onChange={(event) => {
+                setFrom(event.target.value)
+                setPage(0)
+              }}
+            />
+            <TextField
+              label="To"
+              name="attendance-to"
+              type="date"
+              value={to}
+              onChange={(event) => {
+                setTo(event.target.value)
+                setPage(0)
+              }}
+            />
             <div>
               <EmployeePicker
                 label="Employee"
@@ -382,31 +429,24 @@ export function AttendanceListPage() {
                 placeholder="All employees"
               />
             </div>
-            <label className="block text-sm font-medium text-text-secondary">
-              Status
-              <select
-                value={statusFilter}
-                onChange={(event) => {
-                  setStatusFilter(event.target.value)
-                  setPage(0)
-                }}
-                className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
-              >
-                <option value="">All statuses</option>
-                {ATTENDANCE_STATUSES.map((status) => (
-                  <option key={status} value={status}>
-                    {statusLabel(status)}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <SelectField
+              label="Status"
+              name="attendance-status"
+              value={statusFilter}
+              placeholder="All statuses"
+              options={ATTENDANCE_STATUSES.map((status) => ({
+                value: status,
+                label: displayStatusLabel(status),
+              }))}
+              onChange={(value) => {
+                setStatusFilter(value)
+                setPage(0)
+              }}
+            />
             <div className="flex items-end">
-              <button
-                type="submit"
-                className="w-full px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-              >
+              <Button type="submit" variant="secondary" fullWidth>
                 Apply filters
-              </button>
+              </Button>
             </div>
           </div>
         </Card>

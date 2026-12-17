@@ -14,6 +14,9 @@ public record BranchResponse(
         String pinCode,
         String country,
         String timezone,
+        UUID countryId,
+        UUID stateId,
+        UUID cityId,
         boolean active,
         Instant createdAt,
         Instant updatedAt

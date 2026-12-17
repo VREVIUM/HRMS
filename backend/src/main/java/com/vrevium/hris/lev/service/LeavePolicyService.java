@@ -144,8 +144,13 @@ public class LeavePolicyService {
             }
             ensureNoOverlap(values, leavePolicyId);
             boolean active = request.active() == null ? policy.isActive() : request.active();
+            // PUT from the edit form does not always include the category link;
+            // treat an omitted value as "keep the existing link" rather than
+            // silently clearing it.
             policy.update(
-                    values.leaveCategoryId(),
+                    values.leaveCategoryId() == null
+                            ? policy.getLeaveCategoryId()
+                            : values.leaveCategoryId(),
                     values.annualEntitlementDays(),
                     values.accrualFrequency(),
                     values.carryForwardEnabled(),

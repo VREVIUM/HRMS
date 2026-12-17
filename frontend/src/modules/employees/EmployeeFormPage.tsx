@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -11,8 +11,13 @@ import { SelectField, TextField } from '../../components/FormFields'
 import type { PageResponse } from '../../types/auth'
 import type { Department, Designation, EmploymentType, WorkLocation } from '../../types/org'
 import type { EmployeeDetail, EmployeeRequest, EmployeeSummary } from '../../types/employee'
+import { fetchMasterRows } from '../platform/api'
 import { createEmployee, fetchEmployee, updateEmployee } from './api'
 import { Card } from '../../components/ui/Card'
+import { Button } from '../../components/ui/Button'
+import { ErrorState } from '../../components/ui/ErrorState'
+import { PageHeader } from '../../components/ui/PageHeader'
+import { SkeletonText } from '../../components/ui/Skeleton'
 
 const optionalEmail = z.union([
   z.literal(''),
@@ -30,7 +35,8 @@ const employeeSchema = z.object({
       (value) => value === '' || new Date(value).getTime() < Date.now(),
       'Date of birth must be in the past'
     ),
-  gender: z.string(),
+  genderId: z.string(),
+  maritalStatusId: z.string(),
   personalEmail: optionalEmail,
   officialEmail: z
     .string()
@@ -62,7 +68,8 @@ const emptyEmployee: EmployeeFormValues = {
   middleName: '',
   lastName: '',
   dateOfBirth: '',
-  gender: '',
+  genderId: '',
+  maritalStatusId: '',
   personalEmail: '',
   officialEmail: '',
   contactNumber: '',
@@ -77,14 +84,18 @@ const emptyEmployee: EmployeeFormValues = {
   profilePhotoUrl: '',
 }
 
-function toFormValues(employee: EmployeeDetail): EmployeeFormValues {
+function toFormValues(
+  employee: EmployeeDetail,
+  fallbackGenderId = ''
+): EmployeeFormValues {
   return {
     employeeCode: employee.employeeCode,
     firstName: employee.firstName,
     middleName: employee.middleName ?? '',
     lastName: employee.lastName,
     dateOfBirth: employee.dateOfBirth ?? '',
-    gender: employee.gender ?? '',
+    genderId: employee.genderId ?? fallbackGenderId,
+    maritalStatusId: employee.maritalStatusId ?? '',
     personalEmail: employee.personalEmail ?? '',
     officialEmail: employee.officialEmail,
     contactNumber: employee.contactNumber ?? '',
@@ -108,7 +119,8 @@ function employeePayload(values: EmployeeFormValues): EmployeeRequest {
     middleName: values.middleName.trim() || undefined,
     lastName: values.lastName.trim(),
     dateOfBirth: values.dateOfBirth || undefined,
-    gender: values.gender || undefined,
+    genderId: values.genderId || undefined,
+    maritalStatusId: values.maritalStatusId || undefined,
     personalEmail: values.personalEmail.trim() || undefined,
     officialEmail: values.officialEmail.trim(),
     contactNumber: values.contactNumber.trim() || undefined,
@@ -198,6 +210,23 @@ export function EmployeeFormPage() {
       (employee) => employee.employeeId
     ).filter((option) => option.value !== employeeId)
 
+  const gendersQuery = useQuery({
+    queryKey: ['platform-genders'],
+    queryFn: () => fetchMasterRows('genders'),
+  })
+  const maritalStatusesQuery = useQuery({
+    queryKey: ['platform-marital-statuses'],
+    queryFn: () => fetchMasterRows('marital-statuses'),
+  })
+
+  const genderRows = gendersQuery.data
+  const genders = (genderRows ?? [])
+    .filter((row) => row.active)
+    .map((row) => ({ value: row.id, label: row.name }))
+  const maritalStatuses = (maritalStatusesQuery.data ?? [])
+    .filter((row) => row.active)
+    .map((row) => ({ value: row.id, label: row.name }))
+
   const {
     register,
     handleSubmit,
@@ -210,17 +239,32 @@ export function EmployeeFormPage() {
     defaultValues: emptyEmployee,
   })
 
+  const genderId = useWatch({ control, name: 'genderId' })
+  const maritalStatusId = useWatch({ control, name: 'maritalStatusId' })
   const departmentId = useWatch({ control, name: 'departmentId' })
   const designationId = useWatch({ control, name: 'designationId' })
   const reportingManagerId = useWatch({ control, name: 'reportingManagerId' })
   const employmentTypeId = useWatch({ control, name: 'employmentTypeId' })
   const workLocationId = useWatch({ control, name: 'workLocationId' })
 
+  // Reset the form once per employee. The gender lookup loads separately; if it
+  // arrived later and re-ran this effect, an in-progress edit would be wiped.
+  const initializedEmployeeId = useRef<string | null>(null)
   useEffect(() => {
-    if (employeeQuery.data) {
-      reset(toFormValues(employeeQuery.data))
+    const employee = employeeQuery.data
+    if (!employee || initializedEmployeeId.current === employee.employeeId) {
+      return
     }
-  }, [employeeQuery.data, reset])
+    // A legacy string gender needs the lookup rows before it can be mapped.
+    if (employee.genderId == null && employee.gender != null && genderRows === undefined) {
+      return
+    }
+    const legacyGenderId = (genderRows ?? []).find(
+      (row) => row.code === employee.gender
+    )?.id
+    reset(toFormValues(employee, legacyGenderId ?? ''))
+    initializedEmployeeId.current = employee.employeeId
+  }, [employeeQuery.data, genderRows, reset])
 
   const saveMutation = useMutation({
     mutationFn: async (values: EmployeeFormValues) => {
@@ -246,40 +290,46 @@ export function EmployeeFormPage() {
 
   if (isEdit && employeeQuery.isLoading) {
     return (
-      <Card className="max-w-4xl mx-auto p-6 text-text-secondary" padded={false}>
-        Loading employee...
+      <Card className="p-6" padded={false}>
+        <div role="status" aria-busy="true">
+          <SkeletonText lines={8} />
+          <span className="sr-only">Loading employee…</span>
+        </div>
       </Card>
     )
   }
 
   if (isEdit && employeeQuery.isError) {
     return (
-      <Card className="max-w-4xl mx-auto p-6" padded={false}>
-        <p className="text-red-700 text-sm">Unable to load this employee.</p>
+      <div className="space-y-4">
+        <ErrorState
+          error={employeeQuery.error}
+          fallback="Unable to load this employee."
+          fallbackForUnknownError
+          onRetry={() => employeeQuery.refetch()}
+        />
         <Link
           to="/dashboard/employees"
-          className="mt-3 inline-block px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
+          className="inline-block text-sm font-medium text-brand-blue hover:underline"
         >
-          Back to employees
+          ← Back to employees
         </Link>
-      </Card>
+      </div>
     )
   }
 
   return (
     <RequirePermission permission="EMPLOYEE_WRITE">
-      <div className="max-w-4xl mx-auto space-y-4">
+      <div className="space-y-4">
         <div>
           <Link to="/dashboard/employees" className="text-sm text-brand-blue hover:underline">
             ← Back to employees
           </Link>
-          <h1 className="text-2xl font-semibold text-text-primary mt-2">
-            {isEdit ? 'Edit employee' : 'New employee'}
-          </h1>
-          <p className="text-text-secondary mt-1">
-            Personal details are restricted to authorized employee readers.
-          </p>
         </div>
+        <PageHeader
+          title={isEdit ? 'Edit employee' : 'New employee'}
+          description="Personal details are restricted to authorized employee readers."
+        />
 
         {submitError && (
           <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg">
@@ -319,18 +369,22 @@ export function EmployeeFormPage() {
                 error={errors.dateOfBirth?.message}
                 {...register('dateOfBirth')}
               />
-              <label className="block text-sm font-medium text-text-secondary">
-                Gender
-                <select
-                  className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
-                  {...register('gender')}
-                >
-                  <option value="">Not specified</option>
-                  <option value="MALE">Male</option>
-                  <option value="FEMALE">Female</option>
-                  <option value="OTHER">Other</option>
-                </select>
-              </label>
+              <SelectField
+                label="Gender"
+                name="genderId"
+                value={genderId ?? ''}
+                options={genders}
+                placeholder="Not specified"
+                onChange={(value) => setValue('genderId', value)}
+              />
+              <SelectField
+                label="Marital status"
+                name="maritalStatusId"
+                value={maritalStatusId ?? ''}
+                options={maritalStatuses}
+                placeholder="Not specified"
+                onChange={(value) => setValue('maritalStatusId', value)}
+              />
               <TextField
                 label="Personal email"
                 type="email"
@@ -436,19 +490,18 @@ export function EmployeeFormPage() {
           </section>
 
           <div className="flex justify-end gap-2 border-t border-border-default pt-4">
-            <Link
-              to={isEdit && employeeId ? `/dashboard/employees/${employeeId}` : '/dashboard/employees'}
-              className="px-4 py-2 text-sm font-medium text-text-secondary bg-white border border-border-default rounded-lg hover:bg-surface-hover"
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() =>
+                navigate(isEdit && employeeId ? `/dashboard/employees/${employeeId}` : '/dashboard/employees')
+              }
             >
               Cancel
-            </Link>
-            <button
-              type="submit"
-              disabled={saveMutation.isPending}
-              className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-50"
-            >
-              {saveMutation.isPending ? 'Saving...' : isEdit ? 'Save employee' : 'Create employee'}
-            </button>
+            </Button>
+            <Button type="submit" loading={saveMutation.isPending}>
+              {isEdit ? 'Save employee' : 'Create employee'}
+            </Button>
           </div>
         </Card>
       </div>

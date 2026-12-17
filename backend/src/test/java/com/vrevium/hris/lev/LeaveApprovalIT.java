@@ -500,6 +500,49 @@ class LeaveApprovalIT extends LeaveITSupport {
     }
 
     @Test
+    void tenantAdminOverridesManagerStage() {
+        Scenario scenario = setupTeamScenario(POSTGRES, "appr-override", true);
+        LocalDate day = nextWorkingDay();
+        ResponseEntity<JsonNode> applied = applyLeave(
+                scenario.employee(),
+                scenario.leaveTypeId(),
+                day,
+                day,
+                false,
+                null,
+                "Manager is unavailable");
+        assertThat(applied.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        String requestId = requestId(applied);
+
+        ResponseEntity<JsonNode> approved = approveLeave(
+                scenario.admin(), requestId, "Admin override while manager is away");
+
+        assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(approved.getBody().get("request").get("status").asText())
+                .isEqualTo("APPROVED");
+        assertThat(approved.getBody().get("request").get("reviewRemarks").asText())
+                .isEqualTo("Admin override while manager is away");
+        assertThat(approved.getBody().get("approvals")).hasSize(1);
+        assertThat(approved.getBody().get("approvals").get(0).get("action").asText())
+                .isEqualTo("OVERRIDE");
+        assertThat(approved.getBody().get("approvals").get(0).get("remarks").asText())
+                .isEqualTo("Admin override while manager is away");
+        assertThat((BigDecimal) findBalance(
+                POSTGRES,
+                scenario.admin().tenantId(),
+                scenario.employeeId(),
+                scenario.leaveTypeId(),
+                day.getYear()).get("used_days"))
+                .isEqualByComparingTo(new BigDecimal("1.00"));
+        assertThat(attendanceRows(
+                POSTGRES,
+                scenario.admin().tenantId(),
+                scenario.employeeId(),
+                day,
+                day)).hasSize(1);
+    }
+
+    @Test
     void tenantAdminCanApproveWithoutManager() {
         Scenario scenario = setupScenario(POSTGRES, "appr-admin", true);
         LocalDate day = nextWorkingDay();

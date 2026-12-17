@@ -5,6 +5,8 @@ export interface DrawerProps {
   onClose: () => void
   side?: 'left' | 'right'
   labelledBy: string
+  /** Overrides the panel surface, width and colour (e.g. a white details panel). */
+  panelClassName?: string
   children: ReactNode
 }
 
@@ -13,7 +15,14 @@ export interface DrawerProps {
  * focusable or exposed to assistive technology. Open traps Tab, closes on
  * Escape/backdrop, locks body scroll and returns focus to the trigger.
  */
-export function Drawer({ open, onClose, side = 'left', labelledBy, children }: DrawerProps) {
+export function Drawer({
+  open,
+  onClose,
+  side = 'left',
+  labelledBy,
+  panelClassName = 'w-72 max-w-[85vw] bg-brand-navy',
+  children,
+}: DrawerProps) {
   const panelRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLElement | null>(null)
   const onCloseRef = useRef(onClose)
@@ -77,7 +86,7 @@ export function Drawer({ open, onClose, side = 'left', labelledBy, children }: D
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
-        className={`absolute inset-y-0 flex w-72 max-w-[85vw] flex-col bg-brand-navy shadow-xl ${
+        className={`absolute inset-y-0 flex flex-col shadow-xl ${panelClassName} ${
           side === 'left' ? 'left-0' : 'right-0'
         }`}
       >

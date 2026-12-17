@@ -17,6 +17,9 @@ import com.vrevium.hris.org.repository.EmploymentTypeRepository;
 import com.vrevium.hris.org.repository.WorkLocationRepository;
 import com.vrevium.hris.org.service.OrgChartRefresher;
 import com.vrevium.hris.org.validation.OrgValidation;
+import com.vrevium.hris.platform.entity.SysGender;
+import com.vrevium.hris.platform.repository.SysGenderRepository;
+import com.vrevium.hris.platform.repository.SysMaritalStatusRepository;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.beans.factory.annotation.Value;
@@ -25,6 +28,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -40,6 +44,8 @@ public class EmployeeService {
     private final DesignationRepository designationRepository;
     private final EmploymentTypeRepository employmentTypeRepository;
     private final WorkLocationRepository workLocationRepository;
+    private final SysGenderRepository genderRepository;
+    private final SysMaritalStatusRepository maritalStatusRepository;
     private final EmployeeCodeGenerator employeeCodeGenerator;
     private final EmployeeViewAssembler assembler;
     private final EmployeeAccessGuard accessGuard;
@@ -56,6 +62,8 @@ public class EmployeeService {
             DesignationRepository designationRepository,
             EmploymentTypeRepository employmentTypeRepository,
             WorkLocationRepository workLocationRepository,
+            SysGenderRepository genderRepository,
+            SysMaritalStatusRepository maritalStatusRepository,
             EmployeeCodeGenerator employeeCodeGenerator,
             EmployeeViewAssembler assembler,
             EmployeeAccessGuard accessGuard,
@@ -70,6 +78,8 @@ public class EmployeeService {
         this.designationRepository = designationRepository;
         this.employmentTypeRepository = employmentTypeRepository;
         this.workLocationRepository = workLocationRepository;
+        this.genderRepository = genderRepository;
+        this.maritalStatusRepository = maritalStatusRepository;
         this.employeeCodeGenerator = employeeCodeGenerator;
         this.assembler = assembler;
         this.accessGuard = accessGuard;
@@ -124,6 +134,68 @@ public class EmployeeService {
         });
     }
 
+    /**
+     * Phase 16: creates the employee profile for a self-registered tenant
+     * administrator inside the registration transaction. The record is created
+     * directly instead of through {@link #create(EmployeeRequest, AuthenticatedUser)}
+     * so the public request validation (joining-date lookahead, duplicate-email
+     * conflict) does not apply to trusted provisioning. An employee that already
+     * uses the sign-in email is linked instead of duplicated, so the tenant
+     * unique-email index stays satisfied.
+     */
+    public Employee provisionAdminEmployee(
+            UUID tenantId,
+            String fullName,
+            String email,
+            String contactNumber,
+            UUID tenantUserId,
+            UUID actorId) {
+        String officialEmail = EmpValidation.normalizeEmail(email);
+        if (officialEmail == null) {
+            throw OrgValidation.validationError("Official email is required");
+        }
+
+        Employee existing = employeeRepository.findActiveByOfficialEmail(officialEmail).orElse(null);
+        if (existing != null) {
+            if (existing.getTenantUserId() == null) {
+                existing.linkTenantUser(tenantUserId, actorId);
+                employeeRepository.saveAndFlush(existing);
+            }
+            return existing;
+        }
+
+        String[] names = splitFullName(fullName);
+        Employee employee = new Employee(
+                tenantId,
+                employeeCodeGenerator.nextCode(tenantId, actorId),
+                names[0],
+                null,
+                names[1],
+                null,
+                null,
+                null,
+                null,
+                null,
+                officialEmail,
+                contactNumber,
+                LocalDate.now(),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                actorId);
+        employee.linkTenantUser(tenantUserId, actorId);
+        employeeRepository.saveAndFlush(employee);
+
+        auditService.recordSystem(tenantId, "EMPLOYEE_CREATED", "EMPLOYEE",
+                employee.getEmployeeId(), Map.of("employeeCode", employee.getEmployeeCode()));
+        return employee;
+    }
+
     public List<EmployeeSummaryResponse> myTeam(AuthenticatedUser principal) {
         UUID tenantId = auditActor.requireTenantId(principal);
         return transactionCallback.executeInTenant(tenantId, () -> {
@@ -165,7 +237,9 @@ public class EmployeeService {
                     EmpValidation.normalizeOptional(request.middleName()),
                     EmpValidation.normalizeName(request.lastName()),
                     request.dateOfBirth(),
-                    EmpValidation.normalizeGender(request.gender()),
+                    deriveLegacyGender(request),
+                    request.genderId(),
+                    request.maritalStatusId(),
                     EmpValidation.normalizeEmail(request.personalEmail()),
                     officialEmail,
                     EmpValidation.normalizeOptional(request.contactNumber()),
@@ -218,7 +292,9 @@ public class EmployeeService {
                     EmpValidation.normalizeOptional(request.middleName()),
                     EmpValidation.normalizeName(request.lastName()),
                     request.dateOfBirth(),
-                    EmpValidation.normalizeGender(request.gender()),
+                    deriveLegacyGender(request),
+                    request.genderId(),
+                    request.maritalStatusId(),
                     EmpValidation.normalizeEmail(request.personalEmail()),
                     officialEmail,
                     EmpValidation.normalizeOptional(request.contactNumber()),
@@ -303,6 +379,16 @@ public class EmployeeService {
                 .findActiveById(request.workLocationId()).isEmpty()) {
             throw OrgValidation.validationError("Work location does not exist in this tenant");
         }
+        if (request.genderId() != null && genderRepository.findById(request.genderId())
+                .filter(gender -> !gender.isDeleted() && gender.isActive()).isEmpty()) {
+            throw OrgValidation.validationError("Gender does not exist in the global masters");
+        }
+        if (request.maritalStatusId() != null && maritalStatusRepository
+                .findById(request.maritalStatusId())
+                .filter(status -> !status.isDeleted() && status.isActive()).isEmpty()) {
+            throw OrgValidation.validationError(
+                    "Marital status does not exist in the global masters");
+        }
         if (request.reportingManagerId() != null) {
             if (request.reportingManagerId().equals(employeeId)) {
                 throw OrgValidation.validationError("An employee cannot report to themselves");
@@ -336,9 +422,44 @@ public class EmployeeService {
         }
     }
 
+    /**
+     * Keeps the legacy gender column in step with the selected platform master
+     * so the existing CHECK constraint and exported reports keep working.
+     */
+    private String deriveLegacyGender(EmployeeRequest request) {
+        String legacy = EmpValidation.normalizeGender(request.gender());
+        if (request.genderId() == null) {
+            return legacy;
+        }
+        SysGender gender = genderRepository.findById(request.genderId())
+                .filter(value -> !value.isDeleted() && value.isActive())
+                .orElseThrow(() -> OrgValidation.validationError(
+                        "Gender does not exist in the global masters"));
+        String derived = switch (gender.getCode()) {
+            case "MALE" -> "MALE";
+            case "FEMALE" -> "FEMALE";
+            default -> "OTHER";
+        };
+        if (legacy != null && !legacy.equals(derived)) {
+            throw OrgValidation.validationError(
+                    "The legacy gender value does not match the selected gender");
+        }
+        return derived;
+    }
+
     private Employee loadActive(UUID employeeId) {
         return employeeRepository.findActiveById(employeeId)
                 .orElseThrow(() -> OrgValidation.notFound("Employee"));
+    }
+
+    /** First word becomes the first name; the remainder becomes the last name. */
+    private String[] splitFullName(String fullName) {
+        String normalized = EmpValidation.normalizeOptional(fullName);
+        if (normalized == null) {
+            return new String[]{"Tenant", "Administrator"};
+        }
+        String[] parts = normalized.split("\\s+", 2);
+        return new String[]{parts[0], parts.length > 1 ? parts[1] : ""};
     }
 
     private String normalizeCodeOrNull(String value) {

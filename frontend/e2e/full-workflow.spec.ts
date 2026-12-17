@@ -295,7 +295,7 @@ test.describe('@phase9 full workflow', () => {
     // 8. Employee checks in through the UI.
     await employeePage.goto('/login')
     await employeePage.getByLabel('Email').fill(employeeEmail)
-    await employeePage.getByLabel('Password').fill(EMPLOYEE_PASSWORD)
+    await employeePage.locator('#password').fill(EMPLOYEE_PASSWORD)
     await employeePage.getByRole('button', { name: 'Sign In' }).click()
     await expect(
       employeePage.locator('h1:has-text("Welcome,")')
@@ -343,11 +343,13 @@ test.describe('@phase9 full workflow', () => {
     expect(dashboardBody.attendanceToday.present).toBeGreaterThanOrEqual(1)
     expect(dashboardBody.leave.pendingApprovals).toBe(0)
     expect(dashboardBody.leave.approvedThisMonth).toBeGreaterThanOrEqual(1)
-    expect(dashboardBody.employees.totalEmployees).toBe(1)
+    // Phase 16: the registered administrator is auto-provisioned as an
+    // employee, so the created employee plus the administrator totals two.
+    expect(dashboardBody.employees.totalEmployees).toBe(2)
 
     await page.goto('/login')
     await page.getByLabel('Email').fill(tenantA.email)
-    await page.getByLabel('Password').fill(ADMIN_PASSWORD)
+    await page.locator('#password').fill(ADMIN_PASSWORD)
     await page.getByRole('button', { name: 'Sign In' }).click()
     await expect(
       page.locator(`h1:has-text("Welcome, ${tenantA.adminFullName}")`)
@@ -394,7 +396,7 @@ test.describe('@phase9 full workflow', () => {
 
     const tenantBAdmin = await get(request, '/dashboard/admin', tenantB.token)
     expect(tenantBAdmin.status()).toBe(200)
-    expect((await tenantBAdmin.json()).employees.totalEmployees).toBe(0)
+    expect((await tenantBAdmin.json()).employees.totalEmployees).toBe(1)
 
     await employeeContext.close()
   })

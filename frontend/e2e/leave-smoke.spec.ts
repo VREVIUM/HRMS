@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { navigateSidebar } from './support/sidebar'
 
 const API_BASE = 'http://localhost:8080/api/v1'
 const PASSWORD = 'StrongPass#2026'
@@ -66,27 +67,27 @@ test.describe('@smoke Phase 7 leave management', () => {
 
     await page.goto('/login')
     await page.getByLabel('Email').fill(email)
-    await page.getByLabel('Password').fill(PASSWORD)
+    await page.locator('#password').fill(PASSWORD)
     await page.click('button:has-text("Sign In")')
     await expect(page.locator('h1:has-text("Welcome, Leave Smoke Admin")')).toBeVisible({
       timeout: 10000,
     })
 
-    // Create an employee linked to the signed-in account for self-service.
-    await page.getByRole('link', { name: 'Employees', exact: true }).click()
+    // Rename the auto-provisioned administrator employee for self-service.
+    await navigateSidebar(page, 'Employees')
     await expect(page.locator('h1:has-text("Employees")')).toBeVisible()
-    await page.getByRole('link', { name: 'New employee' }).click()
-    await expect(page.locator('h1:has-text("New employee")')).toBeVisible()
+    await page.getByRole('link', { name: 'View', exact: true }).first().click()
+    await page.getByRole('button', { name: 'Edit employee' }).click()
+    await expect(page.getByLabel('First name *')).not.toHaveValue('')
     await page.getByLabel('First name *').fill('Smoke')
     await page.getByLabel('Last name *').fill('Leaver')
-    await page.getByLabel('Official email *').fill(email)
-    await page.getByRole('button', { name: 'Create employee' }).click()
+    await page.getByRole('button', { name: 'Save employee' }).click()
     await expect(page.locator('h1:has-text("Smoke Leaver")')).toBeVisible({
       timeout: 10000,
     })
 
     // Leave type.
-    await page.getByRole('link', { name: 'Leave Types', exact: true }).click()
+    await navigateSidebar(page, 'Leave Types')
     await expect(page.locator('h1:has-text("Leave Types")')).toBeVisible()
     await page.getByLabel('Code').fill('SMK')
     await page.getByLabel('Name').fill('Smoke Leave')
@@ -95,7 +96,7 @@ test.describe('@smoke Phase 7 leave management', () => {
     await expect(page.locator('td').getByText('Smoke Leave')).toBeVisible()
 
     // Effective from the start of the year so initialization can resolve it.
-    await page.getByRole('link', { name: 'Leave Policies', exact: true }).click()
+    await navigateSidebar(page, 'Leave Policies')
     await expect(page.locator('h1:has-text("Leave Policies")')).toBeVisible()
     await page.getByLabel('Leave type').selectOption({ label: 'SMK · Smoke Leave' })
     await page.getByLabel('Annual entitlement (days)').fill('5')
@@ -107,7 +108,7 @@ test.describe('@smoke Phase 7 leave management', () => {
 
     // Apply for a working day and then cancel the pending request.
     const leaveDate = nextWorkingDate()
-    await page.getByRole('link', { name: 'My Leave', exact: true }).click()
+    await navigateSidebar(page, 'My Leave')
     await expect(page.locator('h1:has-text("My Leave")')).toBeVisible()
     await page.getByLabel('Leave type').selectOption({ label: 'SMK · Smoke Leave' })
     await page.getByLabel('Start date').fill(leaveDate)
@@ -122,19 +123,20 @@ test.describe('@smoke Phase 7 leave management', () => {
     await expect(page.locator('td').getByText('Leave smoke test request')).toBeVisible()
 
     await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await page.getByRole('button', { name: 'Cancel request', exact: true }).click()
     await expect(page.locator('text=Leave request cancelled.')).toBeVisible({
       timeout: 10000,
     })
 
     // The approvals queue is reachable and empty once the only request is cancelled.
-    await page.getByRole('link', { name: 'Leave Approvals', exact: true }).click()
+    await navigateSidebar(page, 'Leave Approvals')
     await expect(page.locator('h1:has-text("Leave Approvals")')).toBeVisible()
     await expect(page.locator('text=No pending leave requests need review.')).toBeVisible({
       timeout: 10000,
     })
 
     // Initialize the year and record an auditable adjustment.
-    await page.getByRole('link', { name: 'Leave Balances', exact: true }).click()
+    await navigateSidebar(page, 'Leave Balances')
     await expect(page.locator('h1:has-text("Leave Balances")')).toBeVisible()
     await page.getByRole('button', { name: `Initialize ${year}` }).click()
     await expect(
@@ -144,7 +146,12 @@ test.describe('@smoke Phase 7 leave management', () => {
       timeout: 10000,
     })
 
-    await page.getByRole('button', { name: 'Adjust' }).click()
+    await page
+      .locator('tbody tr')
+      .filter({ has: page.getByRole('cell', { name: 'Smoke Leave', exact: true }) })
+      .first()
+      .getByRole('button', { name: 'Adjust' })
+      .click()
     await page.getByLabel('Days').fill('2')
     await page.getByLabel('Reason').fill('Leave smoke test adjustment')
     await page.getByRole('button', { name: 'Save adjustment' }).click()

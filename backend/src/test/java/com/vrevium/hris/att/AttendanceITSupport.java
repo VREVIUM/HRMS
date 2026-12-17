@@ -5,6 +5,8 @@ import com.vrevium.hris.auth.dto.LoginResponse;
 import com.vrevium.hris.auth.dto.TenantRegistrationRequest;
 import com.vrevium.hris.auth.dto.TenantRegistrationResponse;
 import com.vrevium.hris.support.AbstractPostgresIT;
+import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -27,6 +29,12 @@ import static org.assertj.core.api.Assertions.assertThat;
  * tests. Each concrete test class owns its PostgreSQL 17 container.
  */
 public abstract class AttendanceITSupport extends AbstractPostgresIT {
+
+    @Autowired
+    private TenantAwareTransactionCallback transactionCallback;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     protected static final String PASSWORD = "StrongPass#2026";
     protected static final UUID SYSTEM_ACTOR =
@@ -53,6 +61,7 @@ public abstract class AttendanceITSupport extends AbstractPostgresIT {
                 new HttpEntity<>(registration, jsonHeaders(null)),
                 TenantRegistrationResponse.class);
         assertThat(registered.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        markEmailVerified(registered.getBody().tenantId(), email, true);
 
         ResponseEntity<LoginResponse> login = restTemplate.exchange(
                 "/api/v1/auth/login",
@@ -69,6 +78,19 @@ public abstract class AttendanceITSupport extends AbstractPostgresIT {
                 email,
                 slug,
                 organizationName);
+    }
+
+    /**
+     * Integration fixtures skip the out-of-band verification click, so the
+     * registered tenant admin is marked verified before sign-in. AuthFlowIT
+     * exercises the real unverified-login rejection.
+     */
+    private void markEmailVerified(UUID tenantId, String email, boolean verified) {
+        transactionCallback.executeInTenant(tenantId, () -> jdbcTemplate.update("""
+                UPDATE vrmhr_tenant.tenant_users
+                SET email_verified = ?
+                WHERE tenant_id = ? AND lower(email) = lower(?)
+                """, verified, tenantId, email));
     }
 
     protected Session login(String email) {

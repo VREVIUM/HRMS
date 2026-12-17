@@ -19,7 +19,7 @@ public interface TeamRepository extends JpaRepository<Team, UUID> {
     @Query("""
             select t from Team t
             where t.isDeleted = false
-              and (:q is null
+              and (coalesce(:q, '') = ''
                    or lower(t.teamName) like :q
                    or lower(t.teamCode) like :q)
               and (:departmentId is null or t.departmentId = :departmentId)

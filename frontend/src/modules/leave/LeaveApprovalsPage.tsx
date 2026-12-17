@@ -123,6 +123,19 @@ export function LeaveApprovalsPage() {
       render: (request) => request.reason,
     },
     {
+      key: 'stage',
+      header: 'Approval stage',
+      render: (request) =>
+        request.currentStageName ? (
+          <span className="text-sm text-text-secondary">
+            Stage {request.currentStageOrder ?? 1} · {request.currentStageName}
+            {request.currentApproverName ? ` (${request.currentApproverName})` : ''}
+          </span>
+        ) : (
+          '—'
+        ),
+    },
+    {
       key: 'appliedAt',
       header: 'Applied',
       sortable: true,
@@ -206,6 +219,19 @@ export function LeaveApprovalsPage() {
             <p className="text-sm text-text-secondary">
               <span className="font-medium">Reason:</span> {selected.reason}
             </p>
+            {selected.currentStageName && (
+              <p className="rounded-lg bg-surface-muted p-3 text-sm text-text-secondary">
+                <span className="font-medium text-text-primary">
+                  Stage {selected.currentStageOrder ?? 1} · {selected.currentStageName}
+                </span>
+                {selected.currentApproverName
+                  ? ` · Awaiting ${selected.currentApproverName}`
+                  : ''}
+                {selected.canReview
+                  ? '. You can act on this stage as an administrator or assigned approver.'
+                  : '. You are not the assigned approver for this stage.'}
+              </p>
+            )}
             <TextAreaField
               label="Review remarks"
               name="reviewRemarks"
@@ -216,7 +242,7 @@ export function LeaveApprovalsPage() {
             <div className="flex flex-wrap gap-3">
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || selected.canReview === false}
                 onClick={() => {
                   approveMutation.mutate({
                     requestId: selected.leaveRequestId,
@@ -229,7 +255,7 @@ export function LeaveApprovalsPage() {
               </button>
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || selected.canReview === false}
                 onClick={() => {
                   rejectMutation.mutate({
                     requestId: selected.leaveRequestId,

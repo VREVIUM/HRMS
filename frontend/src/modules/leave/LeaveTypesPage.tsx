@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
+import { api } from '../../services/api'
 import { useAuth } from '../../auth/AuthContext'
 import { RequirePermission } from '../../components/RequirePermission'
 import { useConfirm } from '../../components/ui/useConfirm'
@@ -14,6 +15,7 @@ import { createLeaveType, deleteLeaveType, fetchLeaveTypes, updateLeaveType } fr
 import type { LeaveType } from './types'
 import { Badge } from '../../components/ui/Badge'
 import { Card } from '../../components/ui/Card'
+import { Button } from '../../components/ui/Button'
 import { DataTable, type Column } from '../../components/ui/DataTable'
 
 const typeSchema = z.object({
@@ -127,6 +129,30 @@ export function LeaveTypesPage() {
     },
   })
 
+  const importMutation = useMutation({
+    mutationFn: async () => {
+      const response = await api.post<{ inserted: number; skipped: number }>(
+        '/leave/types/import-platform-defaults'
+      )
+      return response.data
+    },
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ['leave-types'] })
+      queryClient.invalidateQueries({ queryKey: ['leave-policies'] })
+      push({
+        tone: 'success',
+        title: `${result.inserted} leave types imported.`,
+        description:
+          result.skipped > 0
+            ? `${result.skipped} already existed and were left unchanged.`
+            : undefined,
+      })
+    },
+    onError: (error) => {
+      notifyFailure(error, 'Unable to import platform defaults.', setFormError)
+    },
+  })
+
   const deleteMutation = useMutation({
     mutationFn: deleteLeaveType,
     onSuccess: () => {
@@ -165,20 +191,21 @@ export function LeaveTypesPage() {
       align: 'right',
       render: (type) =>
         canWrite ? (
-          <div className="flex justify-end gap-3">
-            <button
-              type="button"
+          <div className="flex justify-end gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => {
                 setEditing(type)
                 setFormError(null)
                 setSuccessMessage(null)
               }}
-              className="text-brand-blue hover:underline"
             >
               Edit
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
               onClick={async () => {
                 const confirmed = await confirm({
                   title: 'Delete leave type?',
@@ -190,10 +217,9 @@ export function LeaveTypesPage() {
                   deleteMutation.mutate(type.leaveTypeId)
                 }
               }}
-              className="text-red-700 hover:underline"
             >
               Delete
-            </button>
+            </Button>
           </div>
         ) : null,
     },
@@ -201,9 +227,34 @@ export function LeaveTypesPage() {
 
   return (
     <RequirePermission permission="LEAVE_TYPE_READ">
-      <div className="max-w-5xl mx-auto space-y-4">
+      <div className="space-y-4">
         {dialog}
-        <PageHeader title="Leave Types" description="Configure the leave categories available to employees, including paid and unpaid classifications." />
+        <PageHeader
+          title="Leave Types"
+          description="Configure the leave categories available to employees. Annual entitlement is set per type on the Leave Policies page."
+          meta={
+            <span>
+              Looking for annual entitlement, carry-forward or approval rules? Open{' '}
+              <a
+                href="/dashboard/leave/policies"
+                className="font-medium text-brand-blue hover:underline"
+              >
+                Leave Policies
+              </a>.
+            </span>
+          }
+          actions={
+            canWrite ? (
+              <Button
+                variant="secondary"
+                loading={importMutation.isPending}
+                onClick={() => importMutation.mutate()}
+              >
+                Import platform defaults
+              </Button>
+            ) : undefined
+          }
+        />
 
         {canWrite && (
           <Card as="form"
@@ -220,16 +271,16 @@ export function LeaveTypesPage() {
                 {editing ? `Edit leave type · ${editing.leaveTypeCode}` : 'New leave type'}
               </h2>
               {editing && (
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="sm"
                   onClick={() => {
                     setEditing(null)
                     setFormError(null)
                   }}
-                  className="text-sm text-text-secondary hover:underline"
                 >
                   Cancel edit
-                </button>
+                </Button>
               )}
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -284,13 +335,9 @@ export function LeaveTypesPage() {
                 {formError}
               </div>
             )}
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-60"
-            >
+            <Button type="submit" loading={isSubmitting}>
               {editing ? 'Save changes' : 'Create leave type'}
-            </button>
+            </Button>
           </Card>
         )}
 
@@ -302,7 +349,19 @@ export function LeaveTypesPage() {
           error={typesQuery.isError ? typesQuery.error : undefined}
           onRetry={() => typesQuery.refetch()}
           caption="Leave types"
-          empty={{ title: 'No leave types configured yet.' }}
+          empty={{
+            title: 'No leave types configured yet.',
+            description: 'Start from the platform baseline or create a custom type.',
+            action:
+              canWrite
+                ? {
+                    label: importMutation.isPending
+                      ? 'Importing...'
+                      : 'Import platform defaults',
+                    onClick: () => importMutation.mutate(),
+                  }
+                : undefined,
+          }}
         />
       </div>
     </RequirePermission>

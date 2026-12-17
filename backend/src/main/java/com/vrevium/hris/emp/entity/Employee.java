@@ -41,6 +41,12 @@ public class Employee extends BaseTenantEntity {
     @Column(name = "gender", length = 20)
     private String gender;
 
+    @Column(name = "gender_id")
+    private UUID genderId;
+
+    @Column(name = "marital_status_id")
+    private UUID maritalStatusId;
+
     @Column(name = "personal_email", length = 255)
     private String personalEmail;
 
@@ -95,6 +101,8 @@ public class Employee extends BaseTenantEntity {
             String lastName,
             LocalDate dateOfBirth,
             String gender,
+            UUID genderId,
+            UUID maritalStatusId,
             String personalEmail,
             String officialEmail,
             String contactNumber,
@@ -116,6 +124,8 @@ public class Employee extends BaseTenantEntity {
         this.lastName = lastName;
         this.dateOfBirth = dateOfBirth;
         this.gender = gender;
+        this.genderId = genderId;
+        this.maritalStatusId = maritalStatusId;
         this.personalEmail = personalEmail;
         this.officialEmail = officialEmail;
         this.contactNumber = contactNumber;
@@ -138,6 +148,8 @@ public class Employee extends BaseTenantEntity {
             String lastName,
             LocalDate dateOfBirth,
             String gender,
+            UUID genderId,
+            UUID maritalStatusId,
             String personalEmail,
             String officialEmail,
             String contactNumber,
@@ -157,6 +169,8 @@ public class Employee extends BaseTenantEntity {
         this.lastName = lastName;
         this.dateOfBirth = dateOfBirth;
         this.gender = gender;
+        this.genderId = genderId;
+        this.maritalStatusId = maritalStatusId;
         this.personalEmail = personalEmail;
         this.officialEmail = officialEmail;
         this.contactNumber = contactNumber;
@@ -213,6 +227,14 @@ public class Employee extends BaseTenantEntity {
 
     public String getGender() {
         return gender;
+    }
+
+    public UUID getGenderId() {
+        return genderId;
+    }
+
+    public UUID getMaritalStatusId() {
+        return maritalStatusId;
     }
 
     public String getPersonalEmail() {

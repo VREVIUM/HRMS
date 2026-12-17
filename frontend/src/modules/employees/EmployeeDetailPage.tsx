@@ -15,6 +15,10 @@ import { EmployeeHistoryTimeline } from './EmployeeHistoryTimeline'
 import { EmployeeProfileCard } from './EmployeeProfileCard'
 import { EmployeeSubresources } from './EmployeeSubresources'
 import { EmployeeShiftPanel } from '../shifts/EmployeeShiftPanel'
+import {
+  EmployeeAttendancePanel,
+  EmployeeLeavePanel,
+} from './EmployeeAttendanceLeavePanels'
 import { EmployeeUserAccountPanel } from './EmployeeUserAccountPanel'
 import {
   EmployeeBankSection,
@@ -27,6 +31,9 @@ import {
   EmployeeLifecycleSection,
 } from './EmployeeLifecyclePanel'
 import { Card } from '../../components/ui/Card'
+import { ErrorState } from '../../components/ui/ErrorState'
+import { SkeletonText } from '../../components/ui/Skeleton'
+import { SelectField } from '../../components/FormFields'
 
 function allowedTransitions(current: EmploymentStatus): EmploymentStatus[] {
   switch (current) {
@@ -53,6 +60,8 @@ export function EmployeeDetailPage() {
   const canReadShift =
     (user?.permissions.includes('SHIFT_ASSIGNMENT_READ') ?? false) ||
     (user?.permissions.includes('SHIFT_SELF_READ') ?? false)
+  const canReadAttendance = user?.permissions.includes('ATTENDANCE_READ') ?? false
+  const canReadLeave = user?.permissions.includes('LEAVE_REQUEST_READ') ?? false
   const hasAny = (permissions: string[]) =>
     permissions.some((permission) => user?.permissions.includes(permission) ?? false)
   const canReadRecords = hasAny([
@@ -76,11 +85,25 @@ export function EmployeeDetailPage() {
 
   const { confirm, dialog } = useConfirm()
   const requestedTab = searchParams.get('tab')
-  const activeTab: 'overview' | 'history' | 'shift' | RecordTab =
+  const activeTab:
+    | 'overview'
+    | 'history'
+    | 'shift'
+    | 'attendance'
+    | 'leave'
+    | RecordTab =
     requestedTab === 'history' ||
     (requestedTab === 'shift' && canReadShift) ||
+    (requestedTab === 'attendance' && canReadAttendance) ||
+    (requestedTab === 'leave' && canReadLeave) ||
     (isRecordTab(requestedTab) && canReadRecords && (requestedTab !== 'exit' || canWrite))
-      ? requestedTab
+      ? (requestedTab as
+          | 'overview'
+          | 'history'
+          | 'shift'
+          | 'attendance'
+          | 'leave'
+          | RecordTab)
       : 'overview'
   const setActiveTab = (tab: string) => {
     setSearchParams(tab === 'overview' ? {} : { tab }, { replace: true })
@@ -132,7 +155,7 @@ export function EmployeeDetailPage() {
     <RequireAnyPermission
       permissions={['EMPLOYEE_READ', 'EMPLOYEE_READ_SELF', 'EMPLOYEE_READ_TEAM']}
     >
-      <div className="max-w-5xl mx-auto space-y-4">
+      <div className="space-y-4">
         <div>
           <Link to="/dashboard/employees" className="text-sm text-brand-blue hover:underline">
             ← Back to employees
@@ -140,22 +163,21 @@ export function EmployeeDetailPage() {
         </div>
 
         {employeeQuery.isLoading && (
-          <Card className="p-6 text-text-secondary" padded={false}>
-            Loading employee...
+          <Card className="p-6" padded={false}>
+            <div role="status" aria-busy="true">
+              <SkeletonText lines={8} />
+              <span className="sr-only">Loading employee…</span>
+            </div>
           </Card>
         )}
 
         {employeeQuery.isError && (
-          <Card className="p-6" padded={false}>
-            <p className="text-red-700 text-sm">Unable to load this employee.</p>
-            <button
-              type="button"
-              onClick={() => employeeQuery.refetch()}
-              className="mt-3 px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90"
-            >
-              Retry
-            </button>
-          </Card>
+          <ErrorState
+            error={employeeQuery.error}
+            fallback="Unable to load this employee."
+            fallbackForUnknownError
+            onRetry={() => employeeQuery.refetch()}
+          />
         )}
 
         {employeeQuery.data && (
@@ -212,31 +234,26 @@ export function EmployeeDetailPage() {
 
             {canChangeStatus && allowedTransitions(employeeQuery.data.employmentStatus).length > 0 && (
               <Card className="p-4 flex flex-col gap-2 sm:flex-row sm:items-end" padded={false}>
-                <label className="block text-sm font-medium text-text-secondary sm:w-64">
-                  Change employment status
-                  <select
+                <div className="sm:w-64">
+                  <SelectField
+                    label="Change employment status"
+                    name="employment-status"
                     value={nextStatus}
-                    onChange={(event) => setNextStatus(event.target.value)}
-                    className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
-                  >
-                    <option value="">Select a status</option>
-                    {allowedTransitions(employeeQuery.data.employmentStatus).map((status) => (
-                      <option key={status} value={status}>
-                        {status.replaceAll('_', ' ')}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button
+                    options={allowedTransitions(employeeQuery.data.employmentStatus).map(
+                      (status) => ({ value: status, label: status.replaceAll('_', ' ') })
+                    )}
+                    placeholder="Select a status"
+                    onChange={setNextStatus}
+                  />
+                </div>
+                <Button
                   type="button"
-                  disabled={!nextStatus || statusMutation.isPending}
-                  onClick={() =>
-                    statusMutation.mutate(nextStatus as EmploymentStatus)
-                  }
-                  className="px-3 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-50"
+                  disabled={!nextStatus}
+                  loading={statusMutation.isPending}
+                  onClick={() => statusMutation.mutate(nextStatus as EmploymentStatus)}
                 >
                   Update status
-                </button>
+                </Button>
               </Card>
             )}
 
@@ -248,6 +265,8 @@ export function EmployeeDetailPage() {
                 { id: 'overview', label: 'Overview' },
                 { id: 'history', label: 'History' },
                 ...(canReadShift ? [{ id: 'shift', label: 'Shift' }] : []),
+                ...(canReadAttendance ? [{ id: 'attendance', label: 'Attendance' }] : []),
+                ...(canReadLeave ? [{ id: 'leave', label: 'Leave' }] : []),
                 ...(canReadRecords
                   ? [
                       { id: 'education', label: 'Education' },
@@ -338,6 +357,18 @@ export function EmployeeDetailPage() {
                   employeeId={employeeQuery.data.employeeId}
                   canWrite={canWrite}
                 />
+              </div>
+            )}
+
+            {activeTab === 'attendance' && canReadAttendance && (
+              <div role="tabpanel" id="panel-attendance" aria-labelledby="tab-attendance">
+                <EmployeeAttendancePanel employeeId={employeeQuery.data.employeeId} />
+              </div>
+            )}
+
+            {activeTab === 'leave' && canReadLeave && (
+              <div role="tabpanel" id="panel-leave" aria-labelledby="tab-leave">
+                <EmployeeLeavePanel employeeId={employeeQuery.data.employeeId} />
               </div>
             )}
 

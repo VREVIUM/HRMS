@@ -9,6 +9,7 @@ public record AuditEventResponse(
         UUID tenantId,
         UUID actorUserId,
         String actorType,
+        String actorName,
         String action,
         String entityType,
         UUID entityId,

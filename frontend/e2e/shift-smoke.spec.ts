@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { navigateSidebar } from './support/sidebar'
 
 const API_BASE = 'http://localhost:8080/api/v1'
 const PASSWORD = 'StrongPass#2026'
@@ -7,9 +8,8 @@ const PASSWORD = 'StrongPass#2026'
  * Local-only Phase 5 smoke test. Tagged @smoke and not CI-gated.
  *
  * Requires the backend on :8080 with the dev profile (email capture enabled).
- * The employee uses the administrator's sign-in email as its official email so
- * the self-service /shifts/me view resolves without tenant-user provisioning,
- * which is still outside the current phase scope.
+ * Registration auto-provisions the administrator's employee profile, so the
+ * test renames that profile and assigns the shift to it.
  */
 test.describe('@smoke Phase 5 shift management', () => {
   test('creates an overnight shift, assigns it and reads it on My Shift', async ({
@@ -53,14 +53,14 @@ test.describe('@smoke Phase 5 shift management', () => {
 
     await page.goto('/login')
     await page.getByLabel('Email').fill(email)
-    await page.getByLabel('Password').fill(PASSWORD)
+    await page.locator('#password').fill(PASSWORD)
     await page.click('button:has-text("Sign In")')
     await expect(page.locator('h1:has-text("Welcome, Shift Smoke Admin")')).toBeVisible({
       timeout: 10000,
     })
 
     // Create an overnight shift through the management UI.
-    await page.getByRole('link', { name: 'Shifts', exact: true }).click()
+    await navigateSidebar(page, 'Shifts')
     await expect(page.locator('h1:has-text("Shifts")')).toBeVisible()
     await page.getByRole('link', { name: 'New shift' }).click()
     await expect(page.locator('h1:has-text("New shift")')).toBeVisible()
@@ -79,15 +79,16 @@ test.describe('@smoke Phase 5 shift management', () => {
       page.locator('text=Monday, Tuesday, Wednesday, Thursday, Friday')
     ).toBeVisible()
 
-    // Create an employee linked to the signed-in account for self-service.
-    await page.getByRole('link', { name: 'Employees', exact: true }).click()
+    // Rename the auto-provisioned administrator employee, then assign the
+    // shift to it from its detail page.
+    await navigateSidebar(page, 'Employees')
     await expect(page.locator('h1:has-text("Employees")')).toBeVisible()
-    await page.getByRole('link', { name: 'New employee' }).click()
-    await expect(page.locator('h1:has-text("New employee")')).toBeVisible()
+    await page.getByRole('link', { name: 'View', exact: true }).first().click()
+    await page.getByRole('button', { name: 'Edit employee' }).click()
+    await expect(page.getByLabel('First name *')).not.toHaveValue('')
     await page.getByLabel('First name *').fill('Smoke')
     await page.getByLabel('Last name *').fill('Shifter')
-    await page.getByLabel('Official email *').fill(email)
-    await page.getByRole('button', { name: 'Create employee' }).click()
+    await page.getByRole('button', { name: 'Save employee' }).click()
     await expect(page.locator('h1:has-text("Smoke Shifter")')).toBeVisible({
       timeout: 10000,
     })
@@ -95,7 +96,7 @@ test.describe('@smoke Phase 5 shift management', () => {
     // Assign the shift from the employee shift panel.
     await page.getByRole('tab', { name: 'Shift' }).click()
     await expect(page.locator('h2:has-text("Shift")')).toBeVisible()
-    const shiftPanel = page.locator('#employee-shift-panel')
+    const shiftPanel = page.getByRole('tabpanel', { name: 'Shift' })
     await shiftPanel
       .getByLabel('Shift')
       .selectOption({ label: 'SMOKE - Smoke Night Shift' })
@@ -106,7 +107,7 @@ test.describe('@smoke Phase 5 shift management', () => {
     await expect(page.locator('text=Ends next day at 06:00')).toBeVisible()
 
     // Self-service page resolves the same assignment for the signed-in user.
-    await page.getByRole('link', { name: 'My Shift', exact: true }).click()
+    await navigateSidebar(page, 'My Shift')
     await expect(page.locator('h1:has-text("My Shift")')).toBeVisible()
     await expect(page.locator('text=Smoke Night Shift').first()).toBeVisible()
     await expect(page.locator('text=10:00 PM - 06:00 AM (next day)')).toBeVisible()

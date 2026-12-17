@@ -192,6 +192,34 @@ public class PlatformMasterDataController {
     }
 
     // ------------------------------------------------------------------
+    // Document categories
+    // ------------------------------------------------------------------
+
+    @GetMapping("/document-categories")
+    @PreAuthorize(PLATFORM + " or hasAuthority('EMPLOYEE_READ')")
+    public List<MasterResponse> listDocumentCategories() {
+        return masterDataService.listDocumentCategories();
+    }
+
+    @PostMapping("/document-categories")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize(PLATFORM)
+    public MasterResponse createDocumentCategory(
+            @Valid @RequestBody MasterRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return masterDataService.createDocumentCategory(request, principal.userId());
+    }
+
+    @PutMapping("/document-categories/{id}")
+    @PreAuthorize(PLATFORM)
+    public MasterResponse updateDocumentCategory(
+            @PathVariable UUID id,
+            @Valid @RequestBody MasterRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return masterDataService.updateDocumentCategory(id, request, principal.userId());
+    }
+
+    // ------------------------------------------------------------------
     // Genders
     // ------------------------------------------------------------------
 

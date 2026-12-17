@@ -42,20 +42,25 @@ public class PlatformAdminPasswordBootstrap implements CommandLineRunner {
     @Override
     public void run(String... args) {
         String password = environment.getProperty("APP_PLATFORM_ADMIN_PASSWORD");
-        boolean placeholderPresent = platformUserRepository.existsByPasswordHash(
-                PlatformAdminSeedGuard.PLACEHOLDER_PASSWORD_HASH);
-
-        if (!placeholderPresent) {
-            return;
-        }
 
         if (StringUtils.hasText(password)) {
+            // The environment secret is authoritative on every startup. This
+            // keeps a seeded or previously rotated hash from diverging from the
+            // deployment's declared credential (V71 replaced the placeholder).
             PlatformUser platformUser = platformUserRepository.findFirstByOrderByCreatedAtAsc()
                     .orElseThrow(() -> new IllegalStateException(
                             "Platform administrator seed row is missing"));
-            platformUser.changePasswordHash(passwordEncoder.encode(password));
-            platformUserRepository.saveAndFlush(platformUser);
-            log.info("platform admin password initialized from env");
+            if (!passwordEncoder.matches(password, platformUser.getPasswordHash())) {
+                platformUser.changePasswordHash(passwordEncoder.encode(password));
+                platformUserRepository.saveAndFlush(platformUser);
+                log.info("platform admin password synchronized from env");
+            }
+            return;
+        }
+
+        boolean placeholderPresent = platformUserRepository.existsByPasswordHash(
+                PlatformAdminSeedGuard.PLACEHOLDER_PASSWORD_HASH);
+        if (!placeholderPresent) {
             return;
         }
 

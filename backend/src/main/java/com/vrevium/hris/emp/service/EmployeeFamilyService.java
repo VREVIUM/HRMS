@@ -9,6 +9,8 @@ import com.vrevium.hris.emp.entity.EmployeeFamily;
 import com.vrevium.hris.emp.repository.EmployeeFamilyRepository;
 import com.vrevium.hris.emp.repository.EmployeeRepository;
 import com.vrevium.hris.org.validation.OrgValidation;
+import com.vrevium.hris.platform.repository.SysGenderRepository;
+import com.vrevium.hris.platform.repository.SysMaritalStatusRepository;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.security.encryption.EncryptionService;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
@@ -36,6 +38,8 @@ public class EmployeeFamilyService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final AuditService auditService;
+    private final SysGenderRepository genderRepository;
+    private final SysMaritalStatusRepository maritalStatusRepository;
 
     public EmployeeFamilyService(EmployeeFamilyRepository familyRepository,
                                  EmployeeRepository employeeRepository,
@@ -43,7 +47,9 @@ public class EmployeeFamilyService {
                                  EncryptionService encryptionService,
                                  TenantAwareTransactionCallback transactionCallback,
                                  AuditActor auditActor,
-                                 AuditService auditService) {
+                                 AuditService auditService,
+                                 SysGenderRepository genderRepository,
+                                 SysMaritalStatusRepository maritalStatusRepository) {
         this.familyRepository = familyRepository;
         this.employeeRepository = employeeRepository;
         this.accessGuard = accessGuard;
@@ -51,6 +57,8 @@ public class EmployeeFamilyService {
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
         this.auditService = auditService;
+        this.genderRepository = genderRepository;
+        this.maritalStatusRepository = maritalStatusRepository;
     }
 
     public List<FamilyResponse> list(UUID employeeId, AuthenticatedUser principal) {
@@ -76,6 +84,7 @@ public class EmployeeFamilyService {
             throw OrgValidation.validationError("An id value is required with an id type");
         }
         validateIdValue(idType, idValue);
+        validatePlatformReferences(request);
         Map<String, Object> nomination = nomination(request.nominationDetails());
         return transactionCallback.executeInTenant(tenantId, () -> {
             loadReadable(employeeId, principal);
@@ -102,6 +111,7 @@ public class EmployeeFamilyService {
         String relation = normalizeRelation(request.relation());
         String idType = normalizeIdTypeOrNull(request.idType());
         validateIdValue(idType, optional(request.idValue()));
+        validatePlatformReferences(request);
         Map<String, Object> nomination = nomination(request.nominationDetails());
         return transactionCallback.executeInTenant(tenantId, () -> {
             loadReadable(employeeId, principal);
@@ -145,6 +155,19 @@ public class EmployeeFamilyService {
                     Map.of("employeeId", employeeId.toString()));
             return null;
         });
+    }
+
+    private void validatePlatformReferences(FamilyRequest request) {
+        if (request.genderId() != null && genderRepository.findById(request.genderId())
+                .filter(gender -> !gender.isDeleted() && gender.isActive()).isEmpty()) {
+            throw OrgValidation.validationError("Gender does not exist in the global masters");
+        }
+        if (request.maritalStatusId() != null && maritalStatusRepository
+                .findById(request.maritalStatusId())
+                .filter(status -> !status.isDeleted() && status.isActive()).isEmpty()) {
+            throw OrgValidation.validationError(
+                    "Marital status does not exist in the global masters");
+        }
     }
 
     private Employee loadReadable(UUID employeeId, AuthenticatedUser principal) {

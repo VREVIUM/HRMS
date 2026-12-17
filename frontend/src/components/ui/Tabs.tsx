@@ -61,7 +61,7 @@ export function Tabs({ tabs, value, onChange, ariaLabel = 'Sections' }: TabsProp
               }
             }}
             onClick={() => onChange(tab.id)}
-            className={`-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
+            className={`-mb-px inline-flex items-center gap-2 rounded-t border-b-2 px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue ${
               selected
                 ? 'border-brand-blue text-brand-blue'
                 : 'border-transparent text-text-secondary hover:text-text-primary'

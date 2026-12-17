@@ -22,6 +22,7 @@ import {
   currentYear,
   formatDays,
   formatLeaveDate,
+  formatLeaveDateTime,
   LEAVE_STATUS_CLASSES,
   LEAVE_STATUS_LABELS,
 } from './format'
@@ -266,7 +267,10 @@ export function MyLeavePage() {
     {
       key: 'applied',
       header: 'Applied',
-      render: (request) => formatLeaveDate(request.appliedAt),
+      // appliedAt is an instant, not a date-only value. Format it with the
+      // browser timezone so a request made after 05:30 IST does not render
+      // with the previous UTC day.
+      render: (request) => formatLeaveDateTime(request.appliedAt),
     },
     {
       key: 'actions',

@@ -29,5 +29,9 @@ public record LeaveRequestResponse(
         UUID cancelledBy,
         String cancellationReason,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        Integer currentStageOrder,
+        String currentStageName,
+        String currentApproverName,
+        boolean canReview) {
 }

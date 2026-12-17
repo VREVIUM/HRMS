@@ -24,6 +24,8 @@ export const adminDashboardFixture = {
   setupProgress: {
     employees: 40,
     departments: 4,
+    designations: 8,
+    workLocations: 2,
     leaveTypes: 3,
     shifts: 2,
   },

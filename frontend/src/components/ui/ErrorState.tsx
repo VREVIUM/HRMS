@@ -15,6 +15,12 @@ export interface ErrorStateProps {
   onRetry?: () => void
   /** Row-in-table variant: no large padding, no icon column. */
   compact?: boolean
+  /**
+   * Use `fallback` for a non-API runtime error. Pages that used to render a
+   * fixed friendly message before adopting ErrorState set this so a network
+   * failure never leaks its internal message into the UI.
+   */
+  fallbackForUnknownError?: boolean
 }
 
 /**
@@ -22,9 +28,16 @@ export interface ErrorStateProps {
  * `correlationId` when present so a support report contains the same id the
  * backend logged (BE-003).
  */
-export function ErrorState({ error, fallback = 'Unable to load this data.', onRetry, compact }: ErrorStateProps) {
+export function ErrorState({
+  error,
+  fallback = 'Unable to load this data.',
+  onRetry,
+  compact,
+  fallbackForUnknownError = false,
+}: ErrorStateProps) {
   const body = isAxiosError(error) ? (error.response?.data as ErrorBody | undefined) : undefined
-  const message = apiErrorMessage(error, fallback)
+  const message =
+    fallbackForUnknownError && !isAxiosError(error) ? fallback : apiErrorMessage(error, fallback)
   const details = [body?.code, body?.correlationId ? `ref ${body.correlationId}` : undefined]
     .filter(Boolean)
     .join(' · ')

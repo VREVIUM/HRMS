@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { navigateSidebar } from './support/sidebar'
 
 const API_BASE = 'http://localhost:8080/api/v1'
 const PASSWORD = 'StrongPass#2026'
@@ -53,20 +54,20 @@ test.describe('@smoke Phase 4 organization and core HR', () => {
 
     await page.goto('/login')
     await page.getByLabel('Email').fill(email)
-    await page.getByLabel('Password').fill(PASSWORD)
+    await page.locator('#password').fill(PASSWORD)
     await page.click('button:has-text("Sign In")')
     await expect(page.locator('h1:has-text("Welcome, Org Smoke Admin")')).toBeVisible({
       timeout: 10000,
     })
 
     // Organization profile is provisioned during registration.
-    await page.getByRole('link', { name: 'Profile', exact: true }).click()
+    await navigateSidebar(page, 'Organization Profile')
     await expect(page.locator('h1:has-text("Organization Profile")')).toBeVisible()
     await expect(page.getByLabel('Legal name')).toHaveValue(organizationName)
     await expect(page.getByLabel('Employee code prefix')).toHaveValue('VRE')
 
     // Create a department.
-    await page.getByRole('link', { name: 'Departments', exact: true }).click()
+    await navigateSidebar(page, 'Departments')
     await expect(page.locator('h1:has-text("Departments")')).toBeVisible()
     await page.getByRole('button', { name: 'New department' }).click()
     await page.getByLabel('Department code *').fill('ENG')
@@ -74,29 +75,30 @@ test.describe('@smoke Phase 4 organization and core HR', () => {
     await page.getByRole('button', { name: 'Save' }).click()
     await expect(page.getByRole('cell', { name: 'Engineering', exact: true })).toBeVisible()
 
-    // Create an employee whose official email matches the signed-in user.
-    await page.getByRole('link', { name: 'Employees', exact: true }).click()
+    // Rename the auto-provisioned administrator employee (its official email
+    // is already the signed-in user) and assign the new department.
+    await navigateSidebar(page, 'Employees')
     await expect(page.locator('h1:has-text("Employees")')).toBeVisible()
-    await page.getByRole('link', { name: 'New employee' }).click()
-    await expect(page.locator('h1:has-text("New employee")')).toBeVisible()
+    await page.getByRole('link', { name: 'View', exact: true }).first().click()
+    await page.getByRole('button', { name: 'Edit employee' }).click()
+    await expect(page.getByLabel('First name *')).not.toHaveValue('')
     await page.getByLabel('First name *').fill('Smoke')
     await page.getByLabel('Last name *').fill('Employee')
-    await page.getByLabel('Official email *').fill(email)
     await page.getByLabel('Department').selectOption({ label: 'ENG · Engineering' })
-    await page.getByRole('button', { name: 'Create employee' }).click()
+    await page.getByRole('button', { name: 'Save employee' }).click()
 
     await expect(page.locator('h1:has-text("Smoke Employee")')).toBeVisible({
       timeout: 10000,
     })
-    await expect(page.locator('text=VRE-0001')).toBeVisible()
+    await expect(page.getByText('VRE-0001', { exact: true })).toBeVisible()
 
     // The employee record is visible through the self-service endpoint.
-    await page.getByRole('link', { name: 'My Profile', exact: true }).click()
+    await navigateSidebar(page, 'My Profile')
     await expect(page.locator('h1:has-text("Smoke Employee")')).toBeVisible()
     await expect(page.locator(`text=${email}`).first()).toBeVisible()
 
     // The directory list remains free of private fields.
-    await page.getByRole('link', { name: 'Employees', exact: true }).click()
+    await navigateSidebar(page, 'Employees')
     await expect(page.getByRole('cell', { name: /Smoke Employee/ })).toBeVisible()
     await expect(page.locator('text=Date of birth')).toHaveCount(0)
   })

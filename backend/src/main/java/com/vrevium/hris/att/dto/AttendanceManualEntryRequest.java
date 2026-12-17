@@ -13,5 +13,7 @@ public record AttendanceManualEntryRequest(
         @NotNull String status,
         LocalDateTime checkInAt,
         LocalDateTime checkOutAt,
+        UUID checkInPunchTypeId,
+        UUID checkOutPunchTypeId,
         @Size(max = 1000) String remarks) {
 }

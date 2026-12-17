@@ -4,6 +4,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
+import java.util.UUID;
+
 public record BranchRequest(
         @NotBlank @Size(max = 40) String branchCode,
         @NotBlank @Size(max = 150) String branchName,
@@ -14,6 +16,9 @@ public record BranchRequest(
         @Pattern(regexp = "^$|^[1-9][0-9]{5}$", message = "PIN code must be 6 digits and cannot start with 0")
         String pinCode,
         @Size(min = 2, max = 2) String country,
-        @Size(max = 50) String timezone
+        @Size(max = 50) String timezone,
+        UUID countryId,
+        UUID stateId,
+        UUID cityId
 ) {
 }

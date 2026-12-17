@@ -1,4 +1,5 @@
 import type { Branch } from '../../types/org'
+import { GeographyFields } from './GeographyFields'
 import { OrgMasterDataPage } from './OrgMasterDataPage'
 
 const pinCodeValidation = (value: string) =>
@@ -71,7 +72,15 @@ export function BranchesPage() {
           maxLength: 50,
           hint: 'For example Asia/Kolkata',
         },
+        { name: 'countryId', label: 'Country id', hidden: true },
+        { name: 'stateId', label: 'State id', hidden: true },
+        { name: 'cityId', label: 'City id', hidden: true },
       ]}
+      fieldRenderers={{
+        countryId: ({ values, setValue, disabled }) => (
+          <GeographyFields values={values} onChange={setValue} disabled={disabled} />
+        ),
+      }}
       emptyValues={{
         branchCode: '',
         branchName: '',
@@ -82,6 +91,9 @@ export function BranchesPage() {
         pinCode: '',
         country: 'IN',
         timezone: 'Asia/Kolkata',
+        countryId: '',
+        stateId: '',
+        cityId: '',
       }}
       toFormValues={(branch) => ({
         branchCode: branch.branchCode,
@@ -93,6 +105,9 @@ export function BranchesPage() {
         pinCode: branch.pinCode ?? '',
         country: branch.country ?? '',
         timezone: branch.timezone ?? '',
+        countryId: branch.countryId ?? '',
+        stateId: branch.stateId ?? '',
+        cityId: branch.cityId ?? '',
       })}
       buildPayload={(values) => ({
         branchCode: values.branchCode?.trim(),
@@ -104,6 +119,9 @@ export function BranchesPage() {
         pinCode: values.pinCode?.trim() || null,
         country: values.country?.trim() || null,
         timezone: values.timezone?.trim() || null,
+        countryId: values.countryId || null,
+        stateId: values.stateId || null,
+        cityId: values.cityId || null,
       })}
     />
   )

@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -38,6 +39,13 @@ public class LeaveTypeController {
             @RequestParam(defaultValue = "false") boolean activeOnly,
             @AuthenticationPrincipal AuthenticatedUser principal) {
         return typeService.list(activeOnly, principal);
+    }
+
+    @PostMapping("/import-platform-defaults")
+    @PreAuthorize("hasAuthority('LEAVE_TYPE_WRITE')")
+    public Map<String, Integer> importPlatformDefaults(
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return typeService.importPlatformDefaults(principal);
     }
 
     @PostMapping

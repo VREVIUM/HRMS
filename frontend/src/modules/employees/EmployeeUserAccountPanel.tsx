@@ -54,7 +54,7 @@ export function EmployeeUserAccountPanel({ employee }: { employee: EmployeeDetai
       <h2 className="text-sm font-semibold text-text-primary">User account</h2>
       <p className="mt-1 text-sm text-text-secondary">
         {employee.provisioned
-          ? `Provisioned (${employee.tenantUserId ?? 'linked'}). The employee signs in with their official email.`
+          ? `Sign-in: ${employee.officialEmail}. The account is active and uses the employee's official email.`
           : 'No login account. Provision one when the employee should use self-service.'}
       </p>
 

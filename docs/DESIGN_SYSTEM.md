@@ -2203,7 +2203,8 @@ React primitives are canonical (Section 7). The legacy `.card`, `.btn-*` and
 | Badge / StatusBadge | `components/ui/Badge.tsx`, `components/StatusBadge.tsx` | Shipped; one status→tone map (`LATE`, `HALF_DAY`, `ON_LEAVE`, `HOLIDAY`, `WEEKLY_OFF` included) |
 | PageHeader | `components/ui/PageHeader.tsx` | Shipped; adoption tracked per module in Phase 10-E |
 | DataTable | `components/ui/DataTable.tsx` | Shipped (loading/empty/error/sort/pagination) |
-| EmptyState / ErrorState | `components/ui/{EmptyState,ErrorState}.tsx` | Shipped |
+| Combobox | `components/ui/Combobox.tsx` | Shipped; searchable single-select with Arrow Up/Down, Enter, Escape and trigger focus return; `loading`/`error` states |
+| EmptyState / ErrorState | `components/ui/{EmptyState,ErrorState}.tsx` | Shipped; `ErrorState.fallbackForUnknownError` keeps page-owned copy for non-API runtime errors |
 | Skeleton / SkeletonText / SkeletonTable / SkeletonCards | `components/ui/Skeleton.tsx` | Shipped |
 | Toast | `components/ui/Toast.tsx` + `toastContext.ts` | Shipped; module adoption in Phase 10-E |
 | ConfirmDialog + `useConfirm` | `components/ui/ConfirmDialog.tsx`, `useConfirm.tsx` | Shipped; all 12 `window.confirm` sites replaced |

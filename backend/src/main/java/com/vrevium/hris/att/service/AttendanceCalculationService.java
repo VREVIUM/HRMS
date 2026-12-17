@@ -311,7 +311,17 @@ public class AttendanceCalculationService {
         int workFromHomeDays = 0;
         int halfDays = 0;
         int absentDays = 0;
-        int onLeaveDays = 0;
+        // Approved future leave is recorded as an ON_LEAVE row when it is
+        // approved, so it must be counted even though the working-day window
+        // stops at today.
+        int onLeaveDays = (int) records.stream()
+                .filter(record -> record.getAttendanceDate().isAfter(today))
+                .filter(record -> !record.getAttendanceDate().isAfter(to))
+                .filter(record -> AttendanceRecord.STATUS_ON_LEAVE.equals(
+                        record.getAttendanceStatus()))
+                .map(AttendanceRecord::getAttendanceDate)
+                .distinct()
+                .count();
         long totalWorkedMinutes = 0;
         int lateCount = 0;
         int earlyDepartureCount = 0;
@@ -349,7 +359,10 @@ public class AttendanceCalculationService {
                 employeeName(employee),
                 from,
                 to,
-                (int) ChronoUnit.DAYS.between(from, to) + 1,
+                // Only days up to today are classified above, so the calendar
+                // total must stop at the same boundary. Reporting the full
+                // requested span made 31 days look like 13 accounted days.
+                (int) ChronoUnit.DAYS.between(from, effectiveTo) + 1,
                 expectedWorkingDays,
                 presentDays,
                 workFromHomeDays,

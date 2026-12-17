@@ -11,6 +11,7 @@ import { StatCard } from '../../components/ui/StatCard'
 import { StatusBadge } from '../../components/StatusBadge'
 import { checkIn, checkOut } from '../attendance/api'
 import { formatMinutes, formatTime, statusLabel } from '../attendance/format'
+import { useCodeSetLabel } from '../platform/codeSetApi'
 import {
   formatDays,
   formatLeaveDate,
@@ -83,6 +84,9 @@ function actionReason(
 }
 
 export function EmployeeDashboard() {
+  const resolveStatusLabel = useCodeSetLabel('ATTENDANCE_STATUS')
+  const displayStatusLabel = (status: string) =>
+    resolveStatusLabel(status, statusLabel(status))
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const query = useQuery({
@@ -209,7 +213,7 @@ export function EmployeeDashboard() {
               <h2 className="text-base font-semibold text-text-primary">
                 Today&apos;s attendance
               </h2>
-              <StatusBadge status={attendance.status} label={statusLabel(attendance.status)} />
+              <StatusBadge status={attendance.status} label={displayStatusLabel(attendance.status)} />
             </div>
             <dl className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
               <div>

@@ -11,6 +11,7 @@ import com.vrevium.hris.lev.repository.LeaveTypeRepository;
 import com.vrevium.hris.lev.validation.LeaveValidation;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
+import com.vrevium.hris.tenant.service.TenantMasterSeedService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
@@ -26,18 +27,41 @@ public class LeaveTypeService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final AuditService auditService;
+    private final TenantMasterSeedService masterSeedService;
 
     public LeaveTypeService(
             LeaveTypeRepository typeRepository,
             LeavePolicyRepository policyRepository,
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
-            AuditService auditService) {
+            AuditService auditService,
+            TenantMasterSeedService masterSeedService) {
         this.typeRepository = typeRepository;
         this.policyRepository = policyRepository;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
         this.auditService = auditService;
+        this.masterSeedService = masterSeedService;
+    }
+
+    /** Recovery path: copies missing platform leave types and starter policies. */
+    public Map<String, Integer> importPlatformDefaults(AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            TenantMasterSeedService.SeedResult result = masterSeedService.seedMissing(
+                    tenantId, actorId,
+                    java.util.EnumSet.of(TenantMasterSeedService.MasterKind.LEAVE_TYPES));
+            int skipped = (int) Math.max(0,
+                    masterSeedService.countActivePlatformMasters(
+                            TenantMasterSeedService.MasterKind.LEAVE_TYPES)
+                            - result.leaveTypesInserted());
+            auditService.record("LEAVE_TYPES_IMPORTED", "LEAVE_TYPE", tenantId,
+                    Map.of("inserted", result.leaveTypesInserted(), "skipped", skipped,
+                            "policies", result.leavePoliciesInserted()));
+            return Map.of("inserted", result.leaveTypesInserted(), "skipped", skipped);
+        });
     }
 
     public List<LeaveTypeResponse> list(boolean activeOnly, AuthenticatedUser principal) {

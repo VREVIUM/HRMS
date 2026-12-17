@@ -37,7 +37,7 @@ class Phase13WorkflowIT extends LeaveITSupport {
     }
 
     @Test
-    void managerThenHrApprovalWritesTheDeductionOnlyAfterTheFinalStage() {
+    void hrOverrideAtManagerStageWritesTheDeductionOnlyAfterTheFinalStage() {
         Scenario scenario = setupTeamScenario(POSTGRES, "wf", false);
         ResponseEntity<JsonNode> type = exchange(
                 HttpMethod.POST,
@@ -71,16 +71,16 @@ class Phase13WorkflowIT extends LeaveITSupport {
                 null,
                 "Phase 13 multi-stage"));
 
-        ResponseEntity<JsonNode> hrFirst = approveLeave(
-                scenario.admin(), requestId, "HR too early");
-        assertThat(hrFirst.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-
-        ResponseEntity<JsonNode> managerApproval = approveLeave(
-                scenario.manager(), requestId, "Manager ok");
-        assertThat(managerApproval.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(managerApproval.getBody().get("request").get("status").asText())
+        // HR administrators may override the manager stage. The request still
+        // moves to the HR stage, and only the final stage deducts the balance.
+        ResponseEntity<JsonNode> hrOverride = approveLeave(
+                scenario.admin(), requestId, "HR override at manager stage");
+        assertThat(hrOverride.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(hrOverride.getBody().get("request").get("status").asText())
                 .isEqualTo("PENDING");
-        assertThat(managerApproval.getBody().get("approvals")).hasSize(1);
+        assertThat(hrOverride.getBody().get("approvals")).hasSize(1);
+        assertThat(hrOverride.getBody().get("approvals").get(0).get("action").asText())
+                .isEqualTo("OVERRIDE");
         assertThat(deductionCount(scenario, annualTypeId, date.getYear())).isZero();
 
         ResponseEntity<JsonNode> hrApproval = approveLeave(

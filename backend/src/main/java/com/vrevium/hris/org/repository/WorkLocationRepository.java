@@ -13,13 +13,15 @@ import java.util.UUID;
 
 public interface WorkLocationRepository extends JpaRepository<WorkLocation, UUID> {
 
+    long countByIsDeletedFalse();
+
     @Query("select w from WorkLocation w where w.workLocationId = :id and w.isDeleted = false")
     Optional<WorkLocation> findActiveById(@Param("id") UUID id);
 
     @Query("""
             select w from WorkLocation w
             where w.isDeleted = false
-              and (:q is null
+              and (coalesce(:q, '') = ''
                    or lower(w.workLocationName) like :q
                    or lower(w.workLocationCode) like :q)
               and (:branchId is null or w.branchId = :branchId)

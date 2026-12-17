@@ -100,6 +100,10 @@ const pendingRequest: LeaveRequest = {
   cancellationReason: null,
   createdAt: '2026-01-02T09:00:00Z',
   updatedAt: '2026-01-02T09:00:00Z',
+  currentStageOrder: 1,
+  currentStageName: 'Reporting manager approval',
+  currentApproverName: 'Mira Manager',
+  canReview: false,
 }
 
 const preview: LeaveRequestPreview = {
