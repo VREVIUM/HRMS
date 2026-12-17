@@ -92,6 +92,32 @@ class Phase13WorkflowIT extends LeaveITSupport {
         assertThat(deductionCount(scenario, annualTypeId, date.getYear())).isEqualTo(1);
     }
 
+    @Test
+    void lineManagerCannotRejectAtHrStage() {
+        Scenario scenario = setupTeamScenario(POSTGRES, "rejhr", false);
+        String typeId = createLeaveType(
+                scenario.admin(), "AL", "Annual Leave", true).get("leaveTypeId").asText();
+        createPolicyWithHrStage(scenario.admin(), typeId);
+        LocalDate date = nextWorkingDay();
+        String requestId = requestId(applyLeave(
+                scenario.employee(), typeId, date, date, false, null, "HR stage reject"));
+
+        assertThat(approveLeave(scenario.manager(), requestId, "Manager ok").getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        ResponseEntity<JsonNode> rejected =
+                rejectLeave(scenario.manager(), requestId, "Manager at HR stage");
+        assertThat(rejected.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(rejected.getBody().get("code").asText())
+                .isEqualTo("LEAVE_STAGE_NOT_ASSIGNED");
+
+        ResponseEntity<JsonNode> adminReject =
+                rejectLeave(scenario.admin(), requestId, "HR final reject");
+        assertThat(adminReject.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(adminReject.getBody().get("request").get("status").asText())
+                .isEqualTo("REJECTED");
+    }
+
     private String createPolicyWithHrStage(
             Session admin, String leaveTypeId) {
         Map<String, Object> body = new HashMap<>();

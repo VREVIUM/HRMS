@@ -427,6 +427,28 @@ public class LeaveRequestService {
             accessGuard.requireRequestReview(employee, principal);
             LeaveType type = typeRepository.findActiveById(request.getLeaveTypeId())
                     .orElse(null);
+            if (type != null) {
+                LeavePolicy policy = policyService.applicablePolicy(
+                        request.getLeaveTypeId(),
+                        employee.getWorkLocationId(),
+                        request.getStartDate());
+                List<LeaveApprovalStage> workflowStages = workflowStagesFor(
+                        request, policy, principal, actorId);
+                if (!workflowStages.isEmpty()) {
+                    int order = request.getCurrentStageOrder() == null
+                            ? workflowStages.get(0).getStageOrder()
+                            : request.getCurrentStageOrder();
+                    List<LeaveApproval> actions = approvalRepository.findForRequest(
+                            request.getLeaveRequestId());
+                    List<LeaveApprovalStage> atOrder = stagesAtOrder(workflowStages, order);
+                    if (actionableStage(atOrder, actions, employee, principal, request) == null) {
+                        throw new BusinessException(
+                                HttpStatus.FORBIDDEN,
+                                "LEAVE_STAGE_NOT_ASSIGNED",
+                                "You are not an approver for the current leave approval stage");
+                    }
+                }
+            }
             Instant reviewedAt = Instant.now();
             request.reject(actorId, reviewedAt, reviewRemarks, actorId);
             LeaveRequest saved = requestRepository.saveAndFlush(request);
