@@ -16,13 +16,16 @@ import org.springframework.util.StringUtils;
 import java.util.Arrays;
 
 /**
- * Initializes the seeded platform administrator password from
- * APP_PLATFORM_ADMIN_PASSWORD on first startup. Runs before
- * {@link PlatformAdminSeedGuard} so a configured prod deployment can start.
+ * Initializes the seeded platform administrator credential from
+ * APP_PLATFORM_ADMIN_EMAIL and APP_PLATFORM_ADMIN_PASSWORD on every startup.
+ * Runs before {@link PlatformAdminSeedGuard} so a configured prod deployment
+ * can start. No usable credential exists in a migration (PA-01).
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class PlatformAdminPasswordBootstrap implements CommandLineRunner {
+
+    public static final String DEFAULT_ADMIN_EMAIL = "platform.admin@vrevium.local";
 
     private static final Logger log = LoggerFactory.getLogger(PlatformAdminPasswordBootstrap.class);
 
@@ -42,19 +45,31 @@ public class PlatformAdminPasswordBootstrap implements CommandLineRunner {
     @Override
     public void run(String... args) {
         String password = environment.getProperty("APP_PLATFORM_ADMIN_PASSWORD");
+        String configuredEmail = environment.getProperty("APP_PLATFORM_ADMIN_EMAIL");
+        String email = StringUtils.hasText(configuredEmail)
+                ? configuredEmail.trim()
+                : DEFAULT_ADMIN_EMAIL;
 
         if (StringUtils.hasText(password)) {
             // The environment secret is authoritative on every startup. This
             // keeps a seeded or previously rotated hash from diverging from the
-            // deployment's declared credential (V71 replaced the placeholder).
+            // deployment's declared credential.
             PlatformUser platformUser = platformUserRepository.findFirstByOrderByCreatedAtAsc()
                     .orElseThrow(() -> new IllegalStateException(
                             "Platform administrator seed row is missing"));
+            boolean changed = false;
+            if (!email.equalsIgnoreCase(platformUser.getEmail())) {
+                platformUser.changeEmail(email);
+                changed = true;
+            }
             if (!passwordEncoder.matches(password, platformUser.getPasswordHash())) {
                 platformUser.changePasswordHash(passwordEncoder.encode(password));
-                platformUserRepository.saveAndFlush(platformUser);
-                log.info("platform admin password synchronized from env");
+                changed = true;
             }
+            if (changed) {
+                platformUserRepository.saveAndFlush(platformUser);
+            }
+            log.info("platform admin credential synchronized from environment");
             return;
         }
 

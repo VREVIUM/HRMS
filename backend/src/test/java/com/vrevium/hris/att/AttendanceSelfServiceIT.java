@@ -146,7 +146,7 @@ class AttendanceSelfServiceIT extends AttendanceITSupport {
                 HttpMethod.POST,
                 new HttpEntity<>(
                         Map.of(
-                                "email", "vrevium@gmail.com",
+                                "email", "platform.admin@vrevium.local",
                                 "password", platformAdminPassword),
                         jsonHeaders(null)),
                 LoginResponse.class);

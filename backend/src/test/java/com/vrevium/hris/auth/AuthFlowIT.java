@@ -320,6 +320,21 @@ class AuthFlowIT extends AbstractPostgresIT {
     }
 
     @Test
+    void committedPlatformAdminCredentialIsDisabled() {
+        ResponseEntity<LoginResponse> committed = login("vrevium@gmail.com", platformAdminPassword);
+        assertThat(committed.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+
+        JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
+        Map<String, Object> row = owner.queryForMap(
+                "SELECT email, password_hash FROM vrmhr_sys.sys_platform_users "
+                        + "WHERE platform_user_id = '00000000-0000-0000-0000-000000000301'");
+        assertThat(row.get("email")).isEqualTo("platform.admin@vrevium.local");
+        assertThat(row.get("password_hash"))
+                .isNotEqualTo("$2a$12$eVQQqaOO9LFIiwCp7w5EyuoVISegQCE58kKKOGjx3FiIRtZakxHRa");
+        assertThat(row.get("password_hash")).isNotEqualTo("CHANGE_ME_AT_RUNTIME");
+    }
+
+    @Test
     void platformAdminCanManageTenantsWhileTenantAdminIsForbidden() {
         Registered tenant = register("platform");
         ResponseEntity<LoginResponse> tenantLogin = login(tenant.email(), PASSWORD);
@@ -333,7 +348,7 @@ class AuthFlowIT extends AbstractPostgresIT {
         assertThat(forbidden.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
 
         ResponseEntity<LoginResponse> platformLogin =
-                login("vrevium@gmail.com", platformAdminPassword);
+                login("platform.admin@vrevium.local", platformAdminPassword);
         assertThat(platformLogin.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(platformLogin.getBody().tenantId()).isNull();
         assertThat(platformLogin.getBody().roles()).containsExactly("PLATFORM_ADMIN");
