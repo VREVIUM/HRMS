@@ -36,12 +36,15 @@ test.describe('Demo tenant Tenant Admin self-service audit', () => {
     await page.screenshot({ path: path.join(EVIDENCE_DIR, 'my-attendance.png'), fullPage: true })
   })
 
-  test('My Leave shows the pending request and balances', async ({ page }) => {
+  test('My Leave shows balances and no stale seeded request for the admin', async ({ page }) => {
     test.setTimeout(60_000)
     await page.goto('/dashboard/leave/my')
     await expect(page.getByRole('heading', { name: 'My Leave' })).toBeVisible({ timeout: 15_000 })
     await expect(page.getByText('Casual Leave').first()).toBeVisible({ timeout: 15_000 })
-    await expect(page.getByText('Demo baseline: two-day casual leave request').first()).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'My requests' })).toBeVisible()
+    // The demo approval contract belongs to the three seeded employee stories;
+    // the tenant admin must not carry the old stale pending request.
+    await expect(page.getByText('Demo baseline: two-day casual leave request')).toHaveCount(0)
     await page.screenshot({ path: path.join(EVIDENCE_DIR, 'my-leave.png'), fullPage: true })
   })
 })
