@@ -47,12 +47,16 @@ export function LeaveDatePicker({
     retry: false,
   })
 
-  const holidays = Array.isArray(holidaysQuery.data) ? holidaysQuery.data : []
+  const holidayRows = holidaysQuery.data
   const holidayByDate = useMemo(() => {
     const map = new Map<string, string>()
-    holidays.forEach((holiday) => map.set(holiday.holidayDate.slice(0, 10), holiday.holidayName))
+    if (Array.isArray(holidayRows)) {
+      holidayRows.forEach((holiday) =>
+        map.set(holiday.holidayDate.slice(0, 10), holiday.holidayName)
+      )
+    }
     return map
-  }, [holidays])
+  }, [holidayRows])
   const weeklyOffDays = Array.isArray(policyQuery.data?.weeklyOffDays)
     ? policyQuery.data.weeklyOffDays
     : [6, 7]
