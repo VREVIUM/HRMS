@@ -58,6 +58,18 @@ async function registerTenant(
   expect(registration.status(), await registration.text()).toBe(201)
   const registered = await registration.json()
 
+  const captured = await request.get(
+    `${API_BASE}/auth/dev/email-links?email=${encodeURIComponent(email)}`
+  )
+  expect(captured.ok(), await captured.text()).toBeTruthy()
+  const links = (await captured.json()) as Array<{ type: string; token: string }>
+  const verification = links.find((link) => link.type === 'EMAIL_VERIFICATION')
+  expect(verification, 'registration must emit a verification link').toBeTruthy()
+  const verified = await request.post(`${API_BASE}/auth/verify-email`, {
+    data: { token: verification!.token },
+  })
+  expect(verified.status(), await verified.text()).toBe(204)
+
   const login = await request.post(`${API_BASE}/auth/login`, {
     data: { email, password: ADMIN_PASSWORD },
   })
