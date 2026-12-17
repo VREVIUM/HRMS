@@ -612,6 +612,13 @@ start_backend() {
     errf="$(log_file backend-error)"
     profile="${SPRING_PROFILES_ACTIVE:-dev}"
 
+    # APP_PLATFORM_ADMIN_PASSWORD and DEMO_ADMIN_PASSWORD are exported from
+    # backend/.env and inherited by the JVM; they are never placed on the Java
+    # command line (see load_env_files).
+    if [[ -z "${APP_PLATFORM_ADMIN_PASSWORD:-}" ]]; then
+        log "api" "APP_PLATFORM_ADMIN_PASSWORD is not set; platform administrator login will be unavailable." "WARN"
+    fi
+
     # Local demo tenant seeding is opt-in and on only through this launcher.
     if [[ "$profile" != "prod" ]]; then
         export DEMO_SEED_ENABLED="${DEMO_SEED_ENABLED:-true}"

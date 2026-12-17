@@ -1003,6 +1003,13 @@ function Start-Backend {
     $profile = Get-ProcessEnv 'SPRING_PROFILES_ACTIVE'
     if ([string]::IsNullOrWhiteSpace($profile)) { $profile = 'dev' }
 
+    # APP_PLATFORM_ADMIN_PASSWORD and DEMO_ADMIN_PASSWORD are loaded from
+    # backend/.env into the process environment and inherited by the JVM; they
+    # are never placed on the Java command line (see "Environment loading").
+    if ([string]::IsNullOrWhiteSpace((Get-ProcessEnv 'APP_PLATFORM_ADMIN_PASSWORD'))) {
+        Log 'api' 'APP_PLATFORM_ADMIN_PASSWORD is not set; platform administrator login will be unavailable.' 'WARN'
+    }
+
     # Local demo tenant seeding is opt-in and on only through this launcher.
     if ($profile -ne 'prod') {
         if ([string]::IsNullOrWhiteSpace((Get-ProcessEnv 'DEMO_SEED_ENABLED'))) {
