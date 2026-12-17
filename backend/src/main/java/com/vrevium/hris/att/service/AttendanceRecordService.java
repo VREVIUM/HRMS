@@ -638,18 +638,11 @@ public class AttendanceRecordService {
             throw AttendanceValidation.validationError(
                     "An approved regularization that adds a check-out requires an existing check-in");
         }
-        // Partial requests merge with the existing record. When the retained
-        // legacy stamp contradicts the approved correction, the requested
-        // stamp wins and the conflicting stamp is dropped instead of blocking
-        // the approval. A conflict between two explicitly requested times is
-        // still rejected.
+        // PA-10: never silently drop a conflicting existing check-out. The
+        // approver must correct both times in one request.
         if (checkOut != null && !checkOut.isAfter(checkIn)) {
-            if (requestedCheckIn != null && requestedCheckOut == null) {
-                checkOut = null;
-            } else {
-                throw AttendanceValidation.validationError(
-                        "Check-out time must be after check-in time; correct both times in one request");
-            }
+            throw AttendanceValidation.validationError(
+                    "Check-out time must be after check-in time; correct both times in one request");
         }
         AttendanceValidation.validateStatusTimes(AttendanceRecord.STATUS_PRESENT, checkIn, checkOut);
 

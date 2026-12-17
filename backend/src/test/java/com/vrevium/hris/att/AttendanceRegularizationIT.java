@@ -466,6 +466,51 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
         assertThat(response.getBody().get("code").asText()).isEqualTo("VALIDATION_ERROR");
     }
 
+    @Test
+    void conflictingPartialRegularizationIsRejectedWithoutClearingCheckOut() {
+        Session admin = registerAndLogin("reg-conflict");
+        Session employee = createTenantUserWithRole(
+                POSTGRES, admin, "reg-conflict-" + admin.slug() + "@example.com",
+                "EMPLOYEE", "Reg", "Conflict");
+        String employeeId = findEmployeeId(admin, employee.email());
+        LocalDate date = LocalDate.now().minusDays(1);
+
+        ResponseEntity<JsonNode> seeded = exchange(
+                HttpMethod.POST,
+                "/api/v1/attendance",
+                Map.of(
+                        "employeeId", employeeId,
+                        "attendanceDate", date.toString(),
+                        "status", "PRESENT",
+                        "checkInAt", date + "T09:00:00",
+                        "checkOutAt", date + "T13:00:00"),
+                admin.token());
+        assertThat(seeded.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
+        ResponseEntity<JsonNode> created = submit(
+                employee, date, date + "T14:00:00", null);
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        String requestId = created.getBody().get("regularizationRequestId").asText();
+
+        ResponseEntity<JsonNode> approved = exchange(
+                HttpMethod.POST,
+                "/api/v1/attendance/regularization/" + requestId + "/approve",
+                Map.of("reviewRemarks", "Conflicting request"),
+                admin.token());
+        assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(approved.getBody().get("code").asText()).isEqualTo("VALIDATION_ERROR");
+        assertThat(approved.getBody().get("message").asText())
+                .contains("Check-out time must be after check-in time");
+
+        ResponseEntity<JsonNode> record = exchange(
+                HttpMethod.GET,
+                "/api/v1/attendance/" + seeded.getBody().get("attendanceId").asText(),
+                null,
+                admin.token());
+        assertThat(record.getBody().get("checkOutAt").asText())
+                .isEqualTo(seeded.getBody().get("checkOutAt").asText());
+    }
+
     private ResponseEntity<JsonNode> submit(
             Session employee,
             LocalDate date,
