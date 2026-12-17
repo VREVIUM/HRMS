@@ -788,6 +788,10 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "upcomingLeaveDays" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
           "weeklyOffDays" : {
             "format" : "int32",
             "type" : "integer"

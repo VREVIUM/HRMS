@@ -874,4 +874,43 @@ class LeaveApprovalIT extends LeaveITSupport {
                 day)).containsExactly("LEAVE_APPROVED");
     }
 
+    @Test
+    void futureApprovedLeaveIsReportedAsUpcomingLeave() {
+        Scenario scenario = setupScenario(POSTGRES, "upcoming-leave", false);
+        LocalDate leaveDate = nextWorkingDay();
+        ResponseEntity<JsonNode> applied = applyLeave(
+                scenario.employee(),
+                scenario.leaveTypeId(),
+                leaveDate,
+                leaveDate,
+                false,
+                null,
+                "Future approved leave");
+        assertThat(applied.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<JsonNode> approved = approveLeave(
+                scenario.admin(), requestId(applied), "Approved future leave");
+        assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        LocalDate today = LocalDate.now();
+        ResponseEntity<JsonNode> summary = exchange(
+                HttpMethod.GET,
+                "/api/v1/attendance/summary?employeeId=" + scenario.employeeId()
+                        + "&from=" + today + "&to=" + leaveDate,
+                null,
+                scenario.admin().token());
+        assertThat(summary.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode body = summary.getBody();
+        assertThat(body.get("onLeaveDays").asInt()).isZero();
+        assertThat(body.get("upcomingLeaveDays").asInt()).isEqualTo(1);
+        int total = body.get("totalDays").asInt();
+        int accounted = body.get("presentDays").asInt()
+                + body.get("workFromHomeDays").asInt()
+                + body.get("halfDays").asInt()
+                + body.get("absentDays").asInt()
+                + body.get("onLeaveDays").asInt()
+                + body.get("notMarkedDays").asInt()
+                + body.get("weeklyOffDays").asInt()
+                + body.get("holidayDays").asInt();
+        assertThat(accounted).isLessThanOrEqualTo(total);
+    }
 }

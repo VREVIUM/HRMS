@@ -18,6 +18,7 @@ public record AttendanceSummaryResponse(
         int weeklyOffDays,
         int holidayDays,
         int onLeaveDays,
+        int upcomingLeaveDays,
         int notMarkedDays,
         long totalWorkedMinutes,
         int lateCount,

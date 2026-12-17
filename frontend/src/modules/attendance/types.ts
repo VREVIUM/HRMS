@@ -82,6 +82,7 @@ export interface AttendanceSummary {
   weeklyOffDays: number
   holidayDays: number
   onLeaveDays: number
+  upcomingLeaveDays: number
   notMarkedDays: number
   totalWorkedMinutes: number
   lateCount: number

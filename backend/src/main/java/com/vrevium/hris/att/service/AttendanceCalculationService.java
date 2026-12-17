@@ -311,10 +311,10 @@ public class AttendanceCalculationService {
         int workFromHomeDays = 0;
         int halfDays = 0;
         int absentDays = 0;
-        // Approved future leave is recorded as an ON_LEAVE row when it is
-        // approved, so it must be counted even though the working-day window
-        // stops at today.
-        int onLeaveDays = (int) records.stream()
+        int onLeaveDays = 0;
+        // PA-11: approved future leave is reported separately so counted
+        // parts never exceed the total that stops at today.
+        int upcomingLeaveDays = (int) records.stream()
                 .filter(record -> record.getAttendanceDate().isAfter(today))
                 .filter(record -> !record.getAttendanceDate().isAfter(to))
                 .filter(record -> AttendanceRecord.STATUS_ON_LEAVE.equals(
@@ -371,6 +371,7 @@ public class AttendanceCalculationService {
                 weeklyOffDays.size(),
                 holidayDays.size(),
                 onLeaveDays,
+                upcomingLeaveDays,
                 notMarkedDays,
                 totalWorkedMinutes,
                 lateCount,
