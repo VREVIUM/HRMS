@@ -3,8 +3,8 @@
 **Status:** COMPLETE — release ready
 **Branch:** `feat/frontend-design-overhaul`
 **Completed:** 2026-12-08
-**Plan:** [`audit/IMPLEMENTATION_PLAN.md`](audit/IMPLEMENTATION_PLAN.md)
-**Audit:** [`audit/BUGS_AND_GAPS.md`](audit/BUGS_AND_GAPS.md)
+**Plan:** [`audit/IMPLEMENTATION_PLAN.md`](../../audit/IMPLEMENTATION_PLAN.md)
+**Audit:** [`audit/BUGS_AND_GAPS.md`](../../audit/BUGS_AND_GAPS.md)
 
 ---
 

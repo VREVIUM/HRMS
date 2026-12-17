@@ -15,8 +15,8 @@ a living reference for the team and future contributors.
 **Next phase:** None planned. Push the branch and open the pull request.
 
 Phase 10 closed the findings in
-[`audit/BUGS_AND_GAPS.md`](audit/BUGS_AND_GAPS.md) using the order in
-[`audit/IMPLEMENTATION_PLAN.md`](audit/IMPLEMENTATION_PLAN.md). It adds no
+[`audit/BUGS_AND_GAPS.md`](../../audit/BUGS_AND_GAPS.md) using the order in
+[`audit/IMPLEMENTATION_PLAN.md`](../../audit/IMPLEMENTATION_PLAN.md). It adds no
 module, endpoint, permission, table, or required environment variable, and it
 left no in-scope audit row open. Final evidence:
 [`PHASE_10_REPORT.md`](PHASE_10_REPORT.md), [`CHANGELOG.md`](../CHANGELOG.md)
@@ -335,7 +335,7 @@ describes — complete data, four states (loading / empty / error / denied), an
 actionable next step, and a design system built from shared primitives — while
 closing every finding in `docs/audit/BUGS_AND_GAPS.md`.
 
-**Plan:** [`audit/IMPLEMENTATION_PLAN.md`](audit/IMPLEMENTATION_PLAN.md)
+**Plan:** [`audit/IMPLEMENTATION_PLAN.md`](../../audit/IMPLEMENTATION_PLAN.md)
 **Report:** [`PHASE_10_REPORT.md`](PHASE_10_REPORT.md) — per-phase evidence is in
 `PHASE_10_A_REPORT.md` … `PHASE_10_F_REPORT.md`
 **Release artifacts:** [`CHANGELOG.md`](../CHANGELOG.md),
