@@ -998,12 +998,12 @@ public class DemoTenantBaselineProvisioner {
                             .executeUpdate();
                 }
             }
+            if (inserted > 0) {
+                auditService.record("SHIFT_ASSIGNED", "SHIFT", shiftId,
+                        Map.of("shiftCode", SHIFT_CODE, "employeeCount", employees.size()));
+            }
             return inserted;
         });
-        if (created > 0) {
-            auditService.record("SHIFT_ASSIGNMENTS_BULK_ASSIGNED", "SHIFT", shiftId,
-                    Map.of("shiftCode", SHIFT_CODE, "employeeCount", employees.size()));
-        }
         log.info("Demo baseline: shift {} assigned to {} employees ({} new)",
                 SHIFT_NAME, employees.size(), created);
     }
@@ -1207,32 +1207,24 @@ public class DemoTenantBaselineProvisioner {
             UUID workLocationId) {
         List<LocalDate> dates = recentWorkingDates(DEMO_ATTENDANCE_DAYS);
         int created = transactionCallback.executeInTenant(tenantId, () -> {
-            int refreshed = 0;
+            int inserted = 0;
             for (Map.Entry<String, UUID> entry : employees.entrySet()) {
                 int number = employeeNumber(entry.getKey());
                 UUID employeeId = entry.getValue();
                 for (int dayIndex = 0; dayIndex < dates.size(); dayIndex++) {
                     LocalDate date = dates.get(dayIndex);
-                    Optional<AttendanceRecord> existing = attendanceRecordRepository
-                            .findActiveByEmployeeAndDate(employeeId, date);
-                    if (existing.isPresent()) {
-                        AttendanceRecord current = existing.get();
-                        // Preserve approved leave, holidays, weekly offs and any
-                        // real punch captured by a person using the demo.
-                        if (AttendanceRecord.STATUS_ON_LEAVE.equals(
-                                current.getAttendanceStatus())
-                                || AttendanceRecord.STATUS_HOLIDAY.equals(
-                                current.getAttendanceStatus())
-                                || AttendanceRecord.STATUS_WEEKLY_OFF.equals(
-                                current.getAttendanceStatus())) {
-                            continue;
-                        }
+                    // PA-07: only insert missing rows. Existing rows may hold
+                    // HR corrections or self punches and must not be rewritten.
+                    if (attendanceRecordRepository
+                            .findActiveByEmployeeAndDate(employeeId, date)
+                            .isPresent()) {
+                        continue;
                     }
                     if (attendanceHolidayRepository.existsScope(date, workLocationId)) {
                         continue;
                     }
-                    AttendanceRecord record = existing.orElseGet(() -> new AttendanceRecord(
-                            tenantId, employeeId, date, principal.userId()));
+                    AttendanceRecord record = new AttendanceRecord(
+                            tenantId, employeeId, date, principal.userId());
                     Instant expectedStart = LocalDateTime.of(date, LocalTime.of(9, 0))
                             .atZone(DEMO_ZONE).toInstant();
                     Instant expectedEnd = LocalDateTime.of(date, LocalTime.of(18, 0))
@@ -1281,13 +1273,13 @@ public class DemoTenantBaselineProvisioner {
                             workedMinutes, lateMinutes, 0,
                             "Demo baseline attendance", principal.userId());
                     attendanceRecordRepository.saveAndFlush(record);
-                    refreshed++;
+                    inserted++;
                 }
             }
-            return refreshed;
+            return inserted;
         });
         if (created > 0) {
-            log.info("Demo baseline: seeded/refreshed {} attendance records", created);
+            log.info("Demo baseline: inserted {} missing attendance records", created);
         }
     }
 
