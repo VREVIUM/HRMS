@@ -20,6 +20,8 @@ env:
   APP_DB_RUNTIME_PASSWORD: change-me
   JWT_SECRET: ci-only-e2e-jwt-secret-0123456789abcdef
   APP_PLATFORM_ADMIN_PASSWORD: CiOnlyPlatformAdmin#2026
+  DEMO_SEED_ENABLED: "true"
+  DEMO_ADMIN_PASSWORD: CiOnlyDemoPassword#2026
   RATE_LIMIT_ENABLED: "false"
   CI: "true"
 

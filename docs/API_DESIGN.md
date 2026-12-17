@@ -977,6 +977,7 @@ record list, and this summary:
   "weeklyOffDays": 8,
   "holidayDays": 1,
   "onLeaveDays": 1,
+  "upcomingLeaveDays": 0,
   "notMarkedDays": 2,
   "totalWorkedMinutes": 8160,
   "lateCount": 3,
@@ -989,11 +990,17 @@ calendar, active shift pattern (or policy weekly offs when no shift applies),
 and the policy, up to today. Explicit records are counted by their stored
 status, so manual `ON_LEAVE`, `ABSENT`, `HOLIDAY`, and `WEEKLY_OFF` rows are not
 lost. Future dates are excluded from derived counts. `totalDays` is capped at
-the requested window, and approved future leave is included in `onLeaveDays`.
+the window up to today, and approved future leave inside the requested window
+is reported separately in `upcomingLeaveDays` (PA-11). `onLeaveDays` covers
+leave up to today only, so the counted parts never exceed `totalDays`.
 
 The company summary returns the same window fields plus tenant-wide counts:
 `totalRecords`, `present`, `workFromHome`, `halfDay`, `absent`, `onLeave`,
-`notMarked`, and `late`. It uses one aggregate query and is gated by
+`notMarked`, and `late`. `notMarked` is derived from expected employee-days
+(PA-06): each employee contributes the working days of their shift pattern
+that are not holidays for their work location, clipped to their joining date
+and any open exit process's last working day. `notMarked` is the expected
+employee-days minus the marked records, never negative. It is gated by
 `ATTENDANCE_READ`.
 
 Attendance history entries use the same shape as employee history:
@@ -1071,7 +1078,11 @@ needed), recalculates worked/late/early metrics, writes a
 same transaction. Reject only records the reviewer, timestamp, and remarks.
 Both actions require a `PENDING` request (`409
 ATTENDANCE_REGULARIZATION_NOT_PENDING` otherwise), and approval is blocked while
-the period is locked.
+the period is locked. A partial check-in-only request merges with the existing
+check-out. If the merged check-out is not after the requested check-in, approval
+is rejected with `400 VALIDATION_ERROR` and the existing check-out is left
+unchanged (PA-10); it is never silently cleared. Correct both times in one
+request instead.
 
 Cancel lets the owning employee withdraw a `PENDING` request and sets its status
 to `CANCELLED`. It requires the `ATTENDANCE_REGULARIZATION_SELF_CREATE`
@@ -1453,8 +1464,13 @@ Approval requires a `PENDING` request, an assigned manager relationship in the
 reporting chain (or tenant-wide request read for HR), and `LEAVE_REQUEST_APPROVE`.
 `currentStageOrder`, `currentStageName`, and `currentApproverName` describe the
 open workflow stage; `canReview` tells the caller whether they may act now.
-`TENANT_ADMIN` and `HR_ADMIN` may override any open stage. The history row then
-stores `action=OVERRIDE`, and the override still counts as an approved stage.
+Both approve and reject require the caller to be actionable for the current
+workflow stage; an assigned manager acting on a later stage receives `403
+LEAVE_STAGE_NOT_ASSIGNED` (PA-08). Only holders of the explicit
+`LEAVE_REQUEST_OVERRIDE` permission (granted to `TENANT_ADMIN` and `HR_ADMIN`)
+may override any open stage (PA-09); read + approve alone is not enough. The
+history row then stores `action=OVERRIDE`, and the override still counts as an
+approved stage.
 Self-approval returns `403 LEAVE_SELF_APPROVAL_FORBIDDEN` even for an
 administrator. Final-stage `reviewRemarks` are saved on both the request and the
 approval history row. In one transaction approval deducts the ledger, updates the balance,
@@ -1593,6 +1609,7 @@ database rejects `UPDATE` and `DELETE`.
 | `...269` | `LEAVE_BALANCE_ADJUST` | `TENANT_ADMIN`, `HR_ADMIN` |
 | `...270` | `LEAVE_BALANCE_INITIALIZE` | `TENANT_ADMIN`, `HR_ADMIN` |
 | `...211` | `LEAVE_REQUEST_APPROVE` | Reused from Phase 2; `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER` |
+| V83 | `LEAVE_REQUEST_OVERRIDE` | `TENANT_ADMIN`, `HR_ADMIN` (explicit stage-override permission) |
 
 `TENANT_ADMIN` and `HR_ADMIN` receive all 14 codes; `MANAGER` receives 8 (type
 read, policy read, self create/read, team request read, approve, self balance
@@ -1614,6 +1631,7 @@ remain in the catalog but are not used by Phase 7 endpoints.
 | `LEAVE_MAX_CONSECUTIVE_DAYS` | 400 | The policy maximum consecutive days was exceeded |
 | `LEAVE_BALANCE_ADJUSTMENT_INVALID` | 400 | The adjustment amount is zero |
 | `LEAVE_SELF_APPROVAL_FORBIDDEN` | 403 | The reviewer owns the request and self-approval is disabled |
+| `LEAVE_STAGE_NOT_ASSIGNED` | 403 | The reviewer is not actionable for the current workflow stage |
 | `FORBIDDEN` | 403 | Caller lacks the permission or object-level self/team/tenant access |
 | `LEAVE_TYPE_CODE_DUPLICATE` | 409 | An active leave type already uses the code |
 | `LEAVE_TYPE_IN_USE` | 409 | The type has active policies and cannot be deleted |
@@ -2303,8 +2321,8 @@ tenant-scoped by RLS. A resource in another tenant always resolves to `404 NOT_F
 | PATCH | `/org/divisions/{divisionId}/status` | `ORG_DIVISION_WRITE` | `ACTIVE` / `INACTIVE` |
 | DELETE | `/org/divisions/{divisionId}` | `ORG_DIVISION_WRITE` | Soft delete |
 | GET | `/org/teams` | `ORG_TEAM_READ` | Paged; `q`, `divisionId`, `departmentId` |
-| POST | `/org/teams` | `ORG_TEAM_WRITE` | Parent team must be in the tenant |
-| PUT | `/org/teams/{teamId}` | `ORG_TEAM_WRITE` | |
+| POST | `/org/teams` | `ORG_TEAM_WRITE` | Parent team must be in the tenant; a supplied lead is added as a `LEAD` member in the same transaction (PA-12) |
+| PUT | `/org/teams/{teamId}` | `ORG_TEAM_WRITE` | A supplied lead is added or kept as a `LEAD` member in the same transaction (PA-12) |
 | PATCH | `/org/teams/{teamId}/status` | `ORG_TEAM_WRITE` | |
 | DELETE | `/org/teams/{teamId}` | `ORG_TEAM_WRITE` | |
 | GET | `/org/teams/{teamId}/members` | `ORG_TEAM_READ` | Active memberships |

@@ -71,6 +71,12 @@ public class PlatformUser {
         this.rowVersion = this.rowVersion + 1;
     }
 
+    public void changeEmail(String email) {
+        this.email = email;
+        this.updatedAt = Instant.now();
+        this.rowVersion = this.rowVersion + 1;
+    }
+
     public String getEmail() {
         return email;
     }

@@ -85,7 +85,7 @@ test.describe('Phase 15 tenant settings', () => {
     const subject = `Tenant approval copy ${uniqueSuffix()}`
     await page.getByLabel('Subject').fill(subject)
     await page.getByLabel('Body').fill('Hello {{employeeName}}, tenant copy is active.')
-    await expect(page.getByText('Preview', { exact: false })).toBeVisible()
+    await expect(page.getByText('Preview', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Save override' }).click()
     await expect(page.getByText('Notification override saved')).toBeVisible({
       timeout: 15_000,

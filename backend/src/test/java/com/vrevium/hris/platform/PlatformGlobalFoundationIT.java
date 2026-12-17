@@ -279,7 +279,7 @@ class PlatformGlobalFoundationIT extends AbstractPostgresIT {
                 "/api/v1/auth/login",
                 HttpMethod.POST,
                 new HttpEntity<>(
-                        Map.of("email", "vrevium@gmail.com",
+                        Map.of("email", "platform.admin@vrevium.local",
                                 "password", platformAdminPassword),
                         jsonHeaders(null)),
                 LoginResponse.class);

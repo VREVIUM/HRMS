@@ -91,6 +91,7 @@ function myAttendance(records: AttendanceRecord[]): MyAttendance {
       weeklyOffDays: 8,
       holidayDays: 1,
       onLeaveDays: 0,
+      upcomingLeaveDays: 0,
       notMarkedDays: 0,
       totalWorkedMinutes: 485,
       lateCount: 1,

@@ -187,7 +187,11 @@ refresh token is issued because they have no `tenant_users` row. Their
 
 The per-IP limiter (`10/min` login, `5/5min` forgot-password, `3/hour`
 registration) is `RateLimitFilter`, which stores counters **in memory, per
-application instance**. It is correct for the current single-instance
+application instance**. The key is the socket peer address (`getRemoteAddr()`).
+`X-Forwarded-For` is read only when that peer is listed in
+`RATE_LIMIT_TRUSTED_PROXIES` (comma-separated proxy IPs), and then the
+right-most untrusted hop is used so a caller cannot choose a bucket by
+prepending a header (PA-03). It is correct for the current single-instance
 deployment but is not a shared control: two instances behind a load balancer
 double the effective allowance per IP, and registration is the most sensitive
 window. Any multi-instance deployment **must** enforce an equivalent per-IP
@@ -414,12 +418,16 @@ an empty tenant setting.
   existing attendance stamps, and non-negative balance. The database GiST
   exclusion constraint and duplicate deduction index remain authoritative
   fallbacks.
-- Approval requires `LEAVE_REQUEST_APPROVE` plus object access: tenant-wide for
-  HR holders of `LEAVE_REQUEST_READ`, otherwise only requests from direct or
-  indirect reports. Self-approval is rejected with `403
-  LEAVE_SELF_APPROVAL_FORBIDDEN` unless
+- Approval and rejection require `LEAVE_REQUEST_APPROVE` plus object access:
+  tenant-wide for HR holders of `LEAVE_REQUEST_READ`, otherwise only requests
+  from direct or indirect reports. Both actions also require the caller to be
+  actionable for the current workflow stage (PA-08); an assigned manager acting
+  out of turn receives `403 LEAVE_STAGE_NOT_ASSIGNED`. Self-approval is rejected
+  with `403 LEAVE_SELF_APPROVAL_FORBIDDEN` unless
   `app.leave.allow-self-approval=true` is a deliberate environment decision.
-  Multi-stage approval is deferred.
+  Stage override requires the explicit `LEAVE_REQUEST_OVERRIDE` permission
+  (granted to `TENANT_ADMIN` and `HR_ADMIN` in V83, PA-09); a custom role with
+  read and approve does not inherit it.
 - Approval is atomic. After checking period locks and attendance conflicts, one
   tenant transaction writes the negative ledger deduction, updates the balance
   cache, converts or creates `ON_LEAVE` attendance rows, writes a
@@ -526,9 +534,16 @@ Six environment variables are required and validated at startup:
 
 ## Platform Admin Bootstrap and Seed Guard
 
-`PlatformAdminPasswordBootstrap` runs at highest precedence and, on first
-startup, replaces the V4 placeholder hash with a BCrypt hash of
-`APP_PLATFORM_ADMIN_PASSWORD`. It runs before `PlatformAdminSeedGuard`.
+`V82__disable_committed_platform_admin.sql` resets the platform admin row to
+the non-credential placeholder (`email='platform.admin@vrevium.local'`,
+`password_hash='CHANGE_ME_AT_RUNTIME'`). The credential that V71 committed is
+removed; treat it as compromised.
+
+`PlatformAdminPasswordBootstrap` runs at highest precedence and synchronizes the
+seeded administrator from the environment on every startup. It sets the email
+from `APP_PLATFORM_ADMIN_EMAIL` (default `platform.admin@vrevium.local`) and
+replaces the hash with a BCrypt hash of `APP_PLATFORM_ADMIN_PASSWORD` when it
+does not match. It runs before `PlatformAdminSeedGuard`.
 
 On the `prod` profile, `PlatformAdminSeedGuard` **refuses to start the
 application** if the seeded platform admin still has
@@ -536,6 +551,15 @@ application** if the seeded platform admin still has
 cannot run with the migration placeholder. `APP_PLATFORM_ADMIN_PASSWORD` is
 optional in dev/test but must be supplied for a production deployment that
 still has the placeholder.
+
+## Demo Tenant Seeding
+
+`DemoTenantSeeder` is opt-in: `app.demo.seed-enabled` (`DEMO_SEED_ENABLED`)
+defaults to `false` and only local start scripts enable it (PA-02). The demo
+password comes from `DEMO_ADMIN_PASSWORD`; no password is stored as a source
+constant. If seeding is enabled but the password is blank, the seeder logs an
+error and skips provisioning. Re-running the seeder only inserts missing demo
+attendance rows, so HR corrections and self punches are preserved (PA-07).
 
 ## Dev/Test-Only Tenant Header
 
@@ -599,8 +623,13 @@ in every other environment. It is never enabled in production.
 - Six backend environment variables are required:
   `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `APP_DB_RUNTIME_USERNAME`,
   `APP_DB_RUNTIME_PASSWORD`, `JWT_SECRET`.
-- `APP_PLATFORM_ADMIN_PASSWORD`, `FRONTEND_BASE_URL`, `MAIL_*`, and
+- `APP_PLATFORM_ADMIN_EMAIL` (default `platform.admin@vrevium.local`),
+  `APP_PLATFORM_ADMIN_PASSWORD`, `FRONTEND_BASE_URL`, `MAIL_*`, and
   `CORS_ALLOWED_ORIGINS` are configured per environment.
+- `RATE_LIMIT_TRUSTED_PROXIES` lists the reverse-proxy IPs allowed to supply
+  `X-Forwarded-For`; leave empty when clients connect directly.
+- `DEMO_ADMIN_PASSWORD` is required only when non-production demo seeding is
+  explicitly enabled.
 - Startup fails fast with a message listing every missing required variable;
   there are no credential fallbacks.
 - Database passwords and JWT secrets are supplied through environment variables

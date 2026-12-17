@@ -288,6 +288,13 @@ class LeaveApprovalIT extends LeaveITSupport {
     void approvalRechecksBalanceAndRejects() {
         Scenario scenario = setupScenario(POSTGRES, "appr-recheck", true);
         LocalDate firstMonday = nextMonday();
+        if (firstMonday.plusDays(11).getYear() != firstMonday.getYear()) {
+            // Keep both full weeks inside one calendar year (year-end edge).
+            firstMonday = LocalDate.of(firstMonday.getYear() + 1, 1, 1);
+            while (firstMonday.getDayOfWeek() != DayOfWeek.MONDAY) {
+                firstMonday = firstMonday.plusDays(1);
+            }
+        }
         LocalDate firstFriday = firstMonday.plusDays(4);
         LocalDate secondMonday = firstMonday.plusWeeks(1);
         LocalDate secondFriday = secondMonday.plusDays(4);
@@ -402,6 +409,9 @@ class LeaveApprovalIT extends LeaveITSupport {
     void managerApprovalDeductsBalanceAndMarksAttendance() {
         Scenario scenario = setupTeamScenario(POSTGRES, "appr-manager", true);
         LocalDate monday = nextWorkingDay();
+        if (monday.getDayOfWeek() == DayOfWeek.FRIDAY) {
+            monday = monday.plusDays(3);
+        }
         LocalDate tuesday = monday.plusDays(1);
         ResponseEntity<JsonNode> applied = applyLeave(
                 scenario.employee(),
@@ -862,5 +872,45 @@ class LeaveApprovalIT extends LeaveITSupport {
                 scenario.employeeId(),
                 day,
                 day)).containsExactly("LEAVE_APPROVED");
+    }
+
+    @Test
+    void futureApprovedLeaveIsReportedAsUpcomingLeave() {
+        Scenario scenario = setupScenario(POSTGRES, "upcoming-leave", false);
+        LocalDate leaveDate = nextWorkingDay();
+        ResponseEntity<JsonNode> applied = applyLeave(
+                scenario.employee(),
+                scenario.leaveTypeId(),
+                leaveDate,
+                leaveDate,
+                false,
+                null,
+                "Future approved leave");
+        assertThat(applied.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<JsonNode> approved = approveLeave(
+                scenario.admin(), requestId(applied), "Approved future leave");
+        assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        LocalDate today = LocalDate.now();
+        ResponseEntity<JsonNode> summary = exchange(
+                HttpMethod.GET,
+                "/api/v1/attendance/summary?employeeId=" + scenario.employeeId()
+                        + "&from=" + today + "&to=" + leaveDate,
+                null,
+                scenario.admin().token());
+        assertThat(summary.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode body = summary.getBody();
+        assertThat(body.get("onLeaveDays").asInt()).isZero();
+        assertThat(body.get("upcomingLeaveDays").asInt()).isEqualTo(1);
+        int total = body.get("totalDays").asInt();
+        int accounted = body.get("presentDays").asInt()
+                + body.get("workFromHomeDays").asInt()
+                + body.get("halfDays").asInt()
+                + body.get("absentDays").asInt()
+                + body.get("onLeaveDays").asInt()
+                + body.get("notMarkedDays").asInt()
+                + body.get("weeklyOffDays").asInt()
+                + body.get("holidayDays").asInt();
+        assertThat(accounted).isLessThanOrEqualTo(total);
     }
 }

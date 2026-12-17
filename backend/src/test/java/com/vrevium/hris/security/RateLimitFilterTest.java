@@ -53,6 +53,57 @@ class RateLimitFilterTest {
         }
     }
 
+    @Test
+    void varyingForwardedForFromUntrustedSourceDoesNotBypassLimit() throws Exception {
+        RateLimitFilter filter = new RateLimitFilter(true, "10.0.0.1");
+        for (int i = 0; i < 10; i++) {
+            MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/auth/login");
+            request.setRemoteAddr("203.0.113.10");
+            request.addHeader("X-Forwarded-For", "198.51.100." + i);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            filter.doFilter(request, response, new MockFilterChain());
+            assertThat(response.getStatus()).isEqualTo(200);
+        }
+        MockHttpServletRequest blockedRequest =
+                new MockHttpServletRequest("POST", "/api/v1/auth/login");
+        blockedRequest.setRemoteAddr("203.0.113.10");
+        blockedRequest.addHeader("X-Forwarded-For", "198.51.100.99");
+        MockHttpServletResponse blocked = new MockHttpServletResponse();
+        filter.doFilter(blockedRequest, blocked, new MockFilterChain());
+        assertThat(blocked.getStatus()).isEqualTo(429);
+    }
+
+    @Test
+    void trustedProxyUsesRightmostUntrustedForwardedAddress() throws Exception {
+        RateLimitFilter filter = new RateLimitFilter(true, "10.0.0.1");
+        for (int i = 0; i < 10; i++) {
+            MockHttpServletRequest request =
+                    new MockHttpServletRequest("POST", "/api/v1/auth/login");
+            request.setRemoteAddr("10.0.0.1");
+            // Caller prepends spoofed values; the proxy appends the real client.
+            request.addHeader("X-Forwarded-For", "198.51.100." + i + ", 203.0.113.50");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            filter.doFilter(request, response, new MockFilterChain());
+            assertThat(response.getStatus()).isEqualTo(200);
+        }
+        MockHttpServletRequest blockedRequest =
+                new MockHttpServletRequest("POST", "/api/v1/auth/login");
+        blockedRequest.setRemoteAddr("10.0.0.1");
+        blockedRequest.addHeader("X-Forwarded-For", "198.51.100.99, 203.0.113.50");
+        MockHttpServletResponse blocked = new MockHttpServletResponse();
+        filter.doFilter(blockedRequest, blocked, new MockFilterChain());
+        assertThat(blocked.getStatus()).isEqualTo(429);
+
+        // A different real client behind the same proxy has its own bucket.
+        MockHttpServletRequest otherClient =
+                new MockHttpServletRequest("POST", "/api/v1/auth/login");
+        otherClient.setRemoteAddr("10.0.0.1");
+        otherClient.addHeader("X-Forwarded-For", "203.0.113.51");
+        MockHttpServletResponse allowed = new MockHttpServletResponse();
+        filter.doFilter(otherClient, allowed, new MockFilterChain());
+        assertThat(allowed.getStatus()).isEqualTo(200);
+    }
+
     private MockHttpServletResponse attempt(RateLimitFilter filter, String path)
             throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", path);

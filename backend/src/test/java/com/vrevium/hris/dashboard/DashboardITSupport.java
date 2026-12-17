@@ -109,7 +109,7 @@ public abstract class DashboardITSupport extends LeaveITSupport {
                 HttpMethod.POST,
                 new HttpEntity<>(
                         Map.of(
-                                "email", "vrevium@gmail.com",
+                                "email", "platform.admin@vrevium.local",
                                 "password", platformAdminPassword),
                         jsonHeaders(null)),
                 LoginResponse.class);
@@ -117,7 +117,7 @@ public abstract class DashboardITSupport extends LeaveITSupport {
         return new Session(
                 response.getBody().accessToken(),
                 response.getBody().tenantId(),
-                "vrevium@gmail.com",
+                "platform.admin@vrevium.local",
                 null,
                 null);
     }

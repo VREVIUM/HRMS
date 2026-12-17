@@ -612,6 +612,14 @@ start_backend() {
     errf="$(log_file backend-error)"
     profile="${SPRING_PROFILES_ACTIVE:-dev}"
 
+    # Local demo tenant seeding is opt-in and on only through this launcher.
+    if [[ "$profile" != "prod" ]]; then
+        export DEMO_SEED_ENABLED="${DEMO_SEED_ENABLED:-true}"
+        if [[ -z "${DEMO_ADMIN_PASSWORD:-}" ]]; then
+            log "api" "DEMO_ADMIN_PASSWORD is not set; the demo tenant will not be seeded." "WARN"
+        fi
+    fi
+
     # Credentials are inherited from the exported .env values. They are not
     # placed on the command line.
     nohup java -Duser.timezone=Asia/Kolkata \

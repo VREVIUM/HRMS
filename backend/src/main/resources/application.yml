@@ -58,8 +58,11 @@ management:
 app:
   demo:
     # Non-production only. Creates the vrevium-demo tenant on startup when it
-    # is missing (see DemoTenantSeeder). Never enable in production.
-    seed-enabled: ${DEMO_SEED_ENABLED:true}
+    # is missing (see DemoTenantSeeder). Default off; local start scripts turn
+    # it on (PA-02).
+    seed-enabled: ${DEMO_SEED_ENABLED:false}
+    # Password for the demo accounts. Required when demo seeding is enabled.
+    admin-password: ${DEMO_ADMIN_PASSWORD:}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
   encryption:
@@ -74,6 +77,9 @@ app:
     rate-limit:
       # Per-IP in-memory fixed windows. Disable only for automated test runs.
       enabled: ${RATE_LIMIT_ENABLED:true}
+      # Comma-separated proxy addresses whose X-Forwarded-For header is trusted.
+      # Empty means the socket peer address is always used (PA-03).
+      trusted-proxies: ${RATE_LIMIT_TRUSTED_PROXIES:}
   tenant:
     # Test-only tenant header. Never enabled in prod.
     test-header:

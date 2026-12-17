@@ -427,6 +427,28 @@ public class LeaveRequestService {
             accessGuard.requireRequestReview(employee, principal);
             LeaveType type = typeRepository.findActiveById(request.getLeaveTypeId())
                     .orElse(null);
+            if (type != null) {
+                LeavePolicy policy = policyService.applicablePolicy(
+                        request.getLeaveTypeId(),
+                        employee.getWorkLocationId(),
+                        request.getStartDate());
+                List<LeaveApprovalStage> workflowStages = workflowStagesFor(
+                        request, policy, principal, actorId);
+                if (!workflowStages.isEmpty()) {
+                    int order = request.getCurrentStageOrder() == null
+                            ? workflowStages.get(0).getStageOrder()
+                            : request.getCurrentStageOrder();
+                    List<LeaveApproval> actions = approvalRepository.findForRequest(
+                            request.getLeaveRequestId());
+                    List<LeaveApprovalStage> atOrder = stagesAtOrder(workflowStages, order);
+                    if (actionableStage(atOrder, actions, employee, principal, request) == null) {
+                        throw new BusinessException(
+                                HttpStatus.FORBIDDEN,
+                                "LEAVE_STAGE_NOT_ASSIGNED",
+                                "You are not an approver for the current leave approval stage");
+                    }
+                }
+            }
             Instant reviewedAt = Instant.now();
             request.reject(actorId, reviewedAt, reviewRemarks, actorId);
             LeaveRequest saved = requestRepository.saveAndFlush(request);
@@ -749,14 +771,9 @@ public class LeaveRequestService {
     }
 
     private boolean isHrApprover(AuthenticatedUser principal) {
-        if (accessGuard.hasAuthority(LeaveAccessGuard.REQUEST_READ)) {
-            return true;
-        }
-        if (principal.roles() == null) {
-            return false;
-        }
-        return principal.roles().contains("HR_ADMIN")
-                || principal.roles().contains("TENANT_ADMIN");
+        // PA-09: override is an explicit permission, not a side effect of
+        // holding the tenant-wide read permission.
+        return accessGuard.hasAuthority(LeaveAccessGuard.REQUEST_OVERRIDE);
     }
 
     private boolean isStageApproved(

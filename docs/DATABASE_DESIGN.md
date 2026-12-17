@@ -241,7 +241,7 @@ FOR EACH ROW EXECUTE FUNCTION vrmhr_tenant.prevent_status_history_mutation();
 **Permission catalog** (`iam_permissions`) covers the four tenant roles (TENANT_ADMIN, HR_ADMIN, MANAGER, EMPLOYEE) with granular permissions per module. `iam_role_permissions` links each role to its permissions.
 
 **Platform admin** (`sys_platform_users`):
-- One placeholder record: `email='platform-admin@vrevium.local'`, `password_hash='CHANGE_ME_AT_RUNTIME'`
+- One placeholder record: `email='platform.admin@vrevium.local'`, `password_hash='CHANGE_ME_AT_RUNTIME'`. V71 had replaced it with a committed credential; V82 resets it back to the placeholder and the runtime bootstrap sets the email and hash from `APP_PLATFORM_ADMIN_EMAIL` / `APP_PLATFORM_ADMIN_PASSWORD`.
 - `PlatformAdminSeedGuard` (see ARCHITECTURE.md Decision 13) refuses to start on `prod` profile if this hash is unchanged.
 
 ### Runtime Role: `vrevium_runtime`
@@ -1015,6 +1015,7 @@ and sequences. The grants do not weaken RLS.
 | `...269` | `LEAVE_BALANCE_ADJUST` | `TENANT_ADMIN`, `HR_ADMIN` |
 | `...270` | `LEAVE_BALANCE_INITIALIZE` | `TENANT_ADMIN`, `HR_ADMIN` |
 | `...211` | `LEAVE_REQUEST_APPROVE` | Reused from the Phase 2 catalog; `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER` |
+| V83 | `LEAVE_REQUEST_OVERRIDE` | Explicit stage-override permission; `TENANT_ADMIN`, `HR_ADMIN` |
 
 `TENANT_ADMIN` and `HR_ADMIN` receive all 14 codes above, `MANAGER` receives 8
 (type read, policy read, self create/read, team request read, approve, self
@@ -1664,3 +1665,19 @@ No schema change was needed. `TenantMasterSeedService` already copies the
 `sys_leave_categories` starter policies, including `MATERNITY` (182 days) and
 `PATERNITY` (15 days), with `accrual_frequency = 'NONE'`. The Phase 15 check
 confirms the existing path remains idempotent.
+
+### V79–V83 - Stabilization
+
+- **V79:** global unique index `uq_tenant_users_email_global_active` on
+  `lower(email)` for active tenant users (`is_deleted = FALSE`). The
+  `beforeMigrate.sql` callback checks for duplicate active emails first and
+  raises an actionable error before V79 runs (PA-18).
+- **V80:** widens `ck_lev_leave_approvals_action` to allow `OVERRIDE`.
+- **V81:** extends `ck_audit_events_action` with the override audit action and
+  the other actions already emitted by the code; no new table or RLS policy.
+- **V82:** resets `sys_platform_users` row `...301` (committed by V71) to the
+  non-credential placeholder; startup bootstrap supplies the real credential
+  from the environment (PA-01).
+- **V83:** adds `LEAVE_REQUEST_OVERRIDE` to `iam_permissions` and grants it to
+  the global `TENANT_ADMIN` and `HR_ADMIN` roles; no new tenant table or RLS
+  policy (PA-09).

@@ -311,10 +311,10 @@ public class AttendanceCalculationService {
         int workFromHomeDays = 0;
         int halfDays = 0;
         int absentDays = 0;
-        // Approved future leave is recorded as an ON_LEAVE row when it is
-        // approved, so it must be counted even though the working-day window
-        // stops at today.
-        int onLeaveDays = (int) records.stream()
+        int onLeaveDays = 0;
+        // PA-11: approved future leave is reported separately so counted
+        // parts never exceed the total that stops at today.
+        int upcomingLeaveDays = (int) records.stream()
                 .filter(record -> record.getAttendanceDate().isAfter(today))
                 .filter(record -> !record.getAttendanceDate().isAfter(to))
                 .filter(record -> AttendanceRecord.STATUS_ON_LEAVE.equals(
@@ -371,10 +371,57 @@ public class AttendanceCalculationService {
                 weeklyOffDays.size(),
                 holidayDays.size(),
                 onLeaveDays,
+                upcomingLeaveDays,
                 notMarkedDays,
                 totalWorkedMinutes,
                 lateCount,
                 earlyDepartureCount);
+    }
+
+    /**
+     * Counts expected working days for one employee in an inclusive range
+     * using the employee's shift working days, the attendance-policy weekly
+     * offs (fallback), and location-scoped holidays (PA-06).
+     */
+    public int expectedWorkingDays(
+            Employee employee,
+            LocalDate from,
+            LocalDate to,
+            AttendancePolicy policy) {
+        if (from.isAfter(to)) {
+            return 0;
+        }
+        List<ShiftAssignment> assignments =
+                assignmentRepository.findHistory(employee.getEmployeeId());
+        Set<UUID> shiftIds = assignments.stream()
+                .map(ShiftAssignment::getShiftId)
+                .collect(Collectors.toSet());
+        Map<UUID, Shift> shifts = shiftIds.isEmpty()
+                ? Map.of()
+                : shiftRepository.findAllById(shiftIds).stream()
+                        .collect(Collectors.toMap(Shift::getShiftId, Function.identity()));
+        Map<UUID, Set<Integer>> workingDays = shiftIds.isEmpty()
+                ? Map.of()
+                : workingDayRepository.findByShiftIds(shiftIds).stream()
+                        .collect(Collectors.groupingBy(
+                                ShiftWorkingDay::getShiftId,
+                                Collectors.mapping(
+                                        day -> (int) day.getDayOfWeek(),
+                                        Collectors.toSet())));
+        Set<LocalDate> holidays = holidayRepository
+                .findForRange(from, to, employee.getWorkLocationId()).stream()
+                .map(AttendanceHoliday::getHolidayDate)
+                .collect(Collectors.toSet());
+        int expected = 0;
+        for (LocalDate date = from; !date.isAfter(to); date = date.plusDays(1)) {
+            if (holidays.contains(date)) {
+                continue;
+            }
+            if (isWorkingDay(date, employee, assignments, shifts, workingDays, policy)) {
+                expected++;
+            }
+        }
+        return expected;
     }
 
     private boolean isWorkingDay(

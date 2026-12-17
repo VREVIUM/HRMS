@@ -68,6 +68,7 @@ import com.vrevium.hris.tenant.entity.TenantUser;
 import com.vrevium.hris.tenant.repository.TenantUserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -141,7 +142,6 @@ public class DemoTenantBaselineProvisioner {
 
     private static final String FULL_TIME = "FULL_TIME";
 
-    private static final String DEMO_PASSWORD = "Forbidden@321!";
     private static final String DEMO_LEAVE_REASON =
             "Demo baseline: two-day casual leave request";
     static final LocalDate CEO_JOINING_DATE = LocalDate.of(2020, 1, 1);
@@ -201,6 +201,7 @@ public class DemoTenantBaselineProvisioner {
     private final TenantUserRepository tenantUserRepository;
     private final PasswordEncoder passwordEncoder;
     private final EntityManager entityManager;
+    private final String demoPassword;
 
     public DemoTenantBaselineProvisioner(
             OrganizationProfileService organizationProfileService,
@@ -230,7 +231,8 @@ public class DemoTenantBaselineProvisioner {
             TenantAwareTransactionCallback transactionCallback,
             TenantUserRepository tenantUserRepository,
             PasswordEncoder passwordEncoder,
-            EntityManager entityManager) {
+            EntityManager entityManager,
+            @Value("${app.demo.admin-password:}") String demoPassword) {
         this.organizationProfileService = organizationProfileService;
         this.branchService = branchService;
         this.workLocationService = workLocationService;
@@ -259,6 +261,7 @@ public class DemoTenantBaselineProvisioner {
         this.tenantUserRepository = tenantUserRepository;
         this.passwordEncoder = passwordEncoder;
         this.entityManager = entityManager;
+        this.demoPassword = demoPassword;
     }
 
     public void provision(Tenant tenant, TenantUser adminUser, Employee adminEmployee) {
@@ -746,7 +749,7 @@ public class DemoTenantBaselineProvisioner {
                         UUID.randomUUID(),
                         tenantId,
                         email,
-                        passwordEncoder.encode(DEMO_PASSWORD),
+                        passwordEncoder.encode(demoPassword),
                         employee.firstName() + " " + employee.lastName(),
                         TENANT_ADMIN.equals(roleCode), // isTenantAdmin flag
                         employeeId); // Use employeeId as actorId for creation
@@ -995,12 +998,12 @@ public class DemoTenantBaselineProvisioner {
                             .executeUpdate();
                 }
             }
+            if (inserted > 0) {
+                auditService.record("SHIFT_ASSIGNED", "SHIFT", shiftId,
+                        Map.of("shiftCode", SHIFT_CODE, "employeeCount", employees.size()));
+            }
             return inserted;
         });
-        if (created > 0) {
-            auditService.record("SHIFT_ASSIGNMENTS_BULK_ASSIGNED", "SHIFT", shiftId,
-                    Map.of("shiftCode", SHIFT_CODE, "employeeCount", employees.size()));
-        }
         log.info("Demo baseline: shift {} assigned to {} employees ({} new)",
                 SHIFT_NAME, employees.size(), created);
     }
@@ -1204,32 +1207,24 @@ public class DemoTenantBaselineProvisioner {
             UUID workLocationId) {
         List<LocalDate> dates = recentWorkingDates(DEMO_ATTENDANCE_DAYS);
         int created = transactionCallback.executeInTenant(tenantId, () -> {
-            int refreshed = 0;
+            int inserted = 0;
             for (Map.Entry<String, UUID> entry : employees.entrySet()) {
                 int number = employeeNumber(entry.getKey());
                 UUID employeeId = entry.getValue();
                 for (int dayIndex = 0; dayIndex < dates.size(); dayIndex++) {
                     LocalDate date = dates.get(dayIndex);
-                    Optional<AttendanceRecord> existing = attendanceRecordRepository
-                            .findActiveByEmployeeAndDate(employeeId, date);
-                    if (existing.isPresent()) {
-                        AttendanceRecord current = existing.get();
-                        // Preserve approved leave, holidays, weekly offs and any
-                        // real punch captured by a person using the demo.
-                        if (AttendanceRecord.STATUS_ON_LEAVE.equals(
-                                current.getAttendanceStatus())
-                                || AttendanceRecord.STATUS_HOLIDAY.equals(
-                                current.getAttendanceStatus())
-                                || AttendanceRecord.STATUS_WEEKLY_OFF.equals(
-                                current.getAttendanceStatus())) {
-                            continue;
-                        }
+                    // PA-07: only insert missing rows. Existing rows may hold
+                    // HR corrections or self punches and must not be rewritten.
+                    if (attendanceRecordRepository
+                            .findActiveByEmployeeAndDate(employeeId, date)
+                            .isPresent()) {
+                        continue;
                     }
                     if (attendanceHolidayRepository.existsScope(date, workLocationId)) {
                         continue;
                     }
-                    AttendanceRecord record = existing.orElseGet(() -> new AttendanceRecord(
-                            tenantId, employeeId, date, principal.userId()));
+                    AttendanceRecord record = new AttendanceRecord(
+                            tenantId, employeeId, date, principal.userId());
                     Instant expectedStart = LocalDateTime.of(date, LocalTime.of(9, 0))
                             .atZone(DEMO_ZONE).toInstant();
                     Instant expectedEnd = LocalDateTime.of(date, LocalTime.of(18, 0))
@@ -1278,13 +1273,13 @@ public class DemoTenantBaselineProvisioner {
                             workedMinutes, lateMinutes, 0,
                             "Demo baseline attendance", principal.userId());
                     attendanceRecordRepository.saveAndFlush(record);
-                    refreshed++;
+                    inserted++;
                 }
             }
-            return refreshed;
+            return inserted;
         });
         if (created > 0) {
-            log.info("Demo baseline: seeded/refreshed {} attendance records", created);
+            log.info("Demo baseline: inserted {} missing attendance records", created);
         }
     }
 
@@ -1427,8 +1422,18 @@ public class DemoTenantBaselineProvisioner {
         }
     }
 
-    private LocalDate storyEnd(LocalDate start) {
-        return nextWeekday(start.plusDays(1));
+    static LocalDate storyEnd(LocalDate start) {
+        LocalDate end = start.plusDays(1);
+        while (end.getDayOfWeek() == DayOfWeek.SATURDAY
+                || end.getDayOfWeek() == DayOfWeek.SUNDAY) {
+            end = end.plusDays(1);
+        }
+        // Leave requests must start and end in the same calendar year; near
+        // year-end keep the story on its start day instead of crossing over.
+        if (end.getYear() != start.getYear()) {
+            return start;
+        }
+        return end;
     }
 
     private String storyKey(UUID employeeId, LocalDate start, LocalDate end) {
@@ -1564,6 +1569,7 @@ public class DemoTenantBaselineProvisioner {
             authorities.add(new SimpleGrantedAuthority("ROLE_" + role));
             if ("TENANT_ADMIN".equals(role) || "HR_ADMIN".equals(role)) {
                 authorities.add(new SimpleGrantedAuthority("LEAVE_REQUEST_APPROVE"));
+                authorities.add(new SimpleGrantedAuthority("LEAVE_REQUEST_OVERRIDE"));
                 authorities.add(new SimpleGrantedAuthority("LEAVE_REQUEST_READ"));
                 authorities.add(new SimpleGrantedAuthority("ATTENDANCE_READ"));
             } else if ("MANAGER".equals(role)) {

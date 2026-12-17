@@ -4,9 +4,9 @@ import { resolve } from 'node:path'
 
 const API_BASE = 'http://localhost:8080/api/v1'
 const PASSWORD = 'StrongPass#2026'
-const PLATFORM_EMAIL = 'vrevium@gmail.com'
+const PLATFORM_EMAIL = 'platform.admin@vrevium.local'
 const PLATFORM_PASSWORD =
-  process.env.APP_PLATFORM_ADMIN_PASSWORD ?? 'Forbidden@321!'
+  process.env.APP_PLATFORM_ADMIN_PASSWORD ?? ''
 const EVIDENCE_DIR = resolve(process.cwd(), '../docs/assets/phase-14')
 
 type TenantSession = { email: string; token: string }

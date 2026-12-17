@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -109,6 +110,19 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
             order by e.employeeCode asc
             """)
     List<Employee> findActiveEmployees();
+
+    /**
+     * Employees that may have expected working days in a summary ending at
+     * {@code to}. Joining and exit dates are applied by the caller (PA-06).
+     */
+    @Query("""
+            select e from Employee e
+            where e.isDeleted = false
+              and e.isActive = true
+              and (e.dateOfJoining is null or e.dateOfJoining <= :to)
+            order by e.employeeCode asc
+            """)
+    List<Employee> findAttendanceWorkforce(@Param("to") LocalDate to);
 
     @Query("""
             select e.employmentStatus, count(e) from Employee e

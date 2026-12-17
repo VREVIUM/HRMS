@@ -58,10 +58,12 @@ Optional values:
 TLS_ENABLED=false                 # true only when Spring terminates TLS
 TLS_CERT_PATH=/etc/vrevium/tls/fullchain.pem
 TLS_KEY_PATH=/etc/vrevium/tls/privkey.pem
+APP_PLATFORM_ADMIN_EMAIL=platform.admin@example.com  # default: platform.admin@vrevium.local
 SCHEDULER_ENABLED=false           # enable after a verified backup
 SCHEDULER_RETENTION_CRON="0 0 3 * * *"
 AUDIT_RETENTION_DAYS=365          # audit window; 0 disables the purge
 RATE_LIMIT_ENABLED=true
+RATE_LIMIT_TRUSTED_PROXIES=       # comma-separated reverse-proxy IPs allowed to set X-Forwarded-For
 LOG_LEVEL=INFO
 MANAGEMENT_PORT=9090              # metrics listener (prod only)
 MANAGEMENT_ADDRESS=127.0.0.1      # keep loopback; see OPERATIONS.md
@@ -106,17 +108,21 @@ Serve `frontend/dist` as static files through the reverse proxy and proxy
 ## Migrations
 
 Flyway runs on application startup using the `DB_*` migration credentials.
-Migrations V1-V30 must apply in order on an empty PostgreSQL 17 database.
+Migrations V1-V83 must apply in order on an empty PostgreSQL 17 database.
 Never edit an applied migration; add a new one. Reversal is forward-fix only:
 see the expand/contract policy in [OPERATIONS.md](OPERATIONS.md#migration-reversal).
+Before V79, the `beforeMigrate.sql` callback checks for duplicate active tenant
+emails and stops with an actionable message; resolve them using
+[Duplicate tenant user emails (PA-18)](OPERATIONS.md#duplicate-tenant-user-emails-pa-18).
 
 Before the first production start:
 
 1. Create the database and roles.
 2. Take a baseline backup if the database is not empty.
 3. Start the backend once with `SCHEDULER_ENABLED=false`.
-4. Confirm `flyway_schema_history` shows V30 as the latest successful version.
-5. Sign in as the platform administrator and verify the platform dashboard.
+4. Confirm `flyway_schema_history` shows V83 as the latest successful version.
+5. Sign in as the platform administrator (email from `APP_PLATFORM_ADMIN_EMAIL`,
+   password from `APP_PLATFORM_ADMIN_PASSWORD`) and verify the platform dashboard.
 
 ## First-run checklist
 

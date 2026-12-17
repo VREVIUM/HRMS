@@ -17,6 +17,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -90,6 +91,78 @@ class Phase13WorkflowIT extends LeaveITSupport {
                 .isEqualTo("APPROVED");
         assertThat(hrApproval.getBody().get("approvals")).hasSize(2);
         assertThat(deductionCount(scenario, annualTypeId, date.getYear())).isEqualTo(1);
+    }
+
+    @Test
+    void lineManagerCannotRejectAtHrStage() {
+        Scenario scenario = setupTeamScenario(POSTGRES, "rejhr", false);
+        String typeId = createLeaveType(
+                scenario.admin(), "AL", "Annual Leave", true).get("leaveTypeId").asText();
+        createPolicyWithHrStage(scenario.admin(), typeId);
+        LocalDate date = nextWorkingDay();
+        String requestId = requestId(applyLeave(
+                scenario.employee(), typeId, date, date, false, null, "HR stage reject"));
+
+        assertThat(approveLeave(scenario.manager(), requestId, "Manager ok").getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        ResponseEntity<JsonNode> rejected =
+                rejectLeave(scenario.manager(), requestId, "Manager at HR stage");
+        assertThat(rejected.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(rejected.getBody().get("code").asText())
+                .isEqualTo("LEAVE_STAGE_NOT_ASSIGNED");
+
+        ResponseEntity<JsonNode> adminReject =
+                rejectLeave(scenario.admin(), requestId, "HR final reject");
+        assertThat(adminReject.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(adminReject.getBody().get("request").get("status").asText())
+                .isEqualTo("REJECTED");
+    }
+
+    @Test
+    void customRoleWithReadAndApproveCannotOverrideStage() {
+        Scenario scenario = setupTeamScenario(POSTGRES, "ovr", false);
+        String typeId = createLeaveType(
+                scenario.admin(), "AL", "Annual Leave", true).get("leaveTypeId").asText();
+        createPolicyWithHrStage(scenario.admin(), typeId);
+
+        JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
+        String roleCode = "CUSTOM_APPROVER_" + scenario.admin().slug().toUpperCase();
+        UUID roleId = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO vrmhr_iam.iam_roles
+                    (role_id, tenant_id, code, name, created_by, updated_by)
+                VALUES (?, NULL, ?, 'Custom Approver', ?, ?)
+                """, roleId, roleCode, SYSTEM_ACTOR, SYSTEM_ACTOR);
+        owner.update("""
+                INSERT INTO vrmhr_iam.iam_role_permissions
+                    (role_permission_id, role_id, permission_id, created_by, updated_by)
+                SELECT gen_random_uuid(), ?, permission_id, ?, ?
+                FROM vrmhr_iam.iam_permissions
+                WHERE code IN ('LEAVE_REQUEST_READ', 'LEAVE_REQUEST_APPROVE',
+                               'LEAVE_TYPE_READ', 'LEAVE_POLICY_READ')
+                """, roleId, SYSTEM_ACTOR, SYSTEM_ACTOR);
+
+        String customEmail = "custom-" + scenario.admin().slug() + "@example.com";
+        Session custom = createTenantUserWithRole(
+                POSTGRES, scenario.admin(), customEmail, roleCode, "Cora", "Custom");
+
+        LocalDate date = nextWorkingDay();
+        String requestId = requestId(applyLeave(
+                scenario.employee(), typeId, date, date, false, null, "Override check"));
+
+        ResponseEntity<JsonNode> overrideAttempt =
+                approveLeave(custom, requestId, "Custom override at manager stage");
+        assertThat(overrideAttempt.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(overrideAttempt.getBody().get("code").asText())
+                .isEqualTo("LEAVE_STAGE_NOT_ASSIGNED");
+
+        assertThat(approveLeave(scenario.manager(), requestId, "Manager ok").getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        ResponseEntity<JsonNode> hrOverrideAttempt =
+                approveLeave(custom, requestId, "Custom override at HR stage");
+        assertThat(hrOverrideAttempt.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
     private String createPolicyWithHrStage(

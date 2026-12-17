@@ -174,6 +174,7 @@ export function MyAttendancePage() {
                 { label: 'Half days', value: summary.halfDays },
                 { label: 'Absent', value: summary.absentDays },
                 { label: 'On leave', value: summary.onLeaveDays },
+                { label: 'Upcoming leave', value: summary.upcomingLeaveDays },
                 { label: 'Worked', value: formatMinutes(summary.totalWorkedMinutes) },
               ].map((card) => (
                 <Card

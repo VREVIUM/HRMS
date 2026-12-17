@@ -293,6 +293,33 @@ If SMTP is down:
   password-reset flow.
 - Never log or paste raw onboarding/reset links into tickets.
 
+## Duplicate tenant user emails (PA-18)
+
+`V79__tenant_user_email_global_unique.sql` creates a global unique index on
+active tenant user emails. The `beforeMigrate.sql` callback checks for
+duplicates first and fails startup with an actionable `PA-18` message instead
+of a raw index error. Fresh databases are unaffected.
+
+Find the duplicate groups on the migration/owner connection:
+
+```sql
+SELECT lower(email) AS email, count(*) AS active_accounts,
+       array_agg(tenant_id ORDER BY created_at) AS tenant_ids,
+       array_agg(tenant_user_id ORDER BY created_at) AS user_ids
+FROM vrmhr_tenant.tenant_users
+WHERE is_deleted = FALSE
+GROUP BY lower(email)
+HAVING count(*) > 1;
+```
+
+Resolve every group before retrying the upgrade. Take a verified backup first.
+For each group choose one account to keep and either change the email on the
+other account or retire it with a soft delete
+(`is_deleted = TRUE`, `is_active = FALSE`, `status = 0`, `deleted_by = <actor>`,
+`deleted_at = NOW()`, `updated_at = NOW()`). Do not edit applied migrations.
+After resolving, restart the application (or re-run Flyway) and confirm V79
+and all later migrations complete.
+
 ## Rate limits
 
 `RateLimitFilter` applies per-IP in-memory windows:
@@ -308,6 +335,20 @@ must add an equivalent limit at the proxy or a shared store before the second
 instance receives traffic; the in-memory limiter remains a floor. The first-run
 checklist in [DEPLOYMENT.md](DEPLOYMENT.md) enforces the check. Tests set
 `RATE_LIMIT_ENABLED=false`; production keeps it enabled.
+
+The key is the socket peer IP. Behind a reverse proxy, set
+`RATE_LIMIT_TRUSTED_PROXIES` to the comma-separated proxy IPs; only a trusted
+peer's `X-Forwarded-For` is parsed, using the right-most untrusted hop so a
+caller cannot choose its bucket (PA-03). Leave it empty when clients connect
+directly.
+
+## Local demo seeding
+
+`DEMO_SEED_ENABLED` defaults to `false`. The local start scripts set it to
+`true` and require `DEMO_ADMIN_PASSWORD`; if the variable is blank, startup logs
+an error and creates no demo tenant (PA-02). The seeder inserts only missing
+demo attendance rows, so HR corrections and self punches survive restarts
+(PA-07).
 
 ## Audit investigation
 

@@ -35,6 +35,7 @@ import {
 } from './types'
 import { Card } from '../../components/ui/Card'
 import { DataTable, type Column } from '../../components/ui/DataTable'
+import { LeaveDatePicker } from './LeaveDatePicker'
 
 const applySchema = z
   .object({
@@ -122,6 +123,7 @@ export function MyLeavePage() {
     control,
     handleSubmit,
     reset,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<ApplyFormValues>({
     resolver: zodResolver(applySchema),
@@ -416,6 +418,18 @@ export function MyLeavePage() {
                   )}
                 />
               )}
+              <LeaveDatePicker
+                startDate={watched.startDate}
+                endDate={watched.endDate}
+                onPickStart={(date) => {
+                  setValue('startDate', date, { shouldDirty: true })
+                  setPreviewEnabled(false)
+                }}
+                onPickEnd={(date) => {
+                  setValue('endDate', date, { shouldDirty: true })
+                  setPreviewEnabled(false)
+                }}
+              />
               <div className="sm:col-span-2">
                 <Controller
                   control={control}

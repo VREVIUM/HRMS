@@ -46,6 +46,26 @@ class Phase12OrgHrIT extends Phase9ITSupport {
     }
 
     @Test
+    void teamLeadIsAddedAsTeamMemberInTheSameTransaction() {
+        Session admin = registerAndLogin("p12-team-lead");
+        String leadId = createEmployee(
+                admin, "lead-" + admin.slug() + "@example.com", "Leah", "Lead");
+        ResponseEntity<JsonNode> team = exchange(HttpMethod.POST, "/api/v1/org/teams",
+                Map.of("teamCode", "LEADTEAM", "teamName", "Lead Team",
+                        "leadEmployeeId", leadId),
+                admin.token());
+        assertThat(team.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        String teamId = team.getBody().get("teamId").asText();
+
+        ResponseEntity<JsonNode> members = exchange(HttpMethod.GET,
+                "/api/v1/org/teams/" + teamId + "/members", null, admin.token());
+        assertThat(members.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(members.getBody()).hasSize(1);
+        assertThat(members.getBody().get(0).get("employeeId").asText()).isEqualTo(leadId);
+        assertThat(members.getBody().get(0).get("role").asText()).isEqualTo("LEAD");
+    }
+
+    @Test
     void organizationDepthResourcesAndChart() {
         Session admin = registerAndLogin("p12-org");
 

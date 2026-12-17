@@ -1003,6 +1003,16 @@ function Start-Backend {
     $profile = Get-ProcessEnv 'SPRING_PROFILES_ACTIVE'
     if ([string]::IsNullOrWhiteSpace($profile)) { $profile = 'dev' }
 
+    # Local demo tenant seeding is opt-in and on only through this launcher.
+    if ($profile -ne 'prod') {
+        if ([string]::IsNullOrWhiteSpace((Get-ProcessEnv 'DEMO_SEED_ENABLED'))) {
+            [Environment]::SetEnvironmentVariable('DEMO_SEED_ENABLED', 'true', 'Process')
+        }
+        if ([string]::IsNullOrWhiteSpace((Get-ProcessEnv 'DEMO_ADMIN_PASSWORD'))) {
+            Log 'api' 'DEMO_ADMIN_PASSWORD is not set; the demo tenant will not be seeded.' 'WARN'
+        }
+    }
+
     # Credentials stay in the child process environment (loaded from .env).
     # They must never appear on the Java command line.
     $arguments = @(
