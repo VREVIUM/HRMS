@@ -221,7 +221,7 @@ frontend/src/
 Public routes are `/login`, `/register`, `/forgot-password`,
 `/reset-password`, and `/verify-email`. Everything under `/dashboard` is
 protected. Dashboard navigation is permission-aware: organization and employee
-sections appear only when the user holds the matching read permission, shift
+  sections appear only when the user holds the matching read permission, shift
 links appear with `SHIFT_READ` / `SHIFT_SELF_READ`, attendance links appear with
 the matching attendance permission, and leave links appear with the matching
 leave permission, while platform administrators see the tenant registry. The
@@ -230,6 +230,19 @@ dashboard for the signed-in user: platform, tenant admin/HR, manager, then
 employee. The dashboards are read-only and do not add navigation sub-items.
 Page-level route guards show an access-denied panel for direct URLs outside the
 user's permissions.
+
+Phase 10 replaced the shell with permission-filtered groups (Mine, People, Time,
+Organization, Platform, System), an accessible mobile drawer, account menu,
+breadcrumbs, skip link, and a persisted collapsed rail
+(`vrevium.sidebar.collapsed`). Fifteen shared UI primitives live under
+`components/ui/` (including `DataTable`, `Tabs`, `Drawer`, `Toast`,
+`ConfirmDialog`, `Menu`, `Tooltip`, `SearchInput`, `StatCard`, `ChartCard`).
+Dashboard routes are code-split with `React.lazy` (34 page entries) behind one
+`<Suspense>` boundary in `DashboardLayout`; auth pages stay eager. Dashboard
+charts are dependency-free CSS bars with text summaries; no chart library is
+used. Phases 11–16 add the platform masters/plans/settings, organization
+structure/chart, advanced time and leave screens, notification override
+settings, and the roles and permissions page to the frontend module set.
 
 ## Tenant Strategy
 
@@ -329,6 +342,20 @@ constraint rules.
 - Phase 1 migration `V1__create_foundation_schema.sql` creates the module schemas
   and no business tables. Flyway's `flyway_schema_history` table is the migration
   record; no custom `schema_meta` table is needed.
+- Flyway placeholders use `#{...}` (configured in `application.yml`), not
+  `${...}`, so they cannot collide with Spring property resolution. The runtime
+  password is passed as `spring.flyway.placeholders.runtimePassword` and V6
+  writes `PASSWORD '#{runtimePassword}'`. Do not put placeholder text in
+  migration comments; Flyway substitutes inside comments too (Phase 13 RCA).
+- The bash launcher strips a trailing carriage return from `.env` values because
+  `backend/.env` uses CRLF on Windows. Both launchers pre-flight the
+  `vrevium_runtime` login before starting Java on an existing database; on a
+  fresh volume V6 creates the role first.
+- Flyway is forward-only. The expand → backfill → switch → contract policy and
+  the restore-drill requirement are in `OPERATIONS.md` (DB-002). If a local
+  database reports a checksum mismatch or history that no longer matches the
+  migration files, reset the local volume with `docker compose down -v` in
+  `database/` and reapply V1–V83; never edit an applied migration.
 
 ## Row-Level Security Approach
 
@@ -1088,6 +1115,113 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
     returned with `endsAtLocal` on today's date and `endsAtNextDay=true`; once
     the shift ends, today's assignment applies. The lookup lives in the shared
     `EmployeeShiftLookup` helper used by both attendance and the dashboard.
+
+63. **Audit retention is the only sanctioned delete path (D-63).**
+    `AUDIT_RETENTION` (V30, Phase 10-G) is a per-tenant scheduled job that
+    deletes tenant audit events older than `AUDIT_RETENTION_DAYS` (default 365).
+    The append-only trigger still rejects `UPDATE` for every role and rejects
+    `DELETE` unless the transaction-local `app.audit_purge` flag is `on`; only
+    `AuditRetentionJob` sets that flag. Each run is audited as
+    `AUDIT_RETENTION_PURGE`. Platform-level events (`tenant_id IS NULL`) are not
+    purged by a tenant job.
+64. **The 1.0.0 release ships with the scheduler disabled (D-64).**
+    `SCHEDULER_ENABLED` defaults to `false` even after the executed backup →
+    restore drill. Enabling it is an operator action with five preconditions
+    documented in `OPERATIONS.md`, a manual pilot run per job, and monitoring of
+    failed runs; no migration or data edit is required.
+
+## Phase 10–16 — Consolidated Architecture Notes
+
+The archived phase reports added the following flows and decisions. They are
+consolidated here so the repository has one architecture record.
+
+- **Error and security contract (Phase 10-A/F).** `JsonAuthenticationEntryPoint`
+  emits the documented `{code, message, correlationId}` envelope on 401;
+  `GlobalExceptionHandler` and the filters read `CorrelationIdFilter` so the body
+  `correlationId` equals the `X-Request-Id` header. Unknown scheduled jobs return
+  `400 VALIDATION_ERROR`. Login-attempt rows store `email_hash` (HMAC-SHA-256
+  keyed from `JWT_SECRET`), purged after 90 days at most hourly. Production
+  exposes metrics only on the loopback management listener
+  `127.0.0.1:9090` with `app.security.metrics-public=true`; startup fails when
+  prod-only flags are set under a non-prod profile (SEC-005).
+- **API contract and limits (Phase 10-F).** `OpenApiContractIT` compares
+  `/v3/api-docs` against `docs/audit/openapi.json`; `scripts/check-openapi-contract.sh`
+  regenerates it and requires `API_DESIGN.md` in the same change. Attendance
+  ranges are capped at 366 days (`400 ATTENDANCE_RANGE_TOO_LARGE`).
+  `SchedulerController.run` commits the `RUNNING` `sys_job_runs` row and the
+  `SCHEDULER_JOB_TRIGGERED` audit event in one tenant transaction before dispatch
+  (DB-004). List endpoints resolve `sort`/`direction` against a per-controller
+  allow-list (`AllowedSort`); unknown fields or directions return
+  `400 VALIDATION_ERROR`.
+- **Dashboards v2 (Phase 10-B/D).** The admin payload adds `setupProgress`,
+  `attendanceTrend` (7 tenant-local days) and `leaveByType`; manager adds `today`;
+  platform adds `suspendedTenants` (up to 5 newest). Approval counts are nullable
+  per sub-field. Dashboard views use CSS-bar charts with text alternatives,
+  `canLink:false` linking panel, `403` access denied, setup checklist with
+  tenant-scoped `localStorage` dismissal, and `As of HH:mm` freshness.
+- **Global masters and subscriptions (Phase 11).** Platform masters live in
+  `vrmhr_sys` with no `tenant_id` and no RLS; reads are open to tenants through
+  read-only endpoints, writes require `PLATFORM_ADMIN`. `tenant_subscriptions`
+  and `tenant_feature_usage` are RLS-protected. V40.1 adds SELECT-only policies
+  keyed on the transaction-local `app.is_platform_admin` flag so the platform
+  billing summary can run one cross-tenant query; tenant traffic still uses
+  `app.tenant_id`. Registration creates the TRIAL subscription and usage meters
+  in the same transaction. `MAX_EMPLOYEES`/`MAX_BRANCHES` are refreshed from live
+  counts; other meters report stored values.
+- **Org depth and encryption (Phase 12).** Organization modules add divisions,
+  teams/members, grades, cost centers, positions, `org_org_chart_mv` (filtered
+  explicitly by `tenant_id` because RLS does not apply to materialized views;
+  `SECURITY DEFINER` refresh called after employee writes). Employee 360° records
+  use envelope encryption (`APP_ENCRYPTION_MASTER_KEY`, per-tenant DEK, AES-GCM,
+  AAD `tenantId|employeeId|fieldName`); responses are mask-only and eligible
+  reads write `STATUTORY_ID_VIEWED`/`BANK_ACCOUNT_VIEWED` with masked metadata.
+  `emp_employee_lifecycle_events` is append-only by trigger.
+- **Advanced time and leave (Phase 13).** `LeaveWorkflowService` creates a
+  one-stage manager workflow by default, or manager → HR when
+  `requiresHrFinalApproval`. Stages with the same `stageOrder` run in parallel;
+  all mandatory stages must approve before the next order opens. Escalation is
+  evaluated lazily and `autoApproveOnEscalation` records a system approval.
+  Ledger deduction and `ON_LEAVE` sync happen only after the final mandatory
+  stage; early action returns `403 LEAVE_STAGE_NOT_ASSIGNED` or requires
+  `LEAVE_REQUEST_OVERRIDE` (V83). Requests without a workflow keep the legacy
+  single-stage path. New jobs `LEAVE_CARRY_FORWARD`, `OVERTIME_CALCULATION` and
+  `MISSING_PUNCH_DETECTION` implement `TenantJob`, run per tenant, and record
+  `sys_job_runs`. Shift resolution order is approved swap → rotation → plain
+  effective-dated assignment. Carry-forward is idempotent via
+  `last_carry_forward_run_at`; carry-forward expiry is yearly only.
+- **Master synchronization (Phase 14).** Provisioning seeds platform employment
+  types, leave types and starter policies for `seed_default_policy` categories
+  inside the registration transaction; `app.master.seed.enabled=false` disables
+  seeding (the shared test profile disables it; TC-GF-01 opts in). Pattern A
+  rows keep provenance to the platform master and are copied additively on
+  import/broadcast; Pattern B references (gender, marital status, document
+  category, punch type, geography, currency, timezone, date format) are validated
+  fail-closed against active platform rows. Broadcast processes tenants page by
+  page in per-tenant transactions; failures are reported without aborting.
+  `NotificationTemplateResolver` resolves `(templateCode, channel, locale)` with
+  `en` fallback and `{{token}}` substitution.
+- **Notification overrides, geography, code sets (Phase 15).** Tenant
+  notification overrides are copy-on-write over platform templates; empty
+  subject/body fields inherit the platform field and an inactive override falls
+  back to the platform row. Branch/work-location geography adds nullable
+  country/state/city ids with parent-chain validation; existing text fields
+  remain. `GET /reference/code-sets/{codeSetCode}` is read-only and uncached;
+  frontend label hooks fall back to local maps. Legacy `gender` and
+  `document_type` columns remain for compatibility. `.github/workflows/e2e.yml`
+  runs Playwright on pull requests and manual dispatch against a PostgreSQL 17
+  service and packaged backend with `RATE_LIMIT_ENABLED=false`, uploading
+  reports and failure logs.
+- **Tenant admin provisioning and RBAC UI (Phase 16).**
+  `TenantService.registerTenant` calls `EmployeeService.provisionAdminEmployee`
+  inside the same tenant transaction after the role assignment: name split from
+  `adminFullName`, lower-cased official email, joining date = registration date,
+  `ACTIVE`, `tenant_user_id` linked, `VRE-0001`, system-actor `EMPLOYEE_CREATED`.
+  It bypasses request-bound validation and links an existing employee with the
+  same email instead of duplicating. `TenantRoleService` exposes the four global
+  built-in roles read-only (fixed order, live permission and member counts,
+  `404` for unknown/platform roles). V78 grants `TENANT_ADMIN` every active
+  permission of `HR_ADMIN` (85 vs 80/41/23), making it the highest-privilege
+  tenant role.
 
 ## Phase 9 - Security and Production Readiness
 

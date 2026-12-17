@@ -9,6 +9,22 @@ http://localhost:8080
 Business endpoints are versioned under `/api/v1`. Actuator and OpenAPI remain at
 their standard root paths.
 
+## List Sorting (FE-007)
+
+Paginated list endpoints accept `sort` and `direction` (`asc` / `desc`, default
+`asc`). The server resolves the requested field against a per-endpoint
+allow-list (`AllowedSort`); an unknown field, unknown direction, or a direction
+without `sort` returns `400 VALIDATION_ERROR`. No raw client string reaches the
+query. Accepted fields:
+
+| Endpoint group | Accepted `sort` values |
+|---|---|
+| Employees | `name`, `code`, `department`, `designation`, `status`, `joiningDate` |
+| Attendance records | `date`, `status`, `checkIn`, `checkOut`, `employee` |
+| Leave requests | `startDate`, `endDate`, `status`, `days`, `appliedAt` |
+| Shifts | `name`, `code`, `start`, `end`, `break` |
+| Organization masters | `name`, `code` (plus `city` for branches/work locations, `level` for job grades, `title` for positions) |
+
 ## Phase 1 Endpoints
 
 ### System Health
@@ -2027,7 +2043,10 @@ caller tenant's most recent run (or `lastRun: null` if it has never run):
     }
   },
   { "jobName": "LEAVE_ACCRUAL", "lastRun": null },
-  { "jobName": "AUDIT_RETENTION", "lastRun": null }
+  { "jobName": "AUDIT_RETENTION", "lastRun": null },
+  { "jobName": "LEAVE_CARRY_FORWARD", "lastRun": null },
+  { "jobName": "OVERTIME_CALCULATION", "lastRun": null },
+  { "jobName": "MISSING_PUNCH_DETECTION", "lastRun": null }
 ]
 ```
 
@@ -2037,8 +2056,9 @@ to the manual trigger below.
 **POST** `/api/v1/scheduler/jobs/{jobName}/run`
 
 Requires `SCHEDULER_JOB_RUN` (`TENANT_ADMIN`, `HR_ADMIN`). Supported names are
-`AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL` and `AUDIT_RETENTION`. Runs only for the
-caller's tenant. `AUDIT_RETENTION` deletes that tenant's audit events older
+`AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL`, `AUDIT_RETENTION`,
+`LEAVE_CARRY_FORWARD`, `OVERTIME_CALCULATION` and `MISSING_PUNCH_DETECTION`.
+Runs only for the caller's tenant. `AUDIT_RETENTION` deletes that tenant's audit events older
 than `AUDIT_RETENTION_DAYS` (GAP-012) and audits the purge as
 `AUDIT_RETENTION_PURGE`. The
 controller creates the `sys_job_runs` row with status `RUNNING` and writes

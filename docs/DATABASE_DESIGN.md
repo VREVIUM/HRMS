@@ -1172,7 +1172,7 @@ Phase 4 self-read permission; no duplicate code is created.
 |--------|------|-------|
 | `job_run_id` | UUID PK | |
 | `tenant_id` | UUID, nullable | FK to `tenant_tenants`; both Phase 9 jobs are tenant jobs |
-| `job_name` | VARCHAR(80) | CHECK `AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL`, `AUDIT_RETENTION` (V30) |
+| `job_name` | VARCHAR(80) | CHECK `AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL`, `AUDIT_RETENTION`, `LEAVE_CARRY_FORWARD`, `OVERTIME_CALCULATION`, `MISSING_PUNCH_DETECTION` (V30, extended by V67) |
 | `started_at` / `finished_at` | TIMESTAMPTZ | `finished_at` is null only while RUNNING |
 | `status` | VARCHAR(20) | `RUNNING`, `COMPLETED`, `FAILED`, `SKIPPED` |
 | `processed_count` | INT | CHECK `>= 0` |
@@ -1228,6 +1228,18 @@ runner's tenant transaction, deletes expired rows in 5,000-row batches, and
 writes the `AUDIT_RETENTION_PURGE` event in the same transaction. The existing
 `ix_audit_events_tenant_occurred` index serves the `tenant_id` + `occurred_at`
 range, so no new index is needed. Platform events are not deleted by this job.
+
+### V29 - Leave-type start index (Phase 10-F)
+
+`V29__add_leave_type_start_index_to_leave_requests.sql` adds the additive index
+`ix_lev_leave_requests_tenant_type_start` on
+`vrmhr_lev.lev_leave_requests (tenant_id, leave_type_id, start_date DESC)`.
+It serves the HR leave-list filter by leave type within a date range; on a
+seeded 200,000-row scratch database it reduced buffers from 3,183 to 296 and
+execution time from 2.73 ms to 0.62 ms (`Bitmap Index Scan`). The migration uses
+a plain `CREATE INDEX` because Flyway runs in a transaction; `OPERATIONS.md`
+documents the `CREATE INDEX CONCURRENTLY` escalation for a large production
+table. No column, constraint or data changed.
 
 ### Backup and restore
 
@@ -1319,9 +1331,28 @@ Constraints:
 | `tenant_feature_usage` | ENABLED + FORCED | `tenant_id = current_setting('app.tenant_id')` |
 | every `vrmhr_sys` Phase 11 table | none | platform-owned reference data |
 
-Because the tenant tables force RLS, the platform billing summary and tenant
-subscription assignment iterate tenants and open a tenant-scoped transaction
-rather than issuing one cross-tenant query.
+The tenant tables force RLS. V40.1 (Phase 11 re-enhancement) adds SELECT-only
+platform-read policies on `tenant_subscriptions` and `tenant_feature_usage`,
+keyed on the transaction-local `app.is_platform_admin = 'true'` flag set by
+`PlatformAdminTransactionCallback`. The platform billing summary therefore runs
+one cross-tenant SELECT; tenant traffic is unaffected because its existing
+`app.tenant_id` policy is OR-ed with the new policy. Tenant subscription
+assignment still runs inside the tenant transaction. (This corrects the earlier
+statement that billing iterated tenants; the code and `API_DESIGN.md` follow
+V40.1.)
+
+### V40.1 - Platform-admin subscription read (Phase 11 re-enhancement)
+
+`V40.1__platform_admin_subscription_read.sql` adds two additive, SELECT-only
+policies:
+
+* `tenant_subscriptions_platform_read` on `vrmhr_tenant.tenant_subscriptions`;
+* `tenant_feature_usage_platform_read` on `vrmhr_tenant.tenant_feature_usage`.
+
+Both `USING (current_setting('app.is_platform_admin', true) = 'true')`. The flag
+is set only inside `PlatformAdminTransactionCallback` and is transaction-local.
+`GET /api/v1/platform/dashboard/billing` aggregates every tenant's subscription
+in one query through this path.
 
 ### V40 - Tenant onboarding defaults
 
