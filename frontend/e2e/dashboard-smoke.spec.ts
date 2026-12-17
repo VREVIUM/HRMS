@@ -3,7 +3,8 @@ import { navigateSidebar } from './support/sidebar'
 
 const API_BASE = 'http://localhost:8080/api/v1'
 const PASSWORD = 'StrongPass#2026'
-const PLATFORM_EMAIL = 'platform.admin@vrevium.local'
+const PLATFORM_EMAIL =
+  process.env.APP_PLATFORM_ADMIN_EMAIL?.trim() || 'platform.admin@vrevium.local'
 const PLATFORM_PASSWORD =
   process.env.APP_PLATFORM_ADMIN_PASSWORD ?? ''
 
