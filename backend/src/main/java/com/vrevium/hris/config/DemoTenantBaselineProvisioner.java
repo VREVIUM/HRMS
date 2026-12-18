@@ -114,10 +114,12 @@ import java.util.function.Supplier;
 @Profile("!prod")
 public class DemoTenantBaselineProvisioner {
 
-    static final String BRANCH_CODE = "PUNE-HQ";
-    static final String BRANCH_NAME = "Pune HQ";
-    static final String WORK_LOCATION_CODE = "PUNE-F1";
-    static final String WORK_LOCATION_NAME = "Pune Office Floor 1";
+    static final String BRANCH_CODE = "HYD-HQ";
+    static final String BRANCH_NAME = "Hyderabad HQ";
+    static final String WORK_LOCATION_CODE = "HYD-F1";
+    static final String WORK_LOCATION_NAME = "Hyderabad Office Floor 1";
+    private static final String LEGACY_BRANCH_CODE = "PUNE-HQ";
+    private static final String LEGACY_WORK_LOCATION_CODE = "PUNE-F1";
     static final String TEAM_CODE = "ENG-CORE";
     static final String TEAM_NAME = "Engineering Core";
     static final String SHIFT_CODE = "GEN";
@@ -327,53 +329,82 @@ public class DemoTenantBaselineProvisioner {
     }
 
     private UUID ensureBranch(AuthenticatedUser principal) {
-        return branchService.list(principal, null, PageRequest.of(0, 1000)).content().stream()
+        List<BranchResponse> branches =
+                branchService.list(principal, null, PageRequest.of(0, 1000)).content();
+        Optional<BranchResponse> current = branches.stream()
                 .filter(branch -> BRANCH_CODE.equalsIgnoreCase(branch.branchCode()))
-                .map(BranchResponse::branchId)
-                .findFirst()
-                .orElseGet(() -> {
-                    BranchResponse created = branchService.create(new BranchRequest(
-                            BRANCH_CODE,
-                            BRANCH_NAME,
-                            "Pune HQ Campus",
-                            null,
-                            "Pune",
-                            "Maharashtra",
-                            "411001",
-                            "IN",
-                            DemoTenantSeeder.DEMO_TIMEZONE,
-                            null,
-                            null,
-                            null), principal);
-                    log.info("Demo baseline: created branch {}", BRANCH_CODE);
-                    return created.branchId();
-                });
+                .findFirst();
+        if (current.isPresent()) {
+            return current.get().branchId();
+        }
+        Optional<BranchResponse> legacy = branches.stream()
+                .filter(branch -> LEGACY_BRANCH_CODE.equalsIgnoreCase(branch.branchCode()))
+                .findFirst();
+        if (legacy.isPresent()) {
+            branchService.update(legacy.get().branchId(), branchRequest(), principal);
+            log.info("Demo baseline: renamed branch {} to {}", LEGACY_BRANCH_CODE, BRANCH_CODE);
+            return legacy.get().branchId();
+        }
+        BranchResponse created = branchService.create(branchRequest(), principal);
+        log.info("Demo baseline: created branch {}", BRANCH_CODE);
+        return created.branchId();
+    }
+
+    private BranchRequest branchRequest() {
+        return new BranchRequest(
+                BRANCH_CODE,
+                BRANCH_NAME,
+                "Hyderabad HQ Campus",
+                null,
+                "Hyderabad",
+                "Telangana",
+                "500001",
+                "IN",
+                DemoTenantSeeder.DEMO_TIMEZONE,
+                null,
+                null,
+                null);
     }
 
     private UUID ensureWorkLocation(AuthenticatedUser principal, UUID branchId) {
-        return workLocationService
+        List<WorkLocationResponse> locations = workLocationService
                 .list(principal, null, branchId, PageRequest.of(0, 1000))
-                .content().stream()
+                .content();
+        Optional<WorkLocationResponse> current = locations.stream()
                 .filter(location -> WORK_LOCATION_CODE.equalsIgnoreCase(location.workLocationCode()))
-                .map(WorkLocationResponse::workLocationId)
-                .findFirst()
-                .orElseGet(() -> {
-                    WorkLocationResponse created = workLocationService.create(
-                            new WorkLocationRequest(
-                                    branchId,
-                                    WORK_LOCATION_CODE,
-                                    WORK_LOCATION_NAME,
-                                    "Pune HQ Campus, Floor 1",
-                                    null,
-                                    "Pune",
-                                    "Maharashtra",
-                                    "411001",
-                                    null,
-                                    null,
-                                    null), principal);
-                    log.info("Demo baseline: created work location {}", WORK_LOCATION_CODE);
-                    return created.workLocationId();
-                });
+                .findFirst();
+        if (current.isPresent()) {
+            return current.get().workLocationId();
+        }
+        Optional<WorkLocationResponse> legacy = locations.stream()
+                .filter(location -> LEGACY_WORK_LOCATION_CODE.equalsIgnoreCase(location.workLocationCode()))
+                .findFirst();
+        if (legacy.isPresent()) {
+            workLocationService.update(
+                    legacy.get().workLocationId(), workLocationRequest(branchId), principal);
+            log.info("Demo baseline: renamed work location {} to {}",
+                    LEGACY_WORK_LOCATION_CODE, WORK_LOCATION_CODE);
+            return legacy.get().workLocationId();
+        }
+        WorkLocationResponse created =
+                workLocationService.create(workLocationRequest(branchId), principal);
+        log.info("Demo baseline: created work location {}", WORK_LOCATION_CODE);
+        return created.workLocationId();
+    }
+
+    private WorkLocationRequest workLocationRequest(UUID branchId) {
+        return new WorkLocationRequest(
+                branchId,
+                WORK_LOCATION_CODE,
+                WORK_LOCATION_NAME,
+                "Hyderabad HQ Campus, Floor 1",
+                null,
+                "Hyderabad",
+                "Telangana",
+                "500001",
+                null,
+                null,
+                null);
     }
 
     private Map<String, UUID> ensureDepartments(AuthenticatedUser principal) {
@@ -1169,7 +1200,7 @@ public class DemoTenantBaselineProvisioner {
                         "Festival of lights"),
                 new HolidaySpec(LocalDate.of(2027, 2, 19),
                         "Chhatrapati Shivaji Maharaj Jayanti", workLocationId,
-                        "Pune location holiday"));
+                        "Hyderabad location holiday"));
 
         int created = transactionCallback.executeInTenant(tenantId, () -> {
             int inserted = 0;

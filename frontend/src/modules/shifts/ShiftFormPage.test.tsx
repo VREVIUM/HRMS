@@ -60,12 +60,12 @@ const createdShift: Shift = {
   updatedAt: '2026-01-01T00:00:00Z',
 }
 
-const puneHq: WorkLocation = {
+const hyderabadHq: WorkLocation = {
   workLocationId: 'location-1',
   branchId: 'branch-1',
-  branchName: 'Pune Branch',
-  workLocationCode: 'PUN-HQ',
-  workLocationName: 'Pune HQ',
+  branchName: 'Hyderabad Branch',
+  workLocationCode: 'HYD-HQ',
+  workLocationName: 'Hyderabad HQ',
   addressLine1: null,
   addressLine2: null,
   city: null,
@@ -163,7 +163,7 @@ describe('ShiftFormPage', () => {
     authState.permissions = ['SHIFT_READ', 'SHIFT_WRITE', 'ORG_WORK_LOCATION_READ']
     vi.mocked(api.get).mockResolvedValue({
       data: {
-        content: [puneHq],
+        content: [hyderabadHq],
         page: 0,
         size: 1,
         totalElements: 1,
@@ -174,7 +174,7 @@ describe('ShiftFormPage', () => {
 
     await user.type(screen.getByLabelText('Shift code'), 'OPS')
     await user.type(screen.getByLabelText('Shift name'), 'Operations')
-    await screen.findByRole('option', { name: 'Pune HQ · Pune Branch' })
+    await screen.findByRole('option', { name: 'Hyderabad HQ · Hyderabad Branch' })
     await user.selectOptions(
       screen.getByLabelText('Applicable work location'),
       'location-1'

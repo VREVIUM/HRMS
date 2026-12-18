@@ -59,12 +59,12 @@ const generalShift: Shift = {
   updatedAt: '2026-01-01T00:00:00Z',
 }
 
-const puneHq: WorkLocation = {
+const hyderabadHq: WorkLocation = {
   workLocationId: 'location-1',
   branchId: 'branch-1',
-  branchName: 'Pune Branch',
-  workLocationCode: 'PUN-HQ',
-  workLocationName: 'Pune HQ',
+  branchName: 'Hyderabad Branch',
+  workLocationCode: 'HYD-HQ',
+  workLocationName: 'Hyderabad HQ',
   addressLine1: null,
   addressLine2: null,
   city: null,
@@ -170,7 +170,7 @@ describe('ShiftsPage', () => {
       if (url === '/org/work-locations') {
         return Promise.resolve({
           data: {
-            content: [puneHq],
+            content: [hyderabadHq],
             page: 0,
             size: 1,
             totalElements: 1,

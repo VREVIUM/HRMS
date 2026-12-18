@@ -200,7 +200,7 @@ describe('ShiftDetailPage', () => {
           data: {
             ...nightShift,
             applicableWorkLocationId: 'location-1',
-            applicableWorkLocationName: 'Pune HQ',
+            applicableWorkLocationName: 'Hyderabad HQ',
           },
         } as AxiosResponse)
       }
@@ -211,10 +211,10 @@ describe('ShiftDetailPage', () => {
     })
     renderPage()
 
-    expect(await screen.findByText('Pune HQ')).toBeInTheDocument()
+    expect(await screen.findByText('Hyderabad HQ')).toBeInTheDocument()
     await user.click(screen.getByRole('tab', { name: 'Assignments' }))
     expect(
-      screen.getByText(/This shift applies only to Pune HQ/)
+      screen.getByText(/This shift applies only to Hyderabad HQ/)
     ).toBeInTheDocument()
   })
 })

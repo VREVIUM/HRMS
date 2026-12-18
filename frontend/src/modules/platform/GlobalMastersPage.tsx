@@ -705,7 +705,7 @@ function CityModal({
           name="cityPinCode"
           maxLength={6}
           inputMode="numeric"
-          hint="Optional. Six digits, for example 411001."
+          hint="Optional. Six digits, for example 500001."
           value={pinCode}
           error={fieldErrors.pinCode}
           onChange={(event) => setPinCode(event.target.value)}
