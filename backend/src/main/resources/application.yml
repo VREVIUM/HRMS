@@ -96,6 +96,10 @@ app:
   email:
     provider: ${EMAIL_PROVIDER:logging}
     capture-enabled: false
+    # When true, registration creates an unverified admin and sends a 24 h
+    # verification link; login is blocked until verified. Defaults to true;
+    # the dev profile defaults it to false and the prod profile forces true.
+    verification-required: ${EMAIL_VERIFICATION_REQUIRED:true}
   employee:
     # Employee creation rejects a date of joining further in the future than
     # this many days. Configurable per environment.

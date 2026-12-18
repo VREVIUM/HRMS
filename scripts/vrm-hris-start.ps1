@@ -977,6 +977,11 @@ function Assert-BackendStartable {
 function Start-Backend {
     param([switch]$SkipMigrations)
 
+    # Reload .env on every start so edits made while the menu is open (for
+    # example adding DEMO_ADMIN_PASSWORD) reach the JVM instead of using the
+    # stale environment loaded when the launcher process began.
+    Load-EnvFiles
+
     Assert-RequiredEnv @('DB_URL', 'DB_USERNAME', 'DB_PASSWORD', 'APP_DB_RUNTIME_USERNAME', 'APP_DB_RUNTIME_PASSWORD', 'JWT_SECRET')
 
     if (Test-BackendRebuildRequired) {

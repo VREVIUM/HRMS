@@ -594,6 +594,11 @@ assert_backend_startable() {
 }
 
 start_backend() {
+    # Reload .env on every start so edits made while the menu is open (for
+    # example adding DEMO_ADMIN_PASSWORD) reach the JVM instead of using the
+    # stale environment loaded when the launcher process began.
+    load_env_files
+
     require_env DB_URL DB_USERNAME DB_PASSWORD APP_DB_RUNTIME_USERNAME APP_DB_RUNTIME_PASSWORD JWT_SECRET
     assert_backend_startable || return 0
     assert_backend_env
