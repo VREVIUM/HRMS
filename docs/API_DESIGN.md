@@ -144,6 +144,15 @@ Error responses:
 | 409 | Conflict | `TENANT_SLUG_TAKEN` | "Tenant slug is already taken" |
 | 409 | Conflict | `CONSTRAINT_VIOLATION` | Database constraint violation (e.g., duplicate email) |
 
+Email verification behavior is controlled by `app.email.verification-required`
+(`EMAIL_VERIFICATION_REQUIRED`). It defaults to `true` and is always forced
+`true` in the `prod` profile (startup rejects `false`). In non-prod profiles it
+defaults to `false` in `dev`: registration marks the tenant administrator
+`emailVerified=true` and skips token generation and the verification email, so
+the administrator can log in immediately. When `true`, registration creates an
+unverified administrator, issues a 24-hour single-use token, and sends the
+verification link (captured in dev by `GET /api/v1/auth/dev/email-links`).
+
 In Phase 2, all other `/api/v1/**` endpoints returned `401 Unauthorized`.
 Phase 3 adds login, JWT access/refresh tokens, email verification, password
 reset, and platform tenant administration.
@@ -286,6 +295,9 @@ organisation context (the slug remains available for support and links).
 
 Returns `204 No Content` on success. Tokens are single-use and expire after 24
 hours. Invalid, expired, or already-used tokens return `400 INVALID_TOKEN`.
+When `app.email.verification-required=false` in dev, registration creates the
+administrator already verified and no verification token is issued, so this
+endpoint is not needed for the initial login.
 
 #### Forgot Password
 

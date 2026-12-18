@@ -75,7 +75,35 @@ public class StartupConfigValidator {
             }
 
             assertProfileMatchesHardening(environment);
+            assertEmailVerificationPolicy(environment);
         };
+    }
+
+    /**
+     * Email verification is mandatory in production and optional in non-prod
+     * profiles (dev defaults it off for local onboarding). The prod profile
+     * forces the property to true in application-prod.yml; this assertion is a
+     * belt-and-braces guard against an explicit override. The effective value
+     * is logged at startup so operators can see the mode without reading code.
+     */
+    static void assertEmailVerificationPolicy(Environment environment) {
+        boolean prodProfile = Arrays.asList(environment.getActiveProfiles())
+                .contains(PROD_PROFILE);
+        boolean verificationRequired = environment.getProperty(
+                "app.email.verification-required", Boolean.class, true);
+
+        if (prodProfile && !verificationRequired) {
+            throw new IllegalStateException(
+                    "app.email.verification-required=false is not allowed in the 'prod' profile; "
+                            + "email verification is mandatory in production.");
+        }
+
+        if (prodProfile) {
+            log.info("Email verification required: true (prod profile; cannot be disabled)");
+        } else {
+            log.info("Email verification required: {} (non-prod profile; set EMAIL_VERIFICATION_REQUIRED to override)",
+                    verificationRequired);
+        }
     }
 
     /**

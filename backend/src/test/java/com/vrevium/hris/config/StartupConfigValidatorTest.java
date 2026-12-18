@@ -53,4 +53,36 @@ class StartupConfigValidatorTest {
         assertThatCode(() -> StartupConfigValidator.assertProfileMatchesHardening(environment))
                 .doesNotThrowAnyException();
     }
+
+    @Test
+    void prodProfileRejectsDisabledEmailVerification() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("prod");
+        environment.setProperty("app.email.verification-required", "false");
+
+        assertThatThrownBy(() -> StartupConfigValidator.assertEmailVerificationPolicy(environment))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("app.email.verification-required=false")
+                .hasMessageContaining("prod");
+    }
+
+    @Test
+    void prodProfileAcceptsRequiredEmailVerification() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("prod");
+        environment.setProperty("app.email.verification-required", "true");
+
+        assertThatCode(() -> StartupConfigValidator.assertEmailVerificationPolicy(environment))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void devProfileAllowsDisabledEmailVerification() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("dev");
+        environment.setProperty("app.email.verification-required", "false");
+
+        assertThatCode(() -> StartupConfigValidator.assertEmailVerificationPolicy(environment))
+                .doesNotThrowAnyException();
+    }
 }

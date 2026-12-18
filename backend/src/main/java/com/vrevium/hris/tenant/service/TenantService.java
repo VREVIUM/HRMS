@@ -22,6 +22,7 @@ import com.vrevium.hris.tenant.repository.TenantUserRepository;
 import jakarta.persistence.EntityManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -52,6 +53,7 @@ public class TenantService {
     private final TenantSubscriptionService tenantSubscriptionService;
     private final TenantMasterSeedService tenantMasterSeedService;
     private final EmployeeService employeeService;
+    private final boolean emailVerificationRequired;
 
     public TenantService(
             TenantRepository tenantRepository,
@@ -68,7 +70,8 @@ public class TenantService {
             PlatformDefaultsService platformDefaultsService,
             TenantSubscriptionService tenantSubscriptionService,
             TenantMasterSeedService tenantMasterSeedService,
-            EmployeeService employeeService) {
+            EmployeeService employeeService,
+            @Value("${app.email.verification-required:true}") boolean emailVerificationRequired) {
         this.tenantRepository = tenantRepository;
         this.tenantUserRepository = tenantUserRepository;
         this.tenantStatusHistoryRepository = tenantStatusHistoryRepository;
@@ -84,6 +87,7 @@ public class TenantService {
         this.tenantSubscriptionService = tenantSubscriptionService;
         this.tenantMasterSeedService = tenantMasterSeedService;
         this.employeeService = employeeService;
+        this.emailVerificationRequired = emailVerificationRequired;
     }
 
     /**
@@ -169,6 +173,11 @@ public class TenantService {
                         request.adminFullName().trim(),
                         true,
                         actorId);
+                if (!emailVerificationRequired) {
+                    // Dev-only toggle: the admin can sign in immediately and no
+                    // verification token or email is produced.
+                    tenantUser.markEmailVerified();
+                }
                 tenantUserRepository.saveAndFlush(tenantUser);
 
                 UUID tenantAdminRoleId = findGlobalRoleId(TENANT_ADMIN_ROLE_CODE);
@@ -184,19 +193,23 @@ public class TenantService {
                 auditService.recordSystem(tenantId, "TENANT_CREATED", "TENANT", tenantId,
                         Map.of("slug", slug));
 
-                String verificationToken = authService.createVerificationToken(tenantUser);
+                String verificationToken = emailVerificationRequired
+                        ? authService.createVerificationToken(tenantUser)
+                        : null;
                 return new RegistrationOutcome(
                         new RegisteredTenantResponse(tenantId, tenantUserId, slug, adminEmail),
                         tenantUser,
                         verificationToken);
             });
 
-            try {
-                emailService.sendVerificationEmail(outcome.tenantUser(), outcome.verificationToken());
-            } catch (RuntimeException ex) {
-                // Registration must not fail when email delivery fails. The raw
-                // token is never logged here.
-                log.warn("Failed to send verification email for tenant {}", tenantId);
+            if (outcome.verificationToken() != null) {
+                try {
+                    emailService.sendVerificationEmail(outcome.tenantUser(), outcome.verificationToken());
+                } catch (RuntimeException ex) {
+                    // Registration must not fail when email delivery fails. The raw
+                    // token is never logged here.
+                    log.warn("Failed to send verification email for tenant {}", tenantId);
+                }
             }
             return outcome.response();
         } catch (DataIntegrityViolationException ex) {

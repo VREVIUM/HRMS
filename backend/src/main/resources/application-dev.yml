@@ -29,6 +29,10 @@ app:
   email:
     provider: logging
     capture-enabled: true
+    # Dev convenience: registration marks the admin verified and skips the
+    # verification email so /register -> login works immediately. Set
+    # EMAIL_VERIFICATION_REQUIRED=true to exercise the verification flow.
+    verification-required: ${EMAIL_VERIFICATION_REQUIRED:false}
   auth:
     refresh-cookie-secure: false
 

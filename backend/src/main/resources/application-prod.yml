@@ -39,6 +39,9 @@ app:
   email:
     provider: smtp
     capture-enabled: false
+    # Production always requires email verification; this literal value cannot
+    # be overridden by EMAIL_VERIFICATION_REQUIRED. Startup also rejects false.
+    verification-required: true
     from: ${MAIL_FROM}
   auth:
     refresh-cookie-secure: true

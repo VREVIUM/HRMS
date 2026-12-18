@@ -218,6 +218,11 @@
                         <!-- The demo tenant seeder must never run inside the test
                              suite; tests create their own tenants explicitly. -->
                         <app.demo.seed-enabled>false</app.demo.seed-enabled>
+                        <!-- Tests run under the default dev profile, where email
+                             verification defaults off. Pin it on so the existing
+                             auth suites exercise the verification flow; the
+                             disabled-path test opts out explicitly. -->
+                        <EMAIL_VERIFICATION_REQUIRED>true</EMAIL_VERIFICATION_REQUIRED>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>

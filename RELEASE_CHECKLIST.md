@@ -35,6 +35,10 @@ Required at startup (startup fails fast when one is missing):
 - [ ] `JWT_SECRET` — at least 32 bytes of random material.
 - [ ] `APP_PLATFORM_ADMIN_PASSWORD` — strong, not the documented placeholder.
 - [ ] `CORS_ALLOWED_ORIGINS`, `FRONTEND_BASE_URL`.
+- [ ] `EMAIL_VERIFICATION_REQUIRED` is dev-only: in dev it defaults to `false`
+  (registration marks the admin verified and skips the verification email);
+  the `prod` profile forces verification on and startup rejects `false`. Do not
+  rely on the dev toggle in production.
 
 Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
 
@@ -107,7 +111,8 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
 
 - [ ] `/actuator/health` returns `UP`.
 - [ ] Platform administrator login succeeds and the platform dashboard renders.
-- [ ] Tenant registration and tenant administrator login succeed.
+- [ ] Tenant registration and tenant administrator login succeed (after
+  email verification in production).
 - [ ] An employee can be created and appears in the directory.
 - [ ] Check-in and check-out succeed; the employee dashboard and admin
   dashboard show consistent today counts.

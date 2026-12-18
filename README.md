@@ -277,6 +277,8 @@ Tenant provisioning and administrator creation must happen transactionally.
 
 Do not allow an organization to register another organization using an existing tenant slug.
 
+Email verification is required in production. In non-production profiles it is controlled by `app.email.verification-required` (`EMAIL_VERIFICATION_REQUIRED`), which defaults to `false` in `dev` so registration marks the initial administrator verified and skips the verification email; set it to `true` to exercise the verification flow.
+
 ## 4.4 Platform Administration
 
 The Vrevium Platform Administrator must be separate from tenant administrators.
