@@ -148,9 +148,9 @@ class ShiftCrudIT extends ShiftITSupport {
     @Test
     void shiftApplicableWorkLocationIsValidatedResolvedAndFiltered() {
         Session session = registerAndLogin("shift-location");
-        String branchId = createBranch(session, "PUN", "Pune Branch");
-        String hqId = createWorkLocation(session, branchId, "PUN-HQ", "Pune HQ");
-        String plantId = createWorkLocation(session, branchId, "PUN-PLANT", "Pune Plant");
+        String branchId = createBranch(session, "HYD", "Hyderabad Branch");
+        String hqId = createWorkLocation(session, branchId, "HYD-HQ", "Hyderabad HQ");
+        String plantId = createWorkLocation(session, branchId, "HYD-PLANT", "Hyderabad Plant");
 
         Map<String, Object> createRequest =
                 shiftRequest("HQ", "HQ Shift", "09:00:00", "18:00:00", List.of(1, 2, 3, 4, 5));
@@ -162,7 +162,7 @@ class ShiftCrudIT extends ShiftITSupport {
         assertThat(created.getBody().get("applicableWorkLocationId").asText())
                 .isEqualTo(hqId);
         assertThat(created.getBody().get("applicableWorkLocationName").asText())
-                .isEqualTo("Pune HQ");
+                .isEqualTo("Hyderabad HQ");
 
         ResponseEntity<JsonNode> hqList = exchange(
                 HttpMethod.GET,
@@ -192,7 +192,7 @@ class ShiftCrudIT extends ShiftITSupport {
         assertThat(updated.getBody().get("applicableWorkLocationId").asText())
                 .isEqualTo(plantId);
         assertThat(updated.getBody().get("applicableWorkLocationName").asText())
-                .isEqualTo("Pune Plant");
+                .isEqualTo("Hyderabad Plant");
 
         Map<String, Object> unknownRequest =
                 shiftRequest("UNKNOWN", "Unknown Location", "09:00:00", "18:00:00", List.of(1));

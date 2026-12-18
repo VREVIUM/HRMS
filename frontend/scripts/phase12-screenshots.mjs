@@ -529,7 +529,7 @@ const education = [
     educationId: 'edu-1',
     employeeId: 'emp-3',
     degree: 'B.E. Computer Science',
-    institution: 'Pune University',
+    institution: 'Hyderabad University',
     fieldOfStudy: 'Computer Science',
     startDate: '2012-06-01',
     endDate: '2016-05-30',

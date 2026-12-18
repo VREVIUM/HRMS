@@ -87,13 +87,13 @@ class OrgCoreHrIT extends AbstractPostgresIT {
                 Map.of("designationCode", "SE", "designationName", "Software Engineer"));
         String branchId = createMaster(
                 session, "/api/v1/org/branches", "branchId",
-                Map.of("branchCode", "PUN", "branchName", "Pune Branch"));
+                Map.of("branchCode", "HYD", "branchName", "Hyderabad Branch"));
         String locationId = createMaster(
                 session, "/api/v1/org/work-locations", "workLocationId",
                 Map.of(
                         "branchId", branchId,
-                        "workLocationCode", "PUN-HQ",
-                        "workLocationName", "Pune HQ"));
+                        "workLocationCode", "HYD-HQ",
+                        "workLocationName", "Hyderabad HQ"));
         String employmentTypeId = createMaster(
                 session, "/api/v1/org/employment-types", "employmentTypeId",
                 Map.of("employmentTypeCode", "FULL", "employmentTypeName", "Full Time"));
@@ -108,7 +108,7 @@ class OrgCoreHrIT extends AbstractPostgresIT {
                 "/api/v1/org/work-locations/" + locationId,
                 null,
                 session.token());
-        assertThat(location.getBody().get("branchName").asText()).isEqualTo("Pune Branch");
+        assertThat(location.getBody().get("branchName").asText()).isEqualTo("Hyderabad Branch");
 
         ResponseEntity<JsonNode> deactivated = exchange(
                 HttpMethod.PATCH,
@@ -128,11 +128,11 @@ class OrgCoreHrIT extends AbstractPostgresIT {
                 Map.of("designationCode", "SE", "designationName", "Software Engineer"));
         String branchId = createMaster(
                 session, "/api/v1/org/branches", "branchId",
-                Map.of("branchCode", "PUN", "branchName", "Pune Branch"));
+                Map.of("branchCode", "HYD", "branchName", "Hyderabad Branch"));
         String locationId = createMaster(
                 session, "/api/v1/org/work-locations", "workLocationId",
-                Map.of("branchId", branchId, "workLocationCode", "PUN-HQ",
-                        "workLocationName", "Pune HQ"));
+                Map.of("branchId", branchId, "workLocationCode", "HYD-HQ",
+                        "workLocationName", "Hyderabad HQ"));
         String employmentTypeId = createMaster(
                 session, "/api/v1/org/employment-types", "employmentTypeId",
                 Map.of("employmentTypeCode", "FULL", "employmentTypeName", "Full Time"));
@@ -188,9 +188,9 @@ class OrgCoreHrIT extends AbstractPostgresIT {
                 Map.of(
                         "addressType", "CURRENT",
                         "addressLine1", "12 MG Road",
-                        "city", "Pune",
-                        "state", "Maharashtra",
-                        "pinCode", "411001",
+                        "city", "Hyderabad",
+                        "state", "Telangana",
+                        "pinCode", "500001",
                         "country", "IN"),
                 session.token());
         assertThat(address.getStatusCode()).isEqualTo(HttpStatus.CREATED);

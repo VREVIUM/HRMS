@@ -142,9 +142,9 @@ class ShiftAssignmentIT extends ShiftITSupport {
     @Test
     void workLocationMismatchIsRejected() {
         Session session = registerAndLogin("shift-location-assign");
-        String branchId = createBranch(session, "PUN", "Pune Branch");
-        String hqId = createWorkLocation(session, branchId, "PUN-HQ", "Pune HQ");
-        String plantId = createWorkLocation(session, branchId, "PUN-PLANT", "Pune Plant");
+        String branchId = createBranch(session, "HYD", "Hyderabad Branch");
+        String hqId = createWorkLocation(session, branchId, "HYD-HQ", "Hyderabad HQ");
+        String plantId = createWorkLocation(session, branchId, "HYD-PLANT", "Hyderabad Plant");
         String employeeAtHq = createEmployee(
                 session, "hq-" + session.slug() + "@example.com", "HQ", "Employee", hqId);
         String employeeWithoutLocation = createEmployee(

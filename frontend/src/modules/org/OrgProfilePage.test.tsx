@@ -47,9 +47,9 @@ const profile: OrganizationProfile = {
   contactNumber: '+91 90000 00000',
   addressLine1: '1 MG Road',
   addressLine2: null,
-  city: 'Pune',
-  state: 'Maharashtra',
-  pinCode: '411001',
+  city: 'Hyderabad',
+  state: 'Telangana',
+  pinCode: '500001',
   country: 'IN',
   currency: 'INR',
   timezone: 'Asia/Kolkata',
@@ -87,8 +87,8 @@ function mockReferenceData() {
             stateId: 's1',
             countryId: 'c1',
             countryCode: 'IN',
-            code: 'MH',
-            name: 'Maharashtra',
+            code: 'TS',
+            name: 'Telangana',
             stateType: 'STATE',
             active: true,
           },
@@ -98,7 +98,7 @@ function mockReferenceData() {
     if (url === '/platform/cities') {
       return {
         data: [
-          { cityId: 'city1', stateId: 's1', stateName: 'Maharashtra', name: 'Pune', pinCode: '411001', active: true },
+          { cityId: 'city1', stateId: 's1', stateName: 'Telangana', name: 'Hyderabad', pinCode: '500001', active: true },
         ],
       } as AxiosResponse
     }
@@ -159,7 +159,7 @@ describe('OrgProfilePage', () => {
     expect(screen.getByDisplayValue('VRE')).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Country' })).toHaveTextContent('India')
     await waitFor(() =>
-      expect(screen.getByRole('combobox', { name: 'State' })).toHaveTextContent('Maharashtra')
+      expect(screen.getByRole('combobox', { name: 'State' })).toHaveTextContent('Telangana')
     )
     expect(screen.getByRole('combobox', { name: 'Timezone' })).toHaveTextContent(
       'India Standard Time'

@@ -212,7 +212,7 @@ describe('EmployeeShiftPanel', () => {
             {
               ...nightShift,
               applicableWorkLocationId: 'location-1',
-              applicableWorkLocationName: 'Pune HQ',
+              applicableWorkLocationName: 'Hyderabad HQ',
             },
           ]),
         } as AxiosResponse)
@@ -221,15 +221,15 @@ describe('EmployeeShiftPanel', () => {
     })
     renderPanel({
       employeeWorkLocationId: 'location-2',
-      employeeWorkLocationName: 'Pune Plant',
+      employeeWorkLocationName: 'Hyderabad Plant',
     })
 
     await screen.findByRole('option', { name: 'NIGHT - Night Shift' })
     await user.selectOptions(screen.getByLabelText('Shift'), 'shift-1')
 
     expect(
-      await screen.findByText(/This shift applies to Pune HQ/)
+      await screen.findByText(/This shift applies to Hyderabad HQ/)
     ).toBeInTheDocument()
-    expect(screen.getByText(/This employee is at Pune Plant/)).toBeInTheDocument()
+    expect(screen.getByText(/This employee is at Hyderabad Plant/)).toBeInTheDocument()
   })
 })

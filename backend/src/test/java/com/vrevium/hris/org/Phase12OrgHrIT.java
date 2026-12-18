@@ -290,7 +290,7 @@ class Phase12OrgHrIT extends Phase9ITSupport {
         ResponseEntity<JsonNode> firstEducation = exchange(HttpMethod.POST,
                 "/api/v1/employees/" + employeeId + "/education",
                 Map.of("degree", "B.E. Computer Science",
-                        "institution", "Pune University",
+                        "institution", "Hyderabad University",
                         "startDate", "2016-06-01",
                         "endDate", "2020-05-30",
                         "highest", true), admin.token());
