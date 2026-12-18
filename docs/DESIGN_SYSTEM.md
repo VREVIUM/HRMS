@@ -2218,5 +2218,7 @@ React primitives are canonical (Section 7). The legacy `.card`, `.btn-*` and
 | ChartCard | `components/ui/ChartCard.tsx` | Shipped (required text summary) |
 | AppErrorBoundary | `components/AppErrorBoundary.tsx` | Shipped around the shell outlet |
 
-Route-state matrix (loading / empty / error / denied) per route is recorded in
-`docs/PHASE_10_C_REPORT.md`; modules adopt the primitives in Phase 10-E.
+Route-state matrix (loading / empty / error / denied) per route was recorded in
+the Phase 10-C report and consolidated into
+`docs/MASTER_DEVELOPMENT.md` "Historical phase record (consolidated)"; modules
+adopt the primitives in Phase 10-E.

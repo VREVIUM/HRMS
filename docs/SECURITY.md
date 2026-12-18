@@ -37,6 +37,50 @@ with field-level encryption for the two sensitive record types.
   `EMPLOYEE_EXIT_INITIATED` and `EMPLOYEE_EXIT_CLEARANCE_UPDATED`.
   The append-only trigger and retention purge are unchanged.
 
+## Phases 13–16 Status (consolidated)
+
+These phase reports were consolidated here from the former archive.
+
+- **Leave approval authority (Phase 13, PA-09).** Admin override is an explicit
+  permission, `LEAVE_REQUEST_OVERRIDE`, granted to `TENANT_ADMIN` and `HR_ADMIN`
+  by V83. Approve and reject both enforce the current stage assignment; an
+  approver acting before their stage is due receives
+  `403 LEAVE_STAGE_NOT_ASSIGNED`. Approver types `MANAGER`, `SKIP_LEVEL`,
+  `HR`, `DESIGNATION` and `USER_GROUP` are resolved server-side; the applicant
+  cannot approve their own request unless `app.leave.allow-self-approval=true`.
+  Escalation is evaluated lazily and `autoApproveOnEscalation` records a system
+  actor approval. Override actions are audited (V80/V81).
+- **Fail-closed master validation (Phase 14).** Pattern B references (gender,
+  marital status, document category, punch type, profile geography, currency,
+  timezone, date format) must point at active, non-deleted platform rows;
+  invalid ids or inconsistent parent chains return `400 VALIDATION_ERROR`.
+  Imports require the tenant write permission for the master; platform broadcast
+  requires `PLATFORM_ADMIN`. Broadcast runs per-tenant transactions and never
+  overwrites tenant-owned rows. Provisioning seeding can be disabled with
+  `app.master.seed.enabled=false`.
+- **Notification overrides, geography, code sets (Phase 15).** Tenant
+  notification overrides require `TENANT_NOTIFICATION_READ` /
+  `TENANT_NOTIFICATION_WRITE` (granted to `TENANT_ADMIN`); empty fields inherit
+  platform copy and an inactive override falls back to the platform row. Branch
+  and work-location geography ids are validated for parent-chain consistency.
+  `GET /api/v1/reference/code-sets/{codeSetCode}` requires authentication and is
+  read-only. Legacy `gender` and `document_type` columns remain for compatibility.
+- **Tenant roles and administrator provisioning (Phase 16).** Registration
+  creates the tenant administrator's linked employee in the same transaction;
+  the audit event is `EMPLOYEE_CREATED` with actor type `SYSTEM`. The read-only
+  role catalogue (`/api/v1/tenant/roles`, `/api/v1/tenant/roles/{roleCode}/permissions`)
+  requires `TENANT_SETTINGS_MANAGE` or `TENANT_USER_MANAGE`; unknown or
+  platform-only role codes return `404 NOT_FOUND`. Global role rows
+  (`iam_roles`, `iam_permissions`, `iam_role_permissions`) remain reference data
+  without RLS; `iam_user_role_assignments` stays RLS-protected and member counts
+  are filtered by tenant. V78 makes `TENANT_ADMIN` the highest-privilege tenant
+  role (85 permissions vs `HR_ADMIN` 80, `MANAGER` 41, `EMPLOYEE` 23).
+  Role assignment (promote/demote) is not exposed by the API.
+- **Known tooling gaps.** No automated axe accessibility run exists. The
+  Playwright suite runs in CI through `.github/workflows/e2e.yml` (from Phase
+  15), but mobile visual screenshots were not manually reviewed in the
+  stabilization pass.
+
 ## Phase 9 Status
 
 Phase 9 turns the security baseline into production readiness:
@@ -625,11 +669,23 @@ in every other environment. It is never enabled in production.
   `APP_DB_RUNTIME_PASSWORD`, `JWT_SECRET`.
 - `APP_PLATFORM_ADMIN_EMAIL` (default `platform.admin@vrevium.local`),
   `APP_PLATFORM_ADMIN_PASSWORD`, `FRONTEND_BASE_URL`, `MAIL_*`, and
-  `CORS_ALLOWED_ORIGINS` are configured per environment.
+  `CORS_ALLOWED_ORIGINS` are configured per environment. The local stack
+  requires `APP_PLATFORM_ADMIN_PASSWORD` because V82 removed the committed
+  platform-admin credential; the bootstrap synchronizes the email and BCrypt
+  hash on every startup.
+- `APP_ENCRYPTION_MASTER_KEY` is the 32-byte base64 AES master key and is
+  required outside the `dev` profile; startup fails when it is blank or malformed.
+- `SCHEDULER_ENABLED` defaults to `false`; the `SCHEDULER_*_CRON` variables
+  configure the six per-tenant jobs. `DEMO_SEED_ENABLED` and
+  `DEMO_ADMIN_PASSWORD` are used only for non-production demo seeding.
 - `RATE_LIMIT_TRUSTED_PROXIES` lists the reverse-proxy IPs allowed to supply
   `X-Forwarded-For`; leave empty when clients connect directly.
 - `DEMO_ADMIN_PASSWORD` is required only when non-production demo seeding is
   explicitly enabled.
+- The startup profile assertion (SEC-005) fails fast when prod-only flags
+  (`server.ssl.enabled` or `app.auth.refresh-cookie-secure`) are enabled under a
+  non-`prod` profile; the `prod` profile accepts them and warns when TLS is
+  terminated at a proxy.
 - Startup fails fast with a message listing every missing required variable;
   there are no credential fallbacks.
 - Database passwords and JWT secrets are supplied through environment variables

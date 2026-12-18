@@ -19,9 +19,10 @@ and [OPERATIONS.md](docs/OPERATIONS.md).
 - [ ] `bash scripts/check-openapi-contract.sh` — "OpenAPI snapshot matches the
   committed contract". Any API change ships with a `docs/API_DESIGN.md`
   edit in the same commit.
-- [ ] `README.md` and `docs/PHASE_1_REPORT.md` … `docs/PHASE_9_REPORT.md` are
-  byte-identical to the pre-Phase-10 baseline (`096ec07`); compare with
-  `git diff 096ec07 -- README.md docs/PHASE_1_REPORT.md …`.
+- [ ] `README.md` is byte-identical to the pre-Phase-10 baseline (`096ec07`);
+  historical phase reports were consolidated into
+  `docs/MASTER_DEVELOPMENT.md` "Historical phase record (consolidated)" and the
+  archive was removed.
 - [ ] No secrets, `.env` files, dumps or build output are staged.
 
 ## 2. Environment variables
