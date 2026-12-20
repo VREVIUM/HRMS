@@ -1721,12 +1721,18 @@ means "not permitted" and never "no data".
 
 | Section | Fields | Gated by |
 |---------|--------|----------|
+| `today` | Tenant-local business date (`YYYY-MM-DD`) | Always present |
+| `timezone` | Tenant IANA timezone identifier | Always present |
 | `employees` | `totalEmployees`, `activeEmployees`, `inactiveEmployees`, `onNoticeEmployees`, `terminatedEmployees` | `EMPLOYEE_READ` |
 | `setupProgress` | `employees`, `departments`, `designations`, `workLocations`, `leaveTypes`, `shifts` | `EMPLOYEE_READ` |
+| `newJoinersThisMonth` | Count of non-deleted employees whose joining date falls in the current tenant-local month | `EMPLOYEE_READ` |
+| `employeeTrend` | Twelve monthly entries (oldest first) of `month`, `totalEmployees`, `activeEmployees` | `EMPLOYEE_READ` |
+| `departmentOverview` | Up to six entries of `departmentId`, `departmentName`, `employeeCount` | `EMPLOYEE_READ` |
 | `attendanceToday` | `date`, `present`, `workFromHome`, `halfDays`, `absent`, `onLeave`, `weeklyOff`, `holiday`, `notMarked` | `ATTENDANCE_READ` |
 | `attendanceTrend` | Seven entries of `date`, `present`, `absent`, `onLeave`, `notMarked` | `ATTENDANCE_READ` |
 | `leave` | `pendingApprovals`, `approvedThisMonth`, `employeesOnLeaveToday` | `LEAVE_REQUEST_READ` |
 | `leaveByType` | `leaveTypeId`, `leaveTypeCode`, `leaveTypeName`, `requests`, `days` | `LEAVE_REQUEST_READ` |
+| `upcomingLeaves` | Up to five upcoming or ongoing `PENDING`/`APPROVED` requests: `leaveRequestId`, `employeeId`, `employeeName`, `leaveTypeName`, `startDate`, `endDate`, `status` | `LEAVE_REQUEST_READ` |
 | `upcomingHolidays` | `holidayDate`, `holidayName`, `applicableWorkLocationId`, `applicableWorkLocationName` | `ATTENDANCE_READ` |
 | `pendingRegularizations` | Count | `ATTENDANCE_REGULARIZATION_READ` |
 | `recentActivity` | `eventType`, `occurredAt`, `actorUserId`, `actorName`, `summary`, `referenceId`, `referenceType` | `EMPLOYEE_READ` |
@@ -1752,6 +1758,21 @@ dedicated append-only audit log (`vrmhr_audit.audit_events`), newest first,
 capped at 20 events; actor display names are batch-loaded (D-50 delivered in
 Phase 9). The actor name plus `entityType`/`entityId` are what the client uses
 to render a human phrase and a link to the referenced record (DASH-012).
+
+`today` and `timezone` are always returned so the welcome header shows the
+organisation's own local date and clock, never the browser default.
+`newJoinersThisMonth` counts employees that joined in the current tenant-local
+month. `employeeTrend` has twelve monthly points ending in the current month;
+`totalEmployees` is the cumulative count of non-deleted employees whose joining
+date is on or before the month end, and `activeEmployees` is the subset of those
+whose current employment status is `ACTIVE` (historical status transitions are
+not stored, so the active series reflects current status by joining date).
+`departmentOverview` returns up to six tenant departments ordered by employee
+count, including departments with zero employees. `upcomingLeaves` returns up to
+five `PENDING` or `APPROVED` requests whose end date is today or later, ordered
+by start date, joined to the employee name and leave type name. All four
+sections are tenant-scoped and are `null` when the caller lacks the gating
+authority.
 
 `setupProgress` is six scalar counts used only to decide whether the new-tenant
 checklist is complete: employee records, non-deleted departments, non-deleted

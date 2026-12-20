@@ -114,6 +114,13 @@ class DashboardPermissionIT extends DashboardITSupport {
         assertThat(isJsonNull(dashboard.get("leaveByType"))).isTrue();
         assertThat(isJsonNull(dashboard.get("pendingRegularizations"))).isTrue();
         assertThat(isJsonNull(dashboard.get("recentActivity"))).isTrue();
+        assertThat(isJsonNull(dashboard.get("newJoinersThisMonth"))).isTrue();
+        assertThat(isJsonNull(dashboard.get("employeeTrend"))).isTrue();
+        assertThat(isJsonNull(dashboard.get("departmentOverview"))).isTrue();
+        assertThat(isJsonNull(dashboard.get("upcomingLeaves"))).isTrue();
+        // Today and timezone stay present even for a partial admin caller.
+        assertThat(dashboard.get("today").asText()).isNotBlank();
+        assertThat(dashboard.get("timezone").asText()).isNotBlank();
     }
 
     @Test
@@ -133,6 +140,11 @@ class DashboardPermissionIT extends DashboardITSupport {
         assertThat(dashboard.get("employees").get("totalEmployees").asLong()).isEqualTo(2);
         assertThat(dashboard.get("setupProgress").get("employees").asLong()).isEqualTo(2);
         assertThat(dashboard.get("recentActivity")).isNotNull();
+        assertThat(dashboard.get("newJoinersThisMonth")
+                .asLong()).isGreaterThanOrEqualTo(1);
+        assertThat(dashboard.get("employeeTrend")).isNotNull();
+        assertThat(dashboard.get("departmentOverview")).isNotNull();
+        assertThat(isJsonNull(dashboard.get("upcomingLeaves"))).isTrue();
         assertThat(isJsonNull(dashboard.get("attendanceTrend"))).isTrue();
         assertThat(isJsonNull(dashboard.get("leaveByType"))).isTrue();
         assertThat(isJsonNull(dashboard.get("attendanceToday"))).isTrue();

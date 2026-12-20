@@ -43,6 +43,8 @@ export function LeaveApprovalsPage() {
     setSelected(null)
     setRemarks('')
     queryClient.invalidateQueries({ queryKey: ['leave-requests'] })
+    // Keep the shared dashboard KPI and header notification counts fresh.
+    queryClient.invalidateQueries({ queryKey: ['dashboard', 'admin'] })
   }
 
   const approveMutation = useMutation({

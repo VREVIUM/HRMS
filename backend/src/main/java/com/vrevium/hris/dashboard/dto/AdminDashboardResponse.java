@@ -1,5 +1,6 @@
 package com.vrevium.hris.dashboard.dto;
 
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -8,12 +9,18 @@ import java.util.List;
  * and use zeros or empty lists instead of failing on an empty tenant.
  */
 public record AdminDashboardResponse(
+        LocalDate today,
+        String timezone,
         EmployeeTotals employees,
         SetupProgress setupProgress,
+        Long newJoinersThisMonth,
+        List<EmployeeTrendPoint> employeeTrend,
+        List<DepartmentOverview> departmentOverview,
         AttendanceToday attendanceToday,
         List<AttendanceTrendPoint> attendanceTrend,
         LeaveSummary leave,
         List<LeaveByType> leaveByType,
+        List<UpcomingLeave> upcomingLeaves,
         List<UpcomingHoliday> upcomingHolidays,
         Long pendingRegularizations,
         List<RecentActivity> recentActivity) {

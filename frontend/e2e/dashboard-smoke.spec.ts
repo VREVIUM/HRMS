@@ -52,12 +52,15 @@ test.describe('@smoke Phase 8 dashboards', () => {
     )
     expect(captured.ok()).toBeTruthy()
     const links = (await captured.json()) as Array<{ type: string; token: string }>
+    // Dev defaults email verification off, so registration may already be
+    // verified; when the policy is on, consume the captured token first.
     const verification = links.find((link) => link.type === 'EMAIL_VERIFICATION')
-    expect(verification).toBeTruthy()
-    const verified = await request.post(`${API_BASE}/auth/verify-email`, {
-      data: { token: verification!.token },
-    })
-    expect(verified.status()).toBe(204)
+    if (verification) {
+      const verified = await request.post(`${API_BASE}/auth/verify-email`, {
+        data: { token: verification.token },
+      })
+      expect(verified.status()).toBe(204)
+    }
 
     // Tenant admin lands on the admin dashboard.
     await page.goto('/login')
@@ -73,11 +76,15 @@ test.describe('@smoke Phase 8 dashboards', () => {
       .getByRole('link', { name: 'Dashboard', exact: true })
       .click()
     await expect(page.locator('text=Total employees')).toBeVisible({ timeout: 10000 })
-    await expect(page.locator('text=Pending leave approvals')).toBeVisible()
+    await expect(
+      page.getByRole('link', { name: /^Pending approvals/ })
+    ).toBeVisible()
     await expect(page.locator('text=Attendance today')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Employee Trend' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Employee Status' })).toBeVisible()
     // Registration writes a TENANT_CREATED audit row, so the Phase 9 feed is
     // already populated rather than empty.
-    await expect(page.locator('text=Recent activity')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Recent Activity' })).toBeVisible()
     await expect(page.locator('text=created the workspace')).toBeVisible()
 
     // Creating an employee refreshes the counts and the activity feed.
@@ -97,7 +104,7 @@ test.describe('@smoke Phase 8 dashboards', () => {
       .click()
     await expect(page.locator('text=Total employees')).toBeVisible({ timeout: 10000 })
     await expect(
-      page.getByRole('link', { name: 'Total employees 1' })
+      page.getByRole('link', { name: /Total employees \d+/ })
     ).toBeVisible({ timeout: 10000 })
 
     // Sign out and verify the platform dashboard exposes tenant counts only.

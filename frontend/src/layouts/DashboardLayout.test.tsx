@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,8 +14,11 @@ vi.mock('../auth/AuthContext', () => ({
   useAuth: () => ({ user: authState.user, logout: authState.logout }),
 }))
 
-function renderLayout() {
+function renderLayout(seed?: unknown) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+  if (seed) {
+    queryClient.setQueryData(['dashboard', 'admin'], seed)
+  }
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={['/dashboard']}>
@@ -164,5 +167,86 @@ describe('DashboardLayout navigation', () => {
     expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main')
     // One trigger in the header, one on the sidebar footer.
     expect(screen.getAllByRole('button', { name: 'Account menu' }).length).toBeGreaterThan(0)
+  })
+
+  it('shows approval badges and notification links from cached dashboard data', async () => {
+    authState.user = user({
+      roles: ['HR_ADMIN'],
+      permissions: [
+        'LEAVE_REQUEST_APPROVE',
+        'ATTENDANCE_REGULARIZATION_REVIEW',
+        'ORG_PROFILE_READ',
+      ],
+    })
+    renderLayout({
+      leave: { pendingApprovals: 3, approvedThisMonth: 0, employeesOnLeaveToday: 0 },
+      pendingRegularizations: 2,
+    })
+
+    expect(screen.getByRole('button', { name: /Approvals & Reviews/ })).toBeInTheDocument()
+    expect(screen.getAllByText('5').length).toBeGreaterThan(0)
+    const actor = userEvent.setup()
+    const bell = screen.getByRole('button', {
+      name: 'Notifications, 5 pending approvals',
+    })
+    await actor.click(bell)
+    const leaveLink = screen.getByRole('link', { name: /Pending leave approvals/ })
+    expect(leaveLink).toHaveAttribute('href', '/dashboard/leave/approvals')
+    expect(leaveLink).toHaveFocus()
+    expect(screen.getByRole('link', { name: /Pending regularizations/ })).toHaveAttribute(
+      'href',
+      '/dashboard/attendance/regularization/review'
+    )
+    // Focus is trapped inside the popover and Escape restores it to the bell.
+    await actor.tab()
+    expect(screen.getByRole('link', { name: /Pending regularizations/ })).toHaveFocus()
+    await actor.tab()
+    expect(bell).toHaveFocus()
+    await actor.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Notifications' })).not.toBeInTheDocument()
+    expect(bell).toHaveFocus()
+  })
+
+  it('does not claim the approver is caught up before dashboard counts are loaded', async () => {
+    authState.user = user({
+      roles: ['HR_ADMIN'],
+      permissions: ['LEAVE_REQUEST_APPROVE'],
+    })
+    const actor = userEvent.setup()
+    renderLayout()
+
+    const bell = screen.getByRole('button', { name: 'Notifications' })
+    await actor.click(bell)
+    expect(screen.getByRole('dialog', { name: 'Notifications' })).toBeInTheDocument()
+    expect(
+      screen.getByText('Pending approval counts load with the dashboard.')
+    ).toBeInTheDocument()
+  })
+
+  it('shows the tenant context in the header account menu on narrow layouts', async () => {
+    authState.user = user({ permissions: ['EMPLOYEE_READ_SELF'] })
+    const actor = userEvent.setup()
+    renderLayout()
+
+    const banner = screen.getByRole('banner')
+    await actor.click(within(banner).getByRole('button', { name: 'Account menu' }))
+    expect(await screen.findByText('Tenant: Acme Pvt Ltd')).toBeInTheDocument()
+  })
+
+  it('focuses the global search with Ctrl+K and finds permitted actions', async () => {
+    authState.user = user({ permissions: ['EMPLOYEE_WRITE'] })
+    const actor = userEvent.setup()
+    renderLayout()
+
+    const search = screen.getByRole('combobox', { name: 'Search pages, modules and actions' })
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))
+    })
+    expect(search).toHaveFocus()
+
+    await actor.type(search, 'Add Employee')
+    expect(screen.getByRole('option', { name: /Add Employee/ })).toBeInTheDocument()
+    await actor.keyboard('{Enter}')
+    expect(screen.queryByRole('listbox', { name: 'Search results' })).not.toBeInTheDocument()
   })
 })

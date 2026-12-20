@@ -12,6 +12,18 @@
             },
             "type" : "array"
           },
+          "departmentOverview" : {
+            "items" : {
+              "$ref" : "#/components/schemas/DepartmentOverview"
+            },
+            "type" : "array"
+          },
+          "employeeTrend" : {
+            "items" : {
+              "$ref" : "#/components/schemas/EmployeeTrendPoint"
+            },
+            "type" : "array"
+          },
           "employees" : {
             "$ref" : "#/components/schemas/EmployeeTotals"
           },
@@ -23,6 +35,10 @@
               "$ref" : "#/components/schemas/LeaveByType"
             },
             "type" : "array"
+          },
+          "newJoinersThisMonth" : {
+            "format" : "int64",
+            "type" : "integer"
           },
           "pendingRegularizations" : {
             "format" : "int64",
@@ -37,9 +53,22 @@
           "setupProgress" : {
             "$ref" : "#/components/schemas/SetupProgress"
           },
+          "timezone" : {
+            "type" : "string"
+          },
+          "today" : {
+            "format" : "date",
+            "type" : "string"
+          },
           "upcomingHolidays" : {
             "items" : {
               "$ref" : "#/components/schemas/UpcomingHoliday"
+            },
+            "type" : "array"
+          },
+          "upcomingLeaves" : {
+            "items" : {
+              "$ref" : "#/components/schemas/UpcomingLeave"
             },
             "type" : "array"
           }
@@ -1483,6 +1512,22 @@
         },
         "type" : "object"
       },
+      "DepartmentOverview" : {
+        "properties" : {
+          "departmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "departmentName" : {
+            "type" : "string"
+          },
+          "employeeCount" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "DepartmentRequest" : {
         "properties" : {
           "departmentCode" : {
@@ -2440,6 +2485,23 @@
           "terminatedEmployees" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "totalEmployees" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "EmployeeTrendPoint" : {
+        "properties" : {
+          "activeEmployees" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "month" : {
+            "format" : "date",
+            "type" : "string"
           },
           "totalEmployees" : {
             "format" : "int64",
@@ -7169,6 +7231,36 @@
             "type" : "string"
           },
           "holidayName" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "UpcomingLeave" : {
+        "properties" : {
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "employeeName" : {
+            "type" : "string"
+          },
+          "endDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "leaveRequestId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "leaveTypeName" : {
+            "type" : "string"
+          },
+          "startDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "status" : {
             "type" : "string"
           }
         },

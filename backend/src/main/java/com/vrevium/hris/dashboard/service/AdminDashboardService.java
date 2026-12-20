@@ -10,22 +10,23 @@ import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.dashboard.dto.AdminDashboardResponse;
 import com.vrevium.hris.dashboard.dto.AttendanceToday;
 import com.vrevium.hris.dashboard.dto.AttendanceTrendPoint;
+import com.vrevium.hris.dashboard.dto.DepartmentOverview;
 import com.vrevium.hris.dashboard.dto.EmployeeTotals;
+import com.vrevium.hris.dashboard.dto.EmployeeTrendPoint;
 import com.vrevium.hris.dashboard.dto.LeaveByType;
 import com.vrevium.hris.dashboard.dto.LeaveSummary;
 import com.vrevium.hris.dashboard.dto.RecentActivity;
 import com.vrevium.hris.dashboard.dto.SetupProgress;
 import com.vrevium.hris.dashboard.dto.UpcomingHoliday;
+import com.vrevium.hris.dashboard.dto.UpcomingLeave;
 import com.vrevium.hris.dashboard.mapper.DashboardMapper;
+import com.vrevium.hris.dashboard.repository.DashboardAggregateRepository;
 import com.vrevium.hris.emp.entity.Employee;
 import com.vrevium.hris.emp.repository.EmployeeRepository;
 import com.vrevium.hris.lev.entity.LeaveType;
 import com.vrevium.hris.lev.repository.LeaveRequestRepository;
 import com.vrevium.hris.lev.repository.LeaveTypeRepository;
-import com.vrevium.hris.org.repository.DepartmentRepository;
-import com.vrevium.hris.org.repository.DesignationRepository;
 import com.vrevium.hris.org.repository.WorkLocationRepository;
-import com.vrevium.hris.shift.repository.ShiftRepository;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import com.vrevium.hris.tenant.entity.TenantUser;
@@ -36,6 +37,8 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -43,6 +46,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -60,6 +64,7 @@ public class AdminDashboardService {
     private static final int UPCOMING_HOLIDAY_DAYS = 30;
     private static final int RECENT_ACTIVITY_LIMIT = 20;
     private static final int ATTENDANCE_TREND_DAYS = 7;
+    private static final int EMPLOYEE_TREND_MONTHS = 12;
     private static final String PENDING = "PENDING";
 
     private final EmployeeRepository employeeRepository;
@@ -69,15 +74,13 @@ public class AdminDashboardService {
     private final LeaveRequestRepository leaveRequestRepository;
     private final AuditEventRepository auditEventRepository;
     private final WorkLocationRepository workLocationRepository;
-    private final DepartmentRepository departmentRepository;
-    private final DesignationRepository designationRepository;
     private final LeaveTypeRepository leaveTypeRepository;
-    private final ShiftRepository shiftRepository;
     private final TenantUserRepository tenantUserRepository;
     private final AttendanceCalculationService calculation;
     private final DashboardAccessGuard accessGuard;
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
+    private final DashboardAggregateRepository aggregateRepository;
 
     public AdminDashboardService(
             EmployeeRepository employeeRepository,
@@ -87,15 +90,13 @@ public class AdminDashboardService {
             LeaveRequestRepository leaveRequestRepository,
             AuditEventRepository auditEventRepository,
             WorkLocationRepository workLocationRepository,
-            DepartmentRepository departmentRepository,
-            DesignationRepository designationRepository,
             LeaveTypeRepository leaveTypeRepository,
-            ShiftRepository shiftRepository,
             TenantUserRepository tenantUserRepository,
             AttendanceCalculationService calculation,
             DashboardAccessGuard accessGuard,
             TenantAwareTransactionCallback transactionCallback,
-            AuditActor auditActor) {
+            AuditActor auditActor,
+            DashboardAggregateRepository aggregateRepository) {
         this.employeeRepository = employeeRepository;
         this.attendanceRecordRepository = attendanceRecordRepository;
         this.attendanceHolidayRepository = attendanceHolidayRepository;
@@ -103,21 +104,22 @@ public class AdminDashboardService {
         this.leaveRequestRepository = leaveRequestRepository;
         this.auditEventRepository = auditEventRepository;
         this.workLocationRepository = workLocationRepository;
-        this.departmentRepository = departmentRepository;
-        this.designationRepository = designationRepository;
         this.leaveTypeRepository = leaveTypeRepository;
-        this.shiftRepository = shiftRepository;
         this.tenantUserRepository = tenantUserRepository;
         this.calculation = calculation;
         this.accessGuard = accessGuard;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
+        this.aggregateRepository = aggregateRepository;
     }
 
     public AdminDashboardResponse getDashboard(AuthenticatedUser principal) {
         UUID tenantId = auditActor.requireTenantId(principal);
         return transactionCallback.executeInTenant(tenantId, () -> {
-            LocalDate today = calculation.tenantToday(tenantId);
+            // One profile lookup supplies both the tenant-local date and the
+            // timezone string for the welcome clock.
+            ZoneId zone = calculation.tenantZone(tenantId);
+            LocalDate today = LocalDate.now(zone);
             boolean employeeRead = accessGuard.hasAuthority(DashboardAccessGuard.EMPLOYEE_READ);
             boolean attendanceRead = accessGuard.hasAuthority(DashboardAccessGuard.ATTENDANCE_READ);
             boolean leaveRead = accessGuard.hasAuthority(DashboardAccessGuard.LEAVE_REQUEST_READ);
@@ -130,14 +132,23 @@ public class AdminDashboardService {
             long activeWorkforce = attendanceRead
                     ? employeeRepository.countActiveWorkforce()
                     : 0L;
+            EmployeeTrendResult trend = employeeRead
+                    ? employeeTrend(YearMonth.from(today))
+                    : null;
 
             return new AdminDashboardResponse(
+                    today,
+                    zone.getId(),
                     employees,
                     employees == null ? null : setupProgress(employees),
+                    trend == null ? null : trend.newJoiners(),
+                    trend == null ? null : trend.points(),
+                    employeeRead ? departmentOverview() : null,
                     attendanceRead ? attendanceToday(today, activeWorkforce) : null,
                     attendanceRead ? attendanceTrend(today, activeWorkforce) : null,
                     leaveRead ? leaveSummary(today) : null,
                     leaveRead ? leaveByType(today) : null,
+                    leaveRead ? upcomingLeaves(today) : null,
                     attendanceRead ? upcomingHolidays(today) : null,
                     regularizationRead
                             ? regularizationRepository.countByRequestStatusAndIsDeletedFalse(PENDING)
@@ -187,17 +198,111 @@ public class AdminDashboardService {
     }
 
     /**
-     * DASH-005: the four counts the onboarding checklist needs. Each is one
-     * scalar query, so the card works on an empty tenant without loading lists.
+     * DASH-005: the six counts the onboarding checklist needs. All five
+     * master-data counts come from one native statement so the dashboard keeps
+     * a fixed query budget.
      */
     private SetupProgress setupProgress(EmployeeTotals employees) {
+        List<Object[]> rows = aggregateRepository.setupProgressCounts();
+        Object[] row = rows.isEmpty() ? new Object[5] : rows.get(0);
         return new SetupProgress(
                 employees.totalEmployees(),
-                departmentRepository.countByIsDeletedFalse(),
-                designationRepository.countByIsDeletedFalse(),
-                workLocationRepository.countByIsDeletedFalse(),
-                leaveTypeRepository.countByIsDeletedFalseAndIsActiveTrue(),
-                shiftRepository.countByIsDeletedFalse());
+                toLong(row[0]),
+                toLong(row[1]),
+                toLong(row[2]),
+                toLong(row[3]),
+                toLong(row[4]));
+    }
+
+    /**
+     * Workforce trend: twelve tenant-local months ending in the current month.
+     * Total is cumulative joins up to the month end; active is the subset whose
+     * current status is ACTIVE (historical status transitions are not stored).
+     */
+    private EmployeeTrendResult employeeTrend(YearMonth current) {
+        Map<YearMonth, long[]> monthly = new TreeMap<>();
+        for (Object[] row : employeeRepository.countByJoiningMonthAndStatus()) {
+            int year = ((Number) row[0]).intValue();
+            int month = ((Number) row[1]).intValue();
+            String status = (String) row[2];
+            long count = ((Number) row[3]).longValue();
+            long[] bucket = monthly.computeIfAbsent(
+                    YearMonth.of(year, month), key -> new long[2]);
+            bucket[0] += count;
+            if (Employee.STATUS_ACTIVE.equals(status)) {
+                bucket[1] += count;
+            }
+        }
+
+        long newJoiners = monthly.getOrDefault(current, new long[2])[0];
+        YearMonth start = current.minusMonths(EMPLOYEE_TREND_MONTHS - 1L);
+
+        long runningTotal = 0;
+        long runningActive = 0;
+        for (Map.Entry<YearMonth, long[]> entry : monthly.entrySet()) {
+            if (entry.getKey().isBefore(start)) {
+                runningTotal += entry.getValue()[0];
+                runningActive += entry.getValue()[1];
+            }
+        }
+
+        List<EmployeeTrendPoint> points = new ArrayList<>(EMPLOYEE_TREND_MONTHS);
+        for (int offset = 0; offset < EMPLOYEE_TREND_MONTHS; offset++) {
+            YearMonth month = start.plusMonths(offset);
+            long[] bucket = monthly.get(month);
+            if (bucket != null) {
+                runningTotal += bucket[0];
+                runningActive += bucket[1];
+            }
+            points.add(new EmployeeTrendPoint(month.atDay(1), runningTotal, runningActive));
+        }
+        return new EmployeeTrendResult(newJoiners, points);
+    }
+
+    private List<DepartmentOverview> departmentOverview() {
+        return aggregateRepository.departmentOverview().stream()
+                .map(row -> new DepartmentOverview(
+                        toUuid(row[0]),
+                        (String) row[1],
+                        toLong(row[2])))
+                .toList();
+    }
+
+    private List<UpcomingLeave> upcomingLeaves(LocalDate today) {
+        return aggregateRepository.upcomingLeaves(today).stream()
+                .map(row -> new UpcomingLeave(
+                        toUuid(row[0]),
+                        toUuid(row[1]),
+                        (String) row[2],
+                        (String) row[3],
+                        toLocalDate(row[4]),
+                        toLocalDate(row[5]),
+                        (String) row[6]))
+                .toList();
+    }
+
+    private static long toLong(Object value) {
+        return value == null ? 0L : ((Number) value).longValue();
+    }
+
+    private static UUID toUuid(Object value) {
+        if (value instanceof UUID uuid) {
+            return uuid;
+        }
+        return value == null ? null : UUID.fromString(value.toString());
+    }
+
+    private static LocalDate toLocalDate(Object value) {
+        if (value instanceof LocalDate localDate) {
+            return localDate;
+        }
+        if (value instanceof java.sql.Date sqlDate) {
+            return sqlDate.toLocalDate();
+        }
+        return LocalDate.parse(value.toString().substring(0, 10));
+    }
+
+    private record EmployeeTrendResult(long newJoiners, List<EmployeeTrendPoint> points) {
     }
 
     /**
