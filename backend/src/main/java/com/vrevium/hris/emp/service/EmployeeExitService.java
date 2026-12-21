@@ -15,7 +15,10 @@ import com.vrevium.hris.emp.repository.EmployeeExitProcessRepository;
 import com.vrevium.hris.emp.repository.EmployeeLifecycleEventRepository;
 import com.vrevium.hris.emp.repository.EmployeeRepository;
 import com.vrevium.hris.exception.BusinessException;
+import com.vrevium.hris.notif.service.WorkflowNotifier;
 import com.vrevium.hris.org.service.OrgChartRefresher;
+import jakarta.persistence.EntityManager;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.vrevium.hris.org.validation.OrgValidation;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
@@ -51,6 +54,11 @@ public class EmployeeExitService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final AuditService auditService;
+
+    @Autowired
+    private WorkflowNotifier workflowNotifier;
+    @Autowired
+    private EntityManager entityManager;
 
     public EmployeeExitService(EmployeeExitProcessRepository exitRepository,
                                EmployeeExitClearanceItemRepository clearanceRepository,
@@ -141,6 +149,74 @@ public class EmployeeExitService {
             auditService.record("EMPLOYEE_EXIT_INITIATED", "EMPLOYEE_EXIT",
                     process.getExitProcessId(),
                     Map.of("employeeId", employeeId.toString(), "exitType", exitType));
+            // WF-EMP-006: exit initiation is visible to employee, manager and HR.
+            workflowNotifier.notifyEmployeeManagerHr(tenantId, employeeId,
+                    "EMPLOYEE_EXIT_INITIATED", "EMPLOYEE_EXIT", process.getExitProcessId(),
+                    "/employees", Map.of("employeeName", fullName(employee),
+                            "lastWorkingDay", process.getLastWorkingDay().toString()));
+            return toResponse(process);
+        });
+    }
+
+    /**
+     * WF-EMP-001: completes an exit process once every clearance item is
+     * cleared or waived. Sets final settlement to COMPLETED, moves the employee
+     * to TERMINATED, removes login access, and notifies the employee, manager
+     * and HR. Idempotent for an employee already TERMINATED.
+     */
+    public ExitResponse complete(UUID employeeId, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Employee employee = loadReadable(employeeId, principal);
+            EmployeeExitProcess process = exitRepository.findOpenByEmployee(employeeId)
+                    .orElseThrow(() -> OrgValidation.notFound("Exit process"));
+            if (!EmployeeExitProcess.CLEARANCE_COMPLETE.equals(process.getClearanceStatus())) {
+                throw new BusinessException(HttpStatus.CONFLICT,
+                        "EXIT_CLEARANCE_INCOMPLETE",
+                        "All clearance items must be cleared or waived before completing the exit");
+            }
+            process.changeSettlementStatus("COMPLETED", actorId);
+            exitRepository.saveAndFlush(process);
+
+            if (!Employee.STATUS_TERMINATED.equals(employee.getEmploymentStatus())) {
+                employee.changeEmploymentStatus(Employee.STATUS_TERMINATED, actorId);
+            }
+            UUID tenantUserId = employee.getTenantUserId();
+            if (tenantUserId != null) {
+                entityManager.createNativeQuery("""
+                        UPDATE vrmhr_tenant.tenant_users
+                           SET is_active = FALSE, is_deleted = TRUE, status = 0,
+                               deleted_by = ?3, deleted_at = CURRENT_TIMESTAMP,
+                               updated_by = ?3, updated_at = CURRENT_TIMESTAMP,
+                               row_version = row_version + 1
+                         WHERE tenant_id = ?1 AND tenant_user_id = ?2
+                        """)
+                        .setParameter(1, tenantId)
+                        .setParameter(2, tenantUserId)
+                        .setParameter(3, actorId)
+                        .executeUpdate();
+                entityManager.createNativeQuery("""
+                        UPDATE vrmhr_auth.auth_refresh_tokens
+                           SET revoked_at = CURRENT_TIMESTAMP
+                         WHERE tenant_id = ?1 AND tenant_user_id = ?2
+                           AND revoked_at IS NULL
+                        """)
+                        .setParameter(1, tenantId)
+                        .setParameter(2, tenantUserId)
+                        .executeUpdate();
+                employee.clearTenantUser(actorId);
+            }
+            employeeRepository.saveAndFlush(employee);
+            orgChartRefresher.refresh();
+
+            auditService.record("EMPLOYEE_EXIT_COMPLETED", "EMPLOYEE_EXIT",
+                    process.getExitProcessId(),
+                    Map.of("employeeId", employeeId.toString(),
+                            "lastWorkingDay", process.getLastWorkingDay().toString()));
+            workflowNotifier.notifyEmployeeManagerHr(tenantId, employeeId,
+                    "EMPLOYEE_EXIT_COMPLETED", "EMPLOYEE_EXIT", process.getExitProcessId(),
+                    "/employees", Map.of("employeeName", fullName(employee)));
             return toResponse(process);
         });
     }
@@ -250,6 +326,14 @@ public class EmployeeExitService {
             throw OrgValidation.validationError("Unknown exit type");
         }
         return type;
+    }
+
+    private String fullName(Employee employee) {
+        StringBuilder name = new StringBuilder(employee.getFirstName());
+        if (employee.getLastName() != null && !employee.getLastName().isBlank()) {
+            name.append(' ').append(employee.getLastName());
+        }
+        return name.toString().trim();
     }
 
     private String trimToNull(String value) {

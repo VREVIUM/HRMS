@@ -85,6 +85,14 @@ public class AttendanceAccessGuard {
         if (!hasAuthority(REGULARIZATION_REVIEW)) {
             throw forbidden("You do not have permission to review attendance regularization requests");
         }
+        // WF-ATT-001: never allow self-review, including for HR/Tenant Admin.
+        // Leave approval blocks self-approval the same way.
+        if (isSelf(target, principal)) {
+            throw new BusinessException(
+                    HttpStatus.FORBIDDEN,
+                    "ATTENDANCE_SELF_REVIEW_FORBIDDEN",
+                    "You cannot review your own attendance regularization request");
+        }
         if (hasAuthority(READ)) {
             return;
         }

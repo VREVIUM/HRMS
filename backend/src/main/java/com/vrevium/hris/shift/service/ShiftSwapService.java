@@ -3,6 +3,8 @@ package com.vrevium.hris.shift.service;
 import com.vrevium.hris.att.entity.AttendancePolicy;
 import com.vrevium.hris.att.repository.AttendancePolicyRepository;
 import com.vrevium.hris.audit.service.AuditService;
+import com.vrevium.hris.notif.service.WorkflowNotifier;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.emp.entity.Employee;
 import com.vrevium.hris.emp.repository.EmployeeRepository;
@@ -43,6 +45,9 @@ public class ShiftSwapService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final AuditService auditService;
+
+    @Autowired
+    private WorkflowNotifier workflowNotifier;
 
     public ShiftSwapService(
             ShiftSwapRequestRepository swapRepository,
@@ -149,6 +154,22 @@ public class ShiftSwapService {
                             "requesterId", requester.getEmployeeId(),
                             "targetEmployeeId", target.getEmployeeId(),
                             "swapDate", saved.getSwapDate()));
+            // WF-SHIFT-007: both employees and the reviewers are notified.
+            java.util.Set<UUID> swapRecipients = new java.util.LinkedHashSet<>();
+            swapRecipients.addAll(workflowNotifier.employeeUserIds(tenantId,
+                    requester.getEmployeeId()));
+            swapRecipients.addAll(workflowNotifier.employeeUserIds(tenantId,
+                    target.getEmployeeId()));
+            swapRecipients.addAll(workflowNotifier.managerUserIds(tenantId,
+                    requester.getEmployeeId()));
+            swapRecipients.addAll(workflowNotifier.managerUserIds(tenantId,
+                    target.getEmployeeId()));
+            swapRecipients.addAll(workflowNotifier.hrUserIds(tenantId));
+            workflowNotifier.notifyUsersInTenant(tenantId, swapRecipients,
+                    "SHIFT_SWAP_REQUESTED", "SHIFT_SWAP_REQUEST", saved.getSwapRequestId(),
+                    "/shifts/swap", Map.of(
+                            "employeeName", employeeName(requester),
+                            "swapDate", saved.getSwapDate().toString()));
             return toResponse(saved, requester, target);
         });
     }
@@ -216,10 +237,19 @@ public class ShiftSwapService {
                     "SHIFT_SWAP_REQUEST",
                     saved.getSwapRequestId(),
                     Map.of("swapDate", saved.getSwapDate()));
-            return toResponse(
-                    saved,
-                    employeeRepository.findActiveById(saved.getRequesterId()).orElse(null),
-                    employeeRepository.findActiveById(saved.getTargetEmployeeId()).orElse(null));
+            Employee requester = employeeRepository.findActiveById(saved.getRequesterId()).orElse(null);
+            Employee target = employeeRepository.findActiveById(saved.getTargetEmployeeId()).orElse(null);
+            java.util.Set<UUID> swapRecipients = new java.util.LinkedHashSet<>();
+            swapRecipients.addAll(workflowNotifier.employeeUserIds(tenantId, saved.getRequesterId()));
+            swapRecipients.addAll(workflowNotifier.employeeUserIds(tenantId, saved.getTargetEmployeeId()));
+            swapRecipients.addAll(workflowNotifier.hrUserIds(tenantId));
+            workflowNotifier.notifyUsersInTenant(tenantId, swapRecipients,
+                    approve ? "SHIFT_SWAP_APPROVED" : "SHIFT_SWAP_REJECTED",
+                    "SHIFT_SWAP_REQUEST", saved.getSwapRequestId(), "/shifts/swap",
+                    Map.of(
+                            "swapDate", saved.getSwapDate().toString(),
+                            "reason", remarks == null ? "" : remarks));
+            return toResponse(saved, requester, target);
         });
     }
 
@@ -228,12 +258,28 @@ public class ShiftSwapService {
      * review only swaps involving one of their direct reports.
      */
     private void requireReviewer(ShiftSwapRequest request, AuthenticatedUser principal) {
+        // WF-SHIFT-002: the requester can never review their own swap, even
+        // when they manage the target employee or hold an HR role.
+        employeeRepository.findActiveByTenantUserId(principal.userId())
+                .filter(own -> own.getEmployeeId().equals(request.getRequesterId()))
+                .ifPresent(own -> {
+                    throw new BusinessException(
+                            HttpStatus.FORBIDDEN,
+                            "SHIFT_SWAP_SELF_REVIEW_FORBIDDEN",
+                            "You cannot review your own shift swap request");
+                });
         if (principal.roles() != null
                 && (principal.roles().contains("HR_ADMIN")
                     || principal.roles().contains("TENANT_ADMIN"))) {
             return;
         }
         Employee self = accessGuard.requireSelf(principal);
+        if (self.getEmployeeId().equals(request.getRequesterId())) {
+            throw new BusinessException(
+                    HttpStatus.FORBIDDEN,
+                    "SHIFT_SWAP_SELF_REVIEW_FORBIDDEN",
+                    "You cannot review your own shift swap request");
+        }
         Employee requester = employeeRepository.findActiveById(request.getRequesterId())
                 .orElse(null);
         Employee target = employeeRepository.findActiveById(request.getTargetEmployeeId())

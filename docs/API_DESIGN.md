@@ -2749,3 +2749,90 @@ permissions, ahead of `HR_ADMIN` (80), `MANAGER` (41) and `EMPLOYEE` (23).
 |--------|------|-------|
 | 403 | `FORBIDDEN` | The caller lacks `TENANT_SETTINGS_MANAGE` and `TENANT_USER_MANAGE`, or has no tenant context |
 | 404 | `NOT_FOUND` | The role code is not one of the four built-in tenant roles |
+
+## Workflow Remediation Endpoints (V85)
+
+Remediation of `docs/audit/WORKFLOW_AUDIT.md`. Every tenant endpoint below reads
+the tenant only from the JWT `tenant_id` claim; platform administrators have no
+tenant claim and receive `403 FORBIDDEN`.
+
+### In-app notification inbox
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/notifications?unreadOnly&page&size` | `NOTIFICATION_READ` | Self-scoped inbox, newest first; `size` is clamped to 100 |
+| `GET` | `/api/v1/notifications/unread-count` | `NOTIFICATION_READ` | `{ "unreadCount": n }` |
+| `POST` | `/api/v1/notifications/{notificationId}/read` | `NOTIFICATION_READ` | Marks one own notification read; another user's id returns `404 NOT_FOUND` |
+| `POST` | `/api/v1/notifications/read-all` | `NOTIFICATION_READ` | Marks all own unread notifications read |
+
+`NOTIFICATION_READ` is granted to `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER` and
+`EMPLOYEE` by V85. Each inbox row is `{ notificationId, templateCode, title,
+body, entityType, entityId, actionUrl, read, readAt, createdAt }`.
+
+Workflow events now emit notifications inside the business transaction:
+leave submit/stage/final/reject/cancel (`LEAVE_SUBMITTED`,
+`LEAVE_APPROVAL_PENDING`, `LEAVE_APPROVED`, `LEAVE_REJECTED`,
+`LEAVE_CANCELLED`), attendance regularization submit/approve/reject/cancel
+(`ATTENDANCE_REGULARIZATION_PENDING`, `_APPROVED`, `_REJECTED`, `_CANCELLED`),
+shift assignment/swap, employee provision/deprovision, lifecycle events, exit
+initiated/completed, and tenant suspend/activate (`TENANT_SUSPENDED`,
+`TENANT_ACTIVATED` to tenant administrators). Recipients are the applicant or
+owner, the reporting manager, and active `HR_ADMIN`/`TENANT_ADMIN` users.
+
+Idempotency: `vrmhr_notif.notif_notifications` is unique on
+`(tenant_id, user_id, template_code, entity_type, entity_id)` and
+`vrmhr_notif.notif_outbox` is unique on the same key, so emitting the same
+event again inserts nothing and does not re-send email. `IN_APP` and `EMAIL`
+copy is rendered through `NotificationTemplateResolver`, so tenant overrides
+(`/tenant/notifications/templates`) apply. V85 seeds the templates. The email
+outbox row stores `status` (`PENDING`, `SENT`, `FAILED`), `attempts` and
+`lastError`; delivery uses the existing `EmailService` abstraction and the dev
+email capture (`/api/v1/auth/dev/email-links`) records workflow email types.
+
+### Attendance regularization rules (V85)
+
+- A reviewer cannot approve or reject their own regularization request, even
+  with `ATTENDANCE_READ`: `403 ATTENDANCE_SELF_REVIEW_FORBIDDEN`.
+- `POST /attendance/missing-punches/{id}/regularize` requires the linked
+  regularization request to be `APPROVED` for the same employee and date;
+  otherwise `409 REGULARIZATION_NOT_APPROVED`.
+- Submit and cancel now write `ATTENDANCE_REGULARIZATION_SUBMITTED` and
+  `ATTENDANCE_REGULARIZATION_CANCELLED` audit events.
+
+### Shift swap rules (V85)
+
+- The requester cannot review their own swap request even when they manage the
+  target employee: `403 SHIFT_SWAP_SELF_REVIEW_FORBIDDEN`.
+
+### Employee exit completion (V85)
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/employees/{employeeId}/exit/complete` | `EMPLOYEE_WRITE` | Completes the open exit process |
+
+Requires every clearance item to be cleared or waived; otherwise
+`409 EXIT_CLEARANCE_INCOMPLETE`. On success: `finalSettlementStatus` becomes
+`COMPLETED`, the employee becomes `TERMINATED`, the linked login is
+soft-deleted and refresh tokens revoked, the org chart refreshes, and
+`EMPLOYEE_EXIT_COMPLETED` is audited. Responds with `ExitResponse`.
+
+### Employee status and login (V85)
+
+- `PATCH /employees/{id}/status` to `INACTIVE` or `TERMINATED` soft-deletes the
+  linked `tenant_user` and revokes refresh tokens in the same transaction.
+- `DELETE /employees/{id}` also removes login access and is audited as
+  `EMPLOYEE_DELETED` (replacing the misleading `EMPLOYEE_DEACTIVATED`).
+
+### Tenant suspension (V85)
+
+- Suspending a tenant revokes all live refresh tokens for the tenant
+  immediately (`vrmhr_auth.auth_refresh_tokens`) and writes a platform-scoped
+  audit event (`tenant_id IS NULL`) in addition to the tenant-scoped event, so
+  `GET /platform/audit/events` shows platform actions. Tenant administrators
+  receive an in-app and email notification (`TENANT_SUSPENDED` or
+  `TENANT_ACTIVATED`).
+
+### New audit actions (V85)
+
+`ATTENDANCE_REGULARIZATION_SUBMITTED`, `ATTENDANCE_REGULARIZATION_CANCELLED`,
+`EMPLOYEE_EXIT_COMPLETED`, `EMPLOYEE_DELETED`, `SHIFT_ROTATION_ENDED`.

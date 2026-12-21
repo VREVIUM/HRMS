@@ -56,6 +56,13 @@ public class EmployeeExitController {
         return exitService.clearance(employeeId, principal);
     }
 
+    @PostMapping("/complete")
+    @PreAuthorize("hasAuthority('EMPLOYEE_WRITE')")
+    public ExitResponse complete(@PathVariable UUID employeeId,
+                                 @AuthenticationPrincipal AuthenticatedUser principal) {
+        return exitService.complete(employeeId, principal);
+    }
+
     @PutMapping("/clearance/{clearanceItemId}")
     @PreAuthorize("hasAuthority('EMPLOYEE_WRITE')")
     public ClearanceItemResponse updateClearance(

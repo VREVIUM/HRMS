@@ -2,6 +2,8 @@ package com.vrevium.hris.lev.service;
 
 import com.vrevium.hris.att.repository.AttendanceRecordRepository;
 import com.vrevium.hris.audit.service.AuditService;
+import com.vrevium.hris.notif.service.WorkflowNotifier;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.common.dto.PageResponse;
 import com.vrevium.hris.emp.entity.Employee;
@@ -73,6 +75,9 @@ public class LeaveRequestService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final AuditService auditService;
+
+    @Autowired
+    private WorkflowNotifier workflowNotifier;
     private final HrisMetrics metrics;
 
     public LeaveRequestService(
@@ -178,6 +183,19 @@ public class LeaveRequestService {
                                 "employeeId", self.getEmployeeId(),
                                 "leaveTypeId", type.getLeaveTypeId(),
                                 "totalDays", saved.getTotalDays()));
+                // WF-LEAVE-001/002: notify the applicant and the reviewers in the
+                // same transaction as the request insert.
+                workflowNotifier.notifyEmployee(tenantId, self.getEmployeeId(),
+                        "LEAVE_SUBMITTED", "LEAVE_REQUEST", saved.getLeaveRequestId(),
+                        "/leave/my", Map.of(
+                                "startDate", saved.getStartDate().toString(),
+                                "endDate", saved.getEndDate().toString()));
+                workflowNotifier.notifyManagersAndHr(tenantId, self.getEmployeeId(),
+                        "LEAVE_APPROVAL_PENDING", "LEAVE_REQUEST", saved.getLeaveRequestId(),
+                        "/leave/approvals", Map.of(
+                                "employeeName", employeeName(self.getEmployeeId()),
+                                "startDate", saved.getStartDate().toString(),
+                                "endDate", saved.getEndDate().toString()));
                 return detail(saved, self, type, principal);
             } catch (DataIntegrityViolationException exception) {
                 if (LeaveValidation.isExclusionViolation(exception)
@@ -339,6 +357,12 @@ public class LeaveRequestService {
                         actorId,
                         principal);
                 if (stageResult.detail() != null) {
+                    workflowNotifier.notifyManagersAndHr(tenantId, employee.getEmployeeId(),
+                            "LEAVE_APPROVAL_PENDING", "LEAVE_REQUEST", request.getLeaveRequestId(),
+                            "/leave/approvals", Map.of(
+                                    "employeeName", employeeName(employee.getEmployeeId()),
+                                    "startDate", request.getStartDate().toString(),
+                                    "endDate", request.getEndDate().toString()));
                     return stageResult.detail();
                 }
                 pendingFinalApproval = stageResult.pendingFinalApproval();
@@ -407,6 +431,12 @@ public class LeaveRequestService {
                             "leaveTypeId", saved.getLeaveTypeId(),
                             "totalDays", approvalTotalDays));
             metrics.leaveApproved();
+            workflowNotifier.notifyEmployee(tenantId, employee.getEmployeeId(),
+                    "LEAVE_APPROVED", "LEAVE_REQUEST", saved.getLeaveRequestId(),
+                    "/leave/my", Map.of(
+                            "employeeName", employeeName(employee.getEmployeeId()),
+                            "startDate", saved.getStartDate().toString(),
+                            "endDate", saved.getEndDate().toString()));
             return detail(saved, employee, type, principal);
         });
     }
@@ -463,6 +493,13 @@ public class LeaveRequestService {
                     saved.getLeaveRequestId(),
                     Map.of("employeeId", employee.getEmployeeId()));
             metrics.leaveRejected();
+            workflowNotifier.notifyEmployee(tenantId, employee.getEmployeeId(),
+                    "LEAVE_REJECTED", "LEAVE_REQUEST", saved.getLeaveRequestId(),
+                    "/leave/my", Map.of(
+                            "employeeName", employeeName(employee.getEmployeeId()),
+                            "startDate", saved.getStartDate().toString(),
+                            "endDate", saved.getEndDate().toString(),
+                            "reason", reviewRemarks == null ? "" : reviewRemarks));
             return detail(saved, employee, type, principal);
         });
     }
@@ -505,6 +542,12 @@ public class LeaveRequestService {
             auditService.record("LEAVE_CANCELLED", "LEAVE_REQUEST",
                     saved.getLeaveRequestId(),
                     Map.of("employeeId", saved.getEmployeeId()));
+            workflowNotifier.notifyManagersAndHr(tenantId, saved.getEmployeeId(),
+                    "LEAVE_CANCELLED", "LEAVE_REQUEST", saved.getLeaveRequestId(),
+                    "/leave/approvals", Map.of(
+                            "employeeName", employeeName(self.getEmployeeId()),
+                            "startDate", saved.getStartDate().toString(),
+                            "endDate", saved.getEndDate().toString()));
             LeaveType type = typeRepository.findActiveById(saved.getLeaveTypeId())
                     .orElse(null);
             return detail(saved, self, type, principal);

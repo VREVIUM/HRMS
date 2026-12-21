@@ -9,6 +9,8 @@ import com.vrevium.hris.emp.dto.EmployeeProvisionResponse;
 import com.vrevium.hris.emp.entity.Employee;
 import com.vrevium.hris.emp.repository.EmployeeRepository;
 import com.vrevium.hris.exception.BusinessException;
+import com.vrevium.hris.notif.service.WorkflowNotifier;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import com.vrevium.hris.tenant.entity.TenantUser;
@@ -49,6 +51,9 @@ public class EmployeeUserProvisioningService {
     private final AuditActor auditActor;
     private final AuditService auditService;
     private final EntityManager entityManager;
+
+    @Autowired
+    private WorkflowNotifier workflowNotifier;
 
     public EmployeeUserProvisioningService(
             EmployeeRepository employeeRepository,
@@ -122,6 +127,9 @@ public class EmployeeUserProvisioningService {
 
             auditService.record("EMPLOYEE_USER_PROVISIONED", "EMPLOYEE", employeeId,
                     Map.of("tenantUserId", user.getTenantUserId()));
+            workflowNotifier.notifyEmployee(tenantId, employeeId,
+                    "EMPLOYEE_USER_PROVISIONED", "EMPLOYEE", employeeId, "/profile",
+                    Map.of("employeeName", fullName(employee)));
 
             String onboardingToken = authService.createVerificationToken(user);
             return new ProvisionOutcome(user, onboardingToken);
@@ -169,6 +177,9 @@ public class EmployeeUserProvisioningService {
 
             auditService.record("EMPLOYEE_USER_DEPROVISIONED", "EMPLOYEE", employeeId,
                     Map.of("tenantUserId", tenantUserId));
+            workflowNotifier.notifyHrAndAdmins(tenantId,
+                    "EMPLOYEE_USER_DEPROVISIONED", "EMPLOYEE", employeeId, "/employees",
+                    Map.of("employeeName", fullName(employee)));
             return null;
         });
     }

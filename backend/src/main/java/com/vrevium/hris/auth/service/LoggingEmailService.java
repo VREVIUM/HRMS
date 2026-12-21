@@ -56,6 +56,19 @@ public class LoggingEmailService implements EmailService {
         captureService.record(user.getEmail(), "EMPLOYEE_ONBOARDING", rawToken, link);
     }
 
+    @Override
+    public void sendWorkflowEmail(
+            java.util.UUID tenantId,
+            String toEmail,
+            String templateCode,
+            String subject,
+            String body) {
+        // Workflow bodies can contain names and dates. Log only routing facts
+        // so personal data never reaches the application log stream.
+        emailLinkLog.info("[{}] tenant={} workflow notification rendered", templateCode, tenantId);
+        captureService.record(toEmail, templateCode, null, null);
+    }
+
     private String subject(java.util.UUID tenantId, String code, String fallback) {
         return templateResolver.resolve(tenantId, code, "EMAIL", "en", java.util.Map.of())
                 .map(NotificationTemplateResolver.Rendered::subject)

@@ -10,6 +10,8 @@ import com.vrevium.hris.emp.entity.EmployeeLifecycleEvent;
 import com.vrevium.hris.emp.repository.EmployeeLifecycleEventRepository;
 import com.vrevium.hris.emp.repository.EmployeeRepository;
 import com.vrevium.hris.exception.BusinessException;
+import com.vrevium.hris.notif.service.WorkflowNotifier;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.vrevium.hris.org.entity.EmploymentType;
 import com.vrevium.hris.org.repository.EmploymentTypeRepository;
 import com.vrevium.hris.org.validation.OrgValidation;
@@ -40,6 +42,9 @@ public class EmployeeLifecycleService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final AuditService auditService;
+
+    @Autowired
+    private WorkflowNotifier workflowNotifier;
 
     public EmployeeLifecycleService(EmployeeLifecycleEventRepository lifecycleRepository,
                                     EmployeeRepository employeeRepository,
@@ -72,7 +77,7 @@ public class EmployeeLifecycleService {
         UUID actorId = auditActor.requireActorId();
         String eventType = normalizeType(request.eventType());
         return transactionCallback.executeInTenant(tenantId, () -> {
-            loadReadable(employeeId, principal);
+            Employee employee = loadReadable(employeeId, principal);
             if (lifecycleRepository.existsForEmployeeOn(
                     employeeId, eventType, request.effectiveDate())) {
                 throw new BusinessException(HttpStatus.CONFLICT,
@@ -88,6 +93,13 @@ public class EmployeeLifecycleService {
             auditService.record("EMPLOYEE_LIFECYCLE_EVENT_RECORDED",
                     "EMPLOYEE_LIFECYCLE_EVENT", event.getLifecycleEventId(),
                     Map.of("employeeId", employeeId.toString(), "eventType", eventType));
+            workflowNotifier.notifyEmployeeManagerHr(tenantId, employeeId,
+                    "EMPLOYEE_LIFECYCLE_RECORDED", "EMPLOYEE_LIFECYCLE_EVENT",
+                    event.getLifecycleEventId(), "/employees",
+                    Map.of(
+                            "employeeName", fullName(employee),
+                            "eventType", eventType,
+                            "eventDate", request.effectiveDate().toString()));
             return toResponse(event);
         });
     }
@@ -131,6 +143,14 @@ public class EmployeeLifecycleService {
         }
         return java.util.Optional.of(
                 employee.getDateOfJoining().plusMonths(type.getProbationPeriodMonths()));
+    }
+
+    private String fullName(Employee employee) {
+        StringBuilder name = new StringBuilder(employee.getFirstName());
+        if (employee.getLastName() != null && !employee.getLastName().isBlank()) {
+            name.append(' ').append(employee.getLastName());
+        }
+        return name.toString().trim();
     }
 
     private Employee loadReadable(UUID employeeId, AuthenticatedUser principal) {

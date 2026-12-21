@@ -146,6 +146,21 @@ public class AuditService {
                 action, entityType, entityId, metadata);
     }
 
+    /**
+     * Records a platform-scoped event (tenant_id IS NULL) for a platform
+     * administrator action such as suspending or activating a tenant. WF-TENANT-002:
+     * platform operators need these rows in the platform audit view.
+     */
+    public void recordPlatformEvent(
+            UUID platformAdminUserId,
+            String action,
+            String entityType,
+            UUID entityId,
+            Map<String, Object> metadata) {
+        save(null, platformAdminUserId, AuditEvent.ACTOR_PLATFORM_ADMIN,
+                action, entityType, entityId, metadata);
+    }
+
     /** Tenant viewer: explicit tenant filter is part of the query, not only RLS. */
     public PageResponse<AuditEventResponse> tenantEvents(
             UUID tenantId,

@@ -87,6 +87,18 @@ public class SmtpEmailService implements EmailService {
                         : template.body());
     }
 
+    @Override
+    public void sendWorkflowEmail(
+            java.util.UUID tenantId,
+            String toEmail,
+            String templateCode,
+            String subject,
+            String body) {
+        send(toEmail,
+                subject == null || subject.isBlank() ? templateCode : subject,
+                body == null ? "" : body);
+    }
+
     private NotificationTemplateResolver.Rendered resolve(
             java.util.UUID tenantId, String code, String name, String link, String expiry) {
         if (templateResolver == null) {
