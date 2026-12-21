@@ -21,6 +21,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `COMPLETED`, moves the employee to `TERMINATED`, and removes login access.
 - **Platform audit for status changes:** suspend/activate writes a
   platform-scoped audit row in addition to the tenant row.
+- **Notification bell and inbox UI (Batch 2, GAP-01 frontend):** the header
+  bell shows the live unread count from `GET /api/v1/notifications/unread-count`
+  (30s polling) and opens a panel with the latest items, mark-read and
+  mark-all-read. A `/dashboard/notifications` page adds pagination, an
+  unread-only filter, empty and error states. The bell is hidden without
+  `NOTIFICATION_READ`.
+- **Tenant status history (Batch 2, WF-TENANT-007):**
+  `GET /api/v1/platform/tenants/{tenantId}/status-history` for platform
+  administrators, with a History row detail in the platform tenant registry.
 
 ### Changed
 
@@ -42,6 +51,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   employee and date (`409 REGULARIZATION_NOT_APPROVED`).
 - Shift swap review rejects the requester as reviewer (`403
   SHIFT_SWAP_SELF_REVIEW_FORBIDDEN`).
+- Platform-scoped audit rows written from tenant suspend/activate now use the
+  transaction-local platform RLS flag (V27), fixing a 500 on tenant status
+  changes (Batch 2 verification, VERIFY-B1-01).
+- The duplicate-email upgrade test now expects the V85 migration head.
 
 ## [1.0.0] - 2026-12-08
 
