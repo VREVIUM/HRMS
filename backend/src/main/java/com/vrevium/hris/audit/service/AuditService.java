@@ -157,8 +157,15 @@ public class AuditService {
             String entityType,
             UUID entityId,
             Map<String, Object> metadata) {
-        save(null, platformAdminUserId, AuditEvent.ACTOR_PLATFORM_ADMIN,
-                action, entityType, entityId, metadata);
+        // WF-TENANT-002 / VERIFY-B1-01: the platform policy (V27) requires the
+        // transaction-local platform flag before a tenant_id IS NULL row can be
+        // inserted, including when called from inside a tenant transaction
+        // (for example tenant suspend/activate). The flag clears at commit.
+        platformAdminCallback.execute(() -> {
+            save(null, platformAdminUserId, AuditEvent.ACTOR_PLATFORM_ADMIN,
+                    action, entityType, entityId, metadata);
+            return null;
+        });
     }
 
     /** Tenant viewer: explicit tenant filter is part of the query, not only RLS. */
