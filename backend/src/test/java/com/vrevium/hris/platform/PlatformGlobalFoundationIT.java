@@ -274,6 +274,46 @@ class PlatformGlobalFoundationIT extends AbstractPostgresIT {
         assertThat(billing.getBody().get("distribution").toString()).contains("FREE");
     }
 
+    @Test
+    void platformAdminReadsTenantStatusHistoryAndTenantAdminIsForbidden() {
+        Session session = registerAndLogin("history");
+        String platformToken = platformAdminToken();
+
+        ResponseEntity<JsonNode> tenantDenied = exchange(
+                HttpMethod.GET,
+                "/api/v1/platform/tenants/" + session.tenantId() + "/status-history",
+                null,
+                session.token());
+        assertThat(tenantDenied.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        ResponseEntity<JsonNode> suspended = exchange(
+                HttpMethod.PATCH,
+                "/api/v1/platform/tenants/" + session.tenantId() + "/status",
+                Map.of("status", "SUSPENDED", "reason", "Non-payment"),
+                platformToken);
+        assertThat(suspended.getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        ResponseEntity<JsonNode> history = exchange(
+                HttpMethod.GET,
+                "/api/v1/platform/tenants/" + session.tenantId() + "/status-history",
+                null,
+                platformToken);
+        assertThat(history.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(history.getBody().isArray()).isTrue();
+        assertThat(history.getBody().size()).isGreaterThanOrEqualTo(1);
+        JsonNode latest = history.getBody().get(history.getBody().size() - 1);
+        assertThat(latest.get("toStatus").asInt()).isEqualTo(2);
+        assertThat(latest.get("changedReason").asText()).isEqualTo("Non-payment");
+        assertThat(latest.get("statusChangeId").asText()).isNotBlank();
+
+        ResponseEntity<JsonNode> missing = exchange(
+                HttpMethod.GET,
+                "/api/v1/platform/tenants/" + UUID.randomUUID() + "/status-history",
+                null,
+                platformToken);
+        assertThat(missing.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
     private String platformAdminToken() {
         ResponseEntity<LoginResponse> login = restTemplate.exchange(
                 "/api/v1/auth/login",

@@ -7118,6 +7118,38 @@
         },
         "type" : "object"
       },
+      "TenantStatusHistoryResponse" : {
+        "properties" : {
+          "changedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "changedReason" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "fromStatus" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "statusChangeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "tenantId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "toStatus" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "TenantStatusUpdateRequest" : {
         "properties" : {
           "reason" : {
@@ -15729,6 +15761,36 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/PlatformTenantSummary"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-tenant-controller" ]
+      }
+    },
+    "/api/v1/platform/tenants/{tenantId}/status-history" : {
+      "get" : {
+        "operationId" : "statusHistory",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "tenantId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/TenantStatusHistoryResponse"
+                  },
+                  "type" : "array"
                 }
               }
             },

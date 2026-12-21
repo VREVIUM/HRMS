@@ -6,6 +6,7 @@ import jakarta.persistence.EntityManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import com.vrevium.hris.exception.BusinessException;
 import com.vrevium.hris.platform.dto.PlatformTenantSummary;
+import com.vrevium.hris.platform.dto.TenantStatusHistoryResponse;
 import com.vrevium.hris.platform.entity.PlatformUser;
 import com.vrevium.hris.platform.repository.PlatformUserRepository;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
@@ -18,6 +19,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -58,6 +60,29 @@ public class PlatformTenantService {
     public Page<PlatformTenantSummary> listTenants(Pageable pageable) {
         return tenantRepository.findAll(pageable)
                 .map(this::toSummary);
+    }
+
+    /** WF-TENANT-007: append-only status history for one tenant. */
+    public List<TenantStatusHistoryResponse> statusHistory(UUID tenantId) {
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            tenantRepository.findById(tenantId)
+                    .orElseThrow(() -> new BusinessException(
+                            HttpStatus.NOT_FOUND,
+                            "TENANT_NOT_FOUND",
+                            "Tenant was not found"));
+            return tenantStatusHistoryRepository
+                    .findByTenantIdOrderByCreatedAtAsc(tenantId)
+                    .stream()
+                    .map(history -> new TenantStatusHistoryResponse(
+                            history.getStatusChangeId(),
+                            history.getTenantId(),
+                            history.getFromStatus(),
+                            history.getToStatus(),
+                            history.getChangedReason(),
+                            history.getChangedBy(),
+                            history.getCreatedAt()))
+                    .toList();
+        });
     }
 
     public PlatformTenantSummary suspendTenant(UUID tenantId, String reason, UUID actorId) {

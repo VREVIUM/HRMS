@@ -2832,6 +2832,14 @@ soft-deleted and refresh tokens revoked, the org chart refreshes, and
   receive an in-app and email notification (`TENANT_SUSPENDED` or
   `TENANT_ACTIVATED`).
 
+### Tenant status history (WF-TENANT-007)
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/platform/tenants/{tenantId}/status-history` | `PLATFORM_ADMIN` | Append-only status history for one tenant, oldest first. Unknown tenant returns `404 TENANT_NOT_FOUND`; tenant roles receive `403 FORBIDDEN`. |
+
+Each entry is `{ statusChangeId, tenantId, fromStatus, toStatus, changedReason, changedBy, createdAt }`.
+
 ### New audit actions (V85)
 
 `ATTENDANCE_REGULARIZATION_SUBMITTED`, `ATTENDANCE_REGULARIZATION_CANCELLED`,
