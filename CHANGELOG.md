@@ -5,6 +5,44 @@ All notable changes to Vrevium HRIS are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Workflow notifications and in-app inbox (V85):** tenant-scoped notification
+  inbox (`notif_notifications`) and email outbox (`notif_outbox`) with
+  idempotent dedupe indexes, `NOTIFICATION_READ` permission for all standard
+  tenant roles, and `/api/v1/notifications` list, unread-count, mark-read and
+  read-all endpoints. Leave, attendance regularization, shift swap, employee
+  lifecycle/exit/provisioning and tenant suspend/activate now emit in-app and
+  email notifications in the same transaction as the state change.
+- **Exit completion:** `POST /api/v1/employees/{employeeId}/exit/complete`
+  completes an exit once clearance is complete, sets final settlement to
+  `COMPLETED`, moves the employee to `TERMINATED`, and removes login access.
+- **Platform audit for status changes:** suspend/activate writes a
+  platform-scoped audit row in addition to the tenant row.
+
+### Changed
+
+- Deactivating or terminating an employee (`PATCH /employees/{id}/status` to
+  `INACTIVE`/`TERMINATED`) and `DELETE /employees/{id}` now soft-delete the
+  linked login and revoke refresh tokens. `DELETE` is audited as
+  `EMPLOYEE_DELETED`.
+- Suspending a tenant revokes all live refresh tokens immediately and notifies
+  tenant administrators.
+- Multi-stage leave approval is available; it is no longer listed as a known
+  limitation.
+
+### Fixed
+
+- Attendance regularization self-review is blocked (`403
+  ATTENDANCE_SELF_REVIEW_FORBIDDEN`); submit and cancel write audit events
+  (`ATTENDANCE_REGULARIZATION_SUBMITTED`, `_CANCELLED`).
+- Missing-punch `regularize` requires an `APPROVED` regularization for the same
+  employee and date (`409 REGULARIZATION_NOT_APPROVED`).
+- Shift swap review rejects the requester as reviewer (`403
+  SHIFT_SWAP_SELF_REVIEW_FORBIDDEN`).
+
 ## [1.0.0] - 2026-12-08
 
 The first production release. It combines the baseline delivered in Phases 1–9
@@ -127,9 +165,13 @@ with the Phase 10 design, module and hardening remediation (A–G).
 These are deliberate, documented deferrals rather than defects. The full list
 lives in `docs/MASTER_ROADMAP.md` under "Outstanding / Deferred".
 
-- Multi-stage leave approval, approved-leave cancellation with refund, split
+- Approved-leave cancellation with refund, split
   attendance sessions, versioned shift definitions, payroll/overtime, OAuth/SSO
-  and platform tenant deletion are post-1.0.
+  and platform tenant deletion are post-1.0. (Multi-stage leave approval is
+  implemented and configured per policy.)
+- Remaining findings from `docs/audit/WORKFLOW_AUDIT.md` that are not fixed in
+  the V85 remediation batch are listed with status `DEFERRED` in the
+  `Remediation Status` section of that document.
 - The scheduler ships disabled until an operator completes the restore drill
   and enablement checklist in `docs/OPERATIONS.md`.
 - Rate limiting is per application instance; jobs are per-tenant posts without
