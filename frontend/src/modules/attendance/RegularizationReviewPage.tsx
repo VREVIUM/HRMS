@@ -167,7 +167,7 @@ export function RegularizationReviewPage() {
           }}
           className="text-brand-blue hover:underline"
         >
-          Review
+          {request.status === 'PENDING' ? 'Review' : 'View'}
         </button>
       ),
     },
