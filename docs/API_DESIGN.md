@@ -1068,6 +1068,10 @@ the deferred HR revoke flow and is not written by Phase 7 endpoints. History row
 are append-only; the database rejects `UPDATE` and `DELETE` (D-37). Manual entry,
 correction, regularization approval, leave approval, and self
 check-in/check-out write history in the same transaction as the record change.
+Self-service check-in and check-out are recorded in the append-only attendance
+history only and are intentionally not written to the audit log (WF-ATT-006).
+The audit log covers corrections, manual entries, regularizations, and period
+locks, which are the supervisory actions that need an audit trail.
 
 ### Attendance Regularization
 
