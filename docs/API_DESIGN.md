@@ -132,9 +132,15 @@ Response `201 Created`:
 {
   "tenantId": "uuid",
   "slug": "string",
-  "tenantAdminEmail": "string"
+  "tenantAdminEmail": "string",
+  "verificationEmailStatus": "SENT"
 }
 ```
+
+`verificationEmailStatus` is `SENT` when a verification email was sent,
+`FAILED` when sending it failed (registration still succeeds; the user can
+call `POST /api/v1/auth/resend-verification`), or `NOT_REQUIRED` when the
+environment does not require email verification.
 
 Error responses:
 

@@ -598,6 +598,7 @@ class AuthFlowIT extends AbstractPostgresIT {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().verificationEmailStatus()).isEqualTo("SENT");
         // Most auth tests exercise post-verification behaviour. The dedicated
         // unverified-login test clears this flag again.
         setEmailVerified(response.getBody().tenantId(), email, true);

@@ -73,6 +73,7 @@ interface RegistrationResponse {
   tenantId: string
   slug: string
   tenantAdminEmail: string
+  verificationEmailStatus?: 'SENT' | 'FAILED' | 'NOT_REQUIRED'
 }
 
 interface IconFieldProps
@@ -182,7 +183,25 @@ export function RegistrationForm() {
                 <dt className="font-medium">Admin Email:</dt>
                 <dd className="break-all">{mutation.data.tenantAdminEmail}</dd>
               </div>
+              {mutation.data.verificationEmailStatus ? (
+                <div className="flex justify-between gap-3">
+                  <dt className="font-medium">Verification Email:</dt>
+                  <dd>
+                    {mutation.data.verificationEmailStatus === 'SENT'
+                      ? 'Sent'
+                      : mutation.data.verificationEmailStatus === 'FAILED'
+                        ? 'Not sent'
+                        : 'Not required'}
+                  </dd>
+                </div>
+              ) : null}
             </dl>
+            {mutation.data.verificationEmailStatus === 'FAILED' ? (
+              <p className="mt-4 text-sm text-amber-700" role="alert">
+                The verification email could not be sent. Contact your administrator, or use
+                "Resend verification email" from the sign-in page to get a new link.
+              </p>
+            ) : null}
             <p className="mt-5 text-sm text-text-muted">
               Please save these details. You will use the slug and admin email to log in.
             </p>

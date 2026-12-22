@@ -3,9 +3,11 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useState } from 'react'
+import { isAxiosError } from 'axios'
 import { Building2, LogIn, Lock, Mail } from 'lucide-react'
 import { useAuth } from '../../auth/AuthContext'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
+import { api } from '../../services/api'
 import { Button } from '../../components/ui/Button'
 import { fieldClasses } from '../../components/ui/fieldStyles'
 import { PasswordInput } from '../../components/ui/PasswordInput'
@@ -45,14 +47,34 @@ export function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [verificationNeeded, setVerificationNeeded] = useState(false)
+  const [resendNotice, setResendNotice] = useState<string | null>(null)
   const [initialEmail] = useState(readRememberedEmail)
   const [rememberMe, setRememberMe] = useState(Boolean(initialEmail))
 
   const from = (location.state as { from?: string } | null)?.from ?? '/dashboard'
 
+  const [resending, setResending] = useState(false)
+
+  const handleResend = async () => {
+    setResending(true)
+    setResendNotice(null)
+    try {
+      await api.post('/auth/resend-verification', { email: getValues('email').trim() })
+      setResendNotice(
+        'If this address is waiting for verification, a new verification email is on its way.'
+      )
+    } catch {
+      setResendNotice('Unable to send the verification email right now. Please try again shortly.')
+    } finally {
+      setResending(false)
+    }
+  }
+
   const {
     register,
     handleSubmit,
+    getValues,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
@@ -66,12 +88,18 @@ export function LoginPage() {
 
   const onSubmit = handleSubmit(async (data) => {
     setSubmitError(null)
+    setVerificationNeeded(false)
+    setResendNotice(null)
     try {
       await login(data.email.trim(), data.password)
       persistRememberedEmail(rememberMe ? data.email.trim() : null)
       navigate(from, { replace: true })
     } catch (error) {
       setSubmitError(apiErrorMessage(error, 'Unable to sign in. Please try again.'))
+      if (isAxiosError(error)) {
+        const body = error.response?.data as { code?: string } | undefined
+        setVerificationNeeded(body?.code === 'EMAIL_NOT_VERIFIED')
+      }
     }
   })
 
@@ -170,6 +198,28 @@ export function LoginPage() {
             <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3">
               <p className="text-sm text-red-800">{submitError}</p>
             </div>
+          )}
+
+          {verificationNeeded && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
+              <p className="text-sm text-amber-800">
+                Your email address is not verified yet.
+              </p>
+              <button
+                type="button"
+                onClick={handleResend}
+                disabled={resending}
+                className="mt-2 text-sm font-medium text-brand-blue hover:underline disabled:opacity-60"
+              >
+                {resending ? 'Sending...' : 'Resend verification email'}
+              </button>
+            </div>
+          )}
+
+          {resendNotice && (
+            <p role="status" className="text-sm text-text-secondary">
+              {resendNotice}
+            </p>
           )}
 
           <Button

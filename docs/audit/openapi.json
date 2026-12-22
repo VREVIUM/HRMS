@@ -7089,6 +7089,9 @@
           "tenantId" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "verificationEmailStatus" : {
+            "type" : "string"
           }
         },
         "type" : "object"
