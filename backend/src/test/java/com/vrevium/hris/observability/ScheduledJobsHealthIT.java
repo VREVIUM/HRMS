@@ -49,11 +49,14 @@ class ScheduledJobsHealthIT extends Phase9ITSupport {
         assertThat(before.getBody().get("components").get("scheduledJobs")
                 .get("status").asText()).isEqualTo("DOWN");
 
+        // WF-SCHED-003: the health component is only UP when every known job
+        // has a successful run.
         triggerJob(admin, "AUTO_ABSENT_MARKER");
         triggerJob(admin, "LEAVE_ACCRUAL");
-        // Phase 10-G registers a third job; the component is only UP when every
-        // known job has a successful run.
         triggerJob(admin, "AUDIT_RETENTION");
+        triggerJob(admin, "LEAVE_CARRY_FORWARD");
+        triggerJob(admin, "OVERTIME_CALCULATION");
+        triggerJob(admin, "MISSING_PUNCH_DETECTION");
 
         ResponseEntity<JsonNode> after = health();
         assertThat(after.getStatusCode()).isEqualTo(HttpStatus.OK);

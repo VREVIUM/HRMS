@@ -97,6 +97,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Scheduler visibility (Batch 5, WF-SCHED-003):** `GET /api/v1/scheduler/jobs`
+  now returns a description and cron schedule for each known job, and the health
+  indicator covers all six jobs.
 - **Probation state (Batch 5, WF-EMP-004):** V92 stores `probation_end_date` and
   `confirmation_date` on employees. Employment types accept `probationPeriodMonths`
   and `autoConfirmEnabled`. The probation review action stores the confirmation

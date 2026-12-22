@@ -1102,9 +1102,9 @@ This batch fixed the notification foundation and a focused set of correctness de
 | WF-AUDIT-005 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
 | WF-SCHED-001 | GAP | GAP | GAP (tracked deferral) | Documented deferral; pointer recorded in the module section. Not in this batch. |
 | WF-SCHED-002 | MEDIUM | DEFECT | FIXED (Batch 5) | V89 partial unique index on `(tenant_id, job_name) WHERE status = 'RUNNING'`; manual trigger returns `409 JOB_ALREADY_RUNNING` and the scheduled path skips with status `SKIPPED`. DB-004 unchanged. |
-| WF-SCHED-003 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
+| WF-SCHED-003 | LOW | DEFECT | FIXED (Batch 5 continuation) | `GET /scheduler/jobs` now returns `description` and `schedule` (cron from `ScheduledJobsProperties`) for every known job, and the operations page shows the schedule. `ScheduledJobsHealthIndicator` now monitors all six known jobs. `ScheduledJobsHealthIT` updated to trigger every job and pass. |
 | WF-SCHED-004 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
-| WF-SCHED-005 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
+| WF-SCHED-005 | LOW | DEFECT | DEFERRED (rationale) | Deferred: the manual trigger is already limited to `SCHEDULER_JOB_RUN` holders (in practice Tenant Admin) and retention honours the audit-retention window. Splitting a destructive-job permission needs a role-grant and platform-path design decision; no decision is recorded in the repo. Required input: security owner to define who may trigger `AUDIT_RETENTION` manually. |
 | WF-NOTIF-001 | GAP | GAP | FIXED (20cc1f2) | Notification dispatcher (WorkflowNotifier) + outbox written in the business transaction; leave, regularization, swap, lifecycle/exit/provisioning, tenant status emitters. |
 | WF-NOTIF-002 | GAP | GAP | FIXED (20cc1f2) | Inbox table + /api/v1/notifications list, unread-count, read, read-all; read state persisted. |
 | WF-NOTIF-003 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |

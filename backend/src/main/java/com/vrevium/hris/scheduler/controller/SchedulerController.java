@@ -3,6 +3,7 @@ package com.vrevium.hris.scheduler.controller;
 import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.exception.BusinessException;
+import com.vrevium.hris.scheduler.config.ScheduledJobsProperties;
 import com.vrevium.hris.scheduler.dto.JobStatusResponse;
 import com.vrevium.hris.scheduler.entity.JobRun;
 import com.vrevium.hris.scheduler.repository.JobRunRepository;
@@ -39,23 +40,40 @@ public class SchedulerController {
             JobRun.OVERTIME_CALCULATION,
             JobRun.MISSING_PUNCH_DETECTION);
 
+    private static final Map<String, String> JOB_DESCRIPTIONS = Map.of(
+            JobRun.AUTO_ABSENT_MARKER,
+            "Marks overdue unmarked working days absent.",
+            JobRun.LEAVE_ACCRUAL,
+            "Adds the monthly leave entitlement to employee ledgers.",
+            JobRun.AUDIT_RETENTION,
+            "Deletes audit events older than the retention window.",
+            JobRun.LEAVE_CARRY_FORWARD,
+            "Carries forward or lapses unused leave at leave-year start.",
+            JobRun.OVERTIME_CALCULATION,
+            "Calculates overtime and comp-off credits from attendance.",
+            JobRun.MISSING_PUNCH_DETECTION,
+            "Flags completed shifts with a missing punch.");
+
     private final TenantJobRunner runner;
     private final JobRunRepository jobRunRepository;
     private final AuditActor auditActor;
     private final AuditService auditService;
     private final TenantAwareTransactionCallback transactionCallback;
+    private final ScheduledJobsProperties schedulerProperties;
 
     public SchedulerController(
             TenantJobRunner runner,
             JobRunRepository jobRunRepository,
             AuditActor auditActor,
             AuditService auditService,
-            TenantAwareTransactionCallback transactionCallback) {
+            TenantAwareTransactionCallback transactionCallback,
+            ScheduledJobsProperties schedulerProperties) {
         this.runner = runner;
         this.jobRunRepository = jobRunRepository;
         this.auditActor = auditActor;
         this.auditService = auditService;
         this.transactionCallback = transactionCallback;
+        this.schedulerProperties = schedulerProperties;
     }
 
     @GetMapping("/jobs")
@@ -65,11 +83,26 @@ public class SchedulerController {
         return transactionCallback.executeInTenant(tenantId, () -> KNOWN_JOBS.stream()
                 .map(jobName -> new JobStatusResponse(
                         jobName,
+                        JOB_DESCRIPTIONS.getOrDefault(jobName, ""),
+                        scheduleFor(jobName),
                         jobRunRepository.findTopByTenantIdAndJobNameOrderByStartedAtDesc(
                                         tenantId, jobName)
                                 .map(JobStatusResponse::from)
                                 .orElse(null)))
                 .toList());
+    }
+
+    private String scheduleFor(String jobName) {
+        return switch (jobName) {
+            case JobRun.AUTO_ABSENT_MARKER -> schedulerProperties.getAutoAbsentCron();
+            case JobRun.LEAVE_ACCRUAL -> schedulerProperties.getLeaveAccrualCron();
+            case JobRun.AUDIT_RETENTION -> schedulerProperties.getRetentionCron();
+            case JobRun.LEAVE_CARRY_FORWARD -> schedulerProperties.getLeaveCarryForwardCron();
+            case JobRun.OVERTIME_CALCULATION -> schedulerProperties.getOvertimeCalculationCron();
+            case JobRun.MISSING_PUNCH_DETECTION ->
+                    schedulerProperties.getMissingPunchDetectionCron();
+            default -> "";
+        };
     }
 
     @PostMapping("/jobs/{jobName}/run")

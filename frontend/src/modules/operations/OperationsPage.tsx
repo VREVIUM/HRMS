@@ -23,6 +23,8 @@ interface LastRun {
 
 interface JobStatus {
   jobName: string
+  description?: string
+  schedule?: string
   lastRun: LastRun | null
 }
 
@@ -147,6 +149,9 @@ export function OperationsPage() {
                     </Button>
                   }
                 />
+                {job.schedule ? (
+                  <p className="mt-3 text-xs text-text-muted">Schedule: {job.schedule}</p>
+                ) : null}
                 <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
                   <div>
                     <dt className="text-text-muted">Last run</dt>

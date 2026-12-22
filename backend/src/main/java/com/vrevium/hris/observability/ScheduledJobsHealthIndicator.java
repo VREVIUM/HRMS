@@ -29,7 +29,10 @@ public class ScheduledJobsHealthIndicator implements HealthIndicator {
     private static final Map<String, Duration> MAX_AGE = Map.of(
             JobRun.AUTO_ABSENT_MARKER, Duration.ofHours(48),
             JobRun.LEAVE_ACCRUAL, Duration.ofDays(62),
-            JobRun.AUDIT_RETENTION, Duration.ofHours(48));
+            JobRun.AUDIT_RETENTION, Duration.ofHours(48),
+            JobRun.LEAVE_CARRY_FORWARD, Duration.ofDays(400),
+            JobRun.OVERTIME_CALCULATION, Duration.ofHours(48),
+            JobRun.MISSING_PUNCH_DETECTION, Duration.ofHours(48));
 
     private final ScheduledJobsProperties properties;
     private final TenantRepository tenantRepository;

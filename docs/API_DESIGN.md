@@ -2129,13 +2129,16 @@ characters with at least one letter, one digit, and one symbol.
 
 **GET** `/api/v1/scheduler/jobs`
 
-Requires `SCHEDULER_JOB_RUN`. Returns one row for each supported job with the
-caller tenant's most recent run (or `lastRun: null` if it has never run):
+Requires `SCHEDULER_JOB_RUN`. Returns one row for each supported job with a description, its cron
+`schedule`, and the caller tenant's most recent run (or `lastRun: null` if it
+has never run):
 
 ```json
 [
   {
     "jobName": "AUTO_ABSENT_MARKER",
+    "description": "Marks overdue unmarked working days absent.",
+    "schedule": "0 15 2 * * *",
     "lastRun": {
       "jobRunId": "22222222-2222-2222-2222-222222222222",
       "startedAt": "2026-12-08T02:15:00Z",

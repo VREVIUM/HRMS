@@ -2996,11 +2996,17 @@
       },
       "JobStatusResponse" : {
         "properties" : {
+          "description" : {
+            "type" : "string"
+          },
           "jobName" : {
             "type" : "string"
           },
           "lastRun" : {
             "$ref" : "#/components/schemas/LastRun"
+          },
+          "schedule" : {
+            "type" : "string"
           }
         },
         "type" : "object"
