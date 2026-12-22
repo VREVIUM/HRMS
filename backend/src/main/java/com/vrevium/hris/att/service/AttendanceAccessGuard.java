@@ -28,6 +28,7 @@ import java.util.UUID;
 public class AttendanceAccessGuard {
 
     public static final String READ = "ATTENDANCE_READ";
+    public static final String WRITE = "ATTENDANCE_WRITE";
     public static final String TEAM_READ = "ATTENDANCE_TEAM_READ";
     public static final String SELF_READ = "ATTENDANCE_SELF_READ";
     public static final String REGULARIZATION_READ = "ATTENDANCE_REGULARIZATION_READ";
@@ -104,6 +105,33 @@ public class AttendanceAccessGuard {
             return;
         }
         throw forbidden("You do not have permission to review this employee's regularization requests");
+    }
+
+    /**
+     * WF-ATT-003: overtime review follows the same rule as regularization.
+     * Self-review is always blocked, including for HR/Tenant Admin. A caller
+     * with tenant-wide attendance write (HR/Tenant Admin) may review any other
+     * employee; a manager-level reviewer must appear in the reporting chain or
+     * lead a team that contains the employee.
+     */
+    public void requireOvertimeReview(Employee target, AuthenticatedUser principal) {
+        if (!hasAuthority(WRITE) && !hasAuthority(REGULARIZATION_REVIEW)) {
+            throw forbidden("You do not have permission to review overtime entries");
+        }
+        if (target != null && isSelf(target, principal)) {
+            throw new BusinessException(
+                    HttpStatus.FORBIDDEN,
+                    "ATTENDANCE_SELF_REVIEW_FORBIDDEN",
+                    "You cannot review your own overtime entry");
+        }
+        if (hasAuthority(WRITE)) {
+            return;
+        }
+        if (hasAuthority(REGULARIZATION_REVIEW) && target != null
+                && isManagedBy(target, principal)) {
+            return;
+        }
+        throw forbidden("You do not have permission to review this employee's overtime entries");
     }
 
     /**

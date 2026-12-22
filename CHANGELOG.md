@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Overtime review guard (Batch 5, WF-ATT-003):** overtime approve and reject now
+  block self-review (including HR/Tenant Admin) with `403
+  ATTENDANCE_SELF_REVIEW_FORBIDDEN`. Managers with
+  `ATTENDANCE_REGULARIZATION_REVIEW` can review overtime for their reporting
+  chain and led team; `ATTENDANCE_WRITE` keeps tenant-wide scope.
 - **Auth audit events (Batch 5, V90, WF-AUTH-001):** login success and failure,
   account lockout, logout, email verification, verification resend and password
   reset (request and reset) are now written to the audit log. Tenant-user

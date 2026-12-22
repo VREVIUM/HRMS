@@ -1070,7 +1070,7 @@ This batch fixed the notification foundation and a focused set of correctness de
 | WF-SHIFT-009 | LOW | DEFECT | FIXED (a542f25) | Tenant-wide swap review scope is permission-based (`SHIFT_ASSIGNMENT_WRITE`), not a role-name check. |
 | WF-ATT-001 | HIGH | DEFECT | FIXED (20cc1f2) | Self-review blocked in AttendanceAccessGuard (403 ATTENDANCE_SELF_REVIEW_FORBIDDEN); covered by WorkflowNotificationIT. |
 | WF-ATT-002 | MEDIUM | DEFECT | FIXED (20cc1f2) | Regularization submit and cancel now write audit events (new whitelist actions in V85). |
-| WF-ATT-003 | MEDIUM | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
+| WF-ATT-003 | MEDIUM | DEFECT | FIXED (Batch 5) | Overtime approve/reject now use `AttendanceAccessGuard.requireOvertimeReview`: self-review returns `403 ATTENDANCE_SELF_REVIEW_FORBIDDEN` (including HR/Tenant Admin); `ATTENDANCE_WRITE` may review any other employee; managers with `ATTENDANCE_REGULARIZATION_REVIEW` may review only reporting-chain or led-team employees. Audit already records `OVERTIME_APPROVED`/`OVERTIME_REJECTED`. Covered by `Phase13OvertimeIT.overtimeReviewBlocksSelfAndScopesManagerToReports`. |
 | WF-ATT-004 | MEDIUM | DEFECT | FIXED (20cc1f2) | Missing-punch regularize requires an APPROVED regularization for the same employee/date. |
 | WF-ATT-005 | MEDIUM | DEFECT | FIXED (20cc1f2) | Regularization submit/approve/reject/cancel emit notifications. |
 | WF-ATT-006 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
@@ -1135,8 +1135,8 @@ This batch fixed the notification foundation and a focused set of correctness de
 - **FIXED Batch 2 (audit table):** 4 findings (`WF-SHELL-001`, `WF-DASH-001`, `WF-DASH-006`, `WF-TENANT-007`) and one new verification finding (`VERIFY-B1-01`, `35d9bf4`).
 - **FIXED Batch 3 (audit table):** 15 findings: `WF-SHIFT-001`, `WF-SHIFT-003`, `WF-SHIFT-004`, `WF-SHIFT-005`, `WF-SHIFT-006`, `WF-SHIFT-009`, `WF-LEAVE-004`, `WF-LEAVE-006`, `WF-LEAVE-010` (`a542f25`); `WF-LEAVE-007`, `WF-ATT-007` (`ce1c070`); verified-without-code-change: `WF-ORG-004`, `WF-LEAVE-012`, `WF-DASH-005`, `WF-AUDIT-003`.
 - **FIXED Batch 4 (audit table):** 5 findings so far: `WF-ORG-002`, `WF-ORG-003`, `WF-LEAVE-003` (team-lead routing, V88), `WF-EMP-002` (lifecycle effects) and `WF-EMP-008` (verified: open-exit unique index and check). See `## Batch 4 Status`.
-- **FIXED Batch 5 (audit table):** 2 findings so far: `WF-SCHED-002` (job-run concurrency guard, V89), `WF-AUTH-001` (auth audit events, V90). See `## Batch 5 Status`.
-- **Status counts after Batch 5 (in progress):** FIXED: 48, DEFERRED (next batch): 25, DEFERRED (rationale): 2, GAP (tracked deferral): 7, OBSERVATION: 1.
+- **FIXED Batch 5 (audit table):** 3 findings so far: `WF-SCHED-002` (job-run concurrency guard, V89), `WF-AUTH-001` (auth audit events, V90), `WF-ATT-003` (overtime review guard). See `## Batch 5 Status`.
+- **Status counts after Batch 5 (in progress):** FIXED: 49, DEFERRED (next batch): 24, DEFERRED (rationale): 2, GAP (tracked deferral): 7, OBSERVATION: 1.
 - **Batch 5 migrations:** `V89__scheduler_job_run_concurrency_guard.sql` (partial unique index for one RUNNING job run per tenant and job); `V90__auth_audit_actions.sql` (auth audit action whitelist).
 - **New migrations:** `V85__workflow_notifications_and_remediation.sql` (Batch 1/2: inbox + outbox tables, RLS, runtime grants, `NOTIFICATION_READ` permission and role grants, workflow templates, audit action whitelist additions); `V86__shift_swap_target_consent.sql` (Batch 3: swap consent state and columns, append-only `shift_swap_consent_history`, consent notification templates, `SHIFT_SWAP_CONSENT_RECORDED` audit action; Batch 4 VERIFY-B3-02 upgrade backfill for legacy swap rows); `V87__retire_unused_workflow_templates.sql` (Batch 3: soft-delete of the three dead workflow templates); `V88__team_lead_approver_type.sql` (Batch 4: `TEAM_LEAD` approver type).
 - **New permission:** `NOTIFICATION_READ`.
@@ -1326,7 +1326,8 @@ The remaining 32 DEFERRED findings were not implemented: team-lead routing (`WF-
 |---|---|---|---|---|
 | WF-SCHED-002 | MEDIUM | DEFECT | FIXED | One RUNNING row per tenant and job: V89 partial unique index, manual trigger check returning `409 JOB_ALREADY_RUNNING`, scheduled-path skip with status `SKIPPED` (race caught by `DataIntegrityViolationException`). DB-004 (RUNNING row + `SCHEDULER_JOB_TRIGGERED` in one transaction) kept. Covered by `SchedulerTenantIsolationIT.manualTriggerRejectsAJobThatIsAlreadyRunning` (conflict, no extra row/audit, other tenant unaffected). |
 | WF-AUTH-001 | MEDIUM | DEFECT | FIXED | V90 whitelist plus `AuditService.recordAuthEvent`; `AuthService` records login success/failure, lockout, logout, verification (verify and onboarding), password reset request/reset. Tenant events are tenant-scoped; unknown-account and platform-admin events are platform-scoped. Metadata holds reason and keyed identifier hash only. `AuthFlowIT.authEventsAreWrittenToTheAuditLog` green; `DuplicateEmailUpgradeIT` head assertion updated to `90`. |
-| remaining 25 DEFERRED + 7 GAP + 2 QUESTION + 1 OBSERVATION | — | — | DEFERRED | Not started in this run. See `## Batch 5 Plan` for the order. |
+| WF-ATT-003 | MEDIUM | DEFECT | FIXED | `AttendanceAccessGuard.requireOvertimeReview` blocks self-review (`403 ATTENDANCE_SELF_REVIEW_FORBIDDEN`), allows `ATTENDANCE_WRITE` to review others, and scopes `ATTENDANCE_REGULARIZATION_REVIEW` reviewers to reporting-chain or led-team employees. Controller approve/reject now accept either permission. `Phase13OvertimeIT.overtimeReviewBlocksSelfAndScopesManagerToReports` green; `AttendanceRegularizationIT` and `Phase12OrgHrIT` re-run green. |
+| remaining 24 DEFERRED + 7 GAP + 2 QUESTION + 1 OBSERVATION | — | — | DEFERRED | Not started in this run. See `## Batch 5 Plan` for the order. |
 
 ### Batch 5 Verification (in progress)
 

@@ -2484,8 +2484,16 @@ the caller's tenant through RLS; an id from another tenant returns `404`.
 | GET | `/attendance/policies/overtime` | `ATTENDANCE_POLICY_READ` | Current policy or `null` |
 | PUT | `/attendance/policies/overtime` | `ATTENDANCE_POLICY_WRITE` | Caps in minutes and weekday/weekend/holiday multipliers |
 | GET | `/attendance/overtime?employeeId&from&to&status` | `ATTENDANCE_READ` | Entries; both dates are required for a bounded list |
-| POST | `/attendance/overtime/{id}/approve` | `ATTENDANCE_WRITE` | PENDING -> APPROVED |
-| POST | `/attendance/overtime/{id}/reject` | `ATTENDANCE_WRITE` | PENDING -> REJECTED with a reason |
+| POST | `/attendance/overtime/{id}/approve` | `ATTENDANCE_WRITE` or `ATTENDANCE_REGULARIZATION_REVIEW` | PENDING -> APPROVED |
+| POST | `/attendance/overtime/{id}/reject` | `ATTENDANCE_WRITE` or `ATTENDANCE_REGULARIZATION_REVIEW` | PENDING -> REJECTED with a reason |
+
+Overtime review uses the same object scope as regularization review. A caller
+with `ATTENDANCE_WRITE` (HR/Tenant Admin) can review any employee except
+self. A manager-level reviewer (`ATTENDANCE_REGULARIZATION_REVIEW`) can review
+only employees in their reporting chain or led team. The employee who owns the
+overtime entry can never approve or reject it; the attempt returns
+`403 ATTENDANCE_SELF_REVIEW_FORBIDDEN`. The review is audited as
+`OVERTIME_APPROVED` or `OVERTIME_REJECTED`.
 
 ### Missing punches
 

@@ -146,6 +146,72 @@ class Phase13OvertimeIT extends AttendanceITSupport {
         assertThat(workflow.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
+    @Test
+    void overtimeReviewBlocksSelfAndScopesManagerToReports() {
+        Session admin = registerAndLogin("otg");
+        String policyId = configureOvertimePolicy(admin);
+        String adminEmployeeId = findEmployeeId(admin, admin.email());
+        String managerEmail = "manager-" + admin.slug() + "@example.com";
+        Session manager = createTenantUserWithRole(
+                POSTGRES, admin, managerEmail, "MANAGER", "Mia", "Manager",
+                adminEmployeeId);
+        String managerEmployeeId = findEmployeeId(admin, managerEmail);
+        String reportEmail = "report-" + admin.slug() + "@example.com";
+        String reportEmployeeId = createEmployeeReportingTo(
+                admin, managerEmployeeId, reportEmail, "Ravi", "Report");
+
+        JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
+        java.util.UUID managerEntryId = insertPendingOvertime(
+                owner, admin.tenantId(), managerEmployeeId, policyId);
+        java.util.UUID reportEntryId = insertPendingOvertime(
+                owner, admin.tenantId(), reportEmployeeId, policyId);
+
+        ResponseEntity<JsonNode> selfReview = exchange(
+                HttpMethod.POST,
+                "/api/v1/attendance/overtime/" + managerEntryId + "/approve",
+                Map.of(), manager.token());
+        assertThat(selfReview.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(selfReview.getBody().get("code").asText())
+                .isEqualTo("ATTENDANCE_SELF_REVIEW_FORBIDDEN");
+
+        ResponseEntity<JsonNode> reportReview = exchange(
+                HttpMethod.POST,
+                "/api/v1/attendance/overtime/" + reportEntryId + "/approve",
+                Map.of("remarks", "Approved"), manager.token());
+        assertThat(reportReview.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(reportReview.getBody().get("approvalStatus").asText())
+                .isEqualTo("APPROVED");
+
+        // HR/Tenant Admin also cannot approve their own overtime entry.
+        java.util.UUID adminEntryId = insertPendingOvertime(
+                owner, admin.tenantId(), adminEmployeeId, policyId);
+        ResponseEntity<JsonNode> adminSelfReview = exchange(
+                HttpMethod.POST,
+                "/api/v1/attendance/overtime/" + adminEntryId + "/approve",
+                Map.of(), admin.token());
+        assertThat(adminSelfReview.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(adminSelfReview.getBody().get("code").asText())
+                .isEqualTo("ATTENDANCE_SELF_REVIEW_FORBIDDEN");
+    }
+
+    private java.util.UUID insertPendingOvertime(
+            JdbcTemplate owner, java.util.UUID tenantId,
+            String employeeId, String policyId) {
+        java.util.UUID entryId = java.util.UUID.randomUUID();
+        owner.update("""
+                INSERT INTO vrmhr_att.att_overtime_entries
+                    (overtime_entry_id, tenant_id, employee_id, attendance_date,
+                     overtime_policy_id, ot_minutes, ot_type, multiplier,
+                     approval_status, created_by, updated_by)
+                VALUES (?, ?, ?::uuid, ?, ?::uuid, 60, 'WEEKDAY', 1.50,
+                        'PENDING', ?, ?)
+                """,
+                entryId, tenantId, employeeId,
+                LocalDate.now(TENANT_ZONE).minusDays(2),
+                policyId, SYSTEM_ACTOR, SYSTEM_ACTOR);
+        return entryId;
+    }
+
     private String configureOvertimePolicy(Session admin) {
         Map<String, Object> body = new HashMap<>();
         body.put("policyName", "Standard Overtime");
