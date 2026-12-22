@@ -56,6 +56,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tenant-wide for callers with tenant-wide employee read, and is limited to
   the caller's own node, reporting subtree and led-team members for other
   `ORG_CHART_READ` holders (for example managers).
+- **Scheduled job concurrency guard (Batch 5, V89, WF-SCHED-002):** a tenant
+  and job can have only one `RUNNING` run. A manual trigger during a running
+  job returns `409 JOB_ALREADY_RUNNING`; the scheduled path skips the job with
+  status `SKIPPED`.
 - **Lifecycle event effects (Batch 4, WF-EMP-002):** recording a `TRANSFER`,
   `PROMOTION`, `DEMOTION` or `REHIRE` lifecycle event now updates the employee
   record from `newValues` (department, designation, work location, reporting

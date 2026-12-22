@@ -124,6 +124,51 @@ class SchedulerTenantIsolationIT extends Phase9ITSupport {
         assertThat(event).isNotNull();
     }
 
+    @Test
+    void manualTriggerRejectsAJobThatIsAlreadyRunning() {
+        Session admin = registerAndLogin("job-running-guard");
+        JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
+        owner.update("""
+                INSERT INTO vrmhr_sys.sys_job_runs
+                    (tenant_id, job_name, status, created_by)
+                VALUES (?::uuid, 'AUTO_ABSENT_MARKER', 'RUNNING',
+                        '00000000-0000-0000-0000-000000000000')
+                """, admin.tenantId());
+
+        ResponseEntity<JsonNode> conflict = exchange(
+                HttpMethod.POST,
+                "/api/v1/scheduler/jobs/AUTO_ABSENT_MARKER/run",
+                null,
+                admin.token());
+        assertThat(conflict.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(conflict.getBody().get("code").asText())
+                .isEqualTo("JOB_ALREADY_RUNNING");
+        // No second RUNNING row and no new audit event were created.
+        JobRunCounts counts = owner.queryForObject("""
+                SELECT count(*) FILTER (WHERE status = 'RUNNING') AS running,
+                       count(*) AS total
+                FROM vrmhr_sys.sys_job_runs WHERE tenant_id = ?::uuid
+                """, (rs, rowNum) -> new JobRunCounts(rs.getLong("running"), rs.getLong("total")),
+                admin.tenantId());
+        assertThat(counts.running()).isEqualTo(1);
+        assertThat(counts.total()).isEqualTo(1);
+        ResponseEntity<JsonNode> events = exchange(HttpMethod.GET,
+                "/api/v1/audit/events?action=SCHEDULER_JOB_TRIGGERED&size=10",
+                null, admin.token());
+        assertThat(events.getBody().get("totalElements").asInt()).isZero();
+
+        // Another tenant is not blocked by this tenant's RUNNING row.
+        Session other = registerAndLogin("job-running-guard-b");
+        createEmployee(other, "job-run-b-" + other.slug() + "@example.com", "Bo", "Runner");
+        ResponseEntity<JsonNode> otherRun = exchange(HttpMethod.POST,
+                "/api/v1/scheduler/jobs/AUTO_ABSENT_MARKER/run", null, other.token());
+        assertThat(otherRun.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(otherRun.getBody().get("status").asText()).isEqualTo("COMPLETED");
+    }
+
+    private record JobRunCounts(long running, long total) {
+    }
+
     private long absentCount(JdbcTemplate owner, Object tenantId, String employeeId) {
         return owner.queryForObject("""
                 SELECT count(*) FROM vrmhr_att.att_records

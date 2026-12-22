@@ -2,12 +2,15 @@ package com.vrevium.hris.scheduler.controller;
 
 import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
+import com.vrevium.hris.exception.BusinessException;
 import com.vrevium.hris.scheduler.dto.JobStatusResponse;
 import com.vrevium.hris.scheduler.entity.JobRun;
 import com.vrevium.hris.scheduler.repository.JobRunRepository;
 import com.vrevium.hris.scheduler.service.TenantJobRunner;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -79,14 +82,30 @@ public class SchedulerController {
         // DB-004: the RUNNING row and its audit event commit together, so an
         // attempt abandoned before dispatch stays visible instead of appearing
         // as an audit event with no run. The runner completes this same row.
-        UUID jobRunId = transactionCallback.executeInTenant(tenantId, () -> {
-            JobRun run = jobRunRepository.saveAndFlush(
-                    new JobRun(tenantId, normalized, JobRun.SYSTEM_ACTOR));
-            auditService.record("SCHEDULER_JOB_TRIGGERED", "JOB_RUN", run.getJobRunId(),
-                    Map.of("jobName", normalized, "jobRunId", run.getJobRunId().toString()));
-            return run.getJobRunId();
-        });
+        // WF-SCHED-002: only one RUNNING row per tenant and job.
+        UUID jobRunId;
+        try {
+            jobRunId = transactionCallback.executeInTenant(tenantId, () -> {
+                if (jobRunRepository.findFirstByTenantIdAndJobNameAndStatus(
+                        tenantId, normalized, JobRun.STATUS_RUNNING).isPresent()) {
+                    throw jobAlreadyRunning();
+                }
+                JobRun run = jobRunRepository.saveAndFlush(
+                        new JobRun(tenantId, normalized, JobRun.SYSTEM_ACTOR));
+                auditService.record("SCHEDULER_JOB_TRIGGERED", "JOB_RUN", run.getJobRunId(),
+                        Map.of("jobName", normalized, "jobRunId", run.getJobRunId().toString()));
+                return run.getJobRunId();
+            });
+        } catch (DataIntegrityViolationException race) {
+            throw jobAlreadyRunning();
+        }
         return runner.runForTenant(tenantId, normalized, jobRunId);
+    }
+
+    private BusinessException jobAlreadyRunning() {
+        return new BusinessException(HttpStatus.CONFLICT,
+                "JOB_ALREADY_RUNNING",
+                "This job already has a RUNNING run for the tenant");
     }
 
     private String normalize(String jobName) {

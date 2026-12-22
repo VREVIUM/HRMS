@@ -1101,7 +1101,7 @@ This batch fixed the notification foundation and a focused set of correctness de
 | WF-AUDIT-004 | QUESTION | QUESTION | DEFERRED (rationale) | Changing the statutory audit-retention default needs product/legal sign-off; see Open Questions. |
 | WF-AUDIT-005 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
 | WF-SCHED-001 | GAP | GAP | GAP (tracked deferral) | Documented deferral; pointer recorded in the module section. Not in this batch. |
-| WF-SCHED-002 | MEDIUM | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
+| WF-SCHED-002 | MEDIUM | DEFECT | FIXED (Batch 5) | V89 partial unique index on `(tenant_id, job_name) WHERE status = 'RUNNING'`; manual trigger returns `409 JOB_ALREADY_RUNNING` and the scheduled path skips with status `SKIPPED`. DB-004 unchanged. |
 | WF-SCHED-003 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
 | WF-SCHED-004 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
 | WF-SCHED-005 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
@@ -1135,7 +1135,9 @@ This batch fixed the notification foundation and a focused set of correctness de
 - **FIXED Batch 2 (audit table):** 4 findings (`WF-SHELL-001`, `WF-DASH-001`, `WF-DASH-006`, `WF-TENANT-007`) and one new verification finding (`VERIFY-B1-01`, `35d9bf4`).
 - **FIXED Batch 3 (audit table):** 15 findings: `WF-SHIFT-001`, `WF-SHIFT-003`, `WF-SHIFT-004`, `WF-SHIFT-005`, `WF-SHIFT-006`, `WF-SHIFT-009`, `WF-LEAVE-004`, `WF-LEAVE-006`, `WF-LEAVE-010` (`a542f25`); `WF-LEAVE-007`, `WF-ATT-007` (`ce1c070`); verified-without-code-change: `WF-ORG-004`, `WF-LEAVE-012`, `WF-DASH-005`, `WF-AUDIT-003`.
 - **FIXED Batch 4 (audit table):** 5 findings so far: `WF-ORG-002`, `WF-ORG-003`, `WF-LEAVE-003` (team-lead routing, V88), `WF-EMP-002` (lifecycle effects) and `WF-EMP-008` (verified: open-exit unique index and check). See `## Batch 4 Status`.
-- **Status counts after Batch 4 (in progress):** FIXED: 46, DEFERRED (next batch): 27, DEFERRED (rationale): 2, GAP (tracked deferral): 7, OBSERVATION: 1.
+- **FIXED Batch 5 (audit table):** 1 finding so far: `WF-SCHED-002` (job-run concurrency guard, V89). See `## Batch 5 Status`.
+- **Status counts after Batch 5 (in progress):** FIXED: 47, DEFERRED (next batch): 26, DEFERRED (rationale): 2, GAP (tracked deferral): 7, OBSERVATION: 1.
+- **Batch 5 migrations:** `V89__scheduler_job_run_concurrency_guard.sql` (partial unique index for one RUNNING job run per tenant and job).
 - **New migrations:** `V85__workflow_notifications_and_remediation.sql` (Batch 1/2: inbox + outbox tables, RLS, runtime grants, `NOTIFICATION_READ` permission and role grants, workflow templates, audit action whitelist additions); `V86__shift_swap_target_consent.sql` (Batch 3: swap consent state and columns, append-only `shift_swap_consent_history`, consent notification templates, `SHIFT_SWAP_CONSENT_RECORDED` audit action; Batch 4 VERIFY-B3-02 upgrade backfill for legacy swap rows); `V87__retire_unused_workflow_templates.sql` (Batch 3: soft-delete of the three dead workflow templates); `V88__team_lead_approver_type.sql` (Batch 4: `TEAM_LEAD` approver type).
 - **New permission:** `NOTIFICATION_READ`.
 - **New endpoints:** `GET /api/v1/notifications`, `GET /api/v1/notifications/unread-count`, `POST /api/v1/notifications/{notificationId}/read`, `POST /api/v1/notifications/read-all`, `POST /api/v1/employees/{employeeId}/exit/complete`.
@@ -1317,6 +1319,18 @@ Scope: team-lead routing and org-chart scope (WF-ORG-002, WF-ORG-003, WF-LEAVE-0
 ### Batch 3 Not Completed
 
 The remaining 32 DEFERRED findings were not implemented: team-lead routing (`WF-LEAVE-003`, `WF-ORG-002`, `WF-ORG-003`), lifecycle/auth effects (`WF-AUTH-001`, `WF-AUTH-002`, `WF-AUTH-004`, `WF-EMP-002`, `WF-EMP-004`, `WF-EMP-007`, `WF-EMP-008`), escalation/scheduler (`WF-LEAVE-005`, `WF-SCHED-002`–`005`), overtime guard (`WF-ATT-003`), subject/entitlement items (`WF-TENANT-003`, `WF-TENANT-006`), org-chart refresh (`WF-ORG-001`), encashment self-service (`WF-LEAVE-009`), dashboard stage-aware counts (`WF-DASH-002`–`004`), remaining audit coverage/export (`WF-AUDIT-001`, `WF-AUDIT-005`), email retry (`WF-NOTIF-003`), and shell items (`WF-SHELL-002`–`005`). GAP rows stay tracked deferrals except the three templates handled under WF-LEAVE-007/WF-ATT-007; `WF-AUDIT-004` and `WF-SHELL-006` remain deferred with rationale; `WF-ATT-008` remains observation-only.
+
+## Batch 5 Status
+
+| Finding | Severity | Triage | Status | Note |
+|---|---|---|---|---|
+| WF-SCHED-002 | MEDIUM | DEFECT | FIXED | One RUNNING row per tenant and job: V89 partial unique index, manual trigger check returning `409 JOB_ALREADY_RUNNING`, scheduled-path skip with status `SKIPPED` (race caught by `DataIntegrityViolationException`). DB-004 (RUNNING row + `SCHEDULER_JOB_TRIGGERED` in one transaction) kept. Covered by `SchedulerTenantIsolationIT.manualTriggerRejectsAJobThatIsAlreadyRunning` (conflict, no extra row/audit, other tenant unaffected). |
+| remaining 26 DEFERRED + 7 GAP + 2 QUESTION + 1 OBSERVATION | — | — | DEFERRED | Not started in this run. See `## Batch 5 Plan` for the order. |
+
+### Batch 5 Verification (in progress)
+
+- `SchedulerTenantIsolationIT`, `AuditRetentionIT`, `DuplicateEmailUpgradeIT`: 9 tests green after the V89 change; migration head assertion updated to `89`.
+- Not run yet for Batch 5: full `mvn test`, contract script, frontend gate, V88->V89 migration smoke, PII grep.
 
 ## Batch 5 Plan
 

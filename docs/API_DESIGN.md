@@ -2098,7 +2098,12 @@ than `AUDIT_RETENTION_DAYS` (GAP-012) and audits the purge as
 controller creates the `sys_job_runs` row with status `RUNNING` and writes
 `SCHEDULER_JOB_TRIGGERED` in the same transaction (DB-004); both carry the same
 `jobRunId`, so an attempt abandoned before dispatch remains visible as
-`RUNNING`. The runner then executes against that row and completes it. Response
+`RUNNING`. The runner then executes against that row and completes it. A
+second trigger (or scheduled dispatch) for the same tenant and job while a
+`RUNNING` row exists is rejected with `409 JOB_ALREADY_RUNNING` (manual trigger)
+or skipped with status `SKIPPED` and `errorMessage = JOB_ALREADY_RUNNING`
+(scheduled path); a partial unique index on `(tenant_id, job_name) WHERE status
+= 'RUNNING'` also enforces this (V89, WF-SCHED-002). Response
 `200 OK`:
 
 ```json
