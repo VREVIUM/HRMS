@@ -107,6 +107,8 @@ public final class EmpMapper {
                 employee.getProfilePhotoUrl(),
                 employee.getTenantUserId(),
                 employee.getTenantUserId() != null,
+                employee.getProbationEndDate(),
+                employee.getConfirmationDate(),
                 employee.isActive(),
                 employee.getCreatedAt(),
                 employee.getUpdatedAt());

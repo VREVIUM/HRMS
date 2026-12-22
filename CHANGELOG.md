@@ -97,6 +97,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Probation state (Batch 5, WF-EMP-004):** V92 stores `probation_end_date` and
+  `confirmation_date` on employees. Employment types accept `probationPeriodMonths`
+  and `autoConfirmEnabled`. The probation review action stores the confirmation
+  date, and the employee detail API and profile card show both dates.
 - **Org-chart refresh isolation (Batch 5, WF-ORG-001):** the org-chart
   materialized view refresh now runs in its own transaction after the employee
   write commits. A refresh failure is logged and no longer rolls back the

@@ -263,6 +263,9 @@ public class EmployeeService {
                     EmpValidation.normalizeOptional(request.profilePhotoUrl()),
                     actorId);
 
+            employee.scheduleProbationEnd(
+                    probationEndDateFor(request.dateOfJoining(), request.employmentTypeId()),
+                    actorId);
             employeeRepository.saveAndFlush(employee);
             orgChartRefresher.refresh();
             auditService.record("EMPLOYEE_CREATED", "EMPLOYEE", employee.getEmployeeId(),
@@ -318,6 +321,11 @@ public class EmployeeService {
                     EmpValidation.normalizeOptional(request.profilePhotoUrl()),
                     actorId);
 
+            if (employee.getConfirmationDate() == null) {
+                employee.scheduleProbationEnd(
+                        probationEndDateFor(request.dateOfJoining(), request.employmentTypeId()),
+                        actorId);
+            }
             employeeRepository.saveAndFlush(employee);
             orgChartRefresher.refresh();
             historyRecorder.recordChanges(before, employee, actorId);
@@ -508,6 +516,18 @@ public class EmployeeService {
         }
         String[] parts = normalized.split("\\s+", 2);
         return new String[]{parts[0], parts.length > 1 ? parts[1] : ""};
+    }
+
+    private LocalDate probationEndDateFor(LocalDate dateOfJoining, UUID employmentTypeId) {
+        if (employmentTypeId == null || dateOfJoining == null) {
+            return null;
+        }
+        com.vrevium.hris.org.entity.EmploymentType type = employmentTypeRepository
+                .findActiveById(employmentTypeId).orElse(null);
+        if (type == null || type.getProbationPeriodMonths() <= 0) {
+            return null;
+        }
+        return dateOfJoining.plusMonths(type.getProbationPeriodMonths());
     }
 
     private String normalizeCodeOrNull(String value) {

@@ -63,6 +63,13 @@ public class EmploymentType extends BaseTenantEntity {
         touch(actorId);
     }
 
+    public void configureProbation(short probationPeriodMonths, boolean autoConfirmEnabled,
+                                   UUID actorId) {
+        this.probationPeriodMonths = probationPeriodMonths;
+        this.autoConfirmEnabled = autoConfirmEnabled;
+        touch(actorId);
+    }
+
     public UUID getEmploymentTypeId() {
         return employmentTypeId;
     }

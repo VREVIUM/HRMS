@@ -538,7 +538,10 @@ against cycles up to 50 levels. Department deletion is rejected with
 
 Designation payload: `designationCode`, `designationName`, optional
 `description`. Employment type payload: `employmentTypeCode`,
-`employmentTypeName`, optional `description`.
+`employmentTypeName`, optional `description`, optional `probationPeriodMonths`
+(0–24, default 0), and optional `autoConfirmEnabled` (requires probation months
+above 0). Employment type responses return `probationPeriodMonths` and
+`autoConfirmEnabled`.
 
 Branch payload: `branchCode`, `branchName`, address fields, optional `pinCode`
 (six digits, cannot start with 0), two-letter `country`, and `timezone`.
@@ -2092,7 +2095,11 @@ revokes all refresh tokens, clears the link, and writes
 `204 No Content`; `409 EMPLOYEE_NOT_PROVISIONED` when no account is linked.
 
 `GET /api/v1/employees/{employeeId}` now includes `tenantUserId` (nullable) and
-`provisioned` (boolean). Creating an employee does not create a login: the
+`provisioned` (boolean), `probationEndDate` (nullable) and `confirmationDate`
+(nullable). Employee create/update derive `probationEndDate` from the joining
+date and the employment type probation months when the employee is not yet
+confirmed; the probation review action stores `confirmationDate`. Creating an
+employee does not create a login: the
 employee cannot sign in until an authorized HR user chooses **Provision user**
 on the employee detail page. The User account panel states this directly
 (`No login account. Provision one when the employee should use self-service.`)

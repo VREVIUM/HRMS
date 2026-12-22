@@ -149,8 +149,18 @@ public class EmployeeLifecycleService {
             newValues.put("event", "CONFIRMATION");
             newValues.put("employmentStatus", employee.getEmploymentStatus());
             newValues.put("dateOfJoining", employee.getDateOfJoining().toString());
-            probationEndDate(employee).ifPresent(end ->
-                    newValues.put("probationEndDate", end.toString()));
+            LocalDate storedEnd = employee.getProbationEndDate() != null
+                    ? employee.getProbationEndDate()
+                    : probationEndDate(employee).orElse(null);
+            if (storedEnd != null) {
+                newValues.put("probationEndDate", storedEnd.toString());
+                if (employee.getProbationEndDate() == null) {
+                    employee.scheduleProbationEnd(storedEnd, actorId);
+                }
+            }
+            newValues.put("confirmationDate", effectiveDate.toString());
+            employee.confirmProbation(effectiveDate, actorId);
+            employeeRepository.saveAndFlush(employee);
             EmployeeLifecycleEvent event = new EmployeeLifecycleEvent(tenantId, employeeId,
                     EmployeeLifecycleEvent.CONFIRMATION, effectiveDate, null, newValues,
                     actorId, null, null,
@@ -159,7 +169,8 @@ public class EmployeeLifecycleService {
             auditService.record("EMPLOYEE_PROBATION_REVIEWED",
                     "EMPLOYEE_LIFECYCLE_EVENT", event.getLifecycleEventId(),
                     Map.of("employeeId", employeeId.toString(),
-                            "effectiveDate", effectiveDate.toString()));
+                            "effectiveDate", effectiveDate.toString(),
+                            "confirmationDate", effectiveDate.toString()));
             return toResponse(event);
         });
     }

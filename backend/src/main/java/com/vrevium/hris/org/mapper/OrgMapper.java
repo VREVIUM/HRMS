@@ -117,6 +117,8 @@ public final class OrgMapper {
                 employmentType.getEmploymentTypeCode(),
                 employmentType.getEmploymentTypeName(),
                 employmentType.getDescription(),
+                employmentType.getProbationPeriodMonths(),
+                employmentType.isAutoConfirmEnabled(),
                 employmentType.isActive(),
                 employmentType.getCreatedAt(),
                 employmentType.getUpdatedAt());

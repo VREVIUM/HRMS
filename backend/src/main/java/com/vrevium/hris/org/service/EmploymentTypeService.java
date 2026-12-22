@@ -86,12 +86,17 @@ public class EmploymentTypeService {
         return transactionCallback.executeInTenant(tenantId, () -> {
             OrgValidation.requireAvailableCode(
                     employmentTypeRepository.existsActiveCode(code), "Employment type");
+            short probationMonths = probationMonths(request.probationPeriodMonths(), 0);
+            boolean autoConfirm = request.autoConfirmEnabled() != null
+                    && request.autoConfirmEnabled();
+            validateProbation(probationMonths, autoConfirm);
             EmploymentType employmentType = new EmploymentType(
                     tenantId,
                     code,
                     OrgValidation.normalizeName(request.employmentTypeName()),
                     OrgValidation.normalizeOptional(request.description()),
                     actorId);
+            employmentType.configureProbation(probationMonths, autoConfirm, actorId);
             employmentTypeRepository.saveAndFlush(employmentType);
             auditService.record("ORG_EMPLOYMENT_TYPE_CREATED", "EMPLOYMENT_TYPE",
                     employmentType.getEmploymentTypeId(),
@@ -113,17 +118,40 @@ public class EmploymentTypeService {
             OrgValidation.requireAvailableCode(
                     employmentTypeRepository.existsActiveCodeExcluding(code, employmentTypeId),
                     "Employment type");
+            short probationMonths = probationMonths(request.probationPeriodMonths(),
+                    employmentType.getProbationPeriodMonths());
+            boolean autoConfirm = request.autoConfirmEnabled() == null
+                    ? employmentType.isAutoConfirmEnabled()
+                    : request.autoConfirmEnabled();
+            validateProbation(probationMonths, autoConfirm);
             employmentType.update(
                     code,
                     OrgValidation.normalizeName(request.employmentTypeName()),
                     OrgValidation.normalizeOptional(request.description()),
                     actorId);
+            employmentType.configureProbation(probationMonths, autoConfirm, actorId);
             employmentTypeRepository.saveAndFlush(employmentType);
             auditService.record("ORG_EMPLOYMENT_TYPE_UPDATED", "EMPLOYMENT_TYPE",
                     employmentType.getEmploymentTypeId(),
                     Map.of("employmentTypeCode", employmentType.getEmploymentTypeCode()));
             return OrgMapper.toResponse(employmentType);
         });
+    }
+
+    private short probationMonths(Integer requested, int fallback) {
+        int value = requested == null ? fallback : requested;
+        if (value < 0 || value > 24) {
+            throw OrgValidation.validationError(
+                    "Probation period must be between 0 and 24 months");
+        }
+        return (short) value;
+    }
+
+    private void validateProbation(short probationMonths, boolean autoConfirm) {
+        if (autoConfirm && probationMonths <= 0) {
+            throw OrgValidation.validationError(
+                    "Auto-confirmation needs a probation period longer than 0 months");
+        }
     }
 
     public EmploymentTypeResponse updateStatus(

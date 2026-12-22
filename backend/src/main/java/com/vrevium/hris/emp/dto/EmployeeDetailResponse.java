@@ -46,6 +46,8 @@ public record EmployeeDetailResponse(
         String profilePhotoUrl,
         UUID tenantUserId,
         boolean provisioned,
+        LocalDate probationEndDate,
+        LocalDate confirmationDate,
         boolean active,
         Instant createdAt,
         Instant updatedAt

@@ -1971,6 +1971,10 @@
           "branchName" : {
             "type" : "string"
           },
+          "confirmationDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
           "contactNumber" : {
             "type" : "string"
           },
@@ -2053,6 +2057,10 @@
             "type" : "string"
           },
           "personalEmail" : {
+            "type" : "string"
+          },
+          "probationEndDate" : {
+            "format" : "date",
             "type" : "string"
           },
           "profilePhotoUrl" : {
@@ -2522,6 +2530,9 @@
       },
       "EmploymentTypeRequest" : {
         "properties" : {
+          "autoConfirmEnabled" : {
+            "type" : "boolean"
+          },
           "description" : {
             "type" : "string"
           },
@@ -2534,6 +2545,10 @@
             "maxLength" : 100,
             "minLength" : 0,
             "type" : "string"
+          },
+          "probationPeriodMonths" : {
+            "format" : "int32",
+            "type" : "integer"
           }
         },
         "required" : [ "employmentTypeCode", "employmentTypeName" ],
@@ -2542,6 +2557,9 @@
       "EmploymentTypeResponse" : {
         "properties" : {
           "active" : {
+            "type" : "boolean"
+          },
+          "autoConfirmEnabled" : {
             "type" : "boolean"
           },
           "createdAt" : {
@@ -2560,6 +2578,10 @@
           },
           "employmentTypeName" : {
             "type" : "string"
+          },
+          "probationPeriodMonths" : {
+            "format" : "int32",
+            "type" : "integer"
           },
           "updatedAt" : {
             "format" : "date-time",

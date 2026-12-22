@@ -8,6 +8,8 @@ public record EmploymentTypeResponse(
         String employmentTypeCode,
         String employmentTypeName,
         String description,
+        int probationPeriodMonths,
+        boolean autoConfirmEnabled,
         boolean active,
         Instant createdAt,
         Instant updatedAt

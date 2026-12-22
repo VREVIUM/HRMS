@@ -366,6 +366,34 @@ class Phase12OrgHrIT extends Phase9ITSupport {
     }
 
     @Test
+    void probationDatesAreStoredOnEmployee() {
+        Session admin = registerAndLogin("p12-probation");
+        String typeId = createMaster(admin, "/api/v1/org/employment-types", "employmentTypeId",
+                Map.of("employmentTypeCode", "PROB", "employmentTypeName", "Probationary",
+                        "probationPeriodMonths", 3));
+        LocalDate joining = LocalDate.now().minusMonths(1);
+        String email = "prob-" + admin.slug() + "@example.com";
+        ResponseEntity<JsonNode> created = exchange(HttpMethod.POST, "/api/v1/employees",
+                Map.of("firstName", "Pia", "lastName", "Probation",
+                        "officialEmail", email, "dateOfJoining", joining.toString(),
+                        "contactNumber", "+91 90000 00000", "employmentTypeId", typeId),
+                admin.token());
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        String employeeId = created.getBody().get("employeeId").asText();
+        assertThat(employeeDetail(admin, employeeId).get("probationEndDate").asText())
+                .isEqualTo(joining.plusMonths(3).toString());
+
+        ResponseEntity<JsonNode> review = exchange(HttpMethod.POST,
+                "/api/v1/employees/" + employeeId + "/probation-review",
+                Map.of("effectiveDate", LocalDate.now().toString(), "remarks", "Confirmed"),
+                admin.token());
+        assertThat(review.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode confirmed = employeeDetail(admin, employeeId);
+        assertThat(confirmed.get("confirmationDate").asText())
+                .isEqualTo(LocalDate.now().toString());
+    }
+
+    @Test
     void lifecycleEventsAreAppendOnlyAndCrossTenantEducationIsHidden() {
         Session admin = registerAndLogin("p12-events");
         String employeeId = createEmployee(

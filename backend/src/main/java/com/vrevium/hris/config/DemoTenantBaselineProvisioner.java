@@ -458,7 +458,7 @@ public class DemoTenantBaselineProvisioner {
                 .orElseGet(() -> {
                     EmploymentTypeResponse created = employmentTypeService.create(
                             new EmploymentTypeRequest(FULL_TIME, "Full Time",
-                                    "Full-time permanent employment"),
+                                    "Full-time permanent employment", null, null),
                             principal);
                     log.info("Demo baseline: created employment type {}", FULL_TIME);
                     return created.employmentTypeId();

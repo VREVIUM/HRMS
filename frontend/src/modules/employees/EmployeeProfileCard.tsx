@@ -62,6 +62,12 @@ export function EmployeeProfileCard({ employee }: { employee: EmployeeDetail }) 
           <Field label="Branch" value={employee.branchName} />
           <Field label="Qualification" value={employee.qualification} />
           <Field label="Work experience (years)" value={employee.workExperienceYears} />
+          {employee.probationEndDate ? (
+            <Field label="Probation ends" value={employee.probationEndDate} />
+          ) : null}
+          {employee.confirmationDate ? (
+            <Field label="Confirmed on" value={employee.confirmationDate} />
+          ) : null}
         </dl>
       </section>
     </Card>
