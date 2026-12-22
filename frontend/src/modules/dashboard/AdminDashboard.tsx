@@ -187,7 +187,7 @@ export function AdminDashboard() {
               to={leaveManagementTo}
             />
             <KpiCard
-              label="Pending approvals"
+              label="Pending requests"
               value={pendingTotal}
               icon={ClipboardCheck}
               tone="violet"

@@ -372,7 +372,7 @@ describe('AdminDashboard', () => {
     const leaveCard = screen.getByText('On leave today').closest('a') as HTMLElement
     expect(within(leaveCard).getByText('1')).toBeInTheDocument()
 
-    const approvalsCard = screen.getByText('Pending approvals').closest('a') as HTMLElement
+    const approvalsCard = screen.getByText('Pending requests').closest('a') as HTMLElement
     expect(within(approvalsCard).getByText('5')).toBeInTheDocument()
     expect(within(approvalsCard).getByText('3 leave · 2 regularization')).toBeInTheDocument()
 
