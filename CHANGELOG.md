@@ -56,6 +56,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tenant-wide for callers with tenant-wide employee read, and is limited to
   the caller's own node, reporting subtree and led-team members for other
   `ORG_CHART_READ` holders (for example managers).
+- **Lifecycle event effects (Batch 4, WF-EMP-002):** recording a `TRANSFER`,
+  `PROMOTION`, `DEMOTION` or `REHIRE` lifecycle event now updates the employee
+  record from `newValues` (department, designation, work location, reporting
+  manager) and writes the change to employee history. `REHIRE` returns a
+  terminated employee to `ACTIVE`. Log-only events without id keys still work.
 
 ### Changed
 

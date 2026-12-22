@@ -1051,9 +1051,9 @@ This batch fixed the notification foundation and a focused set of correctness de
 | WF-ORG-004 | LOW | DEFECT | FIXED (verified) | Documented limitation in `docs/MASTER_DEVELOPMENT.md` (platform masters deactivate, never delete); pointer only, no code change. |
 | WF-ORG-005 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
 | WF-EMP-001 | HIGH | DEFECT | FIXED (20cc1f2) | POST /employees/{employeeId}/exit/complete added: requires COMPLETE clearance, sets settlement COMPLETED + TERMINATED, revokes login, audits EMPLOYEE_EXIT_COMPLETED. |
-| WF-EMP-002 | HIGH | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
+| WF-EMP-002 | HIGH | DEFECT | FIXED (Batch 4) | `TRANSFER`, `PROMOTION`, `DEMOTION` apply the referenced master changes to the employee; `REHIRE` returns a terminated employee to `ACTIVE`; history and audit record the applied effects. See `## Batch 4 Status`. |
 | WF-EMP-003 | HIGH | DEFECT | FIXED (20cc1f2) | INACTIVE/TERMINATED transition now soft-deletes linked login and revokes refresh tokens in the same transaction; shift auto-end not included. |
-| WF-EMP-004 | MEDIUM | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
+| WF-EMP-004 | MEDIUM | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. (Probation confirmation field tracking.) |
 | WF-EMP-005 | MEDIUM | DEFECT | FIXED (20cc1f2) | DELETE now removes login access and audits EMPLOYEE_DELETED instead of EMPLOYEE_DEACTIVATED. |
 | WF-EMP-006 | MEDIUM | DEFECT | FIXED (20cc1f2) | Exit initiate/complete, lifecycle events, provisioning/deprovisioning emit notifications. |
 | WF-EMP-007 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
@@ -1134,8 +1134,8 @@ This batch fixed the notification foundation and a focused set of correctness de
 - **FIXED Batch 1:** 22 (commit `20cc1f2`), plus GAP-01 frontend in Batch 2 (`3e3df51`).
 - **FIXED Batch 2 (audit table):** 4 findings (`WF-SHELL-001`, `WF-DASH-001`, `WF-DASH-006`, `WF-TENANT-007`) and one new verification finding (`VERIFY-B1-01`, `35d9bf4`).
 - **FIXED Batch 3 (audit table):** 15 findings: `WF-SHIFT-001`, `WF-SHIFT-003`, `WF-SHIFT-004`, `WF-SHIFT-005`, `WF-SHIFT-006`, `WF-SHIFT-009`, `WF-LEAVE-004`, `WF-LEAVE-006`, `WF-LEAVE-010` (`a542f25`); `WF-LEAVE-007`, `WF-ATT-007` (`ce1c070`); verified-without-code-change: `WF-ORG-004`, `WF-LEAVE-012`, `WF-DASH-005`, `WF-AUDIT-003`.
-- **FIXED Batch 4 (audit table):** 3 findings so far: `WF-ORG-002`, `WF-ORG-003`, `WF-LEAVE-003` (team-lead routing, V88). See `## Batch 4 Status`.
-- **Status counts after Batch 4 (in progress):** FIXED: 44, DEFERRED (next batch): 29, DEFERRED (rationale): 2, GAP (tracked deferral): 7, OBSERVATION: 1.
+- **FIXED Batch 4 (audit table):** 4 findings so far: `WF-ORG-002`, `WF-ORG-003`, `WF-LEAVE-003` (team-lead routing, V88) and `WF-EMP-002` (lifecycle effects). See `## Batch 4 Status`.
+- **Status counts after Batch 4 (in progress):** FIXED: 45, DEFERRED (next batch): 28, DEFERRED (rationale): 2, GAP (tracked deferral): 7, OBSERVATION: 1.
 - **New migrations:** `V85__workflow_notifications_and_remediation.sql` (Batch 1/2: inbox + outbox tables, RLS, runtime grants, `NOTIFICATION_READ` permission and role grants, workflow templates, audit action whitelist additions); `V86__shift_swap_target_consent.sql` (Batch 3: swap consent state and columns, append-only `shift_swap_consent_history`, consent notification templates, `SHIFT_SWAP_CONSENT_RECORDED` audit action; Batch 4 VERIFY-B3-02 upgrade backfill for legacy swap rows); `V87__retire_unused_workflow_templates.sql` (Batch 3: soft-delete of the three dead workflow templates); `V88__team_lead_approver_type.sql` (Batch 4: `TEAM_LEAD` approver type).
 - **New permission:** `NOTIFICATION_READ`.
 - **New endpoints:** `GET /api/v1/notifications`, `GET /api/v1/notifications/unread-count`, `POST /api/v1/notifications/{notificationId}/read`, `POST /api/v1/notifications/read-all`, `POST /api/v1/employees/{employeeId}/exit/complete`.
@@ -1293,12 +1293,14 @@ Scope: team-lead routing and org-chart scope (WF-ORG-002, WF-ORG-003, WF-LEAVE-0
 | WF-ORG-002 | HIGH | DEFECT | FIXED | Team tables now drive approval routing through one shared `TeamLeadLookup` (no second team model). Leave and attendance team-read scopes and review checks accept the active team lead alongside the reporting chain; the 50-depth cap and `EMPLOYEE_READ_TEAM` semantics are unchanged. |
 | WF-LEAVE-003 | HIGH | DEFECT | FIXED | New `TEAM_LEAD` approver type (V88) matched against the active team lead; `approverLabel` shows the lead name; `WorkflowNotifier.notifyReviewers` adds team leads to the existing `LEAVE_APPROVAL_PENDING` recipients; on submit an unassigned first stage order is skipped to the next resolvable stage, and when nothing resolves HR keeps the existing override path. |
 | WF-ORG-003 | MEDIUM | DEFECT | FIXED | `OrgChartService` scopes `GET /org/chart` to self + reporting subtree + led-team members unless the caller holds tenant-wide `EMPLOYEE_READ`; out-of-scope `rootEmployeeId` returns 404. Documented in `docs/API_DESIGN.md`. |
-| remaining 29 DEFERRED + 7 GAP + 2 QUESTION + 1 OBSERVATION | — | — | DEFERRED | Not started in this run. See `## Batch 4 Plan` for the order. |
+| WF-EMP-002 | HIGH | DEFECT | FIXED | Lifecycle events now change the employee record: `TRANSFER` (department, work location, reporting manager), `PROMOTION`/`DEMOTION` (designation, department, reporting manager) and `REHIRE` (`TERMINATED` -> `ACTIVE`). Changes are validated against tenant references and the manager chain, written to employee history, audited with `appliedEffects`, and refresh the org chart. Covered by `Phase12OrgHrIT.lifecycleEventsApplyEmployeeMasterChanges` (log-only `newValues` without id keys stays valid). |
+| remaining 28 DEFERRED + 7 GAP + 2 QUESTION + 1 OBSERVATION | — | — | DEFERRED | Not started in this run. See `## Batch 4 Plan` for the order. |
 
 ### Batch 4 Verification
 
 - New `TeamRoutingIT` (2 tests): team lead sees the team member's pending request, a non-lead manager gets 403, the lead approves stage 1 into the HR stage and admin finishes; an employee with no reporting manager skips an unassigned MANAGER stage to the HR stage; the org chart is tenant-wide for HR and scoped for a manager (out-of-scope root returns 404).
 - Focused regression run: 71 tests green (`TeamRoutingIT`, `LeaveApprovalIT`, `LeaveRequestIT`, `LeaveWorkflowVersioningIT`, `Phase13WorkflowIT`, `Phase12OrgHrIT`, `OrgCoreHrIT`, `AttendanceRegularizationIT`, `DuplicateEmailUpgradeIT`, `ShiftSwapConsentIT`, `WorkflowNotificationIT`); migration head assertion updated to `88`.
+- `Phase12OrgHrIT` re-run after WF-EMP-002: 7 tests green, including the new lifecycle-effects test.
 - `bash scripts/check-openapi-contract.sh` green; the leave workflow request has no enum pattern in the OpenAPI snapshot, so `openapi.json` is unchanged.
 - Not run for Batch 4 yet: full `mvn test`, frontend gate, V87->V88 migration smoke, PII grep.
 

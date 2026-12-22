@@ -2413,7 +2413,7 @@ tenant-scoped by RLS. A resource in another tenant always resolves to `404 NOT_F
 | POST | `/employees/{id}/statutory-ids/{statutoryIdId}/verify` | `EMPLOYEE_STATUTORY_READ` | |
 | DELETE | `/employees/{id}/statutory-ids/{statutoryIdId}` | `EMPLOYEE_WRITE` | |
 | GET | `/employees/{id}/lifecycle-events` | `EMPLOYEE_READ*`, `EMPLOYEE_LIFECYCLE_READ` | Append-only |
-| POST | `/employees/{id}/lifecycle-events` | `EMPLOYEE_WRITE` | One event per type per effective date |
+| POST | `/employees/{id}/lifecycle-events` | `EMPLOYEE_WRITE` | One event per type per effective date. WF-EMP-002 effects: `TRANSFER` applies `newValues.departmentId`, `workLocationId`, `reportingManagerId`; `PROMOTION`/`DEMOTION` apply `designationId`, `departmentId`, `reportingManagerId`; `REHIRE` returns a `TERMINATED` employee to `ACTIVE` (other statuses get `400 INVALID_STATUS_TRANSITION`). Applied changes are written to employee history and audited under `EMPLOYEE_LIFECYCLE_EVENT_RECORDED` with `appliedEffects` |
 | POST | `/employees/{id}/probation-review` | `EMPLOYEE_WRITE` | Records `CONFIRMATION` |
 | GET | `/employees/{id}/exit` | `EMPLOYEE_READ`, `EMPLOYEE_WRITE` | `404` when no exit exists |
 | POST | `/employees/{id}/exit` | `EMPLOYEE_WRITE` | Creates six clearance items, sets `ON_NOTICE` |
