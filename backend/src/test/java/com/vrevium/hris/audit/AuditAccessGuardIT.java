@@ -48,6 +48,35 @@ class AuditAccessGuardIT extends Phase9ITSupport {
     }
 
     @Test
+    void auditExportRequiresPermissionAndReturnsCsv() {
+        Session admin = registerAndLogin("audit-export");
+        createEmployee(admin, "audit-export-" + admin.slug() + "@example.com",
+                "Ex", "Porter");
+        Session employee = createTenantUserWithRole(POSTGRES, admin,
+                "audit-export-emp-" + admin.slug() + "@example.com",
+                "EMPLOYEE", "Eve", "Employee");
+
+        org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+        headers.setBearerAuth(admin.token());
+        ResponseEntity<String> csv = restTemplate.exchange(
+                "/api/v1/audit/events/export?action=EMPLOYEE_CREATED",
+                HttpMethod.GET,
+                new org.springframework.http.HttpEntity<>(headers),
+                String.class);
+        assertThat(csv.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(csv.getHeaders().getContentType().toString()).contains("text/csv");
+        assertThat(csv.getBody()).contains("auditId,occurredAt");
+        assertThat(csv.getBody()).contains("EMPLOYEE_CREATED");
+
+        org.springframework.http.HttpHeaders empHeaders = new org.springframework.http.HttpHeaders();
+        empHeaders.setBearerAuth(employee.token());
+        ResponseEntity<String> forbidden = restTemplate.exchange(
+                "/api/v1/audit/events/export", HttpMethod.GET,
+                new org.springframework.http.HttpEntity<>(empHeaders), String.class);
+        assertThat(forbidden.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
     void unauthenticatedRequestIsRejected() {
         ResponseEntity<JsonNode> response = exchange(
                 HttpMethod.GET, "/api/v1/audit/events", null, null);

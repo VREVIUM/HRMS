@@ -97,6 +97,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Audit export and platform audit (Batch 5, WF-AUDIT-001/005):**
+  `GET /api/v1/audit/events/export` returns a capped CSV export of the filtered
+  tenant audit feed. Platform feature, plan, subscription, workflow-template,
+  and notification-template changes now write platform audit events (V93).
 - **Leave approval history (Batch 5, WF-SHELL-002):** the leave review panel and
   a new History action on My Leave show each approval action, time, and remark.
 - **Dashboard work queues (Batch 5, WF-DASH-004):** the admin dashboard returns

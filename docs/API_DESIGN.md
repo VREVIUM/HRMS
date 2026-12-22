@@ -2059,6 +2059,11 @@ only the smallest useful snapshot, and the audit service filters forbidden
 keys as a second line of defence. The table is append-only: no update or delete
 endpoint exists.
 
+**GET** `/api/v1/audit/events/export`
+
+Requires `AUDIT_LOG_READ`. Returns the same filtered tenant feed as a UTF-8 CSV
+attachment (`auditId,occurredAt,actorType,actorUserId,actorName,action,entityType,entityId,requestId,safeMetadata`). It accepts the same `action`, `entityType`, `entityId`, `from`, and `to` filters and caps the export at 5,000 newest rows.
+
 ### Platform Audit
 
 **GET** `/api/v1/platform/audit/events`
