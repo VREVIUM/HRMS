@@ -173,11 +173,13 @@ body.
 | POST | `/api/v1/auth/logout` | Refresh cookie (optional) | `204 No Content` |
 | GET | `/api/v1/auth/me` | Bearer token | `200 OK` |
 | POST | `/api/v1/auth/verify-email` | Public (token in body) | `204 No Content` |
+| POST | `/api/v1/auth/resend-verification` | Public | `202 Accepted` |
 | POST | `/api/v1/auth/forgot-password` | Public | `202 Accepted` |
 | POST | `/api/v1/auth/reset-password` | Public (token in body) | `204 No Content` |
 
 Public paths are limited to registration, login, refresh, forgot-password,
-reset-password, verify-email, `/api/v1/health`, `/actuator/health`, and (dev
+reset-password, verify-email, resend-verification, `/api/v1/health`,
+`/actuator/health`, and (dev
 only) Actuator info, OpenAPI, Swagger UI, and the email-capture endpoint. All
 other `/api/v1/**` paths require a valid access token.
 
@@ -306,6 +308,24 @@ hours. Invalid, expired, or already-used tokens return `400 INVALID_TOKEN`.
 When `app.email.verification-required=false` in dev, registration creates the
 administrator already verified and no verification token is issued, so this
 endpoint is not needed for the initial login.
+
+#### Resend Verification
+
+**POST** `/api/v1/auth/resend-verification`
+
+```json
+{
+  "email": "admin@acme.example"
+}
+```
+
+Always returns `202 Accepted`, whether or not the account exists or is already
+verified, to prevent account enumeration. For an active, unverified tenant
+user, a new single-use verification token is created (24-hour expiry) and a
+fresh verification email is sent through the existing email abstraction. A
+second request for the same address inside a 60-second cooldown is silently
+ignored (still `202`). Email delivery failures do not change the response;
+the tenant user can request again after the cooldown.
 
 #### Forgot Password
 

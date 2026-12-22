@@ -6,6 +6,7 @@ import com.vrevium.hris.auth.dto.LoginResponse;
 import com.vrevium.hris.auth.dto.MeResponse;
 import com.vrevium.hris.auth.dto.OnboardingRequest;
 import com.vrevium.hris.auth.dto.RefreshResponse;
+import com.vrevium.hris.auth.dto.ResendVerificationRequest;
 import com.vrevium.hris.auth.dto.ResetPasswordRequest;
 import com.vrevium.hris.auth.dto.VerifyEmailRequest;
 import com.vrevium.hris.auth.exception.InvalidRefreshTokenException;
@@ -98,6 +99,12 @@ public class AuthController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void onboarding(@Valid @RequestBody OnboardingRequest request) {
         authService.completeOnboarding(request.token(), request.newPassword());
+    }
+
+    @PostMapping("/resend-verification")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void resendVerification(@Valid @RequestBody ResendVerificationRequest request) {
+        authService.resendVerification(request.email());
     }
 
     @PostMapping("/forgot-password")

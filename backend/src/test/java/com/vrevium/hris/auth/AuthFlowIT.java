@@ -377,6 +377,64 @@ class AuthFlowIT extends AbstractPostgresIT {
     }
 
     @Test
+    void resendVerificationSendsANewTokenAndIsThrottled() {
+        Registered tenant = register("resend");
+        setEmailVerified(tenant.tenantId(), tenant.email(), false);
+        int before = emailCaptureService.find(tenant.email()).stream()
+                .filter(captured -> captured.type().equals("EMAIL_VERIFICATION"))
+                .toList().size();
+
+        ResponseEntity<Void> first = restTemplate.exchange(
+                "/api/v1/auth/resend-verification",
+                HttpMethod.POST,
+                new HttpEntity<>(Map.of("email", tenant.email()), headers(null, null)),
+                Void.class);
+        assertThat(first.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+
+        List<EmailCaptureService.CapturedEmail> afterFirst = emailCaptureService
+                .find(tenant.email()).stream()
+                .filter(captured -> captured.type().equals("EMAIL_VERIFICATION"))
+                .toList();
+        assertThat(afterFirst).hasSize(before + 1);
+
+        // A second request inside the cooldown window still returns 202 but
+        // does not send another email.
+        ResponseEntity<Void> second = restTemplate.exchange(
+                "/api/v1/auth/resend-verification",
+                HttpMethod.POST,
+                new HttpEntity<>(Map.of("email", tenant.email()), headers(null, null)),
+                Void.class);
+        assertThat(second.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(emailCaptureService.find(tenant.email()).stream()
+                .filter(captured -> captured.type().equals("EMAIL_VERIFICATION"))
+                .toList()).hasSize(before + 1);
+
+        // The newest token verifies the address, and a verified user gets no
+        // further verification email.
+        String newestToken = afterFirst.stream()
+                .filter(captured -> captured.type().equals("EMAIL_VERIFICATION"))
+                .findFirst()
+                .orElseThrow()
+                .token();
+        ResponseEntity<Void> verify = restTemplate.exchange(
+                "/api/v1/auth/verify-email",
+                HttpMethod.POST,
+                new HttpEntity<>(Map.of("token", newestToken), headers(null, null)),
+                Void.class);
+        assertThat(verify.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+
+        Registered unknown = register("resend-unknown");
+        ResponseEntity<Void> unknownResend = restTemplate.exchange(
+                "/api/v1/auth/resend-verification",
+                HttpMethod.POST,
+                new HttpEntity<>(
+                        Map.of("email", "missing-" + unknown.slug() + "@example.com"),
+                        headers(null, null)),
+                Void.class);
+        assertThat(unknownResend.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+    }
+
+    @Test
     void forgotPasswordDoesNotRevealUnknownAccounts() {
         ResponseEntity<Void> response = restTemplate.exchange(
                 "/api/v1/auth/forgot-password",

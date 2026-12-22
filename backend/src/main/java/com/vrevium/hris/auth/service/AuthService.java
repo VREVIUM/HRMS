@@ -45,12 +45,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class AuthService {
 
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
     private static final String PLATFORM_ADMIN_ROLE = "PLATFORM_ADMIN";
+    private static final long VERIFICATION_RESEND_COOLDOWN_SECONDS = 60;
 
     private final JwtService jwtService;
     private final JwtProperties jwtProperties;
@@ -70,6 +72,8 @@ public class AuthService {
     private final AuditService auditService;
     private final long verificationTtlHours;
     private final long passwordResetTtlMinutes;
+    private final ConcurrentHashMap<String, Instant> verificationResendSentAt =
+            new ConcurrentHashMap<>();
 
     public AuthService(
             JwtService jwtService,
@@ -516,6 +520,61 @@ public class AuthService {
         }
     }
 
+    /**
+     * WF-AUTH-002: sends a fresh verification email to an unverified, active
+     * tenant user. The caller always receives 202 so the endpoint cannot be
+     * used to discover registered addresses. Repeated requests for the same
+     * address inside the cooldown window are silently ignored.
+     */
+    public void resendVerification(String email) {
+        String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
+        AuthLookupRepository.LoginUserRow user = authLookupRepository
+                .findLoginUser(normalizedEmail)
+                .orElse(null);
+        if (user == null
+                || !user.userActive()
+                || user.userDeleted()
+                || user.userStatus() != Tenant.STATUS_ACTIVE
+                || !user.tenantActive()
+                || user.tenantDeleted()
+                || user.tenantStatus() != Tenant.STATUS_ACTIVE
+                || user.emailVerified()) {
+            return;
+        }
+        String throttleKey = loginAttemptService.identifierHash(normalizedEmail);
+        Instant now = Instant.now();
+        Instant previous = verificationResendSentAt.get(throttleKey);
+        if (previous != null
+                && previous.plusSeconds(VERIFICATION_RESEND_COOLDOWN_SECONDS).isAfter(now)) {
+            return;
+        }
+        VerificationDispatch dispatch = transactionCallback.executeInTenant(user.tenantId(), () -> {
+            TenantUser tenantUser = tenantUserRepository
+                    .findById(user.tenantUserId())
+                    .orElse(null);
+            if (tenantUser == null
+                    || !tenantUser.isActive()
+                    || tenantUser.isDeleted()
+                    || tenantUser.isEmailVerified()) {
+                return null;
+            }
+            String rawToken = createVerificationToken(tenantUser);
+            auditService.recordAuthEvent(tenantUser.getTenantId(), tenantUser.getTenantUserId(),
+                    "AUTH_EMAIL_VERIFICATION_RESENT", "AUTH", tenantUser.getTenantUserId(),
+                    authMetadata("RESEND_VERIFICATION", null));
+            return new VerificationDispatch(tenantUser, rawToken);
+        });
+        if (dispatch == null) {
+            return;
+        }
+        verificationResendSentAt.put(throttleKey, now);
+        try {
+            emailService.sendVerificationEmail(dispatch.user(), dispatch.rawToken());
+        } catch (RuntimeException ex) {
+            log.warn("Failed to send verification email for tenant {}", user.tenantId());
+        }
+    }
+
     public void resetPassword(String rawToken, String newPassword) {
         if (rawToken == null || rawToken.isBlank()) {
             throw new InvalidTokenException();
@@ -739,6 +798,9 @@ public class AuthService {
     }
 
     private record PasswordResetDispatch(TenantUser user, String rawToken) {
+    }
+
+    private record VerificationDispatch(TenantUser user, String rawToken) {
     }
 
     private record RotationOutcome(RefreshResult result, boolean theft) {

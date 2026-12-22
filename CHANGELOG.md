@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Resend verification email (Batch 5, WF-AUTH-002):** public `POST
+  /api/v1/auth/resend-verification` always returns `202`, sends a fresh
+  verification token to an active unverified tenant user, and applies a
+  60-second per-address cooldown. The resend is audited as
+  `AUTH_EMAIL_VERIFICATION_RESENT`.
 - **Overtime review guard (Batch 5, WF-ATT-003):** overtime approve and reject now
   block self-review (including HR/Tenant Admin) with `403
   ATTENDANCE_SELF_REVIEW_FORBIDDEN`. Managers with
