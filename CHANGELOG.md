@@ -97,6 +97,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Org-chart refresh isolation (Batch 5, WF-ORG-001):** the org-chart
+  materialized view refresh now runs in its own transaction after the employee
+  write commits. A refresh failure is logged and no longer rolls back the
+  employee change; the chart is still refreshed before the request returns.
 - **Batch 5 closure items:** login and registration pages offer a resend
   verification action; employee regularization review rows show `Review` only
   for pending requests; the admin dashboard KPI is labelled `Pending requests`;
