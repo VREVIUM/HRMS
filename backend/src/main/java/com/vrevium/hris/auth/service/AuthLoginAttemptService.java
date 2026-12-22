@@ -84,6 +84,14 @@ public class AuthLoginAttemptService {
         return hash(email);
     }
 
+    /**
+     * WF-AUTH-004: removes the stored attempts for the identifier, which ends
+     * a lockout immediately. Returns the number of removed rows.
+     */
+    public int unlock(String email) {
+        return loginAttemptRepository.deleteByEmailHash(hash(email));
+    }
+
     public void recordSuccess(String email, String ipAddress) {
         purgeExpiredIfDue();
         loginAttemptRepository.save(new LoginAttempt(hash(email), ipAddress, true, null));

@@ -377,6 +377,35 @@ class AuthFlowIT extends AbstractPostgresIT {
     }
 
     @Test
+    void adminUnlockClearsLockoutAndIsAudited() {
+        Registered tenant = register("unlock");
+        ResponseEntity<LoginResponse> login = login(tenant.email(), PASSWORD);
+        assertThat(login.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String adminToken = login.getBody().accessToken();
+
+        for (int attempt = 0; attempt < 5; attempt++) {
+            login(tenant.email(), "WrongPass#2026");
+        }
+        assertThat(login(tenant.email(), PASSWORD).getStatusCode())
+                .isEqualTo(HttpStatus.LOCKED);
+
+        ResponseEntity<Void> unlock = restTemplate.exchange(
+                "/api/v1/auth/unlock",
+                HttpMethod.POST,
+                new HttpEntity<>(Map.of("email", tenant.email()), headers(adminToken, null)),
+                Void.class);
+        assertThat(unlock.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+
+        assertThat(login(tenant.email(), PASSWORD).getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
+        assertThat(owner.queryForObject(
+                "SELECT COUNT(*) FROM vrmhr_audit.audit_events "
+                        + "WHERE tenant_id = ? AND action = 'AUTH_UNLOCKED'",
+                Integer.class, tenant.tenantId())).isEqualTo(1);
+    }
+
+    @Test
     void resendVerificationSendsANewTokenAndIsThrottled() {
         Registered tenant = register("resend");
         setEmailVerified(tenant.tenantId(), tenant.email(), false);

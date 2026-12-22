@@ -526,6 +526,31 @@ public class AuthService {
      * used to discover registered addresses. Repeated requests for the same
      * address inside the cooldown window are silently ignored.
      */
+    /**
+     * WF-AUTH-004: lets an HR/Tenant Admin unlock a locked login in their own
+     * tenant. Unknown addresses and addresses in other tenants are a silent
+     * no-op so the endpoint cannot be used to probe accounts.
+     */
+    public void unlockUser(String email, AuthenticatedUser principal) {
+        if (principal == null || principal.tenantId() == null) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "FORBIDDEN",
+                    "Only tenant users can unlock a locked login");
+        }
+        String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
+        AuthLookupRepository.LoginUserRow user = authLookupRepository
+                .findLoginUser(normalizedEmail)
+                .orElse(null);
+        if (user == null || !principal.tenantId().equals(user.tenantId())) {
+            return;
+        }
+        transactionCallback.executeInTenant(principal.tenantId(), () -> {
+            loginAttemptService.unlock(normalizedEmail);
+            auditService.record("AUTH_UNLOCKED", "AUTH", user.tenantUserId(),
+                    authMetadata("ADMIN_UNLOCK", null));
+            return null;
+        });
+    }
+
     public void resendVerification(String email) {
         String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
         AuthLookupRepository.LoginUserRow user = authLookupRepository

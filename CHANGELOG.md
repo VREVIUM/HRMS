@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Admin unlock for locked logins (Batch 5, V91, WF-AUTH-004):**
+  `POST /api/v1/auth/unlock` lets HR/Tenant Admin (`EMPLOYEE_PROVISION_USER`)
+  clear a lockout in their own tenant immediately. The action is audited as
+  `AUTH_UNLOCKED`; unknown or cross-tenant addresses are a silent no-op.
 - **Plan limit enforcement (Batch 5, WF-TENANT-003):** creating an employee or
   branch that would exceed the tenant plan limit (`MAX_EMPLOYEES`,
   `MAX_BRANCHES`) now returns `409 PLAN_LIMIT_REACHED`. The check uses the same

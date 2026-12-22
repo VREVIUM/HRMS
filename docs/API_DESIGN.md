@@ -180,6 +180,7 @@ body.
 | GET | `/api/v1/auth/me` | Bearer token | `200 OK` |
 | POST | `/api/v1/auth/verify-email` | Public (token in body) | `204 No Content` |
 | POST | `/api/v1/auth/resend-verification` | Public | `202 Accepted` |
+| POST | `/api/v1/auth/unlock` | Bearer token (`EMPLOYEE_PROVISION_USER`) | `204 No Content` |
 | POST | `/api/v1/auth/forgot-password` | Public | `202 Accepted` |
 | POST | `/api/v1/auth/reset-password` | Public (token in body) | `204 No Content` |
 
@@ -332,6 +333,25 @@ fresh verification email is sent through the existing email abstraction. A
 second request for the same address inside a 60-second cooldown is silently
 ignored (still `202`). Email delivery failures do not change the response;
 the tenant user can request again after the cooldown.
+
+#### Unlock Account
+
+**POST** `/api/v1/auth/unlock`
+
+Requires a tenant bearer token with `EMPLOYEE_PROVISION_USER` (HR Admin or
+Tenant Admin). Body:
+
+```json
+{
+  "email": "admin@acme.example"
+}
+```
+
+Always returns `204 No Content`. For a login in the caller's tenant, the stored
+login attempts for that address are removed, which ends the 30-minute lockout
+immediately, and the action is audited as `AUTH_UNLOCKED`. Unknown addresses
+and addresses in other tenants are a silent no-op (no enumeration, no
+cross-tenant effect).
 
 #### Forgot Password
 

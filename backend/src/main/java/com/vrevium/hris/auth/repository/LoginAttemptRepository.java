@@ -50,4 +50,10 @@ public interface LoginAttemptRepository extends JpaRepository<LoginAttempt, UUID
     @Transactional
     @Query("delete from LoginAttempt a where a.attemptedAt < :cutoff")
     int deleteOlderThan(@Param("cutoff") Instant cutoff);
+
+    /** WF-AUTH-004: clears the failure history that keeps an account locked. */
+    @Modifying
+    @Transactional
+    @Query("delete from LoginAttempt a where a.emailHash = :emailHash")
+    int deleteByEmailHash(@Param("emailHash") String emailHash);
 }
