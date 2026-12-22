@@ -35,6 +35,7 @@ const JOB_LABELS: Record<string, string> = {
   LEAVE_CARRY_FORWARD: 'Leave carry-forward',
   OVERTIME_CALCULATION: 'Overtime calculation',
   MISSING_PUNCH_DETECTION: 'Missing punch detection',
+  NOTIFICATION_RETRY: 'Notification retry',
 }
 
 const JOB_DESCRIPTIONS: Record<string, string> = {
@@ -48,6 +49,7 @@ const JOB_DESCRIPTIONS: Record<string, string> = {
     'Calculates overtime and comp-off credits from the previous day’s attendance.',
   MISSING_PUNCH_DETECTION:
     'Flags completed shifts that are missing a check-in or check-out.',
+  NOTIFICATION_RETRY: 'Retries failed workflow email outbox rows.',
 }
 
 const STATUS_TONES: Record<LastRun['status'], BadgeTone> = {

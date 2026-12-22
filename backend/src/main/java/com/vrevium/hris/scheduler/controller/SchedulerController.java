@@ -38,7 +38,8 @@ public class SchedulerController {
             JobRun.AUDIT_RETENTION,
             JobRun.LEAVE_CARRY_FORWARD,
             JobRun.OVERTIME_CALCULATION,
-            JobRun.MISSING_PUNCH_DETECTION);
+            JobRun.MISSING_PUNCH_DETECTION,
+            JobRun.NOTIFICATION_RETRY);
 
     private static final Map<String, String> JOB_DESCRIPTIONS = Map.of(
             JobRun.AUTO_ABSENT_MARKER,
@@ -52,7 +53,9 @@ public class SchedulerController {
             JobRun.OVERTIME_CALCULATION,
             "Calculates overtime and comp-off credits from attendance.",
             JobRun.MISSING_PUNCH_DETECTION,
-            "Flags completed shifts with a missing punch.");
+            "Flags completed shifts with a missing punch.",
+            JobRun.NOTIFICATION_RETRY,
+            "Retries failed workflow email outbox rows.");
 
     private final TenantJobRunner runner;
     private final JobRunRepository jobRunRepository;
@@ -101,6 +104,7 @@ public class SchedulerController {
             case JobRun.OVERTIME_CALCULATION -> schedulerProperties.getOvertimeCalculationCron();
             case JobRun.MISSING_PUNCH_DETECTION ->
                     schedulerProperties.getMissingPunchDetectionCron();
+            case JobRun.NOTIFICATION_RETRY -> schedulerProperties.getNotificationRetryCron();
             default -> "";
         };
     }

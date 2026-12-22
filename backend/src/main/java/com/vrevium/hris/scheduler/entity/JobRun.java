@@ -28,6 +28,7 @@ public class JobRun {
     public static final String LEAVE_CARRY_FORWARD = "LEAVE_CARRY_FORWARD";
     public static final String OVERTIME_CALCULATION = "OVERTIME_CALCULATION";
     public static final String MISSING_PUNCH_DETECTION = "MISSING_PUNCH_DETECTION";
+    public static final String NOTIFICATION_RETRY = "NOTIFICATION_RETRY";
 
     /** Actor recorded for job runs started without a human caller. */
     public static final UUID SYSTEM_ACTOR =

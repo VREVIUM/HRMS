@@ -2161,7 +2161,8 @@ has never run):
   { "jobName": "AUDIT_RETENTION", "lastRun": null },
   { "jobName": "LEAVE_CARRY_FORWARD", "lastRun": null },
   { "jobName": "OVERTIME_CALCULATION", "lastRun": null },
-  { "jobName": "MISSING_PUNCH_DETECTION", "lastRun": null }
+  { "jobName": "MISSING_PUNCH_DETECTION", "lastRun": null },
+  { "jobName": "NOTIFICATION_RETRY", "lastRun": null }
 ]
 ```
 

@@ -97,6 +97,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Email outbox retry (Batch 5, WF-NOTIF-003):** the new `NOTIFICATION_RETRY`
+  job retries failed workflow email outbox rows up to five attempts and records
+  delivery status and errors.
 - **Audit export and platform audit (Batch 5, WF-AUDIT-001/005):**
   `GET /api/v1/audit/events/export` returns a capped CSV export of the filtered
   tenant audit feed. Platform feature, plan, subscription, workflow-template,
