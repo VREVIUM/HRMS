@@ -24,9 +24,16 @@ ALTER TABLE vrmhr_shift.shift_swap_requests
 -- Rows that already finished before V86 stay readable as consent-recorded.
 UPDATE vrmhr_shift.shift_swap_requests
    SET consent_status = 'ACCEPTED',
+       consent_recorded_by = COALESCE(reviewed_by, updated_by),
        consent_recorded_at = COALESCE(reviewed_at, updated_at),
        consent_remarks = 'Backfilled: request completed before target consent existed'
  WHERE request_status IN ('APPROVED', 'REJECTED', 'CANCELLED');
+
+-- Requests still open at upgrade time never had a consent step; they enter the
+-- new flow at the consent stage instead of violating the consent-state CHECK.
+UPDATE vrmhr_shift.shift_swap_requests
+   SET request_status = 'AWAITING_TARGET_CONSENT'
+ WHERE request_status = 'PENDING';
 
 ALTER TABLE vrmhr_shift.shift_swap_requests
     ADD CONSTRAINT ck_shift_swap_requests_consent_status CHECK (

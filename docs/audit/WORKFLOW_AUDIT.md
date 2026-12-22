@@ -1239,12 +1239,51 @@ Queue order for Batch 3 (47 DEFERRED findings, then remaining GAP/QUESTION rows)
 | WF-AUDIT-003 | LOW | DEFECT | FIXED (verified) | Sanitization and append-only enforcement verified. |
 | WF-SHELL-003 (partial) | LOW | DEFECT | PARTIAL (a542f25) | Swap page actions are row-scoped (consent, requester cancel, accepted review); leave approval buttons require `canReview === true`. Regularization row predicate and legacy check still open. |
 
-### Batch 3 Verification
+## Batch 3 Verification
+
+1. **Backend full `mvn test` on 06c7dbd:** 309 tests, 0 failures, 0 errors, BUILD SUCCESS (68+ test classes, run without concurrent source edits). No regression from V86/V87 or the Batch 3 fixes.
+2. **OpenAPI contract:** `bash scripts/check-openapi-contract.sh` exit 0 on 06c7dbd ("OpenAPI snapshot matches the committed contract.").
+3. **Frontend gate on 06c7dbd:** `npx tsc -b` pass; `npm run lint` 0 warnings / 0 errors; `npm test` 54 files / 248 tests passed; `npm run build` pass (largest chunk `vendor-react` 218.23 kB, gzip 68.15 kB).
+4. **Migration smoke V85 -> V86 -> V87 (disposable Postgres 17 container, `tmp/smoke_v85_v87.sh`):**
+   - First run found two upgrade defects in V86 (**VERIFY-B3-02**): (a) legacy `PENDING` swap rows kept `consent_status = 'PENDING'` and failed `ck_shift_swap_requests_consent_state`; (b) the APPROVED/REJECTED/CANCELLED backfill set `consent_status = 'ACCEPTED'` without `consent_recorded_by` and failed `ck_shift_swap_requests_consent_record`. Fixed in V86 (unreleased Batch 3 migration; a V88 cannot repair a migration that fails during its own application): legacy `PENDING` rows move to `AWAITING_TARGET_CONSENT`, and the completed-row backfill sets `consent_recorded_by = COALESCE(reviewed_by, updated_by)`.
+   - Re-run after the V86 fix: legacy `PENDING` row became `AWAITING_TARGET_CONSENT:PENDING`; legacy `APPROVED` row became `APPROVED:ACCEPTED`; `request_status` is `VARCHAR(30)`. PASS.
+   - RLS isolation on `shift_swap_consent_history` as `vrevium_runtime`: tenant A saw 1 own row, tenant B saw 1 own row, no tenant context saw 0; cross-tenant insert rejected by the RLS policy. PASS.
+   - Append-only: UPDATE and DELETE rejected with `shift_swap_consent_history is append-only` as runtime and as owner. PASS.
+   - V87: active templates 2 (`STANDARD_SINGLE_STAGE`, `MULTI_STAGE_MANAGER_HR`), soft-deleted dead templates 3, workflows referencing a dead template 0. An in-flight V85 leave request pinned to workflow `...0053` still resolves after V87 with 1 active stage on the active `STANDARD_SINGLE_STAGE` template. No duplicate-key errors on either migration. PASS.
+   - After the V86 edits the shift tests were re-run: 6 tests green (`ShiftRlsIT`, `ShiftSwapConsentIT`, `DuplicateEmailUpgradeIT`).
+5. **Notification UI record:** the swap page and My Shift changes were not viewed in a browser; verified by unit tests and production build only.
+
+### Batch 3 Verification (earlier focused record)
 
 - Backend focused runs: 24 tests green (`OpenApiContractIT`, `LeaveWorkflowVersioningIT`, `Phase13WorkflowIT`, `ShiftAssignmentIT`, `ShiftCrudIT`, `ShiftOvernightIT`, `ShiftRlsIT`, `ShiftSwapConsentIT`, `ShiftVisibilityIT`) and 14 tests green (`PlatformGlobalFoundationIT`, `DuplicateEmailUpgradeIT`, `Phase13WorkflowIT`, `LeaveWorkflowVersioningIT`).
 - Contract gate: `scripts/check-openapi-contract.sh` exit 0; `docs/API_DESIGN.md` and `docs/audit/openapi.json` updated in `a542f25` and `ce1c070`.
 - Frontend: `npx tsc -b` clean; 6 affected test files (26 tests) pass. Full lint, test and build were not re-run after the Batch 3 frontend edits.
-- Not run: full `mvn test` after Batch 3 changes; migration upgrade smoke from the V85 head (new V86/V87 migrations were exercised only through Flyway on empty databases in the ITs); visual check of the changed swap and My Shift UI; PII grep over new `safeMetadata`/log lines (new audit metadata holds only ids, dates and decision strings).
+- Not run at the time: full `mvn test` after Batch 3 changes; migration upgrade smoke from the V85 head (new V86/V87 migrations were exercised only through Flyway on empty databases in the ITs); visual check of the changed swap and My Shift UI; PII grep over new `safeMetadata`/log lines (new audit metadata holds only ids, dates and decision strings).
+
+## Batch 4 Plan
+
+Order follows Part 2 of the Batch 4 prompt; the audit priority column wins on ties.
+
+1. **2A Team-lead routing:** WF-ORG-002 (teams drive no approval routing), WF-ORG-003 (org-chart read scope), WF-LEAVE-003 (team-lead approver type + unassigned first-stage handling). Design in `### WF-TEAM-001 Design`.
+2. **2B Lifecycle and auth effects:** WF-EMP-002 (lifecycle effects), WF-EMP-004 (probation state), WF-EMP-007 (provision-login hint on create), WF-EMP-008 (one open exit process), WF-AUTH-001 (auth audit), WF-AUTH-002 (resend verification), WF-AUTH-004 (lockout notice/unlock), WF-TENANT-006 (registration delivery flag).
+3. **2C Escalation and scheduler limits:** WF-LEAVE-005 + WF-SCHED-004 (scheduled escalation), WF-SCHED-002 (per-tenant/job concurrency guard), WF-SCHED-003 (health + job metadata), WF-SCHED-005 (job run permission split).
+4. **2D Overtime guard, plan limits, dashboard stage-aware counts:** WF-ATT-003 (overtime access guard), WF-TENANT-003 (plan limit enforcement), WF-DASH-002, WF-DASH-003, WF-DASH-004.
+5. **2E Audit, email retry, shell:** WF-AUDIT-001 (auth/regularization/platform audit coverage), WF-AUDIT-005 (audit export), WF-NOTIF-003 (outbox retry), WF-SHELL-002 (approval trail UI), WF-SHELL-003 (row predicates), WF-SHELL-004 (search), WF-SHELL-005 (label clarity), WF-ORG-001 (org-chart refresh isolation), WF-ATT-006 (punch audit decision), WF-LEAVE-009 (encashment self-service), WF-ORG-005 (reference-data label).
+6. **2F GAP rows and QUESTIONs:** WF-TENANT-005, WF-SHIFT-008, WF-EMP-009, WF-ATT-009, WF-LEAVE-011, WF-SCHED-001, WF-NOTIF-005; WF-AUDIT-004, WF-SHELL-006.
+7. **2G OBSERVATION:** WF-ATT-008.
+
+### WF-TEAM-001 Design
+
+Scope: team-lead routing and org-chart scope (WF-ORG-002, WF-ORG-003, WF-LEAVE-003). The 50-depth reporting-chain cap, `EMPLOYEE_READ_TEAM` semantics, and the existing team tables stay unchanged.
+
+- **Team definition:** reuse `org_teams` + `org_team_members`. A team lead is `org_teams.lead_employee_id` or an open membership with `role = 'LEAD'` on an active team. No second team definition and no new team table.
+- **Shared lookup:** one read-only `TeamLeadLookup` in `org/service` answers two questions: is employee X a team lead of employee Y (same tenant, active team, open membership, effective window includes the tenant-local day), and which employee ids are in teams led by X. Leave and attendance guards call this lookup; no second resolution path.
+- **Guards:** `LeaveAccessGuard.isManagedBy` and `AttendanceAccessGuard.isManagedBy` stay reporting-chain first and also accept a team-lead caller. Team read scopes (leave request/balance team read, attendance team read, regularization employee ids) return the union of the reporting-chain ids and the led-team member ids. Tenant-wide read permissions are unchanged. The 50-depth chain walk is unchanged.
+- **Approver type:** add `TEAM_LEAD` to `LeaveApprovalStage`, the workflow stage validator, and the `ck_lev_leave_approval_stages_approver` check (V88). `TEAM_LEAD` stages take an empty `approverConfig`. Stage matching accepts the active team lead of the request employee. `approverLabel` shows the first active lead's name.
+- **Unassigned first stage:** on submit, if no mandatory stage at the first stage order resolves to an approver (no reporting manager, no team lead, no designation/user-group member), advance the request to the next stage order that resolves; if none resolves, keep the stage and rely on the existing HR recipients of `LEAVE_APPROVAL_PENDING` (HR can override with `LEAVE_REQUEST_OVERRIDE`). No response field change.
+- **Notifications:** `WorkflowNotifier` gains a team-lead recipient lookup used by leave submit and stage advance, in addition to the existing manager/HR recipients. Existing templates and dedupe keys are reused; no new transport and no inbox/status-history contract change.
+- **Org chart (WF-ORG-003):** confirm which roles hold `ORG_CHART_READ`. If only HR Admin and Tenant Admin hold it, document the tenant-wide scope as intended and add a grant test. If any scoped role holds it, add reporting-chain scoping in `OrgChartService`.
+- **Contract:** `PUT /leave/policies/{id}/workflow` accepts the new `TEAM_LEAD` approver type (input enum widening) — `docs/API_DESIGN.md` and `docs/audit/openapi.json` update in the same commit. No response shape change.
 
 ### Batch 3 Not Completed
 

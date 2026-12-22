@@ -2505,6 +2505,13 @@ version number, `null` for legacy requests without a workflow).
 workflow alone; deactivating or deleting the leave type later does not bypass
 stage assignment checks.
 
+**WF-SHIFT-001 upgrade backfill (V86, VERIFY-B3-02):** on upgrade, existing
+`PENDING` swap requests that never had a consent step move to
+`AWAITING_TARGET_CONSENT` (consent `PENDING`). Already completed requests
+(`APPROVED`, `REJECTED`, `CANCELLED`) keep their status and are backfilled
+with `consent_status = 'ACCEPTED'` and `consent_recorded_by` taken from
+`reviewed_by`, falling back to `updated_by`.
+
 **WF-LEAVE-007 / WF-ATT-007 (V87):** the unused Phase 11 workflow templates
 `LEAVE_APPROVAL_STANDARD`, `LEAVE_APPROVAL_MULTI_STAGE` and
 `ATTENDANCE_REGULARIZATION_STANDARD` are soft-deleted, so
