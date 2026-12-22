@@ -28,6 +28,7 @@ public class BranchService {
     private final AuditActor auditActor;
     private final AuditService auditService;
     private final PlatformReferenceLookup referenceLookup;
+    private final com.vrevium.hris.platform.service.TenantSubscriptionService subscriptionService;
 
     public BranchService(
             BranchRepository branchRepository,
@@ -35,13 +36,15 @@ public class BranchService {
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
             AuditService auditService,
-            PlatformReferenceLookup referenceLookup) {
+            PlatformReferenceLookup referenceLookup,
+            com.vrevium.hris.platform.service.TenantSubscriptionService subscriptionService) {
         this.branchRepository = branchRepository;
         this.referenceGuard = referenceGuard;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
         this.auditService = auditService;
         this.referenceLookup = referenceLookup;
+        this.subscriptionService = subscriptionService;
     }
 
     public PageResponse<BranchResponse> list(
@@ -64,6 +67,7 @@ public class BranchService {
         String code = OrgValidation.normalizeCode(request.branchCode());
 
         return transactionCallback.executeInTenant(tenantId, () -> {
+            subscriptionService.requireCapacity(tenantId, "MAX_BRANCHES");
             OrgValidation.requireAvailableCode(branchRepository.existsActiveCode(code), "Branch");
             Geography geography = resolveGeography(request);
             Branch branch = new Branch(

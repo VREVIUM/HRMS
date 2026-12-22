@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Plan limit enforcement (Batch 5, WF-TENANT-003):** creating an employee or
+  branch that would exceed the tenant plan limit (`MAX_EMPLOYEES`,
+  `MAX_BRANCHES`) now returns `409 PLAN_LIMIT_REACHED`. The check uses the same
+  live counts that `GET /api/v1/tenant/usage` reports; unlimited plans are not
+  blocked.
 - **Registration delivery status and resend action (Batch 5, WF-TENANT-006):**
   the registration response adds `verificationEmailStatus` (`SENT`, `FAILED`,
   `NOT_REQUIRED`). The registration success view shows the status, and the

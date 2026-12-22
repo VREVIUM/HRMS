@@ -56,6 +56,7 @@ public class EmployeeService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final AuditService auditService;
+    private final com.vrevium.hris.platform.service.TenantSubscriptionService subscriptionService;
     private final int joiningLookaheadDays;
 
     @Autowired
@@ -77,6 +78,7 @@ public class EmployeeService {
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
             AuditService auditService,
+            com.vrevium.hris.platform.service.TenantSubscriptionService subscriptionService,
             @Value("${app.employee.date-of-joining-lookahead-days:30}") int joiningLookaheadDays) {
         this.employeeRepository = employeeRepository;
         this.departmentRepository = departmentRepository;
@@ -93,6 +95,7 @@ public class EmployeeService {
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
         this.auditService = auditService;
+        this.subscriptionService = subscriptionService;
         this.joiningLookaheadDays = joiningLookaheadDays;
     }
 
@@ -215,6 +218,7 @@ public class EmployeeService {
         EmpValidation.validateJoiningDate(request.dateOfJoining(), joiningLookaheadDays);
 
         return transactionCallback.executeInTenant(tenantId, () -> {
+            subscriptionService.requireCapacity(tenantId, "MAX_EMPLOYEES");
             String officialEmail = EmpValidation.normalizeEmail(request.officialEmail());
             if (officialEmail == null) {
                 throw OrgValidation.validationError("Official email is required");

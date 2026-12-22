@@ -2386,7 +2386,10 @@ The tenant endpoints resolve the tenant from the JWT only. Response `200 OK` for
 
 `MAX_EMPLOYEES` and `MAX_BRANCHES` are refreshed from live row counts on every
 read; other meters report their stored current value from
-`tenant_feature_usage`.
+`tenant_feature_usage`. These two limits are enforced on create: creating an
+employee or branch beyond the plan limit returns `409 PLAN_LIMIT_REACHED`. An
+unlimited plan (`unlimited: true`, `limitValue: null`) is never blocked. Other
+meters remain informational.
 
 `POST /api/v1/platform/tenants/{tenantId}/subscription` assigns or changes a
 plan (`planCode`, optional `status`, `periodStart`, `periodDays`, `resetUsage`)
@@ -2500,6 +2503,7 @@ the organization read set and `ORG_CHART_READ`.
 | `STATUTORY_ID_ALREADY_EXISTS` | 409 | Same ID type already active for the employee |
 | `EXIT_ALREADY_INITIATED` | 409 | An open exit process exists |
 | `LIFECYCLE_EVENT_ALREADY_RECORDED` | 409 | Same event type and effective date already recorded |
+| `PLAN_LIMIT_REACHED` | 409 | Creating the employee or branch would exceed the tenant plan limit (`MAX_EMPLOYEES` / `MAX_BRANCHES`) |
 | `NOT_FOUND` | 404 | Unknown resource, or a resource in another tenant |
 
 ## Phase 13 Endpoints

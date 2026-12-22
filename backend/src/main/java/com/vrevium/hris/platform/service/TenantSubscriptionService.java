@@ -127,6 +127,37 @@ public class TenantSubscriptionService {
         return currentUsage(tenantId, subscription.getPlanId());
     }
 
+    /**
+     * WF-TENANT-003: enforces a plan limit inside a create path that already
+     * runs in the tenant transaction. Unlimited plans and tenants without a
+     * live subscription are not blocked. The count is read live from the same
+     * tables that `GET /tenant/usage` reports.
+     */
+    public void requireCapacity(UUID tenantId, String featureCode) {
+        TenantSubscription subscription = subscriptionRepository
+                .findFirstByTenantIdAndSubscriptionStatusInAndIsDeletedFalseOrderByCreatedAtDesc(
+                        tenantId, LIVE_STATUSES)
+                .orElse(null);
+        if (subscription == null) {
+            return;
+        }
+        PlanFeature feature = planFeatures(subscription.getPlanId()).get(featureCode);
+        if (feature == null || feature.limit() == null) {
+            return;
+        }
+        long currentValue = switch (featureCode) {
+            case "MAX_EMPLOYEES" -> countRows("vrmhr_emp.emp_employees");
+            case "MAX_BRANCHES" -> countRows("vrmhr_org.org_branches");
+            default -> 0;
+        };
+        if (currentValue >= feature.limit()) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "PLAN_LIMIT_REACHED",
+                    "The tenant plan limit for " + featureCode + " has been reached");
+        }
+    }
+
     private TenantSubscription liveSubscription(UUID tenantId) {
         return subscriptionRepository
                 .findFirstByTenantIdAndSubscriptionStatusInAndIsDeletedFalseOrderByCreatedAtDesc(

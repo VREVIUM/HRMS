@@ -48,6 +48,22 @@ class OrgCoreHrIT extends AbstractPostgresIT {
     private String platformAdminPassword;
 
     @Test
+    void branchCreationHonorsPlanLimit() {
+        Session session = registerAndLogin("limit");
+        String first = createMaster(
+                session, "/api/v1/org/branches", "branchId",
+                Map.of("branchCode", "HYD", "branchName", "Hyderabad Branch"));
+        assertThat(first).isNotBlank();
+
+        ResponseEntity<JsonNode> second = exchange(
+                HttpMethod.POST, "/api/v1/org/branches",
+                Map.of("branchCode", "BLR", "branchName", "Bengaluru Branch"),
+                session.token());
+        assertThat(second.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(second.getBody().get("code").asText()).isEqualTo("PLAN_LIMIT_REACHED");
+    }
+
+    @Test
     void organizationProfileAndMasterDataLifecycle() {
         Session session = registerAndLogin("org");
 
