@@ -1115,7 +1115,7 @@ This batch fixed the notification foundation and a focused set of correctness de
 | WF-SHELL-002 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
 | WF-SHELL-003 | LOW | DEFECT | FIXED (Batch 5) | Row-scoped actions everywhere: swap consent/cancel/review are scoped to the target/requester/accepted state (Batch 3); leave Approve/Reject require `canReview === true` (Batch 3); the regularization review row now shows `Review` only for `PENDING` rows and `View` for closed rows, which matches the detail panel that hides the action buttons for non-pending requests. |
 | WF-SHELL-004 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
-| WF-SHELL-005 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
+| WF-SHELL-005 | LOW | DEFECT | FIXED (Batch 5, verified) | Approval pages are permission-gated and scoped by the backend list rules; rows the caller cannot act on stay visible for awareness and are labelled `Awaiting <approver>` on the leave detail and disabled unless `canReview === true`. No backend or code change needed. |
 | WF-SHELL-006 | QUESTION | QUESTION | DEFERRED (rationale) | Global tenant noticeboard skipped for 1.0 per recommended default; role-targeted notifications shipped first. See Open Questions. |
 
 ### GAP-01 Design
@@ -1135,8 +1135,8 @@ This batch fixed the notification foundation and a focused set of correctness de
 - **FIXED Batch 2 (audit table):** 4 findings (`WF-SHELL-001`, `WF-DASH-001`, `WF-DASH-006`, `WF-TENANT-007`) and one new verification finding (`VERIFY-B1-01`, `35d9bf4`).
 - **FIXED Batch 3 (audit table):** 15 findings: `WF-SHIFT-001`, `WF-SHIFT-003`, `WF-SHIFT-004`, `WF-SHIFT-005`, `WF-SHIFT-006`, `WF-SHIFT-009`, `WF-LEAVE-004`, `WF-LEAVE-006`, `WF-LEAVE-010` (`a542f25`); `WF-LEAVE-007`, `WF-ATT-007` (`ce1c070`); verified-without-code-change: `WF-ORG-004`, `WF-LEAVE-012`, `WF-DASH-005`, `WF-AUDIT-003`.
 - **FIXED Batch 4 (audit table):** 5 findings so far: `WF-ORG-002`, `WF-ORG-003`, `WF-LEAVE-003` (team-lead routing, V88), `WF-EMP-002` (lifecycle effects) and `WF-EMP-008` (verified: open-exit unique index and check). See `## Batch 4 Status`.
-- **FIXED Batch 5 (audit table):** 10 findings so far: `WF-SCHED-002` (job-run concurrency guard, V89), `WF-AUTH-001` (auth audit events, V90), `WF-AUTH-002` (resend verification), `WF-TENANT-006` (registration delivery status), `WF-TENANT-003` (plan limit enforcement), `WF-ATT-003` (overtime review guard), `WF-ATT-006` (punch audit documented), `WF-SHELL-003` (row-scoped action labels), `WF-DASH-003` (admin KPI label), `WF-EMP-007` (provisioning hint verified). See `## Batch 5 Status`.
-- **Status counts after Batch 5 (in progress):** FIXED: 56, DEFERRED (next batch): 17, DEFERRED (rationale): 2, GAP (tracked deferral): 7, OBSERVATION: 1.
+- **FIXED Batch 5 (audit table):** 11 findings so far: `WF-SCHED-002` (job-run concurrency guard, V89), `WF-AUTH-001` (auth audit events, V90), `WF-AUTH-002` (resend verification), `WF-TENANT-006` (registration delivery status), `WF-TENANT-003` (plan limit enforcement), `WF-ATT-003` (overtime review guard), `WF-ATT-006` (punch audit documented), `WF-SHELL-003` (row-scoped action labels), `WF-DASH-003` (admin KPI label), `WF-EMP-007` (provisioning hint verified), `WF-SHELL-005` (approval label clarity verified). See `## Batch 5 Status`.
+- **Status counts after Batch 5 (in progress):** FIXED: 57, DEFERRED (next batch): 16, DEFERRED (rationale): 2, GAP (tracked deferral): 7, OBSERVATION: 1.
 - **Batch 5 migrations:** `V89__scheduler_job_run_concurrency_guard.sql` (partial unique index for one RUNNING job run per tenant and job); `V90__auth_audit_actions.sql` (auth audit action whitelist).
 - **New migrations:** `V85__workflow_notifications_and_remediation.sql` (Batch 1/2: inbox + outbox tables, RLS, runtime grants, `NOTIFICATION_READ` permission and role grants, workflow templates, audit action whitelist additions); `V86__shift_swap_target_consent.sql` (Batch 3: swap consent state and columns, append-only `shift_swap_consent_history`, consent notification templates, `SHIFT_SWAP_CONSENT_RECORDED` audit action; Batch 4 VERIFY-B3-02 upgrade backfill for legacy swap rows); `V87__retire_unused_workflow_templates.sql` (Batch 3: soft-delete of the three dead workflow templates); `V88__team_lead_approver_type.sql` (Batch 4: `TEAM_LEAD` approver type).
 - **New permission:** `NOTIFICATION_READ`.
@@ -1334,7 +1334,8 @@ The remaining 32 DEFERRED findings were not implemented: team-lead routing (`WF-
 | WF-SHELL-003 | LOW | DEFECT | FIXED | Regularization review rows show `Review` only for `PENDING` and `View` for closed rows; swap and leave row predicates were already row-scoped in Batch 3. `npx tsc -b` clean. |
 | WF-DASH-003 | LOW | DEFECT | FIXED | Admin dashboard KPI renamed to `Pending requests`; hint splits leave and regularization counts. `AdminDashboard.test.tsx` updated and green. |
 | WF-EMP-007 | LOW | DEFECT | FIXED (verified) | `EmployeeUserAccountPanel` shows the login state and the `Provision user` action with clear “No login account” copy; `API_DESIGN.md` documents that employee create does not create a login. No code change. |
-| remaining 17 DEFERRED + 7 GAP + 2 QUESTION + 1 OBSERVATION | — | — | DEFERRED | Not started in this run. See `## Batch 5 Plan` for the order. |
+| WF-SHELL-005 | LOW | DEFECT | FIXED (verified) | Leave approval detail shows `Awaiting <approver>` for rows the caller cannot act on and disables actions unless `canReview === true`; list scopes are documented and permission-gated. No code change. |
+| remaining 16 DEFERRED + 7 GAP + 2 QUESTION + 1 OBSERVATION | — | — | DEFERRED | Not started in this run. See `## Batch 5 Plan` for the order. |
 
 ### Batch 5 Verification (in progress)
 
