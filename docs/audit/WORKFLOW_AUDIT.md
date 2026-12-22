@@ -1135,8 +1135,8 @@ This batch fixed the notification foundation and a focused set of correctness de
 - **FIXED Batch 2 (audit table):** 4 findings (`WF-SHELL-001`, `WF-DASH-001`, `WF-DASH-006`, `WF-TENANT-007`) and one new verification finding (`VERIFY-B1-01`, `35d9bf4`).
 - **FIXED Batch 3 (audit table):** 15 findings: `WF-SHIFT-001`, `WF-SHIFT-003`, `WF-SHIFT-004`, `WF-SHIFT-005`, `WF-SHIFT-006`, `WF-SHIFT-009`, `WF-LEAVE-004`, `WF-LEAVE-006`, `WF-LEAVE-010` (`a542f25`); `WF-LEAVE-007`, `WF-ATT-007` (`ce1c070`); verified-without-code-change: `WF-ORG-004`, `WF-LEAVE-012`, `WF-DASH-005`, `WF-AUDIT-003`.
 - **FIXED Batch 4 (audit table):** 5 findings so far: `WF-ORG-002`, `WF-ORG-003`, `WF-LEAVE-003` (team-lead routing, V88), `WF-EMP-002` (lifecycle effects) and `WF-EMP-008` (verified: open-exit unique index and check). See `## Batch 4 Status`.
-- **FIXED Batch 5 (audit table):** 12 findings so far: `WF-SCHED-002` (job-run concurrency guard, V89), `WF-AUTH-001` (auth audit events, V90), `WF-AUTH-002` (resend verification), `WF-TENANT-006` (registration delivery status), `WF-TENANT-003` (plan limit enforcement), `WF-ATT-003` (overtime review guard), `WF-ATT-006` (punch audit documented), `WF-SHELL-003` (row-scoped action labels), `WF-DASH-003` (admin KPI label), `WF-EMP-007` (provisioning hint verified), `WF-SHELL-005` (approval label clarity verified), `WF-ORG-005` (reference-data label). See `## Batch 5 Status`.
-- **Status counts after Batch 5 (in progress):** FIXED: 58, DEFERRED (next batch): 15, DEFERRED (rationale): 2, GAP (tracked deferral): 7, OBSERVATION: 1.
+- **FIXED Batch 5 (audit table):** 12 findings: `WF-SCHED-002` (job-run concurrency guard, V89), `WF-AUTH-001` (auth audit events, V90), `WF-AUTH-002` (resend verification), `WF-TENANT-006` (registration delivery status), `WF-TENANT-003` (plan limit enforcement), `WF-ATT-003` (overtime review guard), `WF-ATT-006` (punch audit documented), `WF-SHELL-003` (row-scoped action labels), `WF-DASH-003` (admin KPI label), `WF-EMP-007` (provisioning hint verified), `WF-SHELL-005` (approval label clarity verified), `WF-ORG-005` (reference-data label). See `## Batch 5 Status`.
+- **Status counts after Batch 5:** FIXED: 58, DEFERRED (next batch): 15, DEFERRED (rationale): 2, GAP (tracked deferral): 7, OBSERVATION: 1. `## Remediation Closed` is not written; see `## Batch 5 Not Completed`.
 - **Batch 5 migrations:** `V89__scheduler_job_run_concurrency_guard.sql` (partial unique index for one RUNNING job run per tenant and job); `V90__auth_audit_actions.sql` (auth audit action whitelist).
 - **New migrations:** `V85__workflow_notifications_and_remediation.sql` (Batch 1/2: inbox + outbox tables, RLS, runtime grants, `NOTIFICATION_READ` permission and role grants, workflow templates, audit action whitelist additions); `V86__shift_swap_target_consent.sql` (Batch 3: swap consent state and columns, append-only `shift_swap_consent_history`, consent notification templates, `SHIFT_SWAP_CONSENT_RECORDED` audit action; Batch 4 VERIFY-B3-02 upgrade backfill for legacy swap rows); `V87__retire_unused_workflow_templates.sql` (Batch 3: soft-delete of the three dead workflow templates); `V88__team_lead_approver_type.sql` (Batch 4: `TEAM_LEAD` approver type).
 - **New permission:** `NOTIFICATION_READ`.
@@ -1146,7 +1146,7 @@ This batch fixed the notification foundation and a focused set of correctness de
 - **Deferred (DEFECT/DOC still open after Batch 3, 32):** WF-AUTH-001, WF-AUTH-002, WF-AUTH-004, WF-TENANT-003, WF-TENANT-006, WF-ORG-001, WF-ORG-002, WF-ORG-003, WF-ORG-005, WF-EMP-002, WF-EMP-004, WF-EMP-007, WF-EMP-008, WF-ATT-003, WF-ATT-006, WF-LEAVE-003, WF-LEAVE-005, WF-LEAVE-009, WF-DASH-002, WF-DASH-003, WF-DASH-004, WF-AUDIT-001, WF-AUDIT-005, WF-SCHED-002, WF-SCHED-003, WF-SCHED-004, WF-SCHED-005, WF-NOTIF-003, WF-SHELL-002, WF-SHELL-003, WF-SHELL-004, WF-SHELL-005.
 - **Deferred QUESTIONs after Batch 2 (2):** WF-AUDIT-004 (statutory retention default), WF-SHELL-006 (tenant noticeboard); both have an Open Questions note below.
 - **Deferred themes:** in-app bell/inbox frontend panel and stage-aware dashboard counts (WF-SHELL-001, WF-DASH-001/002), swap target consent (WF-SHIFT-001/003/004/006/009), leave workflow versioning (WF-LEAVE-004), lazy escalation job (WF-LEAVE-005), team-lead routing (WF-LEAVE-003, WF-ORG-002), lifecycle effects (WF-EMP-002/004), remaining audit coverage (auth events, overtime, rotation end), scheduler concurrency/coverage, subscription limit enforcement, org-chart refresh async, platform plan/feature audit, email retry worker, notification templates for shift assignment/lifecycle in frontend, and remaining LOW items.
-- **Not run (updated after Batch 4 start):** the full `mvn test` suite was run green on 06c7dbd (309 tests, `## Batch 3 Verification`); it was not re-run after the Batch 4 team-lead changes (71 focused tests green). The V85->V87 upgrade smoke is recorded in `## Batch 3 Verification`; V88 was exercised only through Flyway on empty databases.
+- **Not run (updated after Batch 5):** the full `mvn test` suite is green on 51ffacf (317 tests), see `## Batch 5 Verification`. `## Batch 5 Verification` is the latest full gate record; older per-batch records are kept below for history.
 
 ## Batch 1 Verification
 
@@ -1336,12 +1336,61 @@ The remaining 32 DEFERRED findings were not implemented: team-lead routing (`WF-
 | WF-EMP-007 | LOW | DEFECT | FIXED (verified) | `EmployeeUserAccountPanel` shows the login state and the `Provision user` action with clear “No login account” copy; `API_DESIGN.md` documents that employee create does not create a login. No code change. |
 | WF-SHELL-005 | LOW | DEFECT | FIXED (verified) | Leave approval detail shows `Awaiting <approver>` for rows the caller cannot act on and disables actions unless `canReview === true`; list scopes are documented and permission-gated. No code change. |
 | WF-ORG-005 | LOW | DEFECT | FIXED | Job Grades, Cost Centers and Positions tabs show a reference-data notice (not linked to employee records or payroll in this release). `npx tsc -b` clean. |
-| remaining 15 DEFERRED + 7 GAP + 2 QUESTION + 1 OBSERVATION | — | — | DEFERRED | Not started in this run. See `## Batch 5 Plan` for the order. |
+| remaining 15 DEFERRED + 7 GAP + 2 QUESTION + 1 OBSERVATION | — | — | DEFERRED | Not completed in this run; each row and its rationale are listed in `## Batch 5 Not Completed`. |
 
-### Batch 5 Verification (in progress)
+## Batch 5 Verification
 
-- `SchedulerTenantIsolationIT`, `AuditRetentionIT`, `DuplicateEmailUpgradeIT`: 9 tests green after the V89 change; migration head assertion updated to `89`.
-- Not run yet for Batch 5: full `mvn test`, contract script, frontend gate, V88->V89 migration smoke, PII grep.
+1. **Backend full `mvn test` on 51ffacf:** 317 tests, 0 failures, 0 errors, BUILD SUCCESS. An earlier full run on the same code found 2 fixture failures in `AdminDashboardIT` caused by the new behaviour: `emptyTenantReturnsZerosAndOnlyRegistrationActivity` now sees the `AUTH_LOGIN_SUCCESS` row (size 3), and `adminDashboardUsesConstantQueries` creates 50 employees, which the FREE plan limit now blocks. Both fixtures were corrected in `51ffacf` (the query-count test moves its tenant to the unlimited ENTERPRISE plan); the full suite was then re-run green. PASS.
+2. **OpenAPI contract:** `bash scripts/check-openapi-contract.sh` exit 0 on HEAD ("OpenAPI snapshot matches the committed contract."). `docs/audit/openapi.json` and `docs/API_DESIGN.md` changed together in `c9e8df3` (resend verification) and `2723eed` (registration delivery status). PASS.
+3. **Frontend gate:** `npx tsc -b` pass; `npm run lint` 0 warnings / 0 errors; `npm test` 54 files / 248 tests passed; `npm run build` pass. PASS.
+4. **Migration smoke V89 -> V90 (disposable Postgres 17, `tmp/smoke_v89_v90.sh`):** applied V1..V89, inserted a pre-V90 `LEAVE_APPLIED` audit row, applied V90: existing row preserved, `AUTH_LOGIN_SUCCESS` accepted, `AUTH_BOGUS` rejected by `ck_audit_events_action`, and `UPDATE` still rejected by the append-only trigger. PASS. Empty-schema migration is covered by every Flyway-backed IT in the full run.
+5. **PII grep over the Batch 5 diff:** new log line logs only the tenant id; new audit metadata holds `reason` and `identifierHash` (a keyed hash), never a readable email, token or password. PASS.
+6. **Focused checks recorded during the batch:** `AuthFlowIT` (16 tests) and `EmailVerificationDisabledIT` and `OpenApiContractIT` green; `Phase13OvertimeIT`, `AttendanceRegularizationIT`, `Phase12OrgHrIT` green; `OrgCoreHrIT`, `Phase12OrgHrIT`, `LeaveApprovalIT`, `EmployeeProvisioningIT` green; `AdminDashboardIT` (11 tests) green; frontend `LoginPage`/`RegistrationForm` (12 tests), `AdminDashboard` (17 tests) and `org` (17 tests) green.
+7. **Not viewed in a browser:** the new login resend button, registration status line, reference-data notice and dashboard KPI label were checked by typecheck and unit tests only; no visual review was done.
+
+## Batch 5 Not Completed
+
+`## Remediation Closed` is not written: 15 DEFERRED defects, 7 tracked GAP rows, 2 product QUESTION rows and 1 OBSERVATION remain open. The 11 findings completed in this run are listed in `## Batch 5 Status`.
+
+Remaining DEFERRED defects (own rationale, no product decision blocked):
+
+| Finding | What remains | Rationale |
+|---|---|---|
+| WF-AUTH-004 | Lockout notice or admin unlock endpoint | Not started in this run; needs a product choice between email notice and admin unlock UI. |
+| WF-ORG-001 | Org-chart refresh isolation (after-commit / async) | Not started; needs a transaction-boundary change and a contention measurement. |
+| WF-EMP-004 | Stored probation end/confirmation fields and due list | Not started; needs schema (V91+) and a probation-due job/dashboard surface. |
+| WF-LEAVE-005 + WF-SCHED-004 | Scheduled escalation job, `ESCALATED` marker, audit and notification | Not started; medium schema/job change. |
+| WF-LEAVE-009 | Encashment self-service create permission and nav split | Not started; the doc and code agree today; needs a product choice on self-service vs admin-only. |
+| WF-DASH-002 | Manager pending-leave count stage-aware | Not started; needs the actionable-stage filter wired into the manager dashboard. |
+| WF-DASH-004 | Dashboard overtime/missing-punch/probation/exit surfaces | Not started; depends on WF-EMP-004. |
+| WF-AUDIT-001 | Remaining audit coverage (platform subscription/plan/feature/template changes) | Auth and regularization coverage is done; platform catalogue mutations remain unaudited. |
+| WF-AUDIT-005 | Audit export endpoint | Not started; new endpoint and contract change. |
+| WF-SCHED-003 | Health indicator for all jobs and schedule description in job list | Not started; contract and health-indicator change. |
+| WF-SCHED-005 | Destructive-job permission split (`AUDIT_RETENTION`) | Not started; needs a new permission migration. |
+| WF-NOTIF-003 | Outbox retry worker | Not started; delivery is still best-effort with a FAILED status. |
+| WF-SHELL-002 | Approval trail rendered in leave UI | Not started; frontend follow-up. |
+| WF-SHELL-004 | Header search for requests/approvals by id or employee name | Not started; optional improvement. |
+
+Remaining tracked GAP rows (kept as documented deferrals; no code change in this batch):
+
+| GAP | Rationale and action to close |
+|---|---|
+| WF-TENANT-005 | Platform tenant deletion is post-1.0 per `CHANGELOG`/roadmap; product action: decide whether deletion is offered or stays out of scope. |
+| WF-SHIFT-008 | Split/multiple shifts per day are post-1.0; product action: confirm the split-shift model. |
+| WF-EMP-009 | Final settlement/payroll mechanics are checklist-only; payroll is out of scope per README §1.3. |
+| WF-ATT-009 | Split attendance sessions and scheduled auto-absent ship disabled; same decision as WF-SCHED-001. |
+| WF-LEAVE-011 | Approved-leave cancellation with refund/attendance reversal deferred; manual adjustment and correction remain available. |
+| WF-SCHED-001 | Scheduler ships disabled by default (`app.scheduler.enabled=false`); ops action: enable it for a deployment or keep manual runs. |
+| WF-NOTIF-005 | SMS/PUSH channels are seeded disabled with no provider; product action: remove them or add a provider. |
+
+Product QUESTION rows (kept DEFERRED, same rationale as Batch 2):
+
+- **WF-AUDIT-004 — Audit retention default (365 days).** Needs product/legal sign-off on the statutory retention period; no decision appeared in the repo. Required action: legal sets the retention period, then `audit_retention_days` default is changed.
+- **WF-SHELL-006 — Global tenant noticeboard.** Skipped for 1.0; role-targeted notifications shipped instead. Required action: product decides whether a tenant-wide noticeboard is in scope post-1.0.
+
+OBSERVATION:
+
+- **WF-ATT-008 — duplicate PENDING regularization rows.** No reproduction of a defect was found during the Batch 5 changes; kept observation-only. Required action: none unless a reproduction appears.
 
 ## Batch 5 Plan
 

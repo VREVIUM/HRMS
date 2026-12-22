@@ -93,6 +93,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Batch 5 closure items:** login and registration pages offer a resend
+  verification action; employee regularization review rows show `Review` only
+  for pending requests; the admin dashboard KPI is labelled `Pending requests`;
+  org job grades, cost centers and positions are labelled reference data;
+  self-service punches are documented as attendance-history-only (no audit
+  event).
 - Deactivating or terminating an employee (`PATCH /employees/{id}/status` to
   `INACTIVE`/`TERMINATED`) and `DELETE /employees/{id}` now soft-delete the
   linked login and revoke refresh tokens. `DELETE` is audited as
