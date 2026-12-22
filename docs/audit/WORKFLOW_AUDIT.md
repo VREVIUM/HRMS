@@ -1297,7 +1297,15 @@ Scope: team-lead routing and org-chart scope (WF-ORG-002, WF-ORG-003, WF-LEAVE-0
 | WF-EMP-008 | LOW | DEFECT | FIXED (verified) | One open exit process per employee: V48 partial unique index plus the existing `409 EXIT_ALREADY_INITIATED` check. No code change. |
 | remaining 27 DEFERRED + 7 GAP + 2 QUESTION + 1 OBSERVATION | — | — | DEFERRED | Not started in this run. See `## Batch 4 Plan` for the order. |
 
-### Batch 4 Verification
+## Batch 4 Verification
+
+1. **Backend full `mvn test` on 26df8b2:** 312 tests, 0 failures, 0 errors, BUILD SUCCESS. (`mvn clean test` could not delete `backend/target` because the VS Code Java language server held `target/vrevium-hris-1.0.0-SNAPSHOT.jar`; `target/classes` and `target/test-classes` were removed, then `mvn test` ran the full suite.) PASS.
+2. **OpenAPI contract:** `bash scripts/check-openapi-contract.sh` exit 0 on 26df8b2 ("OpenAPI snapshot matches the committed contract."). PASS.
+3. **Frontend gate on 26df8b2:** `npx tsc -b` pass; `npm run lint` 0 warnings / 0 errors; `npm test` 54 files / 248 tests passed; `npm run build` pass (largest chunk `vendor-react` 218.23 kB, gzip 68.15 kB). PASS.
+4. **Migration smoke V85 -> V86 -> V87 -> V88 (disposable Postgres 17, `tmp/smoke_v85_v88.sh`):** re-ran the Batch 3 checks (swap consent backfill, consent history RLS and append-only, V87 in-flight workflow resolution) and added V88: existing stage rows preserved (`MANAGER`), a `TEAM_LEAD` stage insert accepted, a `BOGUS` approver type rejected by `ck_lev_leave_approval_stages_approver`. No duplicate-key errors. PASS. Empty-schema migration path is covered by every Flyway-backed IT in the full run.
+5. **PII grep:** the Batch 4 diff adds no log statements and no `safeMetadata` entries. PASS.
+
+### Batch 4 Verification (focused record)
 
 - New `TeamRoutingIT` (2 tests): team lead sees the team member's pending request, a non-lead manager gets 403, the lead approves stage 1 into the HR stage and admin finishes; an employee with no reporting manager skips an unassigned MANAGER stage to the HR stage; the org chart is tenant-wide for HR and scoped for a manager (out-of-scope root returns 404).
 - Focused regression run: 71 tests green (`TeamRoutingIT`, `LeaveApprovalIT`, `LeaveRequestIT`, `LeaveWorkflowVersioningIT`, `Phase13WorkflowIT`, `Phase12OrgHrIT`, `OrgCoreHrIT`, `AttendanceRegularizationIT`, `DuplicateEmailUpgradeIT`, `ShiftSwapConsentIT`, `WorkflowNotificationIT`); migration head assertion updated to `88`.
@@ -1309,3 +1317,16 @@ Scope: team-lead routing and org-chart scope (WF-ORG-002, WF-ORG-003, WF-LEAVE-0
 ### Batch 3 Not Completed
 
 The remaining 32 DEFERRED findings were not implemented: team-lead routing (`WF-LEAVE-003`, `WF-ORG-002`, `WF-ORG-003`), lifecycle/auth effects (`WF-AUTH-001`, `WF-AUTH-002`, `WF-AUTH-004`, `WF-EMP-002`, `WF-EMP-004`, `WF-EMP-007`, `WF-EMP-008`), escalation/scheduler (`WF-LEAVE-005`, `WF-SCHED-002`–`005`), overtime guard (`WF-ATT-003`), subject/entitlement items (`WF-TENANT-003`, `WF-TENANT-006`), org-chart refresh (`WF-ORG-001`), encashment self-service (`WF-LEAVE-009`), dashboard stage-aware counts (`WF-DASH-002`–`004`), remaining audit coverage/export (`WF-AUDIT-001`, `WF-AUDIT-005`), email retry (`WF-NOTIF-003`), and shell items (`WF-SHELL-002`–`005`). GAP rows stay tracked deferrals except the three templates handled under WF-LEAVE-007/WF-ATT-007; `WF-AUDIT-004` and `WF-SHELL-006` remain deferred with rationale; `WF-ATT-008` remains observation-only.
+
+## Batch 5 Plan
+
+Closing batch. Batch 4 verification gates are closed first (`## Batch 4 Verification`). Work queue: the 27 remaining DEFERRED rows, 7 GAP rows, 2 QUESTION rows and 1 OBSERVATION. Order: audit priority (MEDIUM before LOW), blockers before shell polish.
+
+1. **Auth and security effects:** WF-AUTH-001 (auth audit events), WF-AUTH-002 (resend verification), WF-AUTH-004 (lockout notice), WF-TENANT-006 (registration delivery flag).
+2. **Lifecycle remainder:** WF-EMP-004 (probation state), WF-EMP-007 (provision login hint).
+3. **Scheduler and escalation:** WF-SCHED-002 (run concurrency guard), WF-SCHED-003 (health + job metadata), WF-SCHED-005 (run permission split), WF-LEAVE-005 + WF-SCHED-004 (scheduled escalation).
+4. **Attendance, plan limits, dashboards:** WF-ATT-003 (overtime guard), WF-ATT-006 (punch audit decision), WF-TENANT-003 (plan limits), WF-DASH-002, WF-DASH-003, WF-DASH-004.
+5. **Audit, email, org, leave, shell:** WF-AUDIT-001, WF-AUDIT-005 (audit export), WF-NOTIF-003 (outbox retry), WF-ORG-001 (org refresh isolation), WF-ORG-005 (reference-data label), WF-LEAVE-009 (encashment self-service), WF-SHELL-002 to WF-SHELL-005.
+6. **GAP rows:** WF-TENANT-005, WF-SHIFT-008, WF-EMP-009, WF-ATT-009, WF-LEAVE-011, WF-SCHED-001, WF-NOTIF-005.
+7. **QUESTIONs:** WF-AUDIT-004, WF-SHELL-006 stay deferred unless a product decision arrives. **OBSERVATION:** WF-ATT-008 stays observation-only without a reproduction.
+
