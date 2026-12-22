@@ -241,13 +241,14 @@ class AdminDashboardIT extends DashboardITSupport {
         assertThat(dashboard.get("leave").get("approvedThisMonth").asLong()).isZero();
         assertThat(dashboard.get("upcomingHolidays")).isEmpty();
         assertThat(dashboard.get("pendingRegularizations").asLong()).isZero();
-        // Registration writes the tenant event and the administrator profile event.
+        // Registration writes the tenant event and the administrator profile
+        // event; sign-in writes AUTH_LOGIN_SUCCESS (WF-AUTH-001).
         JsonNode emptyActivity = dashboard.get("recentActivity");
-        assertThat(emptyActivity.size()).isEqualTo(2);
+        assertThat(emptyActivity.size()).isEqualTo(3);
         List<String> emptyEventTypes = new ArrayList<>();
         emptyActivity.forEach(node -> emptyEventTypes.add(node.get("eventType").asText()));
         assertThat(emptyEventTypes).containsExactlyInAnyOrder(
-                "TENANT_CREATED", "EMPLOYEE_CREATED");
+                "TENANT_CREATED", "EMPLOYEE_CREATED", "AUTH_LOGIN_SUCCESS");
     }
 
     @Test
@@ -437,6 +438,15 @@ class AdminDashboardIT extends DashboardITSupport {
     @Test
     void adminDashboardUsesConstantQueries() {
         Session admin = registerAndLogin("dash-admin-queries");
+        // This test checks the query count for a large workforce; move the
+        // tenant to the unlimited plan so the 50-employee fixture is allowed
+        // (WF-TENANT-003 plan limits apply on the default FREE plan).
+        ownerJdbcTemplate(POSTGRES).update("""
+                UPDATE vrmhr_tenant.tenant_subscriptions
+                SET plan_id = (SELECT plan_id FROM vrmhr_sys.sys_subscription_plans
+                               WHERE code = 'ENTERPRISE')
+                WHERE tenant_id = ?
+                """, admin.tenantId());
         createEmployee(
                 admin, "dash-query-1-" + admin.slug() + "@example.com",
                 "Quinn", "One");
