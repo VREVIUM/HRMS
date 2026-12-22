@@ -1,5 +1,6 @@
 package com.vrevium.hris.platform.service;
 
+import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.exception.BusinessException;
 import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.AssignSubscriptionRequest;
 import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.FeatureRequest;
@@ -54,6 +55,7 @@ public class PlatformSubscriptionService {
     private final TenantRepository tenantRepository;
     private final TenantAwareTransactionCallback transactionCallback;
     private final PlatformAdminTransactionCallback platformAdminCallback;
+    private final AuditService auditService;
     private final EntityManager entityManager;
 
     public PlatformSubscriptionService(
@@ -64,6 +66,7 @@ public class PlatformSubscriptionService {
             TenantRepository tenantRepository,
             TenantAwareTransactionCallback transactionCallback,
             PlatformAdminTransactionCallback platformAdminCallback,
+            AuditService auditService,
             EntityManager entityManager) {
         this.featureRepository = featureRepository;
         this.planRepository = planRepository;
@@ -72,6 +75,7 @@ public class PlatformSubscriptionService {
         this.tenantRepository = tenantRepository;
         this.transactionCallback = transactionCallback;
         this.platformAdminCallback = platformAdminCallback;
+        this.auditService = auditService;
         this.entityManager = entityManager;
     }
 
@@ -101,6 +105,8 @@ public class PlatformSubscriptionService {
                 request.sortOrder() == null ? 100 : request.sortOrder(),
                 actorId);
         featureRepository.saveAndFlush(feature);
+        auditService.record("PLATFORM_FEATURE_CREATED", "FEATURE",
+                feature.getFeatureId(), Map.of("featureCode", code));
         return toFeature(feature);
     }
 
@@ -118,6 +124,9 @@ public class PlatformSubscriptionService {
                 request.active() == null || request.active(),
                 actorId);
         featureRepository.saveAndFlush(feature);
+        auditService.record("PLATFORM_FEATURE_UPDATED", "FEATURE",
+                feature.getFeatureId(),
+                Map.of("featureCode", feature.getFeatureCode()));
         return toFeature(feature);
     }
 
@@ -157,6 +166,8 @@ public class PlatformSubscriptionService {
                 actorId);
         planRepository.saveAndFlush(plan);
         applyFeatureLimits(plan.getPlanId(), request.featureLimits(), actorId);
+        auditService.record("PLATFORM_PLAN_CREATED", "SUBSCRIPTION_PLAN",
+                plan.getPlanId(), Map.of("planCode", plan.getCode()));
         return toPlan(plan, planFeatures(plan.getPlanId()));
     }
 
@@ -178,6 +189,8 @@ public class PlatformSubscriptionService {
         if (request.featureLimits() != null) {
             applyFeatureLimits(planId, request.featureLimits(), actorId);
         }
+        auditService.record("PLATFORM_PLAN_UPDATED", "SUBSCRIPTION_PLAN",
+                planId, Map.of("planCode", plan.getCode()));
         return toPlan(plan, planFeatures(planId));
     }
 
@@ -245,6 +258,9 @@ public class PlatformSubscriptionService {
             }
             subscriptionRepository.saveAndFlush(subscription);
             tenantSubscriptionService.syncUsage(tenantId, plan.getPlanId(), actorId);
+            auditService.recordPlatformEvent(actorId,
+                    "PLATFORM_SUBSCRIPTION_ASSIGNED", "TENANT", tenantId,
+                    Map.of("planCode", plan.getCode(), "status", status));
             return tenantSubscriptionService.getSubscription(tenantId);
         });
     }

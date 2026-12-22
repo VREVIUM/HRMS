@@ -1,5 +1,6 @@
 package com.vrevium.hris.platform.service;
 
+import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.exception.BusinessException;
 import com.vrevium.hris.platform.dto.PlatformWorkflowDtos.NotificationTemplateRequest;
 import com.vrevium.hris.platform.dto.PlatformWorkflowDtos.NotificationTemplateResponse;
@@ -35,16 +36,19 @@ public class PlatformWorkflowService {
     private final SysWorkflowTemplateRepository workflowTemplateRepository;
     private final SysWorkflowStepRepository workflowStepRepository;
     private final SysNotificationTemplateRepository notificationTemplateRepository;
+    private final AuditService auditService;
     private final EntityManager entityManager;
 
     public PlatformWorkflowService(
             SysWorkflowTemplateRepository workflowTemplateRepository,
             SysWorkflowStepRepository workflowStepRepository,
             SysNotificationTemplateRepository notificationTemplateRepository,
+            AuditService auditService,
             EntityManager entityManager) {
         this.workflowTemplateRepository = workflowTemplateRepository;
         this.workflowStepRepository = workflowStepRepository;
         this.notificationTemplateRepository = notificationTemplateRepository;
+        this.auditService = auditService;
         this.entityManager = entityManager;
     }
 
@@ -77,6 +81,8 @@ public class PlatformWorkflowService {
                 actorId);
         workflowTemplateRepository.saveAndFlush(template);
         replaceSteps(template.getTemplateId(), request.steps(), actorId);
+        auditService.record("PLATFORM_WORKFLOW_TEMPLATE_CREATED", "WORKFLOW_TEMPLATE",
+                template.getTemplateId(), Map.of("templateCode", code));
         return toWorkflowTemplate(template);
     }
 
@@ -96,6 +102,8 @@ public class PlatformWorkflowService {
         if (request.steps() != null) {
             replaceSteps(templateId, request.steps(), actorId);
         }
+        auditService.record("PLATFORM_WORKFLOW_TEMPLATE_UPDATED", "WORKFLOW_TEMPLATE",
+                templateId, Map.of("templateCode", template.getTemplateCode()));
         return toWorkflowTemplate(template);
     }
 
@@ -148,6 +156,10 @@ public class PlatformWorkflowService {
                 request.description(),
                 actorId);
         notificationTemplateRepository.saveAndFlush(template);
+        auditService.record("PLATFORM_NOTIFICATION_TEMPLATE_CREATED", "NOTIFICATION_TEMPLATE",
+                template.getTemplateId(),
+                Map.of("templateCode", template.getTemplateCode(),
+                        "channel", template.getChannel()));
         return toNotificationTemplate(template);
     }
 
@@ -163,6 +175,8 @@ public class PlatformWorkflowService {
                 request.active() == null || request.active(),
                 actorId);
         notificationTemplateRepository.saveAndFlush(template);
+        auditService.record("PLATFORM_NOTIFICATION_TEMPLATE_UPDATED", "NOTIFICATION_TEMPLATE",
+                templateId, Map.of("templateCode", template.getTemplateCode()));
         return toNotificationTemplate(template);
     }
 
