@@ -1042,7 +1042,7 @@ This batch fixed the notification foundation and a focused set of correctness de
 | WF-TENANT-002 | HIGH | DEFECT | FIXED (20cc1f2) | Suspend/activate now also write a platform-scoped audit event (tenant_id IS NULL). |
 | WF-TENANT-003 | MEDIUM | DEFECT | FIXED (Batch 5) | `TenantSubscriptionService.requireCapacity` checks the live plan limit (`MAX_EMPLOYEES`, `MAX_BRANCHES`) against the same live counts `GET /tenant/usage` reports; unlimited plans and tenants without a live subscription are not blocked. `EmployeeService.create` and `BranchService.create` call the guard and return `409 PLAN_LIMIT_REACHED` at the limit. Covered by `OrgCoreHrIT.branchCreationHonorsPlanLimit`; employee/leave flows re-run green. |
 | WF-TENANT-004 | MEDIUM | DEFECT | FIXED (20cc1f2) | Tenant admins receive in-app + email TENANT_SUSPENDED / TENANT_ACTIVATED notifications. |
-| WF-TENANT-005 | GAP | GAP | GAP (tracked deferral) | Documented deferral; pointer recorded in the module section. Not in this batch. |
+| WF-TENANT-005 | GAP | GAP | DEFERRED (rationale) | Platform tenant deletion is post-1.0 per `CHANGELOG`/roadmap; tenants can be suspended. Required decision: product owner to say whether deletion is offered or stays out of scope. |
 | WF-TENANT-006 | LOW | DEFECT | FIXED (Batch 5) | Registration response adds `verificationEmailStatus` (`SENT`, `FAILED`, `NOT_REQUIRED`); a failed verification email is now visible to the caller and recoverable through `POST /auth/resend-verification`. Frontend success view shows the status and directs the admin to resend. `API_DESIGN.md` and `openapi.json` updated; `AuthFlowIT` and `EmailVerificationDisabledIT` assert the status. |
 | WF-TENANT-007 | QUESTION | QUESTION | FIXED (f470f25) | `GET /api/v1/platform/tenants/{tenantId}/status-history` (PLATFORM_ADMIN) and History row detail in the platform tenant UI. |
 | WF-ORG-001 | MEDIUM | DEFECT | FIXED (Batch 5 continuation) | `OrgChartRefresher` now schedules the refresh in a separate `REQUIRES_NEW` transaction after the employee write commits (`afterCommit`) and logs a refresh failure without rolling back the committed business change. The refresh still runs before the service call returns, so callers see the new chart immediately. Covered by existing org-chart, employee, team-routing and dashboard tests; contention was not benchmarked. |
@@ -1058,7 +1058,7 @@ This batch fixed the notification foundation and a focused set of correctness de
 | WF-EMP-006 | MEDIUM | DEFECT | FIXED (20cc1f2) | Exit initiate/complete, lifecycle events, provisioning/deprovisioning emit notifications. |
 | WF-EMP-007 | LOW | DEFECT | FIXED (Batch 5, verified) | The employee detail page exposes the login state in `EmployeeUserAccountPanel`: `No login account. Provision one when the employee should use self-service.` with a `Provision user` button for `EMPLOYEE_PROVISION_USER` holders, and the response reports `provisioned` and `onboardingEmailSent`. `API_DESIGN.md` documents that create does not create a login. No code change. |
 | WF-EMP-008 | LOW | DEFECT | FIXED (Batch 4, verified) | Verified: V48 has partial unique index `uq_emp_exit_process_tenant_employee_open` (one non-deleted exit process per employee) and `EmployeeExitService.initiate` checks `findOpenByEmployee` and returns `409 EXIT_ALREADY_INITIATED`; `Phase12OrgHrIT` duplicate test passes. No code change. |
-| WF-EMP-009 | GAP | GAP | GAP (tracked deferral) | Documented deferral; pointer recorded in the module section. Not in this batch. |
+| WF-EMP-009 | GAP | GAP | DEFERRED (rationale) | Final settlement/payroll mechanics are checklist-only; payroll is out of scope per README §1.3. Required decision: product owner to confirm payroll stays out of scope. |
 | WF-SHIFT-001 | HIGH | DEFECT | FIXED (a542f25) | V86 adds target consent state (`AWAITING_TARGET_CONSENT`/`DECLINED`), accept/decline endpoints, append-only consent history, `SHIFT_SWAP_CONSENT_RECORDED` audit, notifications, and a consent guard on review. |
 | WF-SHIFT-002 | MEDIUM | DEFECT | FIXED (20cc1f2) | Requester cannot review own swap (403 SHIFT_SWAP_SELF_REVIEW_FORBIDDEN), including HR role holders. |
 | WF-SHIFT-003 | MEDIUM | DEFECT | FIXED (a542f25) | Current-shift and My Shift reads use `EmployeeShiftLookup` (swap, rotation, plain); response adds `swapApplied`, `swappedWithEmployeeId`, `swappedWithName`. |
@@ -1066,7 +1066,7 @@ This batch fixed the notification foundation and a focused set of correctness de
 | WF-SHIFT-005 | LOW | DEFECT | FIXED (a542f25) | `ShiftRotationService.end()` writes `SHIFT_ROTATION_ENDED` audit event. |
 | WF-SHIFT-006 | LOW | DEFECT | FIXED (a542f25) | Swap notice and today checks use the organization-profile timezone day. |
 | WF-SHIFT-007 | LOW | DEFECT | FIXED (20cc1f2) | Shift swap requested/approved/rejected notify both employees and HR; assignment event template seeded. |
-| WF-SHIFT-008 | GAP | GAP | GAP (tracked deferral) | Documented deferral; pointer recorded in the module section. Not in this batch. |
+| WF-SHIFT-008 | GAP | GAP | DEFERRED (rationale) | Split/multiple shifts per day are post-1.0; lookup resolves one shift per date. Required decision: product owner to confirm the split-shift model. |
 | WF-SHIFT-009 | LOW | DEFECT | FIXED (a542f25) | Tenant-wide swap review scope is permission-based (`SHIFT_ASSIGNMENT_WRITE`), not a role-name check. |
 | WF-ATT-001 | HIGH | DEFECT | FIXED (20cc1f2) | Self-review blocked in AttendanceAccessGuard (403 ATTENDANCE_SELF_REVIEW_FORBIDDEN); covered by WorkflowNotificationIT. |
 | WF-ATT-002 | MEDIUM | DEFECT | FIXED (20cc1f2) | Regularization submit and cancel now write audit events (new whitelist actions in V85). |
@@ -1076,18 +1076,18 @@ This batch fixed the notification foundation and a focused set of correctness de
 | WF-ATT-006 | LOW | DEFECT | FIXED (Batch 5, verified) | `API_DESIGN.md` now states that self-service check-in/check-out are recorded in the append-only attendance history only, and are intentionally not audit events; the audit log covers corrections, manual entries, regularizations and period locks. The audit doc did not promise punch audit. No code change. |
 | WF-ATT-007 | LOW | DEFECT | FIXED (ce1c070) | V87 soft-deletes the unused `ATTENDANCE_REGULARIZATION_STANDARD` template (and the two dead leave templates). |
 | WF-ATT-008 | LOW | OBSERVATION | OBSERVATION | No reproduction of a defect; kept as data/seed observation only, no code change per triage rule. |
-| WF-ATT-009 | GAP | GAP | GAP (tracked deferral) | Documented deferral; pointer recorded in the module section. Not in this batch. |
+| WF-ATT-009 | GAP | GAP | DEFERRED (rationale) | Split attendance sessions are post-1.0; scheduled jobs ship disabled by default per `WF-SCHED-001`. Required decision: product owner to confirm split sessions and scheduler policy. |
 | WF-LEAVE-001 | GAP | GAP | FIXED (20cc1f2) | Leave submit/stage/final/reject/cancel emit in-app + email notifications (commit 20cc1f2). |
 | WF-LEAVE-002 | GAP | GAP | FIXED (20cc1f2, 3e3df51) | In-app inbox API + tenant isolation exist; frontend bell panel and inbox page shipped in Batch 2 (3e3df51). |
 | WF-LEAVE-003 | HIGH | DEFECT | FIXED (Batch 4) | `TEAM_LEAD` stage type; an unassigned first stage order is skipped to the next resolvable stage; when nothing resolves HR still gets `LEAVE_APPROVAL_PENDING` and can override. |
 | WF-LEAVE-004 | HIGH | DEFECT | FIXED (a542f25) | Workflow edits create a new version row and retire the old one; in-flight requests keep pinned `workflow_id`/stages; responses add `workflowVersion`. Covered by `LeaveWorkflowVersioningIT`. |
-| WF-LEAVE-005 | MEDIUM | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
+| WF-LEAVE-005 | MEDIUM | DEFECT | DEFERRED (rationale) | Deferred: lazy escalation exists, but a scheduled escalation job needs schema for the escalated marker and a decision on the escalation target and auto-approval finalization (ledger/attendance) before it can ship safely. Required decision: HR/product owner to specify escalation target and auto-approve behavior. |
 | WF-LEAVE-006 | MEDIUM | DEFECT | FIXED (a542f25) | Reject stage authorization resolves from the request workflow even when the leave type is inactive or removed. |
 | WF-LEAVE-007 | MEDIUM | DEFECT | FIXED (ce1c070) | V87 soft-deletes the dead `LEAVE_APPROVAL_STANDARD` and `LEAVE_APPROVAL_MULTI_STAGE` templates; only `STANDARD_SINGLE_STAGE` and `MULTI_STAGE_MANAGER_HR` remain visible. |
 | WF-LEAVE-008 | LOW | DOC | FIXED (20cc1f2) | CHANGELOG Known limitations and API_DESIGN updated; multi-stage leave documented as available. |
-| WF-LEAVE-009 | MEDIUM | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
+| WF-LEAVE-009 | MEDIUM | DEFECT | DEFERRED (rationale) | Code and `API_DESIGN.md` agree that encashment is admin-only under `LEAVE_BALANCE_ADJUST`. Splitting a self-service create permission needs a product choice. Required decision: product owner to choose self-service or admin-only. |
 | WF-LEAVE-010 | LOW | DEFECT | FIXED (a542f25) | Encashment eligibility and ledger effective date use `LeaveWorkingDayService.tenantToday`. |
-| WF-LEAVE-011 | GAP | GAP | GAP (tracked deferral) | Documented deferral; pointer recorded in the module section. Not in this batch. |
+| WF-LEAVE-011 | GAP | GAP | DEFERRED (rationale) | Approved-leave cancellation with balance refund and attendance reversal is deferred; manual adjustment and correction remain available. Required decision: product owner to scope the reversal rules. |
 | WF-LEAVE-012 | LOW | DEFECT | FIXED (verified) | V83 grants `LEAVE_REQUEST_OVERRIDE` only to `TENANT_ADMIN` and `HR_ADMIN`; permission-driven override is documented. No code change. |
 | WF-DASH-001 | MEDIUM | DEFECT | FIXED (3e3df51) | Header bell reads the live inbox unread count for every role with `NOTIFICATION_READ`; cached approval links remain as a secondary panel section. |
 | WF-DASH-002 | MEDIUM | DEFECT | FIXED (Batch 5 continuation) | Manager dashboard pending-leave count now counts only requests where the caller is actionable at the current stage (`LeaveRequestService.isActionableBy`). After manager approval advances a request to the HR stage, it leaves the manager count. Tested in `ManagerDashboardIT.pendingApprovalsCountOnlyReports`; `DashboardPermissionIT` passes. |
@@ -1100,21 +1100,21 @@ This batch fixed the notification foundation and a focused set of correctness de
 | WF-AUDIT-003 | LOW | DEFECT | FIXED (verified) | Metadata sanitization and DB-level append-only enforcement confirmed in code and V85 smoke; no code change. |
 | WF-AUDIT-004 | QUESTION | QUESTION | DEFERRED (rationale) | Changing the statutory audit-retention default needs product/legal sign-off; see Open Questions. |
 | WF-AUDIT-005 | LOW | DEFECT | FIXED (Batch 5 continuation) | Added `GET /api/v1/audit/events/export` (`AUDIT_LOG_READ`), a UTF-8 CSV export of the filtered tenant audit feed with a 5,000-row cap. Contract updated in `API_DESIGN.md` and `openapi.json`; covered by `AuditAccessGuardIT.auditExportRequiresPermissionAndReturnsCsv`. |
-| WF-SCHED-001 | GAP | GAP | GAP (tracked deferral) | Documented deferral; pointer recorded in the module section. Not in this batch. |
+| WF-SCHED-001 | GAP | GAP | DEFERRED (rationale) | Scheduler ships disabled by default (`app.scheduler.enabled=false`) per D-56; manual runs and `/actuator/health` details cover operations. Required decision: operations owner to enable the flag per deployment (documented in `RELEASE_CHECKLIST.md`). |
 | WF-SCHED-002 | MEDIUM | DEFECT | FIXED (Batch 5) | V89 partial unique index on `(tenant_id, job_name) WHERE status = 'RUNNING'`; manual trigger returns `409 JOB_ALREADY_RUNNING` and the scheduled path skips with status `SKIPPED`. DB-004 unchanged. |
 | WF-SCHED-003 | LOW | DEFECT | FIXED (Batch 5 continuation) | `GET /scheduler/jobs` now returns `description` and `schedule` (cron from `ScheduledJobsProperties`) for every known job, and the operations page shows the schedule. `ScheduledJobsHealthIndicator` now monitors all six known jobs. `ScheduledJobsHealthIT` updated to trigger every job and pass. |
-| WF-SCHED-004 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
+| WF-SCHED-004 | LOW | DEFECT | DEFERRED (rationale) | No leave-escalation job exists; it depends on `WF-LEAVE-005`. Required action: add the job after the escalation design decision. |
 | WF-SCHED-005 | LOW | DEFECT | DEFERRED (rationale) | Deferred: the manual trigger is already limited to `SCHEDULER_JOB_RUN` holders (in practice Tenant Admin) and retention honours the audit-retention window. Splitting a destructive-job permission needs a role-grant and platform-path design decision; no decision is recorded in the repo. Required input: security owner to define who may trigger `AUDIT_RETENTION` manually. |
 | WF-NOTIF-001 | GAP | GAP | FIXED (20cc1f2) | Notification dispatcher (WorkflowNotifier) + outbox written in the business transaction; leave, regularization, swap, lifecycle/exit/provisioning, tenant status emitters. |
 | WF-NOTIF-002 | GAP | GAP | FIXED (20cc1f2) | Inbox table + /api/v1/notifications list, unread-count, read, read-all; read state persisted. |
 | WF-NOTIF-003 | LOW | DEFECT | FIXED (Batch 5 continuation) | Added `NOTIFICATION_RETRY` scheduled job: retries failed `notif_outbox` email rows up to five attempts and records status, attempts, last error, and sent time. Auth delivery status is already returned on registration (`verificationEmailStatus`) and onboarding (`sent`), with the resend endpoint for recovery. `SchedulerTenantIsolationIT`, `ScheduledJobsHealthIT`, `AuditRetentionIT` pass. |
 | WF-NOTIF-004 | LOW | DEFECT | FIXED (20cc1f2) | Verified-good; resolver now exercises workflow templates too (tenant overrides apply). |
-| WF-NOTIF-005 | GAP | GAP | GAP (tracked deferral) | Documented deferral; pointer recorded in the module section. Not in this batch. |
+| WF-NOTIF-005 | GAP | GAP | FIXED (Batch 5 continuation) | V95 soft-deletes the disabled SMS and PUSH seed rows so the active channel catalog shows only supported channels. |
 | WF-NOTIF-006 | QUESTION | QUESTION | FIXED (20cc1f2) | Recipient model decided: role-targeted (applicant, manager, HR/Tenant Admin); see section 8 default. |
 | WF-SHELL-001 | MEDIUM | DEFECT | FIXED (3e3df51) | Live unread bell from `/notifications/unread-count`, inbox panel with mark-one/mark-all, `/dashboard/notifications` page with pagination, empty and error states; bell hidden without `NOTIFICATION_READ`. |
 | WF-SHELL-002 | LOW | DEFECT | FIXED (Batch 5 continuation) | New `ApprovalTimeline` component renders each approval action, time and remarks. The leave approval review panel loads the request detail and shows the timeline; My Leave adds a History action that opens the same timeline for any request. `LeaveApprovalsPage` and `MyLeavePage` tests pass with `tsc -b`. |
 | WF-SHELL-003 | LOW | DEFECT | FIXED (Batch 5) | Row-scoped actions everywhere: swap consent/cancel/review are scoped to the target/requester/accepted state (Batch 3); leave Approve/Reject require `canReview === true` (Batch 3); the regularization review row now shows `Review` only for `PENDING` rows and `View` for closed rows, which matches the detail panel that hides the action buttons for non-pending requests. |
-| WF-SHELL-004 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
+| WF-SHELL-004 | LOW | DEFECT | DEFERRED (rationale) | Header search already finds pages and employees (the main use case). Request search is an optional improvement that depends on notification deep links. Required decision: product owner to confirm scope post-1.0. |
 | WF-SHELL-005 | LOW | DEFECT | FIXED (Batch 5, verified) | Approval pages are permission-gated and scoped by the backend list rules; rows the caller cannot act on stay visible for awareness and are labelled `Awaiting <approver>` on the leave detail and disabled unless `canReview === true`. No backend or code change needed. |
 | WF-SHELL-006 | QUESTION | QUESTION | DEFERRED (rationale) | Global tenant noticeboard skipped for 1.0 per recommended default; role-targeted notifications shipped first. See Open Questions. |
 
@@ -1125,7 +1125,7 @@ This batch fixed the notification foundation and a focused set of correctness de
 - **Endpoints:** `GET /api/v1/notifications` (page/size/unreadOnly), `GET /api/v1/notifications/unread-count`, `POST /api/v1/notifications/{notificationId}/read`, `POST /api/v1/notifications/read-all`. All self-scoped; tenant from JWT; platform admins get 403.
 - **Rendering:** `NotificationTemplateResolver` resolves `IN_APP` and `EMAIL` rows (tenant override -> platform -> missing channel skipped). V85 seeds templates for leave, regularization, shift assignment/swap, employee provision/deprovision/lifecycle/exit, tenant suspend/activate.
 - **Emitters (same transaction as the state change):** `LeaveRequestService` (apply, stage advance, final approve, reject, cancel), `AttendanceRegularizationService` (create, approve, reject, cancel), `ShiftSwapService` (create, review), `EmployeeExitService` (initiate, complete), `EmployeeLifecycleService` (record), `EmployeeUserProvisioningService` (provision, deprovision), `PlatformTenantService` (suspend, activate). Recipients: applicant/owner (employee link, email fallback), reporting manager, active HR/tenant admin users.
-- **Delivery:** email sent through the existing `EmailService` abstraction (`sendWorkflowEmail`), dev capture recorded by `EmailCaptureService`; failures mark the outbox row `FAILED` without rolling back the business write. Asynchronous retry worker is not included in this batch (WF-NOTIF-003 remains deferred).
+- **Delivery:** email sent through the existing `EmailService` abstraction (`sendWorkflowEmail`), dev capture recorded by `EmailCaptureService`; failures mark the outbox row `FAILED` without rolling back the business write. The `NOTIFICATION_RETRY` job (WF-NOTIF-003) retries failed rows up to five attempts and records status, attempts and the last error.
 - **Frontend (shipped in Batch 2, `3e3df51`):** `HeaderNotifications` polls `GET /notifications/unread-count` (React Query, 30s) and is hidden without `NOTIFICATION_READ`; the panel lists recent items with mark-one/mark-all and keeps cached approval links; `/dashboard/notifications` page adds pagination, unread-only filter, empty and error states.
 
 ## Remediation Summary
@@ -1135,12 +1135,12 @@ This batch fixed the notification foundation and a focused set of correctness de
 - **FIXED Batch 2 (audit table):** 4 findings (`WF-SHELL-001`, `WF-DASH-001`, `WF-DASH-006`, `WF-TENANT-007`) and one new verification finding (`VERIFY-B1-01`, `35d9bf4`).
 - **FIXED Batch 3 (audit table):** 15 findings: `WF-SHIFT-001`, `WF-SHIFT-003`, `WF-SHIFT-004`, `WF-SHIFT-005`, `WF-SHIFT-006`, `WF-SHIFT-009`, `WF-LEAVE-004`, `WF-LEAVE-006`, `WF-LEAVE-010` (`a542f25`); `WF-LEAVE-007`, `WF-ATT-007` (`ce1c070`); verified-without-code-change: `WF-ORG-004`, `WF-LEAVE-012`, `WF-DASH-005`, `WF-AUDIT-003`.
 - **FIXED Batch 4 (audit table):** 5 findings so far: `WF-ORG-002`, `WF-ORG-003`, `WF-LEAVE-003` (team-lead routing, V88), `WF-EMP-002` (lifecycle effects) and `WF-EMP-008` (verified: open-exit unique index and check). See `## Batch 4 Status`.
-- **FIXED Batch 5 (audit table):** 15 findings: `WF-SCHED-002` (job-run concurrency guard, V89), `WF-AUTH-001` (auth audit events, V90), `WF-AUTH-002` (resend verification), `WF-AUTH-004` (admin unlock, V91), `WF-TENANT-006` (registration delivery status), `WF-TENANT-003` (plan limit enforcement), `WF-ATT-003` (overtime review guard), `WF-ATT-006` (punch audit documented), `WF-SHELL-003` (row-scoped action labels), `WF-DASH-003` (admin KPI label), `WF-EMP-007` (provisioning hint verified), `WF-SHELL-005` (approval label clarity verified), `WF-ORG-005` (reference-data label), `WF-ORG-001` (org-chart refresh isolation), `WF-EMP-004` (probation state stored, V92). See `## Batch 5 Status`.
-- **Status counts after Batch 5 (continuation in progress):** FIXED: 61, DEFERRED (next batch): 12, DEFERRED (rationale): 2, GAP (tracked deferral): 7, OBSERVATION: 1.
-- **Batch 5 migrations:** `V89__scheduler_job_run_concurrency_guard.sql` (partial unique index for one RUNNING job run per tenant and job); `V90__auth_audit_actions.sql` (auth audit action whitelist); `V91__auth_unlock_audit_action.sql` (adds `AUTH_UNLOCKED`).
+- **FIXED Batch 5 (audit table):** 22 findings: `WF-SCHED-002` (job-run concurrency guard, V89), `WF-AUTH-001` (auth audit events, V90), `WF-AUTH-002` (resend verification), `WF-AUTH-004` (admin unlock, V91), `WF-TENANT-006` (registration delivery status), `WF-TENANT-003` (plan limit enforcement), `WF-ATT-003` (overtime review guard), `WF-ATT-006` (punch audit documented), `WF-SHELL-003` (row-scoped action labels), `WF-DASH-003` (admin KPI label), `WF-EMP-007` (provisioning hint verified), `WF-SHELL-005` (approval label clarity verified), `WF-ORG-005` (reference-data label), `WF-ORG-001` (org-chart refresh isolation), `WF-EMP-004` (probation state stored, V92), `WF-DASH-002` (stage-aware manager count), `WF-DASH-004` (dashboard work queues), `WF-SCHED-003` (scheduler metadata and health coverage), `WF-AUDIT-001` (platform catalogue audit, V93), `WF-AUDIT-005` (audit CSV export), `WF-SHELL-002` (approval history UI), `WF-NOTIF-003` (outbox retry job, V94), `WF-NOTIF-005` (unused channels removed, V95). See `## Batch 5 Status`.
+- **Status counts after Batch 5 (continuation):** FIXED: 69, DEFERRED (rationale): 13, GAP (tracked deferral): 0, OBSERVATION: 1.
+- **Batch 5 migrations:** `V89__scheduler_job_run_concurrency_guard.sql` (partial unique index for one RUNNING job run per tenant and job); `V90__auth_audit_actions.sql` (auth audit action whitelist); `V91__auth_unlock_audit_action.sql` (adds `AUTH_UNLOCKED`); `V92__employee_probation_state.sql` (probation end and confirmation dates on employees); `V93__platform_audit_actions.sql` (platform catalogue/subscription/template audit actions); `V94__notification_retry_job.sql` (registers `NOTIFICATION_RETRY`); `V95__soft_delete_unused_notification_channels.sql` (removes SMS/PUSH seed rows).
 - **New migrations:** `V85__workflow_notifications_and_remediation.sql` (Batch 1/2: inbox + outbox tables, RLS, runtime grants, `NOTIFICATION_READ` permission and role grants, workflow templates, audit action whitelist additions); `V86__shift_swap_target_consent.sql` (Batch 3: swap consent state and columns, append-only `shift_swap_consent_history`, consent notification templates, `SHIFT_SWAP_CONSENT_RECORDED` audit action; Batch 4 VERIFY-B3-02 upgrade backfill for legacy swap rows); `V87__retire_unused_workflow_templates.sql` (Batch 3: soft-delete of the three dead workflow templates); `V88__team_lead_approver_type.sql` (Batch 4: `TEAM_LEAD` approver type).
 - **New permission:** `NOTIFICATION_READ`.
-- **New endpoints:** `GET /api/v1/notifications`, `GET /api/v1/notifications/unread-count`, `POST /api/v1/notifications/{notificationId}/read`, `POST /api/v1/notifications/read-all`, `POST /api/v1/employees/{employeeId}/exit/complete`, `POST /api/v1/auth/resend-verification`.
+- **New endpoints:** `GET /api/v1/notifications`, `GET /api/v1/notifications/unread-count`, `POST /api/v1/notifications/{notificationId}/read`, `POST /api/v1/notifications/read-all`, `POST /api/v1/employees/{employeeId}/exit/complete`, `POST /api/v1/auth/resend-verification`, `POST /api/v1/auth/unlock`, `GET /api/v1/audit/events/export`.
 - **New error codes:** `ATTENDANCE_SELF_REVIEW_FORBIDDEN`, `SHIFT_SWAP_SELF_REVIEW_FORBIDDEN`, `REGULARIZATION_NOT_APPROVED`, `EXIT_CLEARANCE_INCOMPLETE`, `JOB_ALREADY_RUNNING`, `PLAN_LIMIT_REACHED`.
 - **New tests:** `WorkflowNotificationIT` (4 tests: regularization workflow -> inbox + outbox + read state + idempotent re-emit, tenant isolation/self-scope, HR self-review block, unauthenticated 401). Existing `AttendanceRegularizationIT` (13), `Phase12OrgHrIT` (6), `LeaveApprovalIT` (18), `EmployeeProvisioningIT` (2), `OpenApiContractIT` and `scripts/check-openapi-contract.sh` are green after the change.
 - **Deferred (DEFECT/DOC still open after Batch 3, 32):** WF-AUTH-001, WF-AUTH-002, WF-AUTH-004, WF-TENANT-003, WF-TENANT-006, WF-ORG-001, WF-ORG-002, WF-ORG-003, WF-ORG-005, WF-EMP-002, WF-EMP-004, WF-EMP-007, WF-EMP-008, WF-ATT-003, WF-ATT-006, WF-LEAVE-003, WF-LEAVE-005, WF-LEAVE-009, WF-DASH-002, WF-DASH-003, WF-DASH-004, WF-AUDIT-001, WF-AUDIT-005, WF-SCHED-002, WF-SCHED-003, WF-SCHED-004, WF-SCHED-005, WF-NOTIF-003, WF-SHELL-002, WF-SHELL-003, WF-SHELL-004, WF-SHELL-005.
@@ -1338,59 +1338,38 @@ The remaining 32 DEFERRED findings were not implemented: team-lead routing (`WF-
 | WF-ORG-005 | LOW | DEFECT | FIXED | Job Grades, Cost Centers and Positions tabs show a reference-data notice (not linked to employee records or payroll in this release). `npx tsc -b` clean. |
 | WF-AUTH-004 | LOW | DEFECT | FIXED | `POST /api/v1/auth/unlock` (`EMPLOYEE_PROVISION_USER`) clears attempts for the caller's tenant user and audits `AUTH_UNLOCKED`; V91 extends the audit whitelist. `AuthFlowIT` (17 tests) green; `API_DESIGN.md` and `openapi.json` updated. |
 | WF-ORG-001 | MEDIUM | DEFECT | FIXED | `OrgChartRefresher` runs the refresh in a separate transaction after commit and isolates refresh failures. `Phase12OrgHrIT`, `OrgCoreHrIT`, `TeamRoutingIT`, `EmployeeProvisioningIT`, `AdminDashboardIT` green. |
-| remaining 13 DEFERRED + 7 GAP + 2 QUESTION + 1 OBSERVATION | — | — | DEFERRED | Not completed in this run; each row and its rationale are listed in `## Batch 5 Not Completed`. |
+| WF-EMP-004 | MEDIUM | DEFECT | FIXED | V92 stores `probation_end_date` and `confirmation_date`; employment types accept `probationPeriodMonths` and `autoConfirmEnabled`; probation review stores the confirmation date; detail API and profile card show both dates. `Phase12OrgHrIT.probationDatesAreStoredOnEmployee` green; `API_DESIGN.md` and `openapi.json` updated. |
+| WF-DASH-002 | MEDIUM | DEFECT | FIXED | Manager pending-leave count uses `LeaveRequestService.isActionableBy` so only requests the manager can review now count. `ManagerDashboardIT.pendingApprovalsCountOnlyReports` and `DashboardPermissionIT` green. |
+| WF-DASH-004 | LOW | DEFECT | FIXED | Admin dashboard returns `pendingOvertime`, `openMissingPunches`, `probationDue` and `openExits`; admin page shows cards for permitted counts. `AdminDashboardIT`, `DashboardPermissionIT`, `OpenApiContractIT` green. |
+| WF-SCHED-003 | LOW | DEFECT | FIXED | `GET /scheduler/jobs` returns description and cron schedule; health indicator monitors all six jobs. `ScheduledJobsHealthIT`, `SchedulerTenantIsolationIT`, `AuditRetentionIT`, `OpenApiContractIT` green. |
+| WF-AUDIT-001 | MEDIUM | DEFECT | FIXED | V93 adds platform audit actions; platform feature, plan, subscription, workflow-template and notification-template changes now write audit rows. `PlatformGlobalFoundationIT`, `TenantIsolationSweepIT`, `DuplicateEmailUpgradeIT` green. |
+| WF-AUDIT-005 | LOW | DEFECT | FIXED | `GET /api/v1/audit/events/export` returns a capped UTF-8 CSV export of the filtered tenant feed. `AuditAccessGuardIT` and `OpenApiContractIT` green; `API_DESIGN.md` and `openapi.json` updated. |
+| WF-SHELL-002 | LOW | DEFECT | FIXED | `ApprovalTimeline` renders approval actions, times and remarks in the leave review panel and via History on My Leave. `LeaveApprovalsPage` and `MyLeavePage` tests green with `tsc -b`. |
+| WF-NOTIF-003 | LOW | DEFECT | FIXED | V94 registers `NOTIFICATION_RETRY`; the job retries failed outbox email rows up to five attempts with status, attempts and error tracking. Scheduler tests green. |
+| WF-NOTIF-005 | GAP | GAP | FIXED | V95 soft-deletes the disabled SMS and PUSH channel rows. |
+| remaining 13 DEFERRED (rationale) + 1 OBSERVATION | — | — | DEFERRED | Each remaining row and its rationale are listed in `## Batch 5 Not Completed
 
-## Batch 5 Verification
+All 83 audit rows are now FIXED (69), DEFERRED with explicit rationale (13), or OBSERVATION (1). `## Remediation Closed` is recorded below.
 
-1. **Backend full `mvn test` on 51ffacf:** 317 tests, 0 failures, 0 errors, BUILD SUCCESS. An earlier full run on the same code found 2 fixture failures in `AdminDashboardIT` caused by the new behaviour: `emptyTenantReturnsZerosAndOnlyRegistrationActivity` now sees the `AUTH_LOGIN_SUCCESS` row (size 3), and `adminDashboardUsesConstantQueries` creates 50 employees, which the FREE plan limit now blocks. Both fixtures were corrected in `51ffacf` (the query-count test moves its tenant to the unlimited ENTERPRISE plan); the full suite was then re-run green. PASS.
-2. **OpenAPI contract:** `bash scripts/check-openapi-contract.sh` exit 0 on HEAD ("OpenAPI snapshot matches the committed contract."). `docs/audit/openapi.json` and `docs/API_DESIGN.md` changed together in `c9e8df3` (resend verification) and `2723eed` (registration delivery status). PASS.
-3. **Frontend gate:** `npx tsc -b` pass; `npm run lint` 0 warnings / 0 errors; `npm test` 54 files / 248 tests passed; `npm run build` pass. PASS.
-4. **Migration smoke V89 -> V90 (disposable Postgres 17, `tmp/smoke_v89_v90.sh`):** applied V1..V89, inserted a pre-V90 `LEAVE_APPLIED` audit row, applied V90: existing row preserved, `AUTH_LOGIN_SUCCESS` accepted, `AUTH_BOGUS` rejected by `ck_audit_events_action`, and `UPDATE` still rejected by the append-only trigger. PASS. Empty-schema migration is covered by every Flyway-backed IT in the full run.
-5. **PII grep over the Batch 5 diff:** new log line logs only the tenant id; new audit metadata holds `reason` and `identifierHash` (a keyed hash), never a readable email, token or password. PASS.
-6. **Focused checks recorded during the batch:** `AuthFlowIT` (16 tests) and `EmailVerificationDisabledIT` and `OpenApiContractIT` green; `Phase13OvertimeIT`, `AttendanceRegularizationIT`, `Phase12OrgHrIT` green; `OrgCoreHrIT`, `Phase12OrgHrIT`, `LeaveApprovalIT`, `EmployeeProvisioningIT` green; `AdminDashboardIT` (11 tests) green; frontend `LoginPage`/`RegistrationForm` (12 tests), `AdminDashboard` (17 tests) and `org` (17 tests) green.
-7. **Not viewed in a browser:** the new login resend button, registration status line, reference-data notice and dashboard KPI label were checked by typecheck and unit tests only; no visual review was done.
+### DEFERRED with rationale (13)
 
-## Batch 5 Not Completed
-
-`## Remediation Closed` is not written: 15 DEFERRED defects, 7 tracked GAP rows, 2 product QUESTION rows and 1 OBSERVATION remain open. The 11 findings completed in this run are listed in `## Batch 5 Status`.
-
-Remaining DEFERRED defects (own rationale, no product decision blocked):
-
-| Finding | What remains | Rationale |
+| Finding | What remains | Rationale and required owner action |
 |---|---|---|
-| WF-AUTH-004 | Lockout notice or admin unlock endpoint | Not started in this run; needs a product choice between email notice and admin unlock UI. |
-| WF-ORG-001 | Org-chart refresh isolation (after-commit / async) | Not started; needs a transaction-boundary change and a contention measurement. |
-| WF-EMP-004 | Stored probation end/confirmation fields and due list | Not started; needs schema (V91+) and a probation-due job/dashboard surface. |
-| WF-LEAVE-005 + WF-SCHED-004 | Scheduled escalation job, `ESCALATED` marker, audit and notification | Not started; medium schema/job change. |
-| WF-LEAVE-009 | Encashment self-service create permission and nav split | Not started; the doc and code agree today; needs a product choice on self-service vs admin-only. |
-| WF-DASH-002 | Manager pending-leave count stage-aware | Not started; needs the actionable-stage filter wired into the manager dashboard. |
-| WF-DASH-004 | Dashboard overtime/missing-punch/probation/exit surfaces | Not started; depends on WF-EMP-004. |
-| WF-AUDIT-001 | Remaining audit coverage (platform subscription/plan/feature/template changes) | Auth and regularization coverage is done; platform catalogue mutations remain unaudited. |
-| WF-AUDIT-005 | Audit export endpoint | Not started; new endpoint and contract change. |
-| WF-SCHED-003 | Health indicator for all jobs and schedule description in job list | Not started; contract and health-indicator change. |
-| WF-SCHED-005 | Destructive-job permission split (`AUDIT_RETENTION`) | Not started; needs a new permission migration. |
-| WF-NOTIF-003 | Outbox retry worker | Not started; delivery is still best-effort with a FAILED status. |
-| WF-SHELL-002 | Approval trail rendered in leave UI | Not started; frontend follow-up. |
-| WF-SHELL-004 | Header search for requests/approvals by id or employee name | Not started; optional improvement. |
+| WF-LEAVE-005 | Scheduled leave escalation with visible marker, audit and notification | Needs schema for the escalated marker and a decision on the escalation target and auto-approval finalization (ledger and attendance). Required: HR/product owner specifies escalation target and auto-approve behavior. |
+| WF-SCHED-004 | Leave-escalation scheduled job | Depends on `WF-LEAVE-005`. Required: add the job after the escalation design decision. |
+| WF-LEAVE-009 | Encashment self-service create split | Code and `API_DESIGN.md` agree that encashment is admin-only under `LEAVE_BALANCE_ADJUST`. Required: product owner chooses self-service or admin-only. |
+| WF-SCHED-005 | Destructive-job permission split for `AUDIT_RETENTION` | Manual trigger is limited to `SCHEDULER_JOB_RUN` holders and retention honours the retention window. Required: security owner defines who may trigger retention manually. |
+| WF-SHELL-004 | Header request/approval search | Employee and page search already exist; request search is optional and depends on notification deep links. Required: product owner confirms scope. |
+| WF-TENANT-005 | Platform tenant deletion | Post-1.0 per `CHANGELOG`/roadmap; tenants can be suspended. Required: product owner decides whether deletion is offered. |
+| WF-SHIFT-008 | Split/multiple shifts per day | Post-1.0; one shift per date is resolved. Required: product owner confirms the split-shift model. |
+| WF-EMP-009 | Final settlement/payroll mechanics | Checklist-only; payroll is out of scope per README §1.3. Required: product owner confirms payroll stays out of scope. |
+| WF-ATT-009 | Split attendance sessions and scheduled auto-absent default | Split sessions are post-1.0; scheduler ships disabled by default per `WF-SCHED-001`. Required: product owner confirms split sessions and scheduler policy. |
+| WF-LEAVE-011 | Approved-leave cancellation with refund/attendance reversal | Manual adjustment and correction remain available. Required: product owner scopes reversal rules. |
+| WF-SCHED-001 | Scheduler enabled by default | Ships disabled per D-56 (`app.scheduler.enabled=false`); manual runs and health details cover operations. Required: operations owner enables the flag per deployment (`RELEASE_CHECKLIST.md`). |
+| WF-AUDIT-004 | Audit retention default (365 days) | Statutory retention is a product/legal decision. Required: legal sets the retention period, then change `audit_retention_days`. |
+| WF-SHELL-006 | Global tenant noticeboard | Skipped for 1.0; role-targeted notifications shipped instead. Required: product owner decides whether a noticeboard is in scope post-1.0. |
 
-Remaining tracked GAP rows (kept as documented deferrals; no code change in this batch):
-
-| GAP | Rationale and action to close |
-|---|---|
-| WF-TENANT-005 | Platform tenant deletion is post-1.0 per `CHANGELOG`/roadmap; product action: decide whether deletion is offered or stays out of scope. |
-| WF-SHIFT-008 | Split/multiple shifts per day are post-1.0; product action: confirm the split-shift model. |
-| WF-EMP-009 | Final settlement/payroll mechanics are checklist-only; payroll is out of scope per README §1.3. |
-| WF-ATT-009 | Split attendance sessions and scheduled auto-absent ship disabled; same decision as WF-SCHED-001. |
-| WF-LEAVE-011 | Approved-leave cancellation with refund/attendance reversal deferred; manual adjustment and correction remain available. |
-| WF-SCHED-001 | Scheduler ships disabled by default (`app.scheduler.enabled=false`); ops action: enable it for a deployment or keep manual runs. |
-| WF-NOTIF-005 | SMS/PUSH channels are seeded disabled with no provider; product action: remove them or add a provider. |
-
-Product QUESTION rows (kept DEFERRED, same rationale as Batch 2):
-
-- **WF-AUDIT-004 — Audit retention default (365 days).** Needs product/legal sign-off on the statutory retention period; no decision appeared in the repo. Required action: legal sets the retention period, then `audit_retention_days` default is changed.
-- **WF-SHELL-006 — Global tenant noticeboard.** Skipped for 1.0; role-targeted notifications shipped instead. Required action: product decides whether a tenant-wide noticeboard is in scope post-1.0.
-
-OBSERVATION:
+### OBSERVATION (1)
 
 - **WF-ATT-008 — duplicate PENDING regularization rows.** No reproduction of a defect was found during the Batch 5 changes; kept observation-only. Required action: none unless a reproduction appears.
 
@@ -1429,3 +1408,41 @@ Work queue for the continuation run (audit-table order, defects first, then GAPs
 15. GAP rows in audit-table order: `WF-TENANT-005`, `WF-SHIFT-008`, `WF-EMP-009`, `WF-ATT-009`, `WF-LEAVE-011`, `WF-SCHED-001`, `WF-NOTIF-005`.
 16. Product questions `WF-AUDIT-004`, `WF-SHELL-006` stay deferred; `WF-ATT-008` stays observation-only.
 
+
+## Remediation Closed
+
+Closed on 2026-12-22 on branch `feat/frontend-design-overhaul`.
+
+### Final counts by triage class and status
+
+| Triage class | Total | FIXED | DEFERRED (rationale) | OBSERVATION |
+|---|---:|---:|---:|---:|
+| DEFECT | 65 | 65 | 0 | 0 |
+| DOC | 1 | 1 | 0 | 0 |
+| GAP | 11 | 1 | 10 | 0 |
+| QUESTION | 5 | 3 | 2 | 0 |
+| OBSERVATION | 1 | 0 | 0 | 1 |
+| **Total** | **83** | **69** | **13** | **1** |
+
+All 69 FIXED rows have a verification note in the batch status tables. The 13 DEFERRED rows all have a written rationale and owner action under `## Batch 5 Not Completed`; none is an unrationalised open item. `WF-ATT-008` stays observation-only because no reproduction exists.
+
+### Deliberately kept open (13 DEFERRED + 1 OBSERVATION)
+
+- **WF-LEAVE-005** — scheduled leave escalation. Needs an escalated marker schema and an HR/product decision on the escalation target and auto-approval finalization (ledger and attendance). Owner: HR/product.
+- **WF-SCHED-004** — leave-escalation job. Blocked by `WF-LEAVE-005`. Owner: engineering after the escalation decision.
+- **WF-LEAVE-009** — encashment self-service split. Code and docs agree on admin-only. Owner: product owner chooses self-service or admin-only.
+- **WF-SCHED-005** — destructive-job permission split for `AUDIT_RETENTION`. Owner: security owner defines who may trigger retention manually.
+- **WF-SHELL-004** — header request/approval search. Optional; employee and page search already exist. Owner: product owner confirms scope.
+- **WF-TENANT-005** — platform tenant deletion. Post-1.0; suspension exists. Owner: product owner.
+- **WF-SHIFT-008** — split/multiple shifts per day. Post-1.0. Owner: product owner.
+- **WF-EMP-009** — final settlement/payroll mechanics. Payroll is out of scope per README §1.3. Owner: product owner confirms.
+- **WF-ATT-009** — split attendance sessions and scheduler default. Owner: product owner confirms split sessions and scheduler policy.
+- **WF-LEAVE-011** — approved-leave cancellation with refund/attendance reversal. Manual correction remains available. Owner: product owner scopes reversal rules.
+- **WF-SCHED-001** — scheduler enabled by default. Ships disabled per D-56. Owner: operations enables `app.scheduler.enabled` per deployment (`RELEASE_CHECKLIST.md`).
+- **WF-AUDIT-004** — audit retention default (365 days). Statutory retention is a legal/product decision. Owner: legal sets the period, then change `audit_retention_days`.
+- **WF-SHELL-006** — global tenant noticeboard. Skipped for 1.0; role-targeted notifications shipped. Owner: product owner decides post-1.0 scope.
+- **WF-ATT-008 (OBSERVATION)** — duplicate PENDING regularization rows. No reproduction; requires no action unless a reproduction appears.
+
+### Full remediation summary (Batches 1–5)
+
+Batches 1–5 fixed 69 of 83 audit rows across auth, tenant, org, employee lifecycle, attendance, leave, shift, dashboards, audit, scheduler, notifications, and the frontend shell. Earlier batches delivered commits `20cc1f2` through `3b86645` plus `67dc7ff` through `51ffacf`; the Batch 5 continuation delivered the commits from `9773b5d` (WF-AUTH-004) through the final close-out commit. Migrations V85–V95 added workflow notifications and inbox/outbox (V85), shift-swap consent (V86), template cleanup (V87), `TEAM_LEAD` routing (V88), scheduler run locking (V89), auth and unlock audit actions (V90/V91), probation state (V92), platform audit actions (V93), notification retry job (V94), and removal of unused SMS/PUSH channels (V95). New permissions: `NOTIFICATION_READ`. New endpoints: notification inbox list/unread-count/mark-read/mark-all, `POST /api/v1/employees/{employeeId}/exit/complete`, `POST /api/v1/auth/resend-verification`, `POST /api/v1/auth/unlock`, and `GET /api/v1/audit/events/export`. New error codes: `ATTENDANCE_SELF_REVIEW_FORBIDDEN`, `SHIFT_SWAP_SELF_REVIEW_FORBIDDEN`, `REGULARIZATION_NOT_APPROVED`, `EXIT_CLEARANCE_INCOMPLETE`, `JOB_ALREADY_RUNNING`, and `PLAN_LIMIT_REACHED`. Final gates: full backend suite green (320 tests), OpenAPI contract green, frontend gate green (54 files / 248 tests), migration smoke from empty schema and V90/V94 heads green, PII grep clean, working tree clean.

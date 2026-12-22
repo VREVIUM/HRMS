@@ -97,6 +97,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Batch 5 remediation close-out:** 69 findings are fixed, 13 remain deferred
+  with written rationale and owner action, and 1 observation stays open without a
+  reproduction. V92–V95 add probation state, platform audit actions, the
+  notification retry job, and removal of unused SMS/PUSH channels. See
+  `docs/audit/WORKFLOW_AUDIT.md` (`## Remediation Closed`).
 - **Email outbox retry (Batch 5, WF-NOTIF-003):** the new `NOTIFICATION_RETRY`
   job retries failed workflow email outbox rows up to five attempts and records
   delivery status and errors.
