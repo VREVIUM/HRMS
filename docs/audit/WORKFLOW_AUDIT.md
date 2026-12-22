@@ -1057,7 +1057,7 @@ This batch fixed the notification foundation and a focused set of correctness de
 | WF-EMP-005 | MEDIUM | DEFECT | FIXED (20cc1f2) | DELETE now removes login access and audits EMPLOYEE_DELETED instead of EMPLOYEE_DEACTIVATED. |
 | WF-EMP-006 | MEDIUM | DEFECT | FIXED (20cc1f2) | Exit initiate/complete, lifecycle events, provisioning/deprovisioning emit notifications. |
 | WF-EMP-007 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
-| WF-EMP-008 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
+| WF-EMP-008 | LOW | DEFECT | FIXED (Batch 4, verified) | Verified: V48 has partial unique index `uq_emp_exit_process_tenant_employee_open` (one non-deleted exit process per employee) and `EmployeeExitService.initiate` checks `findOpenByEmployee` and returns `409 EXIT_ALREADY_INITIATED`; `Phase12OrgHrIT` duplicate test passes. No code change. |
 | WF-EMP-009 | GAP | GAP | GAP (tracked deferral) | Documented deferral; pointer recorded in the module section. Not in this batch. |
 | WF-SHIFT-001 | HIGH | DEFECT | FIXED (a542f25) | V86 adds target consent state (`AWAITING_TARGET_CONSENT`/`DECLINED`), accept/decline endpoints, append-only consent history, `SHIFT_SWAP_CONSENT_RECORDED` audit, notifications, and a consent guard on review. |
 | WF-SHIFT-002 | MEDIUM | DEFECT | FIXED (20cc1f2) | Requester cannot review own swap (403 SHIFT_SWAP_SELF_REVIEW_FORBIDDEN), including HR role holders. |
@@ -1134,8 +1134,8 @@ This batch fixed the notification foundation and a focused set of correctness de
 - **FIXED Batch 1:** 22 (commit `20cc1f2`), plus GAP-01 frontend in Batch 2 (`3e3df51`).
 - **FIXED Batch 2 (audit table):** 4 findings (`WF-SHELL-001`, `WF-DASH-001`, `WF-DASH-006`, `WF-TENANT-007`) and one new verification finding (`VERIFY-B1-01`, `35d9bf4`).
 - **FIXED Batch 3 (audit table):** 15 findings: `WF-SHIFT-001`, `WF-SHIFT-003`, `WF-SHIFT-004`, `WF-SHIFT-005`, `WF-SHIFT-006`, `WF-SHIFT-009`, `WF-LEAVE-004`, `WF-LEAVE-006`, `WF-LEAVE-010` (`a542f25`); `WF-LEAVE-007`, `WF-ATT-007` (`ce1c070`); verified-without-code-change: `WF-ORG-004`, `WF-LEAVE-012`, `WF-DASH-005`, `WF-AUDIT-003`.
-- **FIXED Batch 4 (audit table):** 4 findings so far: `WF-ORG-002`, `WF-ORG-003`, `WF-LEAVE-003` (team-lead routing, V88) and `WF-EMP-002` (lifecycle effects). See `## Batch 4 Status`.
-- **Status counts after Batch 4 (in progress):** FIXED: 45, DEFERRED (next batch): 28, DEFERRED (rationale): 2, GAP (tracked deferral): 7, OBSERVATION: 1.
+- **FIXED Batch 4 (audit table):** 5 findings so far: `WF-ORG-002`, `WF-ORG-003`, `WF-LEAVE-003` (team-lead routing, V88), `WF-EMP-002` (lifecycle effects) and `WF-EMP-008` (verified: open-exit unique index and check). See `## Batch 4 Status`.
+- **Status counts after Batch 4 (in progress):** FIXED: 46, DEFERRED (next batch): 27, DEFERRED (rationale): 2, GAP (tracked deferral): 7, OBSERVATION: 1.
 - **New migrations:** `V85__workflow_notifications_and_remediation.sql` (Batch 1/2: inbox + outbox tables, RLS, runtime grants, `NOTIFICATION_READ` permission and role grants, workflow templates, audit action whitelist additions); `V86__shift_swap_target_consent.sql` (Batch 3: swap consent state and columns, append-only `shift_swap_consent_history`, consent notification templates, `SHIFT_SWAP_CONSENT_RECORDED` audit action; Batch 4 VERIFY-B3-02 upgrade backfill for legacy swap rows); `V87__retire_unused_workflow_templates.sql` (Batch 3: soft-delete of the three dead workflow templates); `V88__team_lead_approver_type.sql` (Batch 4: `TEAM_LEAD` approver type).
 - **New permission:** `NOTIFICATION_READ`.
 - **New endpoints:** `GET /api/v1/notifications`, `GET /api/v1/notifications/unread-count`, `POST /api/v1/notifications/{notificationId}/read`, `POST /api/v1/notifications/read-all`, `POST /api/v1/employees/{employeeId}/exit/complete`.
@@ -1294,7 +1294,8 @@ Scope: team-lead routing and org-chart scope (WF-ORG-002, WF-ORG-003, WF-LEAVE-0
 | WF-LEAVE-003 | HIGH | DEFECT | FIXED | New `TEAM_LEAD` approver type (V88) matched against the active team lead; `approverLabel` shows the lead name; `WorkflowNotifier.notifyReviewers` adds team leads to the existing `LEAVE_APPROVAL_PENDING` recipients; on submit an unassigned first stage order is skipped to the next resolvable stage, and when nothing resolves HR keeps the existing override path. |
 | WF-ORG-003 | MEDIUM | DEFECT | FIXED | `OrgChartService` scopes `GET /org/chart` to self + reporting subtree + led-team members unless the caller holds tenant-wide `EMPLOYEE_READ`; out-of-scope `rootEmployeeId` returns 404. Documented in `docs/API_DESIGN.md`. |
 | WF-EMP-002 | HIGH | DEFECT | FIXED | Lifecycle events now change the employee record: `TRANSFER` (department, work location, reporting manager), `PROMOTION`/`DEMOTION` (designation, department, reporting manager) and `REHIRE` (`TERMINATED` -> `ACTIVE`). Changes are validated against tenant references and the manager chain, written to employee history, audited with `appliedEffects`, and refresh the org chart. Covered by `Phase12OrgHrIT.lifecycleEventsApplyEmployeeMasterChanges` (log-only `newValues` without id keys stays valid). |
-| remaining 28 DEFERRED + 7 GAP + 2 QUESTION + 1 OBSERVATION | — | — | DEFERRED | Not started in this run. See `## Batch 4 Plan` for the order. |
+| WF-EMP-008 | LOW | DEFECT | FIXED (verified) | One open exit process per employee: V48 partial unique index plus the existing `409 EXIT_ALREADY_INITIATED` check. No code change. |
+| remaining 27 DEFERRED + 7 GAP + 2 QUESTION + 1 OBSERVATION | — | — | DEFERRED | Not started in this run. See `## Batch 4 Plan` for the order. |
 
 ### Batch 4 Verification
 
@@ -1303,6 +1304,7 @@ Scope: team-lead routing and org-chart scope (WF-ORG-002, WF-ORG-003, WF-LEAVE-0
 - `Phase12OrgHrIT` re-run after WF-EMP-002: 7 tests green, including the new lifecycle-effects test.
 - `bash scripts/check-openapi-contract.sh` green; the leave workflow request has no enum pattern in the OpenAPI snapshot, so `openapi.json` is unchanged.
 - Not run for Batch 4 yet: full `mvn test`, frontend gate, V87->V88 migration smoke, PII grep.
+- Note: V88 was used for the `TEAM_LEAD` approver type (schema needed for the check constraint) rather than for the scheduler in §2C; the next schema change must use V89. The scheduler work is not started.
 
 ### Batch 3 Not Completed
 
