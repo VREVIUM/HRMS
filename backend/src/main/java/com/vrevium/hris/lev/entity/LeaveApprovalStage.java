@@ -24,6 +24,7 @@ public class LeaveApprovalStage extends BaseTenantEntity {
     public static final String APPROVER_HR = "HR";
     public static final String APPROVER_DESIGNATION = "DESIGNATION";
     public static final String APPROVER_USER_GROUP = "USER_GROUP";
+    public static final String APPROVER_TEAM_LEAD = "TEAM_LEAD";
 
     @Id
     @Column(name = "stage_id", nullable = false, updatable = false)

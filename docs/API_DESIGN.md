@@ -1439,8 +1439,9 @@ Preview response:
 
 Request list scoping: a self-only reader sees own requests, `LEAVE_REQUEST_READ`
 sees the whole tenant, and `LEAVE_REQUEST_READ_TEAM` sees direct and indirect
-reports. When `employeeId` is supplied, the caller must hold object access to
-that employee. The `status` filter accepts `PENDING`, `APPROVED`, `REJECTED`, or
+reports plus the members of the teams the caller leads (`org_teams`,
+`org_team_members`; WF-ORG-002, WF-LEAVE-003). When `employeeId` is supplied,
+the caller must hold object access to that employee. The `status` filter accepts `PENDING`, `APPROVED`, `REJECTED`, or
 `CANCELLED`. List sorting is `appliedAt DESC, createdAt DESC`. Request detail
 wraps the request and its approval trail:
 
@@ -2392,7 +2393,7 @@ tenant-scoped by RLS. A resource in another tenant always resolves to `404 NOT_F
 | PUT | `/org/positions/{id}` | `ORG_POSITION_WRITE` | `FILLED` requires an incumbent |
 | PUT | `/org/positions/{id}/incumbent` | `ORG_POSITION_WRITE` | `{ "employeeId": "…" }`; `null` vacates |
 | DELETE | `/org/positions/{id}` | `ORG_POSITION_WRITE` | Vacate a filled position first |
-| GET | `/org/chart` | `ORG_CHART_READ` | Optional `rootEmployeeId`; tree of `OrgChartNode` |
+| GET | `/org/chart` | `ORG_CHART_READ` | Optional `rootEmployeeId`; tree of `OrgChartNode`. Tenant-wide for callers with `EMPLOYEE_READ` (HR Admin, Tenant Admin). Other callers (for example `MANAGER`) see only their own node, their reporting subtree and the members of the teams they lead; an out-of-scope `rootEmployeeId` returns `404` (WF-ORG-003) |
 | GET | `/employees/{employeeId}/hierarchy?depth=3` | `EMPLOYEE_READ*` | Ancestors and descendants |
 
 ### Employee subresources
@@ -2488,11 +2489,20 @@ the caller's tenant through RLS; an id from another tenant returns `404`.
 | PUT | `/leave/policies/{id}/workflow` | `LEAVE_POLICY_WRITE` | Creates a new workflow version (`version + 1`, new `workflowId`) with the supplied stages and retires the previous version; the previous version's rows and stages are kept for in-flight requests |
 
 Stage fields: `stageOrder`, `stageName`, `approverType`
-(`MANAGER`, `SKIP_LEVEL`, `HR`, `DESIGNATION`, `USER_GROUP`), `approverConfig`,
-`isMandatory`, `escalationHours`, `autoApproveOnEscalation`. A policy created
-with `requiresHrFinalApproval` gets the two-stage manager -> HR default; other
-policies get one manager stage. Requests are deducted from the ledger only when
-the final mandatory stage approves.
+(`MANAGER`, `SKIP_LEVEL`, `HR`, `DESIGNATION`, `USER_GROUP`, `TEAM_LEAD`),
+`approverConfig`, `isMandatory`, `escalationHours`, `autoApproveOnEscalation`.
+A policy created with `requiresHrFinalApproval` gets the two-stage manager -> HR
+default; other policies get one manager stage. Requests are deducted from the
+ledger only when the final mandatory stage approves.
+
+**WF-ORG-002 / WF-LEAVE-003 (team-lead routing):** `TEAM_LEAD` stages accept the
+active team lead of the request employee. A team lead is `org_teams.lead_employee_id`
+or an open `LEAD` membership on an active team. `LEAVE_REQUEST_READ_TEAM` and
+`ATTENDANCE_TEAM_READ` scopes include the members of teams the caller leads
+alongside the reporting chain. On submit, the request starts at the first stage
+order that has a resolvable approver (an unassigned manager stage is skipped to
+the next stage); when no stage resolves, HR still receives
+`LEAVE_APPROVAL_PENDING` and can act with `LEAVE_REQUEST_OVERRIDE`.
 
 **WF-LEAVE-004 (workflow versioning):** a request is pinned to the workflow
 version resolved at submit time through its `workflow_id`. Editing a policy's

@@ -5,6 +5,7 @@ import com.vrevium.hris.emp.repository.EmployeeRepository;
 import com.vrevium.hris.exception.BusinessException;
 import com.vrevium.hris.lev.config.LeaveProperties;
 import com.vrevium.hris.lev.validation.LeaveValidation;
+import com.vrevium.hris.org.service.TeamLeadLookup;
 import com.vrevium.hris.security.AuthenticatedUser;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -43,10 +44,13 @@ public class LeaveAccessGuard {
 
     private final EmployeeRepository employeeRepository;
     private final LeaveProperties properties;
+    private final TeamLeadLookup teamLeadLookup;
 
-    public LeaveAccessGuard(EmployeeRepository employeeRepository, LeaveProperties properties) {
+    public LeaveAccessGuard(EmployeeRepository employeeRepository, LeaveProperties properties,
+                            TeamLeadLookup teamLeadLookup) {
         this.employeeRepository = employeeRepository;
         this.properties = properties;
+        this.teamLeadLookup = teamLeadLookup;
     }
 
     public Employee requireSelf(AuthenticatedUser principal) {
@@ -150,6 +154,9 @@ public class LeaveAccessGuard {
                 .orElseThrow(() -> forbidden("No employee profile is linked to this account"));
         Set<UUID> ids = new HashSet<>();
         collectReports(self.getEmployeeId(), ids, 0);
+        // WF-ORG-002 / WF-LEAVE-003: team scope is the reporting chain plus the
+        // members of the teams this employee leads.
+        ids.addAll(teamLeadLookup.ledMemberIds(self.getTenantId(), self.getEmployeeId()));
         return ids;
     }
 
@@ -163,6 +170,10 @@ public class LeaveAccessGuard {
         Employee self = findSelf(principal).orElse(null);
         if (self == null) {
             return false;
+        }
+        if (teamLeadLookup.isLeadOf(self.getTenantId(), self.getEmployeeId(),
+                target.getEmployeeId())) {
+            return true;
         }
         Employee cursor = managerOf(target);
         int depth = 0;

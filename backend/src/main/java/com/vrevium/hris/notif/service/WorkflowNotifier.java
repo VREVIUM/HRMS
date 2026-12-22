@@ -80,6 +80,25 @@ public class WorkflowNotifier {
                 actionUrl, placeholders);
     }
 
+    /**
+     * Notify the reviewers of a stage: reporting manager, active team leads of
+     * the employee's teams, and HR/tenant administrators (WF-LEAVE-003).
+     */
+    public void notifyReviewers(
+            UUID tenantId,
+            UUID employeeId,
+            String templateCode,
+            String entityType,
+            UUID entityId,
+            String actionUrl,
+            Map<String, String> placeholders) {
+        Set<UUID> recipients = new LinkedHashSet<>(managerUserIds(tenantId, employeeId));
+        recipients.addAll(teamLeadUserIds(tenantId, employeeId));
+        recipients.addAll(hrUserIds(tenantId));
+        notifyUsersInTenant(tenantId, recipients, templateCode, entityType, entityId,
+                actionUrl, placeholders);
+    }
+
     /** Notify the reporting manager and HR/tenant administrators (reviewers). */
     public void notifyManagersAndHr(
             UUID tenantId,
@@ -199,6 +218,46 @@ public class WorkflowNotifier {
                  WHERE e.tenant_id = ?1 AND e.employee_id = ?2
                    AND e.is_deleted = FALSE AND m.is_deleted = FALSE
                    AND COALESCE(m.tenant_user_id, u.tenant_user_id) IS NOT NULL
+                """)
+                .setParameter(1, tenantId)
+                .setParameter(2, employeeId)
+                .getResultList();
+        return toUuidSet(rows);
+    }
+
+    /** User ids of the active team leads of the teams the employee belongs to. */
+    public Set<UUID> teamLeadUserIds(UUID tenantId, UUID employeeId) {
+        if (employeeId == null) {
+            return Set.of();
+        }
+        List<?> rows = entityManager.createNativeQuery("""
+                SELECT DISTINCT COALESCE(lead.tenant_user_id, u.tenant_user_id)
+                  FROM vrmhr_org.org_teams t
+                  JOIN vrmhr_org.org_team_members m
+                    ON m.team_id = t.team_id AND m.tenant_id = t.tenant_id
+                   AND m.is_deleted = FALSE
+                   AND m.effective_from <= CURRENT_DATE
+                   AND (m.effective_to IS NULL OR m.effective_to >= CURRENT_DATE)
+                  JOIN vrmhr_emp.emp_employees lead
+                    ON lead.tenant_id = t.tenant_id
+                   AND lead.is_deleted = FALSE
+                   AND lead.employee_id <> m.employee_id
+                   AND (lead.employee_id = t.lead_employee_id
+                        OR EXISTS (
+                            SELECT 1 FROM vrmhr_org.org_team_members l
+                             WHERE l.team_id = t.team_id AND l.tenant_id = t.tenant_id
+                               AND l.employee_id = lead.employee_id
+                               AND l.role = 'LEAD' AND l.is_deleted = FALSE
+                               AND l.effective_from <= CURRENT_DATE
+                               AND (l.effective_to IS NULL OR l.effective_to >= CURRENT_DATE)))
+                  LEFT JOIN vrmhr_tenant.tenant_users u
+                    ON u.tenant_id = lead.tenant_id
+                   AND lower(u.email) = lower(lead.official_email)
+                   AND u.is_active = TRUE AND u.is_deleted = FALSE
+                 WHERE t.tenant_id = ?1
+                   AND t.is_deleted = FALSE AND t.is_active = TRUE
+                   AND m.employee_id = ?2
+                   AND COALESCE(lead.tenant_user_id, u.tenant_user_id) IS NOT NULL
                 """)
                 .setParameter(1, tenantId)
                 .setParameter(2, employeeId)

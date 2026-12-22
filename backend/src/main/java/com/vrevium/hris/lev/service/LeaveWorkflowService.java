@@ -40,7 +40,8 @@ public class LeaveWorkflowService {
             LeaveApprovalStage.APPROVER_SKIP_LEVEL,
             LeaveApprovalStage.APPROVER_HR,
             LeaveApprovalStage.APPROVER_DESIGNATION,
-            LeaveApprovalStage.APPROVER_USER_GROUP);
+            LeaveApprovalStage.APPROVER_USER_GROUP,
+            LeaveApprovalStage.APPROVER_TEAM_LEAD);
 
     private final LeaveApprovalWorkflowRepository workflowRepository;
     private final LeaveApprovalStageRepository stageRepository;

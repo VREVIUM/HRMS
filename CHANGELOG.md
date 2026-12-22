@@ -46,6 +46,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `workflowVersion`.
 - **Retired unused workflow templates (Batch 3, V87, WF-LEAVE-007 /
   WF-ATT-007):** the three Phase 11 templates no engine read are soft-deleted.
+- **Team-lead approval routing (Batch 4, V88, WF-ORG-002, WF-LEAVE-003):**
+  leave workflows accept a `TEAM_LEAD` approver type. The active team lead of
+  the request employee, taken from the existing team master and team members,
+  can approve and sees the team's pending requests and attendance in team
+  scopes. Team leads also receive the leave pending notification. A first
+  stage with no resolvable approver is skipped to the next stage on submit.
+- **Scoped org chart (Batch 4, WF-ORG-003):** `GET /api/v1/org/chart` stays
+  tenant-wide for callers with tenant-wide employee read, and is limited to
+  the caller's own node, reporting subtree and led-team members for other
+  `ORG_CHART_READ` holders (for example managers).
 
 ### Changed
 
@@ -84,7 +94,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (WF-SHIFT-004).
 - Rejecting a leave request enforces stage assignment even when the leave type
   was later deactivated or deleted (WF-LEAVE-006).
-- The duplicate-email upgrade test now expects the V87 migration head.
+- V86 now backfills legacy swap rows at upgrade: open `PENDING` requests move
+  to `AWAITING_TARGET_CONSENT`, and completed requests get
+  `consent_recorded_by` from the reviewer or last updater (VERIFY-B3-02).
+- The duplicate-email upgrade test now expects the V88 migration head.
 
 ## [1.0.0] - 2026-12-08
 
