@@ -1,5 +1,6 @@
 package com.vrevium.hris.auth.service;
 
+import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.auth.dto.LoginRequest;
 import com.vrevium.hris.auth.dto.LoginResponse;
 import com.vrevium.hris.auth.dto.MeResponse;
@@ -38,8 +39,10 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -64,6 +67,7 @@ public class AuthService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final EntityManager entityManager;
     private final EmailService emailService;
+    private final AuditService auditService;
     private final long verificationTtlHours;
     private final long passwordResetTtlMinutes;
 
@@ -83,6 +87,7 @@ public class AuthService {
             TenantAwareTransactionCallback transactionCallback,
             EntityManager entityManager,
             EmailService emailService,
+            AuditService auditService,
             @Value("${app.auth.verification-token-ttl-hours:24}") long verificationTtlHours,
             @Value("${app.auth.password-reset-token-ttl-minutes:60}") long passwordResetTtlMinutes) {
         this.jwtService = jwtService;
@@ -100,6 +105,7 @@ public class AuthService {
         this.transactionCallback = transactionCallback;
         this.entityManager = entityManager;
         this.emailService = emailService;
+        this.auditService = auditService;
         this.verificationTtlHours = verificationTtlHours;
         this.passwordResetTtlMinutes = passwordResetTtlMinutes;
     }
@@ -110,6 +116,7 @@ public class AuthService {
         String userAgent = truncate(httpRequest.getHeader("User-Agent"), 500);
 
         if (loginAttemptService.isLocked(email)) {
+            recordLockout(email);
             throw new AccountLockedException();
         }
 
@@ -122,6 +129,8 @@ public class AuthService {
                 .orElse(null);
         if (user == null) {
             loginAttemptService.recordFailure(email, ipAddress, "USER_NOT_FOUND");
+            auditService.recordAuthEvent(null, null, "AUTH_LOGIN_FAILED", "AUTH", null,
+                    authMetadata("USER_NOT_FOUND", email));
             throw new InvalidCredentialsException();
         }
 
@@ -132,11 +141,15 @@ public class AuthService {
                 || user.tenantDeleted()
                 || user.tenantStatus() != Tenant.STATUS_ACTIVE) {
             loginAttemptService.recordFailure(email, ipAddress, "ACCOUNT_INACTIVE");
+            recordTenantAuthFailure(user.tenantId(), user.tenantUserId(),
+                    "AUTH_LOGIN_FAILED", "ACCOUNT_INACTIVE", email);
             throw new InvalidCredentialsException();
         }
 
         if (!passwordEncoder.matches(request.password(), user.passwordHash())) {
             loginAttemptService.recordFailure(email, ipAddress, "BAD_PASSWORD");
+            recordTenantAuthFailure(user.tenantId(), user.tenantUserId(),
+                    "AUTH_LOGIN_FAILED", "BAD_PASSWORD", email);
             throw new InvalidCredentialsException();
         }
 
@@ -145,6 +158,8 @@ public class AuthService {
         // discover registered addresses.
         if (!user.emailVerified()) {
             loginAttemptService.recordFailure(email, ipAddress, "EMAIL_NOT_VERIFIED");
+            recordTenantAuthFailure(user.tenantId(), user.tenantUserId(),
+                    "AUTH_LOGIN_FAILED", "EMAIL_NOT_VERIFIED", email);
             throw new BusinessException(
                     HttpStatus.FORBIDDEN,
                     "EMAIL_NOT_VERIFIED",
@@ -165,6 +180,9 @@ public class AuthService {
                     userAgent,
                     ipAddress);
             refreshTokenRepository.saveAndFlush(refreshToken);
+            auditService.recordAuthEvent(user.tenantId(), user.tenantUserId(),
+                    "AUTH_LOGIN_SUCCESS", "AUTH", user.tenantUserId(),
+                    authMetadata("LOGIN", email));
             return new TenantSession(roles, permissions, rawRefreshToken);
         });
 
@@ -292,6 +310,9 @@ public class AuthService {
                 token.revoke();
                 refreshTokenRepository.saveAndFlush(token);
             }
+            auditService.recordAuthEvent(lookup.tenantId(), lookup.tenantUserId(),
+                    "AUTH_LOGOUT", "AUTH", lookup.tenantUserId(),
+                    authMetadata("LOGOUT", null));
             return null;
         });
     }
@@ -379,6 +400,9 @@ public class AuthService {
             emailVerificationRepository.saveAndFlush(verification);
             user.markEmailVerified();
             tenantUserRepository.saveAndFlush(user);
+            auditService.recordAuthEvent(verification.getTenantId(), user.getTenantUserId(),
+                    "AUTH_EMAIL_VERIFIED", "AUTH", user.getTenantUserId(),
+                    authMetadata("VERIFY_EMAIL", null));
             return true;
         });
 
@@ -436,6 +460,9 @@ public class AuthService {
             tenantUserRepository.saveAndFlush(user);
             refreshTokenRepository.revokeAllForUser(
                     user.getTenantId(), user.getTenantUserId(), Instant.now());
+            auditService.recordAuthEvent(verification.getTenantId(), user.getTenantUserId(),
+                    "AUTH_EMAIL_VERIFIED", "AUTH", user.getTenantUserId(),
+                    authMetadata("ONBOARDING", null));
             return true;
         });
 
@@ -474,6 +501,9 @@ public class AuthService {
                     TokenHasher.sha256Hex(rawToken),
                     now.plus(passwordResetTtlMinutes, ChronoUnit.MINUTES));
             passwordResetRepository.saveAndFlush(passwordReset);
+            auditService.recordAuthEvent(tenantUser.getTenantId(), tenantUser.getTenantUserId(),
+                    "AUTH_PASSWORD_RESET_REQUESTED", "AUTH", tenantUser.getTenantUserId(),
+                    authMetadata("FORGOT_PASSWORD", null));
             return new PasswordResetDispatch(tenantUser, rawToken);
         });
 
@@ -528,6 +558,9 @@ public class AuthService {
             passwordResetRepository.saveAndFlush(passwordReset);
             refreshTokenRepository.revokeAllForUser(
                     user.getTenantId(), user.getTenantUserId(), Instant.now());
+            auditService.recordAuthEvent(passwordReset.getTenantId(), user.getTenantUserId(),
+                    "AUTH_PASSWORD_RESET", "AUTH", user.getTenantUserId(),
+                    authMetadata("RESET_PASSWORD", null));
             return true;
         });
 
@@ -558,6 +591,9 @@ public class AuthService {
                 || user.getStatus() != Tenant.STATUS_ACTIVE
                 || !passwordEncoder.matches(rawPassword, user.getPasswordHash())) {
             loginAttemptService.recordFailure(email, ipAddress, "BAD_PLATFORM_CREDENTIALS");
+            auditService.recordAuthEvent(null, user.getPlatformUserId(),
+                    "AUTH_LOGIN_FAILED", "AUTH", user.getPlatformUserId(),
+                    authMetadata("BAD_PLATFORM_CREDENTIALS", email));
             throw new InvalidCredentialsException();
         }
         List<String> roles = List.of(PLATFORM_ADMIN_ROLE);
@@ -565,6 +601,9 @@ public class AuthService {
         String accessToken = jwtService.issueAccessToken(
                 user.getPlatformUserId(), null, user.getEmail(), roles, permissions);
         loginAttemptService.recordSuccess(email, ipAddress);
+        auditService.recordAuthEvent(null, user.getPlatformUserId(),
+                "AUTH_LOGIN_SUCCESS", "AUTH", user.getPlatformUserId(),
+                authMetadata("PLATFORM_LOGIN", email));
         LoginResponse response = new LoginResponse(
                 accessToken,
                 "Bearer",
@@ -577,6 +616,43 @@ public class AuthService {
         // tenant refresh-token row to persist. Their access token is short-lived
         // and they log in again when it expires.
         return new LoginResult(response, null);
+    }
+
+    private Map<String, Object> authMetadata(String reason, String email) {
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("reason", reason);
+        if (email != null) {
+            metadata.put("identifierHash", loginAttemptService.identifierHash(email));
+        }
+        return metadata;
+    }
+
+    private void recordTenantAuthFailure(
+            UUID tenantId, UUID tenantUserId, String action, String reason, String email) {
+        transactionCallback.executeInTenant(tenantId, () -> {
+            auditService.recordAuthEvent(tenantId, tenantUserId, action, "AUTH",
+                    tenantUserId, authMetadata(reason, email));
+            return null;
+        });
+    }
+
+    private void recordLockout(String email) {
+        Optional<PlatformUser> platformUser = platformUserRepository.findByEmailIgnoreCase(email);
+        if (platformUser.isPresent()) {
+            UUID platformUserId = platformUser.get().getPlatformUserId();
+            auditService.recordAuthEvent(null, platformUserId, "AUTH_LOCKED", "AUTH",
+                    platformUserId, authMetadata("ACCOUNT_LOCKED", email));
+            return;
+        }
+        AuthLookupRepository.LoginUserRow user = authLookupRepository.findLoginUser(email)
+                .orElse(null);
+        if (user != null) {
+            recordTenantAuthFailure(user.tenantId(), user.tenantUserId(),
+                    "AUTH_LOCKED", "ACCOUNT_LOCKED", email);
+            return;
+        }
+        auditService.recordAuthEvent(null, null, "AUTH_LOCKED", "AUTH", null,
+                authMetadata("ACCOUNT_LOCKED", email));
     }
 
     private void revokeAllInTenant(UUID tenantId, UUID tenantUserId) {

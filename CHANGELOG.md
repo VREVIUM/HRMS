@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Auth audit events (Batch 5, V90, WF-AUTH-001):** login success and failure,
+  account lockout, logout, email verification, verification resend and password
+  reset (request and reset) are now written to the audit log. Tenant-user
+  events are tenant-scoped; unknown-account and platform-admin events are
+  platform-scoped. Metadata holds only the reason and a keyed identifier hash.
 - **Workflow notifications and in-app inbox (V85):** tenant-scoped notification
   inbox (`notif_notifications`) and email outbox (`notif_outbox`) with
   idempotent dedupe indexes, `NOTIFICATION_READ` permission for all standard

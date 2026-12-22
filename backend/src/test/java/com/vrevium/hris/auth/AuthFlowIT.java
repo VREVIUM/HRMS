@@ -307,6 +307,76 @@ class AuthFlowIT extends AbstractPostgresIT {
     }
 
     @Test
+    void authEventsAreWrittenToTheAuditLog() {
+        Registered tenant = register("audit");
+        JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
+
+        ResponseEntity<LoginResponse> login = login(tenant.email(), PASSWORD);
+        assertThat(login.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(owner.queryForObject(
+                "SELECT COUNT(*) FROM vrmhr_audit.audit_events "
+                        + "WHERE tenant_id = ? AND action = 'AUTH_LOGIN_SUCCESS'",
+                Integer.class, tenant.tenantId())).isEqualTo(1);
+
+        assertThat(login(tenant.email(), "WrongPass#2026").getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(owner.queryForObject(
+                "SELECT COUNT(*) FROM vrmhr_audit.audit_events "
+                        + "WHERE tenant_id = ? AND action = 'AUTH_LOGIN_FAILED'",
+                Integer.class, tenant.tenantId())).isEqualTo(1);
+
+        String metadata = owner.queryForObject(
+                "SELECT safe_metadata::text FROM vrmhr_audit.audit_events "
+                        + "WHERE tenant_id = ? AND action = 'AUTH_LOGIN_FAILED'",
+                String.class, tenant.tenantId());
+        assertThat(metadata).contains("BAD_PASSWORD").contains("identifierHash");
+        assertThat(metadata).doesNotContain(tenant.email());
+
+        String cookie = refreshCookie(login);
+        ResponseEntity<Void> logout = restTemplate.exchange(
+                "/api/v1/auth/logout",
+                HttpMethod.POST,
+                new HttpEntity<>(headers(login.getBody().accessToken(), cookie)),
+                Void.class);
+        assertThat(logout.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(owner.queryForObject(
+                "SELECT COUNT(*) FROM vrmhr_audit.audit_events "
+                        + "WHERE tenant_id = ? AND action = 'AUTH_LOGOUT'",
+                Integer.class, tenant.tenantId())).isEqualTo(1);
+
+        restTemplate.exchange(
+                "/api/v1/auth/forgot-password",
+                HttpMethod.POST,
+                new HttpEntity<>(Map.of("email", tenant.email()), headers(null, null)),
+                Void.class);
+        String resetToken = capturedToken(tenant.email(), "PASSWORD_RESET");
+        ResponseEntity<Void> reset = restTemplate.exchange(
+                "/api/v1/auth/reset-password",
+                HttpMethod.POST,
+                new HttpEntity<>(
+                        Map.of("token", resetToken, "newPassword", NEW_PASSWORD),
+                        headers(null, null)),
+                Void.class);
+        assertThat(reset.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(owner.queryForObject(
+                "SELECT COUNT(*) FROM vrmhr_audit.audit_events "
+                        + "WHERE tenant_id = ? AND action = 'AUTH_PASSWORD_RESET'",
+                Integer.class, tenant.tenantId())).isEqualTo(1);
+
+        // One wrong-password login already happened above; four more reach the
+        // five-failure lockout threshold.
+        for (int attempt = 0; attempt < 4; attempt++) {
+            login(tenant.email(), "WrongPass#2026");
+        }
+        assertThat(login(tenant.email(), NEW_PASSWORD).getStatusCode())
+                .isEqualTo(HttpStatus.LOCKED);
+        assertThat(owner.queryForObject(
+                "SELECT COUNT(*) FROM vrmhr_audit.audit_events "
+                        + "WHERE tenant_id = ? AND action = 'AUTH_LOCKED'",
+                Integer.class, tenant.tenantId())).isEqualTo(1);
+    }
+
+    @Test
     void forgotPasswordDoesNotRevealUnknownAccounts() {
         ResponseEntity<Void> response = restTemplate.exchange(
                 "/api/v1/auth/forgot-password",

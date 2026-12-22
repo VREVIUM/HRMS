@@ -147,6 +147,36 @@ public class AuditService {
     }
 
     /**
+     * Records an authentication event from a pre-authentication flow where no
+     * SecurityContext principal exists yet (WF-AUTH-001). A tenant id writes a
+     * tenant row (the caller must be inside a tenant transaction); a null
+     * tenant id writes a platform-scoped row. The identifier is passed as a
+     * keyed hash, never as a readable address.
+     */
+    public void recordAuthEvent(
+            UUID tenantId,
+            UUID actorUserId,
+            String action,
+            String entityType,
+            UUID entityId,
+            Map<String, Object> metadata) {
+        if (tenantId == null) {
+            platformAdminCallback.execute(() -> {
+                String actorType = actorUserId == null
+                        ? AuditEvent.ACTOR_SYSTEM
+                        : AuditEvent.ACTOR_PLATFORM_ADMIN;
+                save(null, actorUserId, actorType, action, entityType, entityId, metadata);
+                return null;
+            });
+            return;
+        }
+        String actorType = actorUserId == null
+                ? AuditEvent.ACTOR_SYSTEM
+                : AuditEvent.ACTOR_USER;
+        save(tenantId, actorUserId, actorType, action, entityType, entityId, metadata);
+    }
+
+    /**
      * Records a platform-scoped event (tenant_id IS NULL) for a platform
      * administrator action such as suspending or activating a tenant. WF-TENANT-002:
      * platform operators need these rows in the platform audit view.

@@ -224,6 +224,14 @@ Login is locked after **5 failed attempts in 15 minutes**. The lock lasts 30
 minutes and is keyed by normalized email; IP addresses are recorded for audit
 only. A successful login resets the failure window.
 
+Auth events are written to the audit log (V90): `AUTH_LOGIN_SUCCESS`,
+`AUTH_LOGIN_FAILED`, `AUTH_LOCKED`, `AUTH_LOGOUT`, `AUTH_PASSWORD_RESET_REQUESTED`,
+`AUTH_PASSWORD_RESET`, `AUTH_EMAIL_VERIFIED`, and
+`AUTH_EMAIL_VERIFICATION_RESENT`. Tenant-user events are tenant-scoped and
+appear in `GET /audit/events`; events for unknown accounts and platform admins
+are platform-scoped and appear in `GET /platform/audit/events`. Metadata holds
+the reason and a keyed identifier hash, never the readable email address.
+
 | Status | Error Code | Meaning |
 |--------|------------|---------|
 | 400 | `VALIDATION_ERROR` | Missing or malformed email/password |

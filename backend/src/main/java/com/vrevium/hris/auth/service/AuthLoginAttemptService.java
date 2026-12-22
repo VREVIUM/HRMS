@@ -76,6 +76,14 @@ public class AuthLoginAttemptService {
         return failures >= MAX_FAILURES && now.isBefore(lastFailure.plus(LOCK_DURATION));
     }
 
+    /**
+     * Returns the keyed identifier hash used for audit metadata so auth events
+     * never store a readable address (WF-AUTH-001).
+     */
+    public String identifierHash(String email) {
+        return hash(email);
+    }
+
     public void recordSuccess(String email, String ipAddress) {
         purgeExpiredIfDue();
         loginAttemptRepository.save(new LoginAttempt(hash(email), ipAddress, true, null));
