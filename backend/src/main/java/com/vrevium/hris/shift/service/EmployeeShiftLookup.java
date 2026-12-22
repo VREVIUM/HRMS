@@ -47,16 +47,25 @@ public class EmployeeShiftLookup {
      * effective-dated shift assignment.
      */
     public Optional<Shift> shiftOn(UUID employeeId, LocalDate date) {
-        List<ShiftSwapRequest> swaps =
-                swapRepository.findApprovedForEmployeeOnDate(employeeId, date);
-        if (!swaps.isEmpty()) {
-            ShiftSwapRequest swap = swaps.get(0);
-            UUID counterpart = swap.getRequesterId().equals(employeeId)
-                    ? swap.getTargetEmployeeId()
-                    : swap.getRequesterId();
-            return assignedShift(counterpart, date);
+        Optional<ShiftSwapRequest> swap = swapFor(employeeId, date);
+        if (swap.isPresent()) {
+            return assignedShift(counterpartOf(swap.get(), employeeId), date);
         }
         return assignedShift(employeeId, date);
+    }
+
+    /** WF-SHIFT-003: the approved swap (if any) that applies to the employee on the date. */
+    public Optional<ShiftSwapRequest> swapFor(UUID employeeId, LocalDate date) {
+        List<ShiftSwapRequest> swaps =
+                swapRepository.findApprovedForEmployeeOnDate(employeeId, date);
+        return swaps.isEmpty() ? Optional.empty() : Optional.of(swaps.get(0));
+    }
+
+    /** The other employee in a swap request. */
+    public UUID counterpartOf(ShiftSwapRequest swap, UUID employeeId) {
+        return swap.getRequesterId().equals(employeeId)
+                ? swap.getTargetEmployeeId()
+                : swap.getRequesterId();
     }
 
     private Optional<Shift> assignedShift(UUID employeeId, LocalDate date) {

@@ -1491,6 +1491,16 @@
           },
           "startTime" : {
             "$ref" : "#/components/schemas/LocalTime"
+          },
+          "swapApplied" : {
+            "type" : "boolean"
+          },
+          "swappedWithEmployeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "swappedWithName" : {
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -3736,6 +3746,10 @@
           "updatedAt" : {
             "format" : "date-time",
             "type" : "string"
+          },
+          "workflowVersion" : {
+            "format" : "int32",
+            "type" : "integer"
           }
         },
         "type" : "object"
@@ -6494,6 +6508,20 @@
       },
       "ShiftSwapResponse" : {
         "properties" : {
+          "consentRecordedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "consentRecordedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "consentRemarks" : {
+            "type" : "string"
+          },
+          "consentStatus" : {
+            "type" : "string"
+          },
           "reason" : {
             "type" : "string"
           },
@@ -16483,6 +16511,42 @@
         "tags" : [ "shift-swap-controller" ]
       }
     },
+    "/api/v1/shifts/swap/{swapRequestId}/accept" : {
+      "post" : {
+        "operationId" : "accept",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "swapRequestId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ShiftSwapReviewRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ShiftSwapResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shift-swap-controller" ]
+      }
+    },
     "/api/v1/shifts/swap/{swapRequestId}/approve" : {
       "post" : {
         "operationId" : "approve",
@@ -16522,6 +16586,42 @@
     "/api/v1/shifts/swap/{swapRequestId}/cancel" : {
       "post" : {
         "operationId" : "cancel",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "swapRequestId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ShiftSwapReviewRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ShiftSwapResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shift-swap-controller" ]
+      }
+    },
+    "/api/v1/shifts/swap/{swapRequestId}/decline" : {
+      "post" : {
+        "operationId" : "decline",
         "parameters" : [ {
           "in" : "path",
           "name" : "swapRequestId",

@@ -39,7 +39,7 @@ public interface ShiftSwapRequestRepository
             select count(r) from ShiftSwapRequest r
             where r.requesterId = :employeeId
               and r.isDeleted = false
-              and r.requestStatus in ('PENDING', 'APPROVED')
+              and r.requestStatus in ('AWAITING_TARGET_CONSENT', 'PENDING', 'APPROVED')
               and r.swapDate between :from and :to
             """)
     long countForRequesterBetween(

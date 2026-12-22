@@ -113,6 +113,23 @@ public class ShiftViewAssembler {
         return ShiftMapper.toCurrent(assignment, employee, shift, asOfDate);
     }
 
+    /** WF-SHIFT-003: swapped view: the employee works the counterpart's shift. */
+    public CurrentShiftResponse toSwappedCurrentResponse(
+            Employee employee,
+            ShiftAssignment counterpartAssignment,
+            Shift shift,
+            LocalDate asOfDate,
+            Employee counterpart) {
+        return ShiftMapper.toCurrent(
+                counterpartAssignment, employee, shift, asOfDate, true, counterpart);
+    }
+
+    /** WF-SHIFT-003: rotation-resolved view when there is no plain assignment. */
+    public CurrentShiftResponse toRotationCurrentResponse(
+            Employee employee, Shift shift, LocalDate asOfDate) {
+        return ShiftMapper.toCurrent(null, employee, shift, asOfDate, false, null);
+    }
+
     private Map<UUID, List<Integer>> workingDays(List<UUID> shiftIds) {
         Map<UUID, List<Integer>> result = new HashMap<>();
         for (ShiftWorkingDay day : workingDayRepository.findByShiftIds(shiftIds)) {

@@ -20,5 +20,9 @@ public record ShiftSwapResponse(
         Instant requestedAt,
         UUID reviewedBy,
         Instant reviewedAt,
-        String reviewRemarks) {
+        String reviewRemarks,
+        String consentStatus,
+        UUID consentRecordedBy,
+        Instant consentRecordedAt,
+        String consentRemarks) {
 }

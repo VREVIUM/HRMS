@@ -91,22 +91,24 @@ public class LeaveWorkflowService {
         return transactionCallback.executeInTenant(tenantId, () -> {
             LeavePolicy policy = requirePolicy(leavePolicyId);
             UUID templateId = resolveTemplateId(request, policy);
-            LeaveApprovalWorkflow workflow = workflowRepository
+            // WF-LEAVE-004: editing a workflow creates a new immutable version
+            // row and retires the previous one. In-flight requests keep their
+            // workflow_id (and therefore their stages and stage progress); new
+            // requests pick the new active version.
+            UUID previousWorkflowId = null;
+            LeaveApprovalWorkflow active = workflowRepository
                     .findActiveByPolicy(leavePolicyId)
-                    .orElseGet(() -> new LeaveApprovalWorkflow(
-                            tenantId, leavePolicyId, templateId, actorId));
-            if (workflow.getWorkflowId() != null
-                    && workflowRepository.findActiveById(workflow.getWorkflowId()).isPresent()) {
-                workflow.updateTemplate(templateId, actorId);
+                    .orElse(null);
+            int nextVersion = 1;
+            if (active != null) {
+                previousWorkflowId = active.getWorkflowId();
+                nextVersion = workflowRepository.maxVersionForPolicy(leavePolicyId) + 1;
+                active.changeActive(false, actorId);
+                workflowRepository.saveAndFlush(active);
             }
+            LeaveApprovalWorkflow workflow = new LeaveApprovalWorkflow(
+                    tenantId, leavePolicyId, templateId, nextVersion, actorId);
             LeaveApprovalWorkflow savedWorkflow = workflowRepository.saveAndFlush(workflow);
-
-            List<LeaveApprovalStage> existing =
-                    stageRepository.findForWorkflow(savedWorkflow.getWorkflowId());
-            for (LeaveApprovalStage stage : existing) {
-                stage.softDelete(actorId);
-            }
-            stageRepository.saveAllAndFlush(existing);
 
             List<LeaveApprovalStage> created = new ArrayList<>();
             for (LeaveWorkflowStageRequest stage : request.stages()) {
@@ -126,12 +128,15 @@ public class LeaveWorkflowService {
                         actorId));
             }
             stageRepository.saveAllAndFlush(created);
+            Map<String, Object> auditMetadata = new java.util.LinkedHashMap<>();
+            auditMetadata.put("workflowId", savedWorkflow.getWorkflowId());
+            auditMetadata.put("stageCount", created.size());
+            auditMetadata.put("version", savedWorkflow.getVersion());
+            if (previousWorkflowId != null) {
+                auditMetadata.put("previousWorkflowId", previousWorkflowId);
+            }
             auditService.record("LEAVE_WORKFLOW_UPDATED", "LEAVE_POLICY",
-                    leavePolicyId,
-                    Map.of(
-                            "workflowId", savedWorkflow.getWorkflowId(),
-                            "stageCount", created.size(),
-                            "version", savedWorkflow.getVersion()));
+                    leavePolicyId, auditMetadata);
             return toResponse(savedWorkflow, created);
         });
     }
@@ -186,6 +191,16 @@ public class LeaveWorkflowService {
 
     public List<LeaveApprovalStage> stagesFor(UUID workflowId) {
         return stageRepository.findForWorkflow(workflowId);
+    }
+
+    /** WF-LEAVE-004: pinned workflow version for a request detail response. */
+    public Integer versionFor(UUID workflowId) {
+        if (workflowId == null) {
+            return null;
+        }
+        return workflowRepository.findActiveById(workflowId)
+                .map(LeaveApprovalWorkflow::getVersion)
+                .orElse(null);
     }
 
     private void validate(LeaveWorkflowUpdateRequest request) {

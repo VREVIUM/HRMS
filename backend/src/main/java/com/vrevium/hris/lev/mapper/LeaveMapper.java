@@ -67,7 +67,7 @@ public final class LeaveMapper {
 
     public static LeaveRequestResponse toResponse(
             LeaveRequest request, Employee employee, LeaveType type) {
-        return toResponse(request, employee, type, null, null, false);
+        return toResponse(request, employee, type, null, null, false, null);
     }
 
     public static LeaveRequestResponse toResponse(
@@ -77,6 +77,18 @@ public final class LeaveMapper {
             String currentStageName,
             String currentApproverName,
             boolean canReview) {
+        return toResponse(request, employee, type, currentStageName, currentApproverName,
+                canReview, null);
+    }
+
+    public static LeaveRequestResponse toResponse(
+            LeaveRequest request,
+            Employee employee,
+            LeaveType type,
+            String currentStageName,
+            String currentApproverName,
+            boolean canReview,
+            Integer workflowVersion) {
         return new LeaveRequestResponse(
                 request.getLeaveRequestId(),
                 request.getEmployeeId(),
@@ -105,7 +117,8 @@ public final class LeaveMapper {
                 request.getCurrentStageOrder(),
                 currentStageName,
                 currentApproverName,
-                canReview);
+                canReview,
+                workflowVersion);
     }
 
     public static LeaveApprovalResponse toResponse(LeaveApproval approval) {

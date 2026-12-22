@@ -457,26 +457,26 @@ public class LeaveRequestService {
             accessGuard.requireRequestReview(employee, principal);
             LeaveType type = typeRepository.findActiveById(request.getLeaveTypeId())
                     .orElse(null);
-            if (type != null) {
-                LeavePolicy policy = policyService.applicablePolicy(
-                        request.getLeaveTypeId(),
-                        employee.getWorkLocationId(),
-                        request.getStartDate());
-                List<LeaveApprovalStage> workflowStages = workflowStagesFor(
-                        request, policy, principal, actorId);
-                if (!workflowStages.isEmpty()) {
-                    int order = request.getCurrentStageOrder() == null
-                            ? workflowStages.get(0).getStageOrder()
-                            : request.getCurrentStageOrder();
-                    List<LeaveApproval> actions = approvalRepository.findForRequest(
-                            request.getLeaveRequestId());
-                    List<LeaveApprovalStage> atOrder = stagesAtOrder(workflowStages, order);
-                    if (actionableStage(atOrder, actions, employee, principal, request) == null) {
-                        throw new BusinessException(
-                                HttpStatus.FORBIDDEN,
-                                "LEAVE_STAGE_NOT_ASSIGNED",
-                                "You are not an approver for the current leave approval stage");
-                    }
+            // WF-LEAVE-006: stage authorization depends only on the request's
+            // workflow, not on whether the leave type is still active.
+            LeavePolicy policy = type == null ? null : policyService.applicablePolicy(
+                    request.getLeaveTypeId(),
+                    employee.getWorkLocationId(),
+                    request.getStartDate());
+            List<LeaveApprovalStage> workflowStages = workflowStagesFor(
+                    request, policy, principal, actorId);
+            if (!workflowStages.isEmpty()) {
+                int order = request.getCurrentStageOrder() == null
+                        ? workflowStages.get(0).getStageOrder()
+                        : request.getCurrentStageOrder();
+                List<LeaveApproval> actions = approvalRepository.findForRequest(
+                        request.getLeaveRequestId());
+                List<LeaveApprovalStage> atOrder = stagesAtOrder(workflowStages, order);
+                if (actionableStage(atOrder, actions, employee, principal, request) == null) {
+                    throw new BusinessException(
+                            HttpStatus.FORBIDDEN,
+                            "LEAVE_STAGE_NOT_ASSIGNED",
+                            "You are not an approver for the current leave approval stage");
                 }
             }
             Instant reviewedAt = Instant.now();
@@ -570,6 +570,9 @@ public class LeaveRequestService {
             if (!existing.isEmpty()) {
                 return existing;
             }
+        }
+        if (policy == null) {
+            return List.of();
         }
         LeaveApprovalWorkflow workflow = workflowService.ensureDefaultWorkflow(
                 request.getTenantId(), policy, actorId);
@@ -1010,14 +1013,18 @@ public class LeaveRequestService {
             Employee employee,
             LeaveType type,
             AuthenticatedUser principal) {
+        Integer workflowVersion = request.getWorkflowId() == null
+                ? null : workflowService.versionFor(request.getWorkflowId());
         if (!LeaveRequest.STATUS_PENDING.equals(request.getRequestStatus())
                 || request.getWorkflowId() == null) {
-            return LeaveMapper.toResponse(request, employee, type);
+            return LeaveMapper.toResponse(request, employee, type,
+                    null, null, false, workflowVersion);
         }
         List<LeaveApprovalStage> stages = workflowService.stagesFor(
                 request.getWorkflowId());
         if (stages.isEmpty()) {
-            return LeaveMapper.toResponse(request, employee, type);
+            return LeaveMapper.toResponse(request, employee, type,
+                    null, null, false, workflowVersion);
         }
         int order = request.getCurrentStageOrder() == null
                 ? stages.get(0).getStageOrder()
@@ -1041,7 +1048,8 @@ public class LeaveRequestService {
                 type,
                 stage.getStageName(),
                 approverLabel(stage, employee),
-                canReview);
+                canReview,
+                workflowVersion);
     }
 
     private String approverLabel(LeaveApprovalStage stage, Employee employee) {

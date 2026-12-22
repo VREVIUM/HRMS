@@ -19,7 +19,9 @@ import { fetchEmployees } from '../employees/api'
 import {
   cancelShiftSwap,
   createShiftSwap,
+  fetchMyShift,
   fetchShiftSwaps,
+  recordShiftSwapConsent,
   reviewShiftSwap,
 } from './api'
 import type { ShiftSwap } from './types'
@@ -53,6 +55,14 @@ export function ShiftSwapPage() {
     enabled: canCreate,
   })
 
+  const myShiftQuery = useQuery({
+    queryKey: ['my-shift'],
+    queryFn: fetchMyShift,
+    retry: false,
+    enabled: canCreate,
+  })
+  const myEmployeeId = myShiftQuery.data?.employeeId ?? null
+
   const createMutation = useMutation({
     mutationFn: () =>
       createShiftSwap({
@@ -81,11 +91,16 @@ export function ShiftSwapPage() {
   const reviewMutation = useMutation({
     mutationFn: (input: {
       swapRequestId: string
-      action: 'approve' | 'reject' | 'cancel'
-    }) =>
-      input.action === 'cancel'
-        ? cancelShiftSwap(input.swapRequestId)
-        : reviewShiftSwap(input.swapRequestId, input.action),
+      action: 'approve' | 'reject' | 'cancel' | 'accept' | 'decline'
+    }) => {
+      if (input.action === 'cancel') {
+        return cancelShiftSwap(input.swapRequestId)
+      }
+      if (input.action === 'accept' || input.action === 'decline') {
+        return recordShiftSwapConsent(input.swapRequestId, input.action)
+      }
+      return reviewShiftSwap(input.swapRequestId, input.action)
+    },
     onSuccess: () => {
       push({ tone: 'success', title: 'Swap request updated.' })
       queryClient.invalidateQueries({ queryKey: ['shift-swaps'] })
@@ -147,10 +162,54 @@ export function ShiftSwapPage() {
         key: 'actions',
         header: '',
         align: 'right',
-        render: (swap) =>
-          swap.status === 'PENDING' ? (
+        render: (swap) => {
+          const isTarget = myEmployeeId !== null && swap.targetEmployeeId === myEmployeeId
+          const isRequester = myEmployeeId !== null && swap.requesterId === myEmployeeId
+          const canConsent =
+            canCreate &&
+            isTarget &&
+            swap.status === 'AWAITING_TARGET_CONSENT' &&
+            swap.consentStatus === 'PENDING'
+          const canCancel =
+            canCreate &&
+            isRequester &&
+            (swap.status === 'PENDING' || swap.status === 'AWAITING_TARGET_CONSENT')
+          const canReviewNow =
+            canReview && swap.status === 'PENDING' && swap.consentStatus === 'ACCEPTED'
+          if (!canConsent && !canCancel && !canReviewNow) {
+            return null
+          }
+          return (
             <div className="flex justify-end gap-3">
-              {canReview && (
+              {canConsent && (
+                <>
+                  <button
+                    type="button"
+                    className="text-sm font-medium text-emerald-700 hover:underline"
+                    onClick={() =>
+                      reviewMutation.mutate({
+                        swapRequestId: swap.swapRequestId,
+                        action: 'accept',
+                      })
+                    }
+                  >
+                    Accept
+                  </button>
+                  <button
+                    type="button"
+                    className="text-sm font-medium text-red-700 hover:underline"
+                    onClick={() =>
+                      reviewMutation.mutate({
+                        swapRequestId: swap.swapRequestId,
+                        action: 'decline',
+                      })
+                    }
+                  >
+                    Decline
+                  </button>
+                </>
+              )}
+              {canReviewNow && (
                 <>
                   <button
                     type="button"
@@ -178,7 +237,7 @@ export function ShiftSwapPage() {
                   </button>
                 </>
               )}
-              {canCreate && (
+              {canCancel && (
                 <button
                   type="button"
                   className="text-sm font-medium text-text-secondary hover:underline"
@@ -193,10 +252,11 @@ export function ShiftSwapPage() {
                 </button>
               )}
             </div>
-          ) : null,
+          )
+        },
       },
     ],
-    [canCreate, canReview, reviewMutation],
+    [canCreate, canReview, myEmployeeId, reviewMutation],
   )
 
   return (
@@ -230,9 +290,11 @@ export function ShiftSwapPage() {
             onChange={setStatus}
             options={[
               { value: '', label: 'All statuses' },
+              { value: 'AWAITING_TARGET_CONSENT', label: 'Awaiting consent' },
               { value: 'PENDING', label: 'Pending' },
               { value: 'APPROVED', label: 'Approved' },
               { value: 'REJECTED', label: 'Rejected' },
+              { value: 'DECLINED', label: 'Declined' },
               { value: 'CANCELLED', label: 'Cancelled' },
             ]}
           />

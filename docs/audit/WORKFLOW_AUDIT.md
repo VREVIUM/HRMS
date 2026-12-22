@@ -1180,3 +1180,27 @@ This batch fixed the notification foundation and a focused set of correctness de
 ## Batch 2 Not Completed
 
 The remaining 47 DEFERRED DEFECT/DOC findings were not implemented in Batch 2. In priority order, the open set starts with swap target consent (`WF-SHIFT-001`, `WF-SHIFT-003`, `WF-SHIFT-004`, `WF-SHIFT-006`, `WF-SHIFT-009`), leave workflow versioning (`WF-LEAVE-004`), team-lead routing (`WF-LEAVE-003`, `WF-ORG-002`), lifecycle effects (`WF-EMP-002`, `WF-EMP-004`), escalation/scheduler limits (`WF-LEAVE-005`, `WF-SCHED-002`–`005`), and the remaining audit coverage and dashboard items.
+
+## Batch 3 Plan
+
+Queue order for Batch 3 (47 DEFERRED findings, then remaining GAP/QUESTION rows):
+
+1. **2A — Shift swap consent and shift siblings:** WF-SHIFT-001 (V86), WF-SHIFT-003, WF-SHIFT-004, WF-SHIFT-005, WF-SHIFT-006, WF-SHIFT-009.
+2. **2B — Leave workflow versioning and engine consistency:** WF-LEAVE-004, WF-LEAVE-006, WF-LEAVE-007.
+3. **2C — Team-lead routing:** WF-LEAVE-003, WF-ORG-002, WF-ORG-003.
+4. **2D — Lifecycle and auth effects:** WF-EMP-002, WF-EMP-004, WF-EMP-007, WF-EMP-008, WF-AUTH-001, WF-AUTH-002, WF-AUTH-004.
+5. **2E — Escalation and scheduler limits:** WF-LEAVE-005, WF-SCHED-002, WF-SCHED-003, WF-SCHED-004, WF-SCHED-005.
+6. **2F — Remaining DEFERRED rows in audit-table order:** WF-TENANT-003, WF-TENANT-006, WF-ORG-001, WF-ORG-004, WF-ORG-005, WF-ATT-003, WF-ATT-006, WF-ATT-007, WF-LEAVE-009, WF-LEAVE-010, WF-LEAVE-012, WF-DASH-002, WF-DASH-003, WF-DASH-004, WF-DASH-005, WF-AUDIT-001, WF-AUDIT-003, WF-AUDIT-005, WF-NOTIF-003, WF-SHELL-002, WF-SHELL-003, WF-SHELL-004, WF-SHELL-005.
+7. **GAP / QUESTION / OBSERVATION:** WF-SCHED-001, WF-NOTIF-005, WF-ATT-007 where the recommended fix is consistent with existing contracts; WF-TENANT-005, WF-EMP-009, WF-SHIFT-008, WF-ATT-009, WF-LEAVE-011 stay tracked deferrals; WF-AUDIT-004 and WF-SHELL-006 stay deferred with rationale; WF-ATT-008 stays observation-only unless the regularization code touched in 2F shows a defect.
+
+### WF-SHIFT-001 Design
+
+- **State machine (V86):** `shift_swap_requests.request_status` gains `AWAITING_TARGET_CONSENT` (initial state on create) and `DECLINED` (target declined). Consent columns: `consent_status` (`PENDING`, `ACCEPTED`, `DECLINED`), `consent_recorded_by`, `consent_recorded_at`, `consent_remarks`. Existing terminal rows are backfilled to `ACCEPTED` so they stay readable; existing `PENDING` rows stay `PENDING` consent and require consent before review.
+- **Append-only history:** new `vrmhr_shift.shift_swap_consent_history` (tenant RLS, runtime `SELECT, INSERT` only, trigger rejecting `UPDATE`/`DELETE`) written in the same transaction as the consent action.
+- **Endpoints:** `POST /api/v1/shifts/swap/{swapRequestId}/accept` and `/decline`, permission `SHIFT_SWAP_CREATE`, optional body `{ remarks }`. The caller must be the linked employee of `target_employee_id`; any other employee gets `403 SHIFT_SWAP_NOT_TARGET`. Recording consent when `consent_status != PENDING` returns `409 SHIFT_SWAP_CONSENT_ALREADY_RECORDED`. Accept moves the request to `PENDING`; decline moves it to `DECLINED`. Requester cancel stays allowed in `AWAITING_TARGET_CONSENT` and `PENDING`.
+- **Review guard:** approve/reject on a request whose consent is not `ACCEPTED` returns `409 SHIFT_SWAP_CONSENT_PENDING`. `GET /shifts/swap?status` accepts the new statuses.
+- **Response:** `ShiftSwapResponse` adds `consentStatus`, `consentRecordedBy`, `consentRecordedAt`, `consentRemarks` (additive).
+- **Notification:** new templates `SHIFT_SWAP_CONSENT_PENDING` (IN_APP + EMAIL, to the target employee on create) and `SHIFT_SWAP_CONSENT_RECORDED` (IN_APP to the requester and reviewers when the target responds), emitted through `WorkflowNotifier` in the same transaction. Requested/approved/rejected templates keep their meaning.
+- **Audit:** new whitelisted action `SHIFT_SWAP_CONSENT_RECORDED` recorded with the swap id, decision, and target employee id; the history row is inserted in the same transaction.
+- **Error codes (Phase 5 table):** `SHIFT_SWAP_CONSENT_PENDING` (409), `SHIFT_SWAP_CONSENT_ALREADY_RECORDED` (409), `SHIFT_SWAP_NOT_TARGET` (403).
+- **Contract:** `docs/API_DESIGN.md` shift-swap section and error-code table updated; `docs/audit/openapi.json` regenerated in the same commit.

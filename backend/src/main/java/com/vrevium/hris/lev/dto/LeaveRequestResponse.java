@@ -33,5 +33,6 @@ public record LeaveRequestResponse(
         Integer currentStageOrder,
         String currentStageName,
         String currentApproverName,
-        boolean canReview) {
+        boolean canReview,
+        Integer workflowVersion) {
 }

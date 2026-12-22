@@ -229,7 +229,7 @@ export function LeaveApprovalsPage() {
                 {selected.currentApproverName
                   ? ` · Awaiting ${selected.currentApproverName}`
                   : ''}
-                {selected.canReview
+                {selected.canReview === true
                   ? '. You can act on this stage as an administrator or assigned approver.'
                   : '. You are not the assigned approver for this stage.'}
               </p>
@@ -244,7 +244,7 @@ export function LeaveApprovalsPage() {
             <div className="flex flex-wrap gap-3">
               <button
                 type="button"
-                disabled={busy || selected.canReview === false}
+                disabled={busy || selected.canReview !== true}
                 onClick={() => {
                   approveMutation.mutate({
                     requestId: selected.leaveRequestId,
@@ -257,7 +257,7 @@ export function LeaveApprovalsPage() {
               </button>
               <button
                 type="button"
-                disabled={busy || selected.canReview === false}
+                disabled={busy || selected.canReview !== true}
                 onClick={() => {
                   rejectMutation.mutate({
                     requestId: selected.leaveRequestId,

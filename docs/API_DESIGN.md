@@ -2485,7 +2485,7 @@ the caller's tenant through RLS; an id from another tenant returns `404`.
 | Method | Path | Permission | Notes |
 | --- | --- | --- | --- |
 | GET | `/leave/policies/{id}/workflow` | `LEAVE_POLICY_READ` | Stages ordered by `stageOrder`; equal order = parallel |
-| PUT | `/leave/policies/{id}/workflow` | `LEAVE_POLICY_WRITE` | Replaces stages, bumps the workflow version |
+| PUT | `/leave/policies/{id}/workflow` | `LEAVE_POLICY_WRITE` | Creates a new workflow version (`version + 1`, new `workflowId`) with the supplied stages and retires the previous version; the previous version's rows and stages are kept for in-flight requests |
 
 Stage fields: `stageOrder`, `stageName`, `approverType`
 (`MANAGER`, `SKIP_LEVEL`, `HR`, `DESIGNATION`, `USER_GROUP`), `approverConfig`,
@@ -2493,6 +2493,17 @@ Stage fields: `stageOrder`, `stageName`, `approverType`
 with `requiresHrFinalApproval` gets the two-stage manager -> HR default; other
 policies get one manager stage. Requests are deducted from the ledger only when
 the final mandatory stage approves.
+
+**WF-LEAVE-004 (workflow versioning):** a request is pinned to the workflow
+version resolved at submit time through its `workflow_id`. Editing a policy's
+workflow never mutates the stages of an existing version, so pending requests
+keep their stage list and approval progress; new requests resolve the latest
+active version. Leave request responses include `workflowVersion` (the pinned
+version number, `null` for legacy requests without a workflow).
+
+**WF-LEAVE-006:** reject-stage authorization is resolved from the request's
+workflow alone; deactivating or deleting the leave type later does not bypass
+stage assignment checks.
 
 ### Encashment
 
@@ -2517,11 +2528,17 @@ calculations remain out of scope.
 | GET | `/shifts/rotation-assignments?employeeId` | `SHIFT_ASSIGNMENT_READ` | Assignment history |
 | PATCH | `/shifts/rotation-assignments/{id}/end` | `SHIFT_ASSIGNMENT_WRITE` | Set `effectiveTo` |
 | GET | `/shifts/rotation-assignments/resolve?employeeId&date` | `SHIFT_READ` | Resolved shift and cycle day |
-| POST | `/shifts/swap` | `SHIFT_SWAP_CREATE` | Employee requests a one-day swap |
-| GET | `/shifts/swap?status` | `SHIFT_SWAP_CREATE` / `SHIFT_SWAP_REVIEW` | Employees see their own; reviewers see all |
-| POST | `/shifts/swap/{id}/approve` | `SHIFT_SWAP_REVIEW` | HR/tenant admin or a manager of either employee |
-| POST | `/shifts/swap/{id}/reject` | `SHIFT_SWAP_REVIEW` | Reason optional |
-| POST | `/shifts/swap/{id}/cancel` | `SHIFT_SWAP_CREATE` | Requester only, while pending |
+| POST | `/shifts/swap` | `SHIFT_SWAP_CREATE` | Employee requests a one-day swap; starts `AWAITING_TARGET_CONSENT` |
+| GET | `/shifts/swap?status` | `SHIFT_SWAP_CREATE` / `SHIFT_SWAP_REVIEW` | Employees see their own; reviewers see all; accepts `AWAITING_TARGET_CONSENT`, `PENDING`, `APPROVED`, `REJECTED`, `DECLINED`, `CANCELLED` |
+| POST | `/shifts/swap/{id}/accept` | `SHIFT_SWAP_CREATE` | Target employee only; moves the swap to `PENDING` for review |
+| POST | `/shifts/swap/{id}/decline` | `SHIFT_SWAP_CREATE` | Target employee only; moves the swap to `DECLINED` |
+| POST | `/shifts/swap/{id}/approve` | `SHIFT_SWAP_REVIEW` | HR/tenant admin or a manager of either employee; requires target consent |
+| POST | `/shifts/swap/{id}/reject` | `SHIFT_SWAP_REVIEW` | Reason optional; requires target consent |
+| POST | `/shifts/swap/{id}/cancel` | `SHIFT_SWAP_CREATE` | Requester only, while awaiting consent or pending |
+
+`ShiftSwapResponse` includes `consentStatus` (`PENDING`, `ACCEPTED`,
+`DECLINED`), `consentRecordedBy`, `consentRecordedAt` and `consentRemarks`
+in addition to the review fields.
 
 Shift resolution order is: an approved swap on the date (both employees work
 each other's shift), then the active rotation assignment, then the plain
@@ -2803,6 +2820,50 @@ email capture (`/api/v1/auth/dev/email-links`) records workflow email types.
 
 - The requester cannot review their own swap request even when they manage the
   target employee: `403 SHIFT_SWAP_SELF_REVIEW_FORBIDDEN`.
+
+### Shift swap target consent (V86, WF-SHIFT-001)
+
+- The swap state machine is `AWAITING_TARGET_CONSENT -> PENDING -> APPROVED |
+  REJECTED`, plus `AWAITING_TARGET_CONSENT -> DECLINED` and `CANCELLED` from
+  either open state.
+- `POST /shifts/swap/{id}/accept` and `/decline` are allowed only for the
+  employee linked to `target_employee_id`. Any other caller gets
+  `403 SHIFT_SWAP_NOT_TARGET`.
+- Recording a consent decision when one already exists returns
+  `409 SHIFT_SWAP_CONSENT_ALREADY_RECORDED`.
+- Approve/reject before the target accepts (or after a decline) returns
+  `409 SHIFT_SWAP_CONSENT_PENDING`.
+- Each decision appends a `shift_swap_consent_history` row (append-only:
+  `UPDATE`/`DELETE` rejected by trigger) and writes the audit event
+  `SHIFT_SWAP_CONSENT_RECORDED` in the same transaction.
+- The target employee receives `SHIFT_SWAP_CONSENT_PENDING` (in-app and email)
+  on creation; the requester, managers and HR receive
+  `SHIFT_SWAP_CONSENT_RECORDED` when the target responds.
+- Phase 13 swap error codes: `SHIFT_SWAP_LIMIT_REACHED` (409),
+  `SHIFT_SWAP_NOT_PENDING` (409), `SHIFT_SWAP_SELF_REVIEW_FORBIDDEN` (403),
+  `SHIFT_SWAP_CONSENT_PENDING` (409),
+  `SHIFT_SWAP_CONSENT_ALREADY_RECORDED` (409), `SHIFT_SWAP_NOT_TARGET` (403).
+
+### Shift workflow fixes (Batch 3)
+
+- **WF-SHIFT-003:** `GET /employees/{employeeId}/shift-assignments/current` and
+  `GET /shifts/me` use the same D-33 resolution order as attendance (approved
+  swap, then rotation, then plain assignment). `CurrentShiftResponse` adds
+  `swapApplied`, `swappedWithEmployeeId` and `swappedWithName`. `shiftId` and
+  the schedule fields come from the resolved shift; assignment metadata fields
+  (`shiftAssignmentId`, `effectiveFrom`, `effectiveTo`, `assignedBy`,
+  `changeReason`) are `null` when a rotation or a swap supplies the shift with
+  no plain assignment.
+- **WF-SHIFT-004:** a plain shift assignment and a rotation assignment for the
+  same employee cannot overlap in either direction; the conflict returns
+  `409 SHIFT_ASSIGNMENT_OVERLAP`.
+- **WF-SHIFT-005:** `PATCH /shifts/rotation-assignments/{id}/end` writes the
+  `SHIFT_ROTATION_ENDED` audit event with `employeeId` and `effectiveTo`.
+- **WF-SHIFT-006:** swap notice and date checks use the tenant timezone from
+  the organization profile instead of the server date.
+- **WF-SHIFT-009:** tenant-wide swap review scope is permission-based; callers
+  holding `SHIFT_ASSIGNMENT_WRITE` may review any swap in the tenant, other
+  reviewers only swaps involving their direct reports.
 
 ### Employee exit completion (V85)
 

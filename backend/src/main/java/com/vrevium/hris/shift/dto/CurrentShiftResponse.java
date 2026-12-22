@@ -30,6 +30,9 @@ public record CurrentShiftResponse(
         String changeReason,
         LocalDate asOfDate,
         LocalDateTime endsAtLocal,
-        boolean endsAtNextDay
+        boolean endsAtNextDay,
+        boolean swapApplied,
+        UUID swappedWithEmployeeId,
+        String swappedWithName
 ) {
 }

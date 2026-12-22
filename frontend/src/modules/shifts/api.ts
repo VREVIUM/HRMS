@@ -177,6 +177,18 @@ export async function reviewShiftSwap(
   return response.data
 }
 
+export async function recordShiftSwapConsent(
+  swapRequestId: string,
+  action: 'accept' | 'decline',
+  remarks?: string
+): Promise<ShiftSwap> {
+  const response = await api.post<ShiftSwap>(
+    `/shifts/swap/${swapRequestId}/${action}`,
+    { remarks: remarks ?? null }
+  )
+  return response.data
+}
+
 export async function cancelShiftSwap(
   swapRequestId: string,
   remarks?: string

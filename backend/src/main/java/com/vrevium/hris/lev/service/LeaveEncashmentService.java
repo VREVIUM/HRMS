@@ -193,7 +193,7 @@ public class LeaveEncashmentService {
             int year = request.balanceYear() == null
                     ? workingDayService.tenantToday(tenantId).getYear()
                     : request.balanceYear();
-            ensureEligible(employee, policy);
+            ensureEligible(tenantId, employee, policy);
             if (requestRepository.existsLiveRequest(
                     employee.getEmployeeId(), type.getLeaveTypeId(), year)) {
                 throw new BusinessException(
@@ -279,7 +279,7 @@ public class LeaveEncashmentService {
                     entity.getBalanceYear(),
                     entity.getEncashmentRequestId(),
                     entity.getDaysRequested(),
-                    LocalDate.now(),
+                    workingDayService.tenantToday(tenantId),
                     actorId);
             BigDecimal value = LeaveEncashmentPolicy.RATE_CUSTOM.equals(
                     encashmentPolicy.getEncashmentRate())
@@ -323,12 +323,14 @@ public class LeaveEncashmentService {
         });
     }
 
-    private void ensureEligible(Employee employee, LeaveEncashmentPolicy policy) {
+    private void ensureEligible(
+            UUID tenantId, Employee employee, LeaveEncashmentPolicy policy) {
         if (policy.getEligibilityMonths() <= 0 || employee.getDateOfJoining() == null) {
             return;
         }
+        // WF-LEAVE-010: eligibility and ledger dates use the tenant-local day.
         long months = ChronoUnit.MONTHS.between(
-                employee.getDateOfJoining(), LocalDate.now());
+                employee.getDateOfJoining(), workingDayService.tenantToday(tenantId));
         if (months < policy.getEligibilityMonths()) {
             throw LeaveValidation.validationError(
                     "This policy requires at least " + policy.getEligibilityMonths()
