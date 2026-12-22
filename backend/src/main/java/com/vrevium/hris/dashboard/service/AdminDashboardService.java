@@ -71,6 +71,9 @@ public class AdminDashboardService {
     private final AttendanceRecordRepository attendanceRecordRepository;
     private final AttendanceHolidayRepository attendanceHolidayRepository;
     private final AttendanceRegularizationRequestRepository regularizationRepository;
+    private final com.vrevium.hris.att.repository.OvertimeEntryRepository overtimeEntryRepository;
+    private final com.vrevium.hris.att.repository.MissingPunchRepository missingPunchRepository;
+    private final com.vrevium.hris.emp.repository.EmployeeExitProcessRepository exitProcessRepository;
     private final LeaveRequestRepository leaveRequestRepository;
     private final AuditEventRepository auditEventRepository;
     private final WorkLocationRepository workLocationRepository;
@@ -87,6 +90,9 @@ public class AdminDashboardService {
             AttendanceRecordRepository attendanceRecordRepository,
             AttendanceHolidayRepository attendanceHolidayRepository,
             AttendanceRegularizationRequestRepository regularizationRepository,
+            com.vrevium.hris.att.repository.OvertimeEntryRepository overtimeEntryRepository,
+            com.vrevium.hris.att.repository.MissingPunchRepository missingPunchRepository,
+            com.vrevium.hris.emp.repository.EmployeeExitProcessRepository exitProcessRepository,
             LeaveRequestRepository leaveRequestRepository,
             AuditEventRepository auditEventRepository,
             WorkLocationRepository workLocationRepository,
@@ -101,6 +107,9 @@ public class AdminDashboardService {
         this.attendanceRecordRepository = attendanceRecordRepository;
         this.attendanceHolidayRepository = attendanceHolidayRepository;
         this.regularizationRepository = regularizationRepository;
+        this.overtimeEntryRepository = overtimeEntryRepository;
+        this.missingPunchRepository = missingPunchRepository;
+        this.exitProcessRepository = exitProcessRepository;
         this.leaveRequestRepository = leaveRequestRepository;
         this.auditEventRepository = auditEventRepository;
         this.workLocationRepository = workLocationRepository;
@@ -153,6 +162,16 @@ public class AdminDashboardService {
                     regularizationRead
                             ? regularizationRepository.countByRequestStatusAndIsDeletedFalse(PENDING)
                             : null,
+                    attendanceRead
+                            ? overtimeEntryRepository
+                                    .countByApprovalStatusAndIsDeletedFalse("PENDING")
+                            : null,
+                    attendanceRead
+                            ? missingPunchRepository
+                                    .countByPunchStatusAndIsDeletedFalse("AUTO_DETECTED")
+                            : null,
+                    employeeRead ? employeeRepository.countProbationDueBy(today.plusDays(30)) : null,
+                    employeeRead ? exitProcessRepository.countOpen() : null,
                     employeeRead ? recentActivity(tenantId) : null);
         });
     }

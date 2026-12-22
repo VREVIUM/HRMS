@@ -23,5 +23,9 @@ public record AdminDashboardResponse(
         List<UpcomingLeave> upcomingLeaves,
         List<UpcomingHoliday> upcomingHolidays,
         Long pendingRegularizations,
+        Long pendingOvertime,
+        Long openMissingPunches,
+        Long probationDue,
+        Long openExits,
         List<RecentActivity> recentActivity) {
 }

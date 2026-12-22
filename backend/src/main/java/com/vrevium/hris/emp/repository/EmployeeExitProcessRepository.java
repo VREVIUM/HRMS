@@ -22,4 +22,10 @@ public interface EmployeeExitProcessRepository extends JpaRepository<EmployeeExi
             """)
     Optional<EmployeeExitProcess> findActiveById(@Param("id") UUID id,
                                                   @Param("employeeId") UUID employeeId);
+
+    @Query("""
+            select count(x) from EmployeeExitProcess x
+            where x.isDeleted = false and x.clearanceStatus <> 'COMPLETE'
+            """)
+    long countOpen();
 }

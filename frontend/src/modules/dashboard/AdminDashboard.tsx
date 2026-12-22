@@ -214,6 +214,50 @@ export function AdminDashboard() {
             />
           </div>
 
+          {(dashboard.pendingOvertime !== null ||
+            dashboard.openMissingPunches !== null ||
+            dashboard.probationDue !== null ||
+            dashboard.openExits !== null) && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {dashboard.pendingOvertime !== null && (
+                <KpiCard
+                  label="Pending overtime"
+                  value={dashboard.pendingOvertime}
+                  icon={ClipboardCheck}
+                  tone="amber"
+                  hint="Awaiting review"
+                />
+              )}
+              {dashboard.openMissingPunches !== null && (
+                <KpiCard
+                  label="Missing punches"
+                  value={dashboard.openMissingPunches}
+                  icon={CalendarClock}
+                  tone="amber"
+                  hint="Open detections"
+                />
+              )}
+              {dashboard.probationDue !== null && (
+                <KpiCard
+                  label="Probation due"
+                  value={dashboard.probationDue}
+                  icon={UserCheck}
+                  tone="blue"
+                  hint="Within 30 days"
+                />
+              )}
+              {dashboard.openExits !== null && (
+                <KpiCard
+                  label="Open exits"
+                  value={dashboard.openExits}
+                  icon={UserPlus}
+                  tone="violet"
+                  hint="Clearance not complete"
+                />
+              )}
+            </div>
+          )}
+
           {dashboard.setupProgress && (
             <SetupChecklist setup={dashboard.setupProgress} tenantSlug={user?.tenantSlug} />
           )}

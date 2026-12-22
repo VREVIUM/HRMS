@@ -465,8 +465,9 @@ class AdminDashboardIT extends DashboardITSupport {
         // Phase 10-D adds the seven-day trend, leave-by-type and setup counts
         // (now including designations and work locations). Every addition is
         // one constant query; none scales with the roster, which is what this
-        // bound protects.
-        assertThat(withOneEmployee).isLessThan(20);
+        // bound protects. WF-DASH-004 adds four constant work-queue counts
+        // (overtime, missing punches, probation due, open exits).
+        assertThat(withOneEmployee).isLessThan(24);
     }
 
     @Test

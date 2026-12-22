@@ -108,6 +108,10 @@ export interface AdminDashboard {
   upcomingLeaves: UpcomingLeave[] | null
   upcomingHolidays: UpcomingHoliday[] | null
   pendingRegularizations: number | null
+  pendingOvertime: number | null
+  openMissingPunches: number | null
+  probationDue: number | null
+  openExits: number | null
   recentActivity: RecentActivity[] | null
 }
 

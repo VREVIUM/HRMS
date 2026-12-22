@@ -40,7 +40,23 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "openExits" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "openMissingPunches" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "pendingOvertime" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
           "pendingRegularizations" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "probationDue" : {
             "format" : "int64",
             "type" : "integer"
           },

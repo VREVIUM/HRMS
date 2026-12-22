@@ -1797,6 +1797,10 @@ means "not permitted" and never "no data".
 | `upcomingLeaves` | Up to five upcoming or ongoing `PENDING`/`APPROVED` requests: `leaveRequestId`, `employeeId`, `employeeName`, `leaveTypeName`, `startDate`, `endDate`, `status` | `LEAVE_REQUEST_READ` |
 | `upcomingHolidays` | `holidayDate`, `holidayName`, `applicableWorkLocationId`, `applicableWorkLocationName` | `ATTENDANCE_READ` |
 | `pendingRegularizations` | Count | `ATTENDANCE_REGULARIZATION_READ` |
+| `pendingOvertime` | Count of pending overtime entries | `ATTENDANCE_READ` |
+| `openMissingPunches` | Count of auto-detected missing punches | `ATTENDANCE_READ` |
+| `probationDue` | Count of active unconfirmed employees with probation ending within 30 days | `EMPLOYEE_READ` |
+| `openExits` | Count of exit processes with clearance not complete | `EMPLOYEE_READ` |
 | `recentActivity` | `eventType`, `occurredAt`, `actorUserId`, `actorName`, `summary`, `referenceId`, `referenceType` | `EMPLOYEE_READ` |
 
 `attendanceToday` reports the same status set on every dashboard: `present`,

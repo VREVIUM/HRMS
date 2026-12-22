@@ -160,6 +160,16 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
             """)
     long countActiveWorkforce();
 
+    @Query("""
+            select count(e) from Employee e
+            where e.isDeleted = false
+              and e.employmentStatus = 'ACTIVE'
+              and e.confirmationDate is null
+              and e.probationEndDate is not null
+              and e.probationEndDate <= :through
+            """)
+    long countProbationDueBy(@Param("through") java.time.LocalDate through);
+
     /**
      * Resolves the full reporting chain below a manager with one recursive CTE
      * (Phase 8 dashboard). The depth cap of 50 matches the object-level access

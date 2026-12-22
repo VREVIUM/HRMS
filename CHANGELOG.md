@@ -97,6 +97,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Dashboard work queues (Batch 5, WF-DASH-004):** the admin dashboard returns
+  pending overtime, open missing punches, probation due within 30 days, and open
+  exits, and shows them as cards when the caller can read them.
+- **Stage-aware manager count (Batch 5, WF-DASH-002):** the manager dashboard
+  pending-leave count includes only requests the manager can review now.
 - **Scheduler visibility (Batch 5, WF-SCHED-003):** `GET /api/v1/scheduler/jobs`
   now returns a description and cron schedule for each known job, and the health
   indicator covers all six jobs.
