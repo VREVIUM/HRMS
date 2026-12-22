@@ -2072,7 +2072,11 @@ revokes all refresh tokens, clears the link, and writes
 `204 No Content`; `409 EMPLOYEE_NOT_PROVISIONED` when no account is linked.
 
 `GET /api/v1/employees/{employeeId}` now includes `tenantUserId` (nullable) and
-`provisioned` (boolean).
+`provisioned` (boolean). Creating an employee does not create a login: the
+employee cannot sign in until an authorized HR user chooses **Provision user**
+on the employee detail page. The User account panel states this directly
+(`No login account. Provision one when the employee should use self-service.`)
+and shows the provisioning action to `EMPLOYEE_PROVISION_USER` holders (WF-EMP-007).
 
 ### Employee Onboarding
 
