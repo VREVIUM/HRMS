@@ -1404,3 +1404,26 @@ Closing batch. Batch 4 verification gates are closed first (`## Batch 4 Verifica
 6. **GAP rows:** WF-TENANT-005, WF-SHIFT-008, WF-EMP-009, WF-ATT-009, WF-LEAVE-011, WF-SCHED-001, WF-NOTIF-005.
 7. **QUESTIONs:** WF-AUDIT-004, WF-SHELL-006 stay deferred unless a product decision arrives. **OBSERVATION:** WF-ATT-008 stays observation-only without a reproduction.
 
+## Batch 5 Continuation Plan
+
+Work queue for the continuation run (audit-table order, defects first, then GAPs).
+
+- **Rate-limit bucket check (pre-work):** `WF-AUTH-001` lockout state lives in the `vrmhr_auth.auth_login_attempts` table keyed by the HMAC identifier hash, while the `WF-AUTH-002` resend cooldown uses an in-memory `ConcurrentHashMap` in `AuthService` keyed by the same hash. They are separate stores and separate counters, so a resend request cannot consume a login-attempt failure budget and a lockout cannot suppress a resend. No shared bucket; no `WF-AUTH-008` is logged.
+
+1. `WF-AUTH-004` — lockout notice / admin unlock.
+2. `WF-ORG-001` — isolate org-chart refresh from the business transaction.
+3. `WF-EMP-004` — stored probation end/confirmation state and due list.
+4. `WF-LEAVE-005` + `WF-SCHED-004` — scheduled escalation job, marker, audit and notification.
+5. `WF-LEAVE-009` — encashment self-service create split.
+6. `WF-DASH-002` — stage-aware manager pending-leave count.
+7. `WF-DASH-004` — dashboard surfaces for overtime, missing punches, probation and exit.
+8. `WF-AUDIT-001` — remaining platform catalogue audit coverage.
+9. `WF-AUDIT-005` — audit export endpoint.
+10. `WF-SCHED-003` — health coverage for all jobs and schedule descriptions.
+11. `WF-SCHED-005` — destructive-job permission split.
+12. `WF-NOTIF-003` — outbox retry worker.
+13. `WF-SHELL-002` — approval trail rendered in leave UI.
+14. `WF-SHELL-004` — request/approval search in the header.
+15. GAP rows in audit-table order: `WF-TENANT-005`, `WF-SHIFT-008`, `WF-EMP-009`, `WF-ATT-009`, `WF-LEAVE-011`, `WF-SCHED-001`, `WF-NOTIF-005`.
+16. Product questions `WF-AUDIT-004`, `WF-SHELL-006` stay deferred; `WF-ATT-008` stays observation-only.
+
