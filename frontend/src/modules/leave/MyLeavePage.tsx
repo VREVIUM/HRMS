@@ -13,11 +13,13 @@ import { SelectField, TextAreaField, TextField } from '../../components/FormFiel
 import {
   applyLeave,
   cancelLeave,
+  fetchLeaveRequest,
   fetchLeaveRequests,
   fetchLeaveTypes,
   fetchMyLeaveBalances,
   previewLeave,
 } from './api'
+import { ApprovalTimeline } from './ApprovalTimeline'
 import {
   currentYear,
   formatDays,
@@ -92,6 +94,7 @@ export function MyLeavePage() {
   const [previewEnabled, setPreviewEnabled] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [, setSuccessMessage] = useState<string | null>(null)
+  const [historyRequest, setHistoryRequest] = useState<LeaveRequest | null>(null)
 
   const canCreate = user?.permissions.includes('LEAVE_REQUEST_SELF_CREATE') ?? false
 
@@ -115,6 +118,13 @@ export function MyLeavePage() {
         size: 20,
         status: status || undefined,
       }),
+    retry: false,
+  })
+
+  const historyQuery = useQuery({
+    queryKey: ['leave-request', 'history', historyRequest?.leaveRequestId],
+    queryFn: () => fetchLeaveRequest(historyRequest!.leaveRequestId),
+    enabled: historyRequest !== null,
     retry: false,
   })
 
@@ -278,26 +288,36 @@ export function MyLeavePage() {
       key: 'actions',
       header: '',
       align: 'right',
-      render: (request) =>
-        request.status === 'PENDING' ? (
+      render: (request) => (
+        <div className="flex justify-end gap-3">
           <button
             type="button"
-            onClick={async () => {
-              const confirmed = await confirm({
-                title: 'Cancel leave request?',
-                description: 'The request is withdrawn and the reserved days are released.',
-                confirmLabel: 'Cancel request',
-                tone: 'destructive',
-              })
-              if (confirmed) {
-                cancelMutation.mutate(request.leaveRequestId)
-              }
-            }}
-            className="text-red-700 hover:underline"
+            onClick={() => setHistoryRequest(request)}
+            className="text-brand-blue hover:underline"
           >
-            Cancel
+            History
           </button>
-        ) : null,
+          {request.status === 'PENDING' ? (
+            <button
+              type="button"
+              onClick={async () => {
+                const confirmed = await confirm({
+                  title: 'Cancel leave request?',
+                  description: 'The request is withdrawn and the reserved days are released.',
+                  confirmLabel: 'Cancel request',
+                  tone: 'destructive',
+                })
+                if (confirmed) {
+                  cancelMutation.mutate(request.leaveRequestId)
+                }
+              }}
+              className="text-red-700 hover:underline"
+            >
+              Cancel
+            </button>
+          ) : null}
+        </div>
+      ),
     },
   ]
 
@@ -484,6 +504,35 @@ export function MyLeavePage() {
               <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
                 {formError}
               </div>
+            )}
+          </Card>
+        )}
+
+        {historyRequest && (
+          <Card className="p-4 space-y-3" padded={false}>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-semibold text-text-primary">
+                  Approval history
+                </h2>
+                <p className="text-sm text-text-secondary">
+                  {historyRequest.leaveTypeName ?? historyRequest.leaveTypeCode} ·{' '}
+                  {formatLeaveDate(historyRequest.startDate)} –{' '}
+                  {formatLeaveDate(historyRequest.endDate)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHistoryRequest(null)}
+                className="text-sm text-text-secondary hover:underline"
+              >
+                Close
+              </button>
+            </div>
+            {historyQuery.isLoading ? (
+              <p className="text-sm text-text-secondary">Loading history...</p>
+            ) : (
+              <ApprovalTimeline approvals={historyQuery.data?.approvals} />
             )}
           </Card>
         )}

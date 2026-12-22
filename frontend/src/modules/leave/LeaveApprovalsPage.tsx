@@ -8,7 +8,8 @@ import { Button } from '../../components/ui/Button'
 import { DataTable, type Column, type DataTableSort } from '../../components/ui/DataTable'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { useToast } from '../../components/ui/toastContext'
-import { approveLeave, fetchLeaveRequests, rejectLeave } from './api'
+import { approveLeave, fetchLeaveRequest, fetchLeaveRequests, rejectLeave } from './api'
+import { ApprovalTimeline } from './ApprovalTimeline'
 import { formatDays, formatLeaveDate, formatLeaveDateTime } from './format'
 import type { LeaveRequest } from './types'
 import { Card } from '../../components/ui/Card'
@@ -35,6 +36,13 @@ export function LeaveApprovalsPage() {
         sort: sort.field,
         direction: sort.direction,
       }),
+    retry: false,
+  })
+
+  const detailQuery = useQuery({
+    queryKey: ['leave-request', 'detail', selected?.leaveRequestId],
+    queryFn: () => fetchLeaveRequest(selected!.leaveRequestId),
+    enabled: selected !== null,
     retry: false,
   })
 
@@ -234,6 +242,16 @@ export function LeaveApprovalsPage() {
                   : '. You are not the assigned approver for this stage.'}
               </p>
             )}
+            <div>
+              <h3 className="mb-2 text-sm font-semibold text-text-primary">
+                Approval history
+              </h3>
+              {detailQuery.isLoading ? (
+                <p className="text-sm text-text-secondary">Loading history...</p>
+              ) : (
+                <ApprovalTimeline approvals={detailQuery.data?.approvals} />
+              )}
+            </div>
             <TextAreaField
               label="Review remarks"
               name="reviewRemarks"

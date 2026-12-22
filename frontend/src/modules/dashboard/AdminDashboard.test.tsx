@@ -129,6 +129,10 @@ const fullDashboard: AdminDashboardData = {
     },
   ],
   pendingRegularizations: 2,
+  pendingOvertime: 1,
+  openMissingPunches: 2,
+  probationDue: 0,
+  openExits: 1,
   recentActivity: [
     {
       eventType: 'LEAVE_APPROVED',
@@ -183,6 +187,10 @@ const emptyDashboard: AdminDashboardData = {
   upcomingLeaves: [],
   upcomingHolidays: [],
   pendingRegularizations: 0,
+  pendingOvertime: null,
+  openMissingPunches: null,
+  probationDue: null,
+  openExits: null,
   recentActivity: [],
 }
 
@@ -200,6 +208,10 @@ const restrictedDashboard: AdminDashboardData = {
   attendanceTrend: null,
   upcomingHolidays: null,
   pendingRegularizations: null,
+  pendingOvertime: null,
+  openMissingPunches: null,
+  probationDue: null,
+  openExits: null,
   recentActivity: null,
 }
 

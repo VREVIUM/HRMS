@@ -89,6 +89,10 @@ export const adminDashboardFixture = {
     },
   ],
   pendingRegularizations: 1,
+  pendingOvertime: 1,
+  openMissingPunches: 1,
+  probationDue: 0,
+  openExits: 0,
   recentActivity: [
     {
       eventType: 'EMPLOYEE_CREATED',

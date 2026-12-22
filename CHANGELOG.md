@@ -97,6 +97,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Leave approval history (Batch 5, WF-SHELL-002):** the leave review panel and
+  a new History action on My Leave show each approval action, time, and remark.
 - **Dashboard work queues (Batch 5, WF-DASH-004):** the admin dashboard returns
   pending overtime, open missing punches, probation due within 30 days, and open
   exits, and shows them as cards when the caller can read them.
