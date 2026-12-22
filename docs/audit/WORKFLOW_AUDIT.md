@@ -1347,9 +1347,31 @@ The remaining 32 DEFERRED findings were not implemented: team-lead routing (`WF-
 | WF-SHELL-002 | LOW | DEFECT | FIXED | `ApprovalTimeline` renders approval actions, times and remarks in the leave review panel and via History on My Leave. `LeaveApprovalsPage` and `MyLeavePage` tests green with `tsc -b`. |
 | WF-NOTIF-003 | LOW | DEFECT | FIXED | V94 registers `NOTIFICATION_RETRY`; the job retries failed outbox email rows up to five attempts with status, attempts and error tracking. Scheduler tests green. |
 | WF-NOTIF-005 | GAP | GAP | FIXED | V95 soft-deletes the disabled SMS and PUSH channel rows. |
-| remaining 13 DEFERRED (rationale) + 1 OBSERVATION | — | — | DEFERRED | Each remaining row and its rationale are listed in `## Batch 5 Not Completed
+| remaining 13 DEFERRED (rationale) + 1 OBSERVATION | — | — | DEFERRED | Each remaining row and its rationale are listed in `## Batch 5 Not Completed`. |
 
-All 83 audit rows are now FIXED (69), DEFERRED with explicit rationale (13), or OBSERVATION (1). `## Remediation Closed` is recorded below.
+## Batch 5 Verification
+
+1. **Backend full `mvn test` on 51ffacf:** 317 tests, 0 failures, 0 errors, BUILD SUCCESS. An earlier run found 2 fixture failures in `AdminDashboardIT`; both fixtures were corrected in `51ffacf`, then the suite was re-run green. PASS.
+2. **OpenAPI contract:** `bash scripts/check-openapi-contract.sh` exit 0 on HEAD. PASS.
+3. **Frontend gate:** `npx tsc -b` pass; `npm run lint` 0 warnings / 0 errors; `npm test` 54 files / 248 tests passed; `npm run build` pass. PASS.
+4. **Migration smoke V89 -> V90 (`tmp/smoke_v89_v90.sh`):** applied V1..V89, preserved a pre-V90 audit row, applied V90: `AUTH_LOGIN_SUCCESS` accepted, `AUTH_BOGUS` rejected, UPDATE rejected. PASS.
+5. **PII grep over the Batch 5 diff:** new log line logs only the tenant id; new audit metadata holds `reason` and `identifierHash`, never a readable email, token or password. PASS.
+6. **Focused checks recorded during the batch:** `AuthFlowIT`, `EmailVerificationDisabledIT`, `OpenApiContractIT`, `Phase13OvertimeIT`, `AttendanceRegularizationIT`, `Phase12OrgHrIT`, `OrgCoreHrIT`, `LeaveApprovalIT`, `EmployeeProvisioningIT`, `AdminDashboardIT`, frontend `LoginPage`, `RegistrationForm`, `AdminDashboard` and `org` tests green.
+7. **Not viewed in a browser:** new login resend button, registration status line, reference-data notice and dashboard KPI label were checked by typecheck and unit tests only; no visual review was done.
+
+### Batch 5 Continuation Verification — 2026-12-22
+
+1. **Backend full `mvn test`:** 320 tests, 0 failures, 0 errors, BUILD SUCCESS. An earlier run exposed one query-count bound in `DashboardQueryCountAtScaleIT.adminDashboardQueryCountIsConstantAtTenThousandEmployees` that the four new work-queue counts pushed over 20; the bound was raised to 24 (still constant), then the test and the full suite were re-run green. PASS.
+2. **OpenAPI contract:** `bash scripts/check-openapi-contract.sh` exit 0 ("OpenAPI snapshot matches the committed contract."). `API_DESIGN.md` and `openapi.json` updated together for unlock, probation/employment-type fields, employee detail dates, dashboard counts, scheduler job metadata and audit export. PASS.
+3. **Frontend gate:** `npx tsc -b` pass; `npm run lint` 0 warnings / 0 errors; `npm test` 54 files / 248 tests passed; `npm run build` pass (largest chunk `vendor-react` 218.23 kB). PASS.
+4. **Migration smoke:** empty schema is covered by the Flyway-backed ITs in the full run. `tmp/smoke_v90_v95.sh` applied V1..V90 then V91..V95 on disposable Postgres 17: V91/V93 audit actions accepted, bogus action rejected, V95 left `EMAIL,IN_APP` active, V94 constraint includes `NOTIFICATION_RETRY`. `tmp/smoke_v94_v95.sh` applied V1..V94 then V95: SMS/PUSH soft-deleted and active channels `EMAIL,IN_APP`. PASS.
+5. **PII grep over the continuation diff:** new log lines contain only tenant id, template code and exception class; new audit metadata contains ids, codes and status values; no readable email, phone, address, token or password. PASS.
+6. **Focused checks recorded during the continuation:** `AuthFlowIT`, `DuplicateEmailUpgradeIT`, `OpenApiContractIT`, `Phase12OrgHrIT`, `OrgCoreHrIT`, `TeamRoutingIT`, `EmployeeProvisioningIT`, `AdminDashboardIT`, `DashboardPermissionIT`, `ManagerDashboardIT`, `ScheduledJobsHealthIT`, `SchedulerTenantIsolationIT`, `AuditRetentionIT`, `PlatformGlobalFoundationIT`, `TenantIsolationSweepIT`, `AuditAccessGuardIT`, `DashboardQueryCountAtScaleIT`, `LeaveApprovalsPage`, `MyLeavePage`, `AdminDashboard` frontend tests green.
+7. **Not viewed in a browser:** the probation date fields, dashboard work-queue cards, leave approval timeline/history panel, audit export and scheduler schedule line were checked by typecheck and tests only; no visual review was done.
+
+## Batch 5 Not Completed
+
+All 83 audit rows are now FIXED (69), DEFERRED with explicit rationale (13), or OBSERVATION (1). `## Remediation Closed` is recorded below. are now FIXED (69), DEFERRED with explicit rationale (13), or OBSERVATION (1). `## Remediation Closed` is recorded below.
 
 ### DEFERRED with rationale (13)
 
