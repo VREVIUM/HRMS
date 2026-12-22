@@ -560,6 +560,33 @@ public class LeaveRequestService {
     }
 
     /**
+     * WF-DASH-002: true when the caller can act on the request's current
+     * stage now. Used by the manager dashboard so "pending approvals" only
+     * counts requests the manager can actually review.
+     */
+    public boolean isActionableBy(LeaveRequest request, AuthenticatedUser principal) {
+        if (!LeaveRequest.STATUS_PENDING.equals(request.getRequestStatus())
+                || request.getWorkflowId() == null
+                || request.getCurrentStageOrder() == null) {
+            return false;
+        }
+        Employee employee = employeeRepository.findActiveById(request.getEmployeeId())
+                .orElse(null);
+        if (employee == null) {
+            return false;
+        }
+        List<LeaveApprovalStage> stages = workflowService.stagesFor(request.getWorkflowId());
+        if (stages.isEmpty()) {
+            return false;
+        }
+        List<LeaveApproval> actions = approvalRepository.findForRequest(
+                request.getLeaveRequestId());
+        return actionableStage(
+                stagesAtOrder(stages, request.getCurrentStageOrder()),
+                actions, employee, principal, request) != null;
+    }
+
+    /**
      * Resolves the active workflow stages for a request. Requests created
      * before Phase 13 have no workflow id; they are attached to the policy's
      * default workflow at review time without changing their status.

@@ -16,6 +16,7 @@ import com.vrevium.hris.lev.entity.LeaveRequest;
 import com.vrevium.hris.lev.entity.LeaveType;
 import com.vrevium.hris.lev.repository.LeaveRequestRepository;
 import com.vrevium.hris.lev.repository.LeaveTypeRepository;
+import com.vrevium.hris.lev.service.LeaveRequestService;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.stereotype.Service;
@@ -45,6 +46,7 @@ public class ManagerDashboardService {
     private final AttendanceRegularizationRequestRepository regularizationRepository;
     private final LeaveRequestRepository leaveRequestRepository;
     private final LeaveTypeRepository leaveTypeRepository;
+    private final LeaveRequestService leaveRequestService;
     private final AttendanceCalculationService calculation;
     private final DashboardAccessGuard accessGuard;
     private final TenantAwareTransactionCallback transactionCallback;
@@ -56,6 +58,7 @@ public class ManagerDashboardService {
             AttendanceRegularizationRequestRepository regularizationRepository,
             LeaveRequestRepository leaveRequestRepository,
             LeaveTypeRepository leaveTypeRepository,
+            LeaveRequestService leaveRequestService,
             AttendanceCalculationService calculation,
             DashboardAccessGuard accessGuard,
             TenantAwareTransactionCallback transactionCallback,
@@ -65,6 +68,7 @@ public class ManagerDashboardService {
         this.regularizationRepository = regularizationRepository;
         this.leaveRequestRepository = leaveRequestRepository;
         this.leaveTypeRepository = leaveTypeRepository;
+        this.leaveRequestService = leaveRequestService;
         this.calculation = calculation;
         this.accessGuard = accessGuard;
         this.transactionCallback = transactionCallback;
@@ -99,7 +103,7 @@ public class ManagerDashboardService {
             // API-003: each count is null on its own when the caller may not
             // read that section. A zero must never stand in for "not permitted".
             Long leaveCount = leaveTeamRead
-                    ? Long.valueOf(leaveRequestCount(reportIds))
+                    ? Long.valueOf(leaveRequestCount(reportIds, principal))
                     : null;
             Long regularizationCount = regularizationRead
                     ? Long.valueOf(regularizationCount(reportIds))
@@ -143,11 +147,17 @@ public class ManagerDashboardService {
                 weeklyOff, holiday, notMarked);
     }
 
-    private long leaveRequestCount(Set<UUID> reportIds) {
-        return reportIds.isEmpty()
-                ? 0L
-                : leaveRequestRepository.countByRequestStatusAndIsDeletedFalseAndEmployeeIdIn(
-                        PENDING, reportIds);
+    private long leaveRequestCount(Set<UUID> reportIds, AuthenticatedUser principal) {
+        if (reportIds.isEmpty()) {
+            return 0L;
+        }
+        // WF-DASH-002: count only requests whose current stage the caller can
+        // review. Requests waiting at another stage or at HR are not actionable.
+        return leaveRequestRepository
+                .findByRequestStatusAndIsDeletedFalseAndEmployeeIdIn(PENDING, reportIds)
+                .stream()
+                .filter(request -> leaveRequestService.isActionableBy(request, principal))
+                .count();
     }
 
     private long regularizationCount(Set<UUID> reportIds) {

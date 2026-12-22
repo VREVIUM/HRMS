@@ -94,6 +94,13 @@ class ManagerDashboardIT extends DashboardITSupport {
 
         assertThat(approvals.get("leaveRequests").asLong()).isEqualTo(1);
         assertThat(approvals.get("regularizations").asLong()).isEqualTo(1);
+
+        // WF-DASH-002: after the manager approves, the request waits at the HR
+        // stage and must no longer count as the manager's pending approval.
+        assertThat(approveLeave(team.manager(), requestId(reportLeave), "Manager ok")
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode afterManager = managerDashboard(team.manager()).get("pendingTeamApprovals");
+        assertThat(afterManager.get("leaveRequests").asLong()).isZero();
     }
 
     @Test

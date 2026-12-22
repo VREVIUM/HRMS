@@ -96,6 +96,9 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, UUID
 
     long countByRequestStatusAndIsDeletedFalse(String requestStatus);
 
+    List<LeaveRequest> findByRequestStatusAndIsDeletedFalseAndEmployeeIdIn(
+            String requestStatus, java.util.Collection<UUID> employeeIds);
+
     @Query("""
             select count(r) > 0 from LeaveRequest r
             where r.employeeId = :employeeId
