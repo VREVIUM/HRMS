@@ -2505,6 +2505,12 @@ version number, `null` for legacy requests without a workflow).
 workflow alone; deactivating or deleting the leave type later does not bypass
 stage assignment checks.
 
+**WF-LEAVE-007 / WF-ATT-007 (V87):** the unused Phase 11 workflow templates
+`LEAVE_APPROVAL_STANDARD`, `LEAVE_APPROVAL_MULTI_STAGE` and
+`ATTENDANCE_REGULARIZATION_STANDARD` are soft-deleted, so
+`GET /platform/workflow-templates` lists only the templates the leave engine
+actually resolves (`STANDARD_SINGLE_STAGE`, `MULTI_STAGE_MANAGER_HR`).
+
 ### Encashment
 
 | Method | Path | Permission | Notes |
