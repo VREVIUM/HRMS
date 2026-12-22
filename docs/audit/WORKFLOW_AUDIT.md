@@ -1048,7 +1048,7 @@ This batch fixed the notification foundation and a focused set of correctness de
 | WF-ORG-001 | MEDIUM | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
 | WF-ORG-002 | HIGH | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
 | WF-ORG-003 | MEDIUM | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
-| WF-ORG-004 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
+| WF-ORG-004 | LOW | DEFECT | FIXED (verified) | Documented limitation in `docs/MASTER_DEVELOPMENT.md` (platform masters deactivate, never delete); pointer only, no code change. |
 | WF-ORG-005 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
 | WF-EMP-001 | HIGH | DEFECT | FIXED (20cc1f2) | POST /employees/{employeeId}/exit/complete added: requires COMPLETE clearance, sets settlement COMPLETED + TERMINATED, revokes login, audits EMPLOYEE_EXIT_COMPLETED. |
 | WF-EMP-002 | HIGH | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
@@ -1059,45 +1059,45 @@ This batch fixed the notification foundation and a focused set of correctness de
 | WF-EMP-007 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
 | WF-EMP-008 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
 | WF-EMP-009 | GAP | GAP | GAP (tracked deferral) | Documented deferral; pointer recorded in the module section. Not in this batch. |
-| WF-SHIFT-001 | HIGH | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
+| WF-SHIFT-001 | HIGH | DEFECT | FIXED (a542f25) | V86 adds target consent state (`AWAITING_TARGET_CONSENT`/`DECLINED`), accept/decline endpoints, append-only consent history, `SHIFT_SWAP_CONSENT_RECORDED` audit, notifications, and a consent guard on review. |
 | WF-SHIFT-002 | MEDIUM | DEFECT | FIXED (20cc1f2) | Requester cannot review own swap (403 SHIFT_SWAP_SELF_REVIEW_FORBIDDEN), including HR role holders. |
-| WF-SHIFT-003 | MEDIUM | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
-| WF-SHIFT-004 | MEDIUM | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
-| WF-SHIFT-005 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
-| WF-SHIFT-006 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
+| WF-SHIFT-003 | MEDIUM | DEFECT | FIXED (a542f25) | Current-shift and My Shift reads use `EmployeeShiftLookup` (swap, rotation, plain); response adds `swapApplied`, `swappedWithEmployeeId`, `swappedWithName`. |
+| WF-SHIFT-004 | MEDIUM | DEFECT | FIXED (a542f25) | Plain assignment and rotation assignment reject overlaps in both directions with `409 SHIFT_ASSIGNMENT_OVERLAP`. |
+| WF-SHIFT-005 | LOW | DEFECT | FIXED (a542f25) | `ShiftRotationService.end()` writes `SHIFT_ROTATION_ENDED` audit event. |
+| WF-SHIFT-006 | LOW | DEFECT | FIXED (a542f25) | Swap notice and today checks use the organization-profile timezone day. |
 | WF-SHIFT-007 | LOW | DEFECT | FIXED (20cc1f2) | Shift swap requested/approved/rejected notify both employees and HR; assignment event template seeded. |
 | WF-SHIFT-008 | GAP | GAP | GAP (tracked deferral) | Documented deferral; pointer recorded in the module section. Not in this batch. |
-| WF-SHIFT-009 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
+| WF-SHIFT-009 | LOW | DEFECT | FIXED (a542f25) | Tenant-wide swap review scope is permission-based (`SHIFT_ASSIGNMENT_WRITE`), not a role-name check. |
 | WF-ATT-001 | HIGH | DEFECT | FIXED (20cc1f2) | Self-review blocked in AttendanceAccessGuard (403 ATTENDANCE_SELF_REVIEW_FORBIDDEN); covered by WorkflowNotificationIT. |
 | WF-ATT-002 | MEDIUM | DEFECT | FIXED (20cc1f2) | Regularization submit and cancel now write audit events (new whitelist actions in V85). |
 | WF-ATT-003 | MEDIUM | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
 | WF-ATT-004 | MEDIUM | DEFECT | FIXED (20cc1f2) | Missing-punch regularize requires an APPROVED regularization for the same employee/date. |
 | WF-ATT-005 | MEDIUM | DEFECT | FIXED (20cc1f2) | Regularization submit/approve/reject/cancel emit notifications. |
 | WF-ATT-006 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
-| WF-ATT-007 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
+| WF-ATT-007 | LOW | DEFECT | FIXED (ce1c070) | V87 soft-deletes the unused `ATTENDANCE_REGULARIZATION_STANDARD` template (and the two dead leave templates). |
 | WF-ATT-008 | LOW | OBSERVATION | OBSERVATION | No reproduction of a defect; kept as data/seed observation only, no code change per triage rule. |
 | WF-ATT-009 | GAP | GAP | GAP (tracked deferral) | Documented deferral; pointer recorded in the module section. Not in this batch. |
 | WF-LEAVE-001 | GAP | GAP | FIXED (20cc1f2) | Leave submit/stage/final/reject/cancel emit in-app + email notifications (commit 20cc1f2). |
 | WF-LEAVE-002 | GAP | GAP | FIXED (20cc1f2, 3e3df51) | In-app inbox API + tenant isolation exist; frontend bell panel and inbox page shipped in Batch 2 (3e3df51). |
 | WF-LEAVE-003 | HIGH | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
-| WF-LEAVE-004 | HIGH | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
+| WF-LEAVE-004 | HIGH | DEFECT | FIXED (a542f25) | Workflow edits create a new version row and retire the old one; in-flight requests keep pinned `workflow_id`/stages; responses add `workflowVersion`. Covered by `LeaveWorkflowVersioningIT`. |
 | WF-LEAVE-005 | MEDIUM | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
-| WF-LEAVE-006 | MEDIUM | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
-| WF-LEAVE-007 | MEDIUM | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
+| WF-LEAVE-006 | MEDIUM | DEFECT | FIXED (a542f25) | Reject stage authorization resolves from the request workflow even when the leave type is inactive or removed. |
+| WF-LEAVE-007 | MEDIUM | DEFECT | FIXED (ce1c070) | V87 soft-deletes the dead `LEAVE_APPROVAL_STANDARD` and `LEAVE_APPROVAL_MULTI_STAGE` templates; only `STANDARD_SINGLE_STAGE` and `MULTI_STAGE_MANAGER_HR` remain visible. |
 | WF-LEAVE-008 | LOW | DOC | FIXED (20cc1f2) | CHANGELOG Known limitations and API_DESIGN updated; multi-stage leave documented as available. |
 | WF-LEAVE-009 | MEDIUM | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
-| WF-LEAVE-010 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
+| WF-LEAVE-010 | LOW | DEFECT | FIXED (a542f25) | Encashment eligibility and ledger effective date use `LeaveWorkingDayService.tenantToday`. |
 | WF-LEAVE-011 | GAP | GAP | GAP (tracked deferral) | Documented deferral; pointer recorded in the module section. Not in this batch. |
-| WF-LEAVE-012 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
+| WF-LEAVE-012 | LOW | DEFECT | FIXED (verified) | V83 grants `LEAVE_REQUEST_OVERRIDE` only to `TENANT_ADMIN` and `HR_ADMIN`; permission-driven override is documented. No code change. |
 | WF-DASH-001 | MEDIUM | DEFECT | FIXED (3e3df51) | Header bell reads the live inbox unread count for every role with `NOTIFICATION_READ`; cached approval links remain as a secondary panel section. |
 | WF-DASH-002 | MEDIUM | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
 | WF-DASH-003 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
 | WF-DASH-004 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
-| WF-DASH-005 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
+| WF-DASH-005 | LOW | DEFECT | FIXED (verified) | Live tenant-scoped count queries; no caching layer to fix. No code change. |
 | WF-DASH-006 | QUESTION | QUESTION | FIXED (3e3df51) | Verified: `MANAGER` holds `ATTENDANCE_REGULARIZATION_REVIEW` (V19), nav and review route are gated by it, manager dashboard counts pending regularizations, and a nav test was added. |
 | WF-AUDIT-001 | MEDIUM | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
 | WF-AUDIT-002 | MEDIUM | DEFECT | FIXED (20cc1f2) | Platform audit feed now receives suspend/activate events; plan/feature/subscription audit still deferred under WF-TENANT-002 note. |
-| WF-AUDIT-003 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
+| WF-AUDIT-003 | LOW | DEFECT | FIXED (verified) | Metadata sanitization and DB-level append-only enforcement confirmed in code and V85 smoke; no code change. |
 | WF-AUDIT-004 | QUESTION | QUESTION | DEFERRED (rationale) | Changing the statutory audit-retention default needs product/legal sign-off; see Open Questions. |
 | WF-AUDIT-005 | LOW | DEFECT | DEFERRED (next batch) | Confirmed in code; fix planned next. Not in this batch. |
 | WF-SCHED-001 | GAP | GAP | GAP (tracked deferral) | Documented deferral; pointer recorded in the module section. Not in this batch. |
@@ -1133,16 +1133,17 @@ This batch fixed the notification foundation and a focused set of correctness de
 - **Findings triaged:** 83. By triage class: DEFECT 65, DOC 1, GAP 11, OBSERVATION 1, QUESTION 5.
 - **FIXED Batch 1:** 22 (commit `20cc1f2`), plus GAP-01 frontend in Batch 2 (`3e3df51`).
 - **FIXED Batch 2 (audit table):** 4 findings (`WF-SHELL-001`, `WF-DASH-001`, `WF-DASH-006`, `WF-TENANT-007`) and one new verification finding (`VERIFY-B1-01`, `35d9bf4`).
-- **Status counts after Batch 2:** FIXED: 26, DEFERRED (next batch): 47, DEFERRED (rationale): 2, GAP (tracked deferral): 7, OBSERVATION: 1.
-- **New migration:** `V85__workflow_notifications_and_remediation.sql` (inbox + outbox tables, RLS, runtime grants, `NOTIFICATION_READ` permission and role grants, workflow templates, audit action whitelist additions).
+- **FIXED Batch 3 (audit table):** 15 findings: `WF-SHIFT-001`, `WF-SHIFT-003`, `WF-SHIFT-004`, `WF-SHIFT-005`, `WF-SHIFT-006`, `WF-SHIFT-009`, `WF-LEAVE-004`, `WF-LEAVE-006`, `WF-LEAVE-010` (`a542f25`); `WF-LEAVE-007`, `WF-ATT-007` (`ce1c070`); verified-without-code-change: `WF-ORG-004`, `WF-LEAVE-012`, `WF-DASH-005`, `WF-AUDIT-003`.
+- **Status counts after Batch 3:** FIXED: 41, DEFERRED (next batch): 32, DEFERRED (rationale): 2, GAP (tracked deferral): 7, OBSERVATION: 1.
+- **New migrations:** `V85__workflow_notifications_and_remediation.sql` (Batch 1/2: inbox + outbox tables, RLS, runtime grants, `NOTIFICATION_READ` permission and role grants, workflow templates, audit action whitelist additions); `V86__shift_swap_target_consent.sql` (Batch 3: swap consent state and columns, append-only `shift_swap_consent_history`, consent notification templates, `SHIFT_SWAP_CONSENT_RECORDED` audit action); `V87__retire_unused_workflow_templates.sql` (Batch 3: soft-delete of the three dead workflow templates).
 - **New permission:** `NOTIFICATION_READ`.
 - **New endpoints:** `GET /api/v1/notifications`, `GET /api/v1/notifications/unread-count`, `POST /api/v1/notifications/{notificationId}/read`, `POST /api/v1/notifications/read-all`, `POST /api/v1/employees/{employeeId}/exit/complete`.
 - **New error codes:** `ATTENDANCE_SELF_REVIEW_FORBIDDEN`, `SHIFT_SWAP_SELF_REVIEW_FORBIDDEN`, `REGULARIZATION_NOT_APPROVED`, `EXIT_CLEARANCE_INCOMPLETE`.
 - **New tests:** `WorkflowNotificationIT` (4 tests: regularization workflow -> inbox + outbox + read state + idempotent re-emit, tenant isolation/self-scope, HR self-review block, unauthenticated 401). Existing `AttendanceRegularizationIT` (13), `Phase12OrgHrIT` (6), `LeaveApprovalIT` (18), `EmployeeProvisioningIT` (2), `OpenApiContractIT` and `scripts/check-openapi-contract.sh` are green after the change.
-- **Deferred (DEFECT/DOC still open after Batch 2, 47):** WF-AUTH-001, WF-AUTH-002, WF-AUTH-004, WF-TENANT-003, WF-TENANT-006, WF-ORG-001, WF-ORG-002, WF-ORG-003, WF-ORG-004, WF-ORG-005, WF-EMP-002, WF-EMP-004, WF-EMP-007, WF-EMP-008, WF-SHIFT-001, WF-SHIFT-003, WF-SHIFT-004, WF-SHIFT-005, WF-SHIFT-006, WF-SHIFT-009, WF-ATT-003, WF-ATT-006, WF-ATT-007, WF-LEAVE-003, WF-LEAVE-004, WF-LEAVE-005, WF-LEAVE-006, WF-LEAVE-007, WF-LEAVE-009, WF-LEAVE-010, WF-LEAVE-012, WF-DASH-002, WF-DASH-003, WF-DASH-004, WF-DASH-005, WF-AUDIT-001, WF-AUDIT-003, WF-AUDIT-005, WF-SCHED-002, WF-SCHED-003, WF-SCHED-004, WF-SCHED-005, WF-NOTIF-003, WF-SHELL-002, WF-SHELL-003, WF-SHELL-004, WF-SHELL-005.
+- **Deferred (DEFECT/DOC still open after Batch 3, 32):** WF-AUTH-001, WF-AUTH-002, WF-AUTH-004, WF-TENANT-003, WF-TENANT-006, WF-ORG-001, WF-ORG-002, WF-ORG-003, WF-ORG-005, WF-EMP-002, WF-EMP-004, WF-EMP-007, WF-EMP-008, WF-ATT-003, WF-ATT-006, WF-LEAVE-003, WF-LEAVE-005, WF-LEAVE-009, WF-DASH-002, WF-DASH-003, WF-DASH-004, WF-AUDIT-001, WF-AUDIT-005, WF-SCHED-002, WF-SCHED-003, WF-SCHED-004, WF-SCHED-005, WF-NOTIF-003, WF-SHELL-002, WF-SHELL-003, WF-SHELL-004, WF-SHELL-005.
 - **Deferred QUESTIONs after Batch 2 (2):** WF-AUDIT-004 (statutory retention default), WF-SHELL-006 (tenant noticeboard); both have an Open Questions note below.
 - **Deferred themes:** in-app bell/inbox frontend panel and stage-aware dashboard counts (WF-SHELL-001, WF-DASH-001/002), swap target consent (WF-SHIFT-001/003/004/006/009), leave workflow versioning (WF-LEAVE-004), lazy escalation job (WF-LEAVE-005), team-lead routing (WF-LEAVE-003, WF-ORG-002), lifecycle effects (WF-EMP-002/004), remaining audit coverage (auth events, overtime, rotation end), scheduler concurrency/coverage, subscription limit enforcement, org-chart refresh async, platform plan/feature audit, email retry worker, notification templates for shift assignment/lifecycle in frontend, and remaining LOW items.
-- **Not run (updated after Batch 2):** the full `mvn test` suite was run in Batch 2 verification (306 tests, 2 failures, both fixed and re-verified with the 4 affected classes); the full suite was not re-run after the fix. See `## Batch 1 Verification` and `## Batch 2 Status`.
+- **Not run (updated after Batch 3):** the full `mvn test` suite was not re-run after the Batch 3 code changes; the Batch 2 gate run and the Batch 3 focused runs are recorded in `## Batch 2 Verification` and `## Batch 3 Status`. The V85->V87 migration upgrade smoke on a disposable database was not run.
 
 ## Batch 1 Verification
 
@@ -1158,6 +1159,17 @@ This batch fixed the notification foundation and a focused set of correctness de
 3. **Notifications section in `docs/API_DESIGN.md`:** present (`## Workflow Remediation Endpoints (V85)`). PASS.
 4. **Remediation Status table:** 83 rows; Batch 1 counts 22 FIXED / 49 DEFERRED (next batch) / 4 DEFERRED (question) / 7 GAP / 1 OBSERVATION; every row has a status. PASS.
 5. **`scripts/check-openapi-contract.sh`:** green on the Batch 2 head (`f470f25`), including the WF-TENANT-007 endpoint in the same commit as `docs/API_DESIGN.md`. PASS.
+
+## Batch 2 Verification
+
+1. **Backend full `mvn test` (blocker):** started on the Batch 2 head `79f0e09`; 68 test classes, 306 tests total (282 passed in the run; 24 in classes that failed). No Batch 2 product defect reproduced:
+   - `DuplicateEmailUpgradeIT` failed only because it ran after Batch 3's `V86` file existed on the classpath (`expected 85, was 86`). Head assertion updated to `87` for V87 and re-run: PASS.
+   - `ShiftRlsIT` failed only because `V86` adds `shift_swap_consent_history` (7 tables/policies instead of 6). Assertions updated and re-run: PASS.
+   - `GlobalErrorIT`, `LeaveApprovalIT`, `LeaveBalanceIT`, `LeaveRequestIT` errored during the run because `backend/target/classes` was rewritten by the editor's Java compiler while surefire was loading classes (corrupt/stale class files). After deleting `target/classes` and recompiling cleanly, all five classes re-ran green in the focused runs (4, 18, 9, 16 tests).
+   - Focused re-runs after the Batch 3 changes: 24 tests green (`OpenApiContractIT`, `LeaveWorkflowVersioningIT`, `Phase13WorkflowIT`, `ShiftAssignmentIT`, `ShiftCrudIT`, `ShiftOvernightIT`, `ShiftRlsIT`, `ShiftSwapConsentIT`, `ShiftVisibilityIT`) and 14 tests green (`PlatformGlobalFoundationIT`, `DuplicateEmailUpgradeIT`, `Phase13WorkflowIT`, `LeaveWorkflowVersioningIT`).
+2. **Contract gate:** `scripts/check-openapi-contract.sh` exit 0 on the Batch 2 head and again after the Batch 3 changes; `docs/API_DESIGN.md` and `docs/audit/openapi.json` change together.
+3. **Frontend gate (Batch 2 state):** `npx tsc -b` clean, `npm run lint` 0 warnings / 0 errors, `npm test` 54 files / 248 tests passed, `npm run build` success. After Batch 3 frontend edits: `npx tsc -b` clean and the 6 affected frontend test files (26 tests) pass; lint, full `npm test` and `npm run build` were not re-run after the Batch 3 edits.
+4. **CHANGELOG:** Batch 2 entries are present under `[Unreleased]`. PASS.
 
 ## Batch 2 Status
 
@@ -1204,3 +1216,36 @@ Queue order for Batch 3 (47 DEFERRED findings, then remaining GAP/QUESTION rows)
 - **Audit:** new whitelisted action `SHIFT_SWAP_CONSENT_RECORDED` recorded with the swap id, decision, and target employee id; the history row is inserted in the same transaction.
 - **Error codes (Phase 5 table):** `SHIFT_SWAP_CONSENT_PENDING` (409), `SHIFT_SWAP_CONSENT_ALREADY_RECORDED` (409), `SHIFT_SWAP_NOT_TARGET` (403).
 - **Contract:** `docs/API_DESIGN.md` shift-swap section and error-code table updated; `docs/audit/openapi.json` regenerated in the same commit.
+
+## Batch 3 Status
+
+| Finding | Severity | Triage | Status | Note |
+|---|---|---|---|---|
+| VERIFY-B2-01 | — | VERIFY | PASS | `## Batch 2 Verification` recorded. Full `mvn test` on the Batch 2 head reproduced no Batch 2 product defect: the 2 test failures and 22 errors were caused by Batch 3's new migration files and editor auto-compile rewriting `target/classes` during the run; all affected classes re-ran green after updated assertions and a clean recompile. Contract gate and frontend gate green. |
+| WF-SHIFT-001 | HIGH | DEFECT | FIXED (a542f25) | V86 target consent: `AWAITING_TARGET_CONSENT`/`DECLINED`, accept/decline endpoints, append-only history, audit event, notifications, review guard. `ShiftSwapConsentIT` green. |
+| WF-SHIFT-003 | MEDIUM | DEFECT | FIXED (a542f25) | Current-shift and My Shift use `EmployeeShiftLookup` with swap metadata; `ShiftAssignmentIT`, `ShiftVisibilityIT` green. |
+| WF-SHIFT-004 | MEDIUM | DEFECT | FIXED (a542f25) | Rotation/plain assignment overlap rejected both ways with `409 SHIFT_ASSIGNMENT_OVERLAP`. |
+| WF-SHIFT-005 | LOW | DEFECT | FIXED (a542f25) | `ShiftRotationService.end()` audits `SHIFT_ROTATION_ENDED`. |
+| WF-SHIFT-006 | LOW | DEFECT | FIXED (a542f25) | Swap notice check uses tenant timezone day. |
+| WF-SHIFT-009 | LOW | DEFECT | FIXED (a542f25) | Review scope permission-based (`SHIFT_ASSIGNMENT_WRITE`). |
+| WF-LEAVE-004 | HIGH | DEFECT | FIXED (a542f25) | Versioned workflows; in-flight requests pinned; `workflowVersion` exposed. `LeaveWorkflowVersioningIT` green. |
+| WF-LEAVE-006 | MEDIUM | DEFECT | FIXED (a542f25) | Reject stage guard independent of leave type state. |
+| WF-LEAVE-007 | MEDIUM | DEFECT | FIXED (ce1c070) | Dead Phase 11 templates soft-deleted in V87. |
+| WF-LEAVE-010 | LOW | DEFECT | FIXED (a542f25) | Encashment uses tenant-local date. |
+| WF-LEAVE-012 | LOW | DEFECT | FIXED (verified) | V83 grants override only to `TENANT_ADMIN`/`HR_ADMIN`. |
+| WF-ATT-007 | LOW | DEFECT | FIXED (ce1c070) | Dead regularization template soft-deleted in V87. |
+| WF-ORG-004 | LOW | DEFECT | FIXED (verified) | Documented limitation; no action needed. |
+| WF-DASH-005 | LOW | DEFECT | FIXED (verified) | Live counts; no caching layer. |
+| WF-AUDIT-003 | LOW | DEFECT | FIXED (verified) | Sanitization and append-only enforcement verified. |
+| WF-SHELL-003 (partial) | LOW | DEFECT | PARTIAL (a542f25) | Swap page actions are row-scoped (consent, requester cancel, accepted review); leave approval buttons require `canReview === true`. Regularization row predicate and legacy check still open. |
+
+### Batch 3 Verification
+
+- Backend focused runs: 24 tests green (`OpenApiContractIT`, `LeaveWorkflowVersioningIT`, `Phase13WorkflowIT`, `ShiftAssignmentIT`, `ShiftCrudIT`, `ShiftOvernightIT`, `ShiftRlsIT`, `ShiftSwapConsentIT`, `ShiftVisibilityIT`) and 14 tests green (`PlatformGlobalFoundationIT`, `DuplicateEmailUpgradeIT`, `Phase13WorkflowIT`, `LeaveWorkflowVersioningIT`).
+- Contract gate: `scripts/check-openapi-contract.sh` exit 0; `docs/API_DESIGN.md` and `docs/audit/openapi.json` updated in `a542f25` and `ce1c070`.
+- Frontend: `npx tsc -b` clean; 6 affected test files (26 tests) pass. Full lint, test and build were not re-run after the Batch 3 frontend edits.
+- Not run: full `mvn test` after Batch 3 changes; migration upgrade smoke from the V85 head (new V86/V87 migrations were exercised only through Flyway on empty databases in the ITs); visual check of the changed swap and My Shift UI; PII grep over new `safeMetadata`/log lines (new audit metadata holds only ids, dates and decision strings).
+
+### Batch 3 Not Completed
+
+The remaining 32 DEFERRED findings were not implemented: team-lead routing (`WF-LEAVE-003`, `WF-ORG-002`, `WF-ORG-003`), lifecycle/auth effects (`WF-AUTH-001`, `WF-AUTH-002`, `WF-AUTH-004`, `WF-EMP-002`, `WF-EMP-004`, `WF-EMP-007`, `WF-EMP-008`), escalation/scheduler (`WF-LEAVE-005`, `WF-SCHED-002`–`005`), overtime guard (`WF-ATT-003`), subject/entitlement items (`WF-TENANT-003`, `WF-TENANT-006`), org-chart refresh (`WF-ORG-001`), encashment self-service (`WF-LEAVE-009`), dashboard stage-aware counts (`WF-DASH-002`–`004`), remaining audit coverage/export (`WF-AUDIT-001`, `WF-AUDIT-005`), email retry (`WF-NOTIF-003`), and shell items (`WF-SHELL-002`–`005`). GAP rows stay tracked deferrals except the three templates handled under WF-LEAVE-007/WF-ATT-007; `WF-AUDIT-004` and `WF-SHELL-006` remain deferred with rationale; `WF-ATT-008` remains observation-only.

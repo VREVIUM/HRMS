@@ -30,6 +30,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Tenant status history (Batch 2, WF-TENANT-007):**
   `GET /api/v1/platform/tenants/{tenantId}/status-history` for platform
   administrators, with a History row detail in the platform tenant registry.
+- **Shift swap target consent (Batch 3, V86, WF-SHIFT-001):** swaps now start
+  in `AWAITING_TARGET_CONSENT`. The target employee accepts or declines with
+  `POST /shifts/swap/{id}/accept` and `/decline` (`SHIFT_SWAP_CREATE`, target
+  only). Each decision appends an append-only
+  `shift_swap_consent_history` row and audits
+  `SHIFT_SWAP_CONSENT_RECORDED`. Manager/HR review requires consent
+  (`409 SHIFT_SWAP_CONSENT_PENDING`). The target is notified
+  (`SHIFT_SWAP_CONSENT_PENDING`), and the requester, managers and HR are
+  notified when the target responds (`SHIFT_SWAP_CONSENT_RECORDED`).
+- **Workflow versioning (Batch 3, WF-LEAVE-004):** editing a leave policy
+  workflow now creates a new workflow version row and retires the previous
+  one. In-flight requests keep their pinned `workflow_id` and stages; new
+  requests use the latest active version. Leave request responses add
+  `workflowVersion`.
+- **Retired unused workflow templates (Batch 3, V87, WF-LEAVE-007 /
+  WF-ATT-007):** the three Phase 11 templates no engine read are soft-deleted.
 
 ### Changed
 
@@ -41,6 +57,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tenant administrators.
 - Multi-stage leave approval is available; it is no longer listed as a known
   limitation.
+- Current-shift and My Shift reads (`GET /employees/{id}/shift-assignments/current`,
+  `GET /shifts/me`) now use the D-33 resolution order (approved swap, rotation,
+  plain assignment). `CurrentShiftResponse` adds `swapApplied`,
+  `swappedWithEmployeeId` and `swappedWithName` (WF-SHIFT-003).
+- Shift swap notice checks use the organization-profile timezone day
+  (WF-SHIFT-006); swap review scope is permission-based
+  (`SHIFT_ASSIGNMENT_WRITE` for tenant-wide review, WF-SHIFT-009); rotation
+  end writes `SHIFT_ROTATION_ENDED` (WF-SHIFT-005); leave encashment
+  eligibility and ledger dates use the tenant-local day (WF-LEAVE-010).
 
 ### Fixed
 
@@ -54,7 +79,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Platform-scoped audit rows written from tenant suspend/activate now use the
   transaction-local platform RLS flag (V27), fixing a 500 on tenant status
   changes (Batch 2 verification, VERIFY-B1-01).
-- The duplicate-email upgrade test now expects the V85 migration head.
+- Creating a plain shift assignment over an active rotation, or a rotation
+  over a plain assignment, is rejected with `409 SHIFT_ASSIGNMENT_OVERLAP`
+  (WF-SHIFT-004).
+- Rejecting a leave request enforces stage assignment even when the leave type
+  was later deactivated or deleted (WF-LEAVE-006).
+- The duplicate-email upgrade test now expects the V87 migration head.
 
 ## [1.0.0] - 2026-12-08
 
