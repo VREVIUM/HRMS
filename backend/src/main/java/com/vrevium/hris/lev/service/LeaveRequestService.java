@@ -346,9 +346,7 @@ public class LeaveRequestService {
                 throw LeaveValidation.notFound("Leave type");
             }
             LeavePolicy policy = policyService.applicablePolicy(
-                    request.getLeaveTypeId(),
-                    employee.getWorkLocationId(),
-                    request.getStartDate());
+                    request.getLeaveTypeId(), employee, request.getStartDate());
             List<LeaveApprovalStage> workflowStages = workflowStagesFor(
                     request, policy, principal, actorId);
             LeaveApproval pendingFinalApproval = null;
@@ -465,9 +463,7 @@ public class LeaveRequestService {
             // WF-LEAVE-006: stage authorization depends only on the request's
             // workflow, not on whether the leave type is still active.
             LeavePolicy policy = type == null ? null : policyService.applicablePolicy(
-                    request.getLeaveTypeId(),
-                    employee.getWorkLocationId(),
-                    request.getStartDate());
+                    request.getLeaveTypeId(), employee, request.getStartDate());
             List<LeaveApprovalStage> workflowStages = workflowStagesFor(
                     request, policy, principal, actorId);
             // GAP-M6-09: fail closed when the request has no workflow id and
@@ -1009,7 +1005,7 @@ public class LeaveRequestService {
         }
 
         LeavePolicy policy = policyService.applicablePolicy(
-                type.getLeaveTypeId(), employee.getWorkLocationId(), startDate);
+                type.getLeaveTypeId(), employee, startDate);
         if (halfDay && !policy.isHalfDayAllowed()) {
             throw LeaveValidation.halfDayNotAllowed();
         }

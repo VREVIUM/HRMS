@@ -50,6 +50,9 @@ public record EmployeeDetailResponse(
         LocalDate confirmationDate,
         boolean active,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        UUID employeeCategoryId,
+        String employeeCategoryCode,
+        String employeeCategoryName
 ) {
 }

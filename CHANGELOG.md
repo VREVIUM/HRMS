@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Labour-code configuration and leave policy criteria (GAP-M6-10, GAP-M6-01):**
+  V105 adds tenant employee-category and establishment-type masters with
+  seeded defaults and RLS, branch establishment/working-condition/exemption
+  fields, employee category assignment, master CRUD APIs/UI
+  (`/dashboard/settings/labour-code`), and leave-policy applicable category,
+  establishment-type and state criteria with specificity-ordered resolution.
 - **Personal-data breach register and runbook (GAP-M10-05):** V104 adds
   `priv_breach_incidents` with tenant/platform RLS,
   `BREACH_REGISTER_MANAGE`, audited status transitions

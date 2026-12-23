@@ -62,7 +62,10 @@ public final class LeaveMapper {
                 policy.getEffectiveTo(),
                 policy.isActive(),
                 policy.getCreatedAt(),
-                policy.getUpdatedAt());
+                policy.getUpdatedAt(),
+                policy.getApplicableEmployeeCategoryId(),
+                policy.getApplicableEstablishmentTypeId(),
+                policy.getApplicableState());
     }
 
     public static LeaveRequestResponse toResponse(

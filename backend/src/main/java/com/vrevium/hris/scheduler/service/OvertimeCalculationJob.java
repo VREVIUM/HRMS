@@ -219,7 +219,8 @@ public class OvertimeCalculationJob implements TenantJob {
             return 0;
         }
         LeavePolicy policy = leavePolicyRepository
-                .findApplicable(type.getLeaveTypeId(), employee.getWorkLocationId(), date)
+                .findApplicable(type.getLeaveTypeId(), employee.getWorkLocationId(),
+                        employee.getEmployeeCategoryId(), null, null, date)
                 .stream()
                 .findFirst()
                 .orElse(null);

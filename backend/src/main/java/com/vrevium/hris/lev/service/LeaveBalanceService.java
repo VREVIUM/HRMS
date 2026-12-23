@@ -226,7 +226,7 @@ public class LeaveBalanceService {
                 if (policy == null) {
                     policy = policyService.applicablePolicy(
                             balance.getLeaveTypeId(),
-                            employee.getWorkLocationId(),
+                            employee,
                             effectiveDate);
                 }
                 if (!policy.isAllowsNegativeBalance()) {

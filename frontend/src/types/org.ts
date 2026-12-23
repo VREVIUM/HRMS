@@ -93,6 +93,9 @@ export interface Branch extends OrgMasterBase {
   countryId: string | null
   stateId: string | null
   cityId: string | null
+  establishmentTypeId: string | null
+  workingConditions: string | null
+  exemptionFlags: string | null
 }
 
 export interface BranchRequest {
@@ -108,6 +111,30 @@ export interface BranchRequest {
   countryId?: string | null
   stateId?: string | null
   cityId?: string | null
+  establishmentTypeId?: string | null
+  workingConditions?: string | null
+  exemptionFlags?: string | null
+}
+
+export interface EmployeeCategory {
+  employeeCategoryId: string
+  categoryCode: string
+  categoryName: string
+  description: string | null
+  isDefault: boolean
+  active: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface EstablishmentType {
+  establishmentTypeId: string
+  typeCode: string
+  typeName: string
+  description: string | null
+  active: boolean
+  createdAt: string
+  updatedAt: string
 }
 
 export interface WorkLocation extends OrgMasterBase {

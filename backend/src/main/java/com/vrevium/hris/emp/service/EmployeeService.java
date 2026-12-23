@@ -14,6 +14,7 @@ import com.vrevium.hris.exception.BusinessException;
 import jakarta.persistence.EntityManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import com.vrevium.hris.org.repository.DepartmentRepository;
+import com.vrevium.hris.org.repository.EmployeeCategoryRepository;
 import com.vrevium.hris.org.repository.DesignationRepository;
 import com.vrevium.hris.org.repository.EmploymentTypeRepository;
 import com.vrevium.hris.org.repository.WorkLocationRepository;
@@ -45,6 +46,7 @@ public class EmployeeService {
     private final DepartmentRepository departmentRepository;
     private final DesignationRepository designationRepository;
     private final EmploymentTypeRepository employmentTypeRepository;
+    private final EmployeeCategoryRepository employeeCategoryRepository;
     private final WorkLocationRepository workLocationRepository;
     private final SysGenderRepository genderRepository;
     private final SysMaritalStatusRepository maritalStatusRepository;
@@ -67,6 +69,7 @@ public class EmployeeService {
             DepartmentRepository departmentRepository,
             DesignationRepository designationRepository,
             EmploymentTypeRepository employmentTypeRepository,
+            EmployeeCategoryRepository employeeCategoryRepository,
             WorkLocationRepository workLocationRepository,
             SysGenderRepository genderRepository,
             SysMaritalStatusRepository maritalStatusRepository,
@@ -84,6 +87,7 @@ public class EmployeeService {
         this.departmentRepository = departmentRepository;
         this.designationRepository = designationRepository;
         this.employmentTypeRepository = employmentTypeRepository;
+        this.employeeCategoryRepository = employeeCategoryRepository;
         this.workLocationRepository = workLocationRepository;
         this.genderRepository = genderRepository;
         this.maritalStatusRepository = maritalStatusRepository;
@@ -263,6 +267,7 @@ public class EmployeeService {
                     EmpValidation.normalizeOptional(request.profilePhotoUrl()),
                     actorId);
 
+            employee.assignEmployeeCategory(request.employeeCategoryId(), actorId);
             employee.scheduleProbationEnd(
                     probationEndDateFor(request.dateOfJoining(), request.employmentTypeId()),
                     actorId);
@@ -321,6 +326,7 @@ public class EmployeeService {
                     EmpValidation.normalizeOptional(request.profilePhotoUrl()),
                     actorId);
 
+            employee.assignEmployeeCategory(request.employeeCategoryId(), actorId);
             if (employee.getConfirmationDate() == null) {
                 employee.scheduleProbationEnd(
                         probationEndDateFor(request.dateOfJoining(), request.employmentTypeId()),
@@ -443,6 +449,11 @@ public class EmployeeService {
         if (request.workLocationId() != null && workLocationRepository
                 .findActiveById(request.workLocationId()).isEmpty()) {
             throw OrgValidation.validationError("Work location does not exist in this tenant");
+        }
+        if (request.employeeCategoryId() != null && employeeCategoryRepository
+                .findActiveById(request.employeeCategoryId()).isEmpty()) {
+            throw OrgValidation.validationError(
+                    "Employee category does not exist in this tenant");
         }
         if (request.genderId() != null && genderRepository.findById(request.genderId())
                 .filter(gender -> !gender.isDeleted() && gender.isActive()).isEmpty()) {

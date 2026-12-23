@@ -458,6 +458,14 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         permission: 'TENANT_SETTINGS_MANAGE',
         icon: ShieldCheck,
       },
+      {
+        name: 'Labour Code Config',
+        iconClassName: 'text-indigo-400',
+        href: '/dashboard/settings/labour-code',
+        end: false,
+        permission: 'TENANT_SETTINGS_MANAGE',
+        icon: ShieldCheck,
+      },
     ],
   },
   {

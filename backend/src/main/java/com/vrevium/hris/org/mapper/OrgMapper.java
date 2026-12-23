@@ -86,6 +86,9 @@ public final class OrgMapper {
                 branch.getCountryId(),
                 branch.getStateId(),
                 branch.getCityId(),
+                branch.getEstablishmentTypeId(),
+                branch.getWorkingConditions(),
+                branch.getExemptionFlags(),
                 branch.isActive(),
                 branch.getCreatedAt(),
                 branch.getUpdatedAt());

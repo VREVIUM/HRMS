@@ -10,6 +10,12 @@ import com.vrevium.hris.lev.mapper.LeaveMapper;
 import com.vrevium.hris.lev.repository.LeavePolicyRepository;
 import com.vrevium.hris.lev.repository.LeaveTypeRepository;
 import com.vrevium.hris.lev.validation.LeaveValidation;
+import com.vrevium.hris.emp.entity.Employee;
+import com.vrevium.hris.org.entity.Branch;
+import com.vrevium.hris.org.entity.WorkLocation;
+import com.vrevium.hris.org.repository.BranchRepository;
+import com.vrevium.hris.org.repository.EmployeeCategoryRepository;
+import com.vrevium.hris.org.repository.EstablishmentTypeRepository;
 import com.vrevium.hris.org.repository.WorkLocationRepository;
 import com.vrevium.hris.platform.entity.SysLeaveCategory;
 import com.vrevium.hris.platform.repository.SysLeaveCategoryRepository;
@@ -35,6 +41,9 @@ public class LeavePolicyService {
     private final LeavePolicyRepository policyRepository;
     private final LeaveTypeRepository typeRepository;
     private final WorkLocationRepository workLocationRepository;
+    private final EmployeeCategoryRepository employeeCategoryRepository;
+    private final EstablishmentTypeRepository establishmentTypeRepository;
+    private final BranchRepository branchRepository;
     private final SysLeaveCategoryRepository categoryRepository;
     private final LeaveWorkflowService workflowService;
     private final TenantAwareTransactionCallback transactionCallback;
@@ -45,6 +54,9 @@ public class LeavePolicyService {
             LeavePolicyRepository policyRepository,
             LeaveTypeRepository typeRepository,
             WorkLocationRepository workLocationRepository,
+            EmployeeCategoryRepository employeeCategoryRepository,
+            EstablishmentTypeRepository establishmentTypeRepository,
+            BranchRepository branchRepository,
             SysLeaveCategoryRepository categoryRepository,
             LeaveWorkflowService workflowService,
             TenantAwareTransactionCallback transactionCallback,
@@ -53,6 +65,9 @@ public class LeavePolicyService {
         this.policyRepository = policyRepository;
         this.typeRepository = typeRepository;
         this.workLocationRepository = workLocationRepository;
+        this.employeeCategoryRepository = employeeCategoryRepository;
+        this.establishmentTypeRepository = establishmentTypeRepository;
+        this.branchRepository = branchRepository;
         this.categoryRepository = categoryRepository;
         this.workflowService = workflowService;
         this.transactionCallback = transactionCallback;
@@ -87,9 +102,9 @@ public class LeavePolicyService {
             LeavePolicyRequest request, AuthenticatedUser principal) {
         UUID tenantId = auditActor.requireTenantId(principal);
         UUID actorId = auditActor.requireActorId();
-        ValidatedPolicy values = validate(request);
 
         return transactionCallback.executeInTenant(tenantId, () -> {
+            ValidatedPolicy values = validate(request);
             LeaveType type = requireType(values.leaveTypeId());
             ensureNoOverlap(values, null);
             LeavePolicy policy = new LeavePolicy(
@@ -108,7 +123,10 @@ public class LeavePolicyService {
                     values.applicableWorkLocationId(),
                     values.effectiveFrom(),
                     values.effectiveTo(),
-                    actorId);
+                    actorId,
+                    values.applicableEmployeeCategoryId(),
+                    values.applicableEstablishmentTypeId(),
+                    values.applicableState());
             if (request.active() != null && !request.active()) {
                 policy.changeActive(false, actorId);
             }
@@ -132,9 +150,9 @@ public class LeavePolicyService {
             UUID leavePolicyId, LeavePolicyRequest request, AuthenticatedUser principal) {
         UUID tenantId = auditActor.requireTenantId(principal);
         UUID actorId = auditActor.requireActorId();
-        ValidatedPolicy values = validate(request);
 
         return transactionCallback.executeInTenant(tenantId, () -> {
+            ValidatedPolicy values = validate(request);
             LeavePolicy policy = policyRepository.findActiveById(leavePolicyId)
                     .orElseThrow(() -> LeaveValidation.notFound("Leave policy"));
             LeaveType type = requireType(values.leaveTypeId());
@@ -164,7 +182,10 @@ public class LeavePolicyService {
                     values.effectiveFrom(),
                     values.effectiveTo(),
                     active,
-                    actorId);
+                    actorId,
+                    values.applicableEmployeeCategoryId(),
+                    values.applicableEstablishmentTypeId(),
+                    values.applicableState());
             try {
                 LeavePolicy saved = policyRepository.saveAndFlush(policy);
                 auditService.record("LEAVE_POLICY_UPDATED", "LEAVE_POLICY",
@@ -200,10 +221,70 @@ public class LeavePolicyService {
      */
     public LeavePolicy applicablePolicy(
             UUID leaveTypeId, UUID workLocationId, LocalDate onDate) {
-        return policyRepository.findApplicable(leaveTypeId, workLocationId, onDate)
+        return applicablePolicy(leaveTypeId, workLocationId, null, null, null, onDate);
+    }
+
+    public LeavePolicy applicablePolicy(
+            UUID leaveTypeId, Employee employee, LocalDate onDate) {
+        UUID workLocationId = employee == null ? null : employee.getWorkLocationId();
+        UUID categoryId = employee == null ? null : employee.getEmployeeCategoryId();
+        WorkLocation location = workLocationId == null ? null
+                : workLocationRepository.findActiveById(workLocationId).orElse(null);
+        Branch branch = location == null || location.getBranchId() == null ? null
+                : branchRepository.findActiveById(location.getBranchId()).orElse(null);
+        return applicablePolicy(
+                leaveTypeId,
+                workLocationId,
+                categoryId,
+                branch == null ? null : branch.getEstablishmentTypeId(),
+                branch == null ? null : branch.getState(),
+                onDate);
+    }
+
+    public LeavePolicy applicablePolicy(
+            UUID leaveTypeId,
+            UUID workLocationId,
+            UUID employeeCategoryId,
+            UUID establishmentTypeId,
+            String state,
+            LocalDate onDate) {
+        return policyRepository.findApplicable(
+                        leaveTypeId, workLocationId, employeeCategoryId,
+                        establishmentTypeId, state, onDate)
                 .stream()
+                .sorted((left, right) -> {
+                    int score = Integer.compare(specificity(right), specificity(left));
+                    if (score != 0) {
+                        return score;
+                    }
+                    int effective = right.getEffectiveFrom().compareTo(left.getEffectiveFrom());
+                    if (effective != 0) {
+                        return effective;
+                    }
+                    if (left.getCreatedAt() == null || right.getCreatedAt() == null) {
+                        return 0;
+                    }
+                    return right.getCreatedAt().compareTo(left.getCreatedAt());
+                })
                 .findFirst()
                 .orElseThrow(LeaveValidation::leavePolicyMissing);
+    }
+
+    private static int specificity(LeavePolicy policy) {
+        int score = 0;
+        if (policy.getApplicableEmployeeCategoryId() != null) {
+            score += 2;
+        }
+        if (policy.getApplicableWorkLocationId() != null) {
+            score += 1;
+        }
+        if (policy.getApplicableEstablishmentTypeId() != null) {
+            score += 1;
+        }
+        if (policy.getApplicableState() != null) {
+            score += 1;
+        }
+        return score;
     }
 
     public LeavePolicy applicablePolicyForYear(
@@ -237,6 +318,9 @@ public class LeavePolicyService {
         if (policyRepository.existsOverlapping(
                 values.leaveTypeId(),
                 values.applicableWorkLocationId(),
+                values.applicableEmployeeCategoryId(),
+                values.applicableEstablishmentTypeId(),
+                values.applicableState(),
                 values.effectiveFrom(),
                 upperBound,
                 excludedId)) {
@@ -306,6 +390,19 @@ public class LeavePolicyService {
                 && categoryRepository.findById(request.leaveCategoryId()).isEmpty()) {
             throw LeaveValidation.notFound("Leave category");
         }
+        if (request.applicableEmployeeCategoryId() != null
+                && employeeCategoryRepository.findActiveById(
+                        request.applicableEmployeeCategoryId()).isEmpty()) {
+            throw LeaveValidation.notFound("Employee category");
+        }
+        if (request.applicableEstablishmentTypeId() != null
+                && establishmentTypeRepository.findActiveById(
+                        request.applicableEstablishmentTypeId()).isEmpty()) {
+            throw LeaveValidation.notFound("Establishment type");
+        }
+        String state = request.applicableState() == null
+                || request.applicableState().isBlank()
+                ? null : request.applicableState().trim();
         return new ValidatedPolicy(
                 request.leaveTypeId(),
                 request.leaveCategoryId(),
@@ -320,7 +417,10 @@ public class LeavePolicyService {
                 Boolean.TRUE.equals(request.requiresHrFinalApproval()),
                 request.applicableWorkLocationId(),
                 request.effectiveFrom(),
-                request.effectiveTo());
+                request.effectiveTo(),
+                request.applicableEmployeeCategoryId(),
+                request.applicableEstablishmentTypeId(),
+                state);
     }
 
     private Map<UUID, SysLeaveCategory> categoryMap(List<UUID> categoryIds) {
@@ -358,6 +458,9 @@ public class LeavePolicyService {
             boolean requiresHrFinalApproval,
             UUID applicableWorkLocationId,
             LocalDate effectiveFrom,
-            LocalDate effectiveTo) {
+            LocalDate effectiveTo,
+            UUID applicableEmployeeCategoryId,
+            UUID applicableEstablishmentTypeId,
+            String applicableState) {
     }
 }

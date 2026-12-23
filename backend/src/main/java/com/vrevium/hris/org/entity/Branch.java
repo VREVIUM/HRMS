@@ -52,6 +52,15 @@ public class Branch extends BaseTenantEntity {
     @Column(name = "city_id")
     private UUID cityId;
 
+    @Column(name = "establishment_type_id")
+    private UUID establishmentTypeId;
+
+    @Column(name = "working_conditions", length = 500)
+    private String workingConditions;
+
+    @Column(name = "exemption_flags", length = 500)
+    private String exemptionFlags;
+
     protected Branch() {
     }
 
@@ -69,7 +78,10 @@ public class Branch extends BaseTenantEntity {
             UUID countryId,
             UUID stateId,
             UUID cityId,
-            UUID actorId) {
+            UUID actorId,
+            UUID establishmentTypeId,
+            String workingConditions,
+            String exemptionFlags) {
         this.branchId = UUID.randomUUID();
         initializeCommon(tenantId, actorId);
         this.branchCode = branchCode;
@@ -84,6 +96,9 @@ public class Branch extends BaseTenantEntity {
         this.countryId = countryId;
         this.stateId = stateId;
         this.cityId = cityId;
+        this.establishmentTypeId = establishmentTypeId;
+        this.workingConditions = workingConditions;
+        this.exemptionFlags = exemptionFlags;
     }
 
     public void update(
@@ -99,7 +114,10 @@ public class Branch extends BaseTenantEntity {
             UUID countryId,
             UUID stateId,
             UUID cityId,
-            UUID actorId) {
+            UUID actorId,
+            UUID establishmentTypeId,
+            String workingConditions,
+            String exemptionFlags) {
         this.branchCode = branchCode;
         this.branchName = branchName;
         this.addressLine1 = addressLine1;
@@ -112,6 +130,9 @@ public class Branch extends BaseTenantEntity {
         this.countryId = countryId;
         this.stateId = stateId;
         this.cityId = cityId;
+        this.establishmentTypeId = establishmentTypeId;
+        this.workingConditions = workingConditions;
+        this.exemptionFlags = exemptionFlags;
         touch(actorId);
     }
 
@@ -165,5 +186,17 @@ public class Branch extends BaseTenantEntity {
 
     public UUID getCityId() {
         return cityId;
+    }
+
+    public UUID getEstablishmentTypeId() {
+        return establishmentTypeId;
+    }
+
+    public String getWorkingConditions() {
+        return workingConditions;
+    }
+
+    public String getExemptionFlags() {
+        return exemptionFlags;
     }
 }

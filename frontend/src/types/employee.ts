@@ -42,6 +42,9 @@ export interface EmployeeSummary {
   active: boolean
   createdAt: string
   updatedAt: string
+  employeeCategoryId?: string | null
+  employeeCategoryCode?: string | null
+  employeeCategoryName?: string | null
 }
 
 export interface EmployeeDetail extends EmployeeSummary {
@@ -86,6 +89,7 @@ export interface EmployeeRequest {
   qualification?: string
   workExperienceYears?: number
   profilePhotoUrl?: string
+  employeeCategoryId?: string
 }
 
 export interface Address {

@@ -35,12 +35,15 @@ public final class EmpMapper {
             String genderCode,
             String genderName,
             String maritalStatusCode,
-            String maritalStatusName
+            String maritalStatusName,
+            UUID employeeCategoryId,
+            String employeeCategoryCode,
+            String employeeCategoryName
     ) {
         public static LookupNames empty() {
             return new LookupNames(
                     null, null, null, null, null, null, null, null, null, null, null, null,
-                    null, null, null, null);
+                    null, null, null, null, null, null, null);
         }
     }
 
@@ -67,7 +70,10 @@ public final class EmpMapper {
                 employee.getProfilePhotoUrl(),
                 employee.isActive(),
                 employee.getCreatedAt(),
-                employee.getUpdatedAt());
+                employee.getUpdatedAt(),
+                names.employeeCategoryId(),
+                names.employeeCategoryCode(),
+                names.employeeCategoryName());
     }
 
     public static EmployeeDetailResponse toDetail(Employee employee, LookupNames names) {
@@ -111,7 +117,10 @@ public final class EmpMapper {
                 employee.getConfirmationDate(),
                 employee.isActive(),
                 employee.getCreatedAt(),
-                employee.getUpdatedAt());
+                employee.getUpdatedAt(),
+                names.employeeCategoryId(),
+                names.employeeCategoryCode(),
+                names.employeeCategoryName());
     }
 
     public static EmployeeAddressResponse toResponse(EmployeeAddress address) {

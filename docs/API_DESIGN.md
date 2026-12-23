@@ -3248,6 +3248,39 @@ for open incidents whose board notification deadline falls within 24 hours
 `/dashboard/privacy/breach-incidents` (tenant) and
 `/dashboard/platform/breach-incidents` (platform).
 
+### Labour-code configuration and leave-policy criteria (V105, GAP-M6-10 / GAP-M6-01)
+
+Tenant master tables `org_employee_categories` and `org_establishment_types`
+are seeded with defaults (`PERMANENT`/`PROBATION`/`CONTRACT` and
+`FACTORY`/`SHOP`/`OFFICE`) for existing and new tenants. Read requires
+`ORG_PROFILE_READ`, `ORG_BRANCH_READ`, `EMPLOYEE_READ` or
+`TENANT_SETTINGS_MANAGE`; writes require `ORG_PROFILE_WRITE` or
+`TENANT_SETTINGS_MANAGE`. Changes audit `EMPLOYEE_CATEGORY_CREATED/UPDATED`
+and `ESTABLISHMENT_TYPE_CREATED/UPDATED`.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/api/v1/org/employee-categories` | List active/deactivated categories with default flag. |
+| `POST` | `/api/v1/org/employee-categories` | Create `{ code, name, description?, defaultCategory?, active? }`; duplicate active code returns `409 DUPLICATE_EMPLOYEE_CATEGORY`. |
+| `PUT` | `/api/v1/org/employee-categories/{id}` | Update/deactivate a category. |
+| `GET` | `/api/v1/org/establishment-types` | List establishment types. |
+| `POST` | `/api/v1/org/establishment-types` | Create `{ code, name, description?, active? }`; duplicate code returns `409 DUPLICATE_ESTABLISHMENT_TYPE`. |
+| `PUT` | `/api/v1/org/establishment-types/{id}` | Update/deactivate an establishment type. |
+
+Branch requests/responses add nullable `establishmentTypeId`,
+`workingConditions` and `exemptionFlags`. Employee requests accept nullable
+`employeeCategoryId`; employee summary/detail responses return
+`employeeCategoryId`, `employeeCategoryCode` and `employeeCategoryName`.
+Leave policy requests/responses add nullable `applicableEmployeeCategoryId`,
+`applicableEstablishmentTypeId` and `applicableState`. Resolution matches
+active effective-dated policies whose nullable criteria match the employee's
+category, work-location branch state/establishment type and work location;
+the most specific match wins (location+category > category > location >
+default), with effective-from and creation order as tie-breakers. A policy
+for each category can coexist for the same leave type. UI settings route:
+`/dashboard/settings/labour-code`.
+
+
 
 
 

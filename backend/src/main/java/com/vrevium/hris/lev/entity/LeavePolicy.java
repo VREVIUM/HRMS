@@ -66,6 +66,15 @@ public class LeavePolicy extends BaseTenantEntity {
     @Column(name = "applicable_work_location_id")
     private UUID applicableWorkLocationId;
 
+    @Column(name = "applicable_employee_category_id")
+    private UUID applicableEmployeeCategoryId;
+
+    @Column(name = "applicable_establishment_type_id")
+    private UUID applicableEstablishmentTypeId;
+
+    @Column(name = "applicable_state", length = 100)
+    private String applicableState;
+
     @Column(name = "last_accrual_run_at")
     private java.time.Instant lastAccrualRunAt;
 
@@ -97,7 +106,10 @@ public class LeavePolicy extends BaseTenantEntity {
             UUID applicableWorkLocationId,
             LocalDate effectiveFrom,
             LocalDate effectiveTo,
-            UUID actorId) {
+            UUID actorId,
+            UUID applicableEmployeeCategoryId,
+            UUID applicableEstablishmentTypeId,
+            String applicableState) {
         this.leavePolicyId = UUID.randomUUID();
         initializeCommon(tenantId, actorId);
         this.leaveTypeId = leaveTypeId;
@@ -114,7 +126,10 @@ public class LeavePolicy extends BaseTenantEntity {
                 requiresHrFinalApproval,
                 applicableWorkLocationId,
                 effectiveFrom,
-                effectiveTo);
+                effectiveTo,
+                applicableEmployeeCategoryId,
+                applicableEstablishmentTypeId,
+                applicableState);
     }
 
     public void update(
@@ -132,7 +147,10 @@ public class LeavePolicy extends BaseTenantEntity {
             LocalDate effectiveFrom,
             LocalDate effectiveTo,
             boolean active,
-            UUID actorId) {
+            UUID actorId,
+            UUID applicableEmployeeCategoryId,
+            UUID applicableEstablishmentTypeId,
+            String applicableState) {
         this.leaveCategoryId = leaveCategoryId;
         apply(
                 annualEntitlementDays,
@@ -146,7 +164,10 @@ public class LeavePolicy extends BaseTenantEntity {
                 requiresHrFinalApproval,
                 applicableWorkLocationId,
                 effectiveFrom,
-                effectiveTo);
+                effectiveTo,
+                applicableEmployeeCategoryId,
+                applicableEstablishmentTypeId,
+                applicableState);
         changeActive(active, actorId);
     }
 
@@ -162,7 +183,10 @@ public class LeavePolicy extends BaseTenantEntity {
             boolean requiresHrFinalApproval,
             UUID applicableWorkLocationId,
             LocalDate effectiveFrom,
-            LocalDate effectiveTo) {
+            LocalDate effectiveTo,
+            UUID applicableEmployeeCategoryId,
+            UUID applicableEstablishmentTypeId,
+            String applicableState) {
         this.annualEntitlementDays = annualEntitlementDays;
         this.accrualFrequency = accrualFrequency;
         this.carryForwardEnabled = carryForwardEnabled;
@@ -173,6 +197,9 @@ public class LeavePolicy extends BaseTenantEntity {
         this.requiresManagerApproval = requiresManagerApproval;
         this.requiresHrFinalApproval = requiresHrFinalApproval;
         this.applicableWorkLocationId = applicableWorkLocationId;
+        this.applicableEmployeeCategoryId = applicableEmployeeCategoryId;
+        this.applicableEstablishmentTypeId = applicableEstablishmentTypeId;
+        this.applicableState = applicableState;
         this.effectiveFrom = effectiveFrom;
         this.effectiveTo = effectiveTo;
     }
@@ -245,6 +272,18 @@ public class LeavePolicy extends BaseTenantEntity {
 
     public UUID getApplicableWorkLocationId() {
         return applicableWorkLocationId;
+    }
+
+    public UUID getApplicableEmployeeCategoryId() {
+        return applicableEmployeeCategoryId;
+    }
+
+    public UUID getApplicableEstablishmentTypeId() {
+        return applicableEstablishmentTypeId;
+    }
+
+    public String getApplicableState() {
+        return applicableState;
     }
 
     public LocalDate getEffectiveFrom() {

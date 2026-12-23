@@ -107,6 +107,10 @@ const RetentionSettingsPage = lazyPage(
   () => import('../modules/privacy/RetentionSettingsPage'),
   'RetentionSettingsPage',
 )
+const LabourCodeSettingsPage = lazyPage(
+  () => import('../modules/org/LabourCodeSettingsPage'),
+  'LabourCodeSettingsPage',
+)
 const BreachRegisterPage = lazyPage(
   () => import('../modules/privacy/BreachRegisterPage'),
   'BreachRegisterPage',
@@ -317,6 +321,14 @@ export const router = createBrowserRouter([
             element: (
               <RequirePermission permission="TENANT_SETTINGS_MANAGE">
                 <RetentionSettingsPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'settings/labour-code',
+            element: (
+              <RequirePermission permission="TENANT_SETTINGS_MANAGE">
+                <LabourCodeSettingsPage />
               </RequirePermission>
             ),
           },

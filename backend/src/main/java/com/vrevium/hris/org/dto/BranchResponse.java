@@ -17,6 +17,9 @@ public record BranchResponse(
         UUID countryId,
         UUID stateId,
         UUID cityId,
+        UUID establishmentTypeId,
+        String workingConditions,
+        String exemptionFlags,
         boolean active,
         Instant createdAt,
         Instant updatedAt

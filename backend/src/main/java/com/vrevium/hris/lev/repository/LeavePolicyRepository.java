@@ -32,8 +32,9 @@ public interface LeavePolicyRepository extends JpaRepository<LeavePolicy, UUID> 
             @Param("workLocationId") UUID workLocationId);
 
     /**
-     * Location-specific policy wins over a tenant-wide policy. If both exist
-     * for the same type and date, the first row is the specific one.
+     * Candidate active policies for a type/date whose nullable criteria all
+     * match the employee context. Specificity ordering is applied by the
+     * service: location+category > category > location > default.
      */
     @Query("""
             select p from LeavePolicy p
@@ -45,13 +46,22 @@ public interface LeavePolicyRepository extends JpaRepository<LeavePolicy, UUID> 
               and (p.applicableWorkLocationId is null
                    or (:workLocationId is not null
                        and p.applicableWorkLocationId = :workLocationId))
-            order by case when p.applicableWorkLocationId is null then 1 else 0 end,
-                     p.effectiveFrom desc,
-                     p.createdAt desc
+              and (p.applicableEmployeeCategoryId is null
+                   or (:employeeCategoryId is not null
+                       and p.applicableEmployeeCategoryId = :employeeCategoryId))
+              and (p.applicableEstablishmentTypeId is null
+                   or (:establishmentTypeId is not null
+                       and p.applicableEstablishmentTypeId = :establishmentTypeId))
+              and (p.applicableState is null
+                   or (:state is not null and p.applicableState = :state))
+            order by p.effectiveFrom desc, p.createdAt desc
             """)
     List<LeavePolicy> findApplicable(
             @Param("leaveTypeId") UUID leaveTypeId,
             @Param("workLocationId") UUID workLocationId,
+            @Param("employeeCategoryId") UUID employeeCategoryId,
+            @Param("establishmentTypeId") UUID establishmentTypeId,
+            @Param("state") String state,
             @Param("onDate") LocalDate onDate);
 
     @Query("""
@@ -85,12 +95,26 @@ public interface LeavePolicyRepository extends JpaRepository<LeavePolicy, UUID> 
                     and p.applicableWorkLocationId is null)
                    or (:workLocationId is not null
                        and p.applicableWorkLocationId = :workLocationId))
+              and ((cast(:employeeCategoryId as uuid) is null
+                    and p.applicableEmployeeCategoryId is null)
+                   or (:employeeCategoryId is not null
+                       and p.applicableEmployeeCategoryId = :employeeCategoryId))
+              and ((cast(:establishmentTypeId as uuid) is null
+                    and p.applicableEstablishmentTypeId is null)
+                   or (:establishmentTypeId is not null
+                       and p.applicableEstablishmentTypeId = :establishmentTypeId))
+              and ((cast(:state as string) is null
+                    and p.applicableState is null)
+                   or (:state is not null and p.applicableState = :state))
               and (cast(:excludedId as uuid) is null
                    or p.leavePolicyId <> :excludedId)
             """)
     boolean existsOverlapping(
             @Param("leaveTypeId") UUID leaveTypeId,
             @Param("workLocationId") UUID workLocationId,
+            @Param("employeeCategoryId") UUID employeeCategoryId,
+            @Param("establishmentTypeId") UUID establishmentTypeId,
+            @Param("state") String state,
             @Param("from") LocalDate from,
             @Param("toBound") LocalDate toBound,
             @Param("excludedId") UUID excludedId);

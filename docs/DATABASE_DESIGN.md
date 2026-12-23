@@ -1797,3 +1797,21 @@ allows platform-scope rows and platform oversight reads. V104 seeds
 `BREACH_INCIDENT_UPDATED`, `BREACH_INCIDENT_NOTIFIED`,
 `BREACH_INCIDENT_CLOSED` and `BREACH_DEADLINE_REMINDER_SENT` to the audit
 action whitelist.
+
+### V105 - Labour-code configuration and policy scope (GAP-M6-10, GAP-M6-01)
+
+`vrmhr_org.org_employee_categories` and
+`vrmhr_org.org_establishment_types` are tenant-owned masters with RLS,
+unique active codes per tenant and common lifecycle columns. V105 seeds
+`PERMANENT`/`PROBATION`/`CONTRACT` categories and
+`FACTORY`/`SHOP`/`OFFICE` establishment types for existing tenants; new tenants
+receive the same defaults from `TenantMasterSeedService`. `org_branches` adds
+nullable `establishment_type_id` (composite FK), `working_conditions` and
+`exemption_flags`; `emp_employees` adds nullable `employee_category_id`;
+`lev_leave_policies` adds nullable `applicable_employee_category_id`,
+`applicable_establishment_type_id` and `applicable_state`. The old unique
+index on `(tenant_id, leave_type_id, applicable_work_location_id)` is replaced
+by `uq_lev_leave_policies_scope_active` covering location, category,
+establishment type, state and effective-from (NULLS NOT DISTINCT). V105
+appends `EMPLOYEE_CATEGORY_CREATED/UPDATED` and
+`ESTABLISHMENT_TYPE_CREATED/UPDATED` to the audit whitelist.

@@ -9,6 +9,7 @@ import com.vrevium.hris.org.dto.OrgStatusUpdateRequest;
 import com.vrevium.hris.org.entity.Branch;
 import com.vrevium.hris.org.mapper.OrgMapper;
 import com.vrevium.hris.org.repository.BranchRepository;
+import com.vrevium.hris.org.repository.EstablishmentTypeRepository;
 import com.vrevium.hris.org.validation.OrgValidation;
 import com.vrevium.hris.platform.service.PlatformReferenceLookup;
 import com.vrevium.hris.security.AuthenticatedUser;
@@ -23,6 +24,7 @@ import java.util.UUID;
 public class BranchService {
 
     private final BranchRepository branchRepository;
+    private final EstablishmentTypeRepository establishmentTypeRepository;
     private final OrgReferenceGuard referenceGuard;
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
@@ -32,6 +34,7 @@ public class BranchService {
 
     public BranchService(
             BranchRepository branchRepository,
+            EstablishmentTypeRepository establishmentTypeRepository,
             OrgReferenceGuard referenceGuard,
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
@@ -39,6 +42,7 @@ public class BranchService {
             PlatformReferenceLookup referenceLookup,
             com.vrevium.hris.platform.service.TenantSubscriptionService subscriptionService) {
         this.branchRepository = branchRepository;
+        this.establishmentTypeRepository = establishmentTypeRepository;
         this.referenceGuard = referenceGuard;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
@@ -70,6 +74,7 @@ public class BranchService {
             subscriptionService.requireCapacity(tenantId, "MAX_BRANCHES");
             OrgValidation.requireAvailableCode(branchRepository.existsActiveCode(code), "Branch");
             Geography geography = resolveGeography(request);
+            validateEstablishmentType(request.establishmentTypeId());
             Branch branch = new Branch(
                     tenantId,
                     code,
@@ -86,7 +91,10 @@ public class BranchService {
                     geography.countryId(),
                     geography.stateId(),
                     geography.cityId(),
-                    actorId);
+                    actorId,
+                    request.establishmentTypeId(),
+                    OrgValidation.normalizeOptional(request.workingConditions()),
+                    OrgValidation.normalizeOptional(request.exemptionFlags()));
             branchRepository.saveAndFlush(branch);
             auditService.record("ORG_BRANCH_CREATED", "BRANCH", branch.getBranchId(),
                     Map.of("branchCode", branch.getBranchCode()));
@@ -105,6 +113,7 @@ public class BranchService {
             OrgValidation.requireAvailableCode(
                     branchRepository.existsActiveCodeExcluding(code, branchId), "Branch");
             Geography geography = resolveGeography(request);
+            validateEstablishmentType(request.establishmentTypeId());
             branch.update(
                     code,
                     OrgValidation.normalizeName(request.branchName()),
@@ -120,7 +129,10 @@ public class BranchService {
                     geography.countryId(),
                     geography.stateId(),
                     geography.cityId(),
-                    actorId);
+                    actorId,
+                    request.establishmentTypeId(),
+                    OrgValidation.normalizeOptional(request.workingConditions()),
+                    OrgValidation.normalizeOptional(request.exemptionFlags()));
             branchRepository.saveAndFlush(branch);
             auditService.record("ORG_BRANCH_UPDATED", "BRANCH", branch.getBranchId(),
                     Map.of("branchCode", branch.getBranchCode()));
@@ -196,5 +208,15 @@ public class BranchService {
     private String searchPattern(String q) {
         String normalized = OrgValidation.normalizeOptional(q);
         return normalized == null ? null : "%" + normalized.toLowerCase() + "%";
+    }
+
+    private void validateEstablishmentType(UUID establishmentTypeId) {
+        if (establishmentTypeId != null
+                && establishmentTypeRepository.findActiveById(establishmentTypeId).isEmpty()) {
+            throw new com.vrevium.hris.exception.BusinessException(
+                    org.springframework.http.HttpStatus.NOT_FOUND,
+                    "NOT_FOUND",
+                    "Establishment type was not found");
+        }
     }
 }

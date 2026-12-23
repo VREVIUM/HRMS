@@ -253,6 +253,9 @@ public class LeaveEncashmentService {
                     .findApplicable(
                             entity.getLeaveTypeId(),
                             employee.getWorkLocationId(),
+                            employee.getEmployeeCategoryId(),
+                            null,
+                            null,
                             LocalDate.of(entity.getBalanceYear(), 1, 1))
                     .stream()
                     .findFirst()

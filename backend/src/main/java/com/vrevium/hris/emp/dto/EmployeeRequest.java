@@ -36,6 +36,7 @@ public record EmployeeRequest(
         @DecimalMin(value = "0.0", message = "Work experience cannot be negative")
         @Digits(integer = 3, fraction = 1, message = "Work experience supports at most one decimal place")
         BigDecimal workExperienceYears,
-        @Size(max = 500) String profilePhotoUrl
+        @Size(max = 500) String profilePhotoUrl,
+        UUID employeeCategoryId
 ) {
 }

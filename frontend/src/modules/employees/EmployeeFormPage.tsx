@@ -9,7 +9,7 @@ import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { RequirePermission } from '../../components/RequirePermission'
 import { SelectField, TextField } from '../../components/FormFields'
 import type { PageResponse } from '../../types/auth'
-import type { Department, Designation, EmploymentType, WorkLocation } from '../../types/org'
+import type { Department, Designation, EmployeeCategory, EmploymentType, WorkLocation } from '../../types/org'
 import type { EmployeeDetail, EmployeeRequest, EmployeeSummary } from '../../types/employee'
 import { fetchMasterRows } from '../platform/api'
 import { createEmployee, fetchEmployee, updateEmployee } from './api'
@@ -50,6 +50,7 @@ const employeeSchema = z.object({
   reportingManagerId: z.string(),
   employmentTypeId: z.string(),
   workLocationId: z.string(),
+  employeeCategoryId: z.string(),
   qualification: z.string().max(200),
   workExperienceYears: z
     .string()
@@ -79,6 +80,7 @@ const emptyEmployee: EmployeeFormValues = {
   reportingManagerId: '',
   employmentTypeId: '',
   workLocationId: '',
+  employeeCategoryId: '',
   qualification: '',
   workExperienceYears: '',
   profilePhotoUrl: '',
@@ -105,6 +107,7 @@ function toFormValues(
     reportingManagerId: employee.reportingManagerId ?? '',
     employmentTypeId: employee.employmentTypeId ?? '',
     workLocationId: employee.workLocationId ?? '',
+    employeeCategoryId: employee.employeeCategoryId ?? '',
     qualification: employee.qualification ?? '',
     workExperienceYears:
       employee.workExperienceYears === null ? '' : String(employee.workExperienceYears),
@@ -130,6 +133,7 @@ function employeePayload(values: EmployeeFormValues): EmployeeRequest {
     reportingManagerId: values.reportingManagerId || undefined,
     employmentTypeId: values.employmentTypeId || undefined,
     workLocationId: values.workLocationId || undefined,
+    employeeCategoryId: values.employeeCategoryId || undefined,
     qualification: values.qualification.trim() || undefined,
     workExperienceYears:
       values.workExperienceYears === '' ? undefined : Number(values.workExperienceYears),
@@ -210,6 +214,21 @@ export function EmployeeFormPage() {
       (employee) => employee.employeeId
     ).filter((option) => option.value !== employeeId)
 
+
+  const employeeCategoriesQuery = useQuery({
+    queryKey: ['org-employee-categories', 'options'],
+    queryFn: async () => {
+      const response = await api.get<EmployeeCategory[]>('/org/employee-categories')
+      return response.data
+    },
+  })
+  const employeeCategoryOptions = (employeeCategoriesQuery.data ?? [])
+    .filter((category) => category.active)
+    .map((category) => ({
+      value: category.employeeCategoryId,
+      label: `${category.categoryCode} · ${category.categoryName}`,
+    }))
+
   const gendersQuery = useQuery({
     queryKey: ['platform-genders'],
     queryFn: () => fetchMasterRows('genders'),
@@ -246,6 +265,7 @@ export function EmployeeFormPage() {
   const reportingManagerId = useWatch({ control, name: 'reportingManagerId' })
   const employmentTypeId = useWatch({ control, name: 'employmentTypeId' })
   const workLocationId = useWatch({ control, name: 'workLocationId' })
+  const employeeCategoryId = useWatch({ control, name: 'employeeCategoryId' })
 
   // Reset the form once per employee. The gender lookup loads separately; if it
   // arrived later and re-ran this effect, an in-progress edit would be wiped.
@@ -467,6 +487,14 @@ export function EmployeeFormPage() {
                 options={workLocations}
                 placeholder="No work location"
                 onChange={(value) => setValue('workLocationId', value)}
+              />
+              <SelectField
+                label="Employee category"
+                name="employeeCategoryId"
+                value={employeeCategoryId}
+                options={employeeCategoryOptions}
+                placeholder="Default category"
+                onChange={(value) => setValue('employeeCategoryId', value)}
               />
               <TextField
                 label="Qualification"

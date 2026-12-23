@@ -63,6 +63,9 @@ export interface LeavePolicy {
   requiresManagerApproval: boolean
   requiresHrFinalApproval: boolean
   applicableWorkLocationId: string | null
+  applicableEmployeeCategoryId?: string | null
+  applicableEstablishmentTypeId?: string | null
+  applicableState?: string | null
   effectiveFrom: string
   effectiveTo: string | null
   active: boolean
@@ -83,6 +86,9 @@ export interface LeavePolicyRequest {
   requiresManagerApproval: boolean
   requiresHrFinalApproval: boolean
   applicableWorkLocationId?: string | null
+  applicableEmployeeCategoryId?: string | null
+  applicableEstablishmentTypeId?: string | null
+  applicableState?: string | null
   effectiveFrom: string
   effectiveTo?: string | null
   active?: boolean

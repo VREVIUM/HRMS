@@ -363,6 +363,9 @@ public class DemoTenantBaselineProvisioner {
                 DemoTenantSeeder.DEMO_TIMEZONE,
                 null,
                 null,
+                null,
+                null,
+                null,
                 null);
     }
 
@@ -509,7 +512,8 @@ public class DemoTenantBaselineProvisioner {
                 workLocationId,
                 demographicsFor("VRE-0001").qualification(),
                 BigDecimal.valueOf(demographicsFor("VRE-0001").experienceYears()),
-                employee.getProfilePhotoUrl()), principal);
+                employee.getProfilePhotoUrl(),
+                null), principal);
         log.info("Demo baseline: updated CEO profile for {}", employee.getEmployeeCode());
     }
 
@@ -652,7 +656,8 @@ public class DemoTenantBaselineProvisioner {
                     workLocationId,
                     demographic.qualification(),
                     BigDecimal.valueOf(demographic.experienceYears()),
-                    null // profilePhotoUrl
+                    null, // profilePhotoUrl
+                    null // employeeCategoryId
             );
             return employeeService.create(request, principal).employeeId();
         });
@@ -1156,7 +1161,10 @@ public class DemoTenantBaselineProvisioner {
                     policy.applicableWorkLocationId(),
                     policy.effectiveFrom(),
                     policy.effectiveTo(),
-                    policy.active()), principal);
+                    policy.active(),
+                    policy.applicableEmployeeCategoryId(),
+                    policy.applicableEstablishmentTypeId(),
+                    policy.applicableState()), principal);
         }
         LeaveWorkflowResponse workflow = leaveWorkflowService.get(
                 policy.leavePolicyId(), principal);

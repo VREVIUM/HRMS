@@ -1113,6 +1113,15 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "establishmentTypeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "exemptionFlags" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
           "pinCode" : {
             "pattern" : "^$|^[1-9][0-9]{5}$",
             "type" : "string"
@@ -1128,6 +1137,11 @@
           },
           "timezone" : {
             "maxLength" : 50,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "workingConditions" : {
+            "maxLength" : 500,
             "minLength" : 0,
             "type" : "string"
           }
@@ -1174,6 +1188,13 @@
             "format" : "date-time",
             "type" : "string"
           },
+          "establishmentTypeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "exemptionFlags" : {
+            "type" : "string"
+          },
           "pinCode" : {
             "type" : "string"
           },
@@ -1189,6 +1210,9 @@
           },
           "updatedAt" : {
             "format" : "date-time",
+            "type" : "string"
+          },
+          "workingConditions" : {
             "type" : "string"
           }
         },
@@ -2033,6 +2057,38 @@
         },
         "type" : "object"
       },
+      "EmployeeCategoryResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "categoryCode" : {
+            "type" : "string"
+          },
+          "categoryName" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "employeeCategoryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "isDefault" : {
+            "type" : "boolean"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "EmployeeContactRequest" : {
         "properties" : {
           "contactName" : {
@@ -2168,6 +2224,16 @@
             "type" : "string"
           },
           "designationName" : {
+            "type" : "string"
+          },
+          "employeeCategoryCode" : {
+            "type" : "string"
+          },
+          "employeeCategoryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "employeeCategoryName" : {
             "type" : "string"
           },
           "employeeCode" : {
@@ -2490,6 +2556,10 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "employeeCategoryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
           "employeeCode" : {
             "maxLength" : 40,
             "minLength" : 0,
@@ -2607,6 +2677,16 @@
             "type" : "string"
           },
           "designationName" : {
+            "type" : "string"
+          },
+          "employeeCategoryCode" : {
+            "type" : "string"
+          },
+          "employeeCategoryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "employeeCategoryName" : {
             "type" : "string"
           },
           "employeeCode" : {
@@ -2901,6 +2981,35 @@
             "type" : "string"
           },
           "status" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "EstablishmentTypeResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "establishmentTypeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "typeCode" : {
+            "type" : "string"
+          },
+          "typeName" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
             "type" : "string"
           }
         },
@@ -3813,6 +3922,17 @@
           "annualEntitlementDays" : {
             "type" : "number"
           },
+          "applicableEmployeeCategoryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "applicableEstablishmentTypeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "applicableState" : {
+            "type" : "string"
+          },
           "applicableWorkLocationId" : {
             "format" : "uuid",
             "type" : "string"
@@ -3868,6 +3988,17 @@
           },
           "annualEntitlementDays" : {
             "type" : "number"
+          },
+          "applicableEmployeeCategoryId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "applicableEstablishmentTypeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "applicableState" : {
+            "type" : "string"
           },
           "applicableWorkLocationId" : {
             "format" : "uuid",
@@ -14619,6 +14750,90 @@
         "tags" : [ "division-controller" ]
       }
     },
+    "/api/v1/org/employee-categories" : {
+      "get" : {
+        "operationId" : "listCategories",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/EmployeeCategoryResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "labour-code-config-controller" ]
+      },
+      "post" : {
+        "operationId" : "createCategory",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MasterRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EmployeeCategoryResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "labour-code-config-controller" ]
+      }
+    },
+    "/api/v1/org/employee-categories/{categoryId}" : {
+      "put" : {
+        "operationId" : "updateCategory",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "categoryId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MasterRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EmployeeCategoryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "labour-code-config-controller" ]
+      }
+    },
     "/api/v1/org/employment-types" : {
       "get" : {
         "operationId" : "list_9",
@@ -14840,6 +15055,90 @@
           }
         },
         "tags" : [ "employment-type-controller" ]
+      }
+    },
+    "/api/v1/org/establishment-types" : {
+      "get" : {
+        "operationId" : "listEstablishmentTypes",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/EstablishmentTypeResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "labour-code-config-controller" ]
+      },
+      "post" : {
+        "operationId" : "createEstablishmentType",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MasterRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EstablishmentTypeResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "labour-code-config-controller" ]
+      }
+    },
+    "/api/v1/org/establishment-types/{typeId}" : {
+      "put" : {
+        "operationId" : "updateEstablishmentType",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "typeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MasterRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EstablishmentTypeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "labour-code-config-controller" ]
       }
     },
     "/api/v1/org/job-grades" : {
