@@ -2891,7 +2891,7 @@ permissions, ahead of `HR_ADMIN` (80), `MANAGER` (41) and `EMPLOYEE` (23).
 
 ## Workflow Remediation Endpoints (V85)
 
-Remediation of `docs/audit/WORKFLOW_AUDIT.md`. Every tenant endpoint below reads
+Workflow remediation endpoints (V85–V95). See `docs/audit/GAP_AUDIT_AND_FIX_PLAN.md` for the closure ledger and current gaps. Every tenant endpoint below reads
 the tenant only from the JWT `tenant_id` claim; platform administrators have no
 tenant claim and receive `403 FORBIDDEN`.
 

@@ -3,10 +3,9 @@
 This file was recreated during the 2026-12-17 stabilization consolidation from
 the former archived master roadmap (last synced at Phase 10-G) and the
 consolidated phase record in
-[`MASTER_DEVELOPMENT.md`](MASTER_DEVELOPMENT.md). Current status and evidence
-live in [`audit/PROJECT_AUDIT.md`](audit/PROJECT_AUDIT.md),
-[`audit/IMPLEMENTATION_PLAN.md`](audit/IMPLEMENTATION_PLAN.md), and
-[`audit/STABILIZATION_STATUS.md`](audit/STABILIZATION_STATUS.md).
+[`MASTER_DEVELOPMENT.md`](MASTER_DEVELOPMENT.md). Current gaps, old-report
+closure status and the ordered fix plan live in
+[`audit/GAP_AUDIT_AND_FIX_PLAN.md`](audit/GAP_AUDIT_AND_FIX_PLAN.md).
 
 ## Current State
 
@@ -80,9 +79,7 @@ in [`MASTER_DEVELOPMENT.md`](MASTER_DEVELOPMENT.md).
 | `API_DESIGN.md` | Endpoint contract, permissions, errors, sorting, contract snapshot |
 | `SECURITY.md` | Security model, phases 7–16, secrets, hardening, rules |
 | `MASTER_ROADMAP.md` | This file — phase list, decisions pointer, deferred work |
-| `audit/PROJECT_AUDIT.md` | Current audit findings and PA statuses |
-| `audit/IMPLEMENTATION_PLAN.md` | Stabilization S0–S4 plan and status |
-| `audit/STABILIZATION_STATUS.md` | Final stabilization state, gate output, next action |
+| `audit/GAP_AUDIT_AND_FIX_PLAN.md` | Current gap audit, old-report closure ledger and ordered fix plan |
 | `DEPLOYMENT.md`, `OPERATIONS.md` | Deployment, backups, restore drill, scheduler enablement, incident runbooks |
 | `DESIGN_SYSTEM.md` | UI/UX contract and component status |
 | `CHANGELOG.md`, `RELEASE_CHECKLIST.md` | Release history and pre-flight checklist |

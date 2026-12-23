@@ -1772,7 +1772,5 @@ No unnecessary complexity. No premature enterprise features. No scope expansion 
 This README is the product specification (sections 1–26). Status is tracked only in these documents:
 
 - [Master development document](docs/MASTER_DEVELOPMENT.md): all phases, what was built, what is next
-- [Project audit](docs/audit/PROJECT_AUDIT.md): findings, status and closing commits/tests
-- [Implementation plan](docs/audit/IMPLEMENTATION_PLAN.md): how and in what order to close them and current phase status
+- [Gap audit and fix plan](docs/audit/GAP_AUDIT_AND_FIX_PLAN.md): current gaps, old-report closure ledger and the ordered fix plan
 - [API design](docs/API_DESIGN.md), [architecture](docs/ARCHITECTURE.md), [database design](docs/DATABASE_DESIGN.md), [security](docs/SECURITY.md), [deployment](docs/DEPLOYMENT.md), [operations](docs/OPERATIONS.md)
-- [Stabilization prompt](docs/STABILIZATION_PROMPT.md): instructions for an autonomous coding agent
