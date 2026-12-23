@@ -3091,17 +3091,27 @@ leave submit/stage/final/reject/cancel (`LEAVE_SUBMITTED`,
 `LEAVE_APPROVAL_PENDING`, `LEAVE_APPROVED`, `LEAVE_REJECTED`,
 `LEAVE_CANCELLED`), attendance regularization submit/approve/reject/cancel
 (`ATTENDANCE_REGULARIZATION_PENDING`, `_APPROVED`, `_REJECTED`, `_CANCELLED`),
-shift assignment/swap, employee provision/deprovision, lifecycle events, exit
-initiated/completed, and tenant suspend/activate (`TENANT_SUSPENDED`,
-`TENANT_ACTIVATED` to tenant administrators). Recipients are the applicant or
-owner, the reporting manager, and active `HR_ADMIN`/`TENANT_ADMIN` users.
+overtime submit/approve/reject (`OVERTIME_APPROVAL_PENDING`,
+`OVERTIME_APPROVED`, `OVERTIME_REJECTED`), missing-punch detected/resolved
+(`MISSING_PUNCH_DETECTED`, `MISSING_PUNCH_RESOLVED`), shift
+assignment/auto-close/end and rotation start/end (`SHIFT_ASSIGNED`,
+`SHIFT_ASSIGNMENT_ENDED`, `SHIFT_ROTATION_ASSIGNED`, `SHIFT_ROTATION_ENDED`),
+leave encashment create/approve/reject (`LEAVE_ENCASHMENT_REQUESTED`,
+`LEAVE_ENCASHMENT_APPROVED`, `LEAVE_ENCASHMENT_REJECTED`), shift swap,
+employee provision/deprovision, lifecycle events, exit initiated/completed,
+and tenant suspend/activate (`TENANT_SUSPENDED`, `TENANT_ACTIVATED` to tenant
+administrators). Recipients are the applicant or owner, the reporting
+manager, and active `HR_ADMIN`/`TENANT_ADMIN` users; action URLs point to the
+module page (`/attendance/overtime`, `/attendance/missing-punches`, `/my-shift`,
+`/leave/encashment`, `/attendance/regularization`).
 
 Idempotency: `vrmhr_notif.notif_notifications` is unique on
 `(tenant_id, user_id, template_code, entity_type, entity_id)` and
 `vrmhr_notif.notif_outbox` is unique on the same key, so emitting the same
 event again inserts nothing and does not re-send email. `IN_APP` and `EMAIL`
 copy is rendered through `NotificationTemplateResolver`, so tenant overrides
-(`/tenant/notifications/templates`) apply. V85 seeds the templates. The email
+(`/tenant/notifications/templates`) apply. V85, V108 and V109 seed the
+templates. The email
 outbox row stores `status` (`PENDING`, `SENT`, `FAILED`), `attempts` and
 `lastError`; delivery uses the existing `EmailService` abstraction and the dev
 email capture (`/api/v1/auth/dev/email-links`) records workflow email types.

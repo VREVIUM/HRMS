@@ -6,6 +6,9 @@ import com.vrevium.hris.att.repository.AttendanceRecordRepository;
 import com.vrevium.hris.att.repository.MissingPunchRepository;
 import com.vrevium.hris.att.service.AttendanceCalculationService;
 import com.vrevium.hris.audit.service.AuditService;
+import com.vrevium.hris.emp.entity.Employee;
+import com.vrevium.hris.emp.repository.EmployeeRepository;
+import com.vrevium.hris.notif.service.WorkflowNotifier;
 import com.vrevium.hris.scheduler.entity.JobRun;
 import org.springframework.stereotype.Component;
 
@@ -35,16 +38,22 @@ public class MissingPunchDetectionJob implements TenantJob {
     private final MissingPunchRepository missingPunchRepository;
     private final AttendanceCalculationService calculation;
     private final AuditService auditService;
+    private final EmployeeRepository employeeRepository;
+    private final WorkflowNotifier workflowNotifier;
 
     public MissingPunchDetectionJob(
             AttendanceRecordRepository attendanceRepository,
             MissingPunchRepository missingPunchRepository,
             AttendanceCalculationService calculation,
-            AuditService auditService) {
+            AuditService auditService,
+            EmployeeRepository employeeRepository,
+            WorkflowNotifier workflowNotifier) {
         this.attendanceRepository = attendanceRepository;
         this.missingPunchRepository = missingPunchRepository;
         this.calculation = calculation;
         this.auditService = auditService;
+        this.employeeRepository = employeeRepository;
+        this.workflowNotifier = workflowNotifier;
     }
 
     @Override
@@ -75,7 +84,7 @@ public class MissingPunchDetectionJob implements TenantJob {
                     record.getEmployeeId(), date)) {
                 continue;
             }
-            missingPunchRepository.saveAndFlush(new MissingPunch(
+            MissingPunch saved = missingPunchRepository.saveAndFlush(new MissingPunch(
                     tenantId,
                     record.getEmployeeId(),
                     record.getAttendanceId(),
@@ -85,11 +94,32 @@ public class MissingPunchDetectionJob implements TenantJob {
                     record.getCheckInAt(),
                     record.getCheckOutAt(),
                     SYSTEM_ACTOR));
+            Employee employee = employeeRepository.findActiveById(record.getEmployeeId())
+                    .orElse(null);
+            workflowNotifier.notifyEmployeeManagerHr(
+                    tenantId,
+                    record.getEmployeeId(),
+                    "MISSING_PUNCH_DETECTED",
+                    "MISSING_PUNCH",
+                    saved.getMissingPunchId(),
+                    "/attendance/missing-punches",
+                    Map.of(
+                            "employeeName", employeeName(employee),
+                            "date", date.toString()));
             processed++;
         }
 
         auditService.recordSystem(tenantId, "MISSING_PUNCH_DETECTION_JOB_RUN", "JOB_RUN",
                 null, Map.of("jobName", name(), "processedCount", processed));
         return processed;
+    }
+
+    private String employeeName(Employee employee) {
+        if (employee == null) {
+            return "";
+        }
+        String first = employee.getFirstName() == null ? "" : employee.getFirstName();
+        String last = employee.getLastName() == null ? "" : employee.getLastName();
+        return (first + " " + last).trim();
     }
 }

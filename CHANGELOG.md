@@ -50,6 +50,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Workflow notification coverage (GAP-M8-01):** V109 adds IN_APP and EMAIL
+  platform templates for overtime submit/approve/reject, missing-punch
+  detected/resolved, shift assignment/end, rotation start/end and leave
+  encashment create/approve/reject. Overtime/attendance/shift/rotation/
+  encashment services and the overtime/missing-punch jobs now emit
+  in-app + outbox notifications in the business transaction with existing
+  dedupe keys, role-based recipients and module deep links; the notifications
+  page labels the new template families.
 - **Bulk employee import and bulk update (GAP-M4-01):** V108 adds
   `vrmhr_emp.emp_import_jobs` and `vrmhr_emp.emp_import_row_errors` with
   tenant-scoped RLS. `GET /api/v1/employees/import/template` downloads a CSV

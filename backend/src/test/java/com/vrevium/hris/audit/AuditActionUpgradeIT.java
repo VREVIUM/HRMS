@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Upgrade coverage for GAP-M1-01: the four AUTH_MFA_* actions added by V99
- * must remain valid when the schema is upgraded through V100..V108.
+ * must remain valid when the schema is upgraded through V100..V109.
  */
 @Testcontainers
 class AuditActionUpgradeIT {
@@ -61,7 +61,7 @@ class AuditActionUpgradeIT {
         Flyway latest = flyway().load();
         latest.migrate();
 
-        assertThat(latest.info().current().getVersion().toString()).isEqualTo("108");
+        assertThat(latest.info().current().getVersion().toString()).isEqualTo("109");
         Integer failedHistory = owner.queryForObject(
                 "SELECT count(*) FROM public.flyway_schema_history WHERE success = FALSE",
                 Integer.class);

@@ -11,7 +11,7 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
 } from './api'
-import { formatNotificationTime, notificationHref } from './format'
+import { formatNotificationTime, notificationCategory, notificationHref } from './format'
 import type { NotificationItem } from './types'
 
 const PAGE_SIZE = 10
@@ -68,6 +68,9 @@ function NotificationsInbox() {
                 Unread
               </span>
             )}
+          </p>
+          <p className="mt-0.5 text-[11px] font-medium uppercase tracking-wide text-text-muted">
+            {notificationCategory(notification.templateCode)}
           </p>
           <p className="mt-0.5 text-sm text-text-secondary">{notification.body}</p>
         </div>

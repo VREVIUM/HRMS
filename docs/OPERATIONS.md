@@ -181,7 +181,7 @@ only after a drill passes.
 This transcript was produced locally against PostgreSQL 17.12 in Docker
 (`postgres:17`, host port `55432`). The application ran with its normal
 default profile, so Flyway applied the then-current 30 migrations before any
-data was written (the current head is V108; rerun this drill on the current
+data was written (the current head is V109; rerun this drill on the current
 schema before enabling the scheduler).
 
 | Step | Command / check | Result |
@@ -258,7 +258,7 @@ needed.
 ## Migration reversal
 
 Flyway Community is forward-only: there are no `U*` undo scripts, and an
-applied migration is never edited (current chain V1–V108). The policy is **expand/contract**
+applied migration is never edited (current chain V1–V109). The policy is **expand/contract**
 with a compensating migration, not a rollback.
 
 1. **Expand** — ship additive DDL only: new tables, new nullable columns, new
@@ -351,7 +351,7 @@ Procedure:
 
    SELECT version, description, success
    FROM public.flyway_schema_history
-   WHERE version IN ('100', '101', '102', '103', '104', '105', '107', '108')
+   WHERE version IN ('100', '101', '102', '103', '104', '105', '107', '108', '109')
    ORDER BY installed_rank;
 
    -- The audit-action constraint must be the corrected superset.
@@ -387,7 +387,7 @@ Procedure:
 
 5. **Verify history and application health.** Re-run the history query above
    and confirm `failed_history_rows = 0`, the latest successful version is the
-   expected head (currently `108`), and the audit constraint still contains the
+   expected head (currently `109`), and the audit constraint still contains the
    MFA actions. Start the backend, confirm `/actuator/health` is `UP`, and check
    the application log for `Successfully validated` with no checksum warning.
 

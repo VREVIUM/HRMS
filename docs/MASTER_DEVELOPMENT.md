@@ -18,7 +18,7 @@ One place for what has been built, in which phase, and what comes next.
 Rules: behaviour changes update the README in the same PR. Do not create new per-phase report files; add an entry here. If code and docs disagree, record it in the audit and resolve it.
 
 **Current state (2026-12-23).** Branch `fix/gap-remediation`; latest migration
-**V108**. The remediation prompt and ordered backlog are in
+**V109**. The remediation prompt and ordered backlog are in
 `audit/GAP_AUDIT_AND_FIX_PLAN.md` §9. The latest job catalog has nine types
 (`AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL`, `AUDIT_RETENTION`, `DATA_RETENTION`,
 `BREACH_DEADLINE_REMINDER`, `LEAVE_CARRY_FORWARD`, `OVERTIME_CALCULATION`,
@@ -57,7 +57,8 @@ Statuses and test counts are as reported at the time by each phase report. The r
 | Stabilization S3 | Persona, overnight/month-end, backup verification | — | Complete locally; staging scheduler run not available |
 | Stabilization S4 | Docs, chunking, date picker, dependency line | V96–V108 (gap remediation) | PA-14/PA-16/PA-17 closed; PA-13 closed by Spring Boot 4.2.1 upgrade (GAP-M12-01); PA-15 owner actions deferred (GAP-M12-03) |
 | Gap remediation R0 | Spring Boot 4.2.1 upgrade (GAP-M12-01) | — | Verified; 320 backend tests pass |
-| Gap remediation P2 | Bulk employee import (GAP-M4-01) | V108 | In progress; see §3 and audit §9 |
+| Gap remediation P2 | Bulk employee import (GAP-M4-01) | V108 | Done; see §3 and audit §9 |
+| Gap remediation P2 | Workflow notification coverage (GAP-M8-01) | V109 | Done; see §3 and audit §9 |
 
 ## 3. Phase detail
 
@@ -114,6 +115,8 @@ Statuses and test counts are as reported at the time by each phase report. The r
 **Employee document audit (GAP-M4-07, 2026-12-23).** `EmployeeDocumentService` now records `EMPLOYEE_DOCUMENT_CREATED/UPDATED/DELETED` in the business transaction with `employeeId`, `documentType` and optional `documentCategoryId` only. V97 extends the audit action whitelist. `EmployeeDocumentIT` covers create/update/delete rows, safe metadata and cross-tenant isolation.
 
 **Auth endpoint rate limits (GAP-M1-06, 2026-12-23).** `RateLimitFilter` now covers every authentication POST path: reset-password, verify-email, resend-verification, unlock, refresh, onboarding, change-password and logout in addition to login, forgot-password and register. The existing per-IP key, trusted-proxy handling, `429 RATE_LIMITED` envelope and `Retry-After` header are unchanged. The login page shows the retry hint for `429`. Tests: `RateLimitFilterTest` (7 cases), `AuthRateLimitIT` (2 burst cases), `LoginPage.test.tsx` (5 tests).
+
+**Workflow notification coverage (GAP-M8-01, 2026-12-23).** V109 seeds IN_APP and EMAIL notification templates for overtime submit/approve/reject, missing-punch detected/resolved, shift assignment/end, rotation start/end and leave encashment create/approve/reject. `OvertimeService`, `OvertimeCalculationJob`, `MissingPunchDetectionJob`, `MissingPunchService`, `ShiftAssignmentService`, `ShiftRotationService` and `LeaveEncashmentService` now call `WorkflowNotifier` in the business transaction with per-event dedupe keys, recipient rules (approver manager/HR, employee, HR/admin) and deep links. The notifications list labels the new template families. Tests: `NotificationCoverageIT` (5, including template resolution and tenant copy-on-write override), `NotificationsPage.test.tsx` (8).
 
 **Bulk employee import and bulk update (GAP-M4-01, 2026-12-23).** V108 adds `vrmhr_emp.emp_import_jobs` and `vrmhr_emp.emp_import_row_errors` (tenant RLS), audit actions `EMPLOYEE_IMPORT_STARTED`, `EMPLOYEE_IMPORT_COMPLETED` and `EMPLOYEE_BULK_UPDATED`, and `EMPLOYEE_IMPORT_COMPLETED` in-app/email templates. `EmployeeImportParser` reads CSV and XLSX templates (5 MB, 2,000 rows, 100 columns) and rejects malformed archives and zip bombs (64 entries, 6 MB per entry, 10 MB total uncompressed); `EmployeeImportService` validates rows, detects duplicate emails/codes, validates tenant-scoped references, supports `VALIDATE_ONLY` and `COMMIT`, checks the whole valid batch against the `MAX_EMPLOYEES` plan limit before creating any employee (409 `PLAN_LIMIT_REACHED`, job `FAILED`, no partial rows), stores row errors, writes a formula-safe job CSV error report and notifies HR/admins. `EmployeeBulkUpdateService` updates department, reporting manager, work location, employee category or shift for up to 200 employees through existing employee/shift rules. Endpoints: `/employees/import/template`, `/employees/import`, `/employees/import/{jobId}`, `/employees/import/{jobId}/errors`, `/employees/bulk-update`. UI: `/dashboard/employees/import` and the employee-list bulk action. Tests: `EmployeeBulkImportIT` (5), `EmployeeImportParserTest` (6), `EmployeeImportPage.test.tsx` (2), `EmployeesPage.test.tsx` (4).
 

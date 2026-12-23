@@ -1853,3 +1853,15 @@ row errors. V108 seeds the `EMPLOYEE_IMPORT_COMPLETED` in-app and email
 notification templates and adds `EMPLOYEE_IMPORT_STARTED`,
 `EMPLOYEE_IMPORT_COMPLETED` and `EMPLOYEE_BULK_UPDATED` to the audit action
 whitelist.
+
+### V109 - Workflow notification coverage (GAP-M8-01)
+
+No tables, columns or constraints change. V109 seeds platform notification
+templates (`locale = 'en'`, `IN_APP` and `EMAIL`) for overtime
+(`OVERTIME_APPROVAL_PENDING`, `OVERTIME_APPROVED`, `OVERTIME_REJECTED`),
+missing punch (`MISSING_PUNCH_DETECTED`, `MISSING_PUNCH_RESOLVED`), shift
+assignments (`SHIFT_ASSIGNED` EMAIL counterpart, `SHIFT_ASSIGNMENT_ENDED`),
+shift rotations (`SHIFT_ROTATION_ASSIGNED`, `SHIFT_ROTATION_ENDED`) and leave
+encashment (`LEAVE_ENCASHMENT_REQUESTED`, `LEAVE_ENCASHMENT_APPROVED`,
+`LEAVE_ENCASHMENT_REJECTED`). Existing platform rows are preserved; tenants
+override through `vrmhr_sys.tenant_notification_templates`.
