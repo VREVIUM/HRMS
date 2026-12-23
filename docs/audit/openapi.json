@@ -5714,6 +5714,80 @@
         },
         "type" : "object"
       },
+      "PersonalDataExportListResponse" : {
+        "properties" : {
+          "exports" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PersonalDataExportResponse"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "PersonalDataExportResponse" : {
+        "properties" : {
+          "byteSize" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "downloadCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "downloadUrl" : {
+            "type" : "string"
+          },
+          "downloadedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "expired" : {
+            "type" : "boolean"
+          },
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "format" : {
+            "type" : "string"
+          },
+          "generatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "requestId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "requestedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "requestedForSelf" : {
+            "type" : "boolean"
+          },
+          "rowCap" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "sectionCounts" : {
+            "additionalProperties" : {
+              "format" : "int32",
+              "type" : "integer"
+            },
+            "type" : "object"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "PlanFeatureResponse" : {
         "properties" : {
           "featureCode" : {
@@ -10457,6 +10531,143 @@
         "tags" : [ "employee-contact-controller" ]
       }
     },
+    "/api/v1/employees/{employeeId}/data-export" : {
+      "get" : {
+        "operationId" : "listEmployeeExports",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PersonalDataExportListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "personal-data-export-controller" ]
+      },
+      "post" : {
+        "operationId" : "createEmployeeExport",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "format",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PersonalDataExportResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "personal-data-export-controller" ]
+      }
+    },
+    "/api/v1/employees/{employeeId}/data-export/{requestId}" : {
+      "get" : {
+        "operationId" : "getEmployeeExport",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "requestId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PersonalDataExportResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "personal-data-export-controller" ]
+      }
+    },
+    "/api/v1/employees/{employeeId}/data-export/{requestId}/download" : {
+      "get" : {
+        "operationId" : "downloadEmployeeExport",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "requestId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "format",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "personal-data-export-controller" ]
+      }
+    },
     "/api/v1/employees/{employeeId}/deprovision-user" : {
       "post" : {
         "operationId" : "deprovisionUser",
@@ -12702,6 +12913,110 @@
           }
         },
         "tags" : [ "leave-type-controller" ]
+      }
+    },
+    "/api/v1/me/data-export" : {
+      "get" : {
+        "operationId" : "listSelfExports",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PersonalDataExportListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "personal-data-export-controller" ]
+      },
+      "post" : {
+        "operationId" : "createSelfExport",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "format",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PersonalDataExportResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "personal-data-export-controller" ]
+      }
+    },
+    "/api/v1/me/data-export/{requestId}" : {
+      "get" : {
+        "operationId" : "getSelfExport",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "requestId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PersonalDataExportResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "personal-data-export-controller" ]
+      }
+    },
+    "/api/v1/me/data-export/{requestId}/download" : {
+      "get" : {
+        "operationId" : "downloadSelfExport",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "requestId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "format",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "personal-data-export-controller" ]
       }
     },
     "/api/v1/notifications" : {

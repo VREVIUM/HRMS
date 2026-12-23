@@ -34,6 +34,7 @@ import { Card } from '../../components/ui/Card'
 import { ErrorState } from '../../components/ui/ErrorState'
 import { SkeletonText } from '../../components/ui/Skeleton'
 import { SelectField } from '../../components/FormFields'
+import { PersonalDataExportPanel } from '../privacy/PersonalDataExportPanel'
 
 function allowedTransitions(current: EmploymentStatus): EmploymentStatus[] {
   switch (current) {
@@ -292,6 +293,9 @@ const isDeletableStatus = (status: string) =>
                 className="space-y-4"
               >
                 <EmployeeProfileCard employee={employeeQuery.data} />
+                {user?.permissions.includes('EMPLOYEE_READ') && (
+                  <PersonalDataExportPanel employeeId={employeeQuery.data.employeeId} />
+                )}
                 <EmployeeUserAccountPanel employee={employeeQuery.data} />
                 <EmployeeSubresources
                   employeeId={employeeQuery.data.employeeId}

@@ -114,6 +114,9 @@ describe('EmployeeDetailPage', () => {
       if (url === '/employees/employee-1') {
         return Promise.resolve({ data: employee } as AxiosResponse)
       }
+      if (url.endsWith('/data-export')) {
+        return Promise.resolve({ data: { exports: [] } } as AxiosResponse)
+      }
       if (
         url.endsWith('/addresses') ||
         url.endsWith('/contacts') ||
@@ -148,6 +151,9 @@ describe('EmployeeDetailPage', () => {
         return Promise.resolve({
           data: { ...employee, employmentStatus: 'INACTIVE' },
         } as AxiosResponse)
+      }
+      if (url.endsWith('/data-export')) {
+        return Promise.resolve({ data: { exports: [] } } as AxiosResponse)
       }
       if (
         url.endsWith('/addresses') ||

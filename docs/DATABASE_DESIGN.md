@@ -1739,3 +1739,13 @@ user agent); a trigger rejects UPDATE and DELETE and runtime has only SELECT and
 INSERT grants. V100 seeds the `2026-01` placeholder notice and appends
 `PRIVACY_NOTICE_ACCEPTED`, `PRIVACY_NOTICE_WITHDRAWN` and
 `PRIVACY_NOTICE_PUBLISHED` to the audit action whitelist.
+
+### V101 - Personal-data export artefacts (GAP-M10-02)
+
+`vrmhr_priv.priv_data_exports` stores generated export packages as JSON text
+with `employee_id`, `requested_by`, `requested_for_self`, `format` (`JSON` or
+`CSV`), `status`, `row_cap`, `expires_at`, `downloaded_at` and
+`download_count`. Tenant-scoped RLS uses `app.tenant_id`; runtime has `SELECT`,
+`INSERT` and `UPDATE` grants (download counters only). V101 appends
+`PERSONAL_DATA_EXPORT_REQUESTED`, `PERSONAL_DATA_EXPORT_COMPLETED` and
+`PERSONAL_DATA_EXPORT_DOWNLOADED` to the audit action whitelist.

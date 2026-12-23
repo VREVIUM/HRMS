@@ -8,6 +8,7 @@ import { fetchMyProfile } from './api'
 import { EmployeeProfileCard } from './EmployeeProfileCard'
 import { EmployeeSubresources } from './EmployeeSubresources'
 import { Card } from '../../components/ui/Card'
+import { PersonalDataExportPanel } from '../privacy/PersonalDataExportPanel'
 
 export function MyProfilePage() {
   const { user } = useAuth()
@@ -50,6 +51,8 @@ export function MyProfilePage() {
             Privacy Notice &amp; Consent
           </Link>
         </Card>
+
+        <PersonalDataExportPanel />
 
         {profileQuery.isLoading && (
           <Card className="p-6 text-text-secondary" padded={false}>

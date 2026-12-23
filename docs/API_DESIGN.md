@@ -3139,3 +3139,32 @@ tenant rows with RLS read access to the platform default plus own-tenant rows;
 `UPDATE`/`DELETE`) and stores `purpose`, `action`, `notice_version`, `ip_address`
 and `user_agent`. Withdrawing optional consent returns `403
 OPTIONAL_CONSENT_WITHDRAWN` for bank-account and statutory-id reads/writes.
+
+### Personal-data access export (V101, GAP-M10-02)
+
+A personal-data package snapshots the employee profile, addresses, contacts,
+education, family, document metadata, attendance, leave requests, shifts,
+masked bank/statutory identifiers, consent records and audit references in one
+tenant-scoped read transaction. Sections are capped at 500 rows (audit
+references at 200). Bank/statutory sections require `EMPLOYEE_BANK_READ` /
+`EMPLOYEE_STATUTORY_READ` for HR callers and carry masked values only; the
+employee (self) always receives their own masked sections. Packages expire after
+24 hours (`410 EXPORT_EXPIRED`).
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/me/data-export?format=JSON|CSV` | Authenticated tenant user | Creates a self export for the linked employee (`201 Created`; `404 EMPLOYEE_NOT_FOUND` when unlinked). |
+| `GET` | `/api/v1/me/data-export` | Authenticated tenant user | Lists own self exports, newest first. |
+| `GET` | `/api/v1/me/data-export/{requestId}` | Authenticated tenant user | Self export metadata and `downloadUrl`; other users get `404 EXPORT_NOT_FOUND`. |
+| `GET` | `/api/v1/me/data-export/{requestId}/download?format=JSON|CSV` | Authenticated tenant user | Downloads the package as JSON or CSV; audited; expired returns `410 EXPORT_EXPIRED`. |
+| `POST` | `/api/v1/employees/{id}/data-export?format=JSON|CSV` | `EMPLOYEE_READ` | Creates an HR export for the tenant-scoped employee. |
+| `GET` | `/api/v1/employees/{id}/data-export` | `EMPLOYEE_READ` | Lists exports for that employee. |
+| `GET` | `/api/v1/employees/{id}/data-export/{requestId}` | `EMPLOYEE_READ` | Employee export metadata and `downloadUrl`. |
+| `GET` | `/api/v1/employees/{id}/data-export/{requestId}/download?format=JSON|CSV` | `EMPLOYEE_READ` | Downloads the package; audited; expired returns `410 EXPORT_EXPIRED`. |
+
+Creating an export writes `PERSONAL_DATA_EXPORT_REQUESTED` and
+`PERSONAL_DATA_EXPORT_COMPLETED`, downloads write
+`PERSONAL_DATA_EXPORT_DOWNLOADED`, and the requester receives a
+`PERSONAL_DATA_EXPORT_READY` in-app notification. Artefacts live in
+`vrmhr_priv.priv_data_exports` with tenant-scoped RLS and 24-hour expiry.
+

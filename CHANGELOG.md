@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Personal-data access/export package (GAP-M10-02):** employees can create a
+  self export and HR (`EMPLOYEE_READ`) can create an export for an employee.
+  The package covers profile, addresses, contacts, education, family, document
+  metadata, attendance, leave, shifts, masked bank/statutory identifiers,
+  consent records and audit references with per-section row caps. Downloads
+  are JSON or CSV, audited (`PERSONAL_DATA_EXPORT_REQUESTED/COMPLETED/DOWNLOADED`),
+  trigger an in-app notification, and expire after 24 hours (`410
+  EXPORT_EXPIRED`). Sensitive sections need the matching read permission for
+  HR callers. New export panel on My Profile and Employee Detail.
 - **Privacy notice versions and consent evidence (GAP-M10-01):** a seeded
   platform-default placeholder notice (`2026-01`) with optional tenant override
   versions managed under `TENANT_SETTINGS_MANAGE`. Users can fetch the current

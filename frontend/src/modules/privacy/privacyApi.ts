@@ -73,3 +73,61 @@ export async function publishPrivacyNotice(
   const response = await api.post<PrivacyNotice>('/privacy/notices', input)
   return response.data
 }
+
+export interface PersonalDataExport {
+  requestId: string
+  employeeId: string
+  requestedBy: string
+  requestedForSelf: boolean
+  format: 'JSON' | 'CSV'
+  status: string
+  generatedAt: string
+  expiresAt: string
+  downloadedAt: string | null
+  downloadCount: number
+  expired: boolean
+  rowCap: number
+  byteSize: number
+  downloadUrl: string
+  sectionCounts: Record<string, number>
+}
+
+export async function createSelfDataExport(format: 'JSON' | 'CSV' = 'JSON') {
+  const response = await api.post<PersonalDataExport>(`/me/data-export?format=${format}`)
+  return response.data
+}
+
+export async function listSelfDataExports(): Promise<PersonalDataExport[]> {
+  const response = await api.get<{ exports: PersonalDataExport[] }>('/me/data-export')
+  return response.data.exports
+}
+
+export async function createEmployeeDataExport(
+  employeeId: string,
+  format: 'JSON' | 'CSV' = 'JSON',
+) {
+  const response = await api.post<PersonalDataExport>(
+    `/employees/${employeeId}/data-export?format=${format}`,
+  )
+  return response.data
+}
+
+export async function listEmployeeDataExports(
+  employeeId: string,
+): Promise<PersonalDataExport[]> {
+  const response = await api.get<{ exports: PersonalDataExport[] }>(
+    `/employees/${employeeId}/data-export`,
+  )
+  return response.data.exports
+}
+
+export async function downloadDataExport(
+  downloadUrl: string,
+  format?: 'JSON' | 'CSV',
+): Promise<Blob> {
+  const response = await api.get<Blob>(downloadUrl, {
+    responseType: 'blob',
+    ...(format ? { params: { format } } : {}),
+  })
+  return response.data
+}
