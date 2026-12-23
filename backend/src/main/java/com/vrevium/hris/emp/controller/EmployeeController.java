@@ -2,18 +2,26 @@ package com.vrevium.hris.emp.controller;
 
 import com.vrevium.hris.common.dto.PageResponse;
 import com.vrevium.hris.common.sort.AllowedSort;
+import com.vrevium.hris.emp.dto.EmployeeBulkUpdateRequest;
+import com.vrevium.hris.emp.dto.EmployeeBulkUpdateResponse;
 import com.vrevium.hris.emp.dto.EmployeeDetailResponse;
+import com.vrevium.hris.emp.dto.EmployeeImportJobResponse;
 import com.vrevium.hris.emp.dto.EmployeeProvisionResponse;
 import com.vrevium.hris.emp.dto.EmployeeRequest;
 import com.vrevium.hris.emp.dto.EmployeeStatusUpdateRequest;
 import com.vrevium.hris.emp.dto.EmployeeSummaryResponse;
+import com.vrevium.hris.emp.service.EmployeeBulkUpdateService;
+import com.vrevium.hris.emp.service.EmployeeImportService;
 import com.vrevium.hris.emp.service.EmployeeService;
 import com.vrevium.hris.emp.service.EmployeeUserProvisioningService;
 import com.vrevium.hris.security.AuthenticatedUser;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -25,8 +33,10 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Map;
@@ -47,12 +57,18 @@ public class EmployeeController {
 
     private final EmployeeService employeeService;
     private final EmployeeUserProvisioningService provisioningService;
+    private final EmployeeImportService importService;
+    private final EmployeeBulkUpdateService bulkUpdateService;
 
     public EmployeeController(
             EmployeeService employeeService,
-            EmployeeUserProvisioningService provisioningService) {
+            EmployeeUserProvisioningService provisioningService,
+            EmployeeImportService importService,
+            EmployeeBulkUpdateService bulkUpdateService) {
         this.employeeService = employeeService;
         this.provisioningService = provisioningService;
+        this.importService = importService;
+        this.bulkUpdateService = bulkUpdateService;
     }
 
     @GetMapping
@@ -98,6 +114,63 @@ public class EmployeeController {
     public List<EmployeeSummaryResponse> myTeam(
             @AuthenticationPrincipal AuthenticatedUser principal) {
         return employeeService.myTeam(principal);
+    }
+
+    @GetMapping("/import/template")
+    @PreAuthorize("hasAuthority('EMPLOYEE_WRITE')")
+    public ResponseEntity<byte[]> importTemplate(
+            @RequestParam(defaultValue = "csv") String format,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        byte[] body = importService.template(format, principal);
+        boolean xlsx = "xlsx".equalsIgnoreCase(format);
+        String filename = "employee-import-template." + (xlsx ? "xlsx" : "csv");
+        MediaType contentType = xlsx
+                ? MediaType.parseMediaType(
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                : MediaType.parseMediaType("text/csv");
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"" + filename + "\"")
+                .contentType(contentType)
+                .body(body);
+    }
+
+    @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('EMPLOYEE_WRITE')")
+    public EmployeeImportJobResponse importEmployees(
+            @RequestPart("file") MultipartFile file,
+            @RequestParam(defaultValue = "VALIDATE_ONLY") String mode,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return importService.importEmployees(file, mode, principal);
+    }
+
+    @GetMapping("/import/{jobId}")
+    @PreAuthorize("hasAuthority('EMPLOYEE_WRITE')")
+    public EmployeeImportJobResponse importJob(
+            @PathVariable UUID jobId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return importService.getJob(jobId, principal);
+    }
+
+    @GetMapping("/import/{jobId}/errors")
+    @PreAuthorize("hasAuthority('EMPLOYEE_WRITE')")
+    public ResponseEntity<byte[]> importErrors(
+            @PathVariable UUID jobId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"employee-import-errors.csv\"")
+                .contentType(MediaType.parseMediaType("text/csv"))
+                .body(importService.errorReportCsv(jobId, principal));
+    }
+
+    @PostMapping("/bulk-update")
+    @PreAuthorize("hasAuthority('EMPLOYEE_WRITE')")
+    public EmployeeBulkUpdateResponse bulkUpdate(
+            @Valid @RequestBody EmployeeBulkUpdateRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return bulkUpdateService.bulkUpdate(request, principal);
     }
 
     @GetMapping("/{employeeId}")

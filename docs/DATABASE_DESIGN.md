@@ -1837,3 +1837,19 @@ V105 rebuilt `ck_audit_events_action` from a pre-MFA list and omitted
 `AUTH_MFA_ENROLLED`, `AUTH_MFA_VERIFIED`, `AUTH_MFA_DISABLED` and
 `AUTH_MFA_RESET`. V107 rebuilds the constraint with every V105 action plus
 those four MFA actions; no table data changes.
+
+### V108 - Employee bulk import (GAP-M4-01)
+
+`vrmhr_emp.emp_import_jobs` stores each import run with file name, format
+(`CSV`/`XLSX`), mode (`VALIDATE_ONLY`/`COMMIT`), job status
+(`PENDING`/`RUNNING`/`COMPLETED`/`FAILED`), row counts (`total_rows`,
+`valid_rows`, `invalid_rows`, `imported_rows`), start/completion timestamps and
+common lifecycle columns. `vrmhr_emp.emp_import_row_errors` stores one row per
+validation or commit failure with `row_number`, optional `column_name` and
+`message`; a composite foreign key links errors to the job within the same
+tenant. Both tables enable and force tenant-scoped RLS using `app.tenant_id`;
+runtime grants are `SELECT, INSERT, UPDATE` on jobs and `SELECT, INSERT` on
+row errors. V108 seeds the `EMPLOYEE_IMPORT_COMPLETED` in-app and email
+notification templates and adds `EMPLOYEE_IMPORT_STARTED`,
+`EMPLOYEE_IMPORT_COMPLETED` and `EMPLOYEE_BULK_UPDATED` to the audit action
+whitelist.

@@ -5,7 +5,10 @@ import type {
   AddressRequest,
   Contact,
   ContactRequest,
+  EmployeeBulkUpdateRequest,
+  EmployeeBulkUpdateResponse,
   EmployeeDetail,
+  EmployeeImportJob,
   EmployeeDocument,
   EmployeeDocumentRequest,
   EmployeeHistoryEntry,
@@ -409,6 +412,47 @@ export async function updateClearanceItem(
 ): Promise<ClearanceItem> {
   const response = await api.put<ClearanceItem>(
     `/employees/${employeeId}/exit/clearance/${clearanceItemId}`,
+    payload
+  )
+  return response.data
+}
+
+export async function runEmployeeImport(
+  file: File,
+  mode: 'VALIDATE_ONLY' | 'COMMIT'
+): Promise<EmployeeImportJob> {
+  const formData = new FormData()
+  formData.append('file', file)
+  const response = await api.post<EmployeeImportJob>(
+    `/employees/import?mode=${mode}`,
+    formData,
+    { headers: { 'Content-Type': 'multipart/form-data' } }
+  )
+  return response.data
+}
+
+export async function downloadEmployeeImportTemplate(
+  format: 'csv' | 'xlsx'
+): Promise<Blob> {
+  const response = await api.get<Blob>('/employees/import/template', {
+    params: { format },
+    responseType: 'blob',
+  })
+  return response.data
+}
+
+export async function downloadEmployeeImportErrors(jobId: string): Promise<Blob> {
+  const response = await api.get<Blob>(`/employees/import/${jobId}/errors`, {
+    responseType: 'blob',
+  })
+  return response.data
+}
+
+export async function bulkUpdateEmployees(
+  payload: EmployeeBulkUpdateRequest
+): Promise<EmployeeBulkUpdateResponse> {
+  const response = await api.post<EmployeeBulkUpdateResponse>(
+    '/employees/bulk-update',
     payload
   )
   return response.data

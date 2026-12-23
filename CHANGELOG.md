@@ -17,10 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Documentation
 
 - **Release, operations and roadmap docs aligned to current schema (GAP-M12-05):**
-  release checklist, operations runbook, roadmap and development docs now state
-  V1–V107, all nine scheduled job types, all rate-limited auth endpoints and
-  current deferral/source-of-truth links. Follow-up corrected stale V83/V106
-  migration references in `DEPLOYMENT.md`, `ARCHITECTURE.md`,
+  release checklist, operations runbook, roadmap and development docs aligned
+  to the migration head, all nine scheduled job types, all rate-limited auth
+  endpoints and current deferral/source-of-truth links. Follow-up corrected
+  stale V83/V106 migration references in `DEPLOYMENT.md`, `ARCHITECTURE.md`,
   `MASTER_ROADMAP.md` and `MASTER_DEVELOPMENT.md`; true historical drill and
   phase notes are retained.
 - **README §16 endpoint deviation table (GAP-M11-05):** `docs/API_DESIGN.md`
@@ -30,6 +30,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Bulk employee import and bulk update (GAP-M4-01):** V108 adds
+  `vrmhr_emp.emp_import_jobs` and `vrmhr_emp.emp_import_row_errors` with
+  tenant-scoped RLS. `GET /api/v1/employees/import/template` downloads a CSV
+  or XLSX template; `POST /api/v1/employees/import` validates or commits a
+  file (up to 2,000 rows) with per-row errors for duplicates, bad emails,
+  mobiles, dates, unknown or cross-tenant references; `GET
+  /api/v1/employees/import/{jobId}` returns the job and `GET .../errors`
+  downloads the CSV error report. `POST /api/v1/employees/bulk-update` updates
+  department, reporting manager, work location, employee category or shift
+  for up to 200 employees. Import writes `EMPLOYEE_IMPORT_STARTED/COMPLETED`
+  audits and an `EMPLOYEE_IMPORT_COMPLETED` HR/admin notification; bulk update
+  writes `EMPLOYEE_BULK_UPDATED`. New `/dashboard/employees/import` page and
+  employee-list bulk action.
 - **Holiday calendar scope by branch/state/establishment (GAP-M3-04):**
   V106 adds branch, state and establishment-type scope to `att_holidays`
   with scoped uniqueness and RLS; one resolver enforces location > branch >

@@ -59,8 +59,8 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
 ## 3. Database and migrations
 
 - [ ] A baseline backup exists if the target database is not empty.
-- [ ] Flyway applies all migrations V1–V107 in order on an empty PostgreSQL 17
-  database; `flyway_schema_history` shows **V107** as the latest successful
+- [ ] Flyway applies all migrations V1–V108 in order on an empty PostgreSQL 17
+  database; `flyway_schema_history` shows **V108** as the latest successful
   version. Verify with `SELECT version FROM flyway_schema_history WHERE success
   ORDER BY installed_rank DESC LIMIT 1;` (do not cast versions with `.1`
   suffixes to integer).
@@ -74,8 +74,9 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
   `DATA_RETENTION`, `BREACH_DEADLINE_REMINDER`, `LEAVE_CARRY_FORWARD`,
   `OVERTIME_CALCULATION`, `MISSING_PUNCH_DETECTION`, `NOTIFICATION_RETRY`);
   V103 retention-policy tables, V104 breach-register tables, V105 employee
-  category/establishment-type master tables, V106 holiday-scope columns and
-  the V107 MFA audit-action constraint exist with RLS/constraints.
+  category/establishment-type master tables, V106 holiday-scope columns,
+  the V107 MFA audit-action constraint and the V108 employee-import tables
+  exist with RLS/constraints.
 - [ ] No applied migration was edited; reversal is forward-fix only
   (expand → backfill → switch → contract).
 

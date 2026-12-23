@@ -94,6 +94,10 @@ const EmployeeDetailPage = lazyPage(
   () => import('../modules/employees/EmployeeDetailPage'),
   'EmployeeDetailPage',
 )
+const EmployeeImportPage = lazyPage(
+  () => import('../modules/employees/EmployeeImportPage'),
+  'EmployeeImportPage',
+)
 const MyProfilePage = lazyPage(() => import('../modules/employees/MyProfilePage'), 'MyProfilePage')
 const PrivacyNoticePage = lazyPage(
   () => import('../modules/privacy/PrivacyNoticePage'),
@@ -722,6 +726,14 @@ export const router = createBrowserRouter([
             element: (
               <RequirePermission permission="EMPLOYEE_WRITE">
                 <EmployeeFormPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'employees/import',
+            element: (
+              <RequirePermission permission="EMPLOYEE_WRITE">
+                <EmployeeImportPage />
               </RequirePermission>
             ),
           },

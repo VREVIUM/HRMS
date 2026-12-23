@@ -640,6 +640,11 @@ in use when an active employee references a work location under the branch.
 | `PUT /api/v1/employees/{id}` | `EMPLOYEE_WRITE` | Full update |
 | `PATCH /api/v1/employees/{id}/status` | `EMPLOYEE_STATUS_WRITE` | Employment status |
 | `DELETE /api/v1/employees/{id}` | `EMPLOYEE_WRITE` | Soft delete, `204`; only INACTIVE or TERMINATED employees. ACTIVE/ON_NOTICE return `409 EMPLOYEE_STATUS_TRANSITION_INVALID` (GAP-M4-08) |
+| `GET /api/v1/employees/import/template?format=csv\|xlsx` | `EMPLOYEE_WRITE` | Download CSV or XLSX import template |
+| `POST /api/v1/employees/import?mode=VALIDATE_ONLY\|COMMIT` | `EMPLOYEE_WRITE` | Multipart `file`; returns import job with row errors; `201 Created` |
+| `GET /api/v1/employees/import/{jobId}` | `EMPLOYEE_WRITE` | Import job status, counts and row errors |
+| `GET /api/v1/employees/import/{jobId}/errors` | `EMPLOYEE_WRITE` | CSV error report with `rowNumber,column,message` |
+| `POST /api/v1/employees/bulk-update` | `EMPLOYEE_WRITE` (plus `SHIFT_ASSIGNMENT_WRITE` when `shiftId` is set) | Bulk update department, reporting manager, work location, employee category or shift for up to 200 employees; returns per-employee failures |
 
 List query parameters: `page`, `size`, `q` (name, code, or email),
 `departmentId`, `designationId`, `branchId`, `employmentStatus`, and
@@ -694,6 +699,50 @@ Status transitions:
 - `TERMINATED` → none
 
 Any other transition returns `400 INVALID_STATUS_TRANSITION`.
+
+### Employee Bulk Import and Bulk Update (V108, GAP-M4-01)
+
+The import template columns are `employeeCode`, `firstName`, `middleName`,
+`lastName`, `dateOfBirth`, `gender`, `personalEmail`, `officialEmail`,
+`contactNumber`, `dateOfJoining`, `departmentId`, `designationId`,
+`reportingManagerId`, `employmentTypeId`, `workLocationId`, `qualification`,
+`workExperienceYears` and `employeeCategoryId`. Required columns are
+`firstName`, `lastName`, `officialEmail` and `dateOfJoining`; other columns
+may be omitted. Files must be `.csv` or `.xlsx`, at most 5 MB and 2,000 data
+rows.
+
+`mode=VALIDATE_ONLY` validates every row and writes nothing to `emp_employees`.
+`mode=COMMIT` imports valid rows and skips invalid rows. Each row is validated
+for required fields, email shape, Indian mobile format, dates, UUID references,
+duplicate official email or employee code inside the file and in the tenant,
+and tenant-scoped master references. Invalid rows never create a partial
+employee. The job records `totalRows`, `validRows`, `invalidRows`,
+`importedRows`, `status` and row errors. Fatal file/template errors return `400
+VALIDATION_ERROR`. Import operations write `EMPLOYEE_IMPORT_STARTED` and
+`EMPLOYEE_IMPORT_COMPLETED` audit events and send the HR/admin
+`EMPLOYEE_IMPORT_COMPLETED` notification.
+
+Bulk update payload:
+
+```json
+{
+  "employeeIds": ["uuid"],
+  "departmentId": "uuid",
+  "reportingManagerId": "uuid",
+  "workLocationId": "uuid",
+  "employeeCategoryId": "uuid",
+  "shiftId": "uuid",
+  "effectiveFrom": "2026-12-23",
+  "changeReason": "Team transfer"
+}
+```
+
+All fields except `employeeIds` are optional, but at least one update field is
+required. Each employee update uses the normal employee validation, history and
+audit rules; shift updates use the shift-assignment service and require
+`SHIFT_ASSIGNMENT_WRITE`. Tenant isolation hides other tenants' employees, which
+are returned as failed items. The batch writes `EMPLOYEE_BULK_UPDATED` with
+requested/updated/failed counts.
 
 ### Employee History
 

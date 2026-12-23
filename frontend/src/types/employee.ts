@@ -340,3 +340,43 @@ export interface ExitRequest {
   exitInterviewNotes?: string
   clearanceItems?: string[]
 }
+
+export interface EmployeeImportRowError {
+  rowNumber: number
+  column: string | null
+  message: string
+}
+
+export interface EmployeeImportJob {
+  importJobId: string
+  fileName: string
+  fileFormat: 'CSV' | 'XLSX'
+  mode: 'VALIDATE_ONLY' | 'COMMIT'
+  status: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED'
+  totalRows: number
+  validRows: number
+  invalidRows: number
+  importedRows: number
+  errorMessage: string | null
+  startedAt: string | null
+  completedAt: string | null
+  errors: EmployeeImportRowError[]
+}
+
+export interface EmployeeBulkUpdateRequest {
+  employeeIds: string[]
+  departmentId?: string
+  reportingManagerId?: string
+  workLocationId?: string
+  employeeCategoryId?: string
+  shiftId?: string
+  effectiveFrom?: string
+  changeReason?: string
+}
+
+export interface EmployeeBulkUpdateResponse {
+  requested: number
+  updated: number
+  failed: number
+  failures: Array<{ employeeId: string; message: string }>
+}
