@@ -1601,7 +1601,7 @@ Baseline Playwright new gap: **GAP-PW-01** (stale dashboard smoke selector; fixe
 | GAP-M11-02 | TODO | — | — | Automated accessibility (axe) gate |
 | GAP-M11-03 | DEFERRED | — | — | Deferred by owner (API keys, do not build) |
 | GAP-M11-04 | DEFERRED | — | — | Deferred by owner (webhooks, do not build) |
-| GAP-M11-05 | TODO | — | — | Complete API_DESIGN §16 deviation table |
+| GAP-M11-05 | DONE | pending | Doc review; `scripts/check-openapi-contract.sh` comment added; contract script passed | `docs/API_DESIGN.md` "README §16 Deviations (DOC-004)" now accounts for all 7 auth, 4 tenant, 6 organisation, 5 employee, 6 attendance, 8 leave and 5 shift paths, including `/tenant/settings` as not implemented/replaced by module settings, `/shifts/assignments` mapped to employee/shift-scoped routes, and `{id}` path-variable renames; no behaviour change |
 | GAP-M12-01 | DONE | `fcf1a3a` | `mvn test` 320 pass; `bash scripts/check-openapi-contract.sh` exit 0; frontend baseline pass; Playwright 31/31 after GAP-PW-01 | Spring Boot 4.2.1 on `chore/spring-boot-4.2`, merged into `fix/gap-remediation` by fast-forward. Jackson 3 with Jackson 2 compatibility defaults, Hibernate `Jackson3JsonFormatMapper`, springdoc 3.3.0, relocated actuator health imports, `spring-boot-starter-restclient` test scope. OpenAPI snapshot changed only in schema rendering. README technology line left unchanged under rule 1. |
 | GAP-M12-02 | BLOCKED | — | — | Needs M12-04 staging decision; scheduler stays off by default |
 | GAP-M12-03 | BLOCKED | — | — | Owner action: rotate exposed credentials, move `backups/*.dump` outside project, delete `tmp/` |

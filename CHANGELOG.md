@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+
+- **README §16 endpoint deviation table (GAP-M11-05):** `docs/API_DESIGN.md`
+  now accounts for every README §16 path, including the unimplemented
+  `/tenant/settings` proposal, shift-assignment routes and path-variable
+  naming; the OpenAPI contract script references the table.
+
 ### Added
 
 - **Holiday calendar scope by branch/state/establishment (GAP-M3-04):**

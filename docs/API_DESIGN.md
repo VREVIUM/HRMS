@@ -2031,21 +2031,59 @@ Phase 8 adds no permission seeds. It reuses `EMPLOYEE_READ`,
 ## README §16 Deviations (DOC-004)
 
 `README.md` §16 is the original API contract proposal and is not edited (it is
-the PRD). `API_DESIGN.md` is the implemented contract. Where the two differ,
-the implemented path below is authoritative:
+the PRD). `API_DESIGN.md` and `docs/audit/openapi.json` are the implemented
+contract. The tables below account for every path proposed in README §16. Where
+a path differs, the implemented path is authoritative.
+
+### Paths implemented as proposed
+
+| README §16 path | Implemented |
+|---|---|
+| `POST /api/v1/auth/register` | `POST /api/v1/auth/register` |
+| `POST /api/v1/auth/login` | `POST /api/v1/auth/login` |
+| `POST /api/v1/auth/refresh` | `POST /api/v1/auth/refresh` |
+| `POST /api/v1/auth/logout` | `POST /api/v1/auth/logout` |
+| `POST /api/v1/auth/verify-email` | `POST /api/v1/auth/verify-email` |
+| `POST /api/v1/auth/forgot-password` | `POST /api/v1/auth/forgot-password` |
+| `POST /api/v1/auth/reset-password` | `POST /api/v1/auth/reset-password` |
+| `GET /api/v1/employees` | `GET /api/v1/employees` |
+| `POST /api/v1/employees` | `POST /api/v1/employees` |
+| `POST /api/v1/attendance/check-in` | `POST /api/v1/attendance/check-in` |
+| `POST /api/v1/attendance/check-out` | `POST /api/v1/attendance/check-out` |
+| `GET /api/v1/attendance/me` | `GET /api/v1/attendance/me` |
+| `GET /api/v1/attendance` | `GET /api/v1/attendance` |
+| `POST /api/v1/attendance/regularization` | `POST /api/v1/attendance/regularization` |
+| `GET /api/v1/attendance/summary` | `GET /api/v1/attendance/summary` |
+| `GET /api/v1/leave/types` | `GET /api/v1/leave/types` |
+| `POST /api/v1/leave/requests` | `POST /api/v1/leave/requests` |
+| `GET /api/v1/leave/requests` | `GET /api/v1/leave/requests` |
+| `GET /api/v1/leave/balances` | `GET /api/v1/leave/balances` |
+| `GET /api/v1/shifts` | `GET /api/v1/shifts` |
+| `POST /api/v1/shifts` | `POST /api/v1/shifts` |
+
+### Deviating paths
 
 | README §16 proposal | Implemented | Reason |
 |---|---|---|
 | `GET/PUT /api/v1/tenant/profile` | `GET/PUT /api/v1/org/profile` | Organisation data moved to its own module in Phase 4; `tenant` is the platform registry, not the tenant's own profile. |
+| `GET/PUT /api/v1/tenant/settings` | Not implemented; represented by `GET/PUT /api/v1/org/profile` plus module settings endpoints (for example `/api/v1/attendance/policies/current`, `/api/v1/leave/policies`, retention and breach-register settings) | There is no single generic tenant-settings document; each setting is owned and validated by its module. |
 | `GET/POST /api/v1/departments` | `GET/POST /api/v1/org/departments` | All organisation master data is namespaced under `/org`. |
-| `GET/POST /api/v1/designations` | `/api/v1/org/designations` | Same namespacing rule. |
-| `GET/POST /api/v1/branches` | `/api/v1/org/branches` | Same namespacing rule. |
-| `POST /api/v1/employees/{id}/status` | `PATCH /api/v1/employees/{employeeId}/status` | Status is a partial update; the parameter is named for the resource. |
+| `GET/POST /api/v1/designations` | `GET/POST /api/v1/org/designations` | Same namespacing rule. |
+| `GET/POST /api/v1/branches` | `GET/POST /api/v1/org/branches` | Same namespacing rule. |
 | `GET /api/v1/employees/{id}` | `GET /api/v1/employees/{employeeId}` | Consistent path-variable naming. |
+| `PUT /api/v1/employees/{id}` | `PUT /api/v1/employees/{employeeId}` | Consistent path-variable naming. |
+| `PATCH /api/v1/employees/{id}/status` | `PATCH /api/v1/employees/{employeeId}/status` | Status is a partial update; the parameter is named for the resource. |
+| `POST /api/v1/leave/requests/{id}/approve` | `POST /api/v1/leave/requests/{requestId}/approve` | Consistent path-variable naming. |
+| `POST /api/v1/leave/requests/{id}/reject` | `POST /api/v1/leave/requests/{requestId}/reject` | Consistent path-variable naming. |
+| `POST /api/v1/leave/requests/{id}/cancel` | `POST /api/v1/leave/requests/{requestId}/cancel` | Consistent path-variable naming. |
+| `PUT /api/v1/shifts/{id}` | `PUT /api/v1/shifts/{shiftId}` | Consistent path-variable naming. |
+| `POST /api/v1/shifts/assignments` | `POST /api/v1/employees/{employeeId}/shift-assignments` | Shift assignment is an employee-owned resource; list via `GET /api/v1/employees/{employeeId}/shift-assignments` or `GET /api/v1/employees/{employeeId}/shift-assignments/current`. Per-shift reads use `GET /api/v1/shifts/{shiftId}/assignments`. |
+| `GET /api/v1/shifts/assignments` | `GET /api/v1/employees/{employeeId}/shift-assignments` (employee-scoped) or `GET /api/v1/shifts/{shiftId}/assignments` (shift-scoped) | Same resource moved under its owning resource; no tenant-wide assignment collection exists. |
 
 No other README §16 path is used by the frontend or implemented by a
 controller. Permissions, DTO fields, and error codes follow the tables in this
-document.
+document. `scripts/check-openapi-contract.sh` regenerates the OpenAPI snapshot;
+review this table whenever a README §16 path or controller mapping changes.
 
 ## Error Response
 
