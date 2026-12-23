@@ -53,6 +53,25 @@ public class EncryptionService {
     }
 
     /**
+     * Platform-scoped secrets (for example platform administrator MFA) have no
+     * tenant DEK; they are encrypted directly under the master key.
+     */
+    public byte[] encryptPlatform(String plaintext) {
+        if (plaintext == null) {
+            return null;
+        }
+        return AesGcmCipher.encrypt(masterKey, plaintext.getBytes(StandardCharsets.UTF_8));
+    }
+
+    public String decryptPlatform(byte[] ciphertext) {
+        if (ciphertext == null) {
+            return null;
+        }
+        return new String(AesGcmCipher.decrypt(masterKey, ciphertext),
+                StandardCharsets.UTF_8);
+    }
+
+    /**
      * Masked display value: {@code ABCD****1234} for identifiers long enough to
      * hide meaningfully, two characters either side for short ones (for example
      * an eight-character passport number).

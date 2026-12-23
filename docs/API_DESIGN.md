@@ -189,6 +189,12 @@ and are not epoch-checked.
 | Method | Path | Authentication | Success |
 |--------|------|----------------|---------|
 | POST | `/api/v1/auth/login` | Public | `200 OK` |
+| POST | `/api/v1/auth/mfa/challenge` | Public (challenge token + code) | `200 OK` |
+| POST | `/api/v1/auth/mfa/enroll` | Bearer token (`MFA_MANAGE`) or `PLATFORM_ADMIN` | `200 OK` |
+| POST | `/api/v1/auth/mfa/verify` | Bearer token (`MFA_MANAGE`) or `PLATFORM_ADMIN` | `200 OK` |
+| GET | `/api/v1/auth/mfa/status` | Bearer token (`MFA_MANAGE`) or `PLATFORM_ADMIN` | `200 OK` |
+| POST | `/api/v1/auth/mfa/disable` | Bearer token (`MFA_MANAGE`) or `PLATFORM_ADMIN` | `204 No Content` |
+| POST | `/api/v1/auth/mfa/admin-reset` | Bearer token (`TENANT_USER_MANAGE`) | `204 No Content` |
 | POST | `/api/v1/auth/refresh` | Refresh cookie | `200 OK` |
 | POST | `/api/v1/auth/logout` | Refresh cookie (optional) | `204 No Content` |
 | GET | `/api/v1/auth/me` | Bearer token | `200 OK` |
@@ -203,11 +209,12 @@ path. A blocked request returns `429` with the `RATE_LIMITED` error envelope and
 a `Retry-After` header in seconds: login 10/60 s, forgot-password 5/300 s,
 register 3/3600 s, reset-password 5/900 s, verify-email 10/60 s,
 resend-verification 2/300 s, unlock 10/60 s, refresh 60/60 s, onboarding
-10/60 s, logout 30/60 s. The existing per-address resend cooldown still runs in
-`AuthService`. Clients show the retry hint from `Retry-After`.
+10/60 s, logout 30/60 s, MFA challenge 10/60 s. The existing per-address resend
+cooldown still runs in `AuthService`. Clients show the retry hint from
+`Retry-After`.
 
-Public paths are limited to registration, login, refresh, forgot-password,
-reset-password, verify-email, resend-verification, `/api/v1/health`,
+Public paths are limited to registration, login, refresh, MFA challenge,
+forgot-password, reset-password, verify-email, resend-verification, `/api/v1/health`,
 `/actuator/health`, and (dev
 only) Actuator info, OpenAPI, Swagger UI, and the email-capture endpoint. All
 other `/api/v1/**` paths require a valid access token.
@@ -233,9 +240,16 @@ Response `200 OK`:
   "email": "admin@acme.example",
   "emailVerified": false,
   "tenantId": "uuid",
-  "roles": ["TENANT_ADMIN"]
+  "roles": ["TENANT_ADMIN"],
+  "mfaRequired": false,
+  "mfaChallengeToken": null
 }
 ```
+
+When the account has a confirmed second factor, login returns `200 OK` with
+`mfaRequired: true`, `accessToken: null`, empty `roles`, no `Set-Cookie` header,
+and a short-lived `mfaChallengeToken` (5 minutes). Complete sign-in with
+`POST /api/v1/auth/mfa/challenge` (see Multi-factor authentication below).
 
 The response also sets the refresh cookie:
 
@@ -257,8 +271,9 @@ only. A successful login resets the failure window.
 
 Auth events are written to the audit log (V90): `AUTH_LOGIN_SUCCESS`,
 `AUTH_LOGIN_FAILED`, `AUTH_LOCKED`, `AUTH_LOGOUT`, `AUTH_PASSWORD_RESET_REQUESTED`,
-`AUTH_PASSWORD_RESET`, `AUTH_EMAIL_VERIFIED`, and
-`AUTH_EMAIL_VERIFICATION_RESENT`. Tenant-user events are tenant-scoped and
+`AUTH_PASSWORD_RESET`, `AUTH_EMAIL_VERIFIED`,
+`AUTH_EMAIL_VERIFICATION_RESENT`, and the MFA events `AUTH_MFA_ENROLLED`,
+`AUTH_MFA_VERIFIED`, `AUTH_MFA_DISABLED`, `AUTH_MFA_RESET` (V99). Tenant-user events are tenant-scoped and
 appear in `GET /audit/events`; events for unknown accounts and platform admins
 are platform-scoped and appear in `GET /platform/audit/events`. Metadata holds
 the reason and a keyed identifier hash, never the readable email address.
@@ -268,6 +283,42 @@ the reason and a keyed identifier hash, never the readable email address.
 | 400 | `VALIDATION_ERROR` | Missing or malformed email/password |
 | 401 | `INVALID_CREDENTIALS` | Unknown account, bad password, inactive user, or suspended tenant |
 | 423 | `ACCOUNT_LOCKED` | Too many failed attempts; retry after the lock expires |
+
+#### Multi-factor authentication (GAP-M1-01)
+
+Optional TOTP (RFC 6238, SHA-1, 6 digits, 30-second period, ±1 step window)
+for tenant administrators, HR administrators (`MFA_MANAGE`, V99) and platform
+administrators (`PLATFORM_ADMIN` role). Secrets are stored encrypted (tenant
+DEK for tenant users, master key for platform users) and recovery codes are
+stored as SHA-256 hashes only. A TOTP time step cannot be replayed.
+
+| Method | Path | Permission | Result |
+|--------|------|------------|--------|
+| POST | `/api/v1/auth/mfa/enroll` | `MFA_MANAGE` or `PLATFORM_ADMIN` | `200` `{secret, otpauthUri, issuer, account}`; `409 MFA_ALREADY_ENABLED` when already confirmed |
+| POST | `/api/v1/auth/mfa/verify` | `MFA_MANAGE` or `PLATFORM_ADMIN` | `200` `{enabled: true, recoveryCodes: [8 single-use codes]}`; confirms enrolment and audits `AUTH_MFA_VERIFIED` |
+| GET | `/api/v1/auth/mfa/status` | `MFA_MANAGE` or `PLATFORM_ADMIN` | `200` `{enabled, pendingEnrollment}` for the caller only |
+| POST | `/api/v1/auth/mfa/disable` | `MFA_MANAGE` or `PLATFORM_ADMIN` | `204`; body `{code}` (TOTP or recovery code) proves possession; revokes credential and recovery codes |
+| POST | `/api/v1/auth/mfa/challenge` | Public | Body `{challengeToken, code}`; returns the normal login response with tokens and sets the refresh cookie; wrong codes return `401 MFA_INVALID_CODE` and count toward lockout |
+| POST | `/api/v1/auth/mfa/admin-reset` | `TENANT_USER_MANAGE` | `204`; body `{email}`; clears the target user's MFA inside the caller's tenant; unknown or cross-tenant users return `404 USER_NOT_FOUND` |
+
+All credentials are scoped to the caller (`userId` from the token); there is no
+target-user parameter on enrol/verify/disable/status. Enrol, verification,
+disable and admin reset audit `AUTH_MFA_ENROLLED`, `AUTH_MFA_VERIFIED`,
+`AUTH_MFA_DISABLED` and `AUTH_MFA_RESET`; a best-effort security email notice
+is sent after enable, disable and reset. Admin reset is also covered by the
+`TENANT_USER_MANAGE` permission and never crosses tenants.
+
+| Status | Error Code | Meaning |
+|--------|------------|---------|
+| 400 | `INVALID_MFA_CODE` | Wrong TOTP or recovery code (enrolment/disable) |
+| 400 | `MFA_ENROLLMENT_NOT_STARTED` | Verify called without a pending enrolment |
+| 400 | `MFA_NOT_ENABLED` | Disable called when MFA is not enabled |
+| 401 | `MFA_INVALID_CODE` | Wrong code on login challenge; counts toward lockout |
+| 401 | `INVALID_MFA_CHALLENGE` | Challenge token invalid, tampered, or expired |
+| 401 | `MFA_NOT_ENROLLED` | Challenge refers to an account whose MFA was disabled |
+| 404 | `USER_NOT_FOUND` / `MFA_NOT_ENROLLED` | Admin reset target missing, other tenant, or no credential |
+| 409 | `MFA_ALREADY_ENABLED` | Enrol / verify called when MFA is already confirmed |
+| 423 | `ACCOUNT_LOCKED` | Five wrong second-factor codes trigger the shared login lockout |
 
 #### Refresh
 

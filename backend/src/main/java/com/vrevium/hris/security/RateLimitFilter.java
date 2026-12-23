@@ -40,6 +40,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private static final Map<String, Limit> LIMITS = Map.ofEntries(
             Map.entry("/api/v1/auth/login", new Limit(10, Duration.ofSeconds(60))),
+            Map.entry("/api/v1/auth/mfa/challenge", new Limit(10, Duration.ofSeconds(60))),
             Map.entry("/api/v1/auth/forgot-password", new Limit(5, Duration.ofSeconds(300))),
             Map.entry("/api/v1/auth/register", new Limit(3, Duration.ofSeconds(3600))),
             Map.entry("/api/v1/auth/reset-password", new Limit(5, Duration.ofSeconds(900))),

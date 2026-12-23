@@ -9,14 +9,15 @@ import {
 } from 'react'
 import api from '../services/api'
 import { clearAccessToken, setAccessToken } from './tokenStore'
-import type { AuthUser, LoginResponse } from '../types/auth'
+import type { AuthUser, LoginResponse, MfaChallenge } from '../types/auth'
 
 type AuthStatus = 'loading' | 'authenticated' | 'anonymous'
 
 interface AuthContextValue {
   user: AuthUser | null
   status: AuthStatus
-  login: (email: string, password: string) => Promise<AuthUser>
+  login: (email: string, password: string) => Promise<AuthUser | MfaChallenge>
+  verifyMfaLogin: (challengeToken: string, code: string) => Promise<AuthUser>
   logout: () => Promise<void>
   refreshUser: () => Promise<void>
 }
@@ -70,15 +71,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const login = useCallback(async (email: string, password: string) => {
-    const response = await api.post<LoginResponse>('/auth/login', { email, password })
-    setAccessToken(response.data.accessToken)
+  const establishSession = useCallback(async (accessToken: string) => {
+    setAccessToken(accessToken)
     const me = await api.get<AuthUser>('/auth/me')
     bootstrapPromise = Promise.resolve(me.data)
     setUser(me.data)
     setStatus('authenticated')
     return me.data
   }, [])
+
+  const login = useCallback(async (email: string, password: string) => {
+    const response = await api.post<LoginResponse>('/auth/login', { email, password })
+    if (response.data.mfaRequired) {
+      return {
+        mfaRequired: true as const,
+        challengeToken: response.data.mfaChallengeToken ?? '',
+      }
+    }
+    return establishSession(response.data.accessToken ?? '')
+  }, [establishSession])
+
+  const verifyMfaLogin = useCallback(
+    async (challengeToken: string, code: string) => {
+      const response = await api.post<LoginResponse>('/auth/mfa/challenge', {
+        challengeToken,
+        code,
+      })
+      return establishSession(response.data.accessToken ?? '')
+    },
+    [establishSession],
+  )
 
   const logout = useCallback(async () => {
     try {
@@ -101,8 +123,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, status, login, logout, refreshUser }),
-    [user, status, login, logout, refreshUser]
+    () => ({ user, status, login, verifyMfaLogin, logout, refreshUser }),
+    [user, status, login, verifyMfaLogin, logout, refreshUser]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

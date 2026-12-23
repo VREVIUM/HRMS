@@ -10,6 +10,8 @@ public record LoginResponse(
         String email,
         boolean emailVerified,
         UUID tenantId,
-        List<String> roles
+        List<String> roles,
+        boolean mfaRequired,
+        String mfaChallengeToken
 ) {
 }

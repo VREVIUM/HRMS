@@ -73,7 +73,6 @@ function formatRunTime(value: string | null): string {
   })
 }
 
-const AUDIT_RETENTION_JOB = 'AUDIT_RETENTION'
 const REQUIRED_PERMISSION: Record<string, string> = {
   AUDIT_RETENTION: 'AUDIT_RETENTION_RUN',
 }

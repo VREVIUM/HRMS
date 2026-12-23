@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Optional TOTP multi-factor authentication with recovery codes (GAP-M1-01):**
+  tenant admins/HR (`MFA_MANAGE`) and platform admins can enrol an
+  authenticator app, confirm it with a code, receive 8 single-use recovery
+  codes, and disable it with a valid code. Login returns `mfaRequired` and a
+  short-lived challenge token with no tokens until `/auth/mfa/challenge`
+  succeeds; wrong codes share the login lockout. Admins with
+  `TENANT_USER_MANAGE` can reset a user's MFA inside their own tenant. Secrets
+  are encrypted at rest, recovery codes are hashed, and all changes audit
+  `AUTH_MFA_ENROLLED/VERIFIED/DISABLED/RESET`. New `/dashboard/settings/security`
+  page and login challenge step.
 - **Admin unlock for locked logins (Batch 5, V91, WF-AUTH-004):**
   `POST /api/v1/auth/unlock` lets HR/Tenant Admin (`EMPLOYEE_PROVISION_USER`)
   clear a lockout in their own tenant immediately. The action is audited as

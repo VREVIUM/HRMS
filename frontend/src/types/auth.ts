@@ -12,13 +12,20 @@ export interface AuthUser {
 }
 
 export interface LoginResponse {
-  accessToken: string
+  accessToken: string | null
   tokenType: string
   expiresInSeconds: number
   email: string
   emailVerified: boolean
   tenantId: string | null
   roles: string[]
+  mfaRequired?: boolean
+  mfaChallengeToken?: string | null
+}
+
+export interface MfaChallenge {
+  mfaRequired: true
+  challengeToken: string
 }
 
 export interface PlatformTenantSummary {

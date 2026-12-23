@@ -1200,6 +1200,19 @@ for the destructive manual audit-retention trigger (GAP-M10-08).
 
 ### V27 - Platform audit RLS hardening
 
+### V99 - MFA credentials and recovery codes (GAP-M1-01)
+
+`vrmhr_auth.auth_mfa_credentials` stores one active TOTP credential per owner
+(`owner_type` `TENANT_USER` or `PLATFORM_USER`, `owner_id`), with the secret
+encrypted as text, `confirmed_at`, and `last_used_step` for replay prevention.
+`vrmhr_auth.auth_mfa_recovery_codes` stores SHA-256 hashes with `used_at`.
+Both tables enable and force RLS: tenant rows require `app.tenant_id`; platform
+rows (`tenant_id IS NULL`) require the transaction-local
+`app.is_platform_admin = 'true'` flag (V27 pattern). V99 also seeds
+`MFA_MANAGE` for `TENANT_ADMIN` and `HR_ADMIN`, and appends
+`AUTH_MFA_ENROLLED`, `AUTH_MFA_VERIFIED`, `AUTH_MFA_DISABLED` and
+`AUTH_MFA_RESET` to the audit action whitelist.
+
 V24's platform policy made `tenant_id IS NULL` rows visible to any session;
 PostgreSQL ORs permissive policies, so a tenant session could read platform
 events at the database layer even though the tenant endpoint filtered them out.

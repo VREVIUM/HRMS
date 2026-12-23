@@ -57,6 +57,10 @@ const TenantNotificationTemplatesPage = lazyPage(
   'TenantNotificationTemplatesPage',
 )
 const RolesPage = lazyPage(() => import('../modules/settings/RolesPage'), 'RolesPage')
+const SecuritySettingsPage = lazyPage(
+  () => import('../modules/settings/SecuritySettingsPage'),
+  'SecuritySettingsPage',
+)
 const AuditLogPage = lazyPage(() => import('../modules/audit/AuditLogPage'), 'AuditLogPage')
 const NotificationsPage = lazyPage(
   () => import('../modules/notifications/NotificationsPage'),
@@ -283,6 +287,10 @@ export const router = createBrowserRouter([
                 <RolesPage />
               </RequirePermission>
             ),
+          },
+          {
+            path: 'settings/security',
+            element: <SecuritySettingsPage />,
           },
           {
             path: 'settings/notifications',
