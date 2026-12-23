@@ -74,8 +74,8 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
   `DATA_RETENTION`, `BREACH_DEADLINE_REMINDER`, `LEAVE_CARRY_FORWARD`,
   `OVERTIME_CALCULATION`, `MISSING_PUNCH_DETECTION`, `NOTIFICATION_RETRY`);
   V103 retention-policy tables, V104 breach-register tables, V105 employee
-  category/establishment-type master tables and V106 holiday-scope columns
-  exist with RLS/constraints.
+  category/establishment-type master tables, V106 holiday-scope columns and
+  the V107 MFA audit-action constraint exist with RLS/constraints.
 - [ ] No applied migration was edited; reversal is forward-fix only
   (expand → backfill → switch → contract).
 

@@ -55,7 +55,7 @@ Statuses and test counts are as reported at the time by each phase report. The r
 | Stabilization S1 | Security hardening | V82–V83 | Complete; PA-15 owner actions deferred |
 | Stabilization S2 | Attendance, leave and demo data correctness | — | Complete (PA-06, PA-07, PA-10, PA-11, PA-12, PA-18) |
 | Stabilization S3 | Persona, overnight/month-end, backup verification | — | Complete locally; staging scheduler run not available |
-| Stabilization S4 | Docs, chunking, date picker, dependency line | V96–V106 (gap remediation) | PA-14/PA-16/PA-17 closed; PA-13 closed by Spring Boot 4.2.1 upgrade (GAP-M12-01); PA-15 owner actions deferred (GAP-M12-03) |
+| Stabilization S4 | Docs, chunking, date picker, dependency line | V96–V107 (gap remediation) | PA-14/PA-16/PA-17 closed; PA-13 closed by Spring Boot 4.2.1 upgrade (GAP-M12-01); PA-15 owner actions deferred (GAP-M12-03) |
 | Gap remediation R0 | Spring Boot 4.2.1 upgrade (GAP-M12-01) | — | Verified; 320 backend tests pass |
 
 ## 3. Phase detail

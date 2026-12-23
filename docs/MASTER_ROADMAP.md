@@ -41,7 +41,7 @@ closure status and the ordered fix plan live in
 | 16 | Admin Auto-Provisioning & RBAC UI | V78 | Verified | Admin employee provisioned at registration, read-only roles/permissions API and page, tenant admin permission parity |
 | After 16 | Demo tenant and gap fixes | V79–V81 | See audit | 25-employee demo tenant, global unique login email, audited leave-approval override |
 | Stabilization | S0–S4 | V82–V83 | Complete locally; PA-15 deferred | Credential removal/bootstrap, demo seeding opt-in, trusted-proxy rate limiting, leave stage/override enforcement, attendance/demo correctness, persona journeys, docs/chunks/date picker |
-| Gap remediation | P0/P1 in progress | V84–V106 | In progress | Truthful 1.0 surfaces, MFA, audit retention permission, tenant session epoch, privacy notice/export/erasure/retention/breach register, labour-code config and holiday scope; see `audit/GAP_AUDIT_AND_FIX_PLAN.md` §9 |
+| Gap remediation | P0/P1 complete; M12-03/M12-04 blocked; P2 next | V84–V107 | In progress | Truthful 1.0 surfaces, MFA, audit retention permission, tenant session epoch, privacy notice/export/erasure/retention/breach register, labour-code config, holiday scope and MFA audit-action restore; see `audit/GAP_AUDIT_AND_FIX_PLAN.md` §9 |
 
 ## Decisions
 
