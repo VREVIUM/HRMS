@@ -1527,7 +1527,7 @@ Baseline Playwright new gap: **GAP-PW-01** (stale dashboard smoke selector; fixe
 
 | Gap | Status | Commit | Tests | Notes |
 |---|---|---|---|---|
-| GAP-M1-01 | TODO | — | — | Optional TOTP + recovery codes, privileged accounts |
+| GAP-M1-01 | DONE | `bbf3daf` | `MfaLoginIT` 5 pass; `AuthFlowIT` 16 pass; `RateLimitFilterTest` 7 pass; `SecuritySettingsPage.test.tsx` 3 pass; `LoginPage.test.tsx` 6 pass; `AuthContext.test.tsx` 3 pass; OpenAPI contract script exit 0 | V99 adds encrypted TOTP credentials + hashed single-use recovery codes with RLS, `MFA_MANAGE`, `AUTH_MFA_*` audit actions. Login returns `mfaRequired` + challenge token with no tokens until `/auth/mfa/challenge` verifies TOTP/recovery; wrong codes share lockout. Enrol/verify/status/disable/admin-reset endpoints, security settings UI and login challenge step; OpenAPI snapshot regenerated. |
 | GAP-M1-02 | DEFERRED | — | — | Deferred by owner (SSO, do not build) |
 | GAP-M1-03 | TODO | — | — | Change own password |
 | GAP-M1-04 | TODO | — | — | Session/device list and revoke |
