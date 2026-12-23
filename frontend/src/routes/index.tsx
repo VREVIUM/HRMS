@@ -95,6 +95,10 @@ const EmployeeDetailPage = lazyPage(
   'EmployeeDetailPage',
 )
 const MyProfilePage = lazyPage(() => import('../modules/employees/MyProfilePage'), 'MyProfilePage')
+const PrivacyNoticePage = lazyPage(
+  () => import('../modules/privacy/PrivacyNoticePage'),
+  'PrivacyNoticePage',
+)
 const MyTeamPage = lazyPage(() => import('../modules/employees/MyTeamPage'), 'MyTeamPage')
 const ShiftsPage = lazyPage(() => import('../modules/shifts/ShiftsPage'), 'ShiftsPage')
 const ShiftFormPage = lazyPage(() => import('../modules/shifts/ShiftFormPage'), 'ShiftFormPage')
@@ -339,6 +343,10 @@ export const router = createBrowserRouter([
                 <MyProfilePage />
               </RequirePermission>
             ),
+          },
+          {
+            path: 'privacy',
+            element: <PrivacyNoticePage />,
           },
           {
             path: 'my-team',

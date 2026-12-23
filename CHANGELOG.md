@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Privacy notice versions and consent evidence (GAP-M10-01):** a seeded
+  platform-default placeholder notice (`2026-01`) with optional tenant override
+  versions managed under `TENANT_SETTINGS_MANAGE`. Users can fetch the current
+  notice, accept it, withdraw optional bank/statutory data consent and view
+  their append-only consent history (version, purpose, IP, user agent). The
+  placeholder notice is non-blocking per owner decision 4; withdrawing optional
+  consent blocks bank/statutory processing until the notice is accepted again.
+  Publishing a tenant version notifies active users and audits
+  `PRIVACY_NOTICE_ACCEPTED/WITHDRAWN/PUBLISHED`. New `/dashboard/privacy` page
+  and My Profile link.
 - **Optional TOTP multi-factor authentication with recovery codes (GAP-M1-01):**
   tenant admins/HR (`MFA_MANAGE`) and platform admins can enrol an
   authenticator app, confirm it with a code, receive 8 single-use recovery

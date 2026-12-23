@@ -3115,3 +3115,27 @@ Creating, updating or deleting employee document metadata writes one
 type is `EMPLOYEE_DOCUMENT`, the entity id is the document id, and safe
 metadata holds `employeeId`, `documentType` and (when set)
 `documentCategoryId`; document names and URLs are not stored.
+
+### Privacy notice and consent (V100, GAP-M10-01)
+
+A platform-default placeholder notice (`2026-01`) is seeded by V100; each tenant
+may publish override versions. The notice is non-blocking per owner decision 4:
+acceptance is recorded as evidence and does not gate other APIs.
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/privacy/notice` | Authenticated tenant user | Returns the effective notice (tenant latest, else platform latest), `accepted`, `tenantSpecific`, `current` and `optionalSensitiveWithdrawn`. |
+| `POST` | `/api/v1/privacy/notice/accept` | Authenticated tenant user | Appends `ACCEPTED` records for `CORE_HR` and `OPTIONAL_SENSITIVE_DATA` with IP and user agent; writes `PRIVACY_NOTICE_ACCEPTED`. |
+| `POST` | `/api/v1/privacy/consent/withdraw` | Authenticated tenant user | Body `{ purpose }`. Only `OPTIONAL_SENSITIVE_DATA` can be withdrawn (`CORE_HR` returns `400 CORE_PURPOSE_REQUIRED`). Appends `WITHDRAWN`; writes `PRIVACY_NOTICE_WITHDRAWN`. |
+| `GET` | `/api/v1/privacy/consent/history` | Authenticated tenant user | Own append-only consent records, newest first. |
+| `GET` | `/api/v1/privacy/notices` | `TENANT_SETTINGS_MANAGE` | Catalog of platform-default and own-tenant notice versions with effective version and override flag. |
+| `POST` | `/api/v1/privacy/notices` | `TENANT_SETTINGS_MANAGE` | Publishes a tenant notice version (`201 Created`; duplicate version returns `409 PRIVACY_NOTICE_VERSION_EXISTS`), audits `PRIVACY_NOTICE_PUBLISHED` and inserts an in-app notification per active tenant user. |
+| `GET` | `/api/v1/platform/privacy/notices` | `PLATFORM_ADMIN` | Platform-default notice catalog. |
+| `POST` | `/api/v1/platform/privacy/notices` | `PLATFORM_ADMIN` | Publishes a platform-default notice version (`201 Created`). |
+
+`vrmhr_priv.priv_privacy_notices` holds platform (`tenant_id IS NULL`) and
+tenant rows with RLS read access to the platform default plus own-tenant rows;
+`vrmhr_priv.priv_consent_records` is tenant-scoped, append-only (trigger rejects
+`UPDATE`/`DELETE`) and stores `purpose`, `action`, `notice_version`, `ip_address`
+and `user_agent`. Withdrawing optional consent returns `403
+OPTIONAL_CONSENT_WITHDRAWN` for bank-account and statutory-id reads/writes.

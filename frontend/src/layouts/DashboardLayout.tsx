@@ -151,6 +151,13 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         permission: 'ATTENDANCE_REGULARIZATION_SELF_CREATE',
         icon: FileClock,
       },
+      {
+        name: 'Privacy Notice',
+        iconClassName: 'text-teal-400',
+        href: '/dashboard/privacy',
+        end: false,
+        icon: ShieldCheck,
+      },
     ],
   },
   {

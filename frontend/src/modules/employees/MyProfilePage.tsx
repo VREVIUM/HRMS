@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { isAxiosError } from 'axios'
 import { RequirePermission } from '../../components/RequirePermission'
@@ -37,6 +38,18 @@ export function MyProfilePage() {
               : 'Your employee record. Contact HR if any information needs correction.'
           }
         />
+
+        <Card className="flex flex-wrap items-center justify-between gap-2 p-4" padded={false}>
+          <p className="text-sm text-text-secondary">
+            Review the privacy notice and manage your consent choices.
+          </p>
+          <Link
+            to="/dashboard/privacy"
+            className="text-sm font-medium text-brand-blue hover:underline"
+          >
+            Privacy Notice &amp; Consent
+          </Link>
+        </Card>
 
         {profileQuery.isLoading && (
           <Card className="p-6 text-text-secondary" padded={false}>

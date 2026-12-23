@@ -6008,6 +6008,99 @@
         },
         "type" : "object"
       },
+      "PrivacyConsentRecordResponse" : {
+        "properties" : {
+          "action" : {
+            "type" : "string"
+          },
+          "consentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "ipAddress" : {
+            "type" : "string"
+          },
+          "noticeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "noticeVersion" : {
+            "type" : "string"
+          },
+          "purpose" : {
+            "type" : "string"
+          },
+          "recordedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "userAgent" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PrivacyNoticeCatalogResponse" : {
+        "properties" : {
+          "effectiveVersion" : {
+            "type" : "string"
+          },
+          "notices" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PrivacyNoticeResponse"
+            },
+            "type" : "array"
+          },
+          "platformDefaultVersion" : {
+            "type" : "string"
+          },
+          "tenantOverride" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
+      "PrivacyNoticeResponse" : {
+        "properties" : {
+          "accepted" : {
+            "type" : "boolean"
+          },
+          "content" : {
+            "type" : "string"
+          },
+          "current" : {
+            "type" : "boolean"
+          },
+          "effectiveFrom" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "noticeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "optionalSensitiveWithdrawn" : {
+            "type" : "boolean"
+          },
+          "publishedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "purposeSummary" : {
+            "type" : "string"
+          },
+          "tenantSpecific" : {
+            "type" : "boolean"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ProbationReviewRequest" : {
         "properties" : {
           "effectiveDate" : {
@@ -6020,6 +6113,34 @@
             "type" : "string"
           }
         },
+        "type" : "object"
+      },
+      "PublishPrivacyNoticeRequest" : {
+        "properties" : {
+          "content" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "effectiveFrom" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "purposeSummary" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "title" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "version" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "content", "purposeSummary", "title", "version" ],
         "type" : "object"
       },
       "RecentActivity" : {
@@ -7626,6 +7747,17 @@
           }
         },
         "required" : [ "token" ],
+        "type" : "object"
+      },
+      "WithdrawConsentRequest" : {
+        "properties" : {
+          "purpose" : {
+            "maxLength" : 64,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "purpose" ],
         "type" : "object"
       },
       "WorkLocationRequest" : {
@@ -15859,6 +15991,50 @@
         "tags" : [ "platform-workflow-controller" ]
       }
     },
+    "/api/v1/platform/privacy/notices" : {
+      "get" : {
+        "operationId" : "catalog_1",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PrivacyNoticeCatalogResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-privacy-controller" ]
+      },
+      "post" : {
+        "operationId" : "publish_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PublishPrivacyNoticeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PrivacyNoticeResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "platform-privacy-controller" ]
+      }
+    },
     "/api/v1/platform/punch-types" : {
       "get" : {
         "operationId" : "listPunchTypes",
@@ -16443,6 +16619,135 @@
           }
         },
         "tags" : [ "platform-workflow-controller" ]
+      }
+    },
+    "/api/v1/privacy/consent/history" : {
+      "get" : {
+        "operationId" : "consentHistory",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/PrivacyConsentRecordResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "privacy-controller" ]
+      }
+    },
+    "/api/v1/privacy/consent/withdraw" : {
+      "post" : {
+        "operationId" : "withdrawConsent",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/WithdrawConsentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PrivacyConsentRecordResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "privacy-controller" ]
+      }
+    },
+    "/api/v1/privacy/notice" : {
+      "get" : {
+        "operationId" : "currentNotice",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PrivacyNoticeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "privacy-controller" ]
+      }
+    },
+    "/api/v1/privacy/notice/accept" : {
+      "post" : {
+        "operationId" : "acceptNotice",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PrivacyNoticeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "privacy-controller" ]
+      }
+    },
+    "/api/v1/privacy/notices" : {
+      "get" : {
+        "operationId" : "catalog",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PrivacyNoticeCatalogResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "privacy-controller" ]
+      },
+      "post" : {
+        "operationId" : "publish",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PublishPrivacyNoticeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PrivacyNoticeResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "privacy-controller" ]
       }
     },
     "/api/v1/reference/code-sets/{codeSetCode}" : {

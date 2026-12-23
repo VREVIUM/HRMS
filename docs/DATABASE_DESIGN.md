@@ -1726,3 +1726,16 @@ confirms the existing path remains idempotent.
 - **V83:** adds `LEAVE_REQUEST_OVERRIDE` to `iam_permissions` and grants it to
   the global `TENANT_ADMIN` and `HR_ADMIN` roles; no new tenant table or RLS
   policy (PA-09).
+
+### V100 - Privacy notices and consent records (GAP-M10-01)
+
+`vrmhr_priv.priv_privacy_notices` stores versioned notices with nullable
+`tenant_id` (NULL = platform default) and unique version per scope. RLS allows
+reading the platform default or own-tenant rows; tenant writes require
+`app.tenant_id`, platform writes require the `app.is_platform_admin = 'true'`
+flag. `vrmhr_priv.priv_consent_records` stores tenant-scoped append-only consent
+evidence (user, optional employee link, notice version, purpose, action, IP,
+user agent); a trigger rejects UPDATE and DELETE and runtime has only SELECT and
+INSERT grants. V100 seeds the `2026-01` placeholder notice and appends
+`PRIVACY_NOTICE_ACCEPTED`, `PRIVACY_NOTICE_WITHDRAWN` and
+`PRIVACY_NOTICE_PUBLISHED` to the audit action whitelist.
