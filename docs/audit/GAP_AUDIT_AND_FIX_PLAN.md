@@ -1567,7 +1567,7 @@ Baseline Playwright new gap: **GAP-PW-01** (stale dashboard smoke selector; fixe
 | GAP-M5-02 | TODO | — | — | Muster roll + export |
 | GAP-M5-03 | DEFERRED | — | — | Deferred by owner (split attendance, do not build) |
 | GAP-M5-04 | DEFERRED | — | — | Class C, excluded by PRD/owner |
-| GAP-M6-01 | TODO | — | — | Leave policy applicable employee categories |
+| GAP-M6-01 | DONE | `a79ceda` | `LabourCodeConfigIT` 1 pass; `LeavePoliciesPage.test.tsx` 4 pass; tsc pass | V105 adds nullable applicable employee category, establishment type and state criteria to leave policies; resolver chooses most specific active effective-dated match (location+category > category > location > default, with establishment/state scoring); validation rejects cross-tenant criteria; policy form exposes criteria fields |
 | GAP-M6-02 | TODO | — | — | Sandwich rule per leave policy |
 | GAP-M6-03 | TODO | — | — | Optional/restricted holidays |
 | GAP-M6-04 | TODO | — | — | Approval delegation |
@@ -1576,7 +1576,7 @@ Baseline Playwright new gap: **GAP-PW-01** (stale dashboard smoke selector; fixe
 | GAP-M6-07 | TODO | — | — | Encashment stays admin-only; make UI and docs say so |
 | GAP-M6-08 | TODO | — | — | Manual comp-off adjustment |
 | GAP-M6-09 | DONE | `773fac8` | `Phase13WorkflowIT` 4 pass; `LeaveWorkflowVersioningIT` 1 pass | `reject` throws 403 `LEAVE_STAGE_NOT_ASSIGNED` when `workflowStagesFor` yields no stages (legacy `workflow_id = NULL` + inactive type); normal/override flows unchanged |
-| GAP-M6-10 | TODO | — | — | Employee category/establishment/working-conditions config |
+| GAP-M6-10 | DONE | `a79ceda` | `LabourCodeConfigIT` 1 pass; `LabourCodeSettingsPage.test.tsx` 1 pass; `EmployeeFormPage.test.tsx` 1 pass; `LeavePoliciesPage.test.tsx` 4 pass; `DashboardLayout.test.tsx` 15 pass; tsc pass | V105 adds tenant `org_employee_categories` and `org_establishment_types` masters with seeded defaults and RLS, branch establishment/working-condition/exemption fields, employee category assignment, master CRUD APIs/audit, branch/employee form fields and `/dashboard/settings/labour-code` UI; cross-tenant ids rejected. Domain validation by labour-law professional pending per README §12.4 caveat |
 | GAP-M7-01 | TODO | — | — | Roster calendar + bulk shift assignment |
 | GAP-M7-02 | DEFERRED | — | — | Deferred by owner (split shifts, do not build) |
 | GAP-M7-03 | TODO | — | — | Auto-end shift assignments on termination |
