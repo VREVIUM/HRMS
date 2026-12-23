@@ -3049,3 +3049,12 @@ Each entry is `{ statusChangeId, tenantId, fromStatus, toStatus, changedReason, 
 
 `ATTENDANCE_REGULARIZATION_SUBMITTED`, `ATTENDANCE_REGULARIZATION_CANCELLED`,
 `EMPLOYEE_EXIT_COMPLETED`, `EMPLOYEE_DELETED`, `SHIFT_ROTATION_ENDED`.
+
+### Employee document audit actions (V97, GAP-M4-07)
+
+Creating, updating or deleting employee document metadata writes one
+`EMPLOYEE_DOCUMENT_CREATED`, `EMPLOYEE_DOCUMENT_UPDATED` or
+`EMPLOYEE_DOCUMENT_DELETED` audit event in the same transaction. The entity
+type is `EMPLOYEE_DOCUMENT`, the entity id is the document id, and safe
+metadata holds `employeeId`, `documentType` and (when set)
+`documentCategoryId`; document names and URLs are not stored.

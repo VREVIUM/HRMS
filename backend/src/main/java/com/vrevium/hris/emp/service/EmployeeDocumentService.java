@@ -1,5 +1,6 @@
 package com.vrevium.hris.emp.service;
 
+import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.emp.dto.EmployeeDocumentRequest;
 import com.vrevium.hris.emp.dto.EmployeeDocumentResponse;
@@ -17,7 +18,9 @@ import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -29,6 +32,7 @@ public class EmployeeDocumentService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final SysDocumentCategoryRepository categoryRepository;
+    private final AuditService auditService;
 
     public EmployeeDocumentService(
             EmployeeRepository employeeRepository,
@@ -36,13 +40,15 @@ public class EmployeeDocumentService {
             EmployeeAccessGuard accessGuard,
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
-            SysDocumentCategoryRepository categoryRepository) {
+            SysDocumentCategoryRepository categoryRepository,
+            AuditService auditService) {
         this.employeeRepository = employeeRepository;
         this.documentRepository = documentRepository;
         this.accessGuard = accessGuard;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
         this.categoryRepository = categoryRepository;
+        this.auditService = auditService;
     }
 
     public List<EmployeeDocumentResponse> list(UUID employeeId, AuthenticatedUser principal) {
@@ -87,6 +93,8 @@ public class EmployeeDocumentService {
                     request.expiryDate(),
                     actorId);
             documentRepository.saveAndFlush(document);
+            auditService.record("EMPLOYEE_DOCUMENT_CREATED", "EMPLOYEE_DOCUMENT",
+                    document.getEmployeeDocumentId(), documentAuditMetadata(document));
             return toResponse(document, category);
         });
     }
@@ -113,6 +121,8 @@ public class EmployeeDocumentService {
                     request.expiryDate(),
                     actorId);
             documentRepository.saveAndFlush(document);
+            auditService.record("EMPLOYEE_DOCUMENT_UPDATED", "EMPLOYEE_DOCUMENT",
+                    document.getEmployeeDocumentId(), documentAuditMetadata(document));
             return toResponse(document, category);
         });
     }
@@ -126,8 +136,22 @@ public class EmployeeDocumentService {
             EmployeeDocument document = loadDocument(employeeId, documentId);
             document.softDelete(actorId);
             documentRepository.saveAndFlush(document);
+            auditService.record("EMPLOYEE_DOCUMENT_DELETED", "EMPLOYEE_DOCUMENT",
+                    document.getEmployeeDocumentId(), documentAuditMetadata(document));
             return null;
         });
+    }
+
+    private Map<String, Object> documentAuditMetadata(EmployeeDocument document) {
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("employeeId", document.getEmployeeId().toString());
+        if (document.getDocumentType() != null) {
+            metadata.put("documentType", document.getDocumentType());
+        }
+        if (document.getDocumentCategoryId() != null) {
+            metadata.put("documentCategoryId", document.getDocumentCategoryId().toString());
+        }
+        return metadata;
     }
 
     private SysDocumentCategory resolveCategory(UUID categoryId) {

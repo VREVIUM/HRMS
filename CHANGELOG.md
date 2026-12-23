@@ -163,6 +163,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Employee document audit trail (GAP-M4-07):** V97 whitelists
+  `EMPLOYEE_DOCUMENT_CREATED`, `EMPLOYEE_DOCUMENT_UPDATED` and
+  `EMPLOYEE_DOCUMENT_DELETED`; document metadata mutations now write one
+  safe audit event each in the same transaction.
 - **Rate limits on all auth POST endpoints (GAP-M1-06):** reset-password,
   verify-email, resend-verification, unlock, refresh, onboarding,
   change-password and logout now share the per-IP rate-limit filter with
