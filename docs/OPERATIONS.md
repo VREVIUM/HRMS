@@ -430,3 +430,111 @@ it counts candidates and audits `RETENTION_PURGE_COMPLETED` with
 `dryRun=true`; no rows change. Set `DATA_RETENTION_DRY_RUN=false` only after
 backups are verified and legal/owner sign-off is recorded. Legal-hold
 categories are skipped. Manual destructive runs require `AUDIT_RETENTION_RUN`.
+
+## Personal-data breach response runbook (GAP-M10-05)
+
+**Status:** operational procedure implemented in the product; named contacts
+and legal sign-off are completed by the owner/DPO before go-live (see
+"Approval" below).
+
+### Roles and contacts
+
+| Role | Responsibility | Contact placeholder |
+| --- | --- | --- |
+| Incident lead (Security/Platform Admin) | Declares the incident, owns containment and evidence, runs the register. | security@example.com (to be confirmed) |
+| Privacy officer / DPO | Assesses personal-data impact, decides notification duties, signs off closure. | dpo@example.com (to be confirmed) |
+| Tenant administrator / HR administrator | Records tenant incidents, notifies the tenant's affected persons, keeps tenant evidence. | Tenant admin contact in tenant profile |
+| Engineering on-call | Technical containment, log preservation, root-cause input. | on-call rota in internal runbook |
+| Legal counsel | Reviews notification text and regulator correspondence. | legal@example.com (to be confirmed) |
+
+Tenant users with `BREACH_REGISTER_MANAGE` (seeded for `TENANT_ADMIN` and
+`HR_ADMIN`) use `/dashboard/privacy/breach-incidents`. Platform administrators
+use `/dashboard/platform/breach-incidents` and can see all scopes.
+
+### Detection and recording (target: same day, before any external notice)
+
+1. Incident lead or tenant privacy officer records the incident in the
+   Breach Register: title, description, category (`CONFIDENTIALITY`,
+   `INTEGRITY`, `AVAILABILITY`), severity, and actual detected time. The
+   system assigns a `BR-YYYYMMDD-XXXXXX` reference and calculates deadlines.
+2. Record only facts needed for response. Do not paste raw personal data,
+   credentials or secrets into the description.
+3. The register audits `BREACH_INCIDENT_RECORDED` and notifies tenant
+   security contacts (`TENANT_ADMIN`, `HR_ADMIN`) with template
+   `BREACH_INCIDENT_RECORDED`.
+4. Move the status to `ASSESSED` after the initial triage; record root cause
+   and remediation notes when known.
+
+### Containment and evidence preservation
+
+1. Revoke compromised credentials, links, tokens and sessions; isolate
+   affected hosts; preserve logs before cleanup.
+2. Take a snapshot/copy of audit events, access logs, notification outbox and
+   relevant database rows. Store evidence access-restricted with a hash and
+   chain-of-custody note.
+3. Mark the incident `CONTAINED` when spread is stopped. Keep the incident
+   open until notification decisions and remediation are complete.
+
+### Assessment and notification timelines
+
+Deadlines are configurable (`BREACH_BOARD_NOTIFICATION_HOURS`, default 72;
+`BREACH_DETAILED_REPORT_DAYS`, default 30) and displayed on each incident.
+These defaults are operational settings, not legal advice; the DPO/legal
+counsel confirm the applicable DPDP requirements and update environment
+variables if needed.
+
+1. Assess likelihood and nature of harm to Data Principals; document the
+   decision and rationale.
+2. If notification is required, notify affected Data Principals without
+   undue delay, in clear language, with the breach details, likely impact,
+   mitigation steps and contact point.
+3. Intimate the Data Protection Board within the configured board deadline,
+   including nature, extent, timing and likely impact, mitigation, and the
+   report of the DPO or person responsible.
+4. Submit the detailed report within the configured detailed report deadline.
+5. Record notification by moving the incident to `NOTIFIED` and selecting
+   `boardNotified` and/or `affectedNotified`. The system sets timestamps and
+   audits `BREACH_INCIDENT_NOTIFIED`; affected-person and Board templates are
+   listed below.
+
+### Notification templates
+
+- **Affected Data Principal:** "We detected a personal-data breach affecting
+  [data categories] on [date]. What happened: [facts]. What we are doing:
+  [containment/remediation]. What you can do: [steps]. Contact: [DPO
+  contact]."
+- **Data Protection Board intimation:** "Organisation, breach reference,
+  date/time of detection, nature and extent of breach, data categories and
+  approximate number of Data Principals affected, likely impact, mitigation
+  taken, DPO contact, proposed remediation and timelines."
+- **Internal security contact (system-generated):** template codes
+  `BREACH_INCIDENT_RECORDED`, `BREACH_INCIDENT_NOTIFIED`,
+  `BREACH_INCIDENT_CLOSED`, `BREACH_DEADLINE_REMINDER` (in-app inbox).
+
+### Deadline reminders
+
+`BREACH_DEADLINE_REMINDER` runs daily at 08:00 when `SCHEDULER_ENABLED=true`.
+For open tenant incidents whose board notification deadline is within 24
+hours and not yet notified, it sends one `BREACH_DEADLINE_REMINDER`
+in-app notification to security contacts and audits
+`BREACH_DEADLINE_REMINDER_SENT`. Repeated runs within 20 hours do not send
+duplicates. Platform incidents are monitored directly on the platform
+register page (overdue flag).
+
+### Closure and post-incident review
+
+1. Verify remediation, evidence retention and any required notifications.
+2. Move the incident to `CLOSED`; the system audits
+   `BREACH_INCIDENT_CLOSED` and notifies tenant security contacts.
+3. Complete a post-incident review within 10 working days: timeline,
+   root cause, control gaps, corrective actions with owners/dates, and
+   lessons learned. Store the review with the incident evidence.
+4. Update this runbook and perform a tabletop exercise at least annually
+   (record date, participants, scenario and actions in the evidence log).
+
+### Approval
+
+Technical controls and this runbook are implemented. Owner/DPO/legal review
+and sign-off remain required before production reliance; record the signed
+version, reviewer names, date and any changes to the contact table or
+statutory timelines.

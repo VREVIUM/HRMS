@@ -1778,3 +1778,22 @@ notifications, 30 for exports), grants runtime `DELETE` on
 `vrmhr_priv.priv_data_exports`, extends the `sys_job_runs` job-name constraint
 with `DATA_RETENTION`, and appends `RETENTION_CONFIG_UPDATED` and
 `RETENTION_PURGE_COMPLETED` to the audit action whitelist.
+
+### V104 - Personal-data breach incidents (GAP-M10-05)
+
+`vrmhr_priv.priv_breach_incidents` stores tenant incidents (`tenant_id` set)
+and platform incidents (`tenant_id` null). Columns cover reference number,
+title, description, category (`CONFIDENTIALITY`/`INTEGRITY`/`AVAILABILITY`),
+severity (`LOW`/`MEDIUM`/`HIGH`/`CRITICAL`), status
+(`DETECTED`/`ASSESSED`/`CONTAINED`/`NOTIFIED`/`CLOSED`), detection and
+notification timestamps, `board_notification_deadline`,
+`detailed_report_deadline`, `last_reminder_sent_at`, root cause, remediation
+and common lifecycle columns. A unique constraint covers `reference_number`.
+RLS allows a tenant to read/write its own rows; the platform-admin setting
+allows platform-scope rows and platform oversight reads. V104 seeds
+`BREACH_REGISTER_MANAGE` for `TENANT_ADMIN` and `HR_ADMIN`, grants runtime
+`SELECT/INSERT/UPDATE`, extends the `sys_job_runs` job-name constraint with
+`BREACH_DEADLINE_REMINDER`, and appends `BREACH_INCIDENT_RECORDED`,
+`BREACH_INCIDENT_UPDATED`, `BREACH_INCIDENT_NOTIFIED`,
+`BREACH_INCIDENT_CLOSED` and `BREACH_DEADLINE_REMINDER_SENT` to the audit
+action whitelist.

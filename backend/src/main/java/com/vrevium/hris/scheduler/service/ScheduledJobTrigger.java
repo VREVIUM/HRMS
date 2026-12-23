@@ -44,6 +44,12 @@ public class ScheduledJobTrigger {
         runner.runForAllTenants(JobRun.AUDIT_RETENTION);
     }
 
+    @Scheduled(cron = "${app.scheduler.breach-reminder-cron:0 0 8 * * *}")
+    public void breachDeadlineReminder() {
+        log.info("Triggering scheduled job {}", JobRun.BREACH_DEADLINE_REMINDER);
+        runner.runForAllTenants(JobRun.BREACH_DEADLINE_REMINDER);
+    }
+
     @Scheduled(cron = "${app.scheduler.data-retention-cron:0 30 3 * * *}")
     public void dataRetention() {
         log.info("Triggering scheduled job {}", JobRun.DATA_RETENTION);

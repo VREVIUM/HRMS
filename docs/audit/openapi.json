@@ -1194,6 +1194,89 @@
         },
         "type" : "object"
       },
+      "BreachIncidentResponse" : {
+        "properties" : {
+          "assessedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "boardNotificationDeadline" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "boardNotificationOverdue" : {
+            "type" : "boolean"
+          },
+          "category" : {
+            "type" : "string"
+          },
+          "closedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "containedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "detailedReportDeadline" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "detectedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "incidentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "notifiedAffectedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "notifiedBoardAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "referenceNumber" : {
+            "type" : "string"
+          },
+          "remediation" : {
+            "type" : "string"
+          },
+          "rootCause" : {
+            "type" : "string"
+          },
+          "scope" : {
+            "type" : "string"
+          },
+          "severity" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "tenantId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "CapturedEmail" : {
         "properties" : {
           "capturedAt" : {
@@ -1444,6 +1527,34 @@
             "type" : "string"
           }
         },
+        "type" : "object"
+      },
+      "CreateBreachRequest" : {
+        "properties" : {
+          "category" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 4000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "detectedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "severity" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "title" : {
+            "maxLength" : 255,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "category", "description", "severity", "title" ],
         "type" : "object"
       },
       "CreateErasureRequest" : {
@@ -8082,6 +8193,48 @@
             "type" : "string"
           }
         },
+        "type" : "object"
+      },
+      "UpdateBreachRequest" : {
+        "properties" : {
+          "affectedNotified" : {
+            "type" : "boolean"
+          },
+          "boardNotified" : {
+            "type" : "boolean"
+          },
+          "category" : {
+            "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 4000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "remediation" : {
+            "maxLength" : 4000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "rootCause" : {
+            "maxLength" : 4000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "severity" : {
+            "type" : "string"
+          },
+          "status" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "title" : {
+            "maxLength" : 255,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "status" ],
         "type" : "object"
       },
       "UsageResponse" : {
@@ -16611,6 +16764,115 @@
         "tags" : [ "platform-workflow-controller" ]
       }
     },
+    "/api/v1/platform/privacy/breach-incidents" : {
+      "get" : {
+        "operationId" : "listPlatformIncidents",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/BreachIncidentResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "breach-register-controller" ]
+      },
+      "post" : {
+        "operationId" : "createPlatformIncident",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateBreachRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BreachIncidentResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "breach-register-controller" ]
+      }
+    },
+    "/api/v1/platform/privacy/breach-incidents/{incidentId}" : {
+      "get" : {
+        "operationId" : "getPlatformIncident",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "incidentId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BreachIncidentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "breach-register-controller" ]
+      },
+      "patch" : {
+        "operationId" : "updatePlatformIncident",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "incidentId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateBreachRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BreachIncidentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "breach-register-controller" ]
+      }
+    },
     "/api/v1/platform/privacy/notices" : {
       "get" : {
         "operationId" : "catalog_1",
@@ -17283,6 +17545,115 @@
           }
         },
         "tags" : [ "platform-workflow-controller" ]
+      }
+    },
+    "/api/v1/privacy/breach-incidents" : {
+      "get" : {
+        "operationId" : "listTenantIncidents",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/BreachIncidentResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "breach-register-controller" ]
+      },
+      "post" : {
+        "operationId" : "createTenantIncident",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateBreachRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BreachIncidentResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "breach-register-controller" ]
+      }
+    },
+    "/api/v1/privacy/breach-incidents/{incidentId}" : {
+      "get" : {
+        "operationId" : "getTenantIncident",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "incidentId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BreachIncidentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "breach-register-controller" ]
+      },
+      "patch" : {
+        "operationId" : "updateTenantIncident",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "incidentId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateBreachRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BreachIncidentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "breach-register-controller" ]
       }
     },
     "/api/v1/privacy/consent/history" : {

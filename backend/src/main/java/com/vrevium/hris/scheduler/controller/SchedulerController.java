@@ -37,6 +37,7 @@ public class SchedulerController {
             JobRun.LEAVE_ACCRUAL,
             JobRun.AUDIT_RETENTION,
             JobRun.DATA_RETENTION,
+            JobRun.BREACH_DEADLINE_REMINDER,
             JobRun.LEAVE_CARRY_FORWARD,
             JobRun.OVERTIME_CALCULATION,
             JobRun.MISSING_PUNCH_DETECTION,
@@ -51,6 +52,8 @@ public class SchedulerController {
             "Deletes audit events older than the retention window.",
             JobRun.DATA_RETENTION,
             "Applies configured data-category retention (dry-run by default).",
+            JobRun.BREACH_DEADLINE_REMINDER,
+            "Reminds security contacts of breach notification deadlines within 24 hours.",
             JobRun.LEAVE_CARRY_FORWARD,
             "Carries forward or lapses unused leave at leave-year start.",
             JobRun.OVERTIME_CALCULATION,
@@ -104,6 +107,8 @@ public class SchedulerController {
             case JobRun.LEAVE_ACCRUAL -> schedulerProperties.getLeaveAccrualCron();
             case JobRun.AUDIT_RETENTION -> schedulerProperties.getRetentionCron();
             case JobRun.DATA_RETENTION -> schedulerProperties.getDataRetentionCron();
+            case JobRun.BREACH_DEADLINE_REMINDER ->
+                    schedulerProperties.getBreachReminderCron();
             case JobRun.LEAVE_CARRY_FORWARD -> schedulerProperties.getLeaveCarryForwardCron();
             case JobRun.OVERTIME_CALCULATION -> schedulerProperties.getOvertimeCalculationCron();
             case JobRun.MISSING_PUNCH_DETECTION ->

@@ -118,6 +118,7 @@ app:
     leave-accrual-cron: "${SCHEDULER_LEAVE_ACCRUAL_CRON:0 30 2 1 * *}"
     retention-cron: "${SCHEDULER_RETENTION_CRON:0 0 3 * * *}"
     data-retention-cron: "${SCHEDULER_DATA_RETENTION_CRON:0 30 3 * * *}"
+    breach-reminder-cron: "${SCHEDULER_BREACH_REMINDER_CRON:0 0 8 * * *}"
     leave-carry-forward-cron: "${SCHEDULER_LEAVE_CARRY_FORWARD_CRON:0 45 2 1 1 *}"
     overtime-calculation-cron: "${SCHEDULER_OVERTIME_CALCULATION_CRON:0 10 1 * * *}"
     missing-punch-detection-cron: "${SCHEDULER_MISSING_PUNCH_DETECTION_CRON:0 5 1 * * *}"
@@ -131,6 +132,11 @@ app:
       # retention job; set DATA_RETENTION_DRY_RUN=false to enable destructive purge.
       dry-run: ${DATA_RETENTION_DRY_RUN:true}
       batch-size: ${DATA_RETENTION_BATCH_SIZE:500}
+    breach:
+      # GAP-M10-05: configurable breach notification deadlines (hours/days)
+      # documented in docs/OPERATIONS.md; legal/owner review can adjust.
+      board-notification-hours: ${BREACH_BOARD_NOTIFICATION_HOURS:72}
+      detailed-report-days: ${BREACH_DETAILED_REPORT_DAYS:30}
   leave:
     # Maximum calendar span of a single leave application.
     max-request-days: ${LEAVE_MAX_REQUEST_DAYS:30}

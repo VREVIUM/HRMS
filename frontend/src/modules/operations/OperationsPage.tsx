@@ -34,6 +34,7 @@ const JOB_LABELS: Record<string, string> = {
   LEAVE_ACCRUAL: 'Leave accrual',
   AUDIT_RETENTION: 'Audit retention',
   DATA_RETENTION: 'Data retention',
+  BREACH_DEADLINE_REMINDER: 'Breach deadline reminder',
   LEAVE_CARRY_FORWARD: 'Leave carry-forward',
   OVERTIME_CALCULATION: 'Overtime calculation',
   MISSING_PUNCH_DETECTION: 'Missing punch detection',
@@ -47,6 +48,8 @@ const JOB_DESCRIPTIONS: Record<string, string> = {
   AUDIT_RETENTION: 'Deletes this tenant’s audit events older than the retention window.',
   DATA_RETENTION:
     'Applies configured per-category data retention (dry-run by default).',
+  BREACH_DEADLINE_REMINDER:
+    'Reminds security contacts of breach notification deadlines within 24 hours.',
   LEAVE_CARRY_FORWARD:
     'Carries forward or lapses unused leave at the start of the leave year.',
   OVERTIME_CALCULATION:

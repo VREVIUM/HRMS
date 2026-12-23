@@ -107,6 +107,14 @@ const RetentionSettingsPage = lazyPage(
   () => import('../modules/privacy/RetentionSettingsPage'),
   'RetentionSettingsPage',
 )
+const BreachRegisterPage = lazyPage(
+  () => import('../modules/privacy/BreachRegisterPage'),
+  'BreachRegisterPage',
+)
+const PlatformBreachRegisterPage = lazyPage(
+  () => import('../modules/privacy/BreachRegisterPage'),
+  'PlatformBreachRegisterPage',
+)
 const MyTeamPage = lazyPage(() => import('../modules/employees/MyTeamPage'), 'MyTeamPage')
 const ShiftsPage = lazyPage(() => import('../modules/shifts/ShiftsPage'), 'ShiftsPage')
 const ShiftFormPage = lazyPage(() => import('../modules/shifts/ShiftFormPage'), 'ShiftFormPage')
@@ -321,6 +329,14 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            path: 'platform/breach-incidents',
+            element: (
+              <RequireRole role="PLATFORM_ADMIN">
+                <PlatformBreachRegisterPage />
+              </RequireRole>
+            ),
+          },
+          {
             path: 'platform/audit',
             element: (
               <RequireRole role="PLATFORM_ADMIN">
@@ -367,6 +383,14 @@ export const router = createBrowserRouter([
           {
             path: 'privacy/erasure',
             element: <ErasureRequestsPage />,
+          },
+          {
+            path: 'privacy/breach-incidents',
+            element: (
+              <RequirePermission permission="BREACH_REGISTER_MANAGE">
+                <BreachRegisterPage />
+              </RequirePermission>
+            ),
           },
           {
             path: 'my-team',

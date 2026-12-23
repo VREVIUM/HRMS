@@ -3216,5 +3216,38 @@ inactive/terminated employees are anonymised while ids, aggregates and
 statutory rows remain. V103 also registers `DATA_RETENTION` in the job-run
 constraint and the `scheduledJobs` health indicator.
 
+### Personal-data breach register (V104, GAP-M10-05)
+
+Breach incidents are stored in `vrmhr_priv.priv_breach_incidents` with tenant
+or platform scope. Tenant endpoints require `BREACH_REGISTER_MANAGE` (seeded
+for `TENANT_ADMIN` and `HR_ADMIN`); platform endpoints require
+`PLATFORM_ADMIN`. Fields include `referenceNumber`, title, description,
+`category` (`CONFIDENTIALITY`/`INTEGRITY`/`AVAILABILITY`), `severity`
+(`LOW`/`MEDIUM`/`HIGH`/`CRITICAL`), `status`
+(`DETECTED`/`ASSESSED`/`CONTAINED`/`NOTIFIED`/`CLOSED`), timestamps and
+computed `boardNotificationDeadline` / `detailedReportDeadline`. Deadlines are
+configurable with `BREACH_BOARD_NOTIFICATION_HOURS` (default 72) and
+`BREACH_DETAILED_REPORT_DAYS` (default 30).
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/privacy/breach-incidents` | `BREACH_REGISTER_MANAGE` | Record a tenant incident (status `DETECTED`). Audited `BREACH_INCIDENT_RECORDED`; notifies tenant security contacts. |
+| `GET` | `/api/v1/privacy/breach-incidents` | `BREACH_REGISTER_MANAGE` | List own tenant incidents, newest first. |
+| `GET` | `/api/v1/privacy/breach-incidents/{id}` | `BREACH_REGISTER_MANAGE` | Own tenant incident; another tenant's id returns `404 BREACH_INCIDENT_NOT_FOUND`. |
+| `PATCH` | `/api/v1/privacy/breach-incidents/{id}` | `BREACH_REGISTER_MANAGE` | Update details and/or `status`. Valid transitions: `DETECTED -> ASSESSED|CONTAINED`, `ASSESSED -> CONTAINED|NOTIFIED`, `CONTAINED -> NOTIFIED|CLOSED`, `NOTIFIED -> CLOSED`. Invalid transitions return `409 INVALID_BREACH_STATUS_TRANSITION`. `NOTIFIED` requires `boardNotified` or `affectedNotified` true; sets notification timestamps. Audits `BREACH_INCIDENT_UPDATED`, `BREACH_INCIDENT_NOTIFIED` or `BREACH_INCIDENT_CLOSED`. |
+| `POST` | `/api/v1/platform/privacy/breach-incidents` | `PLATFORM_ADMIN` | Record a platform-scope incident (`tenantId` null). |
+| `GET` | `/api/v1/platform/privacy/breach-incidents` | `PLATFORM_ADMIN` | List all incidents for platform oversight. |
+| `GET` | `/api/v1/platform/privacy/breach-incidents/{id}` | `PLATFORM_ADMIN` | Platform incident only; tenant incidents return `404` on platform route. |
+| `PATCH` | `/api/v1/platform/privacy/breach-incidents/{id}` | `PLATFORM_ADMIN` | Update a platform incident; same transitions. Audited as platform events. |
+
+`POST /api/v1/scheduler/jobs/BREACH_DEADLINE_REMINDER/run` (daily 08:00)
+sends one `BREACH_DEADLINE_REMINDER` notification to tenant security contacts
+for open incidents whose board notification deadline falls within 24 hours
+(at most once per 20 hours per incident) and audits
+`BREACH_DEADLINE_REMINDER_SENT`. UI routes are
+`/dashboard/privacy/breach-incidents` (tenant) and
+`/dashboard/platform/breach-incidents` (platform).
+
+
 
 

@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Personal-data breach register and runbook (GAP-M10-05):** V104 adds
+  `priv_breach_incidents` with tenant/platform RLS,
+  `BREACH_REGISTER_MANAGE`, audited status transitions
+  (`BREACH_INCIDENT_RECORDED/UPDATED/NOTIFIED/CLOSED`), configurable
+  notification deadlines, security-contact notifications and the
+  `BREACH_DEADLINE_REMINDER` job. New tenant and platform Breach Register
+  pages and the breach response runbook in `docs/OPERATIONS.md`.
 - **Retention configuration and per-category job (GAP-M10-04):** platform
   defaults/floors and tenant overrides for employee, attendance, leave,
   document, notification and export retention (`TENANT_SETTINGS_MANAGE`,

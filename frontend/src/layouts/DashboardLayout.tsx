@@ -10,6 +10,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Outlet, NavLink, Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   Activity,
+  ShieldAlert,
   ArrowLeftRight,
   Bell,
   Briefcase,
@@ -163,6 +164,14 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         iconClassName: 'text-rose-400',
         href: '/dashboard/privacy/erasure',
         end: false,
+        icon: ShieldCheck,
+      },
+      {
+        name: 'Breach Register',
+        iconClassName: 'text-amber-400',
+        href: '/dashboard/privacy/breach-incidents',
+        end: false,
+        permission: 'BREACH_REGISTER_MANAGE',
         icon: ShieldCheck,
       },
     ],
@@ -520,6 +529,14 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         end: false,
         roles: ['PLATFORM_ADMIN'],
         icon: GitBranch,
+      },
+      {
+        name: 'Breach Register',
+        iconClassName: 'text-amber-400',
+        href: '/dashboard/platform/breach-incidents',
+        end: false,
+        roles: ['PLATFORM_ADMIN'],
+        icon: ShieldAlert,
       },
       {
         name: 'Platform Audit',

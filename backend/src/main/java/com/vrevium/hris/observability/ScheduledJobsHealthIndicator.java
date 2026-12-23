@@ -31,6 +31,7 @@ public class ScheduledJobsHealthIndicator implements HealthIndicator {
             JobRun.LEAVE_ACCRUAL, Duration.ofDays(62),
             JobRun.AUDIT_RETENTION, Duration.ofHours(48),
             JobRun.DATA_RETENTION, Duration.ofHours(48),
+            JobRun.BREACH_DEADLINE_REMINDER, Duration.ofHours(48),
             JobRun.LEAVE_CARRY_FORWARD, Duration.ofDays(400),
             JobRun.OVERTIME_CALCULATION, Duration.ofHours(48),
             JobRun.MISSING_PUNCH_DETECTION, Duration.ofHours(48),

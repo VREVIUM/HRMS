@@ -24,6 +24,17 @@ public class ScheduledJobsProperties {
     /** 03:30 daily; data-category retention job (dry-run by default). */
     private String dataRetentionCron = "0 30 3 * * *";
 
+    /** 08:00 daily; breach deadline reminders. */
+    private String breachReminderCron = "0 0 8 * * *";
+
+    public String getBreachReminderCron() {
+        return breachReminderCron;
+    }
+
+    public void setBreachReminderCron(String breachReminderCron) {
+        this.breachReminderCron = breachReminderCron;
+    }
+
     public String getDataRetentionCron() {
         return dataRetentionCron;
     }
