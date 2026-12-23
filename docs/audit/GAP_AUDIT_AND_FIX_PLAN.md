@@ -1589,7 +1589,7 @@ Baseline Playwright new gap: **GAP-PW-01** (stale dashboard smoke selector; fixe
 | GAP-M9-02 | TODO | — | — | CSV/XLSX export helper + export UI |
 | GAP-M9-03 | TODO | — | — | Scheduled reports |
 | GAP-M9-04 | DEFERRED | — | — | Class C, excluded by PRD/owner |
-| GAP-M10-01 | TODO | — | — | Privacy notice + consent (placeholder notice, non-blocking) |
+| GAP-M10-01 | DONE | `2e51ac9` | `PrivacyNoticeConsentIT` 5 pass; `PrivacyNoticePage.test.tsx` 3 pass; `DashboardLayout.test.tsx` 15 pass; tsc pass | V100 adds versioned platform/tenant notices + append-only tenant-scoped consent records with RLS and audit whitelist; placeholder notice non-blocking per owner decision 4; accept/withdraw/history/catalog/publish endpoints; optional-consent withdrawal blocks bank/statutory processing (`403 OPTIONAL_CONSENT_WITHDRAWN`); tenant publish notifies users; `/dashboard/privacy` page, sidebar link and My Profile link |
 | GAP-M10-02 | TODO | — | — | Personal-data access/export package |
 | GAP-M10-03 | TODO | — | — | Erasure/anonymisation workflow (execution disabled by default) |
 | GAP-M10-04 | TODO | — | — | Retention configuration + jobs (dry-run default) |
