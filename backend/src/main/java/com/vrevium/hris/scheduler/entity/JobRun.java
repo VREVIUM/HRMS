@@ -25,6 +25,7 @@ public class JobRun {
     public static final String AUTO_ABSENT_MARKER = "AUTO_ABSENT_MARKER";
     public static final String LEAVE_ACCRUAL = "LEAVE_ACCRUAL";
     public static final String AUDIT_RETENTION = "AUDIT_RETENTION";
+    public static final String DATA_RETENTION = "DATA_RETENTION";
     public static final String LEAVE_CARRY_FORWARD = "LEAVE_CARRY_FORWARD";
     public static final String OVERTIME_CALCULATION = "OVERTIME_CALCULATION";
     public static final String MISSING_PUNCH_DETECTION = "MISSING_PUNCH_DETECTION";

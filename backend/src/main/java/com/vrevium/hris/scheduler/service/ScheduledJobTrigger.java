@@ -44,6 +44,12 @@ public class ScheduledJobTrigger {
         runner.runForAllTenants(JobRun.AUDIT_RETENTION);
     }
 
+    @Scheduled(cron = "${app.scheduler.data-retention-cron:0 30 3 * * *}")
+    public void dataRetention() {
+        log.info("Triggering scheduled job {}", JobRun.DATA_RETENTION);
+        runner.runForAllTenants(JobRun.DATA_RETENTION);
+    }
+
     @Scheduled(cron = "${app.scheduler.leave-carry-forward-cron:0 45 2 1 1 *}")
     public void leaveCarryForward() {
         log.info("Triggering scheduled job {}", JobRun.LEAVE_CARRY_FORWARD);

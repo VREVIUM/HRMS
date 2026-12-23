@@ -3189,4 +3189,32 @@ and `HR_ADMIN`), tenant-scoped RLS tables `vrmhr_priv.priv_erasure_requests` and
 `vrmhr_priv.priv_erasure_decisions`, and audit actions `ERASURE_REQUESTED`,
 `ERASURE_APPROVED`, `ERASURE_REJECTED` and `ERASURE_COMPLETED`.
 
+### Data retention configuration and job (V103, GAP-M10-04)
+
+Per-category retention is configured in `vrmhr_priv.priv_retention_policies`:
+platform rows (`tenant_id IS NULL`) are both the default period and the
+statutory floor; tenant rows override the period but cannot be shorter than the
+platform floor (`400 RETENTION_BELOW_MINIMUM`). Categories are `EMPLOYEES`,
+`ATTENDANCE`, `LEAVE_REQUESTS`, `EMPLOYEE_DOCUMENTS`, `NOTIFICATIONS` and
+`DATA_EXPORTS`. The `DATA_RETENTION` scheduled job is dry-run by default
+(`app.privacy.retention.dry-run=true`, owner decision 4); set
+`DATA_RETENTION_DRY_RUN=false` to enable destructive purge.
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/tenant/settings/retention` | `TENANT_SETTINGS_MANAGE` | Categories with platform minimum, tenant override, effective days, action, legal hold, dry-run flag and last `DATA_RETENTION` run. |
+| `PUT` | `/api/v1/tenant/settings/retention` | `TENANT_SETTINGS_MANAGE` | Body `{ categories: { CATEGORY: { retentionDays, action?, legalHold? } } }`. Rejects periods below the platform floor with `400 RETENTION_BELOW_MINIMUM`; audits `RETENTION_CONFIG_UPDATED`. |
+| `POST` | `/api/v1/tenant/settings/retention/dry-run` | `TENANT_SETTINGS_MANAGE` | Returns candidate counts per category without changing rows. |
+| `GET` | `/api/v1/platform/privacy/retention` | `PLATFORM_ADMIN` | Platform defaults/floors. |
+| `PUT` | `/api/v1/platform/privacy/retention` | `PLATFORM_ADMIN` | Updates platform defaults/floors; audits platform `RETENTION_CONFIG_UPDATED`. |
+
+`POST /api/v1/scheduler/jobs/DATA_RETENTION/run` requires `AUDIT_RETENTION_RUN`
+(like destructive audit retention), writes a `JobRun` row, and audits
+`RETENTION_PURGE_COMPLETED`. Legal-hold categories are skipped. Attendance,
+leave, documents, notifications and exports are deleted past the cutoff;
+inactive/terminated employees are anonymised while ids, aggregates and
+statutory rows remain. V103 also registers `DATA_RETENTION` in the job-run
+constraint and the `scheduledJobs` health indicator.
+
+
 

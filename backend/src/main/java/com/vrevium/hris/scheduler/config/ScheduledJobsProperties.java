@@ -21,6 +21,17 @@ public class ScheduledJobsProperties {
     /** 03:00 daily on the application clock; it only deletes expired rows. */
     private String retentionCron = "0 0 3 * * *";
 
+    /** 03:30 daily; data-category retention job (dry-run by default). */
+    private String dataRetentionCron = "0 30 3 * * *";
+
+    public String getDataRetentionCron() {
+        return dataRetentionCron;
+    }
+
+    public void setDataRetentionCron(String dataRetentionCron) {
+        this.dataRetentionCron = dataRetentionCron;
+    }
+
     /** 02:45 every 1 January, tenant-local. */
     private String leaveCarryForwardCron = "0 45 2 1 1 *";
 

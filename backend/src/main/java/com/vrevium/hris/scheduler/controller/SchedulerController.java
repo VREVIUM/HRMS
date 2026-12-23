@@ -36,6 +36,7 @@ public class SchedulerController {
             JobRun.AUTO_ABSENT_MARKER,
             JobRun.LEAVE_ACCRUAL,
             JobRun.AUDIT_RETENTION,
+            JobRun.DATA_RETENTION,
             JobRun.LEAVE_CARRY_FORWARD,
             JobRun.OVERTIME_CALCULATION,
             JobRun.MISSING_PUNCH_DETECTION,
@@ -48,6 +49,8 @@ public class SchedulerController {
             "Adds the monthly leave entitlement to employee ledgers.",
             JobRun.AUDIT_RETENTION,
             "Deletes audit events older than the retention window.",
+            JobRun.DATA_RETENTION,
+            "Applies configured data-category retention (dry-run by default).",
             JobRun.LEAVE_CARRY_FORWARD,
             "Carries forward or lapses unused leave at leave-year start.",
             JobRun.OVERTIME_CALCULATION,
@@ -100,6 +103,7 @@ public class SchedulerController {
             case JobRun.AUTO_ABSENT_MARKER -> schedulerProperties.getAutoAbsentCron();
             case JobRun.LEAVE_ACCRUAL -> schedulerProperties.getLeaveAccrualCron();
             case JobRun.AUDIT_RETENTION -> schedulerProperties.getRetentionCron();
+            case JobRun.DATA_RETENTION -> schedulerProperties.getDataRetentionCron();
             case JobRun.LEAVE_CARRY_FORWARD -> schedulerProperties.getLeaveCarryForwardCron();
             case JobRun.OVERTIME_CALCULATION -> schedulerProperties.getOvertimeCalculationCron();
             case JobRun.MISSING_PUNCH_DETECTION ->
@@ -119,6 +123,7 @@ public class SchedulerController {
         // GAP-M10-08 (WF-SCHED-005): destructive audit retention requires the
         // dedicated permission; all other jobs keep SCHEDULER_JOB_RUN.
         String requiredPermission = JobRun.AUDIT_RETENTION.equals(normalized)
+                || JobRun.DATA_RETENTION.equals(normalized)
                 ? "AUDIT_RETENTION_RUN"
                 : "SCHEDULER_JOB_RUN";
         if (!principal.permissions().contains(requiredPermission)) {

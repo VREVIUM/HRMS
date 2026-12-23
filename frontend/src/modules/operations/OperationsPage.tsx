@@ -33,6 +33,7 @@ const JOB_LABELS: Record<string, string> = {
   AUTO_ABSENT_MARKER: 'Auto absent marker',
   LEAVE_ACCRUAL: 'Leave accrual',
   AUDIT_RETENTION: 'Audit retention',
+  DATA_RETENTION: 'Data retention',
   LEAVE_CARRY_FORWARD: 'Leave carry-forward',
   OVERTIME_CALCULATION: 'Overtime calculation',
   MISSING_PUNCH_DETECTION: 'Missing punch detection',
@@ -44,6 +45,8 @@ const JOB_DESCRIPTIONS: Record<string, string> = {
     'Marks the previous working day absent for employees with no attendance record.',
   LEAVE_ACCRUAL: 'Adds this month’s leave entitlement to each active employee’s ledger.',
   AUDIT_RETENTION: 'Deletes this tenant’s audit events older than the retention window.',
+  DATA_RETENTION:
+    'Applies configured per-category data retention (dry-run by default).',
   LEAVE_CARRY_FORWARD:
     'Carries forward or lapses unused leave at the start of the leave year.',
   OVERTIME_CALCULATION:
@@ -75,6 +78,7 @@ function formatRunTime(value: string | null): string {
 
 const REQUIRED_PERMISSION: Record<string, string> = {
   AUDIT_RETENTION: 'AUDIT_RETENTION_RUN',
+  DATA_RETENTION: 'AUDIT_RETENTION_RUN',
 }
 
 export function OperationsPage() {

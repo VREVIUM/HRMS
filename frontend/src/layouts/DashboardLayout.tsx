@@ -441,6 +441,14 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         permission: 'TENANT_SETTINGS_MANAGE',
         icon: Wallet,
       },
+      {
+        name: 'Data Retention',
+        iconClassName: 'text-cyan-400',
+        href: '/dashboard/settings/retention',
+        end: false,
+        permission: 'TENANT_SETTINGS_MANAGE',
+        icon: ShieldCheck,
+      },
     ],
   },
   {

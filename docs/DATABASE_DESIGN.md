@@ -1762,3 +1762,19 @@ decision. Both tables enable and force tenant-scoped RLS; requests allow
 grants. V102 seeds `PRIVACY_ERASURE_MANAGE` for `TENANT_ADMIN` and `HR_ADMIN`
 and appends `ERASURE_REQUESTED`, `ERASURE_APPROVED`, `ERASURE_REJECTED` and
 `ERASURE_COMPLETED` to the audit action whitelist.
+
+### V103 - Retention policies per data category (GAP-M10-04)
+
+`vrmhr_priv.priv_retention_policies` stores platform rows (`tenant_id IS NULL`)
+as defaults/floors and tenant override rows, one per category
+(`EMPLOYEES`, `ATTENDANCE`, `LEAVE_REQUESTS`, `EMPLOYEE_DOCUMENTS`,
+`NOTIFICATIONS`, `DATA_EXPORTS`). Columns: `category`, `retention_days`,
+`action` (`DELETE`/`ANONYMIZE`), `legal_hold`, common lifecycle columns; a
+partial unique index enforces one active row per scope/category. RLS allows
+reading platform and own-tenant rows; tenant writes require `app.tenant_id`,
+platform writes require `app.is_platform_admin = 'true'`. V103 seeds the
+platform defaults (365 days for employees/attendance/leave/documents, 90 for
+notifications, 30 for exports), grants runtime `DELETE` on
+`vrmhr_priv.priv_data_exports`, extends the `sys_job_runs` job-name constraint
+with `DATA_RETENTION`, and appends `RETENTION_CONFIG_UPDATED` and
+`RETENTION_PURGE_COMPLETED` to the audit action whitelist.

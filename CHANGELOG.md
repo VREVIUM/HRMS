@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Retention configuration and per-category job (GAP-M10-04):** platform
+  defaults/floors and tenant overrides for employee, attendance, leave,
+  document, notification and export retention (`TENANT_SETTINGS_MANAGE`,
+  platform admin floors). The `DATA_RETENTION` job is registered in the job
+  catalogue/health indicator and runs dry-run by default per owner decision 4;
+  legal hold skips a category. Dry-run endpoint reports candidate counts;
+  destructive runs require `AUDIT_RETENTION_RUN` and audit
+  `RETENTION_PURGE_COMPLETED`. New `/dashboard/settings/retention` page.
 - **Privacy erasure/anonymisation workflow (GAP-M10-03):** data principals can
   request erasure of their own linked employee record and privacy officers
   (`PRIVACY_ERASURE_MANAGE`) can request, approve, reject, dry-run and execute

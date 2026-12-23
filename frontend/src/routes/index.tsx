@@ -103,6 +103,10 @@ const ErasureRequestsPage = lazyPage(
   () => import('../modules/privacy/ErasureRequestsPage'),
   'ErasureRequestsPage',
 )
+const RetentionSettingsPage = lazyPage(
+  () => import('../modules/privacy/RetentionSettingsPage'),
+  'RetentionSettingsPage',
+)
 const MyTeamPage = lazyPage(() => import('../modules/employees/MyTeamPage'), 'MyTeamPage')
 const ShiftsPage = lazyPage(() => import('../modules/shifts/ShiftsPage'), 'ShiftsPage')
 const ShiftFormPage = lazyPage(() => import('../modules/shifts/ShiftFormPage'), 'ShiftFormPage')
@@ -299,6 +303,14 @@ export const router = createBrowserRouter([
           {
             path: 'settings/security',
             element: <SecuritySettingsPage />,
+          },
+          {
+            path: 'settings/retention',
+            element: (
+              <RequirePermission permission="TENANT_SETTINGS_MANAGE">
+                <RetentionSettingsPage />
+              </RequirePermission>
+            ),
           },
           {
             path: 'settings/notifications',

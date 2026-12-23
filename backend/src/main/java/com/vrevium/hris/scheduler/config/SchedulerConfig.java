@@ -6,7 +6,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 @Configuration
-@EnableConfigurationProperties({ScheduledJobsProperties.class, AuditRetentionProperties.class})
+@EnableConfigurationProperties({ScheduledJobsProperties.class, AuditRetentionProperties.class,
+        DataRetentionProperties.class})
 public class SchedulerConfig {
 
     @Configuration

@@ -405,3 +405,28 @@ investigation.
 Logs are structured; the `requestId`/correlation id is present in the response
 header and audit rows. Production emits JSON via `logback-spring.xml`. Never
 log passwords, tokens, cookies, or full personal records.
+
+## Data retention schedule (GAP-M10-04)
+
+`vrmhr_priv.priv_retention_policies` holds platform defaults/floors and tenant
+overrides per category. Platform administrators can adjust floors via
+`PUT /api/v1/platform/privacy/retention`; tenant administrators configure
+periods at `/dashboard/settings/retention` or
+`PUT /api/v1/tenant/settings/retention`, bounded by the platform floor.
+
+| Category | Default floor | Default action | Notes |
+| --- | --- | --- | --- |
+| `EMPLOYEES` | 365 days | Anonymise | Inactive/terminated employee profiles past cutoff; ids, aggregates and statutory rows stay. |
+| `ATTENDANCE` | 365 days | Delete | Attendance rows older than cutoff. |
+| `LEAVE_REQUESTS` | 365 days | Delete | Leave requests older than cutoff. |
+| `EMPLOYEE_DOCUMENTS` | 365 days | Delete | Document metadata older than cutoff. |
+| `NOTIFICATIONS` | 90 days | Delete | In-app notifications older than cutoff. |
+| `DATA_EXPORTS` | 30 days | Delete | Export artefacts past cutoff or expiry. |
+| `AUDIT_EVENTS` | 365 days | Delete | Separate `AUDIT_RETENTION` job controlled by `AUDIT_RETENTION_DAYS`; exempt security/workflow policy reviewed in GAP-M10-07. |
+
+`DATA_RETENTION` is scheduled at 03:30 daily when `SCHEDULER_ENABLED=true` and
+is **dry-run by default** (`DATA_RETENTION_DRY_RUN=true`, owner decision 4):
+it counts candidates and audits `RETENTION_PURGE_COMPLETED` with
+`dryRun=true`; no rows change. Set `DATA_RETENTION_DRY_RUN=false` only after
+backups are verified and legal/owner sign-off is recorded. Legal-hold
+categories are skipped. Manual destructive runs require `AUDIT_RETENTION_RUN`.

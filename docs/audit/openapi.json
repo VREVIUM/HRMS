@@ -6536,6 +6536,159 @@
         },
         "type" : "object"
       },
+      "RetentionCategoryResponse" : {
+        "properties" : {
+          "action" : {
+            "type" : "string"
+          },
+          "category" : {
+            "type" : "string"
+          },
+          "effectiveDays" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "legalHold" : {
+            "type" : "boolean"
+          },
+          "platformMinimumDays" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "tenantRetentionDays" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "RetentionCategoryUpdate" : {
+        "properties" : {
+          "action" : {
+            "type" : "string"
+          },
+          "legalHold" : {
+            "type" : "boolean"
+          },
+          "retentionDays" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "retentionDays" ],
+        "type" : "object"
+      },
+      "RetentionDryRunCategory" : {
+        "properties" : {
+          "action" : {
+            "type" : "string"
+          },
+          "candidateCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "category" : {
+            "type" : "string"
+          },
+          "cutoff" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "held" : {
+            "type" : "boolean"
+          },
+          "retentionDays" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "RetentionDryRunResponse" : {
+        "properties" : {
+          "categories" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetentionDryRunCategory"
+            },
+            "type" : "array"
+          },
+          "dryRunDefault" : {
+            "type" : "boolean"
+          },
+          "generatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "totalCandidates" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "RetentionJobRunResponse" : {
+        "properties" : {
+          "errorMessage" : {
+            "type" : "string"
+          },
+          "finishedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "jobName" : {
+            "type" : "string"
+          },
+          "jobRunId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "processedCount" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "startedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "RetentionPolicyUpdateRequest" : {
+        "properties" : {
+          "categories" : {
+            "additionalProperties" : {
+              "$ref" : "#/components/schemas/RetentionCategoryUpdate"
+            },
+            "type" : "object"
+          }
+        },
+        "required" : [ "categories" ],
+        "type" : "object"
+      },
+      "RetentionSettingsResponse" : {
+        "properties" : {
+          "categories" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetentionCategoryResponse"
+            },
+            "type" : "array"
+          },
+          "dryRunDefault" : {
+            "type" : "boolean"
+          },
+          "lastRun" : {
+            "$ref" : "#/components/schemas/RetentionJobRunResponse"
+          }
+        },
+        "type" : "object"
+      },
       "RotationAssignmentRequest" : {
         "properties" : {
           "changeReason" : {
@@ -16502,6 +16655,50 @@
         "tags" : [ "platform-privacy-controller" ]
       }
     },
+    "/api/v1/platform/privacy/retention" : {
+      "get" : {
+        "operationId" : "platformSettings",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetentionSettingsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "retention-controller" ]
+      },
+      "put" : {
+        "operationId" : "updatePlatformSettings",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RetentionPolicyUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetentionSettingsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "retention-controller" ]
+      }
+    },
     "/api/v1/platform/punch-types" : {
       "get" : {
         "operationId" : "listPunchTypes",
@@ -17249,7 +17446,7 @@
     },
     "/api/v1/privacy/erasure-requests/{requestId}/dry-run" : {
       "get" : {
-        "operationId" : "dryRun",
+        "operationId" : "dryRun_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "requestId",
@@ -18359,6 +18556,68 @@
           }
         },
         "tags" : [ "tenant-role-controller" ]
+      }
+    },
+    "/api/v1/tenant/settings/retention" : {
+      "get" : {
+        "operationId" : "tenantSettings",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetentionSettingsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "retention-controller" ]
+      },
+      "put" : {
+        "operationId" : "updateTenantSettings",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RetentionPolicyUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetentionSettingsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "retention-controller" ]
+      }
+    },
+    "/api/v1/tenant/settings/retention/dry-run" : {
+      "post" : {
+        "operationId" : "dryRun",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetentionDryRunResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "retention-controller" ]
       }
     },
     "/api/v1/tenant/subscription" : {
