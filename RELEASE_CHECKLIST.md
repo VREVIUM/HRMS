@@ -59,8 +59,8 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
 ## 3. Database and migrations
 
 - [ ] A baseline backup exists if the target database is not empty.
-- [ ] Flyway applies all migrations V1–V106 in order on an empty PostgreSQL 17
-  database; `flyway_schema_history` shows **V106** as the latest successful
+- [ ] Flyway applies all migrations V1–V107 in order on an empty PostgreSQL 17
+  database; `flyway_schema_history` shows **V107** as the latest successful
   version. Verify with `SELECT version FROM flyway_schema_history WHERE success
   ORDER BY installed_rank DESC LIMIT 1;` (do not cast versions with `.1`
   suffixes to integer).

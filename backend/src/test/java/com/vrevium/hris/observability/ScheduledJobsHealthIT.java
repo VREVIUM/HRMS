@@ -54,6 +54,8 @@ class ScheduledJobsHealthIT extends Phase9ITSupport {
         triggerJob(admin, "AUTO_ABSENT_MARKER");
         triggerJob(admin, "LEAVE_ACCRUAL");
         triggerJob(admin, "AUDIT_RETENTION");
+        triggerJob(admin, "DATA_RETENTION");
+        triggerJob(admin, "BREACH_DEADLINE_REMINDER");
         triggerJob(admin, "LEAVE_CARRY_FORWARD");
         triggerJob(admin, "OVERTIME_CALCULATION");
         triggerJob(admin, "MISSING_PUNCH_DETECTION");

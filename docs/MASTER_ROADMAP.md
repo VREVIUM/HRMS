@@ -14,7 +14,7 @@ closure status and the ordered fix plan live in
 | Branch | `fix/gap-remediation` |
 | Latest product phase | Phase 16 — Tenant admin auto-provisioning and RBAC UI |
 | Stabilization | S0–S4 delivered locally; PA-13 closed by Spring Boot 4.2.1 upgrade; PA-15 owner secret actions deferred (GAP-M12-03) |
-| Migrations | V1–V106 |
+| Migrations | V1–V107 |
 | Standard gate | `mvn test`, `tsc -b`, `lint`, `npm test`, `npm run build`, OpenAPI contract, Playwright clean volume |
 | Scheduler | `SCHEDULER_ENABLED=false` by default (D-64); staging scheduler run not yet verified |
 

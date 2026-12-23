@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Restore MFA audit actions in audit constraint (GAP-M1-01 follow-up):**
+  V107 rebuilds `ck_audit_events_action` with the four `AUTH_MFA_*` actions that
+  V105's whitelist rebuild accidentally omitted, so MFA enrolment/verification/
+  disable/reset audit writes succeed again (`MfaLoginIT` passes).
+
 ### Documentation
 
 - **Release, operations and roadmap docs aligned to current schema (GAP-M12-05):**

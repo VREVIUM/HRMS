@@ -1829,3 +1829,11 @@ plus work location with `NULLS NOT DISTINCT`, so exact-scope duplicates are
 still rejected while distinct scopes may share a date. Branch/state date
 indexes are added; existing rows remain tenant-wide because the new columns
 are NULL.
+
+
+### V107 - Restore MFA audit actions (GAP-M1-01 follow-up)
+
+V105 rebuilt `ck_audit_events_action` from a pre-MFA list and omitted
+`AUTH_MFA_ENROLLED`, `AUTH_MFA_VERIFIED`, `AUTH_MFA_DISABLED` and
+`AUTH_MFA_RESET`. V107 rebuilds the constraint with every V105 action plus
+those four MFA actions; no table data changes.
