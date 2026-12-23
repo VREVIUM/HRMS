@@ -145,12 +145,16 @@ export interface EmploymentType extends OrgMasterBase {
   employmentTypeCode: string
   employmentTypeName: string
   description: string | null
+  probationPeriodMonths?: number
+  autoConfirmEnabled?: boolean
 }
 
 export interface EmploymentTypeRequest {
   employmentTypeCode: string
   employmentTypeName: string
   description: string | null
+  probationPeriodMonths?: number
+  autoConfirmEnabled?: boolean
 }
 
 export interface Division extends OrgMasterBase {

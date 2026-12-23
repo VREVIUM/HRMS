@@ -24,4 +24,10 @@ public interface LeaveApprovalWorkflowRepository
             where w.workflowId = :id and w.isDeleted = false
             """)
     Optional<LeaveApprovalWorkflow> findActiveById(@Param("id") UUID id);
+
+    @Query("""
+            select coalesce(max(w.version), 0) from LeaveApprovalWorkflow w
+            where w.leavePolicyId = :policyId and w.isDeleted = false
+            """)
+    int maxVersionForPolicy(@Param("policyId") UUID policyId);
 }

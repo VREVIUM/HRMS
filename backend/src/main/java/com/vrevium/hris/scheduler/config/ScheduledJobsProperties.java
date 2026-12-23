@@ -30,6 +30,9 @@ public class ScheduledJobsProperties {
     /** 01:05 daily, tenant-local. */
     private String missingPunchDetectionCron = "0 5 1 * * *";
 
+    /** Every 15 minutes; retries failed workflow email outbox rows. */
+    private String notificationRetryCron = "0 */15 * * * *";
+
     public boolean isEnabled() {
         return enabled;
     }
@@ -84,5 +87,13 @@ public class ScheduledJobsProperties {
 
     public void setMissingPunchDetectionCron(String missingPunchDetectionCron) {
         this.missingPunchDetectionCron = missingPunchDetectionCron;
+    }
+
+    public String getNotificationRetryCron() {
+        return notificationRetryCron;
+    }
+
+    public void setNotificationRetryCron(String notificationRetryCron) {
+        this.notificationRetryCron = notificationRetryCron;
     }
 }

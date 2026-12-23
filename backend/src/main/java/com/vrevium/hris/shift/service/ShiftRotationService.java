@@ -18,6 +18,7 @@ import com.vrevium.hris.shift.dto.RotationSequenceItem;
 import com.vrevium.hris.shift.entity.Shift;
 import com.vrevium.hris.shift.entity.ShiftRotationAssignment;
 import com.vrevium.hris.shift.entity.ShiftRotationPattern;
+import com.vrevium.hris.shift.repository.ShiftAssignmentRepository;
 import com.vrevium.hris.shift.repository.ShiftRepository;
 import com.vrevium.hris.shift.repository.ShiftRotationAssignmentRepository;
 import com.vrevium.hris.shift.repository.ShiftRotationPatternRepository;
@@ -42,6 +43,7 @@ public class ShiftRotationService {
 
     private final ShiftRotationPatternRepository patternRepository;
     private final ShiftRotationAssignmentRepository assignmentRepository;
+    private final ShiftAssignmentRepository shiftAssignmentRepository;
     private final ShiftRepository shiftRepository;
     private final EmployeeRepository employeeRepository;
     private final TenantAwareTransactionCallback transactionCallback;
@@ -52,6 +54,7 @@ public class ShiftRotationService {
     public ShiftRotationService(
             ShiftRotationPatternRepository patternRepository,
             ShiftRotationAssignmentRepository assignmentRepository,
+            ShiftAssignmentRepository shiftAssignmentRepository,
             ShiftRepository shiftRepository,
             EmployeeRepository employeeRepository,
             TenantAwareTransactionCallback transactionCallback,
@@ -60,6 +63,7 @@ public class ShiftRotationService {
             ObjectMapper objectMapper) {
         this.patternRepository = patternRepository;
         this.assignmentRepository = assignmentRepository;
+        this.shiftAssignmentRepository = shiftAssignmentRepository;
         this.shiftRepository = shiftRepository;
         this.employeeRepository = employeeRepository;
         this.transactionCallback = transactionCallback;
@@ -189,6 +193,12 @@ public class ShiftRotationService {
                 throw ShiftValidation.validationError(
                         "The employee already has an overlapping rotation assignment");
             }
+            // WF-SHIFT-004: a rotation and a plain assignment cannot shadow each
+            // other on the same dates; one authoritative shift plan per date.
+            if (shiftAssignmentRepository.existsOverlapping(
+                    employee.getEmployeeId(), request.effectiveFrom(), upperBound)) {
+                throw ShiftValidation.overlap();
+            }
             ShiftRotationAssignment assignment = new ShiftRotationAssignment(
                     tenantId,
                     employee.getEmployeeId(),
@@ -222,6 +232,12 @@ public class ShiftRotationService {
             }
             assignment.endOn(effectiveTo, actorId);
             ShiftRotationAssignment saved = assignmentRepository.saveAndFlush(assignment);
+            // WF-SHIFT-005: ending a rotation is an audit-worthy transition.
+            auditService.record("SHIFT_ROTATION_ENDED", "SHIFT_ROTATION_ASSIGNMENT",
+                    saved.getRotationAssignmentId(),
+                    Map.of(
+                            "employeeId", saved.getEmployeeId(),
+                            "effectiveTo", effectiveTo));
             Employee employee = employeeRepository.findActiveById(saved.getEmployeeId())
                     .orElse(null);
             ShiftRotationPattern pattern = patternRepository

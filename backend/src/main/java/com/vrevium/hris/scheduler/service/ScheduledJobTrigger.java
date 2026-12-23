@@ -61,4 +61,10 @@ public class ScheduledJobTrigger {
         log.info("Triggering scheduled job {}", JobRun.MISSING_PUNCH_DETECTION);
         runner.runForAllTenants(JobRun.MISSING_PUNCH_DETECTION);
     }
+
+    @Scheduled(cron = "${app.scheduler.notification-retry-cron:0 */15 * * * *}")
+    public void notificationRetry() {
+        log.info("Triggering scheduled job {}", JobRun.NOTIFICATION_RETRY);
+        runner.runForAllTenants(JobRun.NOTIFICATION_RETRY);
+    }
 }

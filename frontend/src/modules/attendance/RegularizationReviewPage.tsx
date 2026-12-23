@@ -77,6 +77,8 @@ export function RegularizationReviewPage() {
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['regularizations'] })
+    // Keep the shared dashboard KPI and header notification counts fresh.
+    queryClient.invalidateQueries({ queryKey: ['dashboard', 'admin'] })
     setSelected(null)
     reset({ reviewRemarks: '' })
   }
@@ -165,7 +167,7 @@ export function RegularizationReviewPage() {
           }}
           className="text-brand-blue hover:underline"
         >
-          Review
+          {request.status === 'PENDING' ? 'Review' : 'View'}
         </button>
       ),
     },

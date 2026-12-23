@@ -62,7 +62,7 @@ public class OvertimeController {
     }
 
     @PostMapping("/overtime/{overtimeEntryId}/approve")
-    @PreAuthorize("hasAuthority('ATTENDANCE_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ATTENDANCE_WRITE','ATTENDANCE_REGULARIZATION_REVIEW')")
     public OvertimeEntryResponse approve(
             @PathVariable UUID overtimeEntryId,
             @Valid @RequestBody(required = false) OvertimeReviewRequest request,
@@ -71,7 +71,7 @@ public class OvertimeController {
     }
 
     @PostMapping("/overtime/{overtimeEntryId}/reject")
-    @PreAuthorize("hasAuthority('ATTENDANCE_WRITE')")
+    @PreAuthorize("hasAnyAuthority('ATTENDANCE_WRITE','ATTENDANCE_REGULARIZATION_REVIEW')")
     public OvertimeEntryResponse reject(
             @PathVariable UUID overtimeEntryId,
             @Valid @RequestBody(required = false) OvertimeReviewRequest request,

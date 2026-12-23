@@ -6,6 +6,7 @@ public record RegisteredTenantResponse(
         UUID tenantId,
         UUID tenantUserId,
         String slug,
-        String tenantAdminEmail
+        String tenantAdminEmail,
+        String verificationEmailStatus
 ) {
 }

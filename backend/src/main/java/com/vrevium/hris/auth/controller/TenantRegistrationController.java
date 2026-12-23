@@ -29,6 +29,7 @@ public class TenantRegistrationController {
         return new TenantRegistrationResponse(
                 registered.tenantId(),
                 registered.slug(),
-                registered.tenantAdminEmail());
+                registered.tenantAdminEmail(),
+                registered.verificationEmailStatus());
     }
 }

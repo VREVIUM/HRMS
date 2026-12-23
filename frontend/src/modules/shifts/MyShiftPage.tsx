@@ -102,16 +102,24 @@ export function MyShiftPage() {
                         </span>
                       )}
                     </p>
-                    <p className="text-sm text-text-secondary">
-                      {formatDate(shiftQuery.data.current.effectiveFrom)} -{' '}
-                      {shiftQuery.data.current.effectiveTo
-                        ? formatDate(shiftQuery.data.current.effectiveTo)
-                        : 'Open'}
-                    </p>
+                    {shiftQuery.data.current.effectiveFrom && (
+                      <p className="text-sm text-text-secondary">
+                        {formatDate(shiftQuery.data.current.effectiveFrom)} -{' '}
+                        {shiftQuery.data.current.effectiveTo
+                          ? formatDate(shiftQuery.data.current.effectiveTo)
+                          : 'Open'}
+                      </p>
+                    )}
                   </div>
                   <p className="text-sm text-text-primary">
                     {formatShiftWindow(shiftQuery.data.current)}
                   </p>
+                  {shiftQuery.data.current.swapApplied && (
+                    <p className="text-xs text-text-secondary">
+                      Swapped with {shiftQuery.data.current.swappedWithName ?? 'a colleague'} for{' '}
+                      {formatDate(shiftQuery.data.current.asOfDate)}.
+                    </p>
+                  )}
                   {shiftQuery.data.current.isOvernight && (
                     <p className="text-xs text-text-secondary">
                       This shift ends on the next calendar day

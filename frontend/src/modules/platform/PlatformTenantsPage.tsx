@@ -13,6 +13,16 @@ import type { PageResponse, PlatformTenantSummary } from '../../types/auth'
 
 const PAGE_SIZE = 10
 
+interface TenantStatusHistoryEntry {
+  statusChangeId: string
+  tenantId: string
+  fromStatus: number | null
+  toStatus: number
+  changedReason: string | null
+  changedBy: string | null
+  createdAt: string
+}
+
 function statusLabel(status: number): string {
   if (status === 1) {
     return 'Active'
@@ -39,6 +49,7 @@ export function PlatformTenantsPage() {
   const queryClient = useQueryClient()
   const [page, setPage] = useState(0)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [historyTenant, setHistoryTenant] = useState<PlatformTenantSummary | null>(null)
   // DASH-009 drill-down: the dashboard links a tenant row here with
   // ?tenant=<slug>. The registry loads one wide page and shows that row.
   const [searchParams, setSearchParams] = useSearchParams()
@@ -57,6 +68,18 @@ export function PlatformTenantsPage() {
       return response.data
     },
     enabled: isPlatformAdmin,
+    retry: false,
+  })
+
+  const historyQuery = useQuery({
+    queryKey: ['platform-tenant-history', historyTenant?.tenantId],
+    queryFn: async () => {
+      const response = await api.get<TenantStatusHistoryEntry[]>(
+        `/platform/tenants/${historyTenant?.tenantId}/status-history`
+      )
+      return response.data
+    },
+    enabled: isPlatformAdmin && historyTenant !== null,
     retry: false,
   })
 
@@ -127,30 +150,36 @@ export function PlatformTenantsPage() {
       key: 'actions',
       header: 'Actions',
       align: 'right',
-      render: (tenant) =>
-        tenant.status === 1 ? (
-          <Button
-            variant="destructive"
-            size="sm"
-            onClick={() =>
-              statusMutation.mutate({ tenantId: tenant.tenantId, status: 'SUSPENDED' })
-            }
-            disabled={statusMutation.isPending}
-          >
-            Suspend
+      render: (tenant) => (
+        <div className="flex items-center justify-end gap-2">
+          <Button variant="ghost" size="sm" onClick={() => setHistoryTenant(tenant)}>
+            History
           </Button>
-        ) : (
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() =>
-              statusMutation.mutate({ tenantId: tenant.tenantId, status: 'ACTIVE' })
-            }
-            disabled={statusMutation.isPending}
-          >
-            Activate
-          </Button>
-        ),
+          {tenant.status === 1 ? (
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={() =>
+                statusMutation.mutate({ tenantId: tenant.tenantId, status: 'SUSPENDED' })
+              }
+              disabled={statusMutation.isPending}
+            >
+              Suspend
+            </Button>
+          ) : (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() =>
+                statusMutation.mutate({ tenantId: tenant.tenantId, status: 'ACTIVE' })
+              }
+              disabled={statusMutation.isPending}
+            >
+              Activate
+            </Button>
+          )}
+        </div>
+      ),
     },
   ]
 
@@ -202,6 +231,65 @@ export function PlatformTenantsPage() {
             : undefined
         }
       />
+
+      {historyTenant && (
+        <Card className="p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-text-primary">
+              Status history · {historyTenant.displayName}
+            </h2>
+            <Button variant="ghost" size="sm" onClick={() => setHistoryTenant(null)}>
+              Close
+            </Button>
+          </div>
+          {historyQuery.isLoading ? (
+            <p className="text-sm text-text-muted">Loading status history…</p>
+          ) : historyQuery.isError ? (
+            <div role="alert" className="flex items-center gap-2 text-sm text-red-700">
+              <span>Unable to load status history.</span>
+              <button
+                type="button"
+                onClick={() => historyQuery.refetch()}
+                className="font-medium text-brand-blue hover:underline"
+              >
+                Retry
+              </button>
+            </div>
+          ) : (historyQuery.data?.length ?? 0) === 0 ? (
+            <p className="text-sm text-text-muted">No status changes recorded yet.</p>
+          ) : (
+            <table className="w-full text-left text-sm">
+              <caption className="sr-only">Tenant status history</caption>
+              <thead>
+                <tr className="text-xs uppercase tracking-wide text-text-muted">
+                  <th scope="col" className="py-1">
+                    When
+                  </th>
+                  <th scope="col" className="py-1">
+                    Change
+                  </th>
+                  <th scope="col" className="py-1">
+                    Reason
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {historyQuery.data?.map((entry) => (
+                  <tr key={entry.statusChangeId} className="border-t border-border-subtle">
+                    <td className="py-1.5">{new Date(entry.createdAt).toLocaleString()}</td>
+                    <td className="py-1.5">
+                      {entry.fromStatus === null
+                        ? statusLabel(entry.toStatus)
+                        : `${statusLabel(entry.fromStatus)} → ${statusLabel(entry.toStatus)}`}
+                    </td>
+                    <td className="py-1.5">{entry.changedReason ?? '-'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+      )}
     </div>
   )
 }

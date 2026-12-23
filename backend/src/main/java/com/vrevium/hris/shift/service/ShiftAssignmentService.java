@@ -13,10 +13,12 @@ import com.vrevium.hris.shift.dto.ShiftAssignmentRequest;
 import com.vrevium.hris.shift.dto.ShiftAssignmentResponse;
 import com.vrevium.hris.shift.entity.Shift;
 import com.vrevium.hris.shift.entity.ShiftAssignment;
+import com.vrevium.hris.shift.entity.ShiftSwapRequest;
 import com.vrevium.hris.shift.mapper.ShiftMapper;
 import com.vrevium.hris.shift.mapper.ShiftViewAssembler;
 import com.vrevium.hris.shift.repository.ShiftAssignmentRepository;
 import com.vrevium.hris.shift.repository.ShiftRepository;
+import com.vrevium.hris.shift.repository.ShiftRotationAssignmentRepository;
 import com.vrevium.hris.shift.validation.ShiftValidation;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.beans.factory.annotation.Value;
@@ -40,6 +42,8 @@ public class ShiftAssignmentService {
     private static final LocalDate OPEN_ENDED_UPPER_BOUND = LocalDate.of(9999, 12, 31);
 
     private final ShiftAssignmentRepository assignmentRepository;
+    private final ShiftRotationAssignmentRepository rotationAssignmentRepository;
+    private final EmployeeShiftLookup shiftLookup;
     private final ShiftRepository shiftRepository;
     private final EmployeeRepository employeeRepository;
     private final OrganizationProfileRepository organizationProfileRepository;
@@ -52,6 +56,8 @@ public class ShiftAssignmentService {
 
     public ShiftAssignmentService(
             ShiftAssignmentRepository assignmentRepository,
+            ShiftRotationAssignmentRepository rotationAssignmentRepository,
+            EmployeeShiftLookup shiftLookup,
             ShiftRepository shiftRepository,
             EmployeeRepository employeeRepository,
             OrganizationProfileRepository organizationProfileRepository,
@@ -63,6 +69,8 @@ public class ShiftAssignmentService {
             @Value("${app.shift.auto-close-previous-on-reassign:true}")
             boolean autoClosePreviousOnReassign) {
         this.assignmentRepository = assignmentRepository;
+        this.rotationAssignmentRepository = rotationAssignmentRepository;
+        this.shiftLookup = shiftLookup;
         this.shiftRepository = shiftRepository;
         this.employeeRepository = employeeRepository;
         this.organizationProfileRepository = organizationProfileRepository;
@@ -93,11 +101,9 @@ public class ShiftAssignmentService {
         UUID tenantId = auditActor.requireTenantId(principal);
         return transactionCallback.executeInTenant(tenantId, () -> {
             accessGuard.requireAssignmentRead(employeeId, principal);
-            loadActiveEmployee(employeeId);
+            Employee employee = loadActiveEmployee(employeeId);
             LocalDate asOf = asOfDate == null ? tenantToday(tenantId) : asOfDate;
-            return assignmentRepository.findCurrent(employeeId, asOf)
-                    .map(assignment -> assembler.toCurrentResponse(assignment, asOf))
-                    .orElse(null);
+            return resolveCurrent(employee, asOf);
         });
     }
 
@@ -106,10 +112,7 @@ public class ShiftAssignmentService {
         return transactionCallback.executeInTenant(tenantId, () -> {
             Employee self = accessGuard.requireSelf(principal);
             LocalDate today = tenantToday(tenantId);
-            CurrentShiftResponse current = assignmentRepository
-                    .findCurrent(self.getEmployeeId(), today)
-                    .map(assignment -> assembler.toCurrentResponse(assignment, today))
-                    .orElse(null);
+            CurrentShiftResponse current = resolveCurrent(self, today);
             List<ShiftAssignmentResponse> history = assembler.toAssignmentResponses(
                     assignmentRepository.findHistory(self.getEmployeeId()));
             return new MyShiftResponse(
@@ -151,6 +154,11 @@ public class ShiftAssignmentService {
             }
             validateWorkLocation(employee, shift);
             validateDepartment(employee, shift);
+            // WF-SHIFT-004: a plain assignment cannot shadow an active rotation.
+            if (rotationAssignmentRepository.existsOverlapping(
+                    employeeId, request.effectiveFrom(), upperBound)) {
+                throw ShiftValidation.overlap();
+            }
             if (assignmentRepository.existsOverlapping(
                     employeeId, request.effectiveFrom(), upperBound)) {
                 closePreviousOpenAssignment(employeeId, request, actorId);
@@ -255,6 +263,35 @@ public class ShiftAssignmentService {
         }
         previous.endOn(request.effectiveFrom().minusDays(1), actorId);
         assignmentRepository.saveAndFlush(previous);
+    }
+
+    /**
+     * WF-SHIFT-003: every current-shift view uses the D-33 resolution order
+     * (approved swap -> rotation -> plain assignment) so "My Shift" shows the
+     * shift the employee is actually expected to work.
+     */
+    private CurrentShiftResponse resolveCurrent(Employee employee, LocalDate asOf) {
+        UUID employeeId = employee.getEmployeeId();
+        java.util.Optional<ShiftSwapRequest> swap = shiftLookup.swapFor(employeeId, asOf);
+        if (swap.isPresent()) {
+            UUID counterpartId = shiftLookup.counterpartOf(swap.get(), employeeId);
+            Employee counterpart = employeeRepository.findActiveById(counterpartId).orElse(null);
+            java.util.Optional<Shift> counterpartShift = shiftLookup.shiftOn(counterpartId, asOf);
+            if (counterpartShift.isPresent()) {
+                ShiftAssignment counterpartAssignment =
+                        assignmentRepository.findCurrent(counterpartId, asOf).orElse(null);
+                return assembler.toSwappedCurrentResponse(
+                        employee, counterpartAssignment, counterpartShift.get(), asOf, counterpart);
+            }
+        }
+        java.util.Optional<ShiftAssignment> own =
+                assignmentRepository.findCurrent(employeeId, asOf);
+        if (own.isPresent()) {
+            return assembler.toCurrentResponse(own.get(), asOf);
+        }
+        return shiftLookup.shiftOn(employeeId, asOf)
+                .map(shift -> assembler.toRotationCurrentResponse(employee, shift, asOf))
+                .orElse(null);
     }
 
     private Employee loadActiveEmployee(UUID employeeId) {

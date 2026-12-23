@@ -6,6 +6,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Outlet, NavLink, Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   Activity,
@@ -36,8 +37,10 @@ import {
   ScrollText,
   Search,
   Settings,
+  Settings2,
   ShieldCheck,
   User,
+  UserPlus,
   Users,
   UsersRound,
   Wallet,
@@ -52,6 +55,10 @@ import { Drawer } from '../components/ui/Drawer'
 import { Menu } from '../components/ui/Menu'
 import { SkeletonPage } from '../components/ui/Skeleton'
 import { Tooltip } from '../components/ui/Tooltip'
+import { fetchAdminDashboard } from '../modules/dashboard/api'
+import { HeaderNotifications } from '../modules/notifications/HeaderNotifications'
+import { dashboardKindForRoles } from '../modules/dashboard/dashboardRoles'
+import { fetchEmployees } from '../modules/employees/api'
 
 interface DashboardLayoutProps {
   children?: ReactNode
@@ -696,10 +703,6 @@ function SidebarFlyout({
   )
 }
 
-/** A header action that only exists for pages the user can actually open. */
-const HEADER_ACTION_CLASS =
-  'flex h-7 items-center justify-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-muted hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue'
-
 interface SearchEntry {
   name: string
   href: string
@@ -709,37 +712,92 @@ interface SearchEntry {
   iconClassName?: string
 }
 
+interface SearchResult {
+  id: string
+  name: string
+  subtitle: string
+  href: string
+  icon: LucideIcon
+  iconClassName?: string
+}
+
 /**
- * Header search. It filters the pages this account can actually open (the same
- * gated tree the sidebar renders), navigates on click or Enter, and can be
- * focused from anywhere with `/`.
+ * Header search. It filters the pages and actions this account can open (the
+ * same gated tree the sidebar renders), searches employees through the
+ * existing employee API when the caller has EMPLOYEE_READ, navigates on click
+ * or Enter, and can be focused from anywhere with Ctrl+K (or `/`).
  */
 function HeaderSearch({
   entries,
   onNavigate,
+  canSearchEmployees,
 }: {
   entries: SearchEntry[]
   onNavigate: (href: string) => void
+  canSearchEmployees: boolean
 }) {
   const [query, setQuery] = useState('')
+  const [debounced, setDebounced] = useState('')
   const [open, setOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebounced(query.trim()), 250)
+    return () => window.clearTimeout(timer)
+  }, [query])
+
   const trimmed = query.trim().toLowerCase()
-  const results = trimmed
-    ? entries.filter((entry) => entry.name.toLowerCase().includes(trimmed)).slice(0, 8)
+  const pageResults: SearchResult[] = trimmed
+    ? entries
+        .filter((entry) => entry.name.toLowerCase().includes(trimmed))
+        .slice(0, 6)
+        .map((entry) => ({
+          id: `page-${entry.name}-${entry.href}`,
+          name: entry.name,
+          subtitle: entry.groupTitle,
+          href: entry.href,
+          icon: entry.icon,
+          iconClassName: entry.iconClassName,
+        }))
     : []
+
+  const employeesQuery = useQuery({
+    queryKey: ['header-employee-search', debounced],
+    queryFn: () => fetchEmployees({ page: 0, size: 5, q: debounced }),
+    enabled: canSearchEmployees && debounced.length >= 2,
+    staleTime: 30_000,
+    retry: false,
+  })
+
+  const employeeResults: SearchResult[] =
+    canSearchEmployees && trimmed.length >= 2
+      ? (employeesQuery.data?.content ?? []).map((employee) => ({
+          id: `employee-${employee.employeeId}`,
+          name: `${employee.firstName} ${employee.lastName}`.trim(),
+          subtitle:
+            [employee.employeeCode, employee.departmentName].filter(Boolean).join(' · ') ||
+            'Employee',
+          href: `/dashboard/employees/${employee.employeeId}`,
+          icon: User,
+          iconClassName: 'text-violet-500',
+        }))
+      : []
+
+  const results = [...pageResults, ...employeeResults].slice(0, 10)
   const showResults = open && trimmed !== ''
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) {
-        return
-      }
       const target = event.target as HTMLElement | null
       const tag = target?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        return
+      }
+      const isShortcut =
+        (event.key.toLowerCase() === 'k' && (event.ctrlKey || event.metaKey)) ||
+        (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey)
+      if (!isShortcut) {
         return
       }
       event.preventDefault()
@@ -749,8 +807,9 @@ function HeaderSearch({
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  const choose = (entry: SearchEntry) => {
+  const choose = (entry: SearchResult) => {
     setQuery('')
+    setDebounced('')
     setOpen(false)
     inputRef.current?.blur()
     onNavigate(entry.href)
@@ -788,9 +847,9 @@ function HeaderSearch({
   }
 
   return (
-    <div className="relative hidden w-full max-w-sm md:block">
+    <div className="relative hidden w-full max-w-md md:block">
       <Search
-        className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted"
+        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted"
         aria-hidden="true"
       />
       <input
@@ -805,7 +864,7 @@ function HeaderSearch({
           showResults && results.length > 0 ? `header-search-result-${activeIndex}` : undefined
         }
         value={query}
-        placeholder="Search pages, modules, actions..."
+        placeholder="Search employees, modules, actions..."
         onChange={(event) => {
           setQuery(event.target.value)
           setActiveIndex(0)
@@ -814,21 +873,25 @@ function HeaderSearch({
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onKeyDown={handleKeyDown}
-        className="h-8 w-full rounded-full border border-border-default bg-surface-muted pl-8 pr-10 text-xs text-text-primary placeholder:text-text-muted transition-colors focus:border-brand-blue/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-blue/15"
+        className="h-9 w-full rounded-full border border-border-default bg-surface-muted pl-9 pr-16 text-sm text-text-primary placeholder:text-text-muted transition-colors focus:border-brand-blue/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-blue/15"
       />
       <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-border-default bg-white px-1.5 py-0.5 text-[10px] font-medium leading-none text-text-muted lg:block">
-        /
+        Ctrl K
       </kbd>
       {showResults && (
         <div className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-border-default bg-white p-1 shadow-lg">
           {results.length === 0 ? (
-            <p className="px-3 py-2 text-sm text-text-muted">No pages match “{query.trim()}”.</p>
+            <p className="px-3 py-2 text-sm text-text-muted">
+              {employeesQuery.isFetching && canSearchEmployees && trimmed.length >= 2
+                ? 'Searching employees…'
+                : `No results match “${query.trim()}”.`}
+            </p>
           ) : (
             <ul id="header-search-results" role="listbox" aria-label="Search results">
               {results.map((entry, index) => {
                 const Icon = entry.icon
                 return (
-                  <li key={entry.href} role="none">
+                  <li key={entry.id} role="none">
                     <button
                       id={`header-search-result-${index}`}
                       type="button"
@@ -851,7 +914,7 @@ function HeaderSearch({
                           {entry.name}
                         </span>
                         <span className="block truncate text-xs text-text-muted">
-                          {entry.groupTitle}
+                          {entry.subtitle}
                         </span>
                       </span>
                     </button>
@@ -888,6 +951,28 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   const flyoutCloseTimer = useRef<number | null>(null)
   // Live header clock: one interval for the shell, cleared on unmount.
   const [now, setNow] = useState<Date>(() => new Date())
+
+  // Shares the AdminDashboard query cache without starting a second request.
+  // The badge is only shown to tenant administrators who can act on approvals.
+  const isAdminDashboard = user ? dashboardKindForRoles(user.roles) === 'admin' : false
+  const canSeeApprovalBadges =
+    isAdminDashboard &&
+    ((user?.permissions.includes('LEAVE_REQUEST_APPROVE') ?? false) ||
+      (user?.permissions.includes('ATTENDANCE_REGULARIZATION_REVIEW') ?? false))
+  const badgeQuery = useQuery({
+    queryKey: ['dashboard', 'admin'],
+    queryFn: fetchAdminDashboard,
+    enabled: false,
+    staleTime: 60_000,
+  })
+  const pendingLeaveBadge = canSeeApprovalBadges
+    ? (badgeQuery.data?.leave?.pendingApprovals ?? null)
+    : null
+  const pendingRegularizationBadge = canSeeApprovalBadges
+    ? (badgeQuery.data?.pendingRegularizations ?? null)
+    : null
+  const pendingApprovalBadge =
+    (pendingLeaveBadge ?? 0) + (pendingRegularizationBadge ?? 0)
 
   useEffect(() => {
     const intervalId = window.setInterval(() => setNow(new Date()), 1000)
@@ -1020,7 +1105,8 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     navigate('/login', { replace: true })
   }
 
-  const tenantLabel = user?.tenantDisplayName ?? user?.tenantSlug ?? 'Platform Administration'
+  const tenantContextName = user?.tenantDisplayName ?? user?.tenantSlug ?? null
+  const tenantLabel = tenantContextName ?? 'Platform Administration'
   const displayName = user?.fullName || user?.email || 'User'
 
   const accountMenuItems = user
@@ -1065,6 +1151,78 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     : []
 
   const roleLabel = primaryRoleLabel(user?.roles ?? [])
+  const permissions = user?.permissions ?? []
+  const can = (permission: string) => permissions.includes(permission)
+  const actionEntries: SearchEntry[] = [
+    ...(can('EMPLOYEE_WRITE')
+      ? [
+          {
+            name: 'Add Employee',
+            href: '/dashboard/employees/new',
+            groupTitle: 'Quick action',
+            icon: UserPlus,
+            iconClassName: 'text-blue-500',
+          },
+        ]
+      : []),
+    ...(can('LEAVE_REQUEST_APPROVE')
+      ? [
+          {
+            name: 'Manage Leave',
+            href: '/dashboard/leave/approvals',
+            groupTitle: 'Quick action',
+            icon: CalendarDays,
+            iconClassName: 'text-emerald-500',
+          },
+        ]
+      : []),
+    ...(can('LEAVE_REQUEST_APPROVE') || can('ATTENDANCE_REGULARIZATION_REVIEW')
+      ? [
+          {
+            name: 'View Approvals',
+            href: can('LEAVE_REQUEST_APPROVE')
+              ? '/dashboard/leave/approvals'
+              : '/dashboard/attendance/regularization/review',
+            groupTitle: 'Quick action',
+            icon: CheckCheck,
+            iconClassName: 'text-amber-500',
+          },
+        ]
+      : []),
+    ...(can('AUDIT_LOG_READ') || can('ATTENDANCE_READ')
+      ? [
+          {
+            // There is no reports module yet, so the label names the real target.
+            name: can('AUDIT_LOG_READ') ? 'Audit Log' : 'Attendance Records',
+            href: can('AUDIT_LOG_READ')
+              ? '/dashboard/audit-log'
+              : '/dashboard/attendance/records',
+            groupTitle: 'Quick action',
+            icon: can('AUDIT_LOG_READ') ? ScrollText : ClipboardList,
+            iconClassName: 'text-violet-500',
+          },
+        ]
+      : []),
+    ...(can('ORG_PROFILE_READ') || can('ORG_DEPARTMENT_READ')
+      ? [
+          {
+            name: 'Organization Setup',
+            href: can('ORG_PROFILE_READ')
+              ? '/dashboard/organization/profile'
+              : '/dashboard/organization/structure',
+            groupTitle: 'Quick action',
+            icon: Settings2,
+            iconClassName: 'text-cyan-500',
+          },
+        ]
+      : []),
+  ]
+  const actionSearchEntries = actionEntries.filter(
+    (action) =>
+      !visibleItems.some(
+        (item) => item.name === action.name && item.href === action.href
+      )
+  )
   const searchEntries: SearchEntry[] = [
     {
       name: DASHBOARD_ITEM.name,
@@ -1082,6 +1240,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
         iconClassName: item.iconClassName,
       })),
     ),
+    ...actionSearchEntries,
   ]
   const sidebarContent = (isCollapsed: boolean, closeOnNavigate: boolean) => {
     const closeDrawer = closeOnNavigate ? () => setSidebarOpen(false) : undefined
@@ -1230,9 +1389,9 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                           event.currentTarget.getBoundingClientRect().top,
                         )
                       }}
-                      className={`flex h-10 w-full items-center justify-center rounded-lg transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-teal ${
+                      className={`relative flex h-10 w-full items-center justify-center rounded-lg transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-teal ${
                         isOpen || groupActive
-                          ? 'bg-white/10 text-white'
+                          ? 'bg-brand-teal/15 text-white'
                           : 'text-slate-300 hover:bg-white/5 hover:text-white'
                       }`}
                     >
@@ -1241,6 +1400,12 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                         strokeWidth={2}
                         aria-hidden="true"
                       />
+                      {group.key === 'approvals' && pendingApprovalBadge > 0 && (
+                        <span
+                          className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-red-500"
+                          aria-hidden="true"
+                        />
+                      )}
                     </button>
                   </li>
                 )
@@ -1254,9 +1419,9 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                   end={DASHBOARD_ITEM.end}
                   onClick={closeDrawer}
                   className={({ isActive }) =>
-                    `flex items-center gap-2 rounded-r-md border-l-4 py-2 pl-2 pr-1 text-[13px] font-medium transition-colors ${
+                    `flex items-center gap-2 rounded-lg border-l-4 py-2 pl-2.5 pr-2 text-[13px] font-medium transition-colors ${
                       isActive
-                        ? 'border-brand-teal bg-white/10 text-white'
+                        ? 'border-brand-teal bg-brand-teal/15 text-white'
                         : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white'
                     }`
                   }
@@ -1288,7 +1453,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                           key: isOpen ? null : group.key,
                         })
                       }
-                      className={`flex w-full items-center gap-2 rounded-r-md border-l-4 border-transparent py-2 pl-2 pr-1 text-[13px] font-medium transition-colors ${
+                      className={`flex w-full items-center gap-2 rounded-lg border-l-4 border-transparent py-2 pl-2.5 pr-2 text-[13px] font-medium transition-colors ${
                         isOpen || groupActive
                           ? 'text-white'
                           : 'text-slate-300 hover:bg-white/5 hover:text-white'
@@ -1300,6 +1465,11 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                         aria-hidden="true"
                       />
                       <span className="flex-1 truncate text-left">{group.title}</span>
+                      {group.key === 'approvals' && pendingApprovalBadge > 0 && (
+                        <span className="rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+                          {pendingApprovalBadge > 99 ? '99+' : pendingApprovalBadge}
+                        </span>
+                      )}
                       <ChevronDown
                         className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-200 ${
                           isOpen ? 'rotate-180' : ''
@@ -1324,9 +1494,9 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                                 end={item.end}
                                 onClick={closeDrawer}
                                 className={({ isActive }) =>
-                                  `flex items-center gap-1.5 rounded-r-md border-l-4 py-1.5 pl-2 pr-1 text-xs transition-colors ${
+                                  `flex items-center gap-1.5 rounded-lg border-l-4 py-1.5 pl-2.5 pr-2 text-xs transition-colors ${
                                     isActive
-                                      ? 'border-brand-teal bg-white/10 font-medium text-white'
+                                      ? 'border-brand-teal bg-brand-teal/15 font-medium text-white'
                                       : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white'
                                   }`
                                 }
@@ -1386,7 +1556,9 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                     <span className="block truncate text-sm font-medium text-white">
                       {displayName}
                     </span>
-                    <span className="block truncate text-xs text-slate-400">{tenantLabel}</span>
+                    <span className="block truncate text-xs text-slate-400">
+                      {roleLabel || tenantLabel}
+                    </span>
                   </span>
                 </>
               }
@@ -1405,6 +1577,13 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             <LogOut className="h-[18px] w-[18px] shrink-0" strokeWidth={2} aria-hidden="true" />
             <span>Sign Out</span>
           </button>
+          <p
+            className={`mt-2 text-center text-[10px] tracking-wide text-slate-500 ${
+              isCollapsed ? 'lg:hidden' : ''
+            }`}
+          >
+            VREVIUM-HRIS v1.0.0
+          </p>
         </div>
       </>
     )
@@ -1438,7 +1617,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
         }`}
       >
         <header className="sticky top-0 z-30 border-b border-border-default bg-white">
-          <div className="flex h-12 items-center gap-2 py-0 px-4 sm:gap-3 sm:px-6">
+          <div className="flex h-14 items-center gap-2 py-0 px-4 sm:gap-3 sm:px-6">
             <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
@@ -1466,6 +1645,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
             <HeaderSearch
               entries={searchEntries}
+              canSearchEmployees={can('EMPLOYEE_READ')}
               onNavigate={(href) => {
                 setSidebarOpen(false)
                 navigate(href)
@@ -1473,25 +1653,35 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             />
 
             <div className="ml-auto flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                aria-label="Notifications"
-                title="Notifications — coming soon"
-                className={`${HEADER_ACTION_CLASS} w-8 px-0`}
-              >
-                <Bell className="h-4 w-4" aria-hidden="true" />
-              </button>
+              <HeaderNotifications
+                canReadNotifications={can('NOTIFICATION_READ')}
+                pendingLeave={pendingLeaveBadge}
+                pendingRegularizations={pendingRegularizationBadge}
+                leaveTo={can('LEAVE_REQUEST_APPROVE') ? '/dashboard/leave/approvals' : undefined}
+                regularizationTo={
+                  can('ATTENDANCE_REGULARIZATION_REVIEW')
+                    ? '/dashboard/attendance/regularization/review'
+                    : undefined
+                }
+                countsLoaded={!canSeeApprovalBadges || badgeQuery.data !== undefined}
+              />
 
-              <button
-                type="button"
-                aria-disabled="true"
-                title="Tenant switching is coming soon"
-                className="hidden max-w-[13rem] items-center gap-1.5 rounded-full px-2 py-1 text-xs text-text-secondary transition-colors hover:bg-surface-muted xl:flex"
-              >
-                <Building2 className="h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />
-                <span className="truncate">{tenantLabel}</span>
-                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-text-muted" aria-hidden="true" />
-              </button>
+              {can('ORG_PROFILE_READ') ? (
+                <Link
+                  to="/dashboard/organization/profile"
+                  title="Organization profile"
+                  className="hidden max-w-[13rem] items-center gap-1.5 rounded-full px-2 py-1 text-xs text-text-secondary transition-colors hover:bg-surface-muted xl:flex"
+                >
+                  <Building2 className="h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />
+                  <span className="truncate">{tenantLabel}</span>
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0 text-text-muted" aria-hidden="true" />
+                </Link>
+              ) : (
+                <span className="hidden max-w-[13rem] items-center gap-1.5 rounded-full px-2 py-1 text-xs text-text-secondary xl:flex">
+                  <Building2 className="h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />
+                  <span className="truncate">{tenantLabel}</span>
+                </span>
+              )}
 
               {user && (
                 <Menu
@@ -1511,6 +1701,11 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                     <div className="border-b border-border-subtle px-3 py-2">
                       <p className="truncate text-sm font-semibold text-text-primary">{displayName}</p>
                       <p className="truncate text-[11px] text-text-secondary">{user.email}</p>
+                      {tenantContextName && (
+                        <p className="mt-0.5 truncate text-[11px] text-text-muted">
+                          Tenant: {tenantContextName}
+                        </p>
+                      )}
                       {roleLabel && (
                         <span className="mt-1.5 inline-flex items-center rounded bg-blue-100 px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wider text-blue-700">
                           {roleLabel}
@@ -1559,8 +1754,8 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
           </div>
         </header>
 
-        {/* 48px action row + 24px breadcrumb row keeps short pages from scrolling. */}
-        <main id="main" tabIndex={-1} className="min-h-[calc(100vh-4.5rem)] bg-surface-bg">
+        {/* 56px action row + 24px breadcrumb row keeps short pages from scrolling. */}
+        <main id="main" tabIndex={-1} className="min-h-[calc(100vh-5rem)] bg-surface-bg">
           <div className="mx-auto w-full max-w-[1440px] p-4 sm:p-6">
             <AppErrorBoundary>
               {/* FE-009: route modules are lazily imported; this boundary keeps

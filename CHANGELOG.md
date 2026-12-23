@@ -5,6 +5,174 @@ All notable changes to Vrevium HRIS are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Admin unlock for locked logins (Batch 5, V91, WF-AUTH-004):**
+  `POST /api/v1/auth/unlock` lets HR/Tenant Admin (`EMPLOYEE_PROVISION_USER`)
+  clear a lockout in their own tenant immediately. The action is audited as
+  `AUTH_UNLOCKED`; unknown or cross-tenant addresses are a silent no-op.
+- **Plan limit enforcement (Batch 5, WF-TENANT-003):** creating an employee or
+  branch that would exceed the tenant plan limit (`MAX_EMPLOYEES`,
+  `MAX_BRANCHES`) now returns `409 PLAN_LIMIT_REACHED`. The check uses the same
+  live counts that `GET /api/v1/tenant/usage` reports; unlimited plans are not
+  blocked.
+- **Registration delivery status and resend action (Batch 5, WF-TENANT-006):**
+  the registration response adds `verificationEmailStatus` (`SENT`, `FAILED`,
+  `NOT_REQUIRED`). The registration success view shows the status, and the
+  sign-in page offers “Resend verification email” after an
+  `EMAIL_NOT_VERIFIED` error.
+- **Resend verification email (Batch 5, WF-AUTH-002):** public `POST
+  /api/v1/auth/resend-verification` always returns `202`, sends a fresh
+  verification token to an active unverified tenant user, and applies a
+  60-second per-address cooldown. The resend is audited as
+  `AUTH_EMAIL_VERIFICATION_RESENT`.
+- **Overtime review guard (Batch 5, WF-ATT-003):** overtime approve and reject now
+  block self-review (including HR/Tenant Admin) with `403
+  ATTENDANCE_SELF_REVIEW_FORBIDDEN`. Managers with
+  `ATTENDANCE_REGULARIZATION_REVIEW` can review overtime for their reporting
+  chain and led team; `ATTENDANCE_WRITE` keeps tenant-wide scope.
+- **Auth audit events (Batch 5, V90, WF-AUTH-001):** login success and failure,
+  account lockout, logout, email verification, verification resend and password
+  reset (request and reset) are now written to the audit log. Tenant-user
+  events are tenant-scoped; unknown-account and platform-admin events are
+  platform-scoped. Metadata holds only the reason and a keyed identifier hash.
+- **Workflow notifications and in-app inbox (V85):** tenant-scoped notification
+  inbox (`notif_notifications`) and email outbox (`notif_outbox`) with
+  idempotent dedupe indexes, `NOTIFICATION_READ` permission for all standard
+  tenant roles, and `/api/v1/notifications` list, unread-count, mark-read and
+  read-all endpoints. Leave, attendance regularization, shift swap, employee
+  lifecycle/exit/provisioning and tenant suspend/activate now emit in-app and
+  email notifications in the same transaction as the state change.
+- **Exit completion:** `POST /api/v1/employees/{employeeId}/exit/complete`
+  completes an exit once clearance is complete, sets final settlement to
+  `COMPLETED`, moves the employee to `TERMINATED`, and removes login access.
+- **Platform audit for status changes:** suspend/activate writes a
+  platform-scoped audit row in addition to the tenant row.
+- **Notification bell and inbox UI (Batch 2, GAP-01 frontend):** the header
+  bell shows the live unread count from `GET /api/v1/notifications/unread-count`
+  (30s polling) and opens a panel with the latest items, mark-read and
+  mark-all-read. A `/dashboard/notifications` page adds pagination, an
+  unread-only filter, empty and error states. The bell is hidden without
+  `NOTIFICATION_READ`.
+- **Tenant status history (Batch 2, WF-TENANT-007):**
+  `GET /api/v1/platform/tenants/{tenantId}/status-history` for platform
+  administrators, with a History row detail in the platform tenant registry.
+- **Shift swap target consent (Batch 3, V86, WF-SHIFT-001):** swaps now start
+  in `AWAITING_TARGET_CONSENT`. The target employee accepts or declines with
+  `POST /shifts/swap/{id}/accept` and `/decline` (`SHIFT_SWAP_CREATE`, target
+  only). Each decision appends an append-only
+  `shift_swap_consent_history` row and audits
+  `SHIFT_SWAP_CONSENT_RECORDED`. Manager/HR review requires consent
+  (`409 SHIFT_SWAP_CONSENT_PENDING`). The target is notified
+  (`SHIFT_SWAP_CONSENT_PENDING`), and the requester, managers and HR are
+  notified when the target responds (`SHIFT_SWAP_CONSENT_RECORDED`).
+- **Workflow versioning (Batch 3, WF-LEAVE-004):** editing a leave policy
+  workflow now creates a new workflow version row and retires the previous
+  one. In-flight requests keep their pinned `workflow_id` and stages; new
+  requests use the latest active version. Leave request responses add
+  `workflowVersion`.
+- **Retired unused workflow templates (Batch 3, V87, WF-LEAVE-007 /
+  WF-ATT-007):** the three Phase 11 templates no engine read are soft-deleted.
+- **Team-lead approval routing (Batch 4, V88, WF-ORG-002, WF-LEAVE-003):**
+  leave workflows accept a `TEAM_LEAD` approver type. The active team lead of
+  the request employee, taken from the existing team master and team members,
+  can approve and sees the team's pending requests and attendance in team
+  scopes. Team leads also receive the leave pending notification. A first
+  stage with no resolvable approver is skipped to the next stage on submit.
+- **Scoped org chart (Batch 4, WF-ORG-003):** `GET /api/v1/org/chart` stays
+  tenant-wide for callers with tenant-wide employee read, and is limited to
+  the caller's own node, reporting subtree and led-team members for other
+  `ORG_CHART_READ` holders (for example managers).
+- **Scheduled job concurrency guard (Batch 5, V89, WF-SCHED-002):** a tenant
+  and job can have only one `RUNNING` run. A manual trigger during a running
+  job returns `409 JOB_ALREADY_RUNNING`; the scheduled path skips the job with
+  status `SKIPPED`.
+- **Lifecycle event effects (Batch 4, WF-EMP-002):** recording a `TRANSFER`,
+  `PROMOTION`, `DEMOTION` or `REHIRE` lifecycle event now updates the employee
+  record from `newValues` (department, designation, work location, reporting
+  manager) and writes the change to employee history. `REHIRE` returns a
+  terminated employee to `ACTIVE`. Log-only events without id keys still work.
+
+### Changed
+
+- **Batch 5 remediation close-out:** 69 findings are fixed, 13 remain deferred
+  with written rationale and owner action, and 1 observation stays open without a
+  reproduction. V92–V95 add probation state, platform audit actions, the
+  notification retry job, and removal of unused SMS/PUSH channels. See
+  `docs/audit/WORKFLOW_AUDIT.md` (`## Remediation Closed`).
+- **Email outbox retry (Batch 5, WF-NOTIF-003):** the new `NOTIFICATION_RETRY`
+  job retries failed workflow email outbox rows up to five attempts and records
+  delivery status and errors.
+- **Audit export and platform audit (Batch 5, WF-AUDIT-001/005):**
+  `GET /api/v1/audit/events/export` returns a capped CSV export of the filtered
+  tenant audit feed. Platform feature, plan, subscription, workflow-template,
+  and notification-template changes now write platform audit events (V93).
+- **Leave approval history (Batch 5, WF-SHELL-002):** the leave review panel and
+  a new History action on My Leave show each approval action, time, and remark.
+- **Dashboard work queues (Batch 5, WF-DASH-004):** the admin dashboard returns
+  pending overtime, open missing punches, probation due within 30 days, and open
+  exits, and shows them as cards when the caller can read them.
+- **Stage-aware manager count (Batch 5, WF-DASH-002):** the manager dashboard
+  pending-leave count includes only requests the manager can review now.
+- **Scheduler visibility (Batch 5, WF-SCHED-003):** `GET /api/v1/scheduler/jobs`
+  now returns a description and cron schedule for each known job, and the health
+  indicator covers all six jobs.
+- **Probation state (Batch 5, WF-EMP-004):** V92 stores `probation_end_date` and
+  `confirmation_date` on employees. Employment types accept `probationPeriodMonths`
+  and `autoConfirmEnabled`. The probation review action stores the confirmation
+  date, and the employee detail API and profile card show both dates.
+- **Org-chart refresh isolation (Batch 5, WF-ORG-001):** the org-chart
+  materialized view refresh now runs in its own transaction after the employee
+  write commits. A refresh failure is logged and no longer rolls back the
+  employee change; the chart is still refreshed before the request returns.
+- **Batch 5 closure items:** login and registration pages offer a resend
+  verification action; employee regularization review rows show `Review` only
+  for pending requests; the admin dashboard KPI is labelled `Pending requests`;
+  org job grades, cost centers and positions are labelled reference data;
+  self-service punches are documented as attendance-history-only (no audit
+  event).
+- Deactivating or terminating an employee (`PATCH /employees/{id}/status` to
+  `INACTIVE`/`TERMINATED`) and `DELETE /employees/{id}` now soft-delete the
+  linked login and revoke refresh tokens. `DELETE` is audited as
+  `EMPLOYEE_DELETED`.
+- Suspending a tenant revokes all live refresh tokens immediately and notifies
+  tenant administrators.
+- Multi-stage leave approval is available; it is no longer listed as a known
+  limitation.
+- Current-shift and My Shift reads (`GET /employees/{id}/shift-assignments/current`,
+  `GET /shifts/me`) now use the D-33 resolution order (approved swap, rotation,
+  plain assignment). `CurrentShiftResponse` adds `swapApplied`,
+  `swappedWithEmployeeId` and `swappedWithName` (WF-SHIFT-003).
+- Shift swap notice checks use the organization-profile timezone day
+  (WF-SHIFT-006); swap review scope is permission-based
+  (`SHIFT_ASSIGNMENT_WRITE` for tenant-wide review, WF-SHIFT-009); rotation
+  end writes `SHIFT_ROTATION_ENDED` (WF-SHIFT-005); leave encashment
+  eligibility and ledger dates use the tenant-local day (WF-LEAVE-010).
+
+### Fixed
+
+- Attendance regularization self-review is blocked (`403
+  ATTENDANCE_SELF_REVIEW_FORBIDDEN`); submit and cancel write audit events
+  (`ATTENDANCE_REGULARIZATION_SUBMITTED`, `_CANCELLED`).
+- Missing-punch `regularize` requires an `APPROVED` regularization for the same
+  employee and date (`409 REGULARIZATION_NOT_APPROVED`).
+- Shift swap review rejects the requester as reviewer (`403
+  SHIFT_SWAP_SELF_REVIEW_FORBIDDEN`).
+- Platform-scoped audit rows written from tenant suspend/activate now use the
+  transaction-local platform RLS flag (V27), fixing a 500 on tenant status
+  changes (Batch 2 verification, VERIFY-B1-01).
+- Creating a plain shift assignment over an active rotation, or a rotation
+  over a plain assignment, is rejected with `409 SHIFT_ASSIGNMENT_OVERLAP`
+  (WF-SHIFT-004).
+- Rejecting a leave request enforces stage assignment even when the leave type
+  was later deactivated or deleted (WF-LEAVE-006).
+- V86 now backfills legacy swap rows at upgrade: open `PENDING` requests move
+  to `AWAITING_TARGET_CONSENT`, and completed requests get
+  `consent_recorded_by` from the reviewer or last updater (VERIFY-B3-02).
+- The duplicate-email upgrade test now expects the V88 migration head.
+
 ## [1.0.0] - 2026-12-08
 
 The first production release. It combines the baseline delivered in Phases 1–9
@@ -127,9 +295,13 @@ with the Phase 10 design, module and hardening remediation (A–G).
 These are deliberate, documented deferrals rather than defects. The full list
 lives in `docs/MASTER_ROADMAP.md` under "Outstanding / Deferred".
 
-- Multi-stage leave approval, approved-leave cancellation with refund, split
+- Approved-leave cancellation with refund, split
   attendance sessions, versioned shift definitions, payroll/overtime, OAuth/SSO
-  and platform tenant deletion are post-1.0.
+  and platform tenant deletion are post-1.0. (Multi-stage leave approval is
+  implemented and configured per policy.)
+- Remaining findings from `docs/audit/WORKFLOW_AUDIT.md` that are not fixed in
+  the V85 remediation batch are listed with status `DEFERRED` in the
+  `Remediation Status` section of that document.
 - The scheduler ships disabled until an operator completes the restore drill
   and enablement checklist in `docs/OPERATIONS.md`.
 - Rate limiting is per application instance; jobs are per-tenant posts without

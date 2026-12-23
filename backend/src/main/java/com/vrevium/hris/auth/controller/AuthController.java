@@ -6,7 +6,9 @@ import com.vrevium.hris.auth.dto.LoginResponse;
 import com.vrevium.hris.auth.dto.MeResponse;
 import com.vrevium.hris.auth.dto.OnboardingRequest;
 import com.vrevium.hris.auth.dto.RefreshResponse;
+import com.vrevium.hris.auth.dto.ResendVerificationRequest;
 import com.vrevium.hris.auth.dto.ResetPasswordRequest;
+import com.vrevium.hris.auth.dto.UnlockAccountRequest;
 import com.vrevium.hris.auth.dto.VerifyEmailRequest;
 import com.vrevium.hris.auth.exception.InvalidRefreshTokenException;
 import com.vrevium.hris.auth.service.AuthService;
@@ -19,6 +21,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -98,6 +101,21 @@ public class AuthController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void onboarding(@Valid @RequestBody OnboardingRequest request) {
         authService.completeOnboarding(request.token(), request.newPassword());
+    }
+
+    @PostMapping("/resend-verification")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void resendVerification(@Valid @RequestBody ResendVerificationRequest request) {
+        authService.resendVerification(request.email());
+    }
+
+    @PostMapping("/unlock")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAuthority('EMPLOYEE_PROVISION_USER')")
+    public void unlock(
+            @Valid @RequestBody UnlockAccountRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        authService.unlockUser(request.email(), principal);
     }
 
     @PostMapping("/forgot-password")

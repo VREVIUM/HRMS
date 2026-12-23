@@ -34,17 +34,20 @@ public class LeaveApprovalWorkflow extends BaseTenantEntity {
             UUID leavePolicyId,
             UUID workflowTemplateId,
             UUID actorId) {
+        this(tenantId, leavePolicyId, workflowTemplateId, 1, actorId);
+    }
+
+    public LeaveApprovalWorkflow(
+            UUID tenantId,
+            UUID leavePolicyId,
+            UUID workflowTemplateId,
+            int version,
+            UUID actorId) {
         this.workflowId = UUID.randomUUID();
         initializeCommon(tenantId, actorId);
         this.leavePolicyId = leavePolicyId;
         this.workflowTemplateId = workflowTemplateId;
-        this.version = 1;
-    }
-
-    public void updateTemplate(UUID workflowTemplateId, UUID actorId) {
-        this.workflowTemplateId = workflowTemplateId;
-        this.version = this.version + 1;
-        touch(actorId);
+        this.version = Math.max(1, version);
     }
 
     public UUID getWorkflowId() {

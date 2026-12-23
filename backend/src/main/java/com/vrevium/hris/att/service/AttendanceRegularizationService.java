@@ -10,6 +10,8 @@ import com.vrevium.hris.att.mapper.AttendanceMapper;
 import com.vrevium.hris.att.repository.AttendanceRegularizationRequestRepository;
 import com.vrevium.hris.att.validation.AttendanceValidation;
 import com.vrevium.hris.audit.service.AuditService;
+import com.vrevium.hris.notif.service.WorkflowNotifier;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.common.dto.PageResponse;
 import com.vrevium.hris.emp.entity.Employee;
@@ -46,6 +48,9 @@ public class AttendanceRegularizationService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final AuditService auditService;
+
+    @Autowired
+    private WorkflowNotifier workflowNotifier;
 
     public AttendanceRegularizationService(
             AttendanceRegularizationRequestRepository requestRepository,
@@ -112,6 +117,21 @@ public class AttendanceRegularizationService {
                             toInstant(request.requestedCheckOut(), zone),
                             AttendanceValidation.requireReason(request.reason()),
                             actorId));
+            // WF-ATT-002: submit is an audit-worthy transition.
+            auditService.record(
+                    "ATTENDANCE_REGULARIZATION_SUBMITTED",
+                    "ATTENDANCE_REGULARIZATION",
+                    saved.getRegularizationRequestId(),
+                    Map.of(
+                            "employeeId", self.getEmployeeId(),
+                            "attendanceDate", attendanceDate));
+            // WF-ATT-005: notify reviewers across the tenant visibility chain.
+            workflowNotifier.notifyManagersAndHr(tenantId, self.getEmployeeId(),
+                    "ATTENDANCE_REGULARIZATION_PENDING", "ATTENDANCE_REGULARIZATION",
+                    saved.getRegularizationRequestId(), "/attendance/regularization/review",
+                    Map.of(
+                            "employeeName", fullName(self),
+                            "attendanceDate", attendanceDate.toString()));
             return AttendanceMapper.toResponse(saved, self);
         });
     }
@@ -231,6 +251,12 @@ public class AttendanceRegularizationService {
                             "employeeId", employee.getEmployeeId(),
                             "attendanceId", record.getAttendanceId(),
                             "attendanceDate", record.getAttendanceDate()));
+            workflowNotifier.notifyEmployee(tenantId, employee.getEmployeeId(),
+                    "ATTENDANCE_REGULARIZATION_APPROVED", "ATTENDANCE_REGULARIZATION",
+                    saved.getRegularizationRequestId(), "/attendance/regularization",
+                    Map.of(
+                            "employeeName", fullName(employee),
+                            "attendanceDate", saved.getAttendanceDate().toString()));
             return AttendanceMapper.toResponse(saved, employee);
         });
     }
@@ -264,6 +290,13 @@ public class AttendanceRegularizationService {
                     Map.of(
                             "employeeId", employee.getEmployeeId(),
                             "attendanceDate", request.getAttendanceDate()));
+            workflowNotifier.notifyEmployee(tenantId, employee.getEmployeeId(),
+                    "ATTENDANCE_REGULARIZATION_REJECTED", "ATTENDANCE_REGULARIZATION",
+                    saved.getRegularizationRequestId(), "/attendance/regularization",
+                    Map.of(
+                            "employeeName", fullName(employee),
+                            "attendanceDate", saved.getAttendanceDate().toString(),
+                            "reason", reviewRemarks == null ? "" : reviewRemarks));
             return AttendanceMapper.toResponse(saved, employee);
         });
     }
@@ -298,8 +331,21 @@ public class AttendanceRegularizationService {
                 throw AttendanceValidation.periodLocked(request.getAttendanceDate());
             }
             request.cancel(actorId);
-            return AttendanceMapper.toResponse(
-                    requestRepository.saveAndFlush(request), self);
+            AttendanceRegularizationRequest saved = requestRepository.saveAndFlush(request);
+            auditService.record(
+                    "ATTENDANCE_REGULARIZATION_CANCELLED",
+                    "ATTENDANCE_REGULARIZATION",
+                    saved.getRegularizationRequestId(),
+                    Map.of(
+                            "employeeId", self.getEmployeeId(),
+                            "attendanceDate", saved.getAttendanceDate()));
+            workflowNotifier.notifyManagersAndHr(tenantId, self.getEmployeeId(),
+                    "ATTENDANCE_REGULARIZATION_CANCELLED", "ATTENDANCE_REGULARIZATION",
+                    saved.getRegularizationRequestId(), "/attendance/regularization/review",
+                    Map.of(
+                            "employeeName", fullName(self),
+                            "attendanceDate", saved.getAttendanceDate().toString()));
+            return AttendanceMapper.toResponse(saved, self);
         });
     }
 
@@ -339,6 +385,14 @@ public class AttendanceRegularizationService {
             }
         }
         return employees;
+    }
+
+    private String fullName(Employee employee) {
+        StringBuilder name = new StringBuilder(employee.getFirstName());
+        if (employee.getLastName() != null && !employee.getLastName().isBlank()) {
+            name.append(' ').append(employee.getLastName());
+        }
+        return name.toString().trim();
     }
 
     private Instant toInstant(LocalDateTime value, ZoneId zone) {

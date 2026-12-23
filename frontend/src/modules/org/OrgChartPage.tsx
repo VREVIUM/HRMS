@@ -1,60 +1,40 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { api } from '../../services/api'
+import { useAuth } from '../../auth/AuthContext'
 import type { OrgChartNode } from '../../types/org'
 import { RequirePermission } from '../../components/RequirePermission'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
-import { Badge } from '../../components/ui/Badge'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { ErrorState } from '../../components/ui/ErrorState'
 import { SearchInput } from '../../components/ui/SearchInput'
-import { SkeletonText } from '../../components/ui/Skeleton'
+import { Skeleton } from '../../components/ui/Skeleton'
+import { OrgChartBranch } from './OrgChartTree'
+import { OrgChartEmployeeDrawer } from './OrgChartEmployeeDrawer'
+import {
+  collapsibleParentIds,
+  countNodes,
+  filterTree,
+  indexTree,
+} from './orgChartUtils'
 
-function countNodes(nodes: OrgChartNode[]): number {
-  return nodes.reduce((total, node) => total + 1 + countNodes(node.children), 0)
-}
-
-function parentIds(nodes: OrgChartNode[], acc: Record<string, boolean> = {}) {
-  for (const node of nodes) {
-    if (node.children.length > 0) {
-      acc[node.employeeId] = true
-      parentIds(node.children, acc)
-    }
-  }
-  return acc
-}
-
-/**
- * Keeps every node that matches the name/code query plus its ancestors, so the
- * reporting line to a match stays visible. A matched node keeps its full
- * subtree.
- */
-function filterTree(nodes: OrgChartNode[], query: string): OrgChartNode[] {
-  const needle = query.trim().toLowerCase()
-  if (!needle) {
-    return nodes
-  }
-  const walk = (node: OrgChartNode): OrgChartNode | null => {
-    const selfMatch =
-      node.fullName.toLowerCase().includes(needle) ||
-      node.employeeCode.toLowerCase().includes(needle)
-    if (selfMatch) {
-      return node
-    }
-    const children = node.children
-      .map(walk)
-      .filter((child): child is OrgChartNode => child !== null)
-    return children.length > 0 ? { ...node, children } : null
-  }
-  return nodes.map(walk).filter((node): node is OrgChartNode => node !== null)
-}
+const STATUS_LEGEND = [
+  { label: 'Active', dot: 'bg-green-500' },
+  { label: 'On notice', dot: 'bg-amber-500' },
+  { label: 'Inactive', dot: 'bg-slate-400' },
+  { label: 'Terminated', dot: 'bg-red-500' },
+]
 
 export function OrgChartPage() {
+  const { user } = useAuth()
+  const canRead = user?.permissions.includes('ORG_CHART_READ') ?? false
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const [search, setSearch] = useState('')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
 
   const chartQuery = useQuery({
     queryKey: ['org-chart'],
@@ -62,29 +42,50 @@ export function OrgChartPage() {
       const response = await api.get<OrgChartNode[]>('/org/chart')
       return response.data
     },
+    enabled: canRead,
   })
 
-  const filtered = useMemo(
-    () => filterTree(chartQuery.data ?? [], search),
-    [chartQuery.data, search],
-  )
+  const roots = useMemo(() => chartQuery.data ?? [], [chartQuery.data])
+  const index = useMemo(() => indexTree(roots, search), [roots, search])
+  const filtered = useMemo(() => filterTree(roots, search), [roots, search])
   const searching = search.trim().length > 0
+  const totalCount = useMemo(() => countNodes(roots), [roots])
   const visibleCount = useMemo(() => countNodes(filtered), [filtered])
-  const totalCount = useMemo(() => countNodes(chartQuery.data ?? []), [chartQuery.data])
+
+  const selectedNode = selectedId ? (index.byId.get(selectedId) ?? null) : null
+  const managerName = selectedNode
+    ? (index.parentById.get(selectedNode.employeeId)?.fullName ?? null)
+    : null
+  const directReports = selectedNode?.children ?? []
+
+  useEffect(() => {
+    if (!chartQuery.data || !scrollRef.current) {
+      return
+    }
+    const element = scrollRef.current
+    const overflow = element.scrollWidth - element.clientWidth
+    if (overflow > 0) {
+      element.scrollLeft = overflow / 2
+    }
+  }, [chartQuery.data, search])
 
   const toggle = (employeeId: string) => {
     setCollapsed((current) => ({ ...current, [employeeId]: !current[employeeId] }))
   }
 
   const expandAll = () => setCollapsed({})
-  const collapseAll = () => setCollapsed(parentIds(chartQuery.data ?? []))
+  const collapseAll = () => setCollapsed(collapsibleParentIds(roots))
+
+  const statusMessage = searching
+    ? `Showing results for “${search.trim()}” · ${visibleCount} of ${totalCount} employees, including the reporting line to each match.`
+    : 'Use the expand or collapse controls to explore reporting lines. Select a card to view employee details.'
 
   return (
     <RequirePermission permission="ORG_CHART_READ">
-      <div className="space-y-4">
+      <div className="min-w-0 space-y-4">
         <PageHeader
           title="Organization Chart"
-          description="Reporting hierarchy across the whole tenant, refreshed whenever reporting lines change."
+          description="Explore the reporting hierarchy. Select any employee to view their details."
           meta={chartQuery.data ? `${totalCount} employees in the chart` : undefined}
           actions={
             <Button
@@ -99,8 +100,16 @@ export function OrgChartPage() {
         />
 
         {chartQuery.isLoading && (
-          <Card className="p-6" padded={false}>
-            <SkeletonText lines={6} />
+          <Card padded={false} className="p-6" role="status" aria-busy="true">
+            <div className="flex flex-col items-center gap-6">
+              <Skeleton className="h-32 w-52 rounded-xl" />
+              <div className="flex flex-wrap justify-center gap-4 sm:gap-6">
+                <Skeleton className="h-36 w-44 rounded-xl" />
+                <Skeleton className="h-36 w-44 rounded-xl" />
+                <Skeleton className="h-36 w-44 rounded-xl" />
+              </div>
+              <span className="sr-only">Loading organization chart…</span>
+            </div>
           </Card>
         )}
 
@@ -126,13 +135,14 @@ export function OrgChartPage() {
         {chartQuery.data && chartQuery.data.length > 0 && (
           <>
             <Card className="p-4" padded={false}>
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="w-full sm:max-w-xs">
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <div className="w-full lg:max-w-xs">
                   <SearchInput
                     label="Search the organization chart"
                     placeholder="Search name or employee code"
                     value={search}
                     onChange={setSearch}
+                    delay={0}
                   />
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -144,11 +154,42 @@ export function OrgChartPage() {
                   </Button>
                 </div>
               </div>
-              <p className="mt-3 text-xs text-text-muted" aria-live="polite">
-                {searching
-                  ? `Showing ${visibleCount} of ${totalCount} employees, including the reporting line to each match.`
-                  : 'Use the chevrons to expand or collapse a reporting line.'}
-              </p>
+
+              <div className="mt-3 flex flex-col gap-2 border-t border-border-subtle pt-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p
+                    className="text-xs text-text-muted"
+                    aria-live="polite"
+                  >
+                    {statusMessage}
+                  </p>
+                  {searching && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setSearch('')}
+                    >
+                      Reset search
+                    </Button>
+                  )}
+                </div>
+                <div
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-muted"
+                  aria-label="Employment status legend"
+                  role="note"
+                >
+                  <span className="font-medium text-text-secondary">Status:</span>
+                  {STATUS_LEGEND.map((item) => (
+                    <span key={item.label} className="inline-flex items-center gap-1.5">
+                      <span
+                        aria-hidden="true"
+                        className={`h-2 w-2 rounded-full ${item.dot}`}
+                      />
+                      {item.label}
+                    </span>
+                  ))}
+                </div>
+              </div>
             </Card>
 
             {filtered.length === 0 ? (
@@ -159,116 +200,45 @@ export function OrgChartPage() {
                 />
               </Card>
             ) : (
-              <Card className="overflow-x-auto p-6" padded={false}>
-                <ul className="min-w-max space-y-6">
-                  {filtered.map((node) => (
-                    <ChartBranch
-                      key={node.employeeId}
-                      node={node}
-                      collapsed={collapsed}
-                      forceExpanded={searching}
-                      onToggle={toggle}
-                    />
-                  ))}
-                </ul>
+              <Card padded={false} className="overflow-hidden">
+                <div
+                  ref={scrollRef}
+                  className="overflow-x-auto overscroll-x-contain"
+                  role="region"
+                  aria-label="Organization chart"
+                >
+                  <div className="flex w-max min-w-full justify-center px-4 py-8 sm:px-8">
+                    <ul
+                      className="flex items-start justify-center gap-8 sm:gap-12"
+                      aria-label="Organization reporting tree"
+                    >
+                      {filtered.map((root) => (
+                        <OrgChartBranch
+                          key={root.employeeId}
+                          node={root}
+                          collapsed={collapsed}
+                          forceExpanded={searching}
+                          matchedIds={index.matchIds}
+                          onToggle={toggle}
+                          onSelect={setSelectedId}
+                          depth={0}
+                        />
+                      ))}
+                    </ul>
+                  </div>
+                </div>
               </Card>
             )}
           </>
         )}
+
+        <OrgChartEmployeeDrawer
+          node={selectedNode}
+          managerName={managerName}
+          directReports={directReports}
+          onClose={() => setSelectedId(null)}
+        />
       </div>
     </RequirePermission>
-  )
-}
-
-function ChartBranch({
-  node,
-  collapsed,
-  forceExpanded,
-  onToggle,
-  nested = false,
-}: {
-  node: OrgChartNode
-  collapsed: Record<string, boolean>
-  forceExpanded: boolean
-  onToggle: (employeeId: string) => void
-  nested?: boolean
-}) {
-  const isCollapsed = forceExpanded ? false : (collapsed[node.employeeId] ?? false)
-  const hasChildren = node.children.length > 0
-
-  return (
-    <li className="relative">
-      <div
-        className={`relative flex items-center gap-1 ${
-          nested
-            ? 'before:absolute before:-left-5 before:top-1/2 before:h-px before:w-5 before:bg-border-default'
-            : ''
-        }`}
-      >
-        {hasChildren ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-expanded={!isCollapsed}
-            aria-label={
-              isCollapsed
-                ? `Expand reports of ${node.fullName}`
-                : `Collapse reports of ${node.fullName}`
-            }
-            onClick={() => onToggle(node.employeeId)}
-            className="shrink-0"
-          >
-            {isCollapsed ? (
-              <ChevronRight className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <ChevronDown className="h-4 w-4" aria-hidden="true" />
-            )}
-          </Button>
-        ) : (
-          <span className="inline-block w-9" aria-hidden="true" />
-        )}
-
-        <div className="w-64 rounded-xl border border-border-default bg-surface-primary p-3 shadow-sm">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-text-primary">
-                {node.fullName}
-              </p>
-              <p className="truncate text-xs text-text-muted">{node.employeeCode}</p>
-            </div>
-            <Badge
-              tone={
-                node.employmentStatus === 'ACTIVE'
-                  ? 'success'
-                  : node.employmentStatus === 'ON_NOTICE'
-                    ? 'warning'
-                    : 'neutral'
-              }
-            >
-              {node.employmentStatus.replaceAll('_', ' ')}
-            </Badge>
-          </div>
-          <p className="mt-2 truncate text-xs text-text-secondary">
-            {node.designationName ?? 'No designation'}
-          </p>
-          <p className="truncate text-xs text-text-muted">{node.departmentName ?? 'No department'}</p>
-        </div>
-      </div>
-
-      {hasChildren && !isCollapsed && (
-        <ul className="ml-12 mt-3 space-y-3 border-l border-border-default pl-5">
-          {node.children.map((child) => (
-            <ChartBranch
-              key={child.employeeId}
-              node={child}
-              collapsed={collapsed}
-              forceExpanded={forceExpanded}
-              onToggle={onToggle}
-              nested
-            />
-          ))}
-        </ul>
-      )}
-    </li>
   )
 }

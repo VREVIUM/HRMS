@@ -131,6 +131,19 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
             """)
     List<Object[]> countByEmploymentStatus();
 
+    /**
+     * Workforce trend source: non-deleted employees grouped by joining month
+     * and current employment status. One grouped query for the dashboard.
+     */
+    @Query("""
+            select year(e.dateOfJoining), month(e.dateOfJoining),
+                   e.employmentStatus, count(e)
+            from Employee e
+            where e.isDeleted = false
+            group by year(e.dateOfJoining), month(e.dateOfJoining), e.employmentStatus
+            """)
+    List<Object[]> countByJoiningMonthAndStatus();
+
     long countByReportingManagerIdAndIsDeletedFalse(UUID reportingManagerId);
 
     /**
@@ -146,6 +159,16 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
               and e.employmentStatus = 'ACTIVE'
             """)
     long countActiveWorkforce();
+
+    @Query("""
+            select count(e) from Employee e
+            where e.isDeleted = false
+              and e.employmentStatus = 'ACTIVE'
+              and e.confirmationDate is null
+              and e.probationEndDate is not null
+              and e.probationEndDate <= :through
+            """)
+    long countProbationDueBy(@Param("through") java.time.LocalDate through);
 
     /**
      * Resolves the full reporting chain below a manager with one recursive CTE

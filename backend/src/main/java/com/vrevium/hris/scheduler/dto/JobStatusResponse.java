@@ -9,7 +9,11 @@ import java.util.UUID;
  * Read model for the HR operations panel (BE-007). One entry per known job,
  * with the tenant's most recent run (or {@code null} if it has never run).
  */
-public record JobStatusResponse(String jobName, LastRun lastRun) {
+public record JobStatusResponse(
+        String jobName,
+        String description,
+        String schedule,
+        LastRun lastRun) {
 
     public record LastRun(
             UUID jobRunId,

@@ -98,6 +98,15 @@ public class MissingPunchService {
                 throw AttendanceValidation.validationError(
                         "The regularization request applies to a different date");
             }
+            // WF-ATT-004: only an APPROVED regularization for the same employee
+            // and date may resolve a missing punch.
+            if (!AttendanceRegularizationRequest.STATUS_APPROVED.equals(
+                    regularization.getRequestStatus())) {
+                throw new BusinessException(
+                        HttpStatus.CONFLICT,
+                        "REGULARIZATION_NOT_APPROVED",
+                        "Only an approved regularization request can resolve a missing punch");
+            }
             punch.regularize(regularization.getRegularizationRequestId(), actorId);
             if (request.notes() != null && !request.notes().isBlank()) {
                 punch.setRemarks(request.notes().trim());

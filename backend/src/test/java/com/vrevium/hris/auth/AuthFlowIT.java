@@ -307,6 +307,163 @@ class AuthFlowIT extends AbstractPostgresIT {
     }
 
     @Test
+    void authEventsAreWrittenToTheAuditLog() {
+        Registered tenant = register("audit");
+        JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
+
+        ResponseEntity<LoginResponse> login = login(tenant.email(), PASSWORD);
+        assertThat(login.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(owner.queryForObject(
+                "SELECT COUNT(*) FROM vrmhr_audit.audit_events "
+                        + "WHERE tenant_id = ? AND action = 'AUTH_LOGIN_SUCCESS'",
+                Integer.class, tenant.tenantId())).isEqualTo(1);
+
+        assertThat(login(tenant.email(), "WrongPass#2026").getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(owner.queryForObject(
+                "SELECT COUNT(*) FROM vrmhr_audit.audit_events "
+                        + "WHERE tenant_id = ? AND action = 'AUTH_LOGIN_FAILED'",
+                Integer.class, tenant.tenantId())).isEqualTo(1);
+
+        String metadata = owner.queryForObject(
+                "SELECT safe_metadata::text FROM vrmhr_audit.audit_events "
+                        + "WHERE tenant_id = ? AND action = 'AUTH_LOGIN_FAILED'",
+                String.class, tenant.tenantId());
+        assertThat(metadata).contains("BAD_PASSWORD").contains("identifierHash");
+        assertThat(metadata).doesNotContain(tenant.email());
+
+        String cookie = refreshCookie(login);
+        ResponseEntity<Void> logout = restTemplate.exchange(
+                "/api/v1/auth/logout",
+                HttpMethod.POST,
+                new HttpEntity<>(headers(login.getBody().accessToken(), cookie)),
+                Void.class);
+        assertThat(logout.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(owner.queryForObject(
+                "SELECT COUNT(*) FROM vrmhr_audit.audit_events "
+                        + "WHERE tenant_id = ? AND action = 'AUTH_LOGOUT'",
+                Integer.class, tenant.tenantId())).isEqualTo(1);
+
+        restTemplate.exchange(
+                "/api/v1/auth/forgot-password",
+                HttpMethod.POST,
+                new HttpEntity<>(Map.of("email", tenant.email()), headers(null, null)),
+                Void.class);
+        String resetToken = capturedToken(tenant.email(), "PASSWORD_RESET");
+        ResponseEntity<Void> reset = restTemplate.exchange(
+                "/api/v1/auth/reset-password",
+                HttpMethod.POST,
+                new HttpEntity<>(
+                        Map.of("token", resetToken, "newPassword", NEW_PASSWORD),
+                        headers(null, null)),
+                Void.class);
+        assertThat(reset.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(owner.queryForObject(
+                "SELECT COUNT(*) FROM vrmhr_audit.audit_events "
+                        + "WHERE tenant_id = ? AND action = 'AUTH_PASSWORD_RESET'",
+                Integer.class, tenant.tenantId())).isEqualTo(1);
+
+        // One wrong-password login already happened above; four more reach the
+        // five-failure lockout threshold.
+        for (int attempt = 0; attempt < 4; attempt++) {
+            login(tenant.email(), "WrongPass#2026");
+        }
+        assertThat(login(tenant.email(), NEW_PASSWORD).getStatusCode())
+                .isEqualTo(HttpStatus.LOCKED);
+        assertThat(owner.queryForObject(
+                "SELECT COUNT(*) FROM vrmhr_audit.audit_events "
+                        + "WHERE tenant_id = ? AND action = 'AUTH_LOCKED'",
+                Integer.class, tenant.tenantId())).isEqualTo(1);
+    }
+
+    @Test
+    void adminUnlockClearsLockoutAndIsAudited() {
+        Registered tenant = register("unlock");
+        ResponseEntity<LoginResponse> login = login(tenant.email(), PASSWORD);
+        assertThat(login.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String adminToken = login.getBody().accessToken();
+
+        for (int attempt = 0; attempt < 5; attempt++) {
+            login(tenant.email(), "WrongPass#2026");
+        }
+        assertThat(login(tenant.email(), PASSWORD).getStatusCode())
+                .isEqualTo(HttpStatus.LOCKED);
+
+        ResponseEntity<Void> unlock = restTemplate.exchange(
+                "/api/v1/auth/unlock",
+                HttpMethod.POST,
+                new HttpEntity<>(Map.of("email", tenant.email()), headers(adminToken, null)),
+                Void.class);
+        assertThat(unlock.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+
+        assertThat(login(tenant.email(), PASSWORD).getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
+        assertThat(owner.queryForObject(
+                "SELECT COUNT(*) FROM vrmhr_audit.audit_events "
+                        + "WHERE tenant_id = ? AND action = 'AUTH_UNLOCKED'",
+                Integer.class, tenant.tenantId())).isEqualTo(1);
+    }
+
+    @Test
+    void resendVerificationSendsANewTokenAndIsThrottled() {
+        Registered tenant = register("resend");
+        setEmailVerified(tenant.tenantId(), tenant.email(), false);
+        int before = emailCaptureService.find(tenant.email()).stream()
+                .filter(captured -> captured.type().equals("EMAIL_VERIFICATION"))
+                .toList().size();
+
+        ResponseEntity<Void> first = restTemplate.exchange(
+                "/api/v1/auth/resend-verification",
+                HttpMethod.POST,
+                new HttpEntity<>(Map.of("email", tenant.email()), headers(null, null)),
+                Void.class);
+        assertThat(first.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+
+        List<EmailCaptureService.CapturedEmail> afterFirst = emailCaptureService
+                .find(tenant.email()).stream()
+                .filter(captured -> captured.type().equals("EMAIL_VERIFICATION"))
+                .toList();
+        assertThat(afterFirst).hasSize(before + 1);
+
+        // A second request inside the cooldown window still returns 202 but
+        // does not send another email.
+        ResponseEntity<Void> second = restTemplate.exchange(
+                "/api/v1/auth/resend-verification",
+                HttpMethod.POST,
+                new HttpEntity<>(Map.of("email", tenant.email()), headers(null, null)),
+                Void.class);
+        assertThat(second.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(emailCaptureService.find(tenant.email()).stream()
+                .filter(captured -> captured.type().equals("EMAIL_VERIFICATION"))
+                .toList()).hasSize(before + 1);
+
+        // The newest token verifies the address, and a verified user gets no
+        // further verification email.
+        String newestToken = afterFirst.stream()
+                .filter(captured -> captured.type().equals("EMAIL_VERIFICATION"))
+                .findFirst()
+                .orElseThrow()
+                .token();
+        ResponseEntity<Void> verify = restTemplate.exchange(
+                "/api/v1/auth/verify-email",
+                HttpMethod.POST,
+                new HttpEntity<>(Map.of("token", newestToken), headers(null, null)),
+                Void.class);
+        assertThat(verify.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+
+        Registered unknown = register("resend-unknown");
+        ResponseEntity<Void> unknownResend = restTemplate.exchange(
+                "/api/v1/auth/resend-verification",
+                HttpMethod.POST,
+                new HttpEntity<>(
+                        Map.of("email", "missing-" + unknown.slug() + "@example.com"),
+                        headers(null, null)),
+                Void.class);
+        assertThat(unknownResend.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+    }
+
+    @Test
     void forgotPasswordDoesNotRevealUnknownAccounts() {
         ResponseEntity<Void> response = restTemplate.exchange(
                 "/api/v1/auth/forgot-password",
@@ -470,6 +627,7 @@ class AuthFlowIT extends AbstractPostgresIT {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().verificationEmailStatus()).isEqualTo("SENT");
         // Most auth tests exercise post-verification behaviour. The dedicated
         // unverified-login test clears this flag again.
         setEmailVerified(response.getBody().tenantId(), email, true);

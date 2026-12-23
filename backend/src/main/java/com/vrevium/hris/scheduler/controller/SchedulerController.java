@@ -2,12 +2,16 @@ package com.vrevium.hris.scheduler.controller;
 
 import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
+import com.vrevium.hris.exception.BusinessException;
+import com.vrevium.hris.scheduler.config.ScheduledJobsProperties;
 import com.vrevium.hris.scheduler.dto.JobStatusResponse;
 import com.vrevium.hris.scheduler.entity.JobRun;
 import com.vrevium.hris.scheduler.repository.JobRunRepository;
 import com.vrevium.hris.scheduler.service.TenantJobRunner;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -34,25 +38,45 @@ public class SchedulerController {
             JobRun.AUDIT_RETENTION,
             JobRun.LEAVE_CARRY_FORWARD,
             JobRun.OVERTIME_CALCULATION,
-            JobRun.MISSING_PUNCH_DETECTION);
+            JobRun.MISSING_PUNCH_DETECTION,
+            JobRun.NOTIFICATION_RETRY);
+
+    private static final Map<String, String> JOB_DESCRIPTIONS = Map.of(
+            JobRun.AUTO_ABSENT_MARKER,
+            "Marks overdue unmarked working days absent.",
+            JobRun.LEAVE_ACCRUAL,
+            "Adds the monthly leave entitlement to employee ledgers.",
+            JobRun.AUDIT_RETENTION,
+            "Deletes audit events older than the retention window.",
+            JobRun.LEAVE_CARRY_FORWARD,
+            "Carries forward or lapses unused leave at leave-year start.",
+            JobRun.OVERTIME_CALCULATION,
+            "Calculates overtime and comp-off credits from attendance.",
+            JobRun.MISSING_PUNCH_DETECTION,
+            "Flags completed shifts with a missing punch.",
+            JobRun.NOTIFICATION_RETRY,
+            "Retries failed workflow email outbox rows.");
 
     private final TenantJobRunner runner;
     private final JobRunRepository jobRunRepository;
     private final AuditActor auditActor;
     private final AuditService auditService;
     private final TenantAwareTransactionCallback transactionCallback;
+    private final ScheduledJobsProperties schedulerProperties;
 
     public SchedulerController(
             TenantJobRunner runner,
             JobRunRepository jobRunRepository,
             AuditActor auditActor,
             AuditService auditService,
-            TenantAwareTransactionCallback transactionCallback) {
+            TenantAwareTransactionCallback transactionCallback,
+            ScheduledJobsProperties schedulerProperties) {
         this.runner = runner;
         this.jobRunRepository = jobRunRepository;
         this.auditActor = auditActor;
         this.auditService = auditService;
         this.transactionCallback = transactionCallback;
+        this.schedulerProperties = schedulerProperties;
     }
 
     @GetMapping("/jobs")
@@ -62,11 +86,27 @@ public class SchedulerController {
         return transactionCallback.executeInTenant(tenantId, () -> KNOWN_JOBS.stream()
                 .map(jobName -> new JobStatusResponse(
                         jobName,
+                        JOB_DESCRIPTIONS.getOrDefault(jobName, ""),
+                        scheduleFor(jobName),
                         jobRunRepository.findTopByTenantIdAndJobNameOrderByStartedAtDesc(
                                         tenantId, jobName)
                                 .map(JobStatusResponse::from)
                                 .orElse(null)))
                 .toList());
+    }
+
+    private String scheduleFor(String jobName) {
+        return switch (jobName) {
+            case JobRun.AUTO_ABSENT_MARKER -> schedulerProperties.getAutoAbsentCron();
+            case JobRun.LEAVE_ACCRUAL -> schedulerProperties.getLeaveAccrualCron();
+            case JobRun.AUDIT_RETENTION -> schedulerProperties.getRetentionCron();
+            case JobRun.LEAVE_CARRY_FORWARD -> schedulerProperties.getLeaveCarryForwardCron();
+            case JobRun.OVERTIME_CALCULATION -> schedulerProperties.getOvertimeCalculationCron();
+            case JobRun.MISSING_PUNCH_DETECTION ->
+                    schedulerProperties.getMissingPunchDetectionCron();
+            case JobRun.NOTIFICATION_RETRY -> schedulerProperties.getNotificationRetryCron();
+            default -> "";
+        };
     }
 
     @PostMapping("/jobs/{jobName}/run")
@@ -79,14 +119,30 @@ public class SchedulerController {
         // DB-004: the RUNNING row and its audit event commit together, so an
         // attempt abandoned before dispatch stays visible instead of appearing
         // as an audit event with no run. The runner completes this same row.
-        UUID jobRunId = transactionCallback.executeInTenant(tenantId, () -> {
-            JobRun run = jobRunRepository.saveAndFlush(
-                    new JobRun(tenantId, normalized, JobRun.SYSTEM_ACTOR));
-            auditService.record("SCHEDULER_JOB_TRIGGERED", "JOB_RUN", run.getJobRunId(),
-                    Map.of("jobName", normalized, "jobRunId", run.getJobRunId().toString()));
-            return run.getJobRunId();
-        });
+        // WF-SCHED-002: only one RUNNING row per tenant and job.
+        UUID jobRunId;
+        try {
+            jobRunId = transactionCallback.executeInTenant(tenantId, () -> {
+                if (jobRunRepository.findFirstByTenantIdAndJobNameAndStatus(
+                        tenantId, normalized, JobRun.STATUS_RUNNING).isPresent()) {
+                    throw jobAlreadyRunning();
+                }
+                JobRun run = jobRunRepository.saveAndFlush(
+                        new JobRun(tenantId, normalized, JobRun.SYSTEM_ACTOR));
+                auditService.record("SCHEDULER_JOB_TRIGGERED", "JOB_RUN", run.getJobRunId(),
+                        Map.of("jobName", normalized, "jobRunId", run.getJobRunId().toString()));
+                return run.getJobRunId();
+            });
+        } catch (DataIntegrityViolationException race) {
+            throw jobAlreadyRunning();
+        }
         return runner.runForTenant(tenantId, normalized, jobRunId);
+    }
+
+    private BusinessException jobAlreadyRunning() {
+        return new BusinessException(HttpStatus.CONFLICT,
+                "JOB_ALREADY_RUNNING",
+                "This job already has a RUNNING run for the tenant");
     }
 
     private String normalize(String jobName) {

@@ -10,6 +10,7 @@ import com.vrevium.hris.shift.entity.ShiftAssignment;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 public final class ShiftMapper {
@@ -86,30 +87,51 @@ public final class ShiftMapper {
             Employee employee,
             Shift shift,
             LocalDate asOfDate) {
+        return toCurrent(assignment, employee, shift, asOfDate, false, null);
+    }
+
+    /**
+     * WF-SHIFT-003: current-shift view for a date where an approved swap applies
+     * ({@code swapApplied = true}) or a rotation supplies the shift with no plain
+     * assignment ({@code assignment == null}).
+     */
+    public static CurrentShiftResponse toCurrent(
+            ShiftAssignment assignment,
+            Employee employee,
+            Shift shift,
+            LocalDate asOfDate,
+            boolean swapApplied,
+            Employee counterpart) {
         boolean overnight = shift != null && shift.isOvernight();
         LocalDateTime endsAtLocal = shift == null
                 ? null
                 : LocalDateTime.of(
                         overnight ? asOfDate.plusDays(1) : asOfDate,
                         shift.getEndTime());
+        UUID shiftId = shift != null
+                ? shift.getShiftId()
+                : assignment == null ? null : assignment.getShiftId();
         return new CurrentShiftResponse(
-                assignment.getShiftAssignmentId(),
-                assignment.getEmployeeId(),
+                assignment == null ? null : assignment.getShiftAssignmentId(),
+                employee == null ? null : employee.getEmployeeId(),
                 employee == null ? null : employee.getEmployeeCode(),
                 employeeName(employee),
-                assignment.getShiftId(),
+                shiftId,
                 shift == null ? null : shift.getShiftCode(),
                 shift == null ? null : shift.getShiftName(),
                 shift == null ? null : shift.getStartTime(),
                 shift == null ? null : shift.getEndTime(),
                 overnight,
-                assignment.getEffectiveFrom(),
-                assignment.getEffectiveTo(),
-                assignment.getAssignedBy(),
-                assignment.getChangeReason(),
+                assignment == null ? null : assignment.getEffectiveFrom(),
+                assignment == null ? null : assignment.getEffectiveTo(),
+                assignment == null ? null : assignment.getAssignedBy(),
+                assignment == null ? null : assignment.getChangeReason(),
                 asOfDate,
                 endsAtLocal,
-                overnight);
+                overnight,
+                swapApplied,
+                swapApplied && counterpart != null ? counterpart.getEmployeeId() : null,
+                swapApplied ? employeeName(counterpart) : null);
     }
 
     public static String employeeName(Employee employee) {

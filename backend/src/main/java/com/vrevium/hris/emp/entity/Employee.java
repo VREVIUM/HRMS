@@ -81,6 +81,13 @@ public class Employee extends BaseTenantEntity {
     @Column(name = "employment_status", nullable = false, length = 20)
     private String employmentStatus;
 
+    /** WF-EMP-004: stored probation and confirmation dates. */
+    @Column(name = "probation_end_date")
+    private LocalDate probationEndDate;
+
+    @Column(name = "confirmation_date")
+    private LocalDate confirmationDate;
+
     @Column(name = "qualification", length = 200)
     private String qualification;
 
@@ -189,6 +196,24 @@ public class Employee extends BaseTenantEntity {
     public void changeEmploymentStatus(String employmentStatus, UUID actorId) {
         this.employmentStatus = employmentStatus;
         touch(actorId);
+    }
+
+    public void scheduleProbationEnd(LocalDate probationEndDate, UUID actorId) {
+        this.probationEndDate = probationEndDate;
+        touch(actorId);
+    }
+
+    public void confirmProbation(LocalDate confirmationDate, UUID actorId) {
+        this.confirmationDate = confirmationDate;
+        touch(actorId);
+    }
+
+    public LocalDate getProbationEndDate() {
+        return probationEndDate;
+    }
+
+    public LocalDate getConfirmationDate() {
+        return confirmationDate;
     }
 
     public void linkTenantUser(UUID tenantUserId, UUID actorId) {

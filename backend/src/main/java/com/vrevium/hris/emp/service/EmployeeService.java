@@ -11,6 +11,8 @@ import com.vrevium.hris.emp.entity.Employee;
 import com.vrevium.hris.emp.repository.EmployeeRepository;
 import com.vrevium.hris.emp.validation.EmpValidation;
 import com.vrevium.hris.exception.BusinessException;
+import jakarta.persistence.EntityManager;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.vrevium.hris.org.repository.DepartmentRepository;
 import com.vrevium.hris.org.repository.DesignationRepository;
 import com.vrevium.hris.org.repository.EmploymentTypeRepository;
@@ -54,7 +56,11 @@ public class EmployeeService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final AuditService auditService;
+    private final com.vrevium.hris.platform.service.TenantSubscriptionService subscriptionService;
     private final int joiningLookaheadDays;
+
+    @Autowired
+    private EntityManager entityManager;
 
     public EmployeeService(
             EmployeeRepository employeeRepository,
@@ -72,6 +78,7 @@ public class EmployeeService {
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
             AuditService auditService,
+            com.vrevium.hris.platform.service.TenantSubscriptionService subscriptionService,
             @Value("${app.employee.date-of-joining-lookahead-days:30}") int joiningLookaheadDays) {
         this.employeeRepository = employeeRepository;
         this.departmentRepository = departmentRepository;
@@ -88,6 +95,7 @@ public class EmployeeService {
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
         this.auditService = auditService;
+        this.subscriptionService = subscriptionService;
         this.joiningLookaheadDays = joiningLookaheadDays;
     }
 
@@ -210,6 +218,7 @@ public class EmployeeService {
         EmpValidation.validateJoiningDate(request.dateOfJoining(), joiningLookaheadDays);
 
         return transactionCallback.executeInTenant(tenantId, () -> {
+            subscriptionService.requireCapacity(tenantId, "MAX_EMPLOYEES");
             String officialEmail = EmpValidation.normalizeEmail(request.officialEmail());
             if (officialEmail == null) {
                 throw OrgValidation.validationError("Official email is required");
@@ -254,6 +263,9 @@ public class EmployeeService {
                     EmpValidation.normalizeOptional(request.profilePhotoUrl()),
                     actorId);
 
+            employee.scheduleProbationEnd(
+                    probationEndDateFor(request.dateOfJoining(), request.employmentTypeId()),
+                    actorId);
             employeeRepository.saveAndFlush(employee);
             orgChartRefresher.refresh();
             auditService.record("EMPLOYEE_CREATED", "EMPLOYEE", employee.getEmployeeId(),
@@ -309,6 +321,11 @@ public class EmployeeService {
                     EmpValidation.normalizeOptional(request.profilePhotoUrl()),
                     actorId);
 
+            if (employee.getConfirmationDate() == null) {
+                employee.scheduleProbationEnd(
+                        probationEndDateFor(request.dateOfJoining(), request.employmentTypeId()),
+                        actorId);
+            }
             employeeRepository.saveAndFlush(employee);
             orgChartRefresher.refresh();
             historyRecorder.recordChanges(before, employee, actorId);
@@ -342,6 +359,12 @@ public class EmployeeService {
                     "EMPLOYEE",
                     employee.getEmployeeId(),
                     Map.of("employmentStatus", requestedStatus));
+            // WF-AUTH-003 / WF-EMP-003: deactivation and termination cut off
+            // login access in the same transaction.
+            if (Employee.STATUS_INACTIVE.equals(requestedStatus)
+                    || Employee.STATUS_TERMINATED.equals(requestedStatus)) {
+                revokeLoginAccess(tenantId, employee, actorId);
+            }
             return assembler.toDetail(employee);
         });
     }
@@ -355,10 +378,43 @@ public class EmployeeService {
             employee.softDelete(actorId);
             employeeRepository.saveAndFlush(employee);
             orgChartRefresher.refresh();
-            auditService.record("EMPLOYEE_DEACTIVATED", "EMPLOYEE", employee.getEmployeeId(),
+            // WF-EMP-005: soft deleting an employee also removes login access
+            // and uses a distinct audit action.
+            revokeLoginAccess(tenantId, employee, actorId);
+            auditService.record("EMPLOYEE_DELETED", "EMPLOYEE", employee.getEmployeeId(),
                     Map.of("employmentStatus", employee.getEmploymentStatus()));
             return null;
         });
+    }
+
+    private void revokeLoginAccess(UUID tenantId, Employee employee, UUID actorId) {
+        UUID tenantUserId = employee.getTenantUserId();
+        if (tenantUserId == null) {
+            return;
+        }
+        entityManager.createNativeQuery("""
+                UPDATE vrmhr_tenant.tenant_users
+                   SET is_active = FALSE, is_deleted = TRUE, status = 0,
+                       deleted_by = ?3, deleted_at = CURRENT_TIMESTAMP,
+                       updated_by = ?3, updated_at = CURRENT_TIMESTAMP,
+                       row_version = row_version + 1
+                 WHERE tenant_id = ?1 AND tenant_user_id = ?2
+                """)
+                .setParameter(1, tenantId)
+                .setParameter(2, tenantUserId)
+                .setParameter(3, actorId)
+                .executeUpdate();
+        entityManager.createNativeQuery("""
+                UPDATE vrmhr_auth.auth_refresh_tokens
+                   SET revoked_at = CURRENT_TIMESTAMP
+                 WHERE tenant_id = ?1 AND tenant_user_id = ?2
+                   AND revoked_at IS NULL
+                """)
+                .setParameter(1, tenantId)
+                .setParameter(2, tenantUserId)
+                .executeUpdate();
+        employee.clearTenantUser(actorId);
+        employeeRepository.saveAndFlush(employee);
     }
 
     private void validateReferences(
@@ -460,6 +516,18 @@ public class EmployeeService {
         }
         String[] parts = normalized.split("\\s+", 2);
         return new String[]{parts[0], parts.length > 1 ? parts[1] : ""};
+    }
+
+    private LocalDate probationEndDateFor(LocalDate dateOfJoining, UUID employmentTypeId) {
+        if (employmentTypeId == null || dateOfJoining == null) {
+            return null;
+        }
+        com.vrevium.hris.org.entity.EmploymentType type = employmentTypeRepository
+                .findActiveById(employmentTypeId).orElse(null);
+        if (type == null || type.getProbationPeriodMonths() <= 0) {
+            return null;
+        }
+        return dateOfJoining.plusMonths(type.getProbationPeriodMonths());
     }
 
     private String normalizeCodeOrNull(String value) {

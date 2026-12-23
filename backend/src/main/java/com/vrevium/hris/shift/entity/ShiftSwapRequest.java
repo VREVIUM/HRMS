@@ -15,10 +15,16 @@ import java.util.UUID;
 @Table(name = "shift_swap_requests", schema = "vrmhr_shift")
 public class ShiftSwapRequest extends BaseTenantEntity {
 
+    public static final String STATUS_AWAITING_TARGET_CONSENT = "AWAITING_TARGET_CONSENT";
     public static final String STATUS_PENDING = "PENDING";
     public static final String STATUS_APPROVED = "APPROVED";
     public static final String STATUS_REJECTED = "REJECTED";
+    public static final String STATUS_DECLINED = "DECLINED";
     public static final String STATUS_CANCELLED = "CANCELLED";
+
+    public static final String CONSENT_PENDING = "PENDING";
+    public static final String CONSENT_ACCEPTED = "ACCEPTED";
+    public static final String CONSENT_DECLINED = "DECLINED";
 
     @Id
     @Column(name = "swap_request_id", nullable = false, updatable = false)
@@ -57,6 +63,18 @@ public class ShiftSwapRequest extends BaseTenantEntity {
     @Column(name = "review_remarks")
     private String reviewRemarks;
 
+    @Column(name = "consent_status", nullable = false, length = 20)
+    private String consentStatus;
+
+    @Column(name = "consent_recorded_by")
+    private UUID consentRecordedBy;
+
+    @Column(name = "consent_recorded_at")
+    private Instant consentRecordedAt;
+
+    @Column(name = "consent_remarks")
+    private String consentRemarks;
+
     protected ShiftSwapRequest() {
     }
 
@@ -77,8 +95,23 @@ public class ShiftSwapRequest extends BaseTenantEntity {
         this.targetAssignmentId = targetAssignmentId;
         this.swapDate = swapDate;
         this.reason = reason;
-        this.requestStatus = STATUS_PENDING;
+        this.requestStatus = STATUS_AWAITING_TARGET_CONSENT;
         this.requestedAt = Instant.now();
+        this.consentStatus = CONSENT_PENDING;
+    }
+
+    /**
+     * WF-SHIFT-001: the target employee accepts or declines the swap. Accepting
+     * opens the request for manager/HR review; declining closes it.
+     */
+    public void recordConsent(boolean accepted, UUID targetActorId, String remarks, UUID actorId) {
+        Instant now = Instant.now();
+        this.consentStatus = accepted ? CONSENT_ACCEPTED : CONSENT_DECLINED;
+        this.consentRecordedBy = targetActorId;
+        this.consentRecordedAt = now;
+        this.consentRemarks = remarks;
+        this.requestStatus = accepted ? STATUS_PENDING : STATUS_DECLINED;
+        touch(actorId);
     }
 
     public void approve(UUID reviewerId, String remarks, UUID actorId) {
@@ -149,5 +182,21 @@ public class ShiftSwapRequest extends BaseTenantEntity {
 
     public String getReviewRemarks() {
         return reviewRemarks;
+    }
+
+    public String getConsentStatus() {
+        return consentStatus;
+    }
+
+    public UUID getConsentRecordedBy() {
+        return consentRecordedBy;
+    }
+
+    public Instant getConsentRecordedAt() {
+        return consentRecordedAt;
+    }
+
+    public String getConsentRemarks() {
+        return consentRemarks;
     }
 }

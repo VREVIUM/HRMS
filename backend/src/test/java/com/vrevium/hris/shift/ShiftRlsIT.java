@@ -49,7 +49,9 @@ class ShiftRlsIT extends ShiftITSupport {
                 WHERE n.nspname = 'vrmhr_shift' AND c.relkind = 'r'
                 ORDER BY c.relname
                 """);
-        assertThat(tables).hasSize(6);
+        // shifts, working days, assignments, rotation patterns/assignments,
+        // swap requests, swap consent history (V86)
+        assertThat(tables).hasSize(7);
         for (Map<String, Object> table : tables) {
             assertThat(table.get("relrowsecurity")).isEqualTo(true);
             assertThat(table.get("relforcerowsecurity")).isEqualTo(true);
@@ -66,7 +68,7 @@ class ShiftRlsIT extends ShiftITSupport {
                   AND qual LIKE '%current_setting%'
                   AND with_check IS NOT NULL
                 """, Integer.class);
-        assertThat(policies).isEqualTo(6);
+        assertThat(policies).isEqualTo(7);
 
         Boolean btreeGist = owner.queryForObject(
                 "SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'btree_gist')",

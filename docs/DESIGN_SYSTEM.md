@@ -904,6 +904,25 @@ All dropdowns must:
 - Avoid clipping within application layouts.
 - Display only authorized actions.
 
+## 7.8 Organization Tree and Employee Detail Drawer
+
+The organization chart (`/dashboard/organization/chart`) uses a centered tree canvas with CSS connectors:
+
+- Root cards are centered at the top; each generation centers its children under the parent. Multiple roots sit side by side and do not connect.
+- The chart canvas scrolls horizontally inside its card. The page itself must never overflow horizontally, including at 390px.
+- Nodes use a circular avatar (photo when returned, otherwise deterministic two-letter initials), full name, employee code, designation, department, a status badge and a direct-reports count pill.
+- Connector chevrons use `aria-expanded` and labels `Expand reports of <name>` / `Collapse reports of <name>`. Cards open the detail drawer on click or keyboard (Tab, Enter/Space).
+- Search filters by name or employee code, highlights matches, auto-expands ancestors and shows `Showing results for "…"` with a reset action.
+- Loading uses a centered skeleton tree; empty and error states reuse `EmptyState` and `ErrorState`; missing `ORG_CHART_READ` shows the shared access-denied state.
+
+Employee detail drawer:
+
+- Right-side `Drawer` (focus-trapped, Escape/backdrop/close, focus restored to the node card).
+- Shows chart-safe fields immediately (designation, department, reporting manager, direct reports) and fetches `GET /api/v1/employees/{id}` for official email, contact number, work location and joining date.
+- `403` shows a permission note (not an error wall); `404` shows a not-found note; loading shows inline `SkeletonText`; other errors use compact `ErrorState`.
+- `View full profile` is shown only when the viewer holds `EMPLOYEE_READ`.
+- Missing values render as `—`; sensitive fields stay out of the chart list payload.
+
 ---
 
 # 8. MODULE-SPECIFIC DESIGN GUIDELINES

@@ -2,6 +2,8 @@ package com.vrevium.hris.lev.service;
 
 import com.vrevium.hris.att.repository.AttendanceRecordRepository;
 import com.vrevium.hris.audit.service.AuditService;
+import com.vrevium.hris.notif.service.WorkflowNotifier;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.common.dto.PageResponse;
 import com.vrevium.hris.emp.entity.Employee;
@@ -29,6 +31,7 @@ import com.vrevium.hris.lev.repository.LeaveRequestRepository;
 import com.vrevium.hris.lev.repository.LeaveTypeRepository;
 import com.vrevium.hris.lev.validation.LeaveValidation;
 import com.vrevium.hris.observability.HrisMetrics;
+import com.vrevium.hris.org.service.TeamLeadLookup;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -73,6 +76,11 @@ public class LeaveRequestService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final AuditService auditService;
+
+    @Autowired
+    private WorkflowNotifier workflowNotifier;
+    @Autowired
+    private TeamLeadLookup teamLeadLookup;
     private final HrisMetrics metrics;
 
     public LeaveRequestService(
@@ -155,7 +163,9 @@ public class LeaveRequestService {
                     tenantId, plan.policy(), actorId);
             List<LeaveApprovalStage> stages = workflowService.stagesFor(
                     workflow.getWorkflowId());
-            int firstStageOrder = stages.isEmpty() ? 1 : stages.get(0).getStageOrder();
+            // WF-LEAVE-003: skip a first stage that has no resolvable approver;
+            // HR still receives the pending notice when no stage resolves.
+            int firstStageOrder = resolveInitialStageOrder(tenantId, self, stages);
 
             LeaveRequest entity = new LeaveRequest(
                     tenantId,
@@ -178,6 +188,19 @@ public class LeaveRequestService {
                                 "employeeId", self.getEmployeeId(),
                                 "leaveTypeId", type.getLeaveTypeId(),
                                 "totalDays", saved.getTotalDays()));
+                // WF-LEAVE-001/002: notify the applicant and the reviewers in the
+                // same transaction as the request insert.
+                workflowNotifier.notifyEmployee(tenantId, self.getEmployeeId(),
+                        "LEAVE_SUBMITTED", "LEAVE_REQUEST", saved.getLeaveRequestId(),
+                        "/leave/my", Map.of(
+                                "startDate", saved.getStartDate().toString(),
+                                "endDate", saved.getEndDate().toString()));
+                workflowNotifier.notifyReviewers(tenantId, self.getEmployeeId(),
+                        "LEAVE_APPROVAL_PENDING", "LEAVE_REQUEST", saved.getLeaveRequestId(),
+                        "/leave/approvals", Map.of(
+                                "employeeName", employeeName(self.getEmployeeId()),
+                                "startDate", saved.getStartDate().toString(),
+                                "endDate", saved.getEndDate().toString()));
                 return detail(saved, self, type, principal);
             } catch (DataIntegrityViolationException exception) {
                 if (LeaveValidation.isExclusionViolation(exception)
@@ -339,6 +362,12 @@ public class LeaveRequestService {
                         actorId,
                         principal);
                 if (stageResult.detail() != null) {
+                    workflowNotifier.notifyReviewers(tenantId, employee.getEmployeeId(),
+                            "LEAVE_APPROVAL_PENDING", "LEAVE_REQUEST", request.getLeaveRequestId(),
+                            "/leave/approvals", Map.of(
+                                    "employeeName", employeeName(employee.getEmployeeId()),
+                                    "startDate", request.getStartDate().toString(),
+                                    "endDate", request.getEndDate().toString()));
                     return stageResult.detail();
                 }
                 pendingFinalApproval = stageResult.pendingFinalApproval();
@@ -407,6 +436,12 @@ public class LeaveRequestService {
                             "leaveTypeId", saved.getLeaveTypeId(),
                             "totalDays", approvalTotalDays));
             metrics.leaveApproved();
+            workflowNotifier.notifyEmployee(tenantId, employee.getEmployeeId(),
+                    "LEAVE_APPROVED", "LEAVE_REQUEST", saved.getLeaveRequestId(),
+                    "/leave/my", Map.of(
+                            "employeeName", employeeName(employee.getEmployeeId()),
+                            "startDate", saved.getStartDate().toString(),
+                            "endDate", saved.getEndDate().toString()));
             return detail(saved, employee, type, principal);
         });
     }
@@ -427,26 +462,26 @@ public class LeaveRequestService {
             accessGuard.requireRequestReview(employee, principal);
             LeaveType type = typeRepository.findActiveById(request.getLeaveTypeId())
                     .orElse(null);
-            if (type != null) {
-                LeavePolicy policy = policyService.applicablePolicy(
-                        request.getLeaveTypeId(),
-                        employee.getWorkLocationId(),
-                        request.getStartDate());
-                List<LeaveApprovalStage> workflowStages = workflowStagesFor(
-                        request, policy, principal, actorId);
-                if (!workflowStages.isEmpty()) {
-                    int order = request.getCurrentStageOrder() == null
-                            ? workflowStages.get(0).getStageOrder()
-                            : request.getCurrentStageOrder();
-                    List<LeaveApproval> actions = approvalRepository.findForRequest(
-                            request.getLeaveRequestId());
-                    List<LeaveApprovalStage> atOrder = stagesAtOrder(workflowStages, order);
-                    if (actionableStage(atOrder, actions, employee, principal, request) == null) {
-                        throw new BusinessException(
-                                HttpStatus.FORBIDDEN,
-                                "LEAVE_STAGE_NOT_ASSIGNED",
-                                "You are not an approver for the current leave approval stage");
-                    }
+            // WF-LEAVE-006: stage authorization depends only on the request's
+            // workflow, not on whether the leave type is still active.
+            LeavePolicy policy = type == null ? null : policyService.applicablePolicy(
+                    request.getLeaveTypeId(),
+                    employee.getWorkLocationId(),
+                    request.getStartDate());
+            List<LeaveApprovalStage> workflowStages = workflowStagesFor(
+                    request, policy, principal, actorId);
+            if (!workflowStages.isEmpty()) {
+                int order = request.getCurrentStageOrder() == null
+                        ? workflowStages.get(0).getStageOrder()
+                        : request.getCurrentStageOrder();
+                List<LeaveApproval> actions = approvalRepository.findForRequest(
+                        request.getLeaveRequestId());
+                List<LeaveApprovalStage> atOrder = stagesAtOrder(workflowStages, order);
+                if (actionableStage(atOrder, actions, employee, principal, request) == null) {
+                    throw new BusinessException(
+                            HttpStatus.FORBIDDEN,
+                            "LEAVE_STAGE_NOT_ASSIGNED",
+                            "You are not an approver for the current leave approval stage");
                 }
             }
             Instant reviewedAt = Instant.now();
@@ -463,6 +498,13 @@ public class LeaveRequestService {
                     saved.getLeaveRequestId(),
                     Map.of("employeeId", employee.getEmployeeId()));
             metrics.leaveRejected();
+            workflowNotifier.notifyEmployee(tenantId, employee.getEmployeeId(),
+                    "LEAVE_REJECTED", "LEAVE_REQUEST", saved.getLeaveRequestId(),
+                    "/leave/my", Map.of(
+                            "employeeName", employeeName(employee.getEmployeeId()),
+                            "startDate", saved.getStartDate().toString(),
+                            "endDate", saved.getEndDate().toString(),
+                            "reason", reviewRemarks == null ? "" : reviewRemarks));
             return detail(saved, employee, type, principal);
         });
     }
@@ -505,10 +547,43 @@ public class LeaveRequestService {
             auditService.record("LEAVE_CANCELLED", "LEAVE_REQUEST",
                     saved.getLeaveRequestId(),
                     Map.of("employeeId", saved.getEmployeeId()));
+            workflowNotifier.notifyManagersAndHr(tenantId, saved.getEmployeeId(),
+                    "LEAVE_CANCELLED", "LEAVE_REQUEST", saved.getLeaveRequestId(),
+                    "/leave/approvals", Map.of(
+                            "employeeName", employeeName(self.getEmployeeId()),
+                            "startDate", saved.getStartDate().toString(),
+                            "endDate", saved.getEndDate().toString()));
             LeaveType type = typeRepository.findActiveById(saved.getLeaveTypeId())
                     .orElse(null);
             return detail(saved, self, type, principal);
         });
+    }
+
+    /**
+     * WF-DASH-002: true when the caller can act on the request's current
+     * stage now. Used by the manager dashboard so "pending approvals" only
+     * counts requests the manager can actually review.
+     */
+    public boolean isActionableBy(LeaveRequest request, AuthenticatedUser principal) {
+        if (!LeaveRequest.STATUS_PENDING.equals(request.getRequestStatus())
+                || request.getWorkflowId() == null
+                || request.getCurrentStageOrder() == null) {
+            return false;
+        }
+        Employee employee = employeeRepository.findActiveById(request.getEmployeeId())
+                .orElse(null);
+        if (employee == null) {
+            return false;
+        }
+        List<LeaveApprovalStage> stages = workflowService.stagesFor(request.getWorkflowId());
+        if (stages.isEmpty()) {
+            return false;
+        }
+        List<LeaveApproval> actions = approvalRepository.findForRequest(
+                request.getLeaveRequestId());
+        return actionableStage(
+                stagesAtOrder(stages, request.getCurrentStageOrder()),
+                actions, employee, principal, request) != null;
     }
 
     /**
@@ -527,6 +602,9 @@ public class LeaveRequestService {
             if (!existing.isEmpty()) {
                 return existing;
             }
+        }
+        if (policy == null) {
+            return List.of();
         }
         LeaveApprovalWorkflow workflow = workflowService.ensureDefaultWorkflow(
                 request.getTenantId(), policy, actorId);
@@ -725,6 +803,10 @@ public class LeaveRequestService {
                 }
                 yield skipLevelId.equals(actorEmployeeId);
             }
+            case LeaveApprovalStage.APPROVER_TEAM_LEAD ->
+                    actorEmployeeId != null
+                            && teamLeadLookup.isLeadOf(employee.getTenantId(),
+                                    actorEmployeeId, employee.getEmployeeId());
             case LeaveApprovalStage.APPROVER_HR -> isHrApprover(principal);
             case LeaveApprovalStage.APPROVER_DESIGNATION -> {
                 String designationId = stage.getApproverConfig() == null
@@ -761,6 +843,62 @@ public class LeaveRequestService {
                 yield byEmployee || byRole;
             }
             default -> false;
+        };
+    }
+
+    /**
+     * WF-LEAVE-003: first stage order that has a resolvable approver. Returns
+     * the first stage order when nothing resolves so HR still sees the request.
+     */
+    private int resolveInitialStageOrder(
+            UUID tenantId, Employee employee, List<LeaveApprovalStage> stages) {
+        if (stages.isEmpty()) {
+            return 1;
+        }
+        List<Integer> orders = stages.stream()
+                .map(LeaveApprovalStage::getStageOrder)
+                .distinct()
+                .sorted()
+                .toList();
+        for (int order : orders) {
+            if (stagesAtOrder(stages, order).stream()
+                    .anyMatch(stage -> hasResolvedApprover(tenantId, stage, employee))) {
+                return order;
+            }
+        }
+        return stages.get(0).getStageOrder();
+    }
+
+    private boolean hasResolvedApprover(
+            UUID tenantId, LeaveApprovalStage stage, Employee employee) {
+        return switch (stage.getApproverType()) {
+            case LeaveApprovalStage.APPROVER_MANAGER ->
+                    employee.getReportingManagerId() != null;
+            case LeaveApprovalStage.APPROVER_SKIP_LEVEL -> {
+                UUID managerId = employee.getReportingManagerId();
+                yield managerId != null && employeeRepository.findActiveById(managerId)
+                        .map(Employee::getReportingManagerId)
+                        .isPresent();
+            }
+            case LeaveApprovalStage.APPROVER_TEAM_LEAD ->
+                    !teamLeadLookup.leadEmployeeIds(tenantId, employee.getEmployeeId()).isEmpty();
+            case LeaveApprovalStage.APPROVER_HR -> true;
+            case LeaveApprovalStage.APPROVER_DESIGNATION -> stage.getApproverConfig() != null
+                    && stage.getApproverConfig().path("designationId").asText(null) != null;
+            case LeaveApprovalStage.APPROVER_USER_GROUP -> {
+                var config = stage.getApproverConfig();
+                if (config == null) {
+                    yield false;
+                }
+                boolean hasEmployees = config.has("employeeIds")
+                        && config.get("employeeIds").isArray()
+                        && !config.get("employeeIds").isEmpty();
+                boolean hasRoles = config.has("roles")
+                        && config.get("roles").isArray()
+                        && !config.get("roles").isEmpty();
+                yield hasEmployees || hasRoles;
+            }
+            default -> true;
         };
     }
 
@@ -967,14 +1105,18 @@ public class LeaveRequestService {
             Employee employee,
             LeaveType type,
             AuthenticatedUser principal) {
+        Integer workflowVersion = request.getWorkflowId() == null
+                ? null : workflowService.versionFor(request.getWorkflowId());
         if (!LeaveRequest.STATUS_PENDING.equals(request.getRequestStatus())
                 || request.getWorkflowId() == null) {
-            return LeaveMapper.toResponse(request, employee, type);
+            return LeaveMapper.toResponse(request, employee, type,
+                    null, null, false, workflowVersion);
         }
         List<LeaveApprovalStage> stages = workflowService.stagesFor(
                 request.getWorkflowId());
         if (stages.isEmpty()) {
-            return LeaveMapper.toResponse(request, employee, type);
+            return LeaveMapper.toResponse(request, employee, type,
+                    null, null, false, workflowVersion);
         }
         int order = request.getCurrentStageOrder() == null
                 ? stages.get(0).getStageOrder()
@@ -998,7 +1140,8 @@ public class LeaveRequestService {
                 type,
                 stage.getStageName(),
                 approverLabel(stage, employee),
-                canReview);
+                canReview,
+                workflowVersion);
     }
 
     private String approverLabel(LeaveApprovalStage stage, Employee employee) {
@@ -1014,6 +1157,12 @@ public class LeaveRequestService {
                                     employee.getReportingManagerId())
                                     .map(Employee::getReportingManagerId)
                                     .orElse(null));
+            case LeaveApprovalStage.APPROVER_TEAM_LEAD -> teamLeadLookup
+                    .leadEmployeeIds(employee.getTenantId(), employee.getEmployeeId())
+                    .stream()
+                    .findFirst()
+                    .map(this::employeeName)
+                    .orElse("Team lead");
             case LeaveApprovalStage.APPROVER_HR -> "HR Administrator";
             case LeaveApprovalStage.APPROVER_DESIGNATION -> "Assigned designation";
             default -> stage.getStageName();

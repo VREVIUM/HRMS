@@ -2,6 +2,7 @@ package com.vrevium.hris.platform.controller;
 
 import com.vrevium.hris.common.dto.PageResponse;
 import com.vrevium.hris.platform.dto.PlatformTenantSummary;
+import com.vrevium.hris.platform.dto.TenantStatusHistoryResponse;
 import com.vrevium.hris.platform.dto.TenantStatusUpdateRequest;
 import com.vrevium.hris.platform.service.PlatformTenantService;
 import com.vrevium.hris.security.AuthenticatedUser;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -41,6 +43,11 @@ public class PlatformTenantController {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         return PageResponse.from(platformTenantService.listTenants(
                 PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.ASC, "createdAt"))));
+    }
+
+    @GetMapping("/{tenantId}/status-history")
+    public List<TenantStatusHistoryResponse> statusHistory(@PathVariable UUID tenantId) {
+        return platformTenantService.statusHistory(tenantId);
     }
 
     @PatchMapping("/{tenantId}/status")

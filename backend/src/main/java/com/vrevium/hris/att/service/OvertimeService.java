@@ -36,6 +36,7 @@ public class OvertimeService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final AuditService auditService;
+    private final AttendanceAccessGuard accessGuard;
 
     public OvertimeService(
             OvertimePolicyRepository policyRepository,
@@ -43,13 +44,15 @@ public class OvertimeService {
             EmployeeRepository employeeRepository,
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
-            AuditService auditService) {
+            AuditService auditService,
+            AttendanceAccessGuard accessGuard) {
         this.policyRepository = policyRepository;
         this.entryRepository = entryRepository;
         this.employeeRepository = employeeRepository;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
         this.auditService = auditService;
+        this.accessGuard = accessGuard;
     }
 
     public OvertimePolicyResponse currentPolicy(AuthenticatedUser principal) {
@@ -136,6 +139,9 @@ public class OvertimeService {
         return transactionCallback.executeInTenant(tenantId, () -> {
             OvertimeEntry entry = entryRepository.findActiveByIdForUpdate(entryId)
                     .orElseThrow(() -> AttendanceValidation.notFound("Overtime entry"));
+            Employee target = employeeRepository.findActiveById(entry.getEmployeeId())
+                    .orElse(null);
+            accessGuard.requireOvertimeReview(target, principal);
             if (!OvertimeEntry.STATUS_PENDING.equals(entry.getApprovalStatus())) {
                 throw new BusinessException(
                         HttpStatus.CONFLICT,

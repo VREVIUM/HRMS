@@ -366,6 +366,34 @@ class Phase12OrgHrIT extends Phase9ITSupport {
     }
 
     @Test
+    void probationDatesAreStoredOnEmployee() {
+        Session admin = registerAndLogin("p12-probation");
+        String typeId = createMaster(admin, "/api/v1/org/employment-types", "employmentTypeId",
+                Map.of("employmentTypeCode", "PROB", "employmentTypeName", "Probationary",
+                        "probationPeriodMonths", 3));
+        LocalDate joining = LocalDate.now().minusMonths(1);
+        String email = "prob-" + admin.slug() + "@example.com";
+        ResponseEntity<JsonNode> created = exchange(HttpMethod.POST, "/api/v1/employees",
+                Map.of("firstName", "Pia", "lastName", "Probation",
+                        "officialEmail", email, "dateOfJoining", joining.toString(),
+                        "contactNumber", "+91 90000 00000", "employmentTypeId", typeId),
+                admin.token());
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        String employeeId = created.getBody().get("employeeId").asText();
+        assertThat(employeeDetail(admin, employeeId).get("probationEndDate").asText())
+                .isEqualTo(joining.plusMonths(3).toString());
+
+        ResponseEntity<JsonNode> review = exchange(HttpMethod.POST,
+                "/api/v1/employees/" + employeeId + "/probation-review",
+                Map.of("effectiveDate", LocalDate.now().toString(), "remarks", "Confirmed"),
+                admin.token());
+        assertThat(review.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode confirmed = employeeDetail(admin, employeeId);
+        assertThat(confirmed.get("confirmationDate").asText())
+                .isEqualTo(LocalDate.now().toString());
+    }
+
+    @Test
     void lifecycleEventsAreAppendOnlyAndCrossTenantEducationIsHidden() {
         Session admin = registerAndLogin("p12-events");
         String employeeId = createEmployee(
@@ -399,6 +427,75 @@ class Phase12OrgHrIT extends Phase9ITSupport {
         assertThat(exchange(HttpMethod.GET,
                 "/api/v1/employees/" + employeeId + "/lifecycle-events", null, other.token())
                 .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void lifecycleEventsApplyEmployeeMasterChanges() {
+        Session admin = registerAndLogin("p12-lifecycle-effects");
+        String departmentId = createMaster(admin, "/api/v1/org/departments", "departmentId",
+                Map.of("departmentCode", "OPS", "departmentName", "Operations"));
+        String designationId = createMaster(admin, "/api/v1/org/designations", "designationId",
+                Map.of("designationCode", "SE2", "designationName", "Senior Engineer"));
+        String managerId = createEmployee(
+                admin, "mgr-lc-" + admin.slug() + "@example.com", "Maya", "Manager");
+        String employeeId = createEmployee(
+                admin, "emp-lc-" + admin.slug() + "@example.com", "Eli", "Employee");
+
+        // WF-EMP-002: transfer updates department and reporting manager.
+        ResponseEntity<JsonNode> transfer = exchange(HttpMethod.POST,
+                "/api/v1/employees/" + employeeId + "/lifecycle-events",
+                Map.of("eventType", "TRANSFER",
+                        "effectiveDate", LocalDate.now().toString(),
+                        "newValues", Map.of(
+                                "departmentId", departmentId,
+                                "reportingManagerId", managerId)),
+                admin.token());
+        assertThat(transfer.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        JsonNode afterTransfer = employeeDetail(admin, employeeId);
+        assertThat(afterTransfer.get("departmentId").asText()).isEqualTo(departmentId);
+        assertThat(afterTransfer.get("reportingManagerId").asText()).isEqualTo(managerId);
+
+        // Promotion updates the designation.
+        ResponseEntity<JsonNode> promotion = exchange(HttpMethod.POST,
+                "/api/v1/employees/" + employeeId + "/lifecycle-events",
+                Map.of("eventType", "PROMOTION",
+                        "effectiveDate", LocalDate.now().toString(),
+                        "newValues", Map.of("designationId", designationId)),
+                admin.token());
+        assertThat(promotion.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(employeeDetail(admin, employeeId).get("designationId").asText())
+                .isEqualTo(designationId);
+
+        // Self-reporting manager is rejected and leaves the record unchanged.
+        ResponseEntity<JsonNode> invalid = exchange(HttpMethod.POST,
+                "/api/v1/employees/" + employeeId + "/lifecycle-events",
+                Map.of("eventType", "DEMOTION",
+                        "effectiveDate", LocalDate.now().toString(),
+                        "newValues", Map.of("reportingManagerId", employeeId)),
+                admin.token());
+        assertThat(invalid.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(employeeDetail(admin, employeeId).get("reportingManagerId").asText())
+                .isEqualTo(managerId);
+
+        // Rehire: only a terminated employee can be rehired; the status returns to ACTIVE.
+        ResponseEntity<JsonNode> terminate = exchange(HttpMethod.PATCH,
+                "/api/v1/employees/" + employeeId + "/status",
+                Map.of("employmentStatus", "TERMINATED"), admin.token());
+        assertThat(terminate.getStatusCode()).isEqualTo(HttpStatus.OK);
+        ResponseEntity<JsonNode> rehire = exchange(HttpMethod.POST,
+                "/api/v1/employees/" + employeeId + "/lifecycle-events",
+                Map.of("eventType", "REHIRE",
+                        "effectiveDate", LocalDate.now().toString()),
+                admin.token());
+        assertThat(rehire.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(employeeDetail(admin, employeeId).get("employmentStatus").asText())
+                .isEqualTo("ACTIVE");
+        ResponseEntity<JsonNode> rehireAgain = exchange(HttpMethod.POST,
+                "/api/v1/employees/" + employeeId + "/lifecycle-events",
+                Map.of("eventType", "REHIRE",
+                        "effectiveDate", LocalDate.now().plusDays(1).toString()),
+                admin.token());
+        assertThat(rehireAgain.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     private String createMaster(Session session, String path, String idField,

@@ -3,6 +3,7 @@ package com.vrevium.hris.att.service;
 import com.vrevium.hris.emp.entity.Employee;
 import com.vrevium.hris.emp.repository.EmployeeRepository;
 import com.vrevium.hris.exception.BusinessException;
+import com.vrevium.hris.org.service.TeamLeadLookup;
 import com.vrevium.hris.security.AuthenticatedUser;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -27,6 +28,7 @@ import java.util.UUID;
 public class AttendanceAccessGuard {
 
     public static final String READ = "ATTENDANCE_READ";
+    public static final String WRITE = "ATTENDANCE_WRITE";
     public static final String TEAM_READ = "ATTENDANCE_TEAM_READ";
     public static final String SELF_READ = "ATTENDANCE_SELF_READ";
     public static final String REGULARIZATION_READ = "ATTENDANCE_REGULARIZATION_READ";
@@ -36,9 +38,12 @@ public class AttendanceAccessGuard {
     private static final int MAX_CHAIN_DEPTH = 50;
 
     private final EmployeeRepository employeeRepository;
+    private final TeamLeadLookup teamLeadLookup;
 
-    public AttendanceAccessGuard(EmployeeRepository employeeRepository) {
+    public AttendanceAccessGuard(EmployeeRepository employeeRepository,
+                                 TeamLeadLookup teamLeadLookup) {
         this.employeeRepository = employeeRepository;
+        this.teamLeadLookup = teamLeadLookup;
     }
 
     public Employee requireSelf(AuthenticatedUser principal) {
@@ -85,6 +90,14 @@ public class AttendanceAccessGuard {
         if (!hasAuthority(REGULARIZATION_REVIEW)) {
             throw forbidden("You do not have permission to review attendance regularization requests");
         }
+        // WF-ATT-001: never allow self-review, including for HR/Tenant Admin.
+        // Leave approval blocks self-approval the same way.
+        if (isSelf(target, principal)) {
+            throw new BusinessException(
+                    HttpStatus.FORBIDDEN,
+                    "ATTENDANCE_SELF_REVIEW_FORBIDDEN",
+                    "You cannot review your own attendance regularization request");
+        }
         if (hasAuthority(READ)) {
             return;
         }
@@ -92,6 +105,33 @@ public class AttendanceAccessGuard {
             return;
         }
         throw forbidden("You do not have permission to review this employee's regularization requests");
+    }
+
+    /**
+     * WF-ATT-003: overtime review follows the same rule as regularization.
+     * Self-review is always blocked, including for HR/Tenant Admin. A caller
+     * with tenant-wide attendance write (HR/Tenant Admin) may review any other
+     * employee; a manager-level reviewer must appear in the reporting chain or
+     * lead a team that contains the employee.
+     */
+    public void requireOvertimeReview(Employee target, AuthenticatedUser principal) {
+        if (!hasAuthority(WRITE) && !hasAuthority(REGULARIZATION_REVIEW)) {
+            throw forbidden("You do not have permission to review overtime entries");
+        }
+        if (target != null && isSelf(target, principal)) {
+            throw new BusinessException(
+                    HttpStatus.FORBIDDEN,
+                    "ATTENDANCE_SELF_REVIEW_FORBIDDEN",
+                    "You cannot review your own overtime entry");
+        }
+        if (hasAuthority(WRITE)) {
+            return;
+        }
+        if (hasAuthority(REGULARIZATION_REVIEW) && target != null
+                && isManagedBy(target, principal)) {
+            return;
+        }
+        throw forbidden("You do not have permission to review this employee's overtime entries");
     }
 
     /**
@@ -109,6 +149,8 @@ public class AttendanceAccessGuard {
                 .orElseThrow(() -> forbidden("No employee profile is linked to this account"));
         Set<UUID> ids = new HashSet<>();
         collectReports(self.getEmployeeId(), ids, 0);
+        // WF-ORG-002: team scope is the reporting chain plus led-team members.
+        ids.addAll(teamLeadLookup.ledMemberIds(self.getTenantId(), self.getEmployeeId()));
         return ids;
     }
 
@@ -123,6 +165,7 @@ public class AttendanceAccessGuard {
                 .orElseThrow(() -> forbidden("No employee profile is linked to this account"));
         Set<UUID> ids = new HashSet<>();
         collectReports(self.getEmployeeId(), ids, 0);
+        ids.addAll(teamLeadLookup.ledMemberIds(self.getTenantId(), self.getEmployeeId()));
         return ids;
     }
 
@@ -153,6 +196,10 @@ public class AttendanceAccessGuard {
         Employee self = findSelf(principal).orElse(null);
         if (self == null) {
             return false;
+        }
+        if (teamLeadLookup.isLeadOf(self.getTenantId(), self.getEmployeeId(),
+                target.getEmployeeId())) {
+            return true;
         }
         Employee cursor = managerOf(target);
         int depth = 0;

@@ -49,6 +49,24 @@ public class ShiftSwapController {
         return swapService.create(request, principal);
     }
 
+    @PostMapping("/{swapRequestId}/accept")
+    @PreAuthorize("hasAuthority('SHIFT_SWAP_CREATE')")
+    public ShiftSwapResponse accept(
+            @PathVariable UUID swapRequestId,
+            @Valid @RequestBody(required = false) ShiftSwapReviewRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return swapService.recordConsent(swapRequestId, request, principal, true);
+    }
+
+    @PostMapping("/{swapRequestId}/decline")
+    @PreAuthorize("hasAuthority('SHIFT_SWAP_CREATE')")
+    public ShiftSwapResponse decline(
+            @PathVariable UUID swapRequestId,
+            @Valid @RequestBody(required = false) ShiftSwapReviewRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return swapService.recordConsent(swapRequestId, request, principal, false);
+    }
+
     @PostMapping("/{swapRequestId}/approve")
     @PreAuthorize("hasAuthority('SHIFT_SWAP_REVIEW')")
     public ShiftSwapResponse approve(

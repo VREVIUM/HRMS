@@ -61,6 +61,8 @@ export interface EmployeeDetail extends EmployeeSummary {
   employmentTypeName: string | null
   qualification: string | null
   workExperienceYears: number | null
+  probationEndDate?: string | null
+  confirmationDate?: string | null
 }
 
 export interface EmployeeRequest {

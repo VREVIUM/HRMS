@@ -41,6 +41,8 @@ public interface OvertimeEntryRepository extends JpaRepository<OvertimeEntry, UU
             @Param("to") LocalDate to,
             @Param("status") String status);
 
+    long countByApprovalStatusAndIsDeletedFalse(String approvalStatus);
+
     @Query("""
             select count(e) > 0 from OvertimeEntry e
             where e.employeeId = :employeeId

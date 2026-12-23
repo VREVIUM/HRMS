@@ -40,4 +40,6 @@ public interface MissingPunchRepository extends JpaRepository<MissingPunch, UUID
             """)
     boolean existsForEmployeeAndDate(
             @Param("employeeId") UUID employeeId, @Param("date") LocalDate date);
+
+    long countByPunchStatusAndIsDeletedFalse(String punchStatus);
 }

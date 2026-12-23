@@ -68,15 +68,50 @@ export interface RecentActivity {
   referenceType: string | null
 }
 
+export interface EmployeeTrendPoint {
+  /** First day of the month (`YYYY-MM-DD`), tenant-local. */
+  month: string
+  totalEmployees: number
+  activeEmployees: number
+}
+
+export interface DepartmentOverviewItem {
+  departmentId: string
+  departmentName: string
+  employeeCount: number
+}
+
+export interface UpcomingLeave {
+  leaveRequestId: string
+  employeeId: string
+  employeeName: string
+  leaveTypeName: string
+  startDate: string
+  endDate: string
+  status: string
+}
+
 export interface AdminDashboard {
+  /** Tenant-local business date; present even when no section is permitted. */
+  today: string
+  /** Tenant IANA timezone identifier. */
+  timezone: string
   employees: EmployeeTotals | null
   setupProgress: SetupProgress | null
+  newJoinersThisMonth: number | null
+  employeeTrend: EmployeeTrendPoint[] | null
+  departmentOverview: DepartmentOverviewItem[] | null
   attendanceToday: AttendanceToday | null
   attendanceTrend: AttendanceTrendPoint[] | null
   leave: LeaveSummary | null
   leaveByType: LeaveByType[] | null
+  upcomingLeaves: UpcomingLeave[] | null
   upcomingHolidays: UpcomingHoliday[] | null
   pendingRegularizations: number | null
+  pendingOvertime: number | null
+  openMissingPunches: number | null
+  probationDue: number | null
+  openExits: number | null
   recentActivity: RecentActivity[] | null
 }
 

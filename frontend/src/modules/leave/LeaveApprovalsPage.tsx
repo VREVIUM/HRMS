@@ -8,7 +8,8 @@ import { Button } from '../../components/ui/Button'
 import { DataTable, type Column, type DataTableSort } from '../../components/ui/DataTable'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { useToast } from '../../components/ui/toastContext'
-import { approveLeave, fetchLeaveRequests, rejectLeave } from './api'
+import { approveLeave, fetchLeaveRequest, fetchLeaveRequests, rejectLeave } from './api'
+import { ApprovalTimeline } from './ApprovalTimeline'
 import { formatDays, formatLeaveDate, formatLeaveDateTime } from './format'
 import type { LeaveRequest } from './types'
 import { Card } from '../../components/ui/Card'
@@ -38,11 +39,20 @@ export function LeaveApprovalsPage() {
     retry: false,
   })
 
+  const detailQuery = useQuery({
+    queryKey: ['leave-request', 'detail', selected?.leaveRequestId],
+    queryFn: () => fetchLeaveRequest(selected!.leaveRequestId),
+    enabled: selected !== null,
+    retry: false,
+  })
+
   const onSuccess = (text: string) => {
     push({ tone: 'success', title: text })
     setSelected(null)
     setRemarks('')
     queryClient.invalidateQueries({ queryKey: ['leave-requests'] })
+    // Keep the shared dashboard KPI and header notification counts fresh.
+    queryClient.invalidateQueries({ queryKey: ['dashboard', 'admin'] })
   }
 
   const approveMutation = useMutation({
@@ -227,11 +237,21 @@ export function LeaveApprovalsPage() {
                 {selected.currentApproverName
                   ? ` · Awaiting ${selected.currentApproverName}`
                   : ''}
-                {selected.canReview
+                {selected.canReview === true
                   ? '. You can act on this stage as an administrator or assigned approver.'
                   : '. You are not the assigned approver for this stage.'}
               </p>
             )}
+            <div>
+              <h3 className="mb-2 text-sm font-semibold text-text-primary">
+                Approval history
+              </h3>
+              {detailQuery.isLoading ? (
+                <p className="text-sm text-text-secondary">Loading history...</p>
+              ) : (
+                <ApprovalTimeline approvals={detailQuery.data?.approvals} />
+              )}
+            </div>
             <TextAreaField
               label="Review remarks"
               name="reviewRemarks"
@@ -242,7 +262,7 @@ export function LeaveApprovalsPage() {
             <div className="flex flex-wrap gap-3">
               <button
                 type="button"
-                disabled={busy || selected.canReview === false}
+                disabled={busy || selected.canReview !== true}
                 onClick={() => {
                   approveMutation.mutate({
                     requestId: selected.leaveRequestId,
@@ -255,7 +275,7 @@ export function LeaveApprovalsPage() {
               </button>
               <button
                 type="button"
-                disabled={busy || selected.canReview === false}
+                disabled={busy || selected.canReview !== true}
                 onClick={() => {
                   rejectMutation.mutate({
                     requestId: selected.leaveRequestId,

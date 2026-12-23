@@ -14,6 +14,8 @@ import type {
 } from './types'
 
 export const adminDashboardFixture = {
+  today: '2026-12-07',
+  timezone: 'Asia/Kolkata',
   employees: {
     totalEmployees: 40,
     activeEmployees: 36,
@@ -29,6 +31,15 @@ export const adminDashboardFixture = {
     leaveTypes: 3,
     shifts: 2,
   },
+  newJoinersThisMonth: 4,
+  employeeTrend: [
+    { month: '2026-11-01', totalEmployees: 36, activeEmployees: 32 },
+    { month: '2026-12-01', totalEmployees: 40, activeEmployees: 36 },
+  ],
+  departmentOverview: [
+    { departmentId: '00000000-0000-0000-0000-000000000010', departmentName: 'Engineering', employeeCount: 18 },
+    { departmentId: '00000000-0000-0000-0000-000000000011', departmentName: 'Human Resources', employeeCount: 9 },
+  ],
   attendanceToday: {
     date: '2026-12-07',
     present: 30,
@@ -53,6 +64,17 @@ export const adminDashboardFixture = {
       days: 9.5,
     },
   ],
+  upcomingLeaves: [
+    {
+      leaveRequestId: '00000000-0000-0000-0000-000000000020',
+      employeeId: '00000000-0000-0000-0000-000000000002',
+      employeeName: 'Ravi Kumar',
+      leaveTypeName: 'Casual Leave',
+      startDate: '2026-12-08',
+      endDate: '2026-12-09',
+      status: 'APPROVED',
+    },
+  ],
   leave: {
     pendingApprovals: 3,
     approvedThisMonth: 7,
@@ -67,6 +89,10 @@ export const adminDashboardFixture = {
     },
   ],
   pendingRegularizations: 1,
+  pendingOvertime: 1,
+  openMissingPunches: 1,
+  probationDue: 0,
+  openExits: 0,
   recentActivity: [
     {
       eventType: 'EMPLOYEE_CREATED',

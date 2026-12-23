@@ -9,6 +9,7 @@ import com.vrevium.hris.tenant.entity.Tenant;
 import com.vrevium.hris.tenant.repository.TenantRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -75,12 +76,31 @@ public class TenantJobRunner {
     }
 
     private JobRunResult runForTenant(UUID tenantId, TenantJob job, UUID jobRunId) {
-        UUID started = jobRunId != null
-                ? jobRunId
-                : transactionCallback.executeInTenant(tenantId, () ->
-                        jobRunRepository.saveAndFlush(
-                                new JobRun(tenantId, job.name(), JobRun.SYSTEM_ACTOR))
-                                .getJobRunId());
+        UUID createdRunId;
+        if (jobRunId != null) {
+            createdRunId = jobRunId;
+        } else {
+            // WF-SCHED-002: the scheduled path skips a job that already has a
+            // RUNNING row for this tenant instead of overlapping with it.
+            try {
+                createdRunId = transactionCallback.executeInTenant(tenantId, () -> {
+                    if (jobRunRepository.findFirstByTenantIdAndJobNameAndStatus(
+                            tenantId, job.name(), JobRun.STATUS_RUNNING).isPresent()) {
+                        return null;
+                    }
+                    return jobRunRepository.saveAndFlush(
+                            new JobRun(tenantId, job.name(), JobRun.SYSTEM_ACTOR))
+                            .getJobRunId();
+                });
+            } catch (DataIntegrityViolationException race) {
+                createdRunId = null;
+            }
+            if (createdRunId == null) {
+                return new JobRunResult(tenantId, job.name(), JobRun.STATUS_SKIPPED, 0,
+                        "JOB_ALREADY_RUNNING");
+            }
+        }
+        final UUID started = createdRunId;
         try {
             int processed = transactionCallback.executeInTenant(tenantId, () -> {
                 int count = job.execute(tenantId);

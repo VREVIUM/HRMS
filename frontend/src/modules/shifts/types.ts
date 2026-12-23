@@ -62,7 +62,7 @@ export interface ShiftAssignment {
 }
 
 export interface CurrentShift {
-  shiftAssignmentId: string
+  shiftAssignmentId: string | null
   employeeId: string
   employeeCode: string | null
   employeeName: string | null
@@ -72,13 +72,16 @@ export interface CurrentShift {
   startTime: string | null
   endTime: string | null
   isOvernight: boolean
-  effectiveFrom: string
+  effectiveFrom: string | null
   effectiveTo: string | null
-  assignedBy: string
+  assignedBy: string | null
   changeReason: string | null
   asOfDate: string
   endsAtLocal: string | null
   endsAtNextDay: boolean
+  swapApplied?: boolean
+  swappedWithEmployeeId?: string | null
+  swappedWithName?: string | null
 }
 
 export interface MyShift {
@@ -148,7 +151,15 @@ export interface RotationAssignmentRequest {
   changeReason?: string | null
 }
 
-export type SwapStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
+export type SwapStatus =
+  | 'AWAITING_TARGET_CONSENT'
+  | 'PENDING'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'DECLINED'
+  | 'CANCELLED'
+
+export type SwapConsentStatus = 'PENDING' | 'ACCEPTED' | 'DECLINED'
 
 export interface ShiftSwap {
   swapRequestId: string
@@ -167,4 +178,8 @@ export interface ShiftSwap {
   reviewedBy: string | null
   reviewedAt: string | null
   reviewRemarks: string | null
+  consentStatus: SwapConsentStatus
+  consentRecordedBy: string | null
+  consentRecordedAt: string | null
+  consentRemarks: string | null
 }

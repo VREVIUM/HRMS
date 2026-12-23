@@ -132,9 +132,15 @@ Response `201 Created`:
 {
   "tenantId": "uuid",
   "slug": "string",
-  "tenantAdminEmail": "string"
+  "tenantAdminEmail": "string",
+  "verificationEmailStatus": "SENT"
 }
 ```
+
+`verificationEmailStatus` is `SENT` when a verification email was sent,
+`FAILED` when sending it failed (registration still succeeds; the user can
+call `POST /api/v1/auth/resend-verification`), or `NOT_REQUIRED` when the
+environment does not require email verification.
 
 Error responses:
 
@@ -173,11 +179,14 @@ body.
 | POST | `/api/v1/auth/logout` | Refresh cookie (optional) | `204 No Content` |
 | GET | `/api/v1/auth/me` | Bearer token | `200 OK` |
 | POST | `/api/v1/auth/verify-email` | Public (token in body) | `204 No Content` |
+| POST | `/api/v1/auth/resend-verification` | Public | `202 Accepted` |
+| POST | `/api/v1/auth/unlock` | Bearer token (`EMPLOYEE_PROVISION_USER`) | `204 No Content` |
 | POST | `/api/v1/auth/forgot-password` | Public | `202 Accepted` |
 | POST | `/api/v1/auth/reset-password` | Public (token in body) | `204 No Content` |
 
 Public paths are limited to registration, login, refresh, forgot-password,
-reset-password, verify-email, `/api/v1/health`, `/actuator/health`, and (dev
+reset-password, verify-email, resend-verification, `/api/v1/health`,
+`/actuator/health`, and (dev
 only) Actuator info, OpenAPI, Swagger UI, and the email-capture endpoint. All
 other `/api/v1/**` paths require a valid access token.
 
@@ -223,6 +232,14 @@ access tokens are short-lived and require a new login after 15 minutes.
 Login is locked after **5 failed attempts in 15 minutes**. The lock lasts 30
 minutes and is keyed by normalized email; IP addresses are recorded for audit
 only. A successful login resets the failure window.
+
+Auth events are written to the audit log (V90): `AUTH_LOGIN_SUCCESS`,
+`AUTH_LOGIN_FAILED`, `AUTH_LOCKED`, `AUTH_LOGOUT`, `AUTH_PASSWORD_RESET_REQUESTED`,
+`AUTH_PASSWORD_RESET`, `AUTH_EMAIL_VERIFIED`, and
+`AUTH_EMAIL_VERIFICATION_RESENT`. Tenant-user events are tenant-scoped and
+appear in `GET /audit/events`; events for unknown accounts and platform admins
+are platform-scoped and appear in `GET /platform/audit/events`. Metadata holds
+the reason and a keyed identifier hash, never the readable email address.
 
 | Status | Error Code | Meaning |
 |--------|------------|---------|
@@ -298,6 +315,43 @@ hours. Invalid, expired, or already-used tokens return `400 INVALID_TOKEN`.
 When `app.email.verification-required=false` in dev, registration creates the
 administrator already verified and no verification token is issued, so this
 endpoint is not needed for the initial login.
+
+#### Resend Verification
+
+**POST** `/api/v1/auth/resend-verification`
+
+```json
+{
+  "email": "admin@acme.example"
+}
+```
+
+Always returns `202 Accepted`, whether or not the account exists or is already
+verified, to prevent account enumeration. For an active, unverified tenant
+user, a new single-use verification token is created (24-hour expiry) and a
+fresh verification email is sent through the existing email abstraction. A
+second request for the same address inside a 60-second cooldown is silently
+ignored (still `202`). Email delivery failures do not change the response;
+the tenant user can request again after the cooldown.
+
+#### Unlock Account
+
+**POST** `/api/v1/auth/unlock`
+
+Requires a tenant bearer token with `EMPLOYEE_PROVISION_USER` (HR Admin or
+Tenant Admin). Body:
+
+```json
+{
+  "email": "admin@acme.example"
+}
+```
+
+Always returns `204 No Content`. For a login in the caller's tenant, the stored
+login attempts for that address are removed, which ends the 30-minute lockout
+immediately, and the action is audited as `AUTH_UNLOCKED`. Unknown addresses
+and addresses in other tenants are a silent no-op (no enumeration, no
+cross-tenant effect).
 
 #### Forgot Password
 
@@ -484,7 +538,10 @@ against cycles up to 50 levels. Department deletion is rejected with
 
 Designation payload: `designationCode`, `designationName`, optional
 `description`. Employment type payload: `employmentTypeCode`,
-`employmentTypeName`, optional `description`.
+`employmentTypeName`, optional `description`, optional `probationPeriodMonths`
+(0–24, default 0), and optional `autoConfirmEnabled` (requires probation months
+above 0). Employment type responses return `probationPeriodMonths` and
+`autoConfirmEnabled`.
 
 Branch payload: `branchCode`, `branchName`, address fields, optional `pinCode`
 (six digits, cannot start with 0), two-letter `country`, and `timezone`.
@@ -1060,6 +1117,10 @@ the deferred HR revoke flow and is not written by Phase 7 endpoints. History row
 are append-only; the database rejects `UPDATE` and `DELETE` (D-37). Manual entry,
 correction, regularization approval, leave approval, and self
 check-in/check-out write history in the same transaction as the record change.
+Self-service check-in and check-out are recorded in the append-only attendance
+history only and are intentionally not written to the audit log (WF-ATT-006).
+The audit log covers corrections, manual entries, regularizations, and period
+locks, which are the supervisory actions that need an audit trail.
 
 ### Attendance Regularization
 
@@ -1439,8 +1500,9 @@ Preview response:
 
 Request list scoping: a self-only reader sees own requests, `LEAVE_REQUEST_READ`
 sees the whole tenant, and `LEAVE_REQUEST_READ_TEAM` sees direct and indirect
-reports. When `employeeId` is supplied, the caller must hold object access to
-that employee. The `status` filter accepts `PENDING`, `APPROVED`, `REJECTED`, or
+reports plus the members of the teams the caller leads (`org_teams`,
+`org_team_members`; WF-ORG-002, WF-LEAVE-003). When `employeeId` is supplied,
+the caller must hold object access to that employee. The `status` filter accepts `PENDING`, `APPROVED`, `REJECTED`, or
 `CANCELLED`. List sorting is `appliedAt DESC, createdAt DESC`. Request detail
 wraps the request and its approval trail:
 
@@ -1721,14 +1783,24 @@ means "not permitted" and never "no data".
 
 | Section | Fields | Gated by |
 |---------|--------|----------|
+| `today` | Tenant-local business date (`YYYY-MM-DD`) | Always present |
+| `timezone` | Tenant IANA timezone identifier | Always present |
 | `employees` | `totalEmployees`, `activeEmployees`, `inactiveEmployees`, `onNoticeEmployees`, `terminatedEmployees` | `EMPLOYEE_READ` |
 | `setupProgress` | `employees`, `departments`, `designations`, `workLocations`, `leaveTypes`, `shifts` | `EMPLOYEE_READ` |
+| `newJoinersThisMonth` | Count of non-deleted employees whose joining date falls in the current tenant-local month | `EMPLOYEE_READ` |
+| `employeeTrend` | Twelve monthly entries (oldest first) of `month`, `totalEmployees`, `activeEmployees` | `EMPLOYEE_READ` |
+| `departmentOverview` | Up to six entries of `departmentId`, `departmentName`, `employeeCount` | `EMPLOYEE_READ` |
 | `attendanceToday` | `date`, `present`, `workFromHome`, `halfDays`, `absent`, `onLeave`, `weeklyOff`, `holiday`, `notMarked` | `ATTENDANCE_READ` |
 | `attendanceTrend` | Seven entries of `date`, `present`, `absent`, `onLeave`, `notMarked` | `ATTENDANCE_READ` |
 | `leave` | `pendingApprovals`, `approvedThisMonth`, `employeesOnLeaveToday` | `LEAVE_REQUEST_READ` |
 | `leaveByType` | `leaveTypeId`, `leaveTypeCode`, `leaveTypeName`, `requests`, `days` | `LEAVE_REQUEST_READ` |
+| `upcomingLeaves` | Up to five upcoming or ongoing `PENDING`/`APPROVED` requests: `leaveRequestId`, `employeeId`, `employeeName`, `leaveTypeName`, `startDate`, `endDate`, `status` | `LEAVE_REQUEST_READ` |
 | `upcomingHolidays` | `holidayDate`, `holidayName`, `applicableWorkLocationId`, `applicableWorkLocationName` | `ATTENDANCE_READ` |
 | `pendingRegularizations` | Count | `ATTENDANCE_REGULARIZATION_READ` |
+| `pendingOvertime` | Count of pending overtime entries | `ATTENDANCE_READ` |
+| `openMissingPunches` | Count of auto-detected missing punches | `ATTENDANCE_READ` |
+| `probationDue` | Count of active unconfirmed employees with probation ending within 30 days | `EMPLOYEE_READ` |
+| `openExits` | Count of exit processes with clearance not complete | `EMPLOYEE_READ` |
 | `recentActivity` | `eventType`, `occurredAt`, `actorUserId`, `actorName`, `summary`, `referenceId`, `referenceType` | `EMPLOYEE_READ` |
 
 `attendanceToday` reports the same status set on every dashboard: `present`,
@@ -1752,6 +1824,21 @@ dedicated append-only audit log (`vrmhr_audit.audit_events`), newest first,
 capped at 20 events; actor display names are batch-loaded (D-50 delivered in
 Phase 9). The actor name plus `entityType`/`entityId` are what the client uses
 to render a human phrase and a link to the referenced record (DASH-012).
+
+`today` and `timezone` are always returned so the welcome header shows the
+organisation's own local date and clock, never the browser default.
+`newJoinersThisMonth` counts employees that joined in the current tenant-local
+month. `employeeTrend` has twelve monthly points ending in the current month;
+`totalEmployees` is the cumulative count of non-deleted employees whose joining
+date is on or before the month end, and `activeEmployees` is the subset of those
+whose current employment status is `ACTIVE` (historical status transitions are
+not stored, so the active series reflects current status by joining date).
+`departmentOverview` returns up to six tenant departments ordered by employee
+count, including departments with zero employees. `upcomingLeaves` returns up to
+five `PENDING` or `APPROVED` requests whose end date is today or later, ordered
+by start date, joined to the employee name and leave type name. All four
+sections are tenant-scoped and are `null` when the caller lacks the gating
+authority.
 
 `setupProgress` is six scalar counts used only to decide whether the new-tenant
 checklist is complete: employee records, non-deleted departments, non-deleted
@@ -1972,6 +2059,11 @@ only the smallest useful snapshot, and the audit service filters forbidden
 keys as a second line of defence. The table is append-only: no update or delete
 endpoint exists.
 
+**GET** `/api/v1/audit/events/export`
+
+Requires `AUDIT_LOG_READ`. Returns the same filtered tenant feed as a UTF-8 CSV
+attachment (`auditId,occurredAt,actorType,actorUserId,actorName,action,entityType,entityId,requestId,safeMetadata`). It accepts the same `action`, `entityType`, `entityId`, `from`, and `to` filters and caps the export at 5,000 newest rows.
+
 ### Platform Audit
 
 **GET** `/api/v1/platform/audit/events`
@@ -2012,7 +2104,15 @@ revokes all refresh tokens, clears the link, and writes
 `204 No Content`; `409 EMPLOYEE_NOT_PROVISIONED` when no account is linked.
 
 `GET /api/v1/employees/{employeeId}` now includes `tenantUserId` (nullable) and
-`provisioned` (boolean).
+`provisioned` (boolean), `probationEndDate` (nullable) and `confirmationDate`
+(nullable). Employee create/update derive `probationEndDate` from the joining
+date and the employment type probation months when the employee is not yet
+confirmed; the probation review action stores `confirmationDate`. Creating an
+employee does not create a login: the
+employee cannot sign in until an authorized HR user chooses **Provision user**
+on the employee detail page. The User account panel states this directly
+(`No login account. Provision one when the employee should use self-service.`)
+and shows the provisioning action to `EMPLOYEE_PROVISION_USER` holders (WF-EMP-007).
 
 ### Employee Onboarding
 
@@ -2038,13 +2138,16 @@ characters with at least one letter, one digit, and one symbol.
 
 **GET** `/api/v1/scheduler/jobs`
 
-Requires `SCHEDULER_JOB_RUN`. Returns one row for each supported job with the
-caller tenant's most recent run (or `lastRun: null` if it has never run):
+Requires `SCHEDULER_JOB_RUN`. Returns one row for each supported job with a description, its cron
+`schedule`, and the caller tenant's most recent run (or `lastRun: null` if it
+has never run):
 
 ```json
 [
   {
     "jobName": "AUTO_ABSENT_MARKER",
+    "description": "Marks overdue unmarked working days absent.",
+    "schedule": "0 15 2 * * *",
     "lastRun": {
       "jobRunId": "22222222-2222-2222-2222-222222222222",
       "startedAt": "2026-12-08T02:15:00Z",
@@ -2058,7 +2161,8 @@ caller tenant's most recent run (or `lastRun: null` if it has never run):
   { "jobName": "AUDIT_RETENTION", "lastRun": null },
   { "jobName": "LEAVE_CARRY_FORWARD", "lastRun": null },
   { "jobName": "OVERTIME_CALCULATION", "lastRun": null },
-  { "jobName": "MISSING_PUNCH_DETECTION", "lastRun": null }
+  { "jobName": "MISSING_PUNCH_DETECTION", "lastRun": null },
+  { "jobName": "NOTIFICATION_RETRY", "lastRun": null }
 ]
 ```
 
@@ -2076,7 +2180,12 @@ than `AUDIT_RETENTION_DAYS` (GAP-012) and audits the purge as
 controller creates the `sys_job_runs` row with status `RUNNING` and writes
 `SCHEDULER_JOB_TRIGGERED` in the same transaction (DB-004); both carry the same
 `jobRunId`, so an attempt abandoned before dispatch remains visible as
-`RUNNING`. The runner then executes against that row and completes it. Response
+`RUNNING`. The runner then executes against that row and completes it. A
+second trigger (or scheduled dispatch) for the same tenant and job while a
+`RUNNING` row exists is rejected with `409 JOB_ALREADY_RUNNING` (manual trigger)
+or skipped with status `SKIPPED` and `errorMessage = JOB_ALREADY_RUNNING`
+(scheduled path); a partial unique index on `(tenant_id, job_name) WHERE status
+= 'RUNNING'` also enforces this (V89, WF-SCHED-002). Response
 `200 OK`:
 
 ```json
@@ -2321,7 +2430,10 @@ The tenant endpoints resolve the tenant from the JWT only. Response `200 OK` for
 
 `MAX_EMPLOYEES` and `MAX_BRANCHES` are refreshed from live row counts on every
 read; other meters report their stored current value from
-`tenant_feature_usage`.
+`tenant_feature_usage`. These two limits are enforced on create: creating an
+employee or branch beyond the plan limit returns `409 PLAN_LIMIT_REACHED`. An
+unlimited plan (`unlimited: true`, `limitValue: null`) is never blocked. Other
+meters remain informational.
 
 `POST /api/v1/platform/tenants/{tenantId}/subscription` assigns or changes a
 plan (`planCode`, optional `status`, `periodStart`, `periodDays`, `resetUsage`)
@@ -2371,7 +2483,7 @@ tenant-scoped by RLS. A resource in another tenant always resolves to `404 NOT_F
 | PUT | `/org/positions/{id}` | `ORG_POSITION_WRITE` | `FILLED` requires an incumbent |
 | PUT | `/org/positions/{id}/incumbent` | `ORG_POSITION_WRITE` | `{ "employeeId": "…" }`; `null` vacates |
 | DELETE | `/org/positions/{id}` | `ORG_POSITION_WRITE` | Vacate a filled position first |
-| GET | `/org/chart` | `ORG_CHART_READ` | Optional `rootEmployeeId`; tree of `OrgChartNode` |
+| GET | `/org/chart` | `ORG_CHART_READ` | Optional `rootEmployeeId`; tree of `OrgChartNode`. Tenant-wide for callers with `EMPLOYEE_READ` (HR Admin, Tenant Admin). Other callers (for example `MANAGER`) see only their own node, their reporting subtree and the members of the teams they lead; an out-of-scope `rootEmployeeId` returns `404` (WF-ORG-003) |
 | GET | `/employees/{employeeId}/hierarchy?depth=3` | `EMPLOYEE_READ*` | Ancestors and descendants |
 
 ### Employee subresources
@@ -2391,7 +2503,7 @@ tenant-scoped by RLS. A resource in another tenant always resolves to `404 NOT_F
 | POST | `/employees/{id}/statutory-ids/{statutoryIdId}/verify` | `EMPLOYEE_STATUTORY_READ` | |
 | DELETE | `/employees/{id}/statutory-ids/{statutoryIdId}` | `EMPLOYEE_WRITE` | |
 | GET | `/employees/{id}/lifecycle-events` | `EMPLOYEE_READ*`, `EMPLOYEE_LIFECYCLE_READ` | Append-only |
-| POST | `/employees/{id}/lifecycle-events` | `EMPLOYEE_WRITE` | One event per type per effective date |
+| POST | `/employees/{id}/lifecycle-events` | `EMPLOYEE_WRITE` | One event per type per effective date. WF-EMP-002 effects: `TRANSFER` applies `newValues.departmentId`, `workLocationId`, `reportingManagerId`; `PROMOTION`/`DEMOTION` apply `designationId`, `departmentId`, `reportingManagerId`; `REHIRE` returns a `TERMINATED` employee to `ACTIVE` (other statuses get `400 INVALID_STATUS_TRANSITION`). Applied changes are written to employee history and audited under `EMPLOYEE_LIFECYCLE_EVENT_RECORDED` with `appliedEffects` |
 | POST | `/employees/{id}/probation-review` | `EMPLOYEE_WRITE` | Records `CONFIRMATION` |
 | GET | `/employees/{id}/exit` | `EMPLOYEE_READ`, `EMPLOYEE_WRITE` | `404` when no exit exists |
 | POST | `/employees/{id}/exit` | `EMPLOYEE_WRITE` | Creates six clearance items, sets `ON_NOTICE` |
@@ -2435,6 +2547,7 @@ the organization read set and `ORG_CHART_READ`.
 | `STATUTORY_ID_ALREADY_EXISTS` | 409 | Same ID type already active for the employee |
 | `EXIT_ALREADY_INITIATED` | 409 | An open exit process exists |
 | `LIFECYCLE_EVENT_ALREADY_RECORDED` | 409 | Same event type and effective date already recorded |
+| `PLAN_LIMIT_REACHED` | 409 | Creating the employee or branch would exceed the tenant plan limit (`MAX_EMPLOYEES` / `MAX_BRANCHES`) |
 | `NOT_FOUND` | 404 | Unknown resource, or a resource in another tenant |
 
 ## Phase 13 Endpoints
@@ -2449,8 +2562,16 @@ the caller's tenant through RLS; an id from another tenant returns `404`.
 | GET | `/attendance/policies/overtime` | `ATTENDANCE_POLICY_READ` | Current policy or `null` |
 | PUT | `/attendance/policies/overtime` | `ATTENDANCE_POLICY_WRITE` | Caps in minutes and weekday/weekend/holiday multipliers |
 | GET | `/attendance/overtime?employeeId&from&to&status` | `ATTENDANCE_READ` | Entries; both dates are required for a bounded list |
-| POST | `/attendance/overtime/{id}/approve` | `ATTENDANCE_WRITE` | PENDING -> APPROVED |
-| POST | `/attendance/overtime/{id}/reject` | `ATTENDANCE_WRITE` | PENDING -> REJECTED with a reason |
+| POST | `/attendance/overtime/{id}/approve` | `ATTENDANCE_WRITE` or `ATTENDANCE_REGULARIZATION_REVIEW` | PENDING -> APPROVED |
+| POST | `/attendance/overtime/{id}/reject` | `ATTENDANCE_WRITE` or `ATTENDANCE_REGULARIZATION_REVIEW` | PENDING -> REJECTED with a reason |
+
+Overtime review uses the same object scope as regularization review. A caller
+with `ATTENDANCE_WRITE` (HR/Tenant Admin) can review any employee except
+self. A manager-level reviewer (`ATTENDANCE_REGULARIZATION_REVIEW`) can review
+only employees in their reporting chain or led team. The employee who owns the
+overtime entry can never approve or reject it; the attempt returns
+`403 ATTENDANCE_SELF_REVIEW_FORBIDDEN`. The review is audited as
+`OVERTIME_APPROVED` or `OVERTIME_REJECTED`.
 
 ### Missing punches
 
@@ -2464,14 +2585,47 @@ the caller's tenant through RLS; an id from another tenant returns `404`.
 | Method | Path | Permission | Notes |
 | --- | --- | --- | --- |
 | GET | `/leave/policies/{id}/workflow` | `LEAVE_POLICY_READ` | Stages ordered by `stageOrder`; equal order = parallel |
-| PUT | `/leave/policies/{id}/workflow` | `LEAVE_POLICY_WRITE` | Replaces stages, bumps the workflow version |
+| PUT | `/leave/policies/{id}/workflow` | `LEAVE_POLICY_WRITE` | Creates a new workflow version (`version + 1`, new `workflowId`) with the supplied stages and retires the previous version; the previous version's rows and stages are kept for in-flight requests |
 
 Stage fields: `stageOrder`, `stageName`, `approverType`
-(`MANAGER`, `SKIP_LEVEL`, `HR`, `DESIGNATION`, `USER_GROUP`), `approverConfig`,
-`isMandatory`, `escalationHours`, `autoApproveOnEscalation`. A policy created
-with `requiresHrFinalApproval` gets the two-stage manager -> HR default; other
-policies get one manager stage. Requests are deducted from the ledger only when
-the final mandatory stage approves.
+(`MANAGER`, `SKIP_LEVEL`, `HR`, `DESIGNATION`, `USER_GROUP`, `TEAM_LEAD`),
+`approverConfig`, `isMandatory`, `escalationHours`, `autoApproveOnEscalation`.
+A policy created with `requiresHrFinalApproval` gets the two-stage manager -> HR
+default; other policies get one manager stage. Requests are deducted from the
+ledger only when the final mandatory stage approves.
+
+**WF-ORG-002 / WF-LEAVE-003 (team-lead routing):** `TEAM_LEAD` stages accept the
+active team lead of the request employee. A team lead is `org_teams.lead_employee_id`
+or an open `LEAD` membership on an active team. `LEAVE_REQUEST_READ_TEAM` and
+`ATTENDANCE_TEAM_READ` scopes include the members of teams the caller leads
+alongside the reporting chain. On submit, the request starts at the first stage
+order that has a resolvable approver (an unassigned manager stage is skipped to
+the next stage); when no stage resolves, HR still receives
+`LEAVE_APPROVAL_PENDING` and can act with `LEAVE_REQUEST_OVERRIDE`.
+
+**WF-LEAVE-004 (workflow versioning):** a request is pinned to the workflow
+version resolved at submit time through its `workflow_id`. Editing a policy's
+workflow never mutates the stages of an existing version, so pending requests
+keep their stage list and approval progress; new requests resolve the latest
+active version. Leave request responses include `workflowVersion` (the pinned
+version number, `null` for legacy requests without a workflow).
+
+**WF-LEAVE-006:** reject-stage authorization is resolved from the request's
+workflow alone; deactivating or deleting the leave type later does not bypass
+stage assignment checks.
+
+**WF-SHIFT-001 upgrade backfill (V86, VERIFY-B3-02):** on upgrade, existing
+`PENDING` swap requests that never had a consent step move to
+`AWAITING_TARGET_CONSENT` (consent `PENDING`). Already completed requests
+(`APPROVED`, `REJECTED`, `CANCELLED`) keep their status and are backfilled
+with `consent_status = 'ACCEPTED'` and `consent_recorded_by` taken from
+`reviewed_by`, falling back to `updated_by`.
+
+**WF-LEAVE-007 / WF-ATT-007 (V87):** the unused Phase 11 workflow templates
+`LEAVE_APPROVAL_STANDARD`, `LEAVE_APPROVAL_MULTI_STAGE` and
+`ATTENDANCE_REGULARIZATION_STANDARD` are soft-deleted, so
+`GET /platform/workflow-templates` lists only the templates the leave engine
+actually resolves (`STANDARD_SINGLE_STAGE`, `MULTI_STAGE_MANAGER_HR`).
 
 ### Encashment
 
@@ -2496,11 +2650,17 @@ calculations remain out of scope.
 | GET | `/shifts/rotation-assignments?employeeId` | `SHIFT_ASSIGNMENT_READ` | Assignment history |
 | PATCH | `/shifts/rotation-assignments/{id}/end` | `SHIFT_ASSIGNMENT_WRITE` | Set `effectiveTo` |
 | GET | `/shifts/rotation-assignments/resolve?employeeId&date` | `SHIFT_READ` | Resolved shift and cycle day |
-| POST | `/shifts/swap` | `SHIFT_SWAP_CREATE` | Employee requests a one-day swap |
-| GET | `/shifts/swap?status` | `SHIFT_SWAP_CREATE` / `SHIFT_SWAP_REVIEW` | Employees see their own; reviewers see all |
-| POST | `/shifts/swap/{id}/approve` | `SHIFT_SWAP_REVIEW` | HR/tenant admin or a manager of either employee |
-| POST | `/shifts/swap/{id}/reject` | `SHIFT_SWAP_REVIEW` | Reason optional |
-| POST | `/shifts/swap/{id}/cancel` | `SHIFT_SWAP_CREATE` | Requester only, while pending |
+| POST | `/shifts/swap` | `SHIFT_SWAP_CREATE` | Employee requests a one-day swap; starts `AWAITING_TARGET_CONSENT` |
+| GET | `/shifts/swap?status` | `SHIFT_SWAP_CREATE` / `SHIFT_SWAP_REVIEW` | Employees see their own; reviewers see all; accepts `AWAITING_TARGET_CONSENT`, `PENDING`, `APPROVED`, `REJECTED`, `DECLINED`, `CANCELLED` |
+| POST | `/shifts/swap/{id}/accept` | `SHIFT_SWAP_CREATE` | Target employee only; moves the swap to `PENDING` for review |
+| POST | `/shifts/swap/{id}/decline` | `SHIFT_SWAP_CREATE` | Target employee only; moves the swap to `DECLINED` |
+| POST | `/shifts/swap/{id}/approve` | `SHIFT_SWAP_REVIEW` | HR/tenant admin or a manager of either employee; requires target consent |
+| POST | `/shifts/swap/{id}/reject` | `SHIFT_SWAP_REVIEW` | Reason optional; requires target consent |
+| POST | `/shifts/swap/{id}/cancel` | `SHIFT_SWAP_CREATE` | Requester only, while awaiting consent or pending |
+
+`ShiftSwapResponse` includes `consentStatus` (`PENDING`, `ACCEPTED`,
+`DECLINED`), `consentRecordedBy`, `consentRecordedAt` and `consentRemarks`
+in addition to the review fields.
 
 Shift resolution order is: an approved swap on the date (both employees work
 each other's shift), then the active rotation assignment, then the plain
@@ -2728,3 +2888,142 @@ permissions, ahead of `HR_ADMIN` (80), `MANAGER` (41) and `EMPLOYEE` (23).
 |--------|------|-------|
 | 403 | `FORBIDDEN` | The caller lacks `TENANT_SETTINGS_MANAGE` and `TENANT_USER_MANAGE`, or has no tenant context |
 | 404 | `NOT_FOUND` | The role code is not one of the four built-in tenant roles |
+
+## Workflow Remediation Endpoints (V85)
+
+Workflow remediation endpoints (V85–V95). See `docs/audit/GAP_AUDIT_AND_FIX_PLAN.md` for the closure ledger and current gaps. Every tenant endpoint below reads
+the tenant only from the JWT `tenant_id` claim; platform administrators have no
+tenant claim and receive `403 FORBIDDEN`.
+
+### In-app notification inbox
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/notifications?unreadOnly&page&size` | `NOTIFICATION_READ` | Self-scoped inbox, newest first; `size` is clamped to 100 |
+| `GET` | `/api/v1/notifications/unread-count` | `NOTIFICATION_READ` | `{ "unreadCount": n }` |
+| `POST` | `/api/v1/notifications/{notificationId}/read` | `NOTIFICATION_READ` | Marks one own notification read; another user's id returns `404 NOT_FOUND` |
+| `POST` | `/api/v1/notifications/read-all` | `NOTIFICATION_READ` | Marks all own unread notifications read |
+
+`NOTIFICATION_READ` is granted to `TENANT_ADMIN`, `HR_ADMIN`, `MANAGER` and
+`EMPLOYEE` by V85. Each inbox row is `{ notificationId, templateCode, title,
+body, entityType, entityId, actionUrl, read, readAt, createdAt }`.
+
+Workflow events now emit notifications inside the business transaction:
+leave submit/stage/final/reject/cancel (`LEAVE_SUBMITTED`,
+`LEAVE_APPROVAL_PENDING`, `LEAVE_APPROVED`, `LEAVE_REJECTED`,
+`LEAVE_CANCELLED`), attendance regularization submit/approve/reject/cancel
+(`ATTENDANCE_REGULARIZATION_PENDING`, `_APPROVED`, `_REJECTED`, `_CANCELLED`),
+shift assignment/swap, employee provision/deprovision, lifecycle events, exit
+initiated/completed, and tenant suspend/activate (`TENANT_SUSPENDED`,
+`TENANT_ACTIVATED` to tenant administrators). Recipients are the applicant or
+owner, the reporting manager, and active `HR_ADMIN`/`TENANT_ADMIN` users.
+
+Idempotency: `vrmhr_notif.notif_notifications` is unique on
+`(tenant_id, user_id, template_code, entity_type, entity_id)` and
+`vrmhr_notif.notif_outbox` is unique on the same key, so emitting the same
+event again inserts nothing and does not re-send email. `IN_APP` and `EMAIL`
+copy is rendered through `NotificationTemplateResolver`, so tenant overrides
+(`/tenant/notifications/templates`) apply. V85 seeds the templates. The email
+outbox row stores `status` (`PENDING`, `SENT`, `FAILED`), `attempts` and
+`lastError`; delivery uses the existing `EmailService` abstraction and the dev
+email capture (`/api/v1/auth/dev/email-links`) records workflow email types.
+
+### Attendance regularization rules (V85)
+
+- A reviewer cannot approve or reject their own regularization request, even
+  with `ATTENDANCE_READ`: `403 ATTENDANCE_SELF_REVIEW_FORBIDDEN`.
+- `POST /attendance/missing-punches/{id}/regularize` requires the linked
+  regularization request to be `APPROVED` for the same employee and date;
+  otherwise `409 REGULARIZATION_NOT_APPROVED`.
+- Submit and cancel now write `ATTENDANCE_REGULARIZATION_SUBMITTED` and
+  `ATTENDANCE_REGULARIZATION_CANCELLED` audit events.
+
+### Shift swap rules (V85)
+
+- The requester cannot review their own swap request even when they manage the
+  target employee: `403 SHIFT_SWAP_SELF_REVIEW_FORBIDDEN`.
+
+### Shift swap target consent (V86, WF-SHIFT-001)
+
+- The swap state machine is `AWAITING_TARGET_CONSENT -> PENDING -> APPROVED |
+  REJECTED`, plus `AWAITING_TARGET_CONSENT -> DECLINED` and `CANCELLED` from
+  either open state.
+- `POST /shifts/swap/{id}/accept` and `/decline` are allowed only for the
+  employee linked to `target_employee_id`. Any other caller gets
+  `403 SHIFT_SWAP_NOT_TARGET`.
+- Recording a consent decision when one already exists returns
+  `409 SHIFT_SWAP_CONSENT_ALREADY_RECORDED`.
+- Approve/reject before the target accepts (or after a decline) returns
+  `409 SHIFT_SWAP_CONSENT_PENDING`.
+- Each decision appends a `shift_swap_consent_history` row (append-only:
+  `UPDATE`/`DELETE` rejected by trigger) and writes the audit event
+  `SHIFT_SWAP_CONSENT_RECORDED` in the same transaction.
+- The target employee receives `SHIFT_SWAP_CONSENT_PENDING` (in-app and email)
+  on creation; the requester, managers and HR receive
+  `SHIFT_SWAP_CONSENT_RECORDED` when the target responds.
+- Phase 13 swap error codes: `SHIFT_SWAP_LIMIT_REACHED` (409),
+  `SHIFT_SWAP_NOT_PENDING` (409), `SHIFT_SWAP_SELF_REVIEW_FORBIDDEN` (403),
+  `SHIFT_SWAP_CONSENT_PENDING` (409),
+  `SHIFT_SWAP_CONSENT_ALREADY_RECORDED` (409), `SHIFT_SWAP_NOT_TARGET` (403).
+
+### Shift workflow fixes (Batch 3)
+
+- **WF-SHIFT-003:** `GET /employees/{employeeId}/shift-assignments/current` and
+  `GET /shifts/me` use the same D-33 resolution order as attendance (approved
+  swap, then rotation, then plain assignment). `CurrentShiftResponse` adds
+  `swapApplied`, `swappedWithEmployeeId` and `swappedWithName`. `shiftId` and
+  the schedule fields come from the resolved shift; assignment metadata fields
+  (`shiftAssignmentId`, `effectiveFrom`, `effectiveTo`, `assignedBy`,
+  `changeReason`) are `null` when a rotation or a swap supplies the shift with
+  no plain assignment.
+- **WF-SHIFT-004:** a plain shift assignment and a rotation assignment for the
+  same employee cannot overlap in either direction; the conflict returns
+  `409 SHIFT_ASSIGNMENT_OVERLAP`.
+- **WF-SHIFT-005:** `PATCH /shifts/rotation-assignments/{id}/end` writes the
+  `SHIFT_ROTATION_ENDED` audit event with `employeeId` and `effectiveTo`.
+- **WF-SHIFT-006:** swap notice and date checks use the tenant timezone from
+  the organization profile instead of the server date.
+- **WF-SHIFT-009:** tenant-wide swap review scope is permission-based; callers
+  holding `SHIFT_ASSIGNMENT_WRITE` may review any swap in the tenant, other
+  reviewers only swaps involving their direct reports.
+
+### Employee exit completion (V85)
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/employees/{employeeId}/exit/complete` | `EMPLOYEE_WRITE` | Completes the open exit process |
+
+Requires every clearance item to be cleared or waived; otherwise
+`409 EXIT_CLEARANCE_INCOMPLETE`. On success: `finalSettlementStatus` becomes
+`COMPLETED`, the employee becomes `TERMINATED`, the linked login is
+soft-deleted and refresh tokens revoked, the org chart refreshes, and
+`EMPLOYEE_EXIT_COMPLETED` is audited. Responds with `ExitResponse`.
+
+### Employee status and login (V85)
+
+- `PATCH /employees/{id}/status` to `INACTIVE` or `TERMINATED` soft-deletes the
+  linked `tenant_user` and revokes refresh tokens in the same transaction.
+- `DELETE /employees/{id}` also removes login access and is audited as
+  `EMPLOYEE_DELETED` (replacing the misleading `EMPLOYEE_DEACTIVATED`).
+
+### Tenant suspension (V85)
+
+- Suspending a tenant revokes all live refresh tokens for the tenant
+  immediately (`vrmhr_auth.auth_refresh_tokens`) and writes a platform-scoped
+  audit event (`tenant_id IS NULL`) in addition to the tenant-scoped event, so
+  `GET /platform/audit/events` shows platform actions. Tenant administrators
+  receive an in-app and email notification (`TENANT_SUSPENDED` or
+  `TENANT_ACTIVATED`).
+
+### Tenant status history (WF-TENANT-007)
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/platform/tenants/{tenantId}/status-history` | `PLATFORM_ADMIN` | Append-only status history for one tenant, oldest first. Unknown tenant returns `404 TENANT_NOT_FOUND`; tenant roles receive `403 FORBIDDEN`. |
+
+Each entry is `{ statusChangeId, tenantId, fromStatus, toStatus, changedReason, changedBy, createdAt }`.
+
+### New audit actions (V85)
+
+`ATTENDANCE_REGULARIZATION_SUBMITTED`, `ATTENDANCE_REGULARIZATION_CANCELLED`,
+`EMPLOYEE_EXIT_COMPLETED`, `EMPLOYEE_DELETED`, `SHIFT_ROTATION_ENDED`.

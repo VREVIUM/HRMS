@@ -197,21 +197,27 @@ public class TenantService {
                         ? authService.createVerificationToken(tenantUser)
                         : null;
                 return new RegistrationOutcome(
-                        new RegisteredTenantResponse(tenantId, tenantUserId, slug, adminEmail),
-                        tenantUser,
-                        verificationToken);
+                        tenantId, tenantUserId, slug, adminEmail,
+                        tenantUser, verificationToken);
             });
 
+            String verificationEmailStatus = "NOT_REQUIRED";
             if (outcome.verificationToken() != null) {
                 try {
-                    emailService.sendVerificationEmail(outcome.tenantUser(), outcome.verificationToken());
+                    emailService.sendVerificationEmail(
+                            outcome.tenantUser(), outcome.verificationToken());
+                    verificationEmailStatus = "SENT";
                 } catch (RuntimeException ex) {
                     // Registration must not fail when email delivery fails. The raw
-                    // token is never logged here.
+                    // token is never logged here. WF-TENANT-006: the response
+                    // reports the failure so the caller can use resend-verification.
+                    verificationEmailStatus = "FAILED";
                     log.warn("Failed to send verification email for tenant {}", tenantId);
                 }
             }
-            return outcome.response();
+            return new RegisteredTenantResponse(
+                    outcome.tenantId(), outcome.tenantUserId(), outcome.slug(),
+                    outcome.adminEmail(), verificationEmailStatus);
         } catch (DataIntegrityViolationException ex) {
             String cause = ex.getMostSpecificCause().getMessage();
             if (cause != null && cause.contains("uq_tenant_tenants_slug")) {
@@ -256,7 +262,10 @@ public class TenantService {
     }
 
     private record RegistrationOutcome(
-            RegisteredTenantResponse response,
+            UUID tenantId,
+            UUID tenantUserId,
+            String slug,
+            String adminEmail,
             TenantUser tenantUser,
             String verificationToken) {
     }

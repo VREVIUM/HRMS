@@ -86,7 +86,7 @@ export function EmployeeShiftPanel({ employeeId, employeeWorkLocationId, employe
 
   const endMutation = useMutation({
     mutationFn: () => {
-      if (!currentQuery.data) {
+      if (!currentQuery.data || !currentQuery.data.shiftAssignmentId) {
         throw new Error('No current assignment')
       }
       return endShiftAssignment(employeeId, currentQuery.data.shiftAssignmentId, endDate)

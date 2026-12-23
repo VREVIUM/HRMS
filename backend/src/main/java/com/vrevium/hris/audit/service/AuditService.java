@@ -146,6 +146,58 @@ public class AuditService {
                 action, entityType, entityId, metadata);
     }
 
+    /**
+     * Records an authentication event from a pre-authentication flow where no
+     * SecurityContext principal exists yet (WF-AUTH-001). A tenant id writes a
+     * tenant row (the caller must be inside a tenant transaction); a null
+     * tenant id writes a platform-scoped row. The identifier is passed as a
+     * keyed hash, never as a readable address.
+     */
+    public void recordAuthEvent(
+            UUID tenantId,
+            UUID actorUserId,
+            String action,
+            String entityType,
+            UUID entityId,
+            Map<String, Object> metadata) {
+        if (tenantId == null) {
+            platformAdminCallback.execute(() -> {
+                String actorType = actorUserId == null
+                        ? AuditEvent.ACTOR_SYSTEM
+                        : AuditEvent.ACTOR_PLATFORM_ADMIN;
+                save(null, actorUserId, actorType, action, entityType, entityId, metadata);
+                return null;
+            });
+            return;
+        }
+        String actorType = actorUserId == null
+                ? AuditEvent.ACTOR_SYSTEM
+                : AuditEvent.ACTOR_USER;
+        save(tenantId, actorUserId, actorType, action, entityType, entityId, metadata);
+    }
+
+    /**
+     * Records a platform-scoped event (tenant_id IS NULL) for a platform
+     * administrator action such as suspending or activating a tenant. WF-TENANT-002:
+     * platform operators need these rows in the platform audit view.
+     */
+    public void recordPlatformEvent(
+            UUID platformAdminUserId,
+            String action,
+            String entityType,
+            UUID entityId,
+            Map<String, Object> metadata) {
+        // WF-TENANT-002 / VERIFY-B1-01: the platform policy (V27) requires the
+        // transaction-local platform flag before a tenant_id IS NULL row can be
+        // inserted, including when called from inside a tenant transaction
+        // (for example tenant suspend/activate). The flag clears at commit.
+        platformAdminCallback.execute(() -> {
+            save(null, platformAdminUserId, AuditEvent.ACTOR_PLATFORM_ADMIN,
+                    action, entityType, entityId, metadata);
+            return null;
+        });
+    }
+
     /** Tenant viewer: explicit tenant filter is part of the query, not only RLS. */
     public PageResponse<AuditEventResponse> tenantEvents(
             UUID tenantId,

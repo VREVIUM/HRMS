@@ -69,6 +69,7 @@ class EmailVerificationDisabledIT extends AbstractPostgresIT {
                 TenantRegistrationResponse.class);
         assertThat(registration.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(registration.getBody()).isNotNull();
+        assertThat(registration.getBody().verificationEmailStatus()).isEqualTo("NOT_REQUIRED");
 
         JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
         Boolean emailVerified = owner.queryForObject(

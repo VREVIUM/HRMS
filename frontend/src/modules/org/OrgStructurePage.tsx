@@ -182,6 +182,13 @@ export function OrgStructurePage() {
         aria-labelledby={`tab-${activeTab}`}
         className="pt-2"
       >
+        {(activeTab === 'job-grades' || activeTab === 'cost-centers' || activeTab === 'positions') && (
+          <p className="mb-3 rounded-lg border border-border-default bg-surface-bg px-3 py-2 text-sm text-text-secondary">
+            Reference data only. These masters are available for organisation setup but are not linked to
+            employee records or payroll in this release.
+          </p>
+        )}
+
         {activeTab === 'departments' && <DepartmentsPage embedded />}
 
         {activeTab === 'divisions' && (
