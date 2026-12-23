@@ -1,9 +1,9 @@
 package com.vrevium.hris.shift.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.emp.entity.Employee;
@@ -49,7 +49,7 @@ public class ShiftRotationService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final AuditService auditService;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
 
     public ShiftRotationService(
             ShiftRotationPatternRepository patternRepository,
@@ -60,7 +60,7 @@ public class ShiftRotationService {
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
             AuditService auditService,
-            ObjectMapper objectMapper) {
+            JsonMapper objectMapper) {
         this.patternRepository = patternRepository;
         this.assignmentRepository = assignmentRepository;
         this.shiftAssignmentRepository = shiftAssignmentRepository;
@@ -362,7 +362,7 @@ public class ShiftRotationService {
         for (ShiftRotationPattern pattern : patterns) {
             if (pattern.getShiftSequence() != null) {
                 for (JsonNode item : pattern.getShiftSequence()) {
-                    String id = item.path("shiftId").asText(null);
+                    String id = item.path("shiftId").asString(null);
                     if (id != null) {
                         ids.add(UUID.fromString(id));
                     }
@@ -384,7 +384,7 @@ public class ShiftRotationService {
                 new ArrayList<>();
         if (pattern.getShiftSequence() != null) {
             for (JsonNode item : pattern.getShiftSequence()) {
-                String id = item.path("shiftId").asText(null);
+                String id = item.path("shiftId").asString(null);
                 UUID shiftId = id == null ? null : UUID.fromString(id);
                 Shift shift = shiftId == null ? null : shifts.get(shiftId);
                 sequence.add(new RotationPatternResponse.RotationSequenceItemResponse(

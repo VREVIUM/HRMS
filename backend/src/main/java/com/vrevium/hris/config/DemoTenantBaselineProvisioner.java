@@ -1,6 +1,6 @@
 package com.vrevium.hris.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.vrevium.hris.att.dto.AttendanceRegularizationCreateRequest;
 import com.vrevium.hris.att.entity.AttendanceHoliday;
 import com.vrevium.hris.att.entity.AttendanceRecord;
@@ -198,7 +198,7 @@ public class DemoTenantBaselineProvisioner {
     private final AttendanceHolidayRepository attendanceHolidayRepository;
     private final AttendanceRegularizationService regularizationService;
     private final AuditService auditService;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
     private final TenantAwareTransactionCallback transactionCallback;
     private final TenantUserRepository tenantUserRepository;
     private final PasswordEncoder passwordEncoder;
@@ -229,7 +229,7 @@ public class DemoTenantBaselineProvisioner {
             AttendanceHolidayRepository attendanceHolidayRepository,
             AttendanceRegularizationService regularizationService,
             AuditService auditService,
-            ObjectMapper objectMapper,
+            JsonMapper objectMapper,
             TenantAwareTransactionCallback transactionCallback,
             TenantUserRepository tenantUserRepository,
             PasswordEncoder passwordEncoder,

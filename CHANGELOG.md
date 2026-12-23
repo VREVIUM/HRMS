@@ -97,6 +97,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Spring Boot 4.2.1 upgrade (GAP-M12-01):** the backend parent moved from
+  Spring Boot 3.4.2 to 4.2.1 on `chore/spring-boot-4.2` (Spring Framework
+  7.1.1, Spring Security 7.2.1, Hibernate 7.4.18, Flyway 12.11.0, springdoc
+  3.3.0). The code uses Jackson 3 (`tools.jackson`) with Jackson 2
+  compatibility defaults, Hibernate's `Jackson3JsonFormatMapper` for JSONB
+  entity fields (`jjwt-jackson` 0.12.6 still uses Jackson 2 databind),
+  relocated actuator health imports, and `@MockitoBean` plus
+  `spring-boot-starter-restclient` for tests. The OpenAPI snapshot was
+  regenerated for springdoc 3 schema rendering only (no endpoint, field or
+  error-code change). Full backend suite: 320 tests, 0 failures, 0 errors.
 - **Batch 5 remediation close-out:** 69 findings are fixed, 13 remain deferred
   with written rationale and owner action, and 1 observation stays open without a
   reproduction. V92–V95 add probation state, platform audit actions, the

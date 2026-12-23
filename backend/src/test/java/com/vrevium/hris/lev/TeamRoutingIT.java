@@ -1,6 +1,6 @@
 package com.vrevium.hris.lev;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
@@ -64,7 +64,7 @@ class TeamRoutingIT extends LeaveITSupport {
                         "leadEmployeeId", leadEmployeeId),
                 admin.token());
         assertThat(team.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        String teamId = team.getBody().get("teamId").asText();
+        String teamId = team.getBody().get("teamId").asString();
         ResponseEntity<JsonNode> member = exchange(
                 HttpMethod.POST, "/api/v1/org/teams/" + teamId + "/members",
                 Map.of("employeeId", employeeId, "role", "MEMBER"),
@@ -72,9 +72,9 @@ class TeamRoutingIT extends LeaveITSupport {
         assertThat(member.getStatusCode()).isEqualTo(HttpStatus.CREATED);
 
         String leaveTypeId = createLeaveType(admin, "CL", "Casual Leave", true)
-                .get("leaveTypeId").asText();
+                .get("leaveTypeId").asString();
         String policyId = createLeavePolicy(admin, leaveTypeId, new BigDecimal("12.00"),
-                false, null, null).get("leavePolicyId").asText();
+                false, null, null).get("leavePolicyId").asString();
 
         ResponseEntity<JsonNode> workflow = updateWorkflow(admin, policyId, List.of(
                 stage(1, "Team lead approval", "TEAM_LEAD"),
@@ -88,14 +88,14 @@ class TeamRoutingIT extends LeaveITSupport {
         ResponseEntity<JsonNode> detail = exchange(
                 HttpMethod.GET, "/api/v1/leave/requests/" + requestId, null, employee.token());
         assertThat(detail.getBody().get("request").get("currentStageOrder").asInt()).isEqualTo(1);
-        assertThat(detail.getBody().get("request").get("currentStageName").asText())
+        assertThat(detail.getBody().get("request").get("currentStageName").asString())
                 .isEqualTo("Team lead approval");
 
         // The team lead sees the team member's pending request in the team list.
         ResponseEntity<JsonNode> leadList = exchange(
                 HttpMethod.GET, "/api/v1/leave/requests?status=PENDING", null, lead.token());
         assertThat(leadList.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(leadList.getBody().get("content").findValuesAsText("leaveRequestId"))
+        assertThat(leadList.getBody().get("content").findValuesAsString("leaveRequestId"))
                 .contains(requestId);
 
         // A manager who is not the team lead cannot review the request.
@@ -108,16 +108,16 @@ class TeamRoutingIT extends LeaveITSupport {
         assertThat(leadDetail.getBody().get("request").get("canReview").asBoolean()).isTrue();
         ResponseEntity<JsonNode> leadApprove = approveLeave(lead, requestId, "Lead ok");
         assertThat(leadApprove.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(leadApprove.getBody().get("request").get("status").asText())
+        assertThat(leadApprove.getBody().get("request").get("status").asString())
                 .isEqualTo("PENDING");
         assertThat(leadApprove.getBody().get("request").get("currentStageOrder").asInt())
                 .isEqualTo(2);
-        assertThat(leadApprove.getBody().get("request").get("currentStageName").asText())
+        assertThat(leadApprove.getBody().get("request").get("currentStageName").asString())
                 .isEqualTo("HR approval");
 
         ResponseEntity<JsonNode> hrApprove = approveLeave(admin, requestId, "HR final");
         assertThat(hrApprove.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(hrApprove.getBody().get("request").get("status").asText())
+        assertThat(hrApprove.getBody().get("request").get("status").asString())
                 .isEqualTo("APPROVED");
 
         // WF-LEAVE-003: employee without a manager skips the unassigned manager
@@ -134,11 +134,11 @@ class TeamRoutingIT extends LeaveITSupport {
                 employee.token());
         assertThat(secondDetail.getBody().get("request").get("currentStageOrder").asInt())
                 .isEqualTo(2);
-        assertThat(secondDetail.getBody().get("request").get("currentStageName").asText())
+        assertThat(secondDetail.getBody().get("request").get("currentStageName").asString())
                 .isEqualTo("HR approval");
         ResponseEntity<JsonNode> secondApprove = approveLeave(admin, secondRequestId, "HR direct");
         assertThat(secondApprove.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(secondApprove.getBody().get("request").get("status").asText())
+        assertThat(secondApprove.getBody().get("request").get("status").asString())
                 .isEqualTo("APPROVED");
     }
 
@@ -161,18 +161,18 @@ class TeamRoutingIT extends LeaveITSupport {
         ResponseEntity<JsonNode> adminChart = exchange(
                 HttpMethod.GET, "/api/v1/org/chart", null, admin.token());
         assertThat(adminChart.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(adminChart.getBody().findValuesAsText("employeeId"))
+        assertThat(adminChart.getBody().findValuesAsString("employeeId"))
                 .contains(managerEmployeeId, reportEmployeeId, unrelatedEmployeeId);
 
         ResponseEntity<JsonNode> managerChart = exchange(
                 HttpMethod.GET, "/api/v1/org/chart", null, manager.token());
         assertThat(managerChart.getStatusCode()).isEqualTo(HttpStatus.OK);
-        List<String> visible = managerChart.getBody().findValuesAsText("employeeId");
+        List<String> visible = managerChart.getBody().findValuesAsString("employeeId");
         assertThat(visible).contains(managerEmployeeId, reportEmployeeId);
         assertThat(visible).doesNotContain(unrelatedEmployeeId);
         JsonNode root = managerChart.getBody().get(0);
-        assertThat(root.get("employeeId").asText()).isEqualTo(managerEmployeeId);
-        assertThat(root.get("children").get(0).get("employeeId").asText())
+        assertThat(root.get("employeeId").asString()).isEqualTo(managerEmployeeId);
+        assertThat(root.get("children").get(0).get("employeeId").asString())
                 .isEqualTo(reportEmployeeId);
 
         ResponseEntity<JsonNode> outOfScope = exchange(

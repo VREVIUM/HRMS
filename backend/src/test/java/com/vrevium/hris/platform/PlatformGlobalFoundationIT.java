@@ -1,6 +1,6 @@
 package com.vrevium.hris.platform;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.vrevium.hris.auth.dto.LoginResponse;
 import com.vrevium.hris.auth.dto.TenantRegistrationRequest;
 import com.vrevium.hris.auth.dto.TenantRegistrationResponse;
@@ -80,7 +80,7 @@ class PlatformGlobalFoundationIT extends AbstractPostgresIT {
         assertThat(countries.getBody().get("totalElements").asInt()).isGreaterThanOrEqualTo(249);
         JsonNode india = null;
         for (JsonNode country : countries.getBody().get("content")) {
-            if ("IN".equals(country.get("isoCode").asText())) {
+            if ("IN".equals(country.get("isoCode").asString())) {
                 india = country;
                 break;
             }
@@ -120,7 +120,7 @@ class PlatformGlobalFoundationIT extends AbstractPostgresIT {
         assertThat(types.getStatusCode()).isEqualTo(HttpStatus.OK);
         boolean permanent = false;
         for (JsonNode type : types.getBody().get("content")) {
-            if ("Permanent".equals(type.get("employmentTypeName").asText())) {
+            if ("Permanent".equals(type.get("employmentTypeName").asString())) {
                 permanent = true;
             }
         }
@@ -146,8 +146,8 @@ class PlatformGlobalFoundationIT extends AbstractPostgresIT {
         ResponseEntity<JsonNode> subscription = exchange(
                 HttpMethod.GET, "/api/v1/tenant/subscription", null, session.token());
         assertThat(subscription.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(subscription.getBody().get("status").asText()).isEqualTo("TRIAL");
-        assertThat(subscription.getBody().get("planCode").asText()).isEqualTo("FREE");
+        assertThat(subscription.getBody().get("status").asString()).isEqualTo("TRIAL");
+        assertThat(subscription.getBody().get("planCode").asString()).isEqualTo("FREE");
         assertThat(subscription.getBody().get("usage")).isNotEmpty();
 
         ResponseEntity<JsonNode> usage = exchange(
@@ -188,7 +188,7 @@ class PlatformGlobalFoundationIT extends AbstractPostgresIT {
                 Map.of("isoCode", "XK", "iso3Code", "XKX", "name", "Kosovo"),
                 token);
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(created.getBody().get("isoCode").asText()).isEqualTo("XK");
+        assertThat(created.getBody().get("isoCode").asString()).isEqualTo("XK");
 
         ResponseEntity<JsonNode> plans = exchange(
                 HttpMethod.GET, "/api/v1/platform/subscription-plans", null, token);
@@ -225,7 +225,7 @@ class PlatformGlobalFoundationIT extends AbstractPostgresIT {
                 HttpMethod.GET, "/api/v1/platform/states?countryCode=IN", null, platformToken);
         assertThat(states.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode state = states.getBody().get(0);
-        String stateId = state.get("stateId").asText();
+        String stateId = state.get("stateId").asString();
 
         ResponseEntity<JsonNode> created = exchange(
                 HttpMethod.POST,
@@ -233,7 +233,7 @@ class PlatformGlobalFoundationIT extends AbstractPostgresIT {
                 Map.of("stateId", stateId, "name", "Phase Eleven City", "pinCode", "560099"),
                 platformToken);
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        String cityId = created.getBody().get("cityId").asText();
+        String cityId = created.getBody().get("cityId").asString();
 
         ResponseEntity<JsonNode> updated = exchange(
                 HttpMethod.PUT,
@@ -241,8 +241,8 @@ class PlatformGlobalFoundationIT extends AbstractPostgresIT {
                 Map.of("stateId", stateId, "name", "Phase Eleven City Renamed", "pinCode", "560100"),
                 platformToken);
         assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(updated.getBody().get("name").asText()).isEqualTo("Phase Eleven City Renamed");
-        assertThat(updated.getBody().get("pinCode").asText()).isEqualTo("560100");
+        assertThat(updated.getBody().get("name").asString()).isEqualTo("Phase Eleven City Renamed");
+        assertThat(updated.getBody().get("pinCode").asString()).isEqualTo("560100");
 
         // A tenant reads the same row straight away: no cache sits between the
         // platform write and the tenant-facing reference endpoint.
@@ -251,8 +251,8 @@ class PlatformGlobalFoundationIT extends AbstractPostgresIT {
         assertThat(tenantCities.getStatusCode()).isEqualTo(HttpStatus.OK);
         boolean visible = false;
         for (JsonNode city : tenantCities.getBody()) {
-            if (cityId.equals(city.get("cityId").asText())) {
-                visible = "Phase Eleven City Renamed".equals(city.get("name").asText());
+            if (cityId.equals(city.get("cityId").asString())) {
+                visible = "Phase Eleven City Renamed".equals(city.get("name").asString());
             }
         }
         assertThat(visible).isTrue();
@@ -303,8 +303,8 @@ class PlatformGlobalFoundationIT extends AbstractPostgresIT {
         assertThat(history.getBody().size()).isGreaterThanOrEqualTo(1);
         JsonNode latest = history.getBody().get(history.getBody().size() - 1);
         assertThat(latest.get("toStatus").asInt()).isEqualTo(2);
-        assertThat(latest.get("changedReason").asText()).isEqualTo("Non-payment");
-        assertThat(latest.get("statusChangeId").asText()).isNotBlank();
+        assertThat(latest.get("changedReason").asString()).isEqualTo("Non-payment");
+        assertThat(latest.get("statusChangeId").asString()).isNotBlank();
 
         ResponseEntity<JsonNode> missing = exchange(
                 HttpMethod.GET,

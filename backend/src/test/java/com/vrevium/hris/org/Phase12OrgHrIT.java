@@ -1,6 +1,6 @@
 package com.vrevium.hris.org;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.vrevium.hris.audit.Phase9ITSupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -55,14 +55,14 @@ class Phase12OrgHrIT extends Phase9ITSupport {
                         "leadEmployeeId", leadId),
                 admin.token());
         assertThat(team.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        String teamId = team.getBody().get("teamId").asText();
+        String teamId = team.getBody().get("teamId").asString();
 
         ResponseEntity<JsonNode> members = exchange(HttpMethod.GET,
                 "/api/v1/org/teams/" + teamId + "/members", null, admin.token());
         assertThat(members.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(members.getBody()).hasSize(1);
-        assertThat(members.getBody().get(0).get("employeeId").asText()).isEqualTo(leadId);
-        assertThat(members.getBody().get(0).get("role").asText()).isEqualTo("LEAD");
+        assertThat(members.getBody().get(0).get("employeeId").asString()).isEqualTo(leadId);
+        assertThat(members.getBody().get(0).get("role").asString()).isEqualTo("LEAD");
     }
 
     @Test
@@ -94,7 +94,7 @@ class Phase12OrgHrIT extends Phase9ITSupport {
                 "/api/v1/org/teams/" + teamId + "/members",
                 Map.of("employeeId", reportId, "role", "MEMBER"), admin.token());
         assertThat(member.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(member.getBody().get("employeeId").asText()).isEqualTo(reportId);
+        assertThat(member.getBody().get("employeeId").asString()).isEqualTo(reportId);
 
         ResponseEntity<JsonNode> members = exchange(HttpMethod.GET,
                 "/api/v1/org/teams/" + teamId + "/members", null, admin.token());
@@ -107,8 +107,8 @@ class Phase12OrgHrIT extends Phase9ITSupport {
                 "/api/v1/org/positions/" + positionId + "/incumbent",
                 Map.of("employeeId", reportId), admin.token());
         assertThat(filled.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(filled.getBody().get("status").asText()).isEqualTo("FILLED");
-        assertThat(filled.getBody().get("incumbentEmployeeId").asText()).isEqualTo(reportId);
+        assertThat(filled.getBody().get("status").asString()).isEqualTo("FILLED");
+        assertThat(filled.getBody().get("incumbentEmployeeId").asString()).isEqualTo(reportId);
 
         // One employee cannot fill two positions at the same time.
         String secondPositionId = createMaster(admin, "/api/v1/org/positions",
@@ -127,7 +127,7 @@ class Phase12OrgHrIT extends Phase9ITSupport {
         JsonNode managerNode = findByEmployeeId(chart.getBody(), managerId);
         assertThat(managerNode).isNotNull();
         assertThat(managerNode.get("children")).hasSize(1);
-        assertThat(managerNode.get("children").get(0).get("employeeId").asText())
+        assertThat(managerNode.get("children").get(0).get("employeeId").asString())
                 .isEqualTo(reportId);
 
         ResponseEntity<JsonNode> hierarchy = exchange(HttpMethod.GET,
@@ -135,7 +135,7 @@ class Phase12OrgHrIT extends Phase9ITSupport {
         assertThat(hierarchy.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(hierarchy.getBody().get("descendants")).hasSize(1);
         assertThat(hierarchy.getBody().get("descendants").get(0)
-                .get("employeeId").asText()).isEqualTo(reportId);
+                .get("employeeId").asString()).isEqualTo(reportId);
 
         ResponseEntity<JsonNode> divisions = exchange(
                 HttpMethod.GET, "/api/v1/org/divisions", null, admin.token());
@@ -154,7 +154,7 @@ class Phase12OrgHrIT extends Phase9ITSupport {
                 "/api/v1/employees/" + employeeId + "/statutory-ids",
                 Map.of("idType", "PAN", "idValue", "ABCDE1234F"), admin.token());
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(created.getBody().get("maskedValue").asText())
+        assertThat(created.getBody().get("maskedValue").asString())
                 .isEqualTo("ABCD****234F");
         assertThat(created.getBody().get("idValue").isNull()).isTrue();
 
@@ -164,12 +164,12 @@ class Phase12OrgHrIT extends Phase9ITSupport {
         assertThat(privileged.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(privileged.getBody().get(0).get("idValue").isNull()).isTrue();
         assertThat(privileged.getBody().get(0).get("revealed").asBoolean()).isFalse();
-        assertThat(privileged.getBody().get(0).get("maskedValue").asText())
+        assertThat(privileged.getBody().get(0).get("maskedValue").asString())
                 .isEqualTo("ABCD****234F");
 
         JsonNode audit = auditEvents(admin, "action=STATUTORY_ID_VIEWED&size=20");
         assertThat(audit.get("totalElements").asLong()).isGreaterThanOrEqualTo(1);
-        assertThat(audit.get("content").get(0).get("safeMetadata").get("employeeId").asText())
+        assertThat(audit.get("content").get(0).get("safeMetadata").get("employeeId").asString())
                 .isEqualTo(employeeId);
 
         // The employee has only EMPLOYEE_READ_SELF: masked response, no audit entry.
@@ -178,7 +178,7 @@ class Phase12OrgHrIT extends Phase9ITSupport {
         assertThat(masked.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(masked.getBody().get(0).get("idValue").isNull()).isTrue();
         assertThat(masked.getBody().get(0).get("revealed").asBoolean()).isFalse();
-        assertThat(masked.getBody().get(0).get("maskedValue").asText())
+        assertThat(masked.getBody().get(0).get("maskedValue").asString())
                 .isEqualTo("ABCD****234F");
 
         // Plaintext is never stored: the owner connection sees ciphertext only.
@@ -215,16 +215,16 @@ class Phase12OrgHrIT extends Phase9ITSupport {
                         "accountType", "SAVINGS",
                         "primary", true), admin.token());
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(created.getBody().get("maskedAccountNumber").asText())
+        assertThat(created.getBody().get("maskedAccountNumber").asString())
                 .isEqualTo("****9012");
 
-        String bankAccountId = created.getBody().get("bankAccountId").asText();
+        String bankAccountId = created.getBody().get("bankAccountId").asString();
 
         // EMPLOYEE_BANK_READ still only receives the mask, and the view is audited.
         ResponseEntity<JsonNode> privileged = exchange(HttpMethod.GET,
                 "/api/v1/employees/" + employeeId + "/bank-accounts", null, admin.token());
         assertThat(privileged.getBody().get(0).get("accountNumber").isNull()).isTrue();
-        assertThat(privileged.getBody().get(0).get("maskedAccountNumber").asText())
+        assertThat(privileged.getBody().get(0).get("maskedAccountNumber").asString())
                 .isEqualTo("****9012");
         JsonNode bankAudit = auditEvents(admin, "action=BANK_ACCOUNT_VIEWED&size=20");
         assertThat(bankAudit.get("totalElements").asLong()).isGreaterThanOrEqualTo(1);
@@ -232,7 +232,7 @@ class Phase12OrgHrIT extends Phase9ITSupport {
         ResponseEntity<JsonNode> masked = exchange(HttpMethod.GET,
                 "/api/v1/employees/" + employeeId + "/bank-accounts", null, employee.token());
         assertThat(masked.getBody().get(0).get("accountNumber").isNull()).isTrue();
-        assertThat(masked.getBody().get(0).get("maskedAccountNumber").asText())
+        assertThat(masked.getBody().get(0).get("maskedAccountNumber").asString())
                 .isEqualTo("****9012");
 
         JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
@@ -253,7 +253,7 @@ class Phase12OrgHrIT extends Phase9ITSupport {
                         "accountType", "SAVINGS",
                         "primary", true), admin.token());
         assertThat(kept.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(kept.getBody().get("maskedAccountNumber").asText()).isEqualTo("****9012");
+        assertThat(kept.getBody().get("maskedAccountNumber").asString()).isEqualTo("****9012");
         assertThat(kept.getBody().get("accountNumber").isNull()).isTrue();
 
         // Supplying a new number replaces the mask and encrypts the new value.
@@ -266,7 +266,7 @@ class Phase12OrgHrIT extends Phase9ITSupport {
                         "accountType", "SAVINGS",
                         "primary", true), admin.token());
         assertThat(replaced.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(replaced.getBody().get("maskedAccountNumber").asText()).isEqualTo("****1098");
+        assertThat(replaced.getBody().get("maskedAccountNumber").asString()).isEqualTo("****1098");
         assertThat(replaced.getBody().get("accountNumber").isNull()).isTrue();
         byte[] replacedStored = owner.queryForObject("""
                 SELECT account_number_encrypted FROM vrmhr_emp.emp_employee_bank_accounts
@@ -324,7 +324,7 @@ class Phase12OrgHrIT extends Phase9ITSupport {
                         "idValue", "PQRSX9876L",
                         "nominationDetails", Map.of("pf", 50, "gratuity", 50)), admin.token());
         assertThat(family.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(family.getBody().get("maskedIdValue").asText())
+        assertThat(family.getBody().get("maskedIdValue").asString())
                 .isEqualTo("PQRS****876L");
 
         ResponseEntity<JsonNode> exit = exchange(HttpMethod.POST,
@@ -336,23 +336,23 @@ class Phase12OrgHrIT extends Phase9ITSupport {
         assertThat(exit.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(exit.getBody().get("clearanceItems")).hasSize(6);
         assertThat(exit.getBody().get("pendingClearanceCount").asLong()).isEqualTo(6);
-        assertThat(exit.getBody().get("clearanceStatus").asText()).isEqualTo("PENDING");
+        assertThat(exit.getBody().get("clearanceStatus").asString()).isEqualTo("PENDING");
 
         JsonNode employeeAfter = employeeDetail(admin, employeeId);
-        assertThat(employeeAfter.get("employmentStatus").asText()).isEqualTo("ON_NOTICE");
+        assertThat(employeeAfter.get("employmentStatus").asString()).isEqualTo("ON_NOTICE");
 
         String firstItemId = exit.getBody().get("clearanceItems").get(0)
-                .get("clearanceItemId").asText();
+                .get("clearanceItemId").asString();
         ResponseEntity<JsonNode> cleared = exchange(HttpMethod.PUT,
                 "/api/v1/employees/" + employeeId + "/exit/clearance/" + firstItemId,
                 Map.of("status", "CLEARED", "remarks", "Laptop returned"), admin.token());
         assertThat(cleared.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(cleared.getBody().get("status").asText()).isEqualTo("CLEARED");
+        assertThat(cleared.getBody().get("status").asString()).isEqualTo("CLEARED");
 
         ResponseEntity<JsonNode> afterOne = exchange(HttpMethod.GET,
                 "/api/v1/employees/" + employeeId + "/exit", null, admin.token());
         assertThat(afterOne.getBody().get("pendingClearanceCount").asLong()).isEqualTo(5);
-        assertThat(afterOne.getBody().get("clearanceStatus").asText())
+        assertThat(afterOne.getBody().get("clearanceStatus").asString())
                 .isEqualTo("IN_PROGRESS");
 
         ResponseEntity<JsonNode> duplicate = exchange(HttpMethod.POST,
@@ -361,7 +361,7 @@ class Phase12OrgHrIT extends Phase9ITSupport {
                         "lastWorkingDay", LocalDate.now().plusDays(10).toString(),
                         "exitType", "RESIGNATION"), admin.token());
         assertThat(duplicate.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(duplicate.getBody().get("code").asText())
+        assertThat(duplicate.getBody().get("code").asString())
                 .isEqualTo("EXIT_ALREADY_INITIATED");
     }
 
@@ -379,8 +379,8 @@ class Phase12OrgHrIT extends Phase9ITSupport {
                         "contactNumber", "+91 90000 00000", "employmentTypeId", typeId),
                 admin.token());
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        String employeeId = created.getBody().get("employeeId").asText();
-        assertThat(employeeDetail(admin, employeeId).get("probationEndDate").asText())
+        String employeeId = created.getBody().get("employeeId").asString();
+        assertThat(employeeDetail(admin, employeeId).get("probationEndDate").asString())
                 .isEqualTo(joining.plusMonths(3).toString());
 
         ResponseEntity<JsonNode> review = exchange(HttpMethod.POST,
@@ -389,7 +389,7 @@ class Phase12OrgHrIT extends Phase9ITSupport {
                 admin.token());
         assertThat(review.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode confirmed = employeeDetail(admin, employeeId);
-        assertThat(confirmed.get("confirmationDate").asText())
+        assertThat(confirmed.get("confirmationDate").asString())
                 .isEqualTo(LocalDate.now().toString());
     }
 
@@ -411,7 +411,7 @@ class Phase12OrgHrIT extends Phase9ITSupport {
                 "/api/v1/employees/" + employeeId + "/probation-review",
                 Map.of("remarks", "Confirmed after six months"), admin.token());
         assertThat(review.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(review.getBody().get("eventType").asText()).isEqualTo("CONFIRMATION");
+        assertThat(review.getBody().get("eventType").asString()).isEqualTo("CONFIRMATION");
 
         ResponseEntity<JsonNode> events = exchange(HttpMethod.GET,
                 "/api/v1/employees/" + employeeId + "/lifecycle-events", null, admin.token());
@@ -452,8 +452,8 @@ class Phase12OrgHrIT extends Phase9ITSupport {
                 admin.token());
         assertThat(transfer.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         JsonNode afterTransfer = employeeDetail(admin, employeeId);
-        assertThat(afterTransfer.get("departmentId").asText()).isEqualTo(departmentId);
-        assertThat(afterTransfer.get("reportingManagerId").asText()).isEqualTo(managerId);
+        assertThat(afterTransfer.get("departmentId").asString()).isEqualTo(departmentId);
+        assertThat(afterTransfer.get("reportingManagerId").asString()).isEqualTo(managerId);
 
         // Promotion updates the designation.
         ResponseEntity<JsonNode> promotion = exchange(HttpMethod.POST,
@@ -463,7 +463,7 @@ class Phase12OrgHrIT extends Phase9ITSupport {
                         "newValues", Map.of("designationId", designationId)),
                 admin.token());
         assertThat(promotion.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(employeeDetail(admin, employeeId).get("designationId").asText())
+        assertThat(employeeDetail(admin, employeeId).get("designationId").asString())
                 .isEqualTo(designationId);
 
         // Self-reporting manager is rejected and leaves the record unchanged.
@@ -474,7 +474,7 @@ class Phase12OrgHrIT extends Phase9ITSupport {
                         "newValues", Map.of("reportingManagerId", employeeId)),
                 admin.token());
         assertThat(invalid.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(employeeDetail(admin, employeeId).get("reportingManagerId").asText())
+        assertThat(employeeDetail(admin, employeeId).get("reportingManagerId").asString())
                 .isEqualTo(managerId);
 
         // Rehire: only a terminated employee can be rehired; the status returns to ACTIVE.
@@ -488,7 +488,7 @@ class Phase12OrgHrIT extends Phase9ITSupport {
                         "effectiveDate", LocalDate.now().toString()),
                 admin.token());
         assertThat(rehire.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(employeeDetail(admin, employeeId).get("employmentStatus").asText())
+        assertThat(employeeDetail(admin, employeeId).get("employmentStatus").asString())
                 .isEqualTo("ACTIVE");
         ResponseEntity<JsonNode> rehireAgain = exchange(HttpMethod.POST,
                 "/api/v1/employees/" + employeeId + "/lifecycle-events",
@@ -502,12 +502,12 @@ class Phase12OrgHrIT extends Phase9ITSupport {
                                 Map<String, Object> body) {
         ResponseEntity<JsonNode> response = exchange(HttpMethod.POST, path, body, session.token());
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        return response.getBody().get(idField).asText();
+        return response.getBody().get(idField).asString();
     }
 
     private JsonNode findByEmployeeId(JsonNode nodes, String employeeId) {
         for (JsonNode node : nodes) {
-            if (employeeId.equals(node.get("employeeId").asText())) {
+            if (employeeId.equals(node.get("employeeId").asString())) {
                 return node;
             }
             JsonNode match = findByEmployeeId(node.get("children"), employeeId);

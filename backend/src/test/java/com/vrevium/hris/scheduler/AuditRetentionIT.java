@@ -1,6 +1,6 @@
 package com.vrevium.hris.scheduler;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.vrevium.hris.audit.Phase9ITSupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -52,7 +52,7 @@ class AuditRetentionIT extends Phase9ITSupport {
         UUID otherExpired = insertEvent(other.tenantId(), 400);
 
         JsonNode result = triggerJob(admin, "AUDIT_RETENTION");
-        assertThat(result.get("status").asText()).isEqualTo("COMPLETED");
+        assertThat(result.get("status").asString()).isEqualTo("COMPLETED");
         assertThat(result.get("processedCount").asInt()).isEqualTo(1);
 
         JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
@@ -65,8 +65,8 @@ class AuditRetentionIT extends Phase9ITSupport {
                 "AUDIT_RETENTION_PURGE",
                 null);
         assertThat(purgeEvent).isNotNull();
-        assertThat(purgeEvent.get("safeMetadata").get("purgedCount").asText()).isEqualTo("1");
-        assertThat(purgeEvent.get("safeMetadata").get("retentionDays").asText()).isEqualTo("365");
+        assertThat(purgeEvent.get("safeMetadata").get("purgedCount").asString()).isEqualTo("1");
+        assertThat(purgeEvent.get("safeMetadata").get("retentionDays").asString()).isEqualTo("365");
     }
 
     @Test
@@ -75,7 +75,7 @@ class AuditRetentionIT extends Phase9ITSupport {
 
         JsonNode result = triggerJob(admin, "AUDIT_RETENTION");
 
-        assertThat(result.get("status").asText()).isEqualTo("COMPLETED");
+        assertThat(result.get("status").asString()).isEqualTo("COMPLETED");
         assertThat(result.get("processedCount").asInt()).isZero();
     }
 
@@ -105,7 +105,7 @@ class AuditRetentionIT extends Phase9ITSupport {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         boolean listed = false;
         for (JsonNode job : response.getBody()) {
-            if ("AUDIT_RETENTION".equals(job.get("jobName").asText())) {
+            if ("AUDIT_RETENTION".equals(job.get("jobName").asString())) {
                 listed = true;
             }
         }

@@ -1,6 +1,6 @@
 package com.vrevium.hris.att;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
@@ -60,15 +60,15 @@ class AttendanceOvernightIT extends AttendanceITSupport {
         switchTimezone(admin, tailZone);
         LocalDate tenantToday = LocalDate.now(tailZone);
         LocalDate yesterday = tenantToday.minusDays(1);
-        assign(admin, employeeId, night.get("shiftId").asText(), yesterday, yesterday);
-        assign(admin, employeeId, day.get("shiftId").asText(), tenantToday, null);
+        assign(admin, employeeId, night.get("shiftId").asString(), yesterday, yesterday);
+        assign(admin, employeeId, day.get("shiftId").asString(), tenantToday, null);
 
         ResponseEntity<JsonNode> checkIn = exchange(
                 HttpMethod.POST, "/api/v1/attendance/check-in", Map.of(), employee.token());
         assertThat(checkIn.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(checkIn.getBody().get("attendanceDate").asText())
+        assertThat(checkIn.getBody().get("attendanceDate").asString())
                 .isEqualTo(yesterday.toString());
-        assertThat(checkIn.getBody().get("shiftCode").asText()).isEqualTo("NIGHT");
+        assertThat(checkIn.getBody().get("shiftCode").asString()).isEqualTo("NIGHT");
     }
 
     @Test
@@ -87,23 +87,23 @@ class AttendanceOvernightIT extends AttendanceITSupport {
         switchTimezone(admin, nightZone);
         LocalDate tenantToday = LocalDate.now(nightZone);
         // Yesterday is a weekly off: no assignment covers the previous day.
-        assign(admin, employeeId, night.get("shiftId").asText(), tenantToday, null);
+        assign(admin, employeeId, night.get("shiftId").asString(), tenantToday, null);
 
         ResponseEntity<JsonNode> checkIn = exchange(
                 HttpMethod.POST, "/api/v1/attendance/check-in", Map.of(), employee.token());
         assertThat(checkIn.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(checkIn.getBody().get("attendanceDate").asText())
+        assertThat(checkIn.getBody().get("attendanceDate").asString())
                 .isEqualTo(tenantToday.toString());
-        assertThat(checkIn.getBody().get("shiftCode").asText()).isEqualTo("NIGHT");
+        assertThat(checkIn.getBody().get("shiftCode").asString()).isEqualTo("NIGHT");
     }
 
     private void switchTimezone(Session admin, ZoneId zone) {
         JsonNode profile = exchange(
                 HttpMethod.GET, "/api/v1/org/profile", null, admin.token()).getBody();
         Map<String, Object> update = new HashMap<>();
-        profile.fieldNames().forEachRemaining(field -> {
+        profile.propertyNames().forEach(field -> {
             if (!profile.get(field).isNull()) {
-                update.put(field, profile.get(field).asText());
+                update.put(field, profile.get(field).asString());
             }
         });
         update.put("timezone", zone.getId());

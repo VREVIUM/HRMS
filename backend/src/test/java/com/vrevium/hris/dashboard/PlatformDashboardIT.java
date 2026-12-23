@@ -1,6 +1,6 @@
 package com.vrevium.hris.dashboard;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
@@ -60,7 +60,7 @@ class PlatformDashboardIT extends DashboardITSupport {
 
         List<String> slugs = new ArrayList<>();
         dashboard.get("recentTenants").forEach(node ->
-                slugs.add(node.get("slug").asText()));
+                slugs.add(node.get("slug").asString()));
         assertThat(slugs).contains(first.slug(), second.slug());
 
         // No tenant business data may cross the platform boundary (D-24).
@@ -94,7 +94,7 @@ class PlatformDashboardIT extends DashboardITSupport {
         // reuse the active-only lookup.
         List<String> suspendedSlugs = new ArrayList<>();
         platformDashboard.get("suspendedTenants").forEach(node ->
-                suspendedSlugs.add(node.get("slug").asText()));
+                suspendedSlugs.add(node.get("slug").asString()));
         assertThat(suspendedSlugs).contains(suspended.slug());
     }
 

@@ -1,6 +1,6 @@
 package com.vrevium.hris.audit;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.lev.entity.LeaveApproval;
 import com.vrevium.hris.lev.repository.LeaveApprovalRepository;
@@ -94,16 +94,16 @@ class AuditRecordingIT extends Phase9ITSupport {
         assertThat(page.get("totalElements").asLong()).isEqualTo(1);
 
         JsonNode event = page.get("content").get(0);
-        assertThat(event.get("action").asText()).isEqualTo("EMPLOYEE_CREATED");
-        assertThat(event.get("tenantId").asText()).isEqualTo(admin.tenantId().toString());
-        assertThat(event.get("actorType").asText()).isEqualTo("USER");
+        assertThat(event.get("action").asString()).isEqualTo("EMPLOYEE_CREATED");
+        assertThat(event.get("tenantId").asString()).isEqualTo(admin.tenantId().toString());
+        assertThat(event.get("actorType").asString()).isEqualTo("USER");
         assertThat(event.get("actorUserId").isNull()).isFalse();
-        assertThat(event.get("requestId").asText()).isNotBlank();
-        assertThat(event.get("entityId").asText()).isEqualTo(employeeId);
-        assertThat(event.get("occurredAt").asText()).isNotBlank();
+        assertThat(event.get("requestId").asString()).isNotBlank();
+        assertThat(event.get("entityId").asString()).isEqualTo(employeeId);
+        assertThat(event.get("occurredAt").asString()).isNotBlank();
 
         JsonNode metadata = event.get("safeMetadata");
-        assertThat(metadata.get("employeeCode").asText()).isNotBlank();
+        assertThat(metadata.get("employeeCode").asString()).isNotBlank();
         assertThat(metadata.has("firstName")).isFalse();
         assertThat(metadata.has("lastName")).isFalse();
         assertThat(metadata.has("officialEmail")).isFalse();
@@ -113,7 +113,7 @@ class AuditRecordingIT extends Phase9ITSupport {
 
         JsonNode deactivated = auditEvents(admin,
                 "action=EMPLOYEE_DEACTIVATED&entityId=" + employeeId).get("content").get(0);
-        assertThat(deactivated.get("safeMetadata").get("employmentStatus").asText())
+        assertThat(deactivated.get("safeMetadata").get("employmentStatus").asString())
                 .isEqualTo("INACTIVE");
     }
 
@@ -124,9 +124,9 @@ class AuditRecordingIT extends Phase9ITSupport {
         JsonNode page = auditEvents(admin, "action=TENANT_CREATED");
         assertThat(page.get("totalElements").asLong()).isEqualTo(1);
         JsonNode event = page.get("content").get(0);
-        assertThat(event.get("actorType").asText()).isEqualTo("SYSTEM");
+        assertThat(event.get("actorType").asString()).isEqualTo("SYSTEM");
         assertThat(event.get("actorUserId").isNull()).isTrue();
-        assertThat(event.get("entityId").asText()).isEqualTo(admin.tenantId().toString());
+        assertThat(event.get("entityId").asString()).isEqualTo(admin.tenantId().toString());
     }
 
     @Test
@@ -158,8 +158,8 @@ class AuditRecordingIT extends Phase9ITSupport {
         JsonNode content = page.get("content");
         assertThat(content.size()).isEqualTo(2);
         for (int index = 1; index < content.size(); index++) {
-            assertThat(content.get(index - 1).get("occurredAt").asText())
-                    .isGreaterThanOrEqualTo(content.get(index).get("occurredAt").asText());
+            assertThat(content.get(index - 1).get("occurredAt").asString())
+                    .isGreaterThanOrEqualTo(content.get(index).get("occurredAt").asString());
         }
     }
 }

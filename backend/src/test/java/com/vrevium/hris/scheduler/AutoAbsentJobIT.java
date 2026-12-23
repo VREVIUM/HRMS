@@ -1,6 +1,6 @@
 package com.vrevium.hris.scheduler;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.vrevium.hris.audit.Phase9ITSupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -42,7 +42,7 @@ class AutoAbsentJobIT extends Phase9ITSupport {
                 admin, "job-absent-" + admin.slug() + "@example.com", "Abe", "Absent");
 
         JsonNode first = triggerJob(admin, "AUTO_ABSENT_MARKER");
-        assertThat(first.get("status").asText()).isEqualTo("COMPLETED");
+        assertThat(first.get("status").asString()).isEqualTo("COMPLETED");
         assertThat(first.get("processedCount").asInt()).isGreaterThan(0);
 
         JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
@@ -61,7 +61,7 @@ class AutoAbsentJobIT extends Phase9ITSupport {
         assertThat(todayRecords).isZero();
 
         JsonNode second = triggerJob(admin, "AUTO_ABSENT_MARKER");
-        assertThat(second.get("status").asText()).isEqualTo("COMPLETED");
+        assertThat(second.get("status").asString()).isEqualTo("COMPLETED");
         assertThat(second.get("processedCount").asInt()).isZero();
 
         long jobRuns = owner.queryForObject("""
@@ -88,11 +88,11 @@ class AutoAbsentJobIT extends Phase9ITSupport {
                 UUID.fromString(first.tenantId().toString()));
 
         JsonNode failed = triggerJob(first, "AUTO_ABSENT_MARKER");
-        assertThat(failed.get("status").asText()).isEqualTo("FAILED");
-        assertThat(failed.get("errorMessage").asText()).isNotBlank();
+        assertThat(failed.get("status").asString()).isEqualTo("FAILED");
+        assertThat(failed.get("errorMessage").asString()).isNotBlank();
 
         JsonNode ok = triggerJob(second, "AUTO_ABSENT_MARKER");
-        assertThat(ok.get("status").asText()).isEqualTo("COMPLETED");
+        assertThat(ok.get("status").asString()).isEqualTo("COMPLETED");
 
         assertThat(employee).isNotBlank();
     }

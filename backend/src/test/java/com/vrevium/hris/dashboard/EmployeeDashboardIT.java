@@ -1,6 +1,6 @@
 package com.vrevium.hris.dashboard;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
@@ -49,17 +49,17 @@ class EmployeeDashboardIT extends DashboardITSupport {
         String employeeId = findEmployeeId(admin, employee.email());
         JsonNode shift = createShift(
                 admin, "DASH-DAY", "Dashboard Day", "09:00:00", "18:00:00", List.of(1, 2, 3, 4, 5));
-        assign(admin, employeeId, shift.get("shiftId").asText(), LocalDate.now(), null);
+        assign(admin, employeeId, shift.get("shiftId").asString(), LocalDate.now(), null);
 
         JsonNode dashboard = employeeDashboard(employee);
 
         JsonNode todayShift = dashboard.get("todayShift");
         assertThat(todayShift).isNotNull();
-        assertThat(todayShift.get("shiftId").asText()).isEqualTo(shift.get("shiftId").asText());
-        assertThat(todayShift.get("shiftCode").asText()).isEqualTo("DASH-DAY");
+        assertThat(todayShift.get("shiftId").asString()).isEqualTo(shift.get("shiftId").asString());
+        assertThat(todayShift.get("shiftCode").asString()).isEqualTo("DASH-DAY");
         assertThat(todayShift.get("isOvernight").asBoolean()).isFalse();
         assertThat(todayShift.get("endsAtNextDay").asBoolean()).isFalse();
-        assertThat(todayShift.get("endsAtLocal").asText())
+        assertThat(todayShift.get("endsAtLocal").asString())
                 .startsWith(LocalDate.now().toString());
     }
 
@@ -72,7 +72,7 @@ class EmployeeDashboardIT extends DashboardITSupport {
 
         JsonNode dashboard = employeeDashboard(employee);
 
-        assertThat(dashboard.get("profile").get("employeeId").asText())
+        assertThat(dashboard.get("profile").get("employeeId").asString())
                 .isEqualTo(findEmployeeId(admin, employee.email()));
         assertThat(isJsonNull(dashboard.get("todayShift"))).isTrue();
     }
@@ -93,16 +93,16 @@ class EmployeeDashboardIT extends DashboardITSupport {
         ZoneId zone = switchTimezone(
                 admin, time -> time.isBefore(LocalTime.of(6, 0)));
         LocalDate today = LocalDate.now(zone);
-        assign(admin, employeeId, night.get("shiftId").asText(),
+        assign(admin, employeeId, night.get("shiftId").asString(),
                 today.minusDays(1), today.minusDays(1));
-        assign(admin, employeeId, day.get("shiftId").asText(), today, null);
+        assign(admin, employeeId, day.get("shiftId").asString(), today, null);
 
         JsonNode todayShift = employeeDashboard(employee).get("todayShift");
 
-        assertThat(todayShift.get("shiftCode").asText()).isEqualTo("NIGHT");
+        assertThat(todayShift.get("shiftCode").asString()).isEqualTo("NIGHT");
         assertThat(todayShift.get("isOvernight").asBoolean()).isTrue();
         assertThat(todayShift.get("endsAtNextDay").asBoolean()).isTrue();
-        assertThat(todayShift.get("endsAtLocal").asText()).startsWith(today.toString());
+        assertThat(todayShift.get("endsAtLocal").asString()).startsWith(today.toString());
     }
 
     @Test
@@ -121,16 +121,16 @@ class EmployeeDashboardIT extends DashboardITSupport {
         ZoneId zone = switchTimezone(
                 admin, time -> !time.isBefore(LocalTime.of(6, 0)));
         LocalDate today = LocalDate.now(zone);
-        assign(admin, employeeId, night.get("shiftId").asText(),
+        assign(admin, employeeId, night.get("shiftId").asString(),
                 today.minusDays(1), today.minusDays(1));
-        assign(admin, employeeId, day.get("shiftId").asText(), today, null);
+        assign(admin, employeeId, day.get("shiftId").asString(), today, null);
 
         JsonNode todayShift = employeeDashboard(employee).get("todayShift");
 
-        assertThat(todayShift.get("shiftCode").asText()).isEqualTo("DAY");
+        assertThat(todayShift.get("shiftCode").asString()).isEqualTo("DAY");
         assertThat(todayShift.get("isOvernight").asBoolean()).isFalse();
         assertThat(todayShift.get("endsAtNextDay").asBoolean()).isFalse();
-        assertThat(todayShift.get("endsAtLocal").asText()).startsWith(today.toString());
+        assertThat(todayShift.get("endsAtLocal").asString()).startsWith(today.toString());
     }
 
     @Test
@@ -147,15 +147,15 @@ class EmployeeDashboardIT extends DashboardITSupport {
                 admin, time -> time.isBefore(LocalTime.of(6, 0)));
         LocalDate today = LocalDate.now(zone);
         LocalDate yesterday = today.minusDays(1);
-        assign(admin, employeeId, night.get("shiftId").asText(), yesterday, yesterday);
+        assign(admin, employeeId, night.get("shiftId").asString(), yesterday, yesterday);
 
         ResponseEntity<JsonNode> checkedIn = exchange(
                 HttpMethod.POST, "/api/v1/attendance/check-in", Map.of(), employee.token());
         assertThat(checkedIn.getStatusCode()).isEqualTo(HttpStatus.CREATED);
 
         JsonNode attendance = employeeDashboard(employee).get("todayAttendance");
-        assertThat(attendance.get("attendanceDate").asText()).isEqualTo(yesterday.toString());
-        assertThat(attendance.get("status").asText()).isEqualTo("PRESENT");
+        assertThat(attendance.get("attendanceDate").asString()).isEqualTo(yesterday.toString());
+        assertThat(attendance.get("status").asString()).isEqualTo("PRESENT");
         assertThat(attendance.get("canCheckIn").asBoolean()).isFalse();
         assertThat(attendance.get("canCheckOut").asBoolean()).isTrue();
     }
@@ -192,7 +192,7 @@ class EmployeeDashboardIT extends DashboardITSupport {
                 "EMPLOYEE", "Ada", "Attendance");
 
         JsonNode before = employeeDashboard(employee).get("todayAttendance");
-        assertThat(before.get("status").asText()).isEqualTo("NOT_MARKED");
+        assertThat(before.get("status").asString()).isEqualTo("NOT_MARKED");
         assertThat(before.get("canCheckIn").asBoolean()).isTrue();
         assertThat(before.get("canCheckOut").asBoolean()).isFalse();
 
@@ -201,7 +201,7 @@ class EmployeeDashboardIT extends DashboardITSupport {
         assertThat(checkedIn.getStatusCode()).isEqualTo(HttpStatus.CREATED);
 
         JsonNode afterCheckIn = employeeDashboard(employee).get("todayAttendance");
-        assertThat(afterCheckIn.get("status").asText()).isEqualTo("PRESENT");
+        assertThat(afterCheckIn.get("status").asString()).isEqualTo("PRESENT");
         assertThat(afterCheckIn.get("canCheckIn").asBoolean()).isFalse();
         assertThat(afterCheckIn.get("canCheckOut").asBoolean()).isTrue();
 
@@ -222,7 +222,7 @@ class EmployeeDashboardIT extends DashboardITSupport {
                 POSTGRES, admin, "dash-emp-leave-" + admin.slug() + "@example.com",
                 "EMPLOYEE", "Lea", "Balance");
         JsonNode type = createLeaveType(admin, "CL", "Casual Leave", true);
-        String leaveTypeId = type.get("leaveTypeId").asText();
+        String leaveTypeId = type.get("leaveTypeId").asString();
         createLeavePolicy(admin, leaveTypeId,
                 new BigDecimal("12.00"), true, null, null);
         int year = LocalDate.now().getYear();
@@ -240,16 +240,16 @@ class EmployeeDashboardIT extends DashboardITSupport {
 
         assertThat(dashboard.get("leaveBalances").size()).isEqualTo(1);
         JsonNode balance = dashboard.get("leaveBalances").get(0);
-        assertThat(balance.get("leaveTypeId").asText()).isEqualTo(leaveTypeId);
+        assertThat(balance.get("leaveTypeId").asString()).isEqualTo(leaveTypeId);
         assertThat(balance.get("balanceDays").decimalValue())
                 .isEqualByComparingTo(new BigDecimal("12.00"));
         assertThat(balance.get("annualEntitlementDays").decimalValue())
                 .isEqualByComparingTo(new BigDecimal("12.00"));
         assertThat(dashboard.get("pendingLeaveRequests").asLong()).isEqualTo(1);
         assertThat(dashboard.get("recentLeaveRequests").size()).isEqualTo(1);
-        assertThat(dashboard.get("recentLeaveRequests").get(0).get("status").asText())
+        assertThat(dashboard.get("recentLeaveRequests").get(0).get("status").asString())
                 .isEqualTo("PENDING");
-        assertThat(dashboard.get("recentLeaveRequests").get(0).get("leaveTypeCode").asText())
+        assertThat(dashboard.get("recentLeaveRequests").get(0).get("leaveTypeCode").asString())
                 .isEqualTo("CL");
     }
 
@@ -285,7 +285,7 @@ class EmployeeDashboardIT extends DashboardITSupport {
                 POSTGRES, admin, "dash-emp-other-" + admin.slug() + "@example.com",
                 "EMPLOYEE", "Olla", "Other");
         JsonNode type = createLeaveType(admin, "CL", "Casual Leave", true);
-        String leaveTypeId = type.get("leaveTypeId").asText();
+        String leaveTypeId = type.get("leaveTypeId").asString();
         createLeavePolicy(admin, leaveTypeId,
                 new BigDecimal("12.00"), true, null, null);
         assertThat(applyLeave(employee, leaveTypeId, nextWorkingDay(), nextWorkingDay(),
@@ -324,7 +324,7 @@ class EmployeeDashboardIT extends DashboardITSupport {
         String employeeAId = findEmployeeId(adminA, employeeA.email());
         JsonNode shiftA = createShift(
                 adminA, "A-SHIFT", "A Shift", "09:00:00", "18:00:00", List.of(1, 2, 3, 4, 5));
-        assign(adminA, employeeAId, shiftA.get("shiftId").asText(), LocalDate.now(), null);
+        assign(adminA, employeeAId, shiftA.get("shiftId").asString(), LocalDate.now(), null);
 
         Session adminB = registerAndLogin("dash-emp-tenant-b");
         Session employeeB = createTenantUserWithRole(
@@ -333,13 +333,13 @@ class EmployeeDashboardIT extends DashboardITSupport {
         String employeeBId = findEmployeeId(adminB, employeeB.email());
         JsonNode shiftB = createShift(
                 adminB, "B-SHIFT", "B Shift", "10:00:00", "19:00:00", List.of(1, 2, 3, 4, 5));
-        assign(adminB, employeeBId, shiftB.get("shiftId").asText(), LocalDate.now(), null);
+        assign(adminB, employeeBId, shiftB.get("shiftId").asString(), LocalDate.now(), null);
 
         JsonNode dashboardA = employeeDashboard(employeeA);
 
-        assertThat(dashboardA.get("profile").get("employeeId").asText())
+        assertThat(dashboardA.get("profile").get("employeeId").asString())
                 .isEqualTo(employeeAId);
-        assertThat(dashboardA.get("todayShift").get("shiftCode").asText())
+        assertThat(dashboardA.get("todayShift").get("shiftCode").asString())
                 .isEqualTo("A-SHIFT");
     }
 }

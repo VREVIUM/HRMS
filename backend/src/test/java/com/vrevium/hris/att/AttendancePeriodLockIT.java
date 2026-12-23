@@ -1,6 +1,6 @@
 package com.vrevium.hris.att;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
@@ -59,7 +59,7 @@ class AttendancePeriodLockIT extends AttendanceITSupport {
 
         ResponseEntity<JsonNode> corrected = exchange(
                 HttpMethod.PUT,
-                "/api/v1/attendance/" + created.get("attendanceId").asText(),
+                "/api/v1/attendance/" + created.get("attendanceId").asString(),
                 Map.of(
                         "status", "HALF_DAY",
                         "checkInAt", today + "T09:00:00",
@@ -67,18 +67,18 @@ class AttendancePeriodLockIT extends AttendanceITSupport {
                         "changeReason", "HR correction in a locked period"),
                 admin.token());
         assertThat(corrected.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(corrected.getBody().get("status").asText()).isEqualTo("HALF_DAY");
+        assertThat(corrected.getBody().get("status").asString()).isEqualTo("HALF_DAY");
         assertThat(corrected.getBody().get("workedMinutes").asInt()).isEqualTo(240);
 
         ResponseEntity<JsonNode> history = exchange(
                 HttpMethod.GET,
-                "/api/v1/attendance/" + created.get("attendanceId").asText() + "/history",
+                "/api/v1/attendance/" + created.get("attendanceId").asString() + "/history",
                 null,
                 admin.token());
         assertThat(history.getBody()).hasSize(2);
         JsonNode latest = history.getBody().get(1);
-        assertThat(latest.get("changeType").asText()).isEqualTo("HR_CORRECTION");
-        assertThat(latest.get("changeReason").asText())
+        assertThat(latest.get("changeType").asString()).isEqualTo("HR_CORRECTION");
+        assertThat(latest.get("changeReason").asString())
                 .isEqualTo("HR correction in a locked period");
 
         ResponseEntity<JsonNode> locks = exchange(

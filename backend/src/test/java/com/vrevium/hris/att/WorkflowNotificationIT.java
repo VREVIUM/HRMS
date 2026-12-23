@@ -1,6 +1,6 @@
 package com.vrevium.hris.att;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.vrevium.hris.notif.service.WorkflowNotifier;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.junit.jupiter.api.Test;
@@ -60,7 +60,7 @@ class WorkflowNotificationIT extends AttendanceITSupport {
         ResponseEntity<JsonNode> created = submit(
                 employee, date, date + "T09:00:00", date + "T18:00:00");
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        String requestId = created.getBody().get("regularizationRequestId").asText();
+        String requestId = created.getBody().get("regularizationRequestId").asString();
 
         // Reviewers (HR/Tenant Admin) get the pending notification.
         ResponseEntity<JsonNode> adminUnread = exchange(
@@ -73,9 +73,9 @@ class WorkflowNotificationIT extends AttendanceITSupport {
         assertThat(adminInbox.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(adminInbox.getBody().get("totalElements").asLong()).isEqualTo(1L);
         JsonNode pending = adminInbox.getBody().get("content").get(0);
-        assertThat(pending.get("templateCode").asText())
+        assertThat(pending.get("templateCode").asString())
                 .isEqualTo("ATTENDANCE_REGULARIZATION_PENDING");
-        assertThat(pending.get("entityId").asText()).isEqualTo(requestId);
+        assertThat(pending.get("entityId").asString()).isEqualTo(requestId);
         assertThat(pending.get("read").asBoolean()).isFalse();
 
         // The applicant has nothing yet.
@@ -96,10 +96,10 @@ class WorkflowNotificationIT extends AttendanceITSupport {
         assertThat(employeeInbox.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(employeeInbox.getBody().get("totalElements").asLong()).isEqualTo(1L);
         JsonNode approvedNotification = employeeInbox.getBody().get("content").get(0);
-        assertThat(approvedNotification.get("templateCode").asText())
+        assertThat(approvedNotification.get("templateCode").asString())
                 .isEqualTo("ATTENDANCE_REGULARIZATION_APPROVED");
         assertThat(approvedNotification.get("read").asBoolean()).isFalse();
-        String notificationId = approvedNotification.get("notificationId").asText();
+        String notificationId = approvedNotification.get("notificationId").asString();
 
         ResponseEntity<JsonNode> read = exchange(
                 HttpMethod.POST, "/api/v1/notifications/" + notificationId + "/read",
@@ -160,7 +160,7 @@ class WorkflowNotificationIT extends AttendanceITSupport {
         ResponseEntity<JsonNode> firstInbox = exchange(
                 HttpMethod.GET, "/api/v1/notifications?size=10", null, first.token());
         String firstNotificationId = firstInbox.getBody().get("content").get(0)
-                .get("notificationId").asText();
+                .get("notificationId").asString();
 
         Session second = registerAndLogin("notif-tenant-b");
         ResponseEntity<JsonNode> secondInbox = exchange(
@@ -188,7 +188,7 @@ class WorkflowNotificationIT extends AttendanceITSupport {
         LocalDate date = LocalDate.now().minusDays(1);
         ResponseEntity<JsonNode> created = submit(admin, date, date + "T09:30:00", null);
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        String requestId = created.getBody().get("regularizationRequestId").asText();
+        String requestId = created.getBody().get("regularizationRequestId").asString();
 
         ResponseEntity<JsonNode> denied = exchange(
                 HttpMethod.POST,
@@ -196,7 +196,7 @@ class WorkflowNotificationIT extends AttendanceITSupport {
                 Map.of("reviewRemarks", "Self approval attempt"),
                 admin.token());
         assertThat(denied.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(denied.getBody().get("code").asText())
+        assertThat(denied.getBody().get("code").asString())
                 .isEqualTo("ATTENDANCE_SELF_REVIEW_FORBIDDEN");
     }
 

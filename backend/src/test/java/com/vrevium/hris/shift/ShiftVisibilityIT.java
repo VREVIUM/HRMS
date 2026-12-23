@@ -1,6 +1,6 @@
 package com.vrevium.hris.shift;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.vrevium.hris.auth.dto.LoginResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
@@ -48,7 +48,7 @@ class ShiftVisibilityIT extends ShiftITSupport {
                 admin, "other-" + admin.slug() + "@example.com", "Other", "Employee");
         JsonNode shift = createShift(
                 admin, "GEN", "General Shift", "09:00:00", "18:00:00", List.of(1, 2, 3, 4, 5));
-        String shiftId = shift.get("shiftId").asText();
+        String shiftId = shift.get("shiftId").asString();
         LocalDate effectiveFrom = LocalDate.now().minusDays(1);
 
         assertThat(assign(admin, adminEmployeeId, shiftId, effectiveFrom, null, null)
@@ -77,12 +77,12 @@ class ShiftVisibilityIT extends ShiftITSupport {
                 null,
                 employee.token());
         assertThat(ownCurrent.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(ownCurrent.getBody().get("shiftId").asText()).isEqualTo(shiftId);
+        assertThat(ownCurrent.getBody().get("shiftId").asString()).isEqualTo(shiftId);
 
         ResponseEntity<JsonNode> myShift = exchange(
                 HttpMethod.GET, "/api/v1/shifts/me", null, employee.token());
         assertThat(myShift.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(myShift.getBody().get("current").get("shiftId").asText())
+        assertThat(myShift.getBody().get("current").get("shiftId").asString())
                 .isEqualTo(shiftId);
         assertThat(myShift.getBody().get("history")).hasSize(1);
 
@@ -92,7 +92,7 @@ class ShiftVisibilityIT extends ShiftITSupport {
                 null,
                 employee.token());
         assertThat(otherHistory.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(otherHistory.getBody().get("code").asText()).isEqualTo("FORBIDDEN");
+        assertThat(otherHistory.getBody().get("code").asString()).isEqualTo("FORBIDDEN");
 
         ResponseEntity<JsonNode> otherCurrent = exchange(
                 HttpMethod.GET,
@@ -136,7 +136,7 @@ class ShiftVisibilityIT extends ShiftITSupport {
         ResponseEntity<JsonNode> me = exchange(
                 HttpMethod.GET, "/api/v1/shifts/me", null, unlinked.token());
         assertThat(me.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(me.getBody().get("code").asText()).isEqualTo("NOT_FOUND");
+        assertThat(me.getBody().get("code").asString()).isEqualTo("NOT_FOUND");
     }
 
     @Test

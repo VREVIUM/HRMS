@@ -1,6 +1,6 @@
 package com.vrevium.hris.shift.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.vrevium.hris.shift.entity.ShiftRotationAssignment;
 import com.vrevium.hris.shift.entity.ShiftRotationPattern;
 
@@ -43,7 +43,7 @@ public final class RotationShiftResolver {
                 continue;
             }
             if (position < cursor + days) {
-                String shiftId = item.path("shiftId").asText(null);
+                String shiftId = item.path("shiftId").asString(null);
                 return shiftId == null ? Optional.empty() : Optional.of(UUID.fromString(shiftId));
             }
             cursor += days;

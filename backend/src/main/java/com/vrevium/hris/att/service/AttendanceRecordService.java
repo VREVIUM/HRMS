@@ -1,7 +1,7 @@
 package com.vrevium.hris.att.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 import com.vrevium.hris.att.dto.AttendanceCheckInRequest;
 import com.vrevium.hris.att.dto.AttendanceCompanySummaryResponse;
 import com.vrevium.hris.att.dto.AttendanceCheckOutRequest;
@@ -64,7 +64,7 @@ public class AttendanceRecordService {
     private final AuditActor auditActor;
     private final AuditService auditService;
     private final HrisMetrics metrics;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
     private final SysPunchTypeRepository punchTypeRepository;
     private final EmployeeExitProcessRepository exitProcessRepository;
 
@@ -80,7 +80,7 @@ public class AttendanceRecordService {
             AuditActor auditActor,
             AuditService auditService,
             HrisMetrics metrics,
-            ObjectMapper objectMapper,
+            JsonMapper objectMapper,
             SysPunchTypeRepository punchTypeRepository,
             EmployeeExitProcessRepository exitProcessRepository) {
         this.recordRepository = recordRepository;

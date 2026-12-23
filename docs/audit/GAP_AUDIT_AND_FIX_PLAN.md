@@ -1487,3 +1487,111 @@ Rules: every class A (16) and class B (48) gap appears in **exactly one** phase 
 6. Class A/B/C/D assignments follow the README scope rules; any PRD change for class C or D requires explicit owner approval and is not part of this fix plan.
 7. The cleanup in Phase 5 (deleting the four old reports, fixing links) is documentation hygiene only; it does not change application behaviour, tests, migrations or configuration.
 
+
+---
+
+## 9. Fix Status
+
+This is the only progress file. Status values: `TODO`, `DONE`, `PARTIAL`, `BLOCKED`, `DEFERRED`, `NOT A GAP`.
+Start of remediation: branch `fix/gap-remediation` from `a5c3733` (audit changes already committed in `a5c3733`; working tree clean).
+
+### 9.1 Baseline gate (start of remediation)
+
+| Check | Command | Result | Evidence |
+|---|---|---|---|
+| Backend tests | `cd backend && mvn test` | _pending_ | `tmp/baseline-mvn.log` |
+| Frontend typecheck/lint/test/build | `cd frontend && npx tsc -b && npm run lint && npm test && npm run build` | _pending_ | `tmp/baseline-frontend.log` |
+| OpenAPI contract | `bash scripts/check-openapi-contract.sh` | _pending_ | run after baseline tests |
+| Playwright E2E | `cd frontend && npx playwright test` (disposable DB) | _pending_ | disposable stack required |
+
+### 9.2 Owner decisions applied
+
+- Decision 1: Spring Boot 4.2 upgrade on branch `chore/spring-boot-4.2`, alone; fall back to 3.4.2 and mark BLOCKED if not green.
+- Decision 2: keep bank/statutory IDs; amend README 7.2 (optional, encrypted, masked).
+- Decision 3: keep job grades/cost centres/positions; document in MASTER_DEVELOPMENT.
+- Decision 4: build DPDP mechanisms; placeholder notice (does not block app use), retention dry-run, erasure execution disabled by default.
+- Decision 5: keep 365-day audit retention; exempt security/workflow actions from purge.
+- Decision 6: optional TOTP + recovery codes for privileged accounts.
+- Decision 7: platform admin changes plans; no payment provider; stop advertising `API_ACCESS`, `API_CALLS_PER_MONTH`, `ADVANCED_REPORTS`.
+- Decision 8: leave encashment stays admin-only; UI and docs say so.
+- Decision 9: e-sign is internal acknowledgement only.
+- Decision 10: tenant offboarding = grace period, export, archive; permanent purge disabled by default.
+- Decision 11: scheduler stays off by default (no staging).
+- Deferred (do not build): M1-02, M3-02, M5-03, M7-02, M8-04, M11-03, M11-04.
+- Excluded class C: M2-05, M4-09, M5-04, M9-04.
+- Blocked on owner: M12-03, M12-04, M12-02.
+
+### 9.3 Gap status table
+
+| Gap | Status | Commit | Tests | Notes |
+|---|---|---|---|---|
+| GAP-M1-01 | TODO | — | — | Optional TOTP + recovery codes, privileged accounts |
+| GAP-M1-02 | DEFERRED | — | — | Deferred by owner (SSO, do not build) |
+| GAP-M1-03 | TODO | — | — | Change own password |
+| GAP-M1-04 | TODO | — | — | Session/device list and revoke |
+| GAP-M1-05 | TODO | — | — | Custom role/permission write |
+| GAP-M1-06 | TODO | — | — | Rate-limit all auth POSTs |
+| GAP-M2-01 | TODO | — | — | Immediate access-token invalidation on suspend |
+| GAP-M2-02 | TODO | — | — | Platform-admin plan change, no payment provider |
+| GAP-M2-03 | TODO | — | — | Stop advertising API_ACCESS/API_CALLS_PER_MONTH/ADVANCED_REPORTS; enforce/sync plan features |
+| GAP-M2-04 | TODO | — | — | Tenant offboarding: grace, export, archive; purge disabled by default |
+| GAP-M2-05 | DEFERRED | — | — | Class C, excluded by PRD/owner |
+| GAP-M3-01 | TODO | — | — | Org logo upload |
+| GAP-M3-02 | DEFERRED | — | — | Deferred by owner (multi-entity, do not build) |
+| GAP-M3-03 | TODO | — | — | Custom fields |
+| GAP-M3-04 | TODO | — | — | Branch/state/establishment holiday calendars |
+| GAP-M3-05 | TODO | — | — | Decision: keep as optional reference data; document in MASTER_DEVELOPMENT |
+| GAP-M4-01 | TODO | — | — | Bulk employee CSV/XLSX import |
+| GAP-M4-02 | TODO | — | — | Employee document file storage + expiry alerts |
+| GAP-M4-03 | TODO | — | — | Employee photo upload |
+| GAP-M4-04 | TODO | — | — | Onboarding checklist |
+| GAP-M4-05 | TODO | — | — | Employee change requests |
+| GAP-M4-06 | TODO | — | — | Letter templates + internal acknowledgement e-sign |
+| GAP-M4-07 | TODO | — | — | Audit employee-document CRUD |
+| GAP-M4-08 | TODO | — | — | Reject DELETE for ACTIVE employees |
+| GAP-M4-09 | DEFERRED | — | — | Class C, excluded by PRD/owner |
+| GAP-M4-10 | TODO | — | — | Decision: keep bank/statutory IDs; amend README 7.2 (optional, encrypted, masked) |
+| GAP-M5-01 | TODO | — | — | IP allow-list per work location |
+| GAP-M5-02 | TODO | — | — | Muster roll + export |
+| GAP-M5-03 | DEFERRED | — | — | Deferred by owner (split attendance, do not build) |
+| GAP-M5-04 | DEFERRED | — | — | Class C, excluded by PRD/owner |
+| GAP-M6-01 | TODO | — | — | Leave policy applicable employee categories |
+| GAP-M6-02 | TODO | — | — | Sandwich rule per leave policy |
+| GAP-M6-03 | TODO | — | — | Optional/restricted holidays |
+| GAP-M6-04 | TODO | — | — | Approval delegation |
+| GAP-M6-05 | TODO | — | — | Cancel/reverse approved leave |
+| GAP-M6-06 | TODO | — | — | Scheduled leave escalation job (scheduler stays off; manual-run test) |
+| GAP-M6-07 | TODO | — | — | Encashment stays admin-only; make UI and docs say so |
+| GAP-M6-08 | TODO | — | — | Manual comp-off adjustment |
+| GAP-M6-09 | TODO | — | — | Fail-closed legacy leave-reject stage guard |
+| GAP-M6-10 | TODO | — | — | Employee category/establishment/working-conditions config |
+| GAP-M7-01 | TODO | — | — | Roster calendar + bulk shift assignment |
+| GAP-M7-02 | DEFERRED | — | — | Deferred by owner (split shifts, do not build) |
+| GAP-M7-03 | TODO | — | — | Auto-end shift assignments on termination |
+| GAP-M8-01 | TODO | — | — | Notifications for overtime/missing-punch/shift/rotation/encashment |
+| GAP-M8-02 | TODO | — | — | Unified approvals inbox |
+| GAP-M8-03 | TODO | — | — | User notification preferences |
+| GAP-M8-04 | DEFERRED | — | — | Deferred by owner (noticeboard, do not build) |
+| GAP-M8-05 | TODO | — | — | Global search incl. requests |
+| GAP-M9-01 | TODO | — | — | Standard reports hub |
+| GAP-M9-02 | TODO | — | — | CSV/XLSX export helper + export UI |
+| GAP-M9-03 | TODO | — | — | Scheduled reports |
+| GAP-M9-04 | DEFERRED | — | — | Class C, excluded by PRD/owner |
+| GAP-M10-01 | TODO | — | — | Privacy notice + consent (placeholder notice, non-blocking) |
+| GAP-M10-02 | TODO | — | — | Personal-data access/export package |
+| GAP-M10-03 | TODO | — | — | Erasure/anonymisation workflow (execution disabled by default) |
+| GAP-M10-04 | TODO | — | — | Retention configuration + jobs (dry-run default) |
+| GAP-M10-05 | TODO | — | — | Breach response runbook + breach register |
+| GAP-M10-06 | TODO | — | — | Audit export button in UI |
+| GAP-M10-07 | TODO | — | — | Keep 365 days; exempt security/workflow actions from purge |
+| GAP-M10-08 | TODO | — | — | Separate permission for destructive retention trigger |
+| GAP-M11-01 | TODO | — | — | PWA shell/install/offline (never cache API or personal data) |
+| GAP-M11-02 | TODO | — | — | Automated accessibility (axe) gate |
+| GAP-M11-03 | DEFERRED | — | — | Deferred by owner (API keys, do not build) |
+| GAP-M11-04 | DEFERRED | — | — | Deferred by owner (webhooks, do not build) |
+| GAP-M11-05 | TODO | — | — | Complete API_DESIGN §16 deviation table |
+| GAP-M12-01 | TODO | — | — | Spring Boot 4.2 on branch chore/spring-boot-4.2 (alone) |
+| GAP-M12-02 | BLOCKED | — | — | Needs M12-04 staging decision; scheduler stays off by default |
+| GAP-M12-03 | BLOCKED | — | — | Owner action: rotate exposed credentials, move `backups/*.dump` outside project, delete `tmp/` |
+| GAP-M12-04 | BLOCKED | — | — | Owner action: provision staging environment |
+| GAP-M12-05 | TODO | — | — | Bring release/operations/roadmap docs up to final migration head and job count |

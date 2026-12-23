@@ -1,6 +1,6 @@
 package com.vrevium.hris.lev;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.vrevium.hris.att.AttendanceITSupport;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -108,7 +108,7 @@ public abstract class LeaveITSupport extends AttendanceITSupport {
                 postgres, admin, email, "EMPLOYEE", "Eli", "Employee");
         String employeeId = findEmployeeId(admin, email);
         JsonNode type = createLeaveType(admin, "CL", "Casual Leave", true);
-        String leaveTypeId = type.get("leaveTypeId").asText();
+        String leaveTypeId = type.get("leaveTypeId").asString();
         createLeavePolicy(
                 admin,
                 leaveTypeId,
@@ -139,7 +139,7 @@ public abstract class LeaveITSupport extends AttendanceITSupport {
         String employeeId = findEmployeeId(admin, employeeEmail);
 
         JsonNode type = createLeaveType(admin, "CL", "Casual Leave", true);
-        String leaveTypeId = type.get("leaveTypeId").asText();
+        String leaveTypeId = type.get("leaveTypeId").asString();
         createLeavePolicy(
                 admin,
                 leaveTypeId,
@@ -214,7 +214,7 @@ public abstract class LeaveITSupport extends AttendanceITSupport {
     }
 
     protected String requestId(ResponseEntity<JsonNode> response) {
-        return asNode(response).get("request").get("leaveRequestId").asText();
+        return asNode(response).get("request").get("leaveRequestId").asString();
     }
 
     protected Map<String, Object> findBalance(

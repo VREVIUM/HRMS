@@ -1,6 +1,6 @@
 package com.vrevium.hris.lev;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
@@ -48,11 +48,11 @@ class LeaveRequestIT extends LeaveITSupport {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         JsonNode request = response.getBody().get("request");
-        assertThat(request.get("status").asText()).isEqualTo("PENDING");
+        assertThat(request.get("status").asString()).isEqualTo("PENDING");
         assertThat(request.get("totalDays").decimalValue())
                 .isEqualByComparingTo(new BigDecimal("2.00"));
-        assertThat(request.get("employeeName").asText()).isEqualTo("Eli Employee");
-        assertThat(request.get("leaveTypeCode").asText()).isEqualTo("CL");
+        assertThat(request.get("employeeName").asString()).isEqualTo("Eli Employee");
+        assertThat(request.get("leaveTypeCode").asString()).isEqualTo("CL");
         assertThat(response.getBody().get("approvals")).isEmpty();
     }
 
@@ -68,7 +68,7 @@ class LeaveRequestIT extends LeaveITSupport {
                 false, null, "Cross-year vacation");
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(response.getBody().get("code").asText())
+        assertThat(response.getBody().get("code").asString())
                 .isEqualTo("LEAVE_CROSS_YEAR_NOT_ALLOWED");
         assertThat(ledgerRows(
                 POSTGRES,
@@ -108,7 +108,7 @@ class LeaveRequestIT extends LeaveITSupport {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         JsonNode request = response.getBody().get("request");
         assertThat(request.get("halfDay").asBoolean()).isTrue();
-        assertThat(request.get("halfDaySide").asText()).isEqualTo("MORNING");
+        assertThat(request.get("halfDaySide").asString()).isEqualTo("MORNING");
         assertThat(request.get("totalDays").decimalValue())
                 .isEqualByComparingTo(new BigDecimal("0.50"));
     }
@@ -123,7 +123,7 @@ class LeaveRequestIT extends LeaveITSupport {
                 true, null, "Doctor visit");
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(response.getBody().get("code").asText())
+        assertThat(response.getBody().get("code").asString())
                 .isEqualTo("LEAVE_HALF_DAY_INVALID");
     }
 
@@ -137,7 +137,7 @@ class LeaveRequestIT extends LeaveITSupport {
                 true, "AFTERNOON", "Doctor visit");
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(response.getBody().get("code").asText())
+        assertThat(response.getBody().get("code").asString())
                 .isEqualTo("LEAVE_HALF_DAY_NOT_ALLOWED");
     }
 
@@ -151,7 +151,7 @@ class LeaveRequestIT extends LeaveITSupport {
                 false, null, "Wrong dates");
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(response.getBody().get("code").asText())
+        assertThat(response.getBody().get("code").asString())
                 .isEqualTo("VALIDATION_ERROR");
     }
 
@@ -170,7 +170,7 @@ class LeaveRequestIT extends LeaveITSupport {
                 false, null, "Second request");
 
         assertThat(second.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(second.getBody().get("code").asText())
+        assertThat(second.getBody().get("code").asString())
                 .isEqualTo("LEAVE_REQUEST_OVERLAP");
     }
 
@@ -186,7 +186,7 @@ class LeaveRequestIT extends LeaveITSupport {
                 false, null, "Already worked");
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(response.getBody().get("code").asText())
+        assertThat(response.getBody().get("code").asString())
                 .isEqualTo("LEAVE_ATTENDANCE_CONFLICT");
     }
 
@@ -202,7 +202,7 @@ class LeaveRequestIT extends LeaveITSupport {
                 false, null, "Locked month");
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(response.getBody().get("code").asText())
+        assertThat(response.getBody().get("code").asString())
                 .isEqualTo("ATTENDANCE_PERIOD_LOCKED");
     }
 
@@ -217,7 +217,7 @@ class LeaveRequestIT extends LeaveITSupport {
                 false, null, "Too long");
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(response.getBody().get("code").asText())
+        assertThat(response.getBody().get("code").asString())
                 .isEqualTo("LEAVE_REQUEST_WINDOW");
     }
 
@@ -231,7 +231,7 @@ class LeaveRequestIT extends LeaveITSupport {
                 false, null, "Stale request");
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(response.getBody().get("code").asText())
+        assertThat(response.getBody().get("code").asString())
                 .isEqualTo("LEAVE_REQUEST_WINDOW");
     }
 
@@ -278,7 +278,7 @@ class LeaveRequestIT extends LeaveITSupport {
         assertThat(list.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(list.getBody().get("content")).hasSize(1);
         assertThat(list.getBody().get("content").get(0)
-                .get("leaveRequestId").asText())
+                .get("leaveRequestId").asString())
                 .isEqualTo(requestId(applied));
     }
 
@@ -322,7 +322,7 @@ class LeaveRequestIT extends LeaveITSupport {
                 false, null, "Inactive type");
 
         assertThat(apply.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(apply.getBody().get("code").asText())
+        assertThat(apply.getBody().get("code").asString())
                 .isEqualTo("VALIDATION_ERROR");
     }
 }

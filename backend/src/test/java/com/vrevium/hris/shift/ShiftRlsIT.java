@@ -1,6 +1,6 @@
 package com.vrevium.hris.shift;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -88,7 +88,7 @@ class ShiftRlsIT extends ShiftITSupport {
         Session tenantA = registerAndLogin("rls-a");
         JsonNode shift = createShift(
                 tenantA, "SECRET", "Secret Shift", "09:00:00", "18:00:00", List.of(1, 2, 3));
-        String shiftId = shift.get("shiftId").asText();
+        String shiftId = shift.get("shiftId").asString();
         Session tenantB = registerAndLogin("rls-b");
 
         ResponseEntity<JsonNode> tenantBList = exchange(
@@ -133,7 +133,7 @@ class ShiftRlsIT extends ShiftITSupport {
         String employeeA = createEmployee(tenantA, tenantA.email(), "Cross", "Tenant");
         JsonNode shiftA = createShift(
                 tenantA, "GEN", "General Shift", "09:00:00", "18:00:00", List.of(1, 2, 3));
-        String shiftAId = shiftA.get("shiftId").asText();
+        String shiftAId = shiftA.get("shiftId").asString();
 
         JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
         UUID tenantUserB = owner.queryForObject("""

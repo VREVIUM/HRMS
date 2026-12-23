@@ -1,6 +1,6 @@
 package com.vrevium.hris.emp;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.vrevium.hris.audit.Phase9ITSupport;
 import com.vrevium.hris.auth.dto.LoginResponse;
 import org.junit.jupiter.api.Test;
@@ -54,14 +54,14 @@ class EmployeeProvisioningIT extends Phase9ITSupport {
                 null,
                 admin.token());
         assertThat(provisioned.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        String tenantUserId = provisioned.getBody().get("tenantUserId").asText();
+        String tenantUserId = provisioned.getBody().get("tenantUserId").asString();
         assertThat(tenantUserId).isNotBlank();
-        assertThat(provisioned.getBody().get("email").asText()).isEqualTo(email);
+        assertThat(provisioned.getBody().get("email").asString()).isEqualTo(email);
         assertThat(provisioned.getBody().get("onboardingEmailSent").asBoolean()).isTrue();
 
         JsonNode after = employeeDetail(admin, employeeId);
         assertThat(after.get("provisioned").asBoolean()).isTrue();
-        assertThat(after.get("tenantUserId").asText()).isEqualTo(tenantUserId);
+        assertThat(after.get("tenantUserId").asString()).isEqualTo(tenantUserId);
 
         // The random placeholder password can never be used to sign in.
         ResponseEntity<LoginResponse> loginBeforeOnboarding = restTemplate.exchange(
@@ -77,14 +77,14 @@ class EmployeeProvisioningIT extends Phase9ITSupport {
                 null,
                 admin.token());
         assertThat(duplicate.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(duplicate.getBody().get("code").asText())
+        assertThat(duplicate.getBody().get("code").asString())
                 .isEqualTo("EMPLOYEE_ALREADY_PROVISIONED");
 
         JsonNode provisionAudit = auditEvents(
                 admin, "action=EMPLOYEE_USER_PROVISIONED&entityId=" + employeeId);
         assertThat(provisionAudit.get("totalElements").asLong()).isEqualTo(1);
         assertThat(provisionAudit.get("content").get(0)
-                .get("safeMetadata").get("tenantUserId").asText()).isEqualTo(tenantUserId);
+                .get("safeMetadata").get("tenantUserId").asString()).isEqualTo(tenantUserId);
 
         ResponseEntity<Void> deprovisioned = restTemplate.exchange(
                 "/api/v1/employees/" + employeeId + "/deprovision-user",
@@ -104,7 +104,7 @@ class EmployeeProvisioningIT extends Phase9ITSupport {
                 null,
                 admin.token());
         assertThat(notProvisioned.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(notProvisioned.getBody().get("code").asText())
+        assertThat(notProvisioned.getBody().get("code").asString())
                 .isEqualTo("EMPLOYEE_NOT_PROVISIONED");
     }
 

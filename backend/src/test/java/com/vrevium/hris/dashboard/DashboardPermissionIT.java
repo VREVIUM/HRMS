@@ -1,6 +1,6 @@
 package com.vrevium.hris.dashboard;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
@@ -119,8 +119,8 @@ class DashboardPermissionIT extends DashboardITSupport {
         assertThat(isJsonNull(dashboard.get("departmentOverview"))).isTrue();
         assertThat(isJsonNull(dashboard.get("upcomingLeaves"))).isTrue();
         // Today and timezone stay present even for a partial admin caller.
-        assertThat(dashboard.get("today").asText()).isNotBlank();
-        assertThat(dashboard.get("timezone").asText()).isNotBlank();
+        assertThat(dashboard.get("today").asString()).isNotBlank();
+        assertThat(dashboard.get("timezone").asString()).isNotBlank();
     }
 
     @Test

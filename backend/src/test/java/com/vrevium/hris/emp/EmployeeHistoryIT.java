@@ -1,6 +1,6 @@
 package com.vrevium.hris.emp;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.vrevium.hris.auth.dto.LoginResponse;
 import com.vrevium.hris.auth.dto.TenantRegistrationRequest;
 import com.vrevium.hris.auth.dto.TenantRegistrationResponse;
@@ -83,27 +83,27 @@ class EmployeeHistoryIT extends AbstractPostgresIT {
         assertThat(history.getBody()).hasSize(3);
 
         JsonNode statusRow = findByChangeType(history.getBody(), "EMPLOYMENT_STATUS");
-        assertThat(statusRow.get("oldValue").get("employmentStatus").asText())
+        assertThat(statusRow.get("oldValue").get("employmentStatus").asString())
                 .isEqualTo("ACTIVE");
-        assertThat(statusRow.get("newValue").get("employmentStatus").asText())
+        assertThat(statusRow.get("newValue").get("employmentStatus").asString())
                 .isEqualTo("ON_NOTICE");
-        assertThat(statusRow.get("changedBy").asText()).isNotBlank();
-        assertThat(statusRow.get("effectiveFrom").asText()).isNotBlank();
+        assertThat(statusRow.get("changedBy").asString()).isNotBlank();
+        assertThat(statusRow.get("effectiveFrom").asString()).isNotBlank();
 
         JsonNode departmentRow = findByChangeType(history.getBody(), "DEPARTMENT");
-        assertThat(departmentRow.get("oldValue").get("departmentId").asText())
+        assertThat(departmentRow.get("oldValue").get("departmentId").asString())
                 .isEqualTo(departmentA);
-        assertThat(departmentRow.get("oldValue").get("departmentName").asText())
+        assertThat(departmentRow.get("oldValue").get("departmentName").asString())
                 .isEqualTo("Engineering");
-        assertThat(departmentRow.get("newValue").get("departmentId").asText())
+        assertThat(departmentRow.get("newValue").get("departmentId").asString())
                 .isEqualTo(departmentB);
-        assertThat(departmentRow.get("newValue").get("departmentName").asText())
+        assertThat(departmentRow.get("newValue").get("departmentName").asString())
                 .isEqualTo("Product");
 
         JsonNode managerRow = findByChangeType(history.getBody(), "REPORTING_MANAGER");
-        assertThat(managerRow.get("oldValue").get("reportingManagerId").asText())
+        assertThat(managerRow.get("oldValue").get("reportingManagerId").asString())
                 .isEqualTo(managerA);
-        assertThat(managerRow.get("newValue").get("reportingManagerId").asText())
+        assertThat(managerRow.get("newValue").get("reportingManagerId").asString())
                 .isEqualTo(managerB);
 
         Session otherTenant = registerAndLogin("history-iso");
@@ -161,7 +161,7 @@ class EmployeeHistoryIT extends AbstractPostgresIT {
 
     private JsonNode findByChangeType(JsonNode rows, String changeType) {
         for (JsonNode row : rows) {
-            if (changeType.equals(row.get("changeType").asText())) {
+            if (changeType.equals(row.get("changeType").asString())) {
                 return row;
             }
         }
@@ -213,7 +213,7 @@ class EmployeeHistoryIT extends AbstractPostgresIT {
                 Map.of("departmentCode", code, "departmentName", name),
                 session.token());
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        return response.getBody().get("departmentId").asText();
+        return response.getBody().get("departmentId").asString();
     }
 
     private String createEmployeeFor(
@@ -224,7 +224,7 @@ class EmployeeHistoryIT extends AbstractPostgresIT {
                 employeeRequest(officialEmail, departmentId, managerId),
                 session.token());
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        return created.getBody().get("employeeId").asText();
+        return created.getBody().get("employeeId").asString();
     }
 
     private Map<String, Object> employeeRequest(

@@ -1,6 +1,6 @@
 package com.vrevium.hris.shift;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.vrevium.hris.att.AttendanceITSupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -54,14 +54,14 @@ class Phase13RotationIT extends AttendanceITSupport {
         sequence.put("patternName", "Two days early, two days late");
         sequence.put("cycleDays", 4);
         sequence.put("shiftSequence", List.of(
-                Map.of("shiftId", early.get("shiftId").asText(), "daysCount", 2),
-                Map.of("shiftId", late.get("shiftId").asText(), "daysCount", 2)));
+                Map.of("shiftId", early.get("shiftId").asString(), "daysCount", 2),
+                Map.of("shiftId", late.get("shiftId").asString(), "daysCount", 2)));
         sequence.put("active", true);
         ResponseEntity<JsonNode> pattern = exchange(
                 HttpMethod.POST, "/api/v1/shifts/rotation-patterns",
                 sequence, admin.token());
         assertThat(pattern.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        String patternId = pattern.getBody().get("rotationPatternId").asText();
+        String patternId = pattern.getBody().get("rotationPatternId").asString();
 
         LocalDate start = nextMonday();
         Map<String, Object> assignment = new HashMap<>();
@@ -74,13 +74,13 @@ class Phase13RotationIT extends AttendanceITSupport {
                 assignment, admin.token());
         assertThat(assigned.getStatusCode()).isEqualTo(HttpStatus.CREATED);
 
-        assertThat(resolve(admin, employeeId, start).get("shiftCode").asText())
+        assertThat(resolve(admin, employeeId, start).get("shiftCode").asString())
                 .isEqualTo("ROT-A");
-        assertThat(resolve(admin, employeeId, start.plusDays(1)).get("shiftCode").asText())
+        assertThat(resolve(admin, employeeId, start.plusDays(1)).get("shiftCode").asString())
                 .isEqualTo("ROT-A");
-        assertThat(resolve(admin, employeeId, start.plusDays(2)).get("shiftCode").asText())
+        assertThat(resolve(admin, employeeId, start.plusDays(2)).get("shiftCode").asString())
                 .isEqualTo("ROT-B");
-        assertThat(resolve(admin, employeeId, start.plusDays(4)).get("shiftCode").asText())
+        assertThat(resolve(admin, employeeId, start.plusDays(4)).get("shiftCode").asString())
                 .isEqualTo("ROT-A");
         assertThat(resolve(admin, employeeId, start.plusDays(4)).get("cycleDay").asInt())
                 .isEqualTo(1);

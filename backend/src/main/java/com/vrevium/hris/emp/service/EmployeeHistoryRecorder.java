@@ -1,8 +1,8 @@
 package com.vrevium.hris.emp.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 import com.vrevium.hris.emp.entity.Employee;
 import com.vrevium.hris.emp.entity.EmployeeHistory;
 import com.vrevium.hris.emp.repository.EmployeeHistoryRepository;
@@ -37,7 +37,7 @@ public class EmployeeHistoryRecorder {
     private final DesignationRepository designationRepository;
     private final EmploymentTypeRepository employmentTypeRepository;
     private final WorkLocationRepository workLocationRepository;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
 
     public EmployeeHistoryRecorder(
             EmployeeHistoryRepository historyRepository,
@@ -46,7 +46,7 @@ public class EmployeeHistoryRecorder {
             DesignationRepository designationRepository,
             EmploymentTypeRepository employmentTypeRepository,
             WorkLocationRepository workLocationRepository,
-            ObjectMapper objectMapper) {
+            JsonMapper objectMapper) {
         this.historyRepository = historyRepository;
         this.employeeRepository = employeeRepository;
         this.departmentRepository = departmentRepository;

@@ -1,7 +1,7 @@
 package com.vrevium.hris.lev.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 import com.vrevium.hris.att.entity.AttendanceHistory;
 import com.vrevium.hris.att.entity.AttendanceRecord;
 import com.vrevium.hris.att.repository.AttendanceHistoryRepository;
@@ -36,14 +36,14 @@ public class LeaveAttendanceSyncService {
     private final AttendanceHistoryRepository historyRepository;
     private final AttendancePeriodLockService periodLockService;
     private final AttendanceCalculationService calculation;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
 
     public LeaveAttendanceSyncService(
             AttendanceRecordRepository recordRepository,
             AttendanceHistoryRepository historyRepository,
             AttendancePeriodLockService periodLockService,
             AttendanceCalculationService calculation,
-            ObjectMapper objectMapper) {
+            JsonMapper objectMapper) {
         this.recordRepository = recordRepository;
         this.historyRepository = historyRepository;
         this.periodLockService = periodLockService;

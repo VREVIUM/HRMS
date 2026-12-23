@@ -1,10 +1,10 @@
 package com.vrevium.hris.config;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 import com.vrevium.hris.support.AbstractPostgresIT;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -43,7 +43,7 @@ class OpenApiContractIT extends AbstractPostgresIT {
 
     private static final Path SNAPSHOT =
             Path.of("..", "docs", "audit", "openapi.json").normalize();
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final JsonMapper MAPPER = new JsonMapper();
 
     @Container
     protected static final PostgreSQLContainer<?> POSTGRES =
@@ -100,7 +100,7 @@ class OpenApiContractIT extends AbstractPostgresIT {
         if (node.isObject()) {
             ObjectNode sorted = JsonNodeFactory.instance.objectNode();
             List<String> names = new ArrayList<>();
-            node.fieldNames().forEachRemaining(names::add);
+            node.propertyNames().forEach(names::add);
             Collections.sort(names);
             for (String name : names) {
                 sorted.set(name, sortKeys(node.get(name)));

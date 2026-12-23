@@ -1,6 +1,6 @@
 package com.vrevium.hris.scheduler;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.vrevium.hris.audit.Phase9ITSupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -45,7 +45,7 @@ class LeaveAccrualJobIT extends Phase9ITSupport {
         String employeeId = createEmployee(
                 admin, "job-accrual-" + admin.slug() + "@example.com", "Ada", "Accrue");
         JsonNode type = createLeaveType(admin, "ANN", "Annual Leave", true);
-        String leaveTypeId = type.get("leaveTypeId").asText();
+        String leaveTypeId = type.get("leaveTypeId").asString();
 
         Map<String, Object> policy = new HashMap<>();
         policy.put("leaveTypeId", leaveTypeId);
@@ -62,7 +62,7 @@ class LeaveAccrualJobIT extends Phase9ITSupport {
                 .getStatusCode()).isEqualTo(HttpStatus.CREATED);
 
         JsonNode first = triggerJob(admin, "LEAVE_ACCRUAL");
-        assertThat(first.get("status").asText()).isEqualTo("COMPLETED");
+        assertThat(first.get("status").asString()).isEqualTo("COMPLETED");
         // Two active employees accrue: the created employee and the
         // auto-provisioned administrator profile.
         assertThat(first.get("processedCount").asInt()).isEqualTo(2);
@@ -77,7 +77,7 @@ class LeaveAccrualJobIT extends Phase9ITSupport {
         assertThat(accrued).isEqualByComparingTo("1.00");
 
         JsonNode second = triggerJob(admin, "LEAVE_ACCRUAL");
-        assertThat(second.get("status").asText()).isEqualTo("COMPLETED");
+        assertThat(second.get("status").asString()).isEqualTo("COMPLETED");
         assertThat(second.get("processedCount").asInt()).isZero();
 
         BigDecimal unchanged = owner.queryForObject("""
