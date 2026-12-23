@@ -85,37 +85,15 @@ public interface LeavePolicyRepository extends JpaRepository<LeavePolicy, UUID> 
     boolean existsActiveForLeaveType(@Param("leaveTypeId") UUID leaveTypeId);
 
     @Query("""
-            select count(p) > 0 from LeavePolicy p
+            select p from LeavePolicy p
             where p.isDeleted = false
               and p.isActive = true
               and p.leaveTypeId = :leaveTypeId
               and p.effectiveFrom <= :toBound
               and (p.effectiveTo is null or p.effectiveTo >= :from)
-              and ((cast(:workLocationId as uuid) is null
-                    and p.applicableWorkLocationId is null)
-                   or (:workLocationId is not null
-                       and p.applicableWorkLocationId = :workLocationId))
-              and ((cast(:employeeCategoryId as uuid) is null
-                    and p.applicableEmployeeCategoryId is null)
-                   or (:employeeCategoryId is not null
-                       and p.applicableEmployeeCategoryId = :employeeCategoryId))
-              and ((cast(:establishmentTypeId as uuid) is null
-                    and p.applicableEstablishmentTypeId is null)
-                   or (:establishmentTypeId is not null
-                       and p.applicableEstablishmentTypeId = :establishmentTypeId))
-              and ((cast(:state as string) is null
-                    and p.applicableState is null)
-                   or (:state is not null and p.applicableState = :state))
-              and (cast(:excludedId as uuid) is null
-                   or p.leavePolicyId <> :excludedId)
             """)
-    boolean existsOverlapping(
+    List<LeavePolicy> findActiveOverlapping(
             @Param("leaveTypeId") UUID leaveTypeId,
-            @Param("workLocationId") UUID workLocationId,
-            @Param("employeeCategoryId") UUID employeeCategoryId,
-            @Param("establishmentTypeId") UUID establishmentTypeId,
-            @Param("state") String state,
             @Param("from") LocalDate from,
-            @Param("toBound") LocalDate toBound,
-            @Param("excludedId") UUID excludedId);
+            @Param("toBound") LocalDate toBound);
 }

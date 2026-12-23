@@ -315,15 +315,24 @@ public class LeavePolicyService {
     private void ensureNoOverlap(ValidatedPolicy values, UUID excludedId) {
         LocalDate upperBound = values.effectiveTo() == null
                 ? OPEN_ENDED : values.effectiveTo();
-        if (policyRepository.existsOverlapping(
-                values.leaveTypeId(),
-                values.applicableWorkLocationId(),
-                values.applicableEmployeeCategoryId(),
-                values.applicableEstablishmentTypeId(),
-                values.applicableState(),
-                values.effectiveFrom(),
-                upperBound,
-                excludedId)) {
+        boolean overlaps = policyRepository.findActiveOverlapping(
+                        values.leaveTypeId(), values.effectiveFrom(), upperBound)
+                .stream()
+                .filter(existing -> excludedId == null
+                        || !existing.getLeavePolicyId().equals(excludedId))
+                .anyMatch(existing -> java.util.Objects.equals(
+                                existing.getApplicableWorkLocationId(),
+                                values.applicableWorkLocationId())
+                        && java.util.Objects.equals(
+                                existing.getApplicableEmployeeCategoryId(),
+                                values.applicableEmployeeCategoryId())
+                        && java.util.Objects.equals(
+                                existing.getApplicableEstablishmentTypeId(),
+                                values.applicableEstablishmentTypeId())
+                        && java.util.Objects.equals(
+                                existing.getApplicableState(),
+                                values.applicableState()));
+        if (overlaps) {
             throw LeaveValidation.leavePolicyOverlap();
         }
     }
