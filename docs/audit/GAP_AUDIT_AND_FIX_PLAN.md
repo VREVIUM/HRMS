@@ -1586,7 +1586,7 @@ Baseline Playwright new gap: **GAP-PW-01** (stale dashboard smoke selector; fixe
 | GAP-M10-05 | TODO | — | — | Breach response runbook + breach register |
 | GAP-M10-06 | TODO | — | — | Audit export button in UI |
 | GAP-M10-07 | TODO | — | — | Keep 365 days; exempt security/workflow actions from purge |
-| GAP-M10-08 | TODO | — | — | Separate permission for destructive retention trigger |
+| GAP-M10-08 | DONE | `04f5398` | `SchedulerTenantIsolationIT` 5 pass; `AuditRetentionIT` 4 pass; `OperationsPage.test.tsx` 2 pass | V98 seeds `AUDIT_RETENTION_RUN` for TENANT_ADMIN only; `AUDIT_RETENTION` returns 403 `FORBIDDEN` without it; other jobs keep `SCHEDULER_JOB_RUN`; UI disables Run without the job permission |
 | GAP-M11-01 | TODO | — | — | PWA shell/install/offline (never cache API or personal data) |
 | GAP-M11-02 | TODO | — | — | Automated accessibility (axe) gate |
 | GAP-M11-03 | DEFERRED | — | — | Deferred by owner (API keys, do not build) |
