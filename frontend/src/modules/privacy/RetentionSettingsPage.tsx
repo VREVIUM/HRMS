@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Clock3, Play, Save } from 'lucide-react'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
@@ -86,7 +86,7 @@ function formatDateTime(value: string | null) {
 export function RetentionSettingsPage() {
   const { push } = useToast()
   const queryClient = useQueryClient()
-  const [draft, setDraft] = useState<Record<string, DraftCategory>>({})
+  const [edits, setEdits] = useState<Record<string, Partial<DraftCategory>>>({})
   const [error, setError] = useState<string | null>(null)
   const [dryRun, setDryRun] = useState<RetentionDryRun | null>(null)
 
@@ -99,20 +99,25 @@ export function RetentionSettingsPage() {
     retry: false,
   })
 
-  useEffect(() => {
-    if (!settingsQuery.data) {
-      return
-    }
+  const draft = useMemo(() => {
     const next: Record<string, DraftCategory> = {}
-    for (const item of settingsQuery.data.categories) {
+    for (const item of settingsQuery.data?.categories ?? []) {
       next[item.category] = {
         retentionDays: String(item.effectiveDays),
         action: item.action,
         legalHold: item.legalHold,
+        ...(edits[item.category] ?? {}),
       }
     }
-    setDraft(next)
-  }, [settingsQuery.data])
+    return next
+  }, [settingsQuery.data, edits])
+
+  const updateDraft = (category: string, patch: Partial<DraftCategory>) => {
+    setEdits((current) => ({
+      ...current,
+      [category]: { ...(current[category] ?? {}), ...patch },
+    }))
+  }
 
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -255,13 +260,9 @@ export function RetentionSettingsPage() {
                                 aria-label={`Retention days for ${category.category}`}
                                 value={value.retentionDays}
                                 onChange={(event) =>
-                                  setDraft((current) => ({
-                                    ...current,
-                                    [category.category]: {
-                                      ...value,
-                                      retentionDays: event.target.value,
-                                    },
-                                  }))
+                                  updateDraft(category.category, {
+                                    retentionDays: event.target.value,
+                                  })
                                 }
                               />
                             )}
@@ -273,13 +274,9 @@ export function RetentionSettingsPage() {
                                 aria-label={`Retention action for ${category.category}`}
                                 value={value.action}
                                 onChange={(event) =>
-                                  setDraft((current) => ({
-                                    ...current,
-                                    [category.category]: {
-                                      ...value,
-                                      action: event.target.value as 'DELETE' | 'ANONYMIZE',
-                                    },
-                                  }))
+                                  updateDraft(category.category, {
+                                    action: event.target.value as 'DELETE' | 'ANONYMIZE',
+                                  })
                                 }
                               >
                                 <option value="DELETE">Delete</option>
@@ -294,13 +291,9 @@ export function RetentionSettingsPage() {
                                 aria-label={`Legal hold for ${category.category}`}
                                 checked={value.legalHold}
                                 onChange={(event) =>
-                                  setDraft((current) => ({
-                                    ...current,
-                                    [category.category]: {
-                                      ...value,
-                                      legalHold: event.target.checked,
-                                    },
-                                  }))
+                                  updateDraft(category.category, {
+                                    legalHold: event.target.checked,
+                                  })
                                 }
                               />
                             )}
