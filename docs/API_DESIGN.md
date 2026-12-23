@@ -1578,7 +1578,10 @@ reporting chain (or tenant-wide request read for HR), and `LEAVE_REQUEST_APPROVE
 open workflow stage; `canReview` tells the caller whether they may act now.
 Both approve and reject require the caller to be actionable for the current
 workflow stage; an assigned manager acting on a later stage receives `403
-LEAVE_STAGE_NOT_ASSIGNED` (PA-08). Only holders of the explicit
+LEAVE_STAGE_NOT_ASSIGNED` (PA-08). If a request has no `workflowId` and the
+leave type no longer resolves an active policy, reject fails closed with `403
+LEAVE_STAGE_NOT_ASSIGNED` instead of skipping the stage check (GAP-M6-09). Only
+holders of the explicit
 `LEAVE_REQUEST_OVERRIDE` permission (granted to `TENANT_ADMIN` and `HR_ADMIN`)
 may override any open stage (PA-09); read + approve alone is not enough. The
 history row then stores `action=OVERRIDE`, and the override still counts as an
@@ -1743,7 +1746,7 @@ remain in the catalog but are not used by Phase 7 endpoints.
 | `LEAVE_MAX_CONSECUTIVE_DAYS` | 400 | The policy maximum consecutive days was exceeded |
 | `LEAVE_BALANCE_ADJUSTMENT_INVALID` | 400 | The adjustment amount is zero |
 | `LEAVE_SELF_APPROVAL_FORBIDDEN` | 403 | The reviewer owns the request and self-approval is disabled |
-| `LEAVE_STAGE_NOT_ASSIGNED` | 403 | The reviewer is not actionable for the current workflow stage |
+| `LEAVE_STAGE_NOT_ASSIGNED` | 403 | The reviewer is not actionable for the current workflow stage, or no workflow stage can be resolved (fail closed, GAP-M6-09) |
 | `FORBIDDEN` | 403 | Caller lacks the permission or object-level self/team/tenant access |
 | `LEAVE_TYPE_CODE_DUPLICATE` | 409 | An active leave type already uses the code |
 | `LEAVE_TYPE_IN_USE` | 409 | The type has active policies and cannot be deleted |

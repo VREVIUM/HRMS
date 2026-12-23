@@ -165,6 +165,45 @@ class Phase13WorkflowIT extends LeaveITSupport {
         assertThat(hrOverrideAttempt.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
+    @Test
+    void legacyRequestWithInactiveTypeFailsClosedOnReject() {
+        Scenario scenario = setupTeamScenario(POSTGRES, "legacyrej", false);
+        String typeId = createLeaveType(
+                scenario.admin(), "AL", "Annual Leave", true).get("leaveTypeId").asString();
+        createPolicyWithHrStage(scenario.admin(), typeId);
+        LocalDate date = nextWorkingDay();
+        String requestId = requestId(applyLeave(
+                scenario.employee(), typeId, date, date, false, null, "Legacy reject guard"));
+
+        assertThat(approveLeave(scenario.manager(), requestId, "Manager ok").getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
+        owner.update(
+                "UPDATE vrmhr_lev.lev_leave_requests "
+                        + "SET workflow_id = NULL, current_stage_order = NULL "
+                        + "WHERE leave_request_id = ?::uuid",
+                requestId);
+        owner.update(
+                "UPDATE vrmhr_lev.lev_leave_types "
+                        + "SET is_active = FALSE, status = 0 "
+                        + "WHERE leave_type_id = ?::uuid",
+                typeId);
+
+        ResponseEntity<JsonNode> rejected =
+                rejectLeave(scenario.manager(), requestId, "Wrong-stage legacy reject");
+        assertThat(rejected.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(rejected.getBody().get("code").asString())
+                .isEqualTo("LEAVE_STAGE_NOT_ASSIGNED");
+
+        // Fail closed for every caller while stages cannot be resolved.
+        ResponseEntity<JsonNode> adminReject =
+                rejectLeave(scenario.admin(), requestId, "Admin legacy reject");
+        assertThat(adminReject.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(adminReject.getBody().get("code").asString())
+                .isEqualTo("LEAVE_STAGE_NOT_ASSIGNED");
+    }
+
     private String createPolicyWithHrStage(
             Session admin, String leaveTypeId) {
         Map<String, Object> body = new HashMap<>();

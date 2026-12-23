@@ -163,6 +163,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Leave reject fails closed (GAP-M6-09):** rejecting a pending leave request
+  now returns `403 LEAVE_STAGE_NOT_ASSIGNED` when no workflow stage can be
+  resolved (legacy `workflow_id = NULL` with an inactive leave type), instead
+  of bypassing the stage check.
 - **DELETE employee status guard (GAP-M4-08):** deleting an ACTIVE or
   ON_NOTICE employee returns `409 EMPLOYEE_STATUS_TRANSITION_INVALID`;
   INACTIVE/TERMINATED employees can still be deleted. The UI hides Delete

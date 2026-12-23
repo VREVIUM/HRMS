@@ -470,19 +470,26 @@ public class LeaveRequestService {
                     request.getStartDate());
             List<LeaveApprovalStage> workflowStages = workflowStagesFor(
                     request, policy, principal, actorId);
-            if (!workflowStages.isEmpty()) {
-                int order = request.getCurrentStageOrder() == null
-                        ? workflowStages.get(0).getStageOrder()
-                        : request.getCurrentStageOrder();
-                List<LeaveApproval> actions = approvalRepository.findForRequest(
-                        request.getLeaveRequestId());
-                List<LeaveApprovalStage> atOrder = stagesAtOrder(workflowStages, order);
-                if (actionableStage(atOrder, actions, employee, principal, request) == null) {
-                    throw new BusinessException(
-                            HttpStatus.FORBIDDEN,
-                            "LEAVE_STAGE_NOT_ASSIGNED",
-                            "You are not an approver for the current leave approval stage");
-                }
+            // GAP-M6-09: fail closed when the request has no workflow id and
+            // its leave type no longer resolves a policy. Previously an empty
+            // stage list skipped authorization entirely.
+            if (workflowStages.isEmpty()) {
+                throw new BusinessException(
+                        HttpStatus.FORBIDDEN,
+                        "LEAVE_STAGE_NOT_ASSIGNED",
+                        "No approval stage is assigned to this leave request");
+            }
+            int order = request.getCurrentStageOrder() == null
+                    ? workflowStages.get(0).getStageOrder()
+                    : request.getCurrentStageOrder();
+            List<LeaveApproval> actions = approvalRepository.findForRequest(
+                    request.getLeaveRequestId());
+            List<LeaveApprovalStage> atOrder = stagesAtOrder(workflowStages, order);
+            if (actionableStage(atOrder, actions, employee, principal, request) == null) {
+                throw new BusinessException(
+                        HttpStatus.FORBIDDEN,
+                        "LEAVE_STAGE_NOT_ASSIGNED",
+                        "You are not an approver for the current leave approval stage");
             }
             Instant reviewedAt = Instant.now();
             request.reject(actorId, reviewedAt, reviewRemarks, actorId);
