@@ -134,6 +134,14 @@ public class TenantSubscriptionService {
      * tables that `GET /tenant/usage` reports.
      */
     public void requireCapacity(UUID tenantId, String featureCode) {
+        requireCapacityFor(tenantId, featureCode, 1);
+    }
+
+    /**
+     * Checks that the tenant can add {@code additional} records of the metered
+     * feature before a bulk operation writes any row.
+     */
+    public void requireCapacityFor(UUID tenantId, String featureCode, int additional) {
         TenantSubscription subscription = subscriptionRepository
                 .findFirstByTenantIdAndSubscriptionStatusInAndIsDeletedFalseOrderByCreatedAtDesc(
                         tenantId, LIVE_STATUSES)
@@ -150,7 +158,7 @@ public class TenantSubscriptionService {
             case "MAX_BRANCHES" -> countRows("vrmhr_org.org_branches");
             default -> 0;
         };
-        if (currentValue >= feature.limit()) {
+        if (currentValue + Math.max(additional, 1) > feature.limit()) {
             throw new BusinessException(
                     HttpStatus.CONFLICT,
                     "PLAN_LIMIT_REACHED",

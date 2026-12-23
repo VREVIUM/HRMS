@@ -45,6 +45,10 @@ public class EmployeeImportParser {
 
     public static final int MAX_ROWS = 2000;
     private static final long MAX_FILE_BYTES = 5L * 1024 * 1024;
+    private static final int MAX_ZIP_ENTRIES = 64;
+    private static final long MAX_ENTRY_BYTES = 6L * 1024 * 1024;
+    private static final long MAX_TOTAL_UNCOMPRESSED_BYTES = 10L * 1024 * 1024;
+    private static final int MAX_COLUMNS = 100;
 
     private static final Map<String, String> CANONICAL_BY_LOWER = buildCanonicalMap();
 
@@ -87,7 +91,7 @@ public class EmployeeImportParser {
         } catch (BusinessException exception) {
             throw exception;
         } catch (Exception exception) {
-            throw validationError("Unable to read the import file: " + exception.getMessage());
+            throw validationError("Unable to read the import file");
         }
     }
 
@@ -284,12 +288,23 @@ public class EmployeeImportParser {
 
     private List<List<String>> parseXlsx(byte[] bytes) throws Exception {
         Map<String, byte[]> entries = new HashMap<>();
+        int entryCount = 0;
+        long totalBytes = 0;
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
             ZipEntry entry;
             while ((entry = zip.getNextEntry()) != null) {
-                if (!entry.isDirectory()) {
-                    entries.put(entry.getName(), zip.readAllBytes());
+                if (entry.isDirectory()) {
+                    continue;
                 }
+                if (++entryCount > MAX_ZIP_ENTRIES) {
+                    throw validationError("XLSX file has too many entries");
+                }
+                byte[] content = readZipEntryBounded(zip, MAX_ENTRY_BYTES);
+                totalBytes += content.length;
+                if (totalBytes > MAX_TOTAL_UNCOMPRESSED_BYTES) {
+                    throw validationError("XLSX file is too large when uncompressed");
+                }
+                entries.put(entry.getName(), content);
             }
         }
         byte[] sheetBytes = null;
@@ -317,6 +332,9 @@ public class EmployeeImportParser {
         }
         Document sheet = parseXml(sheetBytes);
         NodeList rowNodes = sheet.getElementsByTagName("row");
+        if (rowNodes.getLength() > MAX_ROWS + 1) {
+            throw validationError("Import supports at most " + MAX_ROWS + " rows");
+        }
         List<List<String>> records = new ArrayList<>();
         for (int rowIndex = 0; rowIndex < rowNodes.getLength(); rowIndex++) {
             Element rowElement = (Element) rowNodes.item(rowIndex);
@@ -346,6 +364,9 @@ public class EmployeeImportParser {
                         value = "1".equals(value) ? "TRUE" : "FALSE";
                     }
                 }
+                if (column >= MAX_COLUMNS) {
+                    throw validationError("XLSX file has too many columns");
+                }
                 cellValues.put(column, value);
                 maxColumn = Math.max(maxColumn, column);
             }
@@ -356,6 +377,21 @@ public class EmployeeImportParser {
             records.add(record);
         }
         return records;
+    }
+
+    private byte[] readZipEntryBounded(ZipInputStream zip, long limit) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        long total = 0;
+        int read;
+        while ((read = zip.read(buffer)) != -1) {
+            total += read;
+            if (total > limit) {
+                throw validationError("XLSX file is too large when uncompressed");
+            }
+            out.write(buffer, 0, read);
+        }
+        return out.toByteArray();
     }
 
     private Document parseXml(byte[] bytes) throws Exception {
@@ -414,9 +450,36 @@ public class EmployeeImportParser {
         if (value == null) {
             return "";
         }
-        if (value.contains(",") || value.contains("\"") || value.contains("\n")
-                || value.contains("\r")) {
-            return "\"" + value.replace("\"", "\"\"") + "\"";
+        // CSV formula injection guard: Excel treats these leading characters
+        // as the start of a formula even inside a quoted cell.
+        String safe = neutralizeFormula(value);
+        if (safe.contains(",") || safe.contains("\"") || safe.contains("\n")
+                || safe.contains("\r")) {
+            return "\"" + safe.replace("\"", "\"\"") + "\"";
+        }
+        return safe;
+    }
+
+    private static String neutralizeFormula(String value) {
+        if (value.isEmpty()) {
+            return value;
+        }
+        char first = value.charAt(0);
+        if (first == '=' || first == '+' || first == '-' || first == '@'
+                || first == '\t' || first == '\r' || first == '\n') {
+            return "'" + value;
+        }
+        if (Character.isWhitespace(first)) {
+            int index = 0;
+            while (index < value.length() && Character.isWhitespace(value.charAt(index))) {
+                index++;
+            }
+            if (index < value.length()) {
+                char next = value.charAt(index);
+                if (next == '=' || next == '+' || next == '-' || next == '@') {
+                    return "'" + value;
+                }
+            }
         }
         return value;
     }

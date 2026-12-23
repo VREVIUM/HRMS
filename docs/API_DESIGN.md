@@ -716,11 +716,23 @@ rows.
 for required fields, email shape, Indian mobile format, dates, UUID references,
 duplicate official email or employee code inside the file and in the tenant,
 and tenant-scoped master references. Invalid rows never create a partial
-employee. The job records `totalRows`, `validRows`, `invalidRows`,
-`importedRows`, `status` and row errors. Fatal file/template errors return `400
-VALIDATION_ERROR`. Import operations write `EMPLOYEE_IMPORT_STARTED` and
-`EMPLOYEE_IMPORT_COMPLETED` audit events and send the HR/admin
-`EMPLOYEE_IMPORT_COMPLETED` notification.
+employee. Before any commit row is created, the tenant `MAX_EMPLOYEES` plan
+limit is checked for the whole valid batch; when it would be exceeded, the
+request returns `409 PLAN_LIMIT_REACHED`, the job is stored as `FAILED` and no
+employee or row error is written. The job records `totalRows`, `validRows`,
+`invalidRows`, `importedRows`, `status` and row errors. Fatal file/template
+errors return `400 VALIDATION_ERROR`.
+
+The import parser rejects files over 5 MB, XLSX archives with more than 64
+entries, single entries over 6 MB or total uncompressed content over 10 MB,
+more than 100 columns, more than 2,000 data rows, and malformed XML or ZIP
+content. The multipart server limit is 6 MB so the parser returns the normal
+`400 VALIDATION_ERROR` envelope; a larger upload is also rejected with `400
+VALIDATION_ERROR`. The CSV error report prefixes cells that start with a
+formula character (`=`, `+`, `-`, `@`) with an apostrophe to prevent CSV
+formula injection when opened in spreadsheet software. Import operations write
+`EMPLOYEE_IMPORT_STARTED` and `EMPLOYEE_IMPORT_COMPLETED` audit events and send
+the HR/admin `EMPLOYEE_IMPORT_COMPLETED` notification.
 
 Bulk update payload:
 

@@ -28,6 +28,11 @@ spring:
           json_format_mapper: org.hibernate.type.format.jackson.Jackson3JsonFormatMapper
         jdbc:
           time_zone: Asia/Kolkata
+  servlet:
+    multipart:
+      # Employee import enforces its own 5 MB limit with a 400 error envelope.
+      max-file-size: 6MB
+      max-request-size: 7MB
   flyway:
     enabled: true
     locations: classpath:db/migration

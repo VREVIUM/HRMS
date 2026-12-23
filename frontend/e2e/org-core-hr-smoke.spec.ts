@@ -99,7 +99,9 @@ test.describe('@smoke Phase 4 organization and core HR', () => {
 
     // The directory list remains free of private fields.
     await navigateSidebar(page, 'Employees')
-    await expect(page.getByRole('cell', { name: /Smoke Employee/ })).toBeVisible()
+    await expect(
+      page.getByRole('cell', { name: /Smoke Employee VRE-\d+/ })
+    ).toBeVisible()
     await expect(page.locator('text=Date of birth')).toHaveCount(0)
   })
 })

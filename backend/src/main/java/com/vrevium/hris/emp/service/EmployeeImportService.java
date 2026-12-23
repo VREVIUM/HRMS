@@ -17,6 +17,7 @@ import com.vrevium.hris.org.repository.DesignationRepository;
 import com.vrevium.hris.org.repository.EmployeeCategoryRepository;
 import com.vrevium.hris.org.repository.EmploymentTypeRepository;
 import com.vrevium.hris.org.repository.WorkLocationRepository;
+import com.vrevium.hris.platform.service.TenantSubscriptionService;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.beans.factory.annotation.Value;
@@ -62,6 +63,7 @@ public class EmployeeImportService {
     private final AuditActor auditActor;
     private final AuditService auditService;
     private final WorkflowNotifier workflowNotifier;
+    private final TenantSubscriptionService subscriptionService;
     private final int joiningLookaheadDays;
 
     public EmployeeImportService(
@@ -79,6 +81,7 @@ public class EmployeeImportService {
             AuditActor auditActor,
             AuditService auditService,
             WorkflowNotifier workflowNotifier,
+            TenantSubscriptionService subscriptionService,
             @Value("${app.employee.date-of-joining-lookahead-days:30}") int joiningLookaheadDays) {
         this.parser = parser;
         this.jobRepository = jobRepository;
@@ -94,6 +97,7 @@ public class EmployeeImportService {
         this.auditActor = auditActor;
         this.auditService = auditService;
         this.workflowNotifier = workflowNotifier;
+        this.subscriptionService = subscriptionService;
         this.joiningLookaheadDays = joiningLookaheadDays;
     }
 
@@ -140,6 +144,16 @@ public class EmployeeImportService {
 
         int imported = 0;
         if (EmployeeImportJob.MODE_COMMIT.equals(mode)) {
+            try {
+                transactionCallback.executeInTenant(tenantId, () -> {
+                    subscriptionService.requireCapacityFor(
+                            tenantId, "MAX_EMPLOYEES", prepared.size());
+                    return null;
+                });
+            } catch (RuntimeException exception) {
+                failJob(tenantId, jobId, actorId, exception.getMessage());
+                throw exception;
+            }
             for (PreparedRow row : prepared) {
                 try {
                     employeeService.create(row.request(), principal);
@@ -186,6 +200,16 @@ public class EmployeeImportService {
                             "importedRows", String.valueOf(importedCount),
                             "invalidRows", String.valueOf(invalidRows)));
             return toResponse(loaded, errorRepository.findForJob(tenantId, jobId));
+        });
+    }
+
+    private void failJob(UUID tenantId, UUID jobId, UUID actorId, String message) {
+        transactionCallback.executeInTenant(tenantId, () -> {
+            EmployeeImportJob failed = jobRepository.findActive(tenantId, jobId)
+                    .orElseThrow();
+            failed.fail(message, 0, 0, 0, actorId);
+            jobRepository.saveAndFlush(failed);
+            return null;
         });
     }
 

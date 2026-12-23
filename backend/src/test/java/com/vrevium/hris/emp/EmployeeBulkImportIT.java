@@ -21,12 +21,15 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.JsonNode;
 
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -199,6 +202,73 @@ class EmployeeBulkImportIT extends Phase9ITSupport {
     }
 
     @Test
+    void commitImportRejectsWholeFileWhenPlanLimitWouldBeExceeded() throws Exception {
+        Session admin = registerAndLogin("import-limit");
+        String departmentId = createDepartment(admin, "LIM", "Limit");
+        String joining = LocalDate.now().minusDays(5).toString();
+        StringBuilder csv = new StringBuilder(HEADER).append('\n');
+        for (int index = 0; index < 25; index++) {
+            csv.append(",Limit,Row").append(index).append(",limit-").append(index)
+                    .append("@example.com,+91 90000 01").append(String.format("%03d", index))
+                    .append(',').append(joining).append(',').append(departmentId).append('\n');
+        }
+
+        ResponseEntity<JsonNode> response = upload(
+                admin, "employees.csv", csv.toString(), "COMMIT");
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody().get("code").asString())
+                .isEqualTo("PLAN_LIMIT_REACHED");
+
+        ResponseEntity<JsonNode> employees = exchange(
+                HttpMethod.GET, "/api/v1/employees?size=100", null, admin.token());
+        assertThat(employees.getBody().get("totalElements").asInt()).isEqualTo(1);
+        ResponseEntity<JsonNode> none = exchange(
+                HttpMethod.GET, "/api/v1/employees?q=limit-0@example.com&size=10",
+                null, admin.token());
+        assertThat(none.getBody().get("totalElements").asInt()).isZero();
+
+        // The failed import is persisted as FAILED and writes no rows.
+        JsonNode audits = auditEvents(admin, "action=EMPLOYEE_IMPORT_STARTED&size=20");
+        assertThat(audits.get("totalElements").asInt()).isEqualTo(1);
+        assertThat(auditCount(admin, "EMPLOYEE_IMPORT_COMPLETED")).isZero();
+    }
+
+    @Test
+    void malformedOversizedAndCorruptXlsxFilesAreRejected() throws Exception {
+        Session admin = registerAndLogin("import-xlsx");
+
+        ResponseEntity<JsonNode> malformed = uploadBytes(
+                admin, "employees.xlsx", "not-a-zip".getBytes(StandardCharsets.UTF_8));
+        assertThat(malformed.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(malformed.getBody().get("code").asString())
+                .isEqualTo("VALIDATION_ERROR");
+
+        byte[] oversized = new byte[5 * 1024 * 1024 + 1];
+        ResponseEntity<JsonNode> tooBig = uploadBytes(admin, "employees.xlsx", oversized);
+        assertThat(tooBig.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(tooBig.getBody().get("message").asString()).contains("5 MB");
+
+        // A small zip that expands past the uncompressed safety limit is a zip bomb.
+        StringBuilder bombXml = new StringBuilder("<?xml version=\"1.0\"?><worksheet><sheetData>");
+        for (int index = 0; index < 1_200_000; index++) {
+            bombXml.append("<row/>");
+        }
+        bombXml.append("</sheetData></worksheet>");
+        ByteArrayOutputStream bomb = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bomb)) {
+            zip.putNextEntry(new ZipEntry("xl/worksheets/sheet1.xml"));
+            zip.write(bombXml.toString().getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        assertThat(bomb.toByteArray().length).isLessThan(5 * 1024 * 1024);
+        ResponseEntity<JsonNode> zipBomb = uploadBytes(
+                admin, "employees.xlsx", bomb.toByteArray());
+        assertThat(zipBomb.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(zipBomb.getBody().get("code").asString())
+                .isEqualTo("VALIDATION_ERROR");
+    }
+
+    @Test
     void importRequiresEmployeeWriteAndBulkUpdateUsesTenantScope() throws Exception {
         Session admin = registerAndLogin("import-perm");
         Session employee = createTenantUserWithRole(
@@ -263,6 +333,26 @@ class EmployeeBulkImportIT extends Phase9ITSupport {
         headers.setBearerAuth(session.token());
         return restTemplate.exchange(
                 "/api/v1/employees/import?mode=" + mode,
+                HttpMethod.POST,
+                new HttpEntity<>(body, headers),
+                JsonNode.class);
+    }
+
+    private ResponseEntity<JsonNode> uploadBytes(
+            Session session, String filename, byte[] bytes) {
+        ByteArrayResource resource = new ByteArrayResource(bytes) {
+            @Override
+            public String getFilename() {
+                return filename;
+            }
+        };
+        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+        body.add("file", resource);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        headers.setBearerAuth(session.token());
+        return restTemplate.exchange(
+                "/api/v1/employees/import?mode=VALIDATE_ONLY",
                 HttpMethod.POST,
                 new HttpEntity<>(body, headers),
                 JsonNode.class);

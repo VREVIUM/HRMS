@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Bulk employee import hardening (GAP-M4-01 follow-up):** commit imports
+  check the whole valid batch against the `MAX_EMPLOYEES` plan limit before
+  writing rows, so an over-limit file returns `409 PLAN_LIMIT_REACHED`, marks
+  the job `FAILED` and creates no partial employees. CSV error report cells
+  are neutralised against formula injection. XLSX parsing now rejects
+  malformed archives, too many rows/columns and zip bombs (64 entries, 6 MB per
+  entry, 10 MB total uncompressed) with `400 VALIDATION_ERROR`; multipart
+  limits are configured at 6 MB so the 5 MB parser limit returns the normal
+  error envelope.
 - **Restore MFA audit actions in audit constraint (GAP-M1-01 follow-up):**
   V107 rebuilds `ck_audit_events_action` with the four `AUTH_MFA_*` actions that
   V105's whitelist rebuild accidentally omitted, so MFA enrolment/verification/
