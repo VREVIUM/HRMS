@@ -12,7 +12,7 @@ import { useConfirm } from '../../components/ui/useConfirm'
 import { SelectField, TextAreaField, TextField } from '../../components/FormFields'
 import { api } from '../../services/api'
 import type { PageResponse } from '../../types/auth'
-import type { WorkLocation } from '../../types/org'
+import type { Branch, EstablishmentType, WorkLocation } from '../../types/org'
 import { createHoliday, deleteHoliday, fetchHolidays, updateHoliday } from './api'
 import { formatDate, yearRange } from './format'
 import type { AttendanceHoliday } from './types'
@@ -27,6 +27,12 @@ const holidaySchema = z.object({
     .min(2, 'Holiday name must be at least 2 characters')
     .max(150, 'Holiday name supports up to 150 characters'),
   applicableWorkLocationId: z.string(),
+  applicableBranchId: z.string(),
+  applicableState: z
+    .string()
+    .trim()
+    .max(100, 'State supports up to 100 characters'),
+  applicableEstablishmentTypeId: z.string(),
   description: z.string().max(1000, 'Description supports up to 1000 characters'),
 })
 
@@ -36,6 +42,9 @@ const emptyHoliday: HolidayFormValues = {
   holidayDate: '',
   holidayName: '',
   applicableWorkLocationId: '',
+  applicableBranchId: '',
+  applicableState: '',
+  applicableEstablishmentTypeId: '',
   description: '',
 }
 
@@ -65,6 +74,16 @@ export function HolidaysPage() {
 
   const canWrite = user?.permissions.includes('ATTENDANCE_HOLIDAY_WRITE') ?? false
   const canReadWorkLocations = user?.permissions.includes('ORG_WORK_LOCATION_READ') ?? false
+  const canReadBranches = user?.permissions.includes('ORG_BRANCH_READ') ?? false
+  const canReadEstablishmentTypes =
+    user?.permissions.some((permission) =>
+      [
+        'ORG_PROFILE_READ',
+        'ORG_BRANCH_READ',
+        'EMPLOYEE_READ',
+        'TENANT_SETTINGS_MANAGE',
+      ].includes(permission),
+    ) ?? false
 
   const range = yearRange(year)
 
@@ -85,6 +104,26 @@ export function HolidaysPage() {
     enabled: canReadWorkLocations,
   })
 
+  const branchesQuery = useQuery({
+    queryKey: ['branches', 'holiday-options'],
+    queryFn: async () => {
+      const response = await api.get<PageResponse<Branch>>('/org/branches', {
+        params: { page: 0, size: 100 },
+      })
+      return response.data
+    },
+    enabled: canReadBranches,
+  })
+
+  const establishmentTypesQuery = useQuery({
+    queryKey: ['org-establishment-types', 'holiday-options'],
+    queryFn: async () => {
+      const response = await api.get<EstablishmentType[]>('/org/establishment-types')
+      return response.data
+    },
+    enabled: canReadEstablishmentTypes,
+  })
+
   const {
     register,
     control,
@@ -101,6 +140,14 @@ export function HolidaysPage() {
     control,
     name: 'applicableWorkLocationId',
   })
+  const selectedBranch = useWatch({
+    control,
+    name: 'applicableBranchId',
+  })
+  const selectedEstablishmentType = useWatch({
+    control,
+    name: 'applicableEstablishmentTypeId',
+  })
 
   useEffect(() => {
     if (editing) {
@@ -108,6 +155,9 @@ export function HolidaysPage() {
         holidayDate: editing.holidayDate,
         holidayName: editing.holidayName,
         applicableWorkLocationId: editing.applicableWorkLocationId ?? '',
+        applicableBranchId: editing.applicableBranchId ?? '',
+        applicableState: editing.applicableState ?? '',
+        applicableEstablishmentTypeId: editing.applicableEstablishmentTypeId ?? '',
         description: editing.description ?? '',
       })
     } else {
@@ -121,6 +171,9 @@ export function HolidaysPage() {
         holidayDate: values.holidayDate,
         holidayName: values.holidayName.trim(),
         applicableWorkLocationId: values.applicableWorkLocationId || null,
+        applicableBranchId: values.applicableBranchId || null,
+        applicableState: values.applicableState.trim() || null,
+        applicableEstablishmentTypeId: values.applicableEstablishmentTypeId || null,
         description: values.description.trim() || null,
       }
       return editing ? updateHoliday(editing.holidayId, payload) : createHoliday(payload)
@@ -157,6 +210,26 @@ export function HolidaysPage() {
       value: location.workLocationId,
       label: `${location.workLocationCode} · ${location.workLocationName}`,
     })) ?? []
+  const branchOptions =
+    branchesQuery.data?.content.map((branch) => ({
+      value: branch.branchId,
+      label: `${branch.branchCode} · ${branch.branchName}`,
+    })) ?? []
+  const establishmentTypeOptions =
+    establishmentTypesQuery.data?.map((type) => ({
+      value: type.establishmentTypeId,
+      label: `${type.typeCode} · ${type.typeName}`,
+    })) ?? []
+  const scopeLabel = (holiday: AttendanceHoliday) => {
+    const scopes: string[] = []
+    if (holiday.applicableWorkLocationName) scopes.push(holiday.applicableWorkLocationName)
+    if (holiday.applicableBranchName) scopes.push(`Branch: ${holiday.applicableBranchName}`)
+    if (holiday.applicableState) scopes.push(`State: ${holiday.applicableState}`)
+    if (holiday.applicableEstablishmentTypeName) {
+      scopes.push(`Establishment: ${holiday.applicableEstablishmentTypeName}`)
+    }
+    return scopes.length > 0 ? scopes.join(' · ') : 'All scopes'
+  }
 
   const columns: Column<AttendanceHoliday>[] = [
     { key: 'date', header: 'Date', render: (holiday) => formatDate(holiday.holidayDate) },
@@ -169,8 +242,8 @@ export function HolidaysPage() {
     },
     {
       key: 'location',
-      header: 'Work location',
-      render: (holiday) => holiday.applicableWorkLocationName ?? 'All locations',
+      header: 'Applies to',
+      render: (holiday) => scopeLabel(holiday),
     },
     { key: 'description', header: 'Description', render: (holiday) => holiday.description || '-' },
     {
@@ -294,6 +367,41 @@ export function HolidaysPage() {
                   canReadWorkLocations
                     ? undefined
                     : 'You need work location read permission to filter by location.'
+                }
+              />
+              <SelectField
+                label="Applies to branch"
+                name="applicableBranchId"
+                value={selectedBranch}
+                onChange={(value) => setValue('applicableBranchId', value)}
+                options={branchOptions}
+                placeholder="All branches"
+                disabled={!canReadBranches}
+                hint={
+                  canReadBranches
+                    ? undefined
+                    : 'You need branch read permission to scope by branch.'
+                }
+              />
+              <TextField
+                label="Applies to state"
+                maxLength={100}
+                placeholder="e.g. Telangana"
+                error={errors.applicableState?.message}
+                {...register('applicableState')}
+              />
+              <SelectField
+                label="Applies to establishment type"
+                name="applicableEstablishmentTypeId"
+                value={selectedEstablishmentType}
+                onChange={(value) => setValue('applicableEstablishmentTypeId', value)}
+                options={establishmentTypeOptions}
+                placeholder="All establishment types"
+                disabled={!canReadEstablishmentTypes}
+                hint={
+                  canReadEstablishmentTypes
+                    ? undefined
+                    : 'You need organisation read permission to scope by establishment type.'
                 }
               />
               <div className="sm:col-span-2">

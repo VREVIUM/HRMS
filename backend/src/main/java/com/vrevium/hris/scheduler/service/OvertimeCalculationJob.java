@@ -4,7 +4,7 @@ import com.vrevium.hris.att.entity.AttendancePolicy;
 import com.vrevium.hris.att.entity.AttendanceRecord;
 import com.vrevium.hris.att.entity.OvertimeEntry;
 import com.vrevium.hris.att.entity.OvertimePolicy;
-import com.vrevium.hris.att.repository.AttendanceHolidayRepository;
+import com.vrevium.hris.att.service.AttendanceHolidayResolver;
 import com.vrevium.hris.att.repository.AttendancePolicyRepository;
 import com.vrevium.hris.att.repository.AttendanceRecordRepository;
 import com.vrevium.hris.att.repository.OvertimeEntryRepository;
@@ -49,7 +49,7 @@ public class OvertimeCalculationJob implements TenantJob {
 
     private final AttendanceRecordRepository attendanceRepository;
     private final AttendancePolicyRepository attendancePolicyRepository;
-    private final AttendanceHolidayRepository holidayRepository;
+    private final AttendanceHolidayResolver holidayResolver;
     private final OvertimeEntryRepository overtimeEntryRepository;
     private final OvertimeService overtimeService;
     private final EmployeeRepository employeeRepository;
@@ -64,7 +64,7 @@ public class OvertimeCalculationJob implements TenantJob {
     public OvertimeCalculationJob(
             AttendanceRecordRepository attendanceRepository,
             AttendancePolicyRepository attendancePolicyRepository,
-            AttendanceHolidayRepository holidayRepository,
+            AttendanceHolidayResolver holidayResolver,
             OvertimeEntryRepository overtimeEntryRepository,
             OvertimeService overtimeService,
             EmployeeRepository employeeRepository,
@@ -77,7 +77,7 @@ public class OvertimeCalculationJob implements TenantJob {
             AuditService auditService) {
         this.attendanceRepository = attendanceRepository;
         this.attendancePolicyRepository = attendancePolicyRepository;
-        this.holidayRepository = holidayRepository;
+        this.holidayResolver = holidayResolver;
         this.overtimeEntryRepository = overtimeEntryRepository;
         this.overtimeService = overtimeService;
         this.employeeRepository = employeeRepository;
@@ -124,8 +124,8 @@ public class OvertimeCalculationJob implements TenantJob {
                             .contains(employee.getEmploymentTypeId())) {
                 continue;
             }
-            boolean holiday = !holidayRepository.findForDate(
-                    date, employee.getWorkLocationId()).isEmpty();
+            boolean holiday = holidayResolver.isHoliday(
+                    date, employee.getWorkLocationId());
             boolean weeklyOff = isWeeklyOff(record, attendancePolicy, date);
             String type = holiday
                     ? OvertimeEntry.TYPE_HOLIDAY

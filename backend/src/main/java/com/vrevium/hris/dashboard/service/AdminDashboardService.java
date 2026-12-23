@@ -408,8 +408,8 @@ public class AdminDashboardService {
         // view is tenant-wide, so each calendar date is reported once.
         Map<LocalDate, com.vrevium.hris.att.entity.AttendanceHoliday> byDate =
                 new java.util.LinkedHashMap<>();
-        for (var holiday : attendanceHolidayRepository.search(
-                today, today.plusDays(UPCOMING_HOLIDAY_DAYS), null)) {
+        for (var holiday : attendanceHolidayRepository.findForRange(
+                today, today.plusDays(UPCOMING_HOLIDAY_DAYS))) {
             byDate.putIfAbsent(holiday.getHolidayDate(), holiday);
         }
         var holidays = new ArrayList<>(byDate.values());

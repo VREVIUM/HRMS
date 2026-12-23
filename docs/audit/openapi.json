@@ -263,6 +263,23 @@
       },
       "AttendanceHolidayRequest" : {
         "properties" : {
+          "applicableBranchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "applicableEstablishmentTypeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "applicableState" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "applicableStateId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
           "applicableWorkLocationId" : {
             "format" : "uuid",
             "type" : "string"
@@ -287,6 +304,27 @@
       },
       "AttendanceHolidayResponse" : {
         "properties" : {
+          "applicableBranchId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "applicableBranchName" : {
+            "type" : "string"
+          },
+          "applicableEstablishmentTypeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "applicableEstablishmentTypeName" : {
+            "type" : "string"
+          },
+          "applicableState" : {
+            "type" : "string"
+          },
+          "applicableStateId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
           "applicableWorkLocationId" : {
             "format" : "uuid",
             "type" : "string"
@@ -8885,6 +8923,37 @@
         }, {
           "in" : "query",
           "name" : "workLocationId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branchId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "stateId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "state",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "establishmentTypeId",
           "required" : false,
           "schema" : {
             "format" : "uuid",

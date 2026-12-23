@@ -1213,8 +1213,12 @@ public class DemoTenantBaselineProvisioner {
         int created = transactionCallback.executeInTenant(tenantId, () -> {
             int inserted = 0;
             for (HolidaySpec spec : holidays) {
-                if (attendanceHolidayRepository.existsScope(
-                        spec.date(), spec.workLocationId())) {
+                boolean exists = attendanceHolidayRepository
+                        .findForRange(spec.date(), spec.date()).stream()
+                        .anyMatch(holiday -> java.util.Objects.equals(
+                                holiday.getApplicableWorkLocationId(),
+                                spec.workLocationId()));
+                if (exists) {
                     continue;
                 }
                 attendanceHolidayRepository.saveAndFlush(new AttendanceHoliday(
@@ -1222,6 +1226,10 @@ public class DemoTenantBaselineProvisioner {
                         spec.date(),
                         spec.name(),
                         spec.workLocationId(),
+                        null,
+                        null,
+                        null,
+                        null,
                         spec.description(),
                         principal.userId()));
                 inserted++;
@@ -1259,7 +1267,7 @@ public class DemoTenantBaselineProvisioner {
                             .isPresent()) {
                         continue;
                     }
-                    if (attendanceHolidayRepository.existsScope(date, workLocationId)) {
+                    if (!attendanceHolidayRepository.findForRange(date, date).isEmpty()) {
                         continue;
                     }
                     AttendanceRecord record = new AttendanceRecord(

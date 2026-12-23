@@ -1,14 +1,11 @@
 package com.vrevium.hris.att.service;
 
-import com.vrevium.hris.att.entity.AttendanceHoliday;
-import com.vrevium.hris.att.repository.AttendanceHolidayRepository;
 import com.vrevium.hris.common.holiday.HolidayProvider;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 /**
  * Attendance-owned implementation of the cross-module holiday contract. The
@@ -18,10 +15,10 @@ import java.util.stream.Collectors;
 @Component
 public class AttendanceHolidayProvider implements HolidayProvider {
 
-    private final AttendanceHolidayRepository holidayRepository;
+    private final AttendanceHolidayResolver holidayResolver;
 
-    public AttendanceHolidayProvider(AttendanceHolidayRepository holidayRepository) {
-        this.holidayRepository = holidayRepository;
+    public AttendanceHolidayProvider(AttendanceHolidayResolver holidayResolver) {
+        this.holidayResolver = holidayResolver;
     }
 
     @Override
@@ -30,8 +27,6 @@ public class AttendanceHolidayProvider implements HolidayProvider {
             UUID workLocationId,
             LocalDate from,
             LocalDate to) {
-        return holidayRepository.findForRange(from, to, workLocationId).stream()
-                .map(AttendanceHoliday::getHolidayDate)
-                .collect(Collectors.toUnmodifiableSet());
+        return holidayResolver.resolvedHolidays(workLocationId, from, to);
     }
 }

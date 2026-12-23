@@ -1815,3 +1815,17 @@ by `uq_lev_leave_policies_scope_active` covering location, category,
 establishment type, state and effective-from (NULLS NOT DISTINCT). V105
 appends `EMPLOYEE_CATEGORY_CREATED/UPDATED` and
 `ESTABLISHMENT_TYPE_CREATED/UPDATED` to the audit whitelist.
+
+
+### V106 - Holiday calendar scope (GAP-M3-04)
+
+`vrmhr_att.att_holidays` adds nullable `applicable_branch_id` (composite FK
+to `org_branches`), `applicable_state_id`, `applicable_state` and
+`applicable_establishment_type_id` (composite FK to
+`org_establishment_types`). The old unique index
+`uq_att_holidays_tenant_date_location` is replaced by
+`uq_att_holidays_tenant_date_scope` covering date and all four scope columns
+plus work location with `NULLS NOT DISTINCT`, so exact-scope duplicates are
+still rejected while distinct scopes may share a date. Branch/state date
+indexes are added; existing rows remain tenant-wide because the new columns
+are NULL.

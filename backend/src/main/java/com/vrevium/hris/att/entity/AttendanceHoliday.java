@@ -10,8 +10,10 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * Tenant or work-location holiday. A null work location means the holiday
- * applies to every location in the tenant.
+ * Tenant, location, branch, state or establishment-type holiday. A holiday
+ * applies to an employee when every non-null scope criterion matches the
+ * employee's work location, branch, state or establishment type; all-null
+ * scope is tenant-wide.
  */
 @Entity
 @Table(name = "att_holidays", schema = "vrmhr_att")
@@ -30,6 +32,18 @@ public class AttendanceHoliday extends BaseTenantEntity {
     @Column(name = "applicable_work_location_id")
     private UUID applicableWorkLocationId;
 
+    @Column(name = "applicable_branch_id")
+    private UUID applicableBranchId;
+
+    @Column(name = "applicable_state_id")
+    private UUID applicableStateId;
+
+    @Column(name = "applicable_state", length = 100)
+    private String applicableState;
+
+    @Column(name = "applicable_establishment_type_id")
+    private UUID applicableEstablishmentTypeId;
+
     @Column(name = "description")
     private String description;
 
@@ -41,6 +55,10 @@ public class AttendanceHoliday extends BaseTenantEntity {
             LocalDate holidayDate,
             String holidayName,
             UUID applicableWorkLocationId,
+            UUID applicableBranchId,
+            UUID applicableStateId,
+            String applicableState,
+            UUID applicableEstablishmentTypeId,
             String description,
             UUID actorId) {
         this.holidayId = UUID.randomUUID();
@@ -48,6 +66,10 @@ public class AttendanceHoliday extends BaseTenantEntity {
         this.holidayDate = holidayDate;
         this.holidayName = holidayName;
         this.applicableWorkLocationId = applicableWorkLocationId;
+        this.applicableBranchId = applicableBranchId;
+        this.applicableStateId = applicableStateId;
+        this.applicableState = applicableState;
+        this.applicableEstablishmentTypeId = applicableEstablishmentTypeId;
         this.description = description;
     }
 
@@ -55,11 +77,19 @@ public class AttendanceHoliday extends BaseTenantEntity {
             LocalDate holidayDate,
             String holidayName,
             UUID applicableWorkLocationId,
+            UUID applicableBranchId,
+            UUID applicableStateId,
+            String applicableState,
+            UUID applicableEstablishmentTypeId,
             String description,
             UUID actorId) {
         this.holidayDate = holidayDate;
         this.holidayName = holidayName;
         this.applicableWorkLocationId = applicableWorkLocationId;
+        this.applicableBranchId = applicableBranchId;
+        this.applicableStateId = applicableStateId;
+        this.applicableState = applicableState;
+        this.applicableEstablishmentTypeId = applicableEstablishmentTypeId;
         this.description = description;
         touch(actorId);
     }
@@ -78,6 +108,22 @@ public class AttendanceHoliday extends BaseTenantEntity {
 
     public UUID getApplicableWorkLocationId() {
         return applicableWorkLocationId;
+    }
+
+    public UUID getApplicableBranchId() {
+        return applicableBranchId;
+    }
+
+    public UUID getApplicableStateId() {
+        return applicableStateId;
+    }
+
+    public String getApplicableState() {
+        return applicableState;
+    }
+
+    public UUID getApplicableEstablishmentTypeId() {
+        return applicableEstablishmentTypeId;
     }
 
     public String getDescription() {

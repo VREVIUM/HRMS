@@ -105,6 +105,9 @@ export async function fetchHolidays(params: {
   from?: string
   to?: string
   workLocationId?: string
+  branchId?: string
+  state?: string
+  establishmentTypeId?: string
 }): Promise<AttendanceHoliday[]> {
   const response = await api.get<AttendanceHoliday[]>('/attendance/holidays', { params })
   return response.data

@@ -10,6 +10,12 @@ public record AttendanceHolidayResponse(
         String holidayName,
         UUID applicableWorkLocationId,
         String applicableWorkLocationName,
+        UUID applicableBranchId,
+        String applicableBranchName,
+        UUID applicableStateId,
+        String applicableState,
+        UUID applicableEstablishmentTypeId,
+        String applicableEstablishmentTypeName,
         String description,
         Instant createdAt,
         Instant updatedAt) {

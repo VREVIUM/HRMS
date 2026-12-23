@@ -207,6 +207,12 @@ export interface AttendanceHoliday {
   holidayName: string
   applicableWorkLocationId: string | null
   applicableWorkLocationName: string | null
+  applicableBranchId: string | null
+  applicableBranchName: string | null
+  applicableStateId: string | null
+  applicableState: string | null
+  applicableEstablishmentTypeId: string | null
+  applicableEstablishmentTypeName: string | null
   description: string | null
   createdAt: string
   updatedAt: string
@@ -216,6 +222,10 @@ export interface AttendanceHolidayRequest {
   holidayDate: string
   holidayName: string
   applicableWorkLocationId?: string | null
+  applicableBranchId?: string | null
+  applicableStateId?: string | null
+  applicableState?: string | null
+  applicableEstablishmentTypeId?: string | null
   description?: string | null
 }
 

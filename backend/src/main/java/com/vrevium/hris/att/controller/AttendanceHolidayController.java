@@ -45,8 +45,14 @@ public class AttendanceHolidayController {
             @RequestParam(required = false) LocalDate from,
             @RequestParam(required = false) LocalDate to,
             @RequestParam(required = false) UUID workLocationId,
+            @RequestParam(required = false) UUID branchId,
+            @RequestParam(required = false) UUID stateId,
+            @RequestParam(required = false) String state,
+            @RequestParam(required = false) UUID establishmentTypeId,
             @AuthenticationPrincipal AuthenticatedUser principal) {
-        return holidayService.list(from, to, workLocationId, principal);
+        return holidayService.list(
+                from, to, workLocationId, branchId, stateId, state,
+                establishmentTypeId, principal);
     }
 
     @PostMapping

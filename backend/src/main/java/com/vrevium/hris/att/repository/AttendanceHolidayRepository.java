@@ -21,72 +21,21 @@ public interface AttendanceHolidayRepository extends JpaRepository<AttendanceHol
     @Query("""
             select h from AttendanceHoliday h
             where h.isDeleted = false
-              and (cast(:from as date) is null or h.holidayDate >= :from)
-              and (cast(:to as date) is null or h.holidayDate <= :to)
-              and (cast(:workLocationId as uuid) is null
-                   or h.applicableWorkLocationId is null
-                   or h.applicableWorkLocationId = :workLocationId)
             order by h.holidayDate asc, h.holidayName asc
             """)
-    List<AttendanceHoliday> search(
-            @Param("from") LocalDate from,
-            @Param("to") LocalDate to,
-            @Param("workLocationId") UUID workLocationId);
+    List<AttendanceHoliday> findAllActive();
 
     /**
-     * A tenant-wide holiday (null location) always matches. A location holiday
-     * matches only when the employee has the same work location.
+     * Returns every active holiday in the date range. Scoping and precedence
+     * are applied by AttendanceHolidayResolver so callers all use one rule.
      */
-    @Query("""
-            select h from AttendanceHoliday h
-            where h.holidayDate = :date
-              and h.isDeleted = false
-              and (h.applicableWorkLocationId is null
-                   or (:workLocationId is not null
-                       and h.applicableWorkLocationId = :workLocationId))
-            order by h.applicableWorkLocationId nulls last, h.holidayName asc
-            """)
-    List<AttendanceHoliday> findForDate(
-            @Param("date") LocalDate date,
-            @Param("workLocationId") UUID workLocationId);
-
     @Query("""
             select h from AttendanceHoliday h
             where h.isDeleted = false
               and h.holidayDate between :from and :to
-              and (h.applicableWorkLocationId is null
-                   or (:workLocationId is not null
-                       and h.applicableWorkLocationId = :workLocationId))
             order by h.holidayDate asc
             """)
     List<AttendanceHoliday> findForRange(
             @Param("from") LocalDate from,
-            @Param("to") LocalDate to,
-            @Param("workLocationId") UUID workLocationId);
-
-    @Query("""
-            select count(h) > 0 from AttendanceHoliday h
-            where h.holidayDate = :date
-              and h.isDeleted = false
-              and ((cast(:workLocationId as uuid) is null and h.applicableWorkLocationId is null)
-                   or (:workLocationId is not null
-                       and h.applicableWorkLocationId = :workLocationId))
-            """)
-    boolean existsScope(
-            @Param("date") LocalDate date,
-            @Param("workLocationId") UUID workLocationId);
-
-    @Query("""
-            select count(h) > 0 from AttendanceHoliday h
-            where h.holidayDate = :date
-              and h.isDeleted = false
-              and h.holidayId <> :excludedId
-              and ((cast(:workLocationId as uuid) is null and h.applicableWorkLocationId is null)
-                   or (:workLocationId is not null
-                       and h.applicableWorkLocationId = :workLocationId))
-            """)
-    boolean existsScopeExcluding(
-            @Param("date") LocalDate date,
-            @Param("workLocationId") UUID workLocationId,
-            @Param("excludedId") UUID excludedId);
+            @Param("to") LocalDate to);
 }

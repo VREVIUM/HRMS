@@ -3284,3 +3284,18 @@ for each category can coexist for the same leave type. UI settings route:
 
 
 
+### Holiday calendar scope (V106, GAP-M3-04)
+
+`GET /api/v1/attendance/holidays` accepts optional `from`, `to`,
+`workLocationId`, `branchId`, `stateId`, `state` and `establishmentTypeId`
+filters. Holiday create/update requests and responses add nullable
+`applicableBranchId`, `applicableStateId`, `applicableState`,
+`applicableEstablishmentTypeId` (plus `applicableBranchName` and
+`applicableEstablishmentTypeName` in responses). A null scope criterion
+matches every employee; non-null criteria must all match the employee's work
+location, branch state/establishment type. Resolution precedence is location
+> branch > state/establishment > tenant-wide. Duplicate active rows with the
+same date and exact scope are rejected with `409 ATTENDANCE_HOLIDAY_DUPLICATE`;
+different scopes may share a date. Holiday audit metadata includes scope ids
+and state.
+

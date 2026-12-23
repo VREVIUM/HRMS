@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Holiday calendar scope by branch/state/establishment (GAP-M3-04):**
+  V106 adds branch, state and establishment-type scope to `att_holidays`
+  with scoped uniqueness and RLS; one resolver enforces location > branch >
+  state/establishment > global precedence across attendance/leave
+  calculations, auto-absent and overtime jobs; holiday API/UI expose and
+  filter by scope.
 - **Labour-code configuration and leave policy criteria (GAP-M6-10, GAP-M6-01):**
   V105 adds tenant employee-category and establishment-type masters with
   seeded defaults and RLS, branch establishment/working-condition/exemption

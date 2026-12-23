@@ -2,7 +2,7 @@ package com.vrevium.hris.scheduler.service;
 
 import com.vrevium.hris.att.entity.AttendancePolicy;
 import com.vrevium.hris.att.entity.AttendanceRecord;
-import com.vrevium.hris.att.repository.AttendanceHolidayRepository;
+import com.vrevium.hris.att.service.AttendanceHolidayResolver;
 import com.vrevium.hris.att.repository.AttendancePeriodLockRepository;
 import com.vrevium.hris.att.repository.AttendancePolicyRepository;
 import com.vrevium.hris.att.repository.AttendanceRecordRepository;
@@ -41,7 +41,7 @@ public class AutoAbsentJob implements TenantJob {
     private final EmployeeRepository employeeRepository;
     private final AttendancePolicyRepository policyRepository;
     private final AttendanceRecordRepository recordRepository;
-    private final AttendanceHolidayRepository holidayRepository;
+    private final AttendanceHolidayResolver holidayResolver;
     private final AttendancePeriodLockRepository periodLockRepository;
     private final LeaveRequestRepository leaveRequestRepository;
     private final ShiftAssignmentRepository assignmentRepository;
@@ -53,7 +53,7 @@ public class AutoAbsentJob implements TenantJob {
             EmployeeRepository employeeRepository,
             AttendancePolicyRepository policyRepository,
             AttendanceRecordRepository recordRepository,
-            AttendanceHolidayRepository holidayRepository,
+            AttendanceHolidayResolver holidayResolver,
             AttendancePeriodLockRepository periodLockRepository,
             LeaveRequestRepository leaveRequestRepository,
             ShiftAssignmentRepository assignmentRepository,
@@ -63,7 +63,7 @@ public class AutoAbsentJob implements TenantJob {
         this.employeeRepository = employeeRepository;
         this.policyRepository = policyRepository;
         this.recordRepository = recordRepository;
-        this.holidayRepository = holidayRepository;
+        this.holidayResolver = holidayResolver;
         this.periodLockRepository = periodLockRepository;
         this.leaveRequestRepository = leaveRequestRepository;
         this.assignmentRepository = assignmentRepository;
@@ -101,7 +101,7 @@ public class AutoAbsentJob implements TenantJob {
                         employee.getEmployeeId(), date).isPresent()) {
                     continue;
                 }
-                if (!holidayRepository.findForDate(date, employee.getWorkLocationId()).isEmpty()) {
+                if (holidayResolver.isHoliday(date, employee.getWorkLocationId())) {
                     continue;
                 }
                 if (!isWorkingDay(
