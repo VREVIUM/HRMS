@@ -163,6 +163,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Dedicated permission for destructive audit retention runs (GAP-M10-08):**
+  V98 seeds `AUDIT_RETENTION_RUN` for `TENANT_ADMIN` only. Operators with
+  `SCHEDULER_JOB_RUN` can still run non-destructive jobs but get `403 FORBIDDEN`
+  for `AUDIT_RETENTION`; the Operations page disables Run without it.
 - **Leave reject fails closed (GAP-M6-09):** rejecting a pending leave request
   now returns `403 LEAVE_STAGE_NOT_ASSIGNED` when no workflow stage can be
   resolved (legacy `workflow_id = NULL` with an inactive leave type), instead

@@ -2196,8 +2196,11 @@ to the manual trigger below.
 
 **POST** `/api/v1/scheduler/jobs/{jobName}/run`
 
-Requires `SCHEDULER_JOB_RUN` (`TENANT_ADMIN`, `HR_ADMIN`). Supported names are
-`AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL`, `AUDIT_RETENTION`,
+Requires `SCHEDULER_JOB_RUN` (`TENANT_ADMIN`, `HR_ADMIN`) for non-destructive
+jobs. The destructive `AUDIT_RETENTION` job requires the separate
+`AUDIT_RETENTION_RUN` permission (V98, granted to `TENANT_ADMIN` only); a caller
+with only `SCHEDULER_JOB_RUN` receives `403 FORBIDDEN` (GAP-M10-08). Supported
+names are `AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL`, `AUDIT_RETENTION`,
 `LEAVE_CARRY_FORWARD`, `OVERTIME_CALCULATION` and `MISSING_PUNCH_DETECTION`.
 Runs only for the caller's tenant. `AUDIT_RETENTION` deletes that tenant's audit events older
 than `AUDIT_RETENTION_DAYS` (GAP-012) and audits the purge as

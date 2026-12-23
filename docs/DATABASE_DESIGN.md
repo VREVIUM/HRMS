@@ -1195,7 +1195,8 @@ INSERT, UPDATE` because the row transitions once, plus execute on the trigger.
 48` with `ck_att_policies_auto_absent_window` (1-168). `vrmhr_lev.lev_leave_policies`
 gains `last_accrual_run_at TIMESTAMPTZ`, the idempotency marker used by the
 monthly/quarterly/yearly accrual job. V26 seeds `SCHEDULER_JOB_RUN`
-(TENANT_ADMIN, HR_ADMIN).
+(TENANT_ADMIN, HR_ADMIN); V98 adds `AUDIT_RETENTION_RUN` (TENANT_ADMIN only)
+for the destructive manual audit-retention trigger (GAP-M10-08).
 
 ### V27 - Platform audit RLS hardening
 

@@ -110,12 +110,24 @@ public class SchedulerController {
     }
 
     @PostMapping("/jobs/{jobName}/run")
-    @PreAuthorize("hasAuthority('SCHEDULER_JOB_RUN')")
+    @PreAuthorize("hasAnyAuthority('SCHEDULER_JOB_RUN', 'AUDIT_RETENTION_RUN')")
     public TenantJobRunner.JobRunResult run(
             @PathVariable String jobName,
             @AuthenticationPrincipal AuthenticatedUser principal) {
         UUID tenantId = auditActor.requireTenantId(principal);
         String normalized = normalize(jobName);
+        // GAP-M10-08 (WF-SCHED-005): destructive audit retention requires the
+        // dedicated permission; all other jobs keep SCHEDULER_JOB_RUN.
+        String requiredPermission = JobRun.AUDIT_RETENTION.equals(normalized)
+                ? "AUDIT_RETENTION_RUN"
+                : "SCHEDULER_JOB_RUN";
+        if (!principal.permissions().contains(requiredPermission)) {
+            throw new BusinessException(
+                    HttpStatus.FORBIDDEN,
+                    "FORBIDDEN",
+                    "Missing permission " + requiredPermission
+                            + " to run scheduled job " + normalized);
+        }
         // DB-004: the RUNNING row and its audit event commit together, so an
         // attempt abandoned before dispatch stays visible instead of appearing
         // as an audit event with no run. The runner completes this same row.

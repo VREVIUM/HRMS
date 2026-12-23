@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { PlayCircle } from 'lucide-react'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
+import { useAuth } from '../../auth/AuthContext'
 import { RequirePermission } from '../../components/RequirePermission'
 import { Badge, type BadgeTone } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
@@ -72,9 +73,17 @@ function formatRunTime(value: string | null): string {
   })
 }
 
+const AUDIT_RETENTION_JOB = 'AUDIT_RETENTION'
+const REQUIRED_PERMISSION: Record<string, string> = {
+  AUDIT_RETENTION: 'AUDIT_RETENTION_RUN',
+}
+
 export function OperationsPage() {
   const queryClient = useQueryClient()
   const { push } = useToast()
+  const { user } = useAuth()
+  const canRunJob = (jobName: string) =>
+    user?.permissions.includes(REQUIRED_PERMISSION[jobName] ?? 'SCHEDULER_JOB_RUN') ?? false
 
   const jobsQuery = useQuery({
     queryKey: ['scheduler-jobs'],
@@ -134,6 +143,8 @@ export function OperationsPage() {
         <div className="grid gap-4 lg:grid-cols-2">
           {jobsQuery.data?.map((job) => {
             const running = runMutation.isPending && runMutation.variables === job.jobName
+            const permitted = canRunJob(job.jobName)
+            const requiredPermission = REQUIRED_PERMISSION[job.jobName] ?? 'SCHEDULER_JOB_RUN'
             return (
               <Card key={job.jobName}>
                 <CardHeader
@@ -143,7 +154,12 @@ export function OperationsPage() {
                     <Button
                       type="button"
                       onClick={() => runMutation.mutate(job.jobName)}
-                      disabled={runMutation.isPending}
+                      disabled={runMutation.isPending || !permitted}
+                      title={
+                        permitted
+                          ? undefined
+                          : `Requires ${requiredPermission} permission`
+                      }
                       aria-label={`Run ${JOB_LABELS[job.jobName] ?? job.jobName}`}
                     >
                       <PlayCircle className="h-4 w-4" aria-hidden="true" />

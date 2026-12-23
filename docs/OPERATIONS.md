@@ -57,7 +57,9 @@ Dispatch is disabled by default (`SCHEDULER_ENABLED=false`). Enable it only
 after a verified backup and restore drill. Each run writes a `sys_job_runs` row
 per tenant; a failure is terminal for that row and does not stop other tenants.
 
-Manual trigger (tenant administrator/HR with `SCHEDULER_JOB_RUN`):
+Manual trigger (tenant administrator/HR with `SCHEDULER_JOB_RUN`; the
+destructive `AUDIT_RETENTION` job additionally requires `AUDIT_RETENTION_RUN`,
+granted to `TENANT_ADMIN` only):
 
 ```bash
 curl -X POST https://hris.example.com/api/v1/scheduler/jobs/AUTO_ABSENT_MARKER/run \
