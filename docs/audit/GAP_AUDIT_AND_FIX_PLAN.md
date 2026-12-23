@@ -1549,7 +1549,7 @@ Baseline Playwright new gap: **GAP-PW-01** (stale dashboard smoke selector; fixe
 | GAP-M4-04 | TODO | — | — | Onboarding checklist |
 | GAP-M4-05 | TODO | — | — | Employee change requests |
 | GAP-M4-06 | TODO | — | — | Letter templates + internal acknowledgement e-sign |
-| GAP-M4-07 | TODO | — | — | Audit employee-document CRUD |
+| GAP-M4-07 | DONE | `732bdfc` | `EmployeeDocumentIT` 1 pass | V97 whitelists `EMPLOYEE_DOCUMENT_CREATED/UPDATED/DELETED`; mutations audit in-transaction with safe metadata (no names/URLs) |
 | GAP-M4-08 | TODO | — | — | Reject DELETE for ACTIVE employees |
 | GAP-M4-09 | DEFERRED | — | — | Class C, excluded by PRD/owner |
 | GAP-M4-10 | TODO | — | — | Decision: keep bank/statutory IDs; amend README 7.2 (optional, encrypted, masked) |
