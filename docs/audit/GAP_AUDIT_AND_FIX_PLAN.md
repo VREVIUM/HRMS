@@ -1565,7 +1565,7 @@ Baseline Playwright new gap: **GAP-PW-01** (stale dashboard smoke selector; fixe
 | GAP-M6-06 | TODO | — | — | Scheduled leave escalation job (scheduler stays off; manual-run test) |
 | GAP-M6-07 | TODO | — | — | Encashment stays admin-only; make UI and docs say so |
 | GAP-M6-08 | TODO | — | — | Manual comp-off adjustment |
-| GAP-M6-09 | TODO | — | — | Fail-closed legacy leave-reject stage guard |
+| GAP-M6-09 | DONE | `773fac8` | `Phase13WorkflowIT` 4 pass; `LeaveWorkflowVersioningIT` 1 pass | `reject` throws 403 `LEAVE_STAGE_NOT_ASSIGNED` when `workflowStagesFor` yields no stages (legacy `workflow_id = NULL` + inactive type); normal/override flows unchanged |
 | GAP-M6-10 | TODO | — | — | Employee category/establishment/working-conditions config |
 | GAP-M7-01 | TODO | — | — | Roster calendar + bulk shift assignment |
 | GAP-M7-02 | DEFERRED | — | — | Deferred by owner (split shifts, do not build) |
