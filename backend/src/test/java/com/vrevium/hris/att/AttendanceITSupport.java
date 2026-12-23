@@ -1,6 +1,6 @@
 package com.vrevium.hris.att;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.vrevium.hris.auth.dto.LoginResponse;
 import com.vrevium.hris.auth.dto.TenantRegistrationRequest;
 import com.vrevium.hris.auth.dto.TenantRegistrationResponse;
@@ -122,7 +122,7 @@ public abstract class AttendanceITSupport extends AbstractPostgresIT {
         ResponseEntity<JsonNode> created = exchange(
                 HttpMethod.POST, "/api/v1/employees", body, session.token());
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        return created.getBody().get("employeeId").asText();
+        return created.getBody().get("employeeId").asString();
     }
 
     protected String createEmployeeReportingTo(
@@ -142,14 +142,14 @@ public abstract class AttendanceITSupport extends AbstractPostgresIT {
         ResponseEntity<JsonNode> created = exchange(
                 HttpMethod.POST, "/api/v1/employees", body, session.token());
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        return created.getBody().get("employeeId").asText();
+        return created.getBody().get("employeeId").asString();
     }
 
     protected String findEmployeeId(Session session, String email) {
         ResponseEntity<JsonNode> employees = exchange(
                 HttpMethod.GET, "/api/v1/employees?q=" + email, null, session.token());
         assertThat(employees.getStatusCode()).isEqualTo(HttpStatus.OK);
-        return employees.getBody().get("content").get(0).get("employeeId").asText();
+        return employees.getBody().get("content").get(0).get("employeeId").asString();
     }
 
     protected JsonNode createShift(

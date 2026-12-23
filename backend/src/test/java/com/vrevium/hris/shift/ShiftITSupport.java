@@ -1,6 +1,6 @@
 package com.vrevium.hris.shift;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.vrevium.hris.auth.dto.LoginResponse;
 import com.vrevium.hris.auth.dto.TenantRegistrationRequest;
 import com.vrevium.hris.auth.dto.TenantRegistrationResponse;
@@ -115,7 +115,7 @@ abstract class ShiftITSupport extends AbstractPostgresIT {
             ResponseEntity<JsonNode> me = exchange(
                     HttpMethod.GET, "/api/v1/employees/me", null, session.token());
             assertThat(me.getStatusCode()).isEqualTo(HttpStatus.OK);
-            return me.getBody().get("employeeId").asText();
+            return me.getBody().get("employeeId").asString();
         }
         Map<String, Object> body = new HashMap<>();
         body.put("firstName", firstName);
@@ -130,7 +130,7 @@ abstract class ShiftITSupport extends AbstractPostgresIT {
         ResponseEntity<JsonNode> created = exchange(
                 HttpMethod.POST, "/api/v1/employees", body, session.token());
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        return created.getBody().get("employeeId").asText();
+        return created.getBody().get("employeeId").asString();
     }
 
     protected String createBranch(Session session, String code, String name) {
@@ -140,7 +140,7 @@ abstract class ShiftITSupport extends AbstractPostgresIT {
                 Map.of("branchCode", code, "branchName", name),
                 session.token());
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        return created.getBody().get("branchId").asText();
+        return created.getBody().get("branchId").asString();
     }
 
     protected String createWorkLocation(
@@ -154,7 +154,7 @@ abstract class ShiftITSupport extends AbstractPostgresIT {
                         "workLocationName", name),
                 session.token());
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        return created.getBody().get("workLocationId").asText();
+        return created.getBody().get("workLocationId").asString();
     }
 
     protected void deactivateWorkLocation(Session session, String workLocationId) {

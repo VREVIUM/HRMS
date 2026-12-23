@@ -1,6 +1,6 @@
 package com.vrevium.hris.lev;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
@@ -45,7 +45,7 @@ class LeaveWorkflowVersioningIT extends LeaveITSupport {
     void editingWorkflowCreatesNewVersionAndInFlightRequestsKeepOldStages() {
         Scenario scenario = setupTeamScenario(POSTGRES, "wfver", false);
         String typeId = createLeaveType(
-                scenario.admin(), "AL", "Annual Leave", true).get("leaveTypeId").asText();
+                scenario.admin(), "AL", "Annual Leave", true).get("leaveTypeId").asString();
         String policyId = createPolicyWithHrStage(scenario.admin(), typeId);
 
         ResponseEntity<JsonNode> originalWorkflow = exchange(
@@ -54,7 +54,7 @@ class LeaveWorkflowVersioningIT extends LeaveITSupport {
                 null,
                 scenario.admin().token());
         assertThat(originalWorkflow.getStatusCode()).isEqualTo(HttpStatus.OK);
-        String oldWorkflowId = originalWorkflow.getBody().get("workflowId").asText();
+        String oldWorkflowId = originalWorkflow.getBody().get("workflowId").asString();
         assertThat(originalWorkflow.getBody().get("version").asInt()).isEqualTo(1);
 
         LocalDate firstDate = nextWorkingDay();
@@ -92,9 +92,9 @@ class LeaveWorkflowVersioningIT extends LeaveITSupport {
                 scenario.admin().token());
         assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(updated.getBody().get("version").asInt()).isEqualTo(2);
-        assertThat(updated.getBody().get("workflowId").asText()).isNotEqualTo(oldWorkflowId);
+        assertThat(updated.getBody().get("workflowId").asString()).isNotEqualTo(oldWorkflowId);
         assertThat(updated.getBody().get("stages")).hasSize(1);
-        assertThat(updated.getBody().get("stages").get(0).get("stageName").asText())
+        assertThat(updated.getBody().get("stages").get(0).get("stageName").asString())
                 .isEqualTo("Manager only");
 
         // The in-flight request still resolves version 1 and its HR stage.
@@ -103,20 +103,20 @@ class LeaveWorkflowVersioningIT extends LeaveITSupport {
                 "/api/v1/leave/requests/" + firstRequestId,
                 null,
                 scenario.employee().token());
-        assertThat(inFlight.getBody().get("request").get("status").asText())
+        assertThat(inFlight.getBody().get("request").get("status").asString())
                 .isEqualTo("PENDING");
         assertThat(inFlight.getBody().get("request").get("workflowVersion").asInt())
                 .isEqualTo(1);
         assertThat(inFlight.getBody().get("request").get("currentStageOrder").asInt())
                 .isEqualTo(2);
-        assertThat(inFlight.getBody().get("request").get("currentStageName").asText())
+        assertThat(inFlight.getBody().get("request").get("currentStageName").asString())
                 .isEqualTo("HR approval");
 
         // HR final approval on the in-flight request still completes it.
         ResponseEntity<JsonNode> completed = approveLeave(
                 scenario.admin(), firstRequestId, "HR final");
         assertThat(completed.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(completed.getBody().get("request").get("status").asText())
+        assertThat(completed.getBody().get("request").get("status").asString())
                 .isEqualTo("APPROVED");
 
         // A new request picks version 2 and the new single stage.
@@ -133,12 +133,12 @@ class LeaveWorkflowVersioningIT extends LeaveITSupport {
                 .isEqualTo(2);
         assertThat(secondDetail.getBody().get("request").get("currentStageOrder").asInt())
                 .isEqualTo(1);
-        assertThat(secondDetail.getBody().get("request").get("currentStageName").asText())
+        assertThat(secondDetail.getBody().get("request").get("currentStageName").asString())
                 .isEqualTo("Manager only");
         ResponseEntity<JsonNode> secondApproved = approveLeave(
                 scenario.manager(), secondRequestId, "Manager final");
         assertThat(secondApproved.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(secondApproved.getBody().get("request").get("status").asText())
+        assertThat(secondApproved.getBody().get("request").get("status").asString())
                 .isEqualTo("APPROVED");
 
         JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
@@ -171,6 +171,6 @@ class LeaveWorkflowVersioningIT extends LeaveITSupport {
         ResponseEntity<JsonNode> created = exchange(
                 HttpMethod.POST, "/api/v1/leave/policies", body, admin.token());
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        return created.getBody().get("leavePolicyId").asText();
+        return created.getBody().get("leavePolicyId").asString();
     }
 }

@@ -1,6 +1,6 @@
 package com.vrevium.hris.att;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataAccessException;
@@ -119,7 +119,7 @@ class AttendanceRlsIT extends AttendanceITSupport {
                         "attendanceDate", date.toString(),
                         "status", "ABSENT"),
                 tenantA.token()).getBody();
-        String attendanceId = record.get("attendanceId").asText();
+        String attendanceId = record.get("attendanceId").asString();
 
         assertThat(exchange(
                 HttpMethod.POST,
@@ -144,7 +144,7 @@ class AttendanceRlsIT extends AttendanceITSupport {
         ResponseEntity<JsonNode> tenantBPolicy = exchange(
                 HttpMethod.GET, "/api/v1/attendance/policies/current", null, tenantB.token());
         assertThat(tenantBPolicy.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(tenantBPolicy.getBody().get("policyName").asText())
+        assertThat(tenantBPolicy.getBody().get("policyName").asString())
                 .isEqualTo("Default Attendance Policy");
 
         SingleConnectionDataSource runtimeDataSource = new SingleConnectionDataSource(
@@ -223,7 +223,7 @@ class AttendanceRlsIT extends AttendanceITSupport {
         UUID historyId = owner.queryForObject("""
                 SELECT attendance_history_id FROM vrmhr_att.att_attendance_history
                 WHERE attendance_id = ?
-                """, UUID.class, UUID.fromString(record.get("attendanceId").asText()));
+                """, UUID.class, UUID.fromString(record.get("attendanceId").asString()));
 
         assertThatThrownBy(() -> owner.update(
                 "UPDATE vrmhr_att.att_attendance_history SET remarks = 'tampered' "

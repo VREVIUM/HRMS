@@ -1,6 +1,6 @@
 package com.vrevium.hris.shift;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
@@ -40,31 +40,31 @@ class ShiftCrudIT extends ShiftITSupport {
 
         JsonNode created = createShift(
                 session, "GEN", "General Shift", "09:00:00", "18:00:00", List.of(1, 2, 3, 4, 5));
-        String shiftId = created.get("shiftId").asText();
+        String shiftId = created.get("shiftId").asString();
         assertThat(created.get("isOvernight").asBoolean()).isFalse();
-        assertThat(LocalTime.parse(created.get("startTime").asText()))
+        assertThat(LocalTime.parse(created.get("startTime").asString()))
                 .isEqualTo(LocalTime.of(9, 0));
-        assertThat(LocalTime.parse(created.get("endTime").asText()))
+        assertThat(LocalTime.parse(created.get("endTime").asString()))
                 .isEqualTo(LocalTime.of(18, 0));
         assertThat(created.get("workingDays").toString()).isEqualTo("[1,2,3,4,5]");
-        assertThat(created.get("workingDaysSummary").asText())
+        assertThat(created.get("workingDaysSummary").asString())
                 .isEqualTo("Mon, Tue, Wed, Thu, Fri");
-        assertThat(created.get("weeklyOffSummary").asText()).isEqualTo("Sat, Sun");
+        assertThat(created.get("weeklyOffSummary").asString()).isEqualTo("Sat, Sun");
 
         ResponseEntity<JsonNode> list = exchange(
                 HttpMethod.GET, "/api/v1/shifts?q=general", null, session.token());
         assertThat(list.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(list.getBody().get("totalElements").asInt()).isEqualTo(1);
-        assertThat(list.getBody().get("content").get(0).get("shiftId").asText())
+        assertThat(list.getBody().get("content").get(0).get("shiftId").asString())
                 .isEqualTo(shiftId);
 
         ResponseEntity<JsonNode> detail = exchange(
                 HttpMethod.GET, "/api/v1/shifts/" + shiftId, null, session.token());
         assertThat(detail.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(detail.getBody().get("shiftName").asText()).isEqualTo("General Shift");
-        assertThat(detail.getBody().get("workingDaysSummary").asText())
+        assertThat(detail.getBody().get("shiftName").asString()).isEqualTo("General Shift");
+        assertThat(detail.getBody().get("workingDaysSummary").asString())
                 .isEqualTo("Mon, Tue, Wed, Thu, Fri");
-        assertThat(detail.getBody().get("weeklyOffSummary").asText())
+        assertThat(detail.getBody().get("weeklyOffSummary").asString())
                 .isEqualTo("Sat, Sun");
         assertThat(detail.getBody().get("applicableWorkLocationId").isNull()).isTrue();
         assertThat(detail.getBody().get("applicableWorkLocationName").isNull()).isTrue();
@@ -77,10 +77,10 @@ class ShiftCrudIT extends ShiftITSupport {
                         List.of(1, 3, 5)),
                 session.token());
         assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(updated.getBody().get("shiftName").asText())
+        assertThat(updated.getBody().get("shiftName").asString())
                 .isEqualTo("General Shift Updated");
         assertThat(updated.getBody().get("workingDays").toString()).isEqualTo("[1,3,5]");
-        assertThat(updated.getBody().get("weeklyOffSummary").asText())
+        assertThat(updated.getBody().get("weeklyOffSummary").asString())
                 .isEqualTo("Tue, Thu, Sat, Sun");
 
         ResponseEntity<JsonNode> deactivated = exchange(
@@ -118,7 +118,7 @@ class ShiftCrudIT extends ShiftITSupport {
                 shiftRequest("gen", "Duplicate", "09:00:00", "18:00:00", List.of(1)),
                 session.token());
         assertThat(duplicate.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(duplicate.getBody().get("code").asText()).isEqualTo("CODE_ALREADY_EXISTS");
+        assertThat(duplicate.getBody().get("code").asString()).isEqualTo("CODE_ALREADY_EXISTS");
 
         ResponseEntity<JsonNode> noDays = exchange(
                 HttpMethod.POST,
@@ -126,7 +126,7 @@ class ShiftCrudIT extends ShiftITSupport {
                 shiftRequest("NODAYS", "No Days", "09:00:00", "18:00:00", List.of()),
                 session.token());
         assertThat(noDays.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(noDays.getBody().get("code").asText()).isEqualTo("VALIDATION_ERROR");
+        assertThat(noDays.getBody().get("code").asString()).isEqualTo("VALIDATION_ERROR");
 
         ResponseEntity<JsonNode> duplicateDays = exchange(
                 HttpMethod.POST,
@@ -134,7 +134,7 @@ class ShiftCrudIT extends ShiftITSupport {
                 shiftRequest("DUPS", "Duplicate Days", "09:00:00", "18:00:00", List.of(1, 1)),
                 session.token());
         assertThat(duplicateDays.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(duplicateDays.getBody().get("code").asText()).isEqualTo("VALIDATION_ERROR");
+        assertThat(duplicateDays.getBody().get("code").asString()).isEqualTo("VALIDATION_ERROR");
 
         ResponseEntity<JsonNode> equalTimes = exchange(
                 HttpMethod.POST,
@@ -142,7 +142,7 @@ class ShiftCrudIT extends ShiftITSupport {
                 shiftRequest("ZERO", "Zero Length", "09:00:00", "09:00:00", List.of(1)),
                 session.token());
         assertThat(equalTimes.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(equalTimes.getBody().get("code").asText()).isEqualTo("VALIDATION_ERROR");
+        assertThat(equalTimes.getBody().get("code").asString()).isEqualTo("VALIDATION_ERROR");
     }
 
     @Test
@@ -158,10 +158,10 @@ class ShiftCrudIT extends ShiftITSupport {
         ResponseEntity<JsonNode> created = exchange(
                 HttpMethod.POST, "/api/v1/shifts", createRequest, session.token());
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        String shiftId = created.getBody().get("shiftId").asText();
-        assertThat(created.getBody().get("applicableWorkLocationId").asText())
+        String shiftId = created.getBody().get("shiftId").asString();
+        assertThat(created.getBody().get("applicableWorkLocationId").asString())
                 .isEqualTo(hqId);
-        assertThat(created.getBody().get("applicableWorkLocationName").asText())
+        assertThat(created.getBody().get("applicableWorkLocationName").asString())
                 .isEqualTo("Hyderabad HQ");
 
         ResponseEntity<JsonNode> hqList = exchange(
@@ -170,7 +170,7 @@ class ShiftCrudIT extends ShiftITSupport {
                 null,
                 session.token());
         assertThat(hqList.getBody().get("totalElements").asInt()).isEqualTo(1);
-        assertThat(hqList.getBody().get("content").get(0).get("shiftId").asText())
+        assertThat(hqList.getBody().get("content").get(0).get("shiftId").asString())
                 .isEqualTo(shiftId);
 
         ResponseEntity<JsonNode> plantList = exchange(
@@ -189,9 +189,9 @@ class ShiftCrudIT extends ShiftITSupport {
                 updateRequest,
                 session.token());
         assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(updated.getBody().get("applicableWorkLocationId").asText())
+        assertThat(updated.getBody().get("applicableWorkLocationId").asString())
                 .isEqualTo(plantId);
-        assertThat(updated.getBody().get("applicableWorkLocationName").asText())
+        assertThat(updated.getBody().get("applicableWorkLocationName").asString())
                 .isEqualTo("Hyderabad Plant");
 
         Map<String, Object> unknownRequest =
@@ -200,7 +200,7 @@ class ShiftCrudIT extends ShiftITSupport {
         ResponseEntity<JsonNode> unknownLocation = exchange(
                 HttpMethod.POST, "/api/v1/shifts", unknownRequest, session.token());
         assertThat(unknownLocation.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(unknownLocation.getBody().get("code").asText())
+        assertThat(unknownLocation.getBody().get("code").asString())
                 .isEqualTo("WORK_LOCATION_NOT_FOUND");
 
         deactivateWorkLocation(session, plantId);
@@ -211,7 +211,7 @@ class ShiftCrudIT extends ShiftITSupport {
         ResponseEntity<JsonNode> inactiveLocation = exchange(
                 HttpMethod.POST, "/api/v1/shifts", inactiveRequest, session.token());
         assertThat(inactiveLocation.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(inactiveLocation.getBody().get("code").asText())
+        assertThat(inactiveLocation.getBody().get("code").asString())
                 .isEqualTo("WORK_LOCATION_INACTIVE");
 
         ResponseEntity<JsonNode> inactiveUpdate = exchange(
@@ -220,7 +220,7 @@ class ShiftCrudIT extends ShiftITSupport {
                 updateRequest,
                 session.token());
         assertThat(inactiveUpdate.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(inactiveUpdate.getBody().get("code").asText())
+        assertThat(inactiveUpdate.getBody().get("code").asString())
                 .isEqualTo("WORK_LOCATION_INACTIVE");
     }
 
@@ -241,15 +241,15 @@ class ShiftCrudIT extends ShiftITSupport {
         assertThat(list.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(list.getBody().get("totalElements").asInt()).isEqualTo(1);
         JsonNode row = list.getBody().get("content").get(0);
-        assertThat(row.get("shiftCode").asText()).isEqualTo("NIGHT");
+        assertThat(row.get("shiftCode").asString()).isEqualTo("NIGHT");
         assertThat(row.get("isOvernight").asBoolean()).isTrue();
-        assertThat(LocalTime.parse(row.get("startTime").asText()))
+        assertThat(LocalTime.parse(row.get("startTime").asString()))
                 .isEqualTo(LocalTime.of(22, 0));
-        assertThat(LocalTime.parse(row.get("endTime").asText()))
+        assertThat(LocalTime.parse(row.get("endTime").asString()))
                 .isEqualTo(LocalTime.of(6, 0));
-        assertThat(row.get("workingDaysSummary").asText())
+        assertThat(row.get("workingDaysSummary").asString())
                 .isEqualTo("Mon, Tue, Wed, Thu, Fri, Sat, Sun");
-        assertThat(row.get("weeklyOffSummary").asText()).isEmpty();
+        assertThat(row.get("weeklyOffSummary").asString()).isEmpty();
     }
 
     @Test
@@ -258,14 +258,14 @@ class ShiftCrudIT extends ShiftITSupport {
         String employeeId = createEmployee(session, session.email(), "History", "Employee");
         JsonNode shift = createShift(
                 session, "GEN", "General Shift", "09:00:00", "18:00:00", List.of(1, 2, 3, 4, 5));
-        String shiftId = shift.get("shiftId").asText();
+        String shiftId = shift.get("shiftId").asString();
         LocalDate effectiveFrom = LocalDate.now().minusDays(5);
 
         ResponseEntity<JsonNode> assigned = assign(
                 session, employeeId, shiftId, effectiveFrom, null, "Initial assignment");
         assertThat(assigned.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        String assignmentId = assigned.getBody().get("shiftAssignmentId").asText();
-        assertThat(assigned.getBody().get("shiftName").asText()).isEqualTo("General Shift");
+        String assignmentId = assigned.getBody().get("shiftAssignmentId").asString();
+        assertThat(assigned.getBody().get("shiftName").asString()).isEqualTo("General Shift");
 
         ResponseEntity<JsonNode> updated = exchange(
                 HttpMethod.PUT,
@@ -283,17 +283,17 @@ class ShiftCrudIT extends ShiftITSupport {
         assertThat(history.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(history.getBody()).hasSize(1);
         JsonNode row = history.getBody().get(0);
-        assertThat(row.get("shiftAssignmentId").asText()).isEqualTo(assignmentId);
-        assertThat(row.get("effectiveFrom").asText()).isEqualTo(effectiveFrom.toString());
+        assertThat(row.get("shiftAssignmentId").asString()).isEqualTo(assignmentId);
+        assertThat(row.get("effectiveFrom").asString()).isEqualTo(effectiveFrom.toString());
         assertThat(row.get("effectiveTo").isNull()).isTrue();
-        assertThat(row.get("shiftName").asText()).isEqualTo("Renamed Shift");
-        assertThat(LocalTime.parse(row.get("startTime").asText()))
+        assertThat(row.get("shiftName").asString()).isEqualTo("Renamed Shift");
+        assertThat(LocalTime.parse(row.get("startTime").asString()))
                 .isEqualTo(LocalTime.of(10, 0));
 
         ResponseEntity<JsonNode> deleteBlocked = exchange(
                 HttpMethod.DELETE, "/api/v1/shifts/" + shiftId, null, session.token());
         assertThat(deleteBlocked.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(deleteBlocked.getBody().get("code").asText()).isEqualTo("SHIFT_IN_USE");
+        assertThat(deleteBlocked.getBody().get("code").asString()).isEqualTo("SHIFT_IN_USE");
 
         ResponseEntity<JsonNode> deactivated = exchange(
                 HttpMethod.PATCH,
@@ -308,6 +308,6 @@ class ShiftCrudIT extends ShiftITSupport {
                 null,
                 session.token());
         assertThat(current.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(current.getBody().get("shiftId").asText()).isEqualTo(shiftId);
+        assertThat(current.getBody().get("shiftId").asString()).isEqualTo(shiftId);
     }
 }

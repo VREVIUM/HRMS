@@ -1,6 +1,6 @@
 package com.vrevium.hris.shift;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
@@ -43,9 +43,9 @@ class ShiftAssignmentIT extends ShiftITSupport {
                 session, "EVE", "Evening Shift", "14:00:00", "22:00:00", List.of(1, 2, 3, 4, 5));
         JsonNode nightShift = createShift(
                 session, "NIGHT", "Night Shift", "22:00:00", "06:00:00", List.of(1, 2, 3, 4, 5));
-        String dayShiftId = dayShift.get("shiftId").asText();
-        String eveningShiftId = eveningShift.get("shiftId").asText();
-        String nightShiftId = nightShift.get("shiftId").asText();
+        String dayShiftId = dayShift.get("shiftId").asString();
+        String eveningShiftId = eveningShift.get("shiftId").asString();
+        String nightShiftId = nightShift.get("shiftId").asString();
         LocalDate today = LocalDate.now();
 
         ResponseEntity<JsonNode> first = assign(
@@ -56,12 +56,12 @@ class ShiftAssignmentIT extends ShiftITSupport {
                 today.minusDays(1),
                 "Initial assignment");
         assertThat(first.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        String firstId = first.getBody().get("shiftAssignmentId").asText();
+        String firstId = first.getBody().get("shiftAssignmentId").asString();
 
         ResponseEntity<JsonNode> second = assign(
                 session, employeeId, eveningShiftId, today, null, "Shift change");
         assertThat(second.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        String secondId = second.getBody().get("shiftAssignmentId").asText();
+        String secondId = second.getBody().get("shiftAssignmentId").asString();
 
         ResponseEntity<JsonNode> current = exchange(
                 HttpMethod.GET,
@@ -69,8 +69,8 @@ class ShiftAssignmentIT extends ShiftITSupport {
                 null,
                 session.token());
         assertThat(current.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(current.getBody().get("shiftId").asText()).isEqualTo(eveningShiftId);
-        assertThat(current.getBody().get("asOfDate").asText()).isEqualTo(today.toString());
+        assertThat(current.getBody().get("shiftId").asString()).isEqualTo(eveningShiftId);
+        assertThat(current.getBody().get("asOfDate").asString()).isEqualTo(today.toString());
 
         ResponseEntity<JsonNode> historical = exchange(
                 HttpMethod.GET,
@@ -79,7 +79,7 @@ class ShiftAssignmentIT extends ShiftITSupport {
                 null,
                 session.token());
         assertThat(historical.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(historical.getBody().get("shiftId").asText()).isEqualTo(dayShiftId);
+        assertThat(historical.getBody().get("shiftId").asString()).isEqualTo(dayShiftId);
 
         ResponseEntity<JsonNode> history = exchange(
                 HttpMethod.GET,
@@ -88,9 +88,9 @@ class ShiftAssignmentIT extends ShiftITSupport {
                 session.token());
         assertThat(history.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(history.getBody()).hasSize(2);
-        assertThat(history.getBody().get(0).get("shiftAssignmentId").asText())
+        assertThat(history.getBody().get(0).get("shiftAssignmentId").asString())
                 .isEqualTo(secondId);
-        assertThat(history.getBody().get(1).get("shiftAssignmentId").asText())
+        assertThat(history.getBody().get(1).get("shiftAssignmentId").asString())
                 .isEqualTo(firstId);
 
         ResponseEntity<JsonNode> overlap = assign(
@@ -101,7 +101,7 @@ class ShiftAssignmentIT extends ShiftITSupport {
                 today.plusDays(2),
                 "Overlapping assignment");
         assertThat(overlap.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(overlap.getBody().get("code").asText())
+        assertThat(overlap.getBody().get("code").asString())
                 .isEqualTo("SHIFT_ASSIGNMENT_OVERLAP");
 
         ResponseEntity<JsonNode> invalidRange = assign(
@@ -112,17 +112,17 @@ class ShiftAssignmentIT extends ShiftITSupport {
                 today.plusDays(1),
                 null);
         assertThat(invalidRange.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(invalidRange.getBody().get("code").asText()).isEqualTo("VALIDATION_ERROR");
+        assertThat(invalidRange.getBody().get("code").asString()).isEqualTo("VALIDATION_ERROR");
 
         ResponseEntity<JsonNode> invalidEnd = endAssignment(
                 session, employeeId, secondId, today.minusDays(1));
         assertThat(invalidEnd.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(invalidEnd.getBody().get("code").asText()).isEqualTo("VALIDATION_ERROR");
+        assertThat(invalidEnd.getBody().get("code").asString()).isEqualTo("VALIDATION_ERROR");
 
         ResponseEntity<JsonNode> ended = endAssignment(
                 session, employeeId, secondId, today.plusDays(9));
         assertThat(ended.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(ended.getBody().get("effectiveTo").asText())
+        assertThat(ended.getBody().get("effectiveTo").asString())
                 .isEqualTo(today.plusDays(9).toString());
 
         ResponseEntity<JsonNode> adjacent = assign(
@@ -136,7 +136,7 @@ class ShiftAssignmentIT extends ShiftITSupport {
                 null,
                 session.token());
         assertThat(future.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(future.getBody().get("shiftId").asText()).isEqualTo(nightShiftId);
+        assertThat(future.getBody().get("shiftId").asString()).isEqualTo(nightShiftId);
     }
 
     @Test
@@ -158,25 +158,25 @@ class ShiftAssignmentIT extends ShiftITSupport {
         JsonNode plantShift = createShift(
                 session, "PLANT", "Plant Shift", "09:00:00", "18:00:00",
                 List.of(1, 2, 3, 4, 5), plantId);
-        String hqShiftId = hqShift.get("shiftId").asText();
-        String plantShiftId = plantShift.get("shiftId").asText();
+        String hqShiftId = hqShift.get("shiftId").asString();
+        String plantShiftId = plantShift.get("shiftId").asString();
         LocalDate today = LocalDate.now();
 
         ResponseEntity<JsonNode> matching = assign(
                 session, employeeAtHq, hqShiftId, today, null, "Matching location");
         assertThat(matching.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(matching.getBody().get("shiftId").asText()).isEqualTo(hqShiftId);
+        assertThat(matching.getBody().get("shiftId").asString()).isEqualTo(hqShiftId);
 
         ResponseEntity<JsonNode> differentLocation = assign(
                 session, employeeAtHq, plantShiftId, today, null, "Wrong location");
         assertThat(differentLocation.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(differentLocation.getBody().get("code").asText())
+        assertThat(differentLocation.getBody().get("code").asString())
                 .isEqualTo("WORK_LOCATION_MISMATCH");
 
         ResponseEntity<JsonNode> missingLocation = assign(
                 session, employeeWithoutLocation, hqShiftId, today, null, "No location");
         assertThat(missingLocation.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(missingLocation.getBody().get("code").asText())
+        assertThat(missingLocation.getBody().get("code").asString())
                 .isEqualTo("WORK_LOCATION_MISMATCH");
     }
 
@@ -191,20 +191,20 @@ class ShiftAssignmentIT extends ShiftITSupport {
         JsonNode nightShift = createShift(
                 session, "NIGHT", "Night Shift", "22:00:00", "06:00:00",
                 List.of(1, 2, 3, 4, 5));
-        String dayShiftId = dayShift.get("shiftId").asText();
-        String nightShiftId = nightShift.get("shiftId").asText();
+        String dayShiftId = dayShift.get("shiftId").asString();
+        String nightShiftId = nightShift.get("shiftId").asString();
         LocalDate today = LocalDate.now();
         LocalDate firstStart = today.minusDays(10);
 
         ResponseEntity<JsonNode> first = assign(
                 session, employeeId, dayShiftId, firstStart, null, "Initial assignment");
         assertThat(first.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        String firstId = first.getBody().get("shiftAssignmentId").asText();
+        String firstId = first.getBody().get("shiftAssignmentId").asString();
 
         ResponseEntity<JsonNode> replacement = assign(
                 session, employeeId, nightShiftId, today, null, "Shift rotation");
         assertThat(replacement.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        String replacementId = replacement.getBody().get("shiftAssignmentId").asText();
+        String replacementId = replacement.getBody().get("shiftAssignmentId").asString();
 
         ResponseEntity<JsonNode> history = exchange(
                 HttpMethod.GET,
@@ -215,20 +215,20 @@ class ShiftAssignmentIT extends ShiftITSupport {
         assertThat(history.getBody()).hasSize(2);
         JsonNode currentRow = history.getBody().get(0);
         JsonNode previousRow = history.getBody().get(1);
-        assertThat(currentRow.get("shiftAssignmentId").asText()).isEqualTo(replacementId);
-        assertThat(currentRow.get("shiftId").asText()).isEqualTo(nightShiftId);
-        assertThat(currentRow.get("effectiveFrom").asText()).isEqualTo(today.toString());
+        assertThat(currentRow.get("shiftAssignmentId").asString()).isEqualTo(replacementId);
+        assertThat(currentRow.get("shiftId").asString()).isEqualTo(nightShiftId);
+        assertThat(currentRow.get("effectiveFrom").asString()).isEqualTo(today.toString());
         assertThat(currentRow.get("effectiveTo").isNull()).isTrue();
-        assertThat(previousRow.get("shiftAssignmentId").asText()).isEqualTo(firstId);
-        assertThat(previousRow.get("shiftId").asText()).isEqualTo(dayShiftId);
-        assertThat(previousRow.get("effectiveFrom").asText()).isEqualTo(firstStart.toString());
-        assertThat(previousRow.get("effectiveTo").asText())
+        assertThat(previousRow.get("shiftAssignmentId").asString()).isEqualTo(firstId);
+        assertThat(previousRow.get("shiftId").asString()).isEqualTo(dayShiftId);
+        assertThat(previousRow.get("effectiveFrom").asString()).isEqualTo(firstStart.toString());
+        assertThat(previousRow.get("effectiveTo").asString())
                 .isEqualTo(today.minusDays(1).toString());
 
         ResponseEntity<JsonNode> sameStart = assign(
                 session, employeeId, dayShiftId, today, null, "Same start date");
         assertThat(sameStart.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(sameStart.getBody().get("code").asText())
+        assertThat(sameStart.getBody().get("code").asString())
                 .isEqualTo("SHIFT_ASSIGNMENT_OVERLAP");
 
         ResponseEntity<JsonNode> historyAfterConflict = exchange(
@@ -237,7 +237,7 @@ class ShiftAssignmentIT extends ShiftITSupport {
                 null,
                 session.token());
         assertThat(historyAfterConflict.getBody()).hasSize(2);
-        assertThat(historyAfterConflict.getBody().get(0).get("shiftAssignmentId").asText())
+        assertThat(historyAfterConflict.getBody().get(0).get("shiftAssignmentId").asString())
                 .isEqualTo(replacementId);
         assertThat(historyAfterConflict.getBody().get(0).get("effectiveTo").isNull()).isTrue();
     }
@@ -248,18 +248,18 @@ class ShiftAssignmentIT extends ShiftITSupport {
         String employeeId = createEmployee(session, session.email(), "Reject", "Employee");
         JsonNode shift = createShift(
                 session, "GEN", "General Shift", "09:00:00", "18:00:00", List.of(1, 2, 3));
-        String shiftId = shift.get("shiftId").asText();
+        String shiftId = shift.get("shiftId").asString();
         LocalDate today = LocalDate.now();
 
         ResponseEntity<JsonNode> unknownEmployee = assign(
                 session, UUID.randomUUID().toString(), shiftId, today, null, null);
         assertThat(unknownEmployee.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(unknownEmployee.getBody().get("code").asText()).isEqualTo("NOT_FOUND");
+        assertThat(unknownEmployee.getBody().get("code").asString()).isEqualTo("NOT_FOUND");
 
         ResponseEntity<JsonNode> unknownShift = assign(
                 session, employeeId, UUID.randomUUID().toString(), today, null, null);
         assertThat(unknownShift.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(unknownShift.getBody().get("code").asText()).isEqualTo("NOT_FOUND");
+        assertThat(unknownShift.getBody().get("code").asString()).isEqualTo("NOT_FOUND");
 
         ResponseEntity<JsonNode> deactivated = exchange(
                 HttpMethod.PATCH,
@@ -271,6 +271,6 @@ class ShiftAssignmentIT extends ShiftITSupport {
         ResponseEntity<JsonNode> inactive = assign(
                 session, employeeId, shiftId, today, null, null);
         assertThat(inactive.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(inactive.getBody().get("code").asText()).isEqualTo("VALIDATION_ERROR");
+        assertThat(inactive.getBody().get("code").asString()).isEqualTo("VALIDATION_ERROR");
     }
 }

@@ -1,6 +1,6 @@
 package com.vrevium.hris.dashboard;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
@@ -78,7 +78,7 @@ class AdminDashboardIT extends DashboardITSupport {
         createHoliday(admin, today.plusDays(3), "Dashboard Day");
 
         JsonNode type = createLeaveType(admin, "CL", "Casual Leave", true);
-        String leaveTypeId = type.get("leaveTypeId").asText();
+        String leaveTypeId = type.get("leaveTypeId").asString();
         createLeavePolicy(
                 admin, leaveTypeId, new java.math.BigDecimal("12.00"), true, null, null);
 
@@ -95,8 +95,8 @@ class AdminDashboardIT extends DashboardITSupport {
 
         JsonNode dashboard = adminDashboard(admin);
 
-        assertThat(dashboard.get("today").asText()).isEqualTo(today.toString());
-        assertThat(dashboard.get("timezone").asText()).isNotBlank();
+        assertThat(dashboard.get("today").asString()).isEqualTo(today.toString());
+        assertThat(dashboard.get("timezone").asString()).isNotBlank();
 
         JsonNode setup = dashboard.get("setupProgress");
         // Includes the auto-provisioned administrator profile.
@@ -123,7 +123,7 @@ class AdminDashboardIT extends DashboardITSupport {
         JsonNode employeeTrend = dashboard.get("employeeTrend");
         assertThat(employeeTrend.size()).isEqualTo(12);
         JsonNode latestTrend = employeeTrend.get(11);
-        assertThat(latestTrend.get("month").asText()).isEqualTo(today.withDayOfMonth(1).toString());
+        assertThat(latestTrend.get("month").asString()).isEqualTo(today.withDayOfMonth(1).toString());
         assertThat(latestTrend.get("totalEmployees").asLong())
                 .isEqualTo(employees.get("totalEmployees").asLong());
         assertThat(latestTrend.get("activeEmployees").asLong())
@@ -133,20 +133,20 @@ class AdminDashboardIT extends DashboardITSupport {
         assertThat(upcomingLeaves.size()).isEqualTo(2);
         // Earliest start first, and PENDING requests are included alongside
         // APPROVED ones.
-        assertThat(upcomingLeaves.get(0).get("status").asText()).isEqualTo("PENDING");
-        assertThat(upcomingLeaves.get(0).get("startDate").asText())
-                .isLessThanOrEqualTo(upcomingLeaves.get(1).get("startDate").asText());
+        assertThat(upcomingLeaves.get(0).get("status").asString()).isEqualTo("PENDING");
+        assertThat(upcomingLeaves.get(0).get("startDate").asString())
+                .isLessThanOrEqualTo(upcomingLeaves.get(1).get("startDate").asString());
         for (JsonNode row : upcomingLeaves) {
-            assertThat(row.get("leaveRequestId").asText()).isNotBlank();
-            assertThat(row.get("employeeName").asText()).isNotBlank();
-            assertThat(row.get("leaveTypeName").asText()).isEqualTo("Casual Leave");
-            assertThat(row.get("status").asText()).isIn("PENDING", "APPROVED");
-            assertThat(row.get("startDate").asText()).isNotBlank();
-            assertThat(row.get("endDate").asText()).isNotBlank();
+            assertThat(row.get("leaveRequestId").asString()).isNotBlank();
+            assertThat(row.get("employeeName").asString()).isNotBlank();
+            assertThat(row.get("leaveTypeName").asString()).isEqualTo("Casual Leave");
+            assertThat(row.get("status").asString()).isIn("PENDING", "APPROVED");
+            assertThat(row.get("startDate").asString()).isNotBlank();
+            assertThat(row.get("endDate").asString()).isNotBlank();
         }
 
         JsonNode attendance = dashboard.get("attendanceToday");
-        assertThat(attendance.get("date").asText()).isEqualTo(today.toString());
+        assertThat(attendance.get("date").asString()).isEqualTo(today.toString());
         assertThat(attendance.get("present").asLong())
                 .isEqualTo(attendanceCount(admin.tenantId(), today, "PRESENT")
                         + attendanceCount(admin.tenantId(), today, "WORK_FROM_HOME"));
@@ -161,7 +161,7 @@ class AdminDashboardIT extends DashboardITSupport {
 
         JsonNode trend = dashboard.get("attendanceTrend");
         assertThat(trend.size()).isEqualTo(7);
-        assertThat(trend.get(6).get("date").asText()).isEqualTo(today.toString());
+        assertThat(trend.get(6).get("date").asString()).isEqualTo(today.toString());
         assertThat(trend.get(6).get("present").asLong())
                 .isEqualTo(attendance.get("present").asLong());
         assertThat(trend.get(6).get("notMarked").asLong())
@@ -185,7 +185,7 @@ class AdminDashboardIT extends DashboardITSupport {
 
         List<String> holidayNames = new ArrayList<>();
         dashboard.get("upcomingHolidays").forEach(node ->
-                holidayNames.add(node.get("holidayName").asText()));
+                holidayNames.add(node.get("holidayName").asString()));
         assertThat(holidayNames).contains("Dashboard Day");
 
         assertThat(dashboard.get("pendingRegularizations").asLong()).isZero();
@@ -193,12 +193,12 @@ class AdminDashboardIT extends DashboardITSupport {
         JsonNode activity = dashboard.get("recentActivity");
         assertThat(activity.size()).isBetween(1, 20);
         List<String> eventTypes = new ArrayList<>();
-        activity.forEach(node -> eventTypes.add(node.get("eventType").asText()));
+        activity.forEach(node -> eventTypes.add(node.get("eventType").asString()));
         assertThat(eventTypes).contains(
                 "EMPLOYEE_CREATED", "EMPLOYEE_DEACTIVATED", "LEAVE_APPLIED", "LEAVE_APPROVED");
         for (int index = 1; index < activity.size(); index++) {
-            assertThat(activity.get(index - 1).get("occurredAt").asText())
-                    .isGreaterThanOrEqualTo(activity.get(index).get("occurredAt").asText());
+            assertThat(activity.get(index - 1).get("occurredAt").asString())
+                    .isGreaterThanOrEqualTo(activity.get(index).get("occurredAt").asString());
         }
     }
 
@@ -216,7 +216,7 @@ class AdminDashboardIT extends DashboardITSupport {
 
         JsonNode trend = dashboard.get("attendanceTrend");
         assertThat(trend.size()).isEqualTo(7);
-        assertThat(trend.get(6).get("date").asText()).isEqualTo(LocalDate.now().toString());
+        assertThat(trend.get(6).get("date").asString()).isEqualTo(LocalDate.now().toString());
         for (JsonNode point : trend) {
             assertThat(point.get("present").asLong()).isZero();
             // The administrator profile is the one active employee and has no rows.
@@ -246,7 +246,7 @@ class AdminDashboardIT extends DashboardITSupport {
         JsonNode emptyActivity = dashboard.get("recentActivity");
         assertThat(emptyActivity.size()).isEqualTo(3);
         List<String> emptyEventTypes = new ArrayList<>();
-        emptyActivity.forEach(node -> emptyEventTypes.add(node.get("eventType").asText()));
+        emptyActivity.forEach(node -> emptyEventTypes.add(node.get("eventType").asString()));
         assertThat(emptyEventTypes).containsExactlyInAnyOrder(
                 "TENANT_CREATED", "EMPLOYEE_CREATED", "AUTH_LOGIN_SUCCESS");
     }
@@ -260,7 +260,7 @@ class AdminDashboardIT extends DashboardITSupport {
                 Map.of("departmentCode", "ENG", "departmentName", "Engineering"),
                 adminA.token());
         assertThat(department.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        String departmentId = department.getBody().get("departmentId").asText();
+        String departmentId = department.getBody().get("departmentId").asString();
         ResponseEntity<JsonNode> emptyDepartment = exchange(
                 HttpMethod.POST,
                 "/api/v1/org/departments",
@@ -286,9 +286,9 @@ class AdminDashboardIT extends DashboardITSupport {
 
         JsonNode departmentsA = dashboardA.get("departmentOverview");
         assertThat(departmentsA.size()).isEqualTo(2);
-        assertThat(departmentsA.get(0).get("departmentName").asText()).isEqualTo("Engineering");
+        assertThat(departmentsA.get(0).get("departmentName").asString()).isEqualTo("Engineering");
         assertThat(departmentsA.get(0).get("employeeCount").asLong()).isEqualTo(1);
-        assertThat(departmentsA.get(1).get("departmentName").asText()).isEqualTo("Operations");
+        assertThat(departmentsA.get(1).get("departmentName").asString()).isEqualTo("Operations");
         assertThat(departmentsA.get(1).get("employeeCount").asLong()).isZero();
         assertThat(dashboardB.get("departmentOverview")).isEmpty();
         assertThat(dashboardA.get("employeeTrend").get(11).get("totalEmployees").asLong())
@@ -306,13 +306,13 @@ class AdminDashboardIT extends DashboardITSupport {
                 POSTGRES, adminA, "dash-upcoming-emp-" + adminA.slug() + "@example.com",
                 "EMPLOYEE", "Uma", "Upcoming");
         JsonNode typeA = createLeaveType(adminA, "CL", "Casual Leave", true);
-        String leaveTypeIdA = typeA.get("leaveTypeId").asText();
+        String leaveTypeIdA = typeA.get("leaveTypeId").asString();
         createLeavePolicy(
                 adminA, leaveTypeIdA, new java.math.BigDecimal("12.00"), true, null, null);
         Session adminB = registerAndLogin("dash-upcoming-b");
         JsonNode typeB = createLeaveType(adminB, "CL", "Casual Leave", true);
         createLeavePolicy(
-                adminB, typeB.get("leaveTypeId").asText(),
+                adminB, typeB.get("leaveTypeId").asString(),
                 new java.math.BigDecimal("12.00"), true, null, null);
 
         ResponseEntity<JsonNode> created = applyLeave(
@@ -324,9 +324,9 @@ class AdminDashboardIT extends DashboardITSupport {
         JsonNode dashboardB = adminDashboard(adminB);
 
         assertThat(dashboardA.get("upcomingLeaves").size()).isEqualTo(1);
-        assertThat(dashboardA.get("upcomingLeaves").get(0).get("status").asText())
+        assertThat(dashboardA.get("upcomingLeaves").get(0).get("status").asString())
                 .isEqualTo("PENDING");
-        assertThat(dashboardA.get("upcomingLeaves").get(0).get("employeeName").asText())
+        assertThat(dashboardA.get("upcomingLeaves").get(0).get("employeeName").asString())
                 .isEqualTo("Uma Upcoming");
         assertThat(dashboardB.get("upcomingLeaves")).isEmpty();
     }
@@ -396,7 +396,7 @@ class AdminDashboardIT extends DashboardITSupport {
         long forEmployee = 0;
         for (JsonNode event : first) {
             if (!event.get("referenceId").isNull()
-                    && employeeId.equals(event.get("referenceId").asText())) {
+                    && employeeId.equals(event.get("referenceId").asString())) {
                 forEmployee++;
             }
         }
@@ -428,7 +428,7 @@ class AdminDashboardIT extends DashboardITSupport {
 
         long onDate = 0;
         for (JsonNode holiday : holidays) {
-            if (date.toString().equals(holiday.get("holidayDate").asText())) {
+            if (date.toString().equals(holiday.get("holidayDate").asString())) {
                 onDate++;
             }
         }

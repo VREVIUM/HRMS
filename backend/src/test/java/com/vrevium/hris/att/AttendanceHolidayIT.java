@@ -1,6 +1,6 @@
 package com.vrevium.hris.att;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
@@ -54,7 +54,7 @@ class AttendanceHolidayIT extends AttendanceITSupport {
                         "holidayName", "Duplicate Tenant-wide Holiday"),
                 admin.token());
         assertThat(duplicate.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(duplicate.getBody().get("code").asText())
+        assertThat(duplicate.getBody().get("code").asString())
                 .isEqualTo("ATTENDANCE_HOLIDAY_DUPLICATE");
     }
 }

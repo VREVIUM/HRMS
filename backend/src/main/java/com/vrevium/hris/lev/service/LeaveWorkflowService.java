@@ -1,8 +1,8 @@
 package com.vrevium.hris.lev.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.lev.dto.LeaveWorkflowResponse;
@@ -50,7 +50,7 @@ public class LeaveWorkflowService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final AuditService auditService;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
 
     public LeaveWorkflowService(
             LeaveApprovalWorkflowRepository workflowRepository,
@@ -60,7 +60,7 @@ public class LeaveWorkflowService {
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
             AuditService auditService,
-            ObjectMapper objectMapper) {
+            JsonMapper objectMapper) {
         this.workflowRepository = workflowRepository;
         this.stageRepository = stageRepository;
         this.policyRepository = policyRepository;

@@ -1,6 +1,6 @@
 package com.vrevium.hris.audit;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
@@ -126,14 +126,14 @@ class AuditAccessGuardIT extends Phase9ITSupport {
         assertThat(tenantPage.get("totalElements").asLong()).isGreaterThan(0);
         for (JsonNode event : tenantPage.get("content")) {
             assertThat(event.get("tenantId").isNull()).isFalse();
-            assertThat(event.get("auditId").asText())
+            assertThat(event.get("auditId").asString())
                     .isNotEqualTo(platformEventId.toString());
         }
 
         JsonNode hrPage = auditEvents(hr, "size=100");
         for (JsonNode event : hrPage.get("content")) {
             assertThat(event.get("tenantId").isNull()).isFalse();
-            assertThat(event.get("auditId").asText())
+            assertThat(event.get("auditId").asString())
                     .isNotEqualTo(platformEventId.toString());
         }
 
@@ -143,7 +143,7 @@ class AuditAccessGuardIT extends Phase9ITSupport {
         boolean seen = false;
         for (JsonNode event : platformPage.get("content")) {
             assertThat(event.get("tenantId").isNull()).isTrue();
-            if (platformEventId.toString().equals(event.get("auditId").asText())) {
+            if (platformEventId.toString().equals(event.get("auditId").asString())) {
                 seen = true;
             }
         }
@@ -165,13 +165,13 @@ class AuditAccessGuardIT extends Phase9ITSupport {
         JsonNode firstPage = auditEvents(first, "size=100");
         assertThat(firstPage.get("totalElements").asLong()).isGreaterThan(0);
         for (JsonNode event : firstPage.get("content")) {
-            assertThat(event.get("tenantId").asText())
+            assertThat(event.get("tenantId").asString())
                     .isEqualTo(first.tenantId().toString());
         }
 
         JsonNode secondPage = auditEvents(second, "size=100");
         for (JsonNode event : secondPage.get("content")) {
-            assertThat(event.get("tenantId").asText())
+            assertThat(event.get("tenantId").asString())
                     .isEqualTo(second.tenantId().toString());
         }
     }

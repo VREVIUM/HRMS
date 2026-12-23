@@ -1,6 +1,6 @@
 package com.vrevium.hris.auth;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.vrevium.hris.auth.dto.LoginResponse;
 import com.vrevium.hris.auth.dto.TenantRegistrationRequest;
 import com.vrevium.hris.auth.dto.TenantRegistrationResponse;
@@ -141,8 +141,8 @@ class TenantRegistrationIT extends AbstractPostgresIT {
                 new HttpEntity<>(jsonHeaders(token)),
                 JsonNode.class);
         assertThat(me.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(me.getBody().get("officialEmail").asText()).isEqualTo(adminEmail);
-        assertThat(me.getBody().get("tenantUserId").asText()).isNotBlank();
+        assertThat(me.getBody().get("officialEmail").asString()).isEqualTo(adminEmail);
+        assertThat(me.getBody().get("tenantUserId").asString()).isNotBlank();
 
         ResponseEntity<JsonNode> roles = restTemplate.exchange(
                 "/api/v1/tenant/roles",
@@ -151,10 +151,10 @@ class TenantRegistrationIT extends AbstractPostgresIT {
                 JsonNode.class);
         assertThat(roles.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(roles.getBody().size()).isEqualTo(4);
-        assertThat(roles.getBody().get(0).get("roleCode").asText()).isEqualTo("TENANT_ADMIN");
-        assertThat(roles.getBody().get(0).get("type").asText()).isEqualTo("BUILT_IN");
-        assertThat(roles.getBody().get(0).get("status").asText()).isEqualTo("ACTIVE");
-        assertThat(roles.getBody().get(0).get("scope").asText()).isEqualTo("ENTIRE_COMPANY");
+        assertThat(roles.getBody().get(0).get("roleCode").asString()).isEqualTo("TENANT_ADMIN");
+        assertThat(roles.getBody().get(0).get("type").asString()).isEqualTo("BUILT_IN");
+        assertThat(roles.getBody().get(0).get("status").asString()).isEqualTo("ACTIVE");
+        assertThat(roles.getBody().get(0).get("scope").asString()).isEqualTo("ENTIRE_COMPANY");
         assertThat(roles.getBody().get(0).get("memberCount").asLong()).isEqualTo(1);
         long tenantAdminPermissions = roles.getBody().get(0).get("permissionCount").asLong();
         for (int i = 1; i < roles.getBody().size(); i++) {
@@ -168,11 +168,11 @@ class TenantRegistrationIT extends AbstractPostgresIT {
                 new HttpEntity<>(jsonHeaders(token)),
                 JsonNode.class);
         assertThat(permissions.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(permissions.getBody().get("roleCode").asText()).isEqualTo("TENANT_ADMIN");
+        assertThat(permissions.getBody().get("roleCode").asString()).isEqualTo("TENANT_ADMIN");
         assertThat(permissions.getBody().get("permissionCount").asInt()).isPositive();
         boolean hasEmployeeRead = false;
         for (JsonNode permission : permissions.getBody().get("permissions")) {
-            if ("EMPLOYEE_READ".equals(permission.get("code").asText())) {
+            if ("EMPLOYEE_READ".equals(permission.get("code").asString())) {
                 hasEmployeeRead = true;
             }
         }

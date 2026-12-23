@@ -1,6 +1,6 @@
 package com.vrevium.hris.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.vrevium.hris.security.jwt.JwtAuthenticationFilter;
 import com.vrevium.hris.security.jwt.JwtService;
 import com.vrevium.hris.tenant.TenantContextFilter;
@@ -46,7 +46,7 @@ public class SecurityConfig {
     private final boolean emailCaptureEnabled;
     private final boolean metricsPublic;
     private final JwtService jwtService;
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
 
     public SecurityConfig(
             @Value("${app.cors.allowed-origins:http://localhost:5173}") String allowedOrigins,
@@ -56,7 +56,7 @@ public class SecurityConfig {
             @Value("${app.security.metrics-public:false}") boolean metricsPublic,
             Environment environment,
             JwtService jwtService,
-            ObjectMapper objectMapper) {
+            JsonMapper objectMapper) {
         this.allowedOrigins = Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim)
                 .filter(origin -> !origin.isEmpty())

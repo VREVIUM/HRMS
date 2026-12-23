@@ -1,6 +1,6 @@
 package com.vrevium.hris.att;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
@@ -46,16 +46,16 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
                 employee, date, date + "T09:05:00", date + "T18:10:00");
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         JsonNode request = created.getBody();
-        assertThat(request.get("status").asText()).isEqualTo("PENDING");
-        assertThat(request.get("employeeId").asText()).isEqualTo(employeeId);
+        assertThat(request.get("status").asString()).isEqualTo("PENDING");
+        assertThat(request.get("employeeId").asString()).isEqualTo(employeeId);
         assertThat(request.get("reviewedAt").isNull()).isTrue();
-        String requestId = request.get("regularizationRequestId").asText();
+        String requestId = request.get("regularizationRequestId").asString();
 
         ResponseEntity<JsonNode> mine = exchange(
                 HttpMethod.GET, "/api/v1/attendance/regularization/me", null, employee.token());
         assertThat(mine.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(mine.getBody()).hasSize(1);
-        assertThat(mine.getBody().get(0).get("status").asText()).isEqualTo("PENDING");
+        assertThat(mine.getBody().get(0).get("status").asString()).isEqualTo("PENDING");
 
         ResponseEntity<JsonNode> reviewQueue = exchange(
                 HttpMethod.GET,
@@ -71,31 +71,31 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
                 Map.of("reviewRemarks", "Approved after verification"),
                 admin.token());
         assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(approved.getBody().get("status").asText()).isEqualTo("APPROVED");
+        assertThat(approved.getBody().get("status").asString()).isEqualTo("APPROVED");
         assertThat(approved.getBody().get("attendanceId").isNull()).isFalse();
         assertThat(approved.getBody().get("reviewedAt").isNull()).isFalse();
-        assertThat(approved.getBody().get("reviewRemarks").asText())
+        assertThat(approved.getBody().get("reviewRemarks").asString())
                 .isEqualTo("Approved after verification");
 
         ResponseEntity<JsonNode> record = exchange(
                 HttpMethod.GET,
-                "/api/v1/attendance/" + approved.getBody().get("attendanceId").asText(),
+                "/api/v1/attendance/" + approved.getBody().get("attendanceId").asString(),
                 null,
                 admin.token());
         assertThat(record.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(record.getBody().get("status").asText()).isEqualTo("PRESENT");
-        assertThat(record.getBody().get("checkInSource").asText()).isEqualTo("SELF_WEB");
-        assertThat(record.getBody().get("checkOutSource").asText()).isEqualTo("SELF_WEB");
+        assertThat(record.getBody().get("status").asString()).isEqualTo("PRESENT");
+        assertThat(record.getBody().get("checkInSource").asString()).isEqualTo("SELF_WEB");
+        assertThat(record.getBody().get("checkOutSource").asString()).isEqualTo("SELF_WEB");
         assertThat(record.getBody().get("workedMinutes").asInt()).isEqualTo(545);
 
         ResponseEntity<JsonNode> history = exchange(
                 HttpMethod.GET,
-                "/api/v1/attendance/" + approved.getBody().get("attendanceId").asText()
+                "/api/v1/attendance/" + approved.getBody().get("attendanceId").asString()
                         + "/history",
                 null,
                 admin.token());
         assertThat(history.getBody()).hasSize(1);
-        assertThat(history.getBody().get(0).get("changeType").asText())
+        assertThat(history.getBody().get(0).get("changeType").asString())
                 .isEqualTo("REGULARIZATION_APPROVED");
 
         ResponseEntity<JsonNode> reviewed = exchange(
@@ -104,7 +104,7 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
                 null,
                 admin.token());
         assertThat(reviewed.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(reviewed.getBody().get("status").asText()).isEqualTo("APPROVED");
+        assertThat(reviewed.getBody().get("status").asString()).isEqualTo("APPROVED");
 
         ResponseEntity<JsonNode> approveAgain = exchange(
                 HttpMethod.POST,
@@ -112,7 +112,7 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
                 Map.of(),
                 admin.token());
         assertThat(approveAgain.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(approveAgain.getBody().get("code").asText())
+        assertThat(approveAgain.getBody().get("code").asString())
                 .isEqualTo("ATTENDANCE_REGULARIZATION_NOT_PENDING");
     }
 
@@ -129,13 +129,13 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
         ResponseEntity<JsonNode> rejected = exchange(
                 HttpMethod.POST,
                 "/api/v1/attendance/regularization/"
-                        + request.get("regularizationRequestId").asText() + "/reject",
+                        + request.get("regularizationRequestId").asString() + "/reject",
                 Map.of("reviewRemarks", "Insufficient evidence"),
                 admin.token());
         assertThat(rejected.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(rejected.getBody().get("status").asText()).isEqualTo("REJECTED");
+        assertThat(rejected.getBody().get("status").asString()).isEqualTo("REJECTED");
         assertThat(rejected.getBody().get("attendanceId").isNull()).isTrue();
-        assertThat(rejected.getBody().get("reviewRemarks").asText())
+        assertThat(rejected.getBody().get("reviewRemarks").asString())
                 .isEqualTo("Insufficient evidence");
 
         ResponseEntity<JsonNode> records = exchange(
@@ -161,7 +161,7 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
         ResponseEntity<JsonNode> duplicate = submit(
                 employee, date, date + "T09:30:00", null);
         assertThat(duplicate.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(duplicate.getBody().get("code").asText())
+        assertThat(duplicate.getBody().get("code").asString())
                 .isEqualTo("ATTENDANCE_REGULARIZATION_PENDING");
     }
 
@@ -177,12 +177,12 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
         ResponseEntity<JsonNode> future = submit(
                 employee, today.plusDays(1), today.plusDays(1) + "T09:00:00", null);
         assertThat(future.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(future.getBody().get("code").asText()).isEqualTo("ATTENDANCE_FUTURE_DATE");
+        assertThat(future.getBody().get("code").asString()).isEqualTo("ATTENDANCE_FUTURE_DATE");
 
         ResponseEntity<JsonNode> tooOld = submit(
                 employee, today.minusDays(31), today.minusDays(31) + "T09:00:00", null);
         assertThat(tooOld.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(tooOld.getBody().get("code").asText())
+        assertThat(tooOld.getBody().get("code").asString())
                 .isEqualTo("ATTENDANCE_REGULARIZATION_WINDOW");
 
         Map<String, Object> emptyTimes = new HashMap<>();
@@ -214,7 +214,7 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
         LocalDate date = LocalDate.now().minusDays(1);
         String requestId = submit(
                 employee, date, date + "T09:00:00", null)
-                .getBody().get("regularizationRequestId").asText();
+                .getBody().get("regularizationRequestId").asString();
 
         ResponseEntity<JsonNode> denied = exchange(
                 HttpMethod.POST,
@@ -245,10 +245,10 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
         LocalDate date = LocalDate.now().minusDays(1);
         String reportRequestId = submit(
                 report, date, date + "T09:00:00", null)
-                .getBody().get("regularizationRequestId").asText();
+                .getBody().get("regularizationRequestId").asString();
         String unrelatedRequestId = submit(
                 unrelated, date, date + "T09:00:00", null)
-                .getBody().get("regularizationRequestId").asText();
+                .getBody().get("regularizationRequestId").asString();
 
         ResponseEntity<JsonNode> queue = exchange(
                 HttpMethod.GET,
@@ -258,7 +258,7 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
         assertThat(queue.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(queue.getBody().get("content")).hasSize(1);
         assertThat(queue.getBody().get("content").get(0)
-                .get("regularizationRequestId").asText()).isEqualTo(reportRequestId);
+                .get("regularizationRequestId").asString()).isEqualTo(reportRequestId);
 
         ResponseEntity<JsonNode> denied = exchange(
                 HttpMethod.POST,
@@ -273,7 +273,7 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
                 Map.of("reviewRemarks", "Manager approved"),
                 manager.token());
         assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(approved.getBody().get("status").asText()).isEqualTo("APPROVED");
+        assertThat(approved.getBody().get("status").asString()).isEqualTo("APPROVED");
     }
 
     @Test
@@ -285,7 +285,7 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
         LocalDate date = LocalDate.now().minusDays(1);
         String requestId = submit(
                 manager, date, date + "T09:00:00", null)
-                .getBody().get("regularizationRequestId").asText();
+                .getBody().get("regularizationRequestId").asString();
 
         ResponseEntity<JsonNode> denied = exchange(
                 HttpMethod.POST,
@@ -304,7 +304,7 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
         LocalDate date = LocalDate.now().minusDays(1);
         String requestId = submit(
                 employee, date, date + "T09:00:00", null)
-                .getBody().get("regularizationRequestId").asText();
+                .getBody().get("regularizationRequestId").asString();
 
         ResponseEntity<JsonNode> locked = exchange(
                 HttpMethod.POST,
@@ -312,7 +312,7 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
                 Map.of("year", date.getYear(), "month", date.getMonthValue()),
                 admin.token());
         assertThat(locked.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        String lockId = locked.getBody().get("periodLockId").asText();
+        String lockId = locked.getBody().get("periodLockId").asString();
 
         ResponseEntity<JsonNode> approveDenied = exchange(
                 HttpMethod.POST,
@@ -320,13 +320,13 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
                 Map.of(),
                 admin.token());
         assertThat(approveDenied.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(approveDenied.getBody().get("code").asText())
+        assertThat(approveDenied.getBody().get("code").asString())
                 .isEqualTo("ATTENDANCE_PERIOD_LOCKED");
 
         ResponseEntity<JsonNode> submitDenied = submit(
                 employee, date, date + "T09:30:00", null);
         assertThat(submitDenied.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(submitDenied.getBody().get("code").asText())
+        assertThat(submitDenied.getBody().get("code").asString())
                 .isEqualTo("ATTENDANCE_PERIOD_LOCKED");
 
         assertThat(exchange(
@@ -354,14 +354,14 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
                 HttpMethod.POST, "/api/v1/attendance/check-in", Map.of(), employee.token());
         assertThat(checkIn.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         JsonNode record = checkIn.getBody();
-        String attendanceId = record.get("attendanceId").asText();
-        String originalCheckIn = record.get("checkInAt").asText();
-        LocalDate date = LocalDate.parse(record.get("attendanceDate").asText());
+        String attendanceId = record.get("attendanceId").asString();
+        String originalCheckIn = record.get("checkInAt").asString();
+        LocalDate date = LocalDate.parse(record.get("attendanceDate").asString());
 
         JsonNode created = submit(
                 employee, date, date + "T09:00:00", date + "T18:00:00").getBody();
-        String requestId = created.get("regularizationRequestId").asText();
-        assertThat(created.get("status").asText()).isEqualTo("PENDING");
+        String requestId = created.get("regularizationRequestId").asString();
+        assertThat(created.get("status").asString()).isEqualTo("PENDING");
 
         ResponseEntity<JsonNode> cancelled = exchange(
                 HttpMethod.POST,
@@ -369,20 +369,20 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
                 null,
                 employee.token());
         assertThat(cancelled.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(cancelled.getBody().get("status").asText()).isEqualTo("CANCELLED");
+        assertThat(cancelled.getBody().get("status").asString()).isEqualTo("CANCELLED");
         assertThat(cancelled.getBody().get("attendanceId").isNull()).isTrue();
         assertThat(cancelled.getBody().get("reviewedAt").isNull()).isTrue();
 
         ResponseEntity<JsonNode> mine = exchange(
                 HttpMethod.GET, "/api/v1/attendance/regularization/me", null, employee.token());
         assertThat(mine.getBody()).hasSize(1);
-        assertThat(mine.getBody().get(0).get("status").asText()).isEqualTo("CANCELLED");
+        assertThat(mine.getBody().get(0).get("status").asString()).isEqualTo("CANCELLED");
 
         ResponseEntity<JsonNode> unchanged = exchange(
                 HttpMethod.GET, "/api/v1/attendance/" + attendanceId, null, employee.token());
         assertThat(unchanged.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(unchanged.getBody().get("status").asText()).isEqualTo("PRESENT");
-        assertThat(Instant.parse(unchanged.getBody().get("checkInAt").asText()).toEpochMilli())
+        assertThat(unchanged.getBody().get("status").asString()).isEqualTo("PRESENT");
+        assertThat(Instant.parse(unchanged.getBody().get("checkInAt").asString()).toEpochMilli())
                 .isEqualTo(Instant.parse(originalCheckIn).toEpochMilli());
         assertThat(unchanged.getBody().get("checkOutAt").isNull()).isTrue();
 
@@ -392,7 +392,7 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
                 null,
                 employee.token());
         assertThat(history.getBody()).hasSize(1);
-        assertThat(history.getBody().get(0).get("changeType").asText())
+        assertThat(history.getBody().get(0).get("changeType").asString())
                 .isEqualTo("CHECK_IN");
     }
 
@@ -405,7 +405,7 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
         LocalDate date = LocalDate.now().minusDays(1);
         String requestId = submit(
                 employee, date, date + "T09:00:00", null)
-                .getBody().get("regularizationRequestId").asText();
+                .getBody().get("regularizationRequestId").asString();
 
         ResponseEntity<JsonNode> approved = exchange(
                 HttpMethod.POST,
@@ -420,7 +420,7 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
                 null,
                 employee.token());
         assertThat(cancelled.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(cancelled.getBody().get("code").asText())
+        assertThat(cancelled.getBody().get("code").asString())
                 .isEqualTo("ATTENDANCE_REGULARIZATION_NOT_PENDING");
     }
 
@@ -436,7 +436,7 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
         LocalDate date = LocalDate.now().minusDays(1);
         String requestId = submit(
                 owner, date, date + "T09:00:00", null)
-                .getBody().get("regularizationRequestId").asText();
+                .getBody().get("regularizationRequestId").asString();
 
         ResponseEntity<JsonNode> denied = exchange(
                 HttpMethod.POST,
@@ -444,14 +444,14 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
                 null,
                 other.token());
         assertThat(denied.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(denied.getBody().get("code").asText()).isEqualTo("FORBIDDEN");
+        assertThat(denied.getBody().get("code").asString()).isEqualTo("FORBIDDEN");
 
         ResponseEntity<JsonNode> stillPending = exchange(
                 HttpMethod.GET,
                 "/api/v1/attendance/regularization/" + requestId,
                 null,
                 owner.token());
-        assertThat(stillPending.getBody().get("status").asText()).isEqualTo("PENDING");
+        assertThat(stillPending.getBody().get("status").asString()).isEqualTo("PENDING");
     }
 
     @Test
@@ -463,7 +463,7 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
                 null,
                 admin.token());
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(response.getBody().get("code").asText()).isEqualTo("VALIDATION_ERROR");
+        assertThat(response.getBody().get("code").asString()).isEqualTo("VALIDATION_ERROR");
     }
 
     @Test
@@ -490,7 +490,7 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
         ResponseEntity<JsonNode> created = submit(
                 employee, date, date + "T14:00:00", null);
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        String requestId = created.getBody().get("regularizationRequestId").asText();
+        String requestId = created.getBody().get("regularizationRequestId").asString();
 
         ResponseEntity<JsonNode> approved = exchange(
                 HttpMethod.POST,
@@ -498,17 +498,17 @@ class AttendanceRegularizationIT extends AttendanceITSupport {
                 Map.of("reviewRemarks", "Conflicting request"),
                 admin.token());
         assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(approved.getBody().get("code").asText()).isEqualTo("VALIDATION_ERROR");
-        assertThat(approved.getBody().get("message").asText())
+        assertThat(approved.getBody().get("code").asString()).isEqualTo("VALIDATION_ERROR");
+        assertThat(approved.getBody().get("message").asString())
                 .contains("Check-out time must be after check-in time");
 
         ResponseEntity<JsonNode> record = exchange(
                 HttpMethod.GET,
-                "/api/v1/attendance/" + seeded.getBody().get("attendanceId").asText(),
+                "/api/v1/attendance/" + seeded.getBody().get("attendanceId").asString(),
                 null,
                 admin.token());
-        assertThat(record.getBody().get("checkOutAt").asText())
-                .isEqualTo(seeded.getBody().get("checkOutAt").asText());
+        assertThat(record.getBody().get("checkOutAt").asString())
+                .isEqualTo(seeded.getBody().get("checkOutAt").asString());
     }
 
     private ResponseEntity<JsonNode> submit(

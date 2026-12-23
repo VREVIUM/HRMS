@@ -1,6 +1,6 @@
 package com.vrevium.hris.emp;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.vrevium.hris.audit.Phase9ITSupport;
 import com.vrevium.hris.auth.dto.LoginResponse;
 import com.vrevium.hris.auth.service.EmailService;
@@ -10,7 +10,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -42,7 +42,7 @@ class EmployeeSelfServiceIT extends Phase9ITSupport {
         databaseProperties(registry, POSTGRES);
     }
 
-    @MockBean
+    @MockitoBean
     private EmailService emailService;
 
     @Override
@@ -62,7 +62,7 @@ class EmployeeSelfServiceIT extends Phase9ITSupport {
         ResponseEntity<JsonNode> fallbackMe = exchange(
                 HttpMethod.GET, "/api/v1/employees/me", null, fallback.token());
         assertThat(fallbackMe.getStatusCode()).isEqualTo(HttpStatus.OK);
-        String fallbackEmployeeId = fallbackMe.getBody().get("employeeId").asText();
+        String fallbackEmployeeId = fallbackMe.getBody().get("employeeId").asString();
         assertThat(ownerJdbcTemplate(POSTGRES).queryForObject("""
                 SELECT tenant_user_id FROM vrmhr_emp.emp_employees
                 WHERE employee_id = ?::uuid
@@ -117,12 +117,12 @@ class EmployeeSelfServiceIT extends Phase9ITSupport {
                         "dateOfJoining", java.time.LocalDate.now().minusDays(30).toString()),
                 admin.token());
         assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(updated.getBody().get("officialEmail").asText()).isEqualTo(changedEmail);
+        assertThat(updated.getBody().get("officialEmail").asString()).isEqualTo(changedEmail);
 
         ResponseEntity<JsonNode> afterChange = exchange(
                 HttpMethod.GET, "/api/v1/employees/me", null, employeeToken);
         assertThat(afterChange.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(afterChange.getBody().get("employeeId").asText()).isEqualTo(employeeId);
+        assertThat(afterChange.getBody().get("employeeId").asString()).isEqualTo(employeeId);
     }
 
     @Test
@@ -172,7 +172,7 @@ class EmployeeSelfServiceIT extends Phase9ITSupport {
         ResponseEntity<JsonNode> me = exchange(
                 HttpMethod.GET, "/api/v1/employees/me", null, token);
         assertThat(me.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(me.getBody().get("employeeId").asText()).isEqualTo(employeeId);
+        assertThat(me.getBody().get("employeeId").asString()).isEqualTo(employeeId);
 
         ResponseEntity<JsonNode> reuse = exchange(
                 HttpMethod.POST,
@@ -180,6 +180,6 @@ class EmployeeSelfServiceIT extends Phase9ITSupport {
                 Map.of("token", onboardingToken, "newPassword", NEW_PASSWORD),
                 null);
         assertThat(reuse.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(reuse.getBody().get("code").asText()).isEqualTo("INVALID_TOKEN");
+        assertThat(reuse.getBody().get("code").asString()).isEqualTo("INVALID_TOKEN");
     }
 }

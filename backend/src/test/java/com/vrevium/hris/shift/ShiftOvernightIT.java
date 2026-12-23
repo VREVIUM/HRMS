@@ -1,6 +1,6 @@
 package com.vrevium.hris.shift;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
@@ -41,11 +41,11 @@ class ShiftOvernightIT extends ShiftITSupport {
         JsonNode night = createShift(
                 session, "NIGHT", "Night Shift", "22:00:00", "06:00:00",
                 List.of(1, 2, 3, 4, 5));
-        String nightId = night.get("shiftId").asText();
+        String nightId = night.get("shiftId").asString();
         assertThat(night.get("isOvernight").asBoolean()).isTrue();
-        assertThat(LocalTime.parse(night.get("startTime").asText()))
+        assertThat(LocalTime.parse(night.get("startTime").asString()))
                 .isEqualTo(LocalTime.of(22, 0));
-        assertThat(LocalTime.parse(night.get("endTime").asText()))
+        assertThat(LocalTime.parse(night.get("endTime").asString()))
                 .isEqualTo(LocalTime.of(6, 0));
 
         JsonNode morning = createShift(
@@ -72,8 +72,8 @@ class ShiftOvernightIT extends ShiftITSupport {
         JsonNode body = current.getBody();
         assertThat(body.get("isOvernight").asBoolean()).isTrue();
         assertThat(body.get("endsAtNextDay").asBoolean()).isTrue();
-        LocalDate asOf = LocalDate.parse(body.get("asOfDate").asText());
-        assertThat(LocalDateTime.parse(body.get("endsAtLocal").asText()))
+        LocalDate asOf = LocalDate.parse(body.get("asOfDate").asString());
+        assertThat(LocalDateTime.parse(body.get("endsAtLocal").asString()))
                 .isEqualTo(LocalDateTime.of(asOf.plusDays(1), LocalTime.of(6, 0)));
 
         ResponseEntity<JsonNode> myShift = exchange(
@@ -82,7 +82,7 @@ class ShiftOvernightIT extends ShiftITSupport {
         JsonNode myCurrent = myShift.getBody().get("current");
         assertThat(myCurrent.get("isOvernight").asBoolean()).isTrue();
         assertThat(myCurrent.get("endsAtNextDay").asBoolean()).isTrue();
-        assertThat(LocalDateTime.parse(myCurrent.get("endsAtLocal").asText()))
+        assertThat(LocalDateTime.parse(myCurrent.get("endsAtLocal").asString()))
                 .isEqualTo(LocalDateTime.of(asOf.plusDays(1), LocalTime.of(6, 0)));
 
         JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
@@ -112,7 +112,7 @@ class ShiftOvernightIT extends ShiftITSupport {
                 shiftRequest("ZERO", "Zero Length", "09:00:00", "09:00:00", List.of(1)),
                 session.token());
         assertThat(equal.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(equal.getBody().get("code").asText()).isEqualTo("VALIDATION_ERROR");
+        assertThat(equal.getBody().get("code").asString()).isEqualTo("VALIDATION_ERROR");
 
         ResponseEntity<JsonNode> midnight = exchange(
                 HttpMethod.POST,
@@ -120,6 +120,6 @@ class ShiftOvernightIT extends ShiftITSupport {
                 shiftRequest("MID", "Midnight Zero", "00:00:00", "00:00:00", List.of(1)),
                 session.token());
         assertThat(midnight.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(midnight.getBody().get("code").asText()).isEqualTo("VALIDATION_ERROR");
+        assertThat(midnight.getBody().get("code").asString()).isEqualTo("VALIDATION_ERROR");
     }
 }

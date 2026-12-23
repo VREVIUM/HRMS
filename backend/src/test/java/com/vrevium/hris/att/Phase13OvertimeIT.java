@@ -1,6 +1,6 @@
 package com.vrevium.hris.att;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
@@ -66,7 +66,7 @@ class Phase13OvertimeIT extends AttendanceITSupport {
                 null,
                 admin.token());
         assertThat(run.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(run.getBody().get("status").asText()).isEqualTo("COMPLETED");
+        assertThat(run.getBody().get("status").asString()).isEqualTo("COMPLETED");
 
         ResponseEntity<JsonNode> entries = exchange(
                 HttpMethod.GET,
@@ -77,9 +77,9 @@ class Phase13OvertimeIT extends AttendanceITSupport {
         assertThat(entries.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(entries.getBody()).hasSize(1);
         JsonNode entry = entries.getBody().get(0);
-        assertThat(entry.get("otType").asText()).isEqualTo("HOLIDAY");
+        assertThat(entry.get("otType").asString()).isEqualTo("HOLIDAY");
         assertThat(entry.get("otMinutes").asInt()).isEqualTo(150);
-        assertThat(entry.get("approvalStatus").asText()).isEqualTo("PENDING");
+        assertThat(entry.get("approvalStatus").asString()).isEqualTo("PENDING");
 
         JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
         Long accruals = owner.queryForObject("""
@@ -94,11 +94,11 @@ class Phase13OvertimeIT extends AttendanceITSupport {
         ResponseEntity<JsonNode> approved = exchange(
                 HttpMethod.POST,
                 "/api/v1/attendance/overtime/"
-                        + entry.get("overtimeEntryId").asText() + "/approve",
+                        + entry.get("overtimeEntryId").asString() + "/approve",
                 Map.of("remarks", "Approved"),
                 admin.token());
         assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(approved.getBody().get("approvalStatus").asText())
+        assertThat(approved.getBody().get("approvalStatus").asString())
                 .isEqualTo("APPROVED");
     }
 
@@ -128,7 +128,7 @@ class Phase13OvertimeIT extends AttendanceITSupport {
                 HttpMethod.POST, "/api/v1/leave/policies",
                 leavePolicyBody(leaveTypeId), first.token());
         assertThat(policy.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        String leavePolicyId = policy.getBody().get("leavePolicyId").asText();
+        String leavePolicyId = policy.getBody().get("leavePolicyId").asString();
 
         Session second = registerAndLogin("otb");
         ResponseEntity<JsonNode> overtimeReview = exchange(
@@ -171,7 +171,7 @@ class Phase13OvertimeIT extends AttendanceITSupport {
                 "/api/v1/attendance/overtime/" + managerEntryId + "/approve",
                 Map.of(), manager.token());
         assertThat(selfReview.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(selfReview.getBody().get("code").asText())
+        assertThat(selfReview.getBody().get("code").asString())
                 .isEqualTo("ATTENDANCE_SELF_REVIEW_FORBIDDEN");
 
         ResponseEntity<JsonNode> reportReview = exchange(
@@ -179,7 +179,7 @@ class Phase13OvertimeIT extends AttendanceITSupport {
                 "/api/v1/attendance/overtime/" + reportEntryId + "/approve",
                 Map.of("remarks", "Approved"), manager.token());
         assertThat(reportReview.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(reportReview.getBody().get("approvalStatus").asText())
+        assertThat(reportReview.getBody().get("approvalStatus").asString())
                 .isEqualTo("APPROVED");
 
         // HR/Tenant Admin also cannot approve their own overtime entry.
@@ -190,7 +190,7 @@ class Phase13OvertimeIT extends AttendanceITSupport {
                 "/api/v1/attendance/overtime/" + adminEntryId + "/approve",
                 Map.of(), admin.token());
         assertThat(adminSelfReview.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(adminSelfReview.getBody().get("code").asText())
+        assertThat(adminSelfReview.getBody().get("code").asString())
                 .isEqualTo("ATTENDANCE_SELF_REVIEW_FORBIDDEN");
     }
 
@@ -228,7 +228,7 @@ class Phase13OvertimeIT extends AttendanceITSupport {
                 HttpMethod.PUT, "/api/v1/attendance/policies/overtime",
                 body, admin.token());
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        return response.getBody().get("overtimePolicyId").asText();
+        return response.getBody().get("overtimePolicyId").asString();
     }
 
     private void enableCompOff(Session admin) {
@@ -239,9 +239,9 @@ class Phase13OvertimeIT extends AttendanceITSupport {
         JsonNode policy = current.getBody();
 
         Map<String, Object> body = new HashMap<>();
-        body.put("policyName", policy.get("policyName").asText());
-        body.put("standardStartTime", policy.get("standardStartTime").asText());
-        body.put("standardEndTime", policy.get("standardEndTime").asText());
+        body.put("policyName", policy.get("policyName").asString());
+        body.put("standardStartTime", policy.get("standardStartTime").asString());
+        body.put("standardEndTime", policy.get("standardEndTime").asString());
         body.put("gracePeriodMinutes", policy.get("gracePeriodMinutes").asInt());
         body.put("earlyDepartureGraceMinutes",
                 policy.get("earlyDepartureGraceMinutes").asInt());
@@ -274,7 +274,7 @@ class Phase13OvertimeIT extends AttendanceITSupport {
         ResponseEntity<JsonNode> created = exchange(
                 HttpMethod.POST, "/api/v1/leave/types", body, admin.token());
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        return created.getBody().get("leaveTypeId").asText();
+        return created.getBody().get("leaveTypeId").asString();
     }
 
     private Map<String, Object> leavePolicyBody(String leaveTypeId) {

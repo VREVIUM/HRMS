@@ -1,6 +1,6 @@
 package com.vrevium.hris.lev;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
@@ -51,7 +51,7 @@ class LeaveApprovalIT extends LeaveITSupport {
                 null,
                 admin.token());
         assertThat(policies.getStatusCode()).isEqualTo(HttpStatus.OK);
-        String policyId = policies.getBody().get(0).get("leavePolicyId").asText();
+        String policyId = policies.getBody().get(0).get("leavePolicyId").asString();
 
         Map<String, Object> body = new HashMap<>();
         body.put("leaveTypeId", leaveTypeId);
@@ -83,7 +83,7 @@ class LeaveApprovalIT extends LeaveITSupport {
                 null,
                 admin.token());
         assertThat(policies.getStatusCode()).isEqualTo(HttpStatus.OK);
-        String policyId = policies.getBody().get(0).get("leavePolicyId").asText();
+        String policyId = policies.getBody().get(0).get("leavePolicyId").asString();
 
         Map<String, Object> body = new HashMap<>();
         body.put("leaveTypeId", leaveTypeId);
@@ -133,7 +133,7 @@ class LeaveApprovalIT extends LeaveITSupport {
                 body,
                 admin.token());
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        return created.getBody().get("shiftAssignmentId").asText();
+        return created.getBody().get("shiftAssignmentId").asString();
     }
 
     private LocalDate nextMonday() {
@@ -174,7 +174,7 @@ class LeaveApprovalIT extends LeaveITSupport {
         assign(
                 scenario.admin(),
                 scenario.employeeId(),
-                shift.get("shiftId").asText(),
+                shift.get("shiftId").asString(),
                 wednesday,
                 null);
 
@@ -184,7 +184,7 @@ class LeaveApprovalIT extends LeaveITSupport {
         assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(approved.getBody().get("request").get("totalDays").decimalValue())
                 .isEqualByComparingTo(new BigDecimal("2.00"));
-        assertThat(approved.getBody().get("approvals").get(0).get("remarks").asText())
+        assertThat(approved.getBody().get("approvals").get(0).get("remarks").asString())
                 .contains("Total days adjusted from 3.00 to 2.00");
 
         Map<String, Object> balance = findBalance(
@@ -226,7 +226,7 @@ class LeaveApprovalIT extends LeaveITSupport {
         String firstAssignmentId = assignReturningId(
                 scenario.admin(),
                 scenario.employeeId(),
-                firstShift.get("shiftId").asText(),
+                firstShift.get("shiftId").asString(),
                 monday,
                 null);
 
@@ -255,7 +255,7 @@ class LeaveApprovalIT extends LeaveITSupport {
         assign(
                 scenario.admin(),
                 scenario.employeeId(),
-                secondShift.get("shiftId").asText(),
+                secondShift.get("shiftId").asString(),
                 wednesday,
                 null);
 
@@ -265,7 +265,7 @@ class LeaveApprovalIT extends LeaveITSupport {
         assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(approved.getBody().get("request").get("totalDays").decimalValue())
                 .isEqualByComparingTo(new BigDecimal("3.00"));
-        assertThat(approved.getBody().get("approvals").get(0).get("remarks").asText())
+        assertThat(approved.getBody().get("approvals").get(0).get("remarks").asString())
                 .contains("Total days adjusted from 2.00 to 3.00");
 
         Map<String, Object> balance = findBalance(
@@ -329,10 +329,10 @@ class LeaveApprovalIT extends LeaveITSupport {
                 scenario.admin(), requestId(first), "Too late, balance is gone");
 
         assertThat(firstApproved.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(firstApproved.getBody().get("code").asText())
+        assertThat(firstApproved.getBody().get("code").asString())
                 .isEqualTo("LEAVE_INSUFFICIENT_BALANCE");
         assertThat(requestDetail(scenario.employee(), requestId(first))
-                .getBody().get("request").get("status").asText())
+                .getBody().get("request").get("status").asString())
                 .isEqualTo("PENDING");
         assertThat(attendanceRows(
                 POSTGRES,
@@ -369,13 +369,13 @@ class LeaveApprovalIT extends LeaveITSupport {
                 "Flag is decoration only");
 
         assertThat(applied.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(applied.getBody().get("request").get("status").asText())
+        assertThat(applied.getBody().get("request").get("status").asString())
                 .isEqualTo("PENDING");
 
         ResponseEntity<JsonNode> approved = approveLeave(
                 scenario.manager(), requestId(applied), "Manager approves");
         assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(approved.getBody().get("request").get("status").asText())
+        assertThat(approved.getBody().get("request").get("status").asString())
                 .isEqualTo("APPROVED");
     }
 
@@ -400,7 +400,7 @@ class LeaveApprovalIT extends LeaveITSupport {
                 scenario.manager(), requestId(applied), "Single stage still");
 
         assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(approved.getBody().get("request").get("status").asText())
+        assertThat(approved.getBody().get("request").get("status").asString())
                 .isEqualTo("APPROVED");
         assertThat(approved.getBody().get("approvals")).hasSize(1);
     }
@@ -428,16 +428,16 @@ class LeaveApprovalIT extends LeaveITSupport {
                 scenario.manager(), requestId, "Approved by manager");
 
         assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(approved.getBody().get("request").get("status").asText())
+        assertThat(approved.getBody().get("request").get("status").asString())
                 .isEqualTo("APPROVED");
         String managerUserId = ownerJdbcTemplate(POSTGRES).queryForObject("""
                 SELECT tenant_user_id::text FROM vrmhr_tenant.tenant_users
                 WHERE tenant_id = ? AND email = ?
                 """, String.class, scenario.admin().tenantId(), scenario.manager().email());
-        assertThat(approved.getBody().get("request").get("reviewedBy").asText())
+        assertThat(approved.getBody().get("request").get("reviewedBy").asString())
                 .isEqualTo(managerUserId);
         assertThat(approved.getBody().get("approvals")).hasSize(1);
-        assertThat(approved.getBody().get("approvals").get(0).get("action").asText())
+        assertThat(approved.getBody().get("approvals").get(0).get("action").asString())
                 .isEqualTo("APPROVED");
 
         Map<String, Object> balance = findBalance(
@@ -505,7 +505,7 @@ class LeaveApprovalIT extends LeaveITSupport {
                 scenario.manager(), requestId(applied), "Self approval");
 
         assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(approved.getBody().get("code").asText())
+        assertThat(approved.getBody().get("code").asString())
                 .isEqualTo("LEAVE_SELF_APPROVAL_FORBIDDEN");
     }
 
@@ -528,14 +528,14 @@ class LeaveApprovalIT extends LeaveITSupport {
                 scenario.admin(), requestId, "Admin override while manager is away");
 
         assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(approved.getBody().get("request").get("status").asText())
+        assertThat(approved.getBody().get("request").get("status").asString())
                 .isEqualTo("APPROVED");
-        assertThat(approved.getBody().get("request").get("reviewRemarks").asText())
+        assertThat(approved.getBody().get("request").get("reviewRemarks").asString())
                 .isEqualTo("Admin override while manager is away");
         assertThat(approved.getBody().get("approvals")).hasSize(1);
-        assertThat(approved.getBody().get("approvals").get(0).get("action").asText())
+        assertThat(approved.getBody().get("approvals").get(0).get("action").asString())
                 .isEqualTo("OVERRIDE");
-        assertThat(approved.getBody().get("approvals").get(0).get("remarks").asText())
+        assertThat(approved.getBody().get("approvals").get(0).get("remarks").asString())
                 .isEqualTo("Admin override while manager is away");
         assertThat((BigDecimal) findBalance(
                 POSTGRES,
@@ -570,7 +570,7 @@ class LeaveApprovalIT extends LeaveITSupport {
                 scenario.admin(), requestId(applied), "HR fallback");
 
         assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(approved.getBody().get("request").get("status").asText())
+        assertThat(approved.getBody().get("request").get("status").asString())
                 .isEqualTo("APPROVED");
         assertThat(attendanceRows(
                 POSTGRES,
@@ -639,9 +639,9 @@ class LeaveApprovalIT extends LeaveITSupport {
                 scenario.manager(), requestId, "Insufficient coverage");
 
         assertThat(rejected.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(rejected.getBody().get("request").get("status").asText())
+        assertThat(rejected.getBody().get("request").get("status").asString())
                 .isEqualTo("REJECTED");
-        assertThat(rejected.getBody().get("approvals").get(0).get("action").asText())
+        assertThat(rejected.getBody().get("approvals").get(0).get("action").asString())
                 .isEqualTo("REJECTED");
         assertThat(ledgerRows(
                 POSTGRES,
@@ -673,9 +673,9 @@ class LeaveApprovalIT extends LeaveITSupport {
                 scenario.employee(), requestId(pending), "Plans changed");
 
         assertThat(cancelled.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(cancelled.getBody().get("request").get("status").asText())
+        assertThat(cancelled.getBody().get("request").get("status").asString())
                 .isEqualTo("CANCELLED");
-        assertThat(cancelled.getBody().get("approvals").get(0).get("action").asText())
+        assertThat(cancelled.getBody().get("approvals").get(0).get("action").asString())
                 .isEqualTo("CANCELLED");
 
         ResponseEntity<JsonNode> approvedRequest = applyLeave(
@@ -696,7 +696,7 @@ class LeaveApprovalIT extends LeaveITSupport {
                 requestId(approvedRequest),
                 "Too late");
         assertThat(cancelApproved.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(cancelApproved.getBody().get("code").asText())
+        assertThat(cancelApproved.getBody().get("code").asString())
                 .isEqualTo("LEAVE_REQUEST_NOT_PENDING");
     }
 
@@ -721,7 +721,7 @@ class LeaveApprovalIT extends LeaveITSupport {
                 scenario.manager(), requestId, "Second");
 
         assertThat(second.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(second.getBody().get("code").asText())
+        assertThat(second.getBody().get("code").asString())
                 .isEqualTo("LEAVE_REQUEST_NOT_PENDING");
         assertThat(ledgerRows(
                 POSTGRES,
@@ -750,7 +750,7 @@ class LeaveApprovalIT extends LeaveITSupport {
                 scenario.manager(), requestId(applied), "Not enough balance");
 
         assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(approved.getBody().get("code").asText())
+        assertThat(approved.getBody().get("code").asString())
                 .isEqualTo("LEAVE_INSUFFICIENT_BALANCE");
         assertThat(ledgerRows(
                 POSTGRES,
@@ -765,7 +765,7 @@ class LeaveApprovalIT extends LeaveITSupport {
                 day,
                 day)).isEmpty();
         assertThat(requestDetail(scenario.employee(), requestId(applied))
-                .getBody().get("request").get("status").asText())
+                .getBody().get("request").get("status").asString())
                 .isEqualTo("PENDING");
     }
 
@@ -788,7 +788,7 @@ class LeaveApprovalIT extends LeaveITSupport {
                 scenario.manager(), requestId(applied), "After lock");
 
         assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(approved.getBody().get("code").asText())
+        assertThat(approved.getBody().get("code").asString())
                 .isEqualTo("ATTENDANCE_PERIOD_LOCKED");
         assertThat(ledgerRows(
                 POSTGRES,
@@ -823,7 +823,7 @@ class LeaveApprovalIT extends LeaveITSupport {
                 scenario.manager(), requestId(applied), "Conflict");
 
         assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(approved.getBody().get("code").asText())
+        assertThat(approved.getBody().get("code").asString())
                 .isEqualTo("LEAVE_ATTENDANCE_CONFLICT");
         assertThat(ledgerRows(
                 POSTGRES,

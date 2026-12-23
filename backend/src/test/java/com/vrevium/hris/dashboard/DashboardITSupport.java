@@ -1,6 +1,6 @@
 package com.vrevium.hris.dashboard;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.vrevium.hris.auth.dto.LoginResponse;
 import com.vrevium.hris.lev.LeaveITSupport;
 import jakarta.persistence.EntityManagerFactory;
@@ -69,9 +69,9 @@ public abstract class DashboardITSupport extends LeaveITSupport {
         JsonNode profile = exchange(
                 HttpMethod.GET, "/api/v1/org/profile", null, admin.token()).getBody();
         Map<String, Object> update = new HashMap<>();
-        profile.fieldNames().forEachRemaining(field -> {
+        profile.propertyNames().forEach(field -> {
             if (!profile.get(field).isNull()) {
-                update.put(field, profile.get(field).asText());
+                update.put(field, profile.get(field).asString());
             }
         });
         update.put("timezone", zone.getId());
@@ -147,7 +147,7 @@ public abstract class DashboardITSupport extends LeaveITSupport {
                 Map.of("branchCode", code, "branchName", name),
                 session.token());
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        return created.getBody().get("branchId").asText();
+        return created.getBody().get("branchId").asString();
     }
 
     protected String createWorkLocation(
@@ -161,7 +161,7 @@ public abstract class DashboardITSupport extends LeaveITSupport {
                         "workLocationName", name),
                 session.token());
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        return created.getBody().get("workLocationId").asText();
+        return created.getBody().get("workLocationId").asString();
     }
 
     protected void setTenantStatus(UUID tenantId, int status) {

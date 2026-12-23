@@ -1,6 +1,6 @@
 package com.vrevium.hris.exception;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.vrevium.hris.audit.Phase9ITSupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -48,12 +48,12 @@ class GlobalErrorIT extends Phase9ITSupport {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         JsonNode body = response.getBody();
         assertThat(body).isNotNull();
-        assertThat(body.get("code").asText()).isEqualTo("UNAUTHORIZED");
-        assertThat(body.get("message").asText()).isNotBlank();
+        assertThat(body.get("code").asString()).isEqualTo("UNAUTHORIZED");
+        assertThat(body.get("message").asString()).isNotBlank();
 
         String requestIdHeader = response.getHeaders().getFirst("X-Request-Id");
         assertThat(requestIdHeader).isNotBlank();
-        assertThat(body.get("correlationId").asText()).isEqualTo(requestIdHeader);
+        assertThat(body.get("correlationId").asString()).isEqualTo(requestIdHeader);
     }
 
     @Test
@@ -70,7 +70,7 @@ class GlobalErrorIT extends Phase9ITSupport {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(response.getHeaders().getFirst("X-Request-Id"))
                 .isEqualTo("it-correlation-0001");
-        assertThat(response.getBody().get("correlationId").asText())
+        assertThat(response.getBody().get("correlationId").asString())
                 .isEqualTo("it-correlation-0001");
     }
 
@@ -82,8 +82,8 @@ class GlobalErrorIT extends Phase9ITSupport {
                 HttpMethod.POST, "/api/v1/scheduler/jobs/nope/run", null, admin.token());
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(response.getBody().get("code").asText()).isEqualTo("VALIDATION_ERROR");
-        assertThat(response.getBody().get("correlationId").asText())
+        assertThat(response.getBody().get("code").asString()).isEqualTo("VALIDATION_ERROR");
+        assertThat(response.getBody().get("correlationId").asString())
                 .isEqualTo(response.getHeaders().getFirst("X-Request-Id"));
     }
 
@@ -99,8 +99,8 @@ class GlobalErrorIT extends Phase9ITSupport {
                 HttpMethod.GET, "/api/v1/employees", null, employee.token());
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(response.getBody().get("code").asText()).isEqualTo("FORBIDDEN");
-        assertThat(response.getBody().get("correlationId").asText())
+        assertThat(response.getBody().get("code").asString()).isEqualTo("FORBIDDEN");
+        assertThat(response.getBody().get("correlationId").asString())
                 .isEqualTo(response.getHeaders().getFirst("X-Request-Id"));
     }
 }

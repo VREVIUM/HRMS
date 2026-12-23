@@ -1,6 +1,6 @@
 package com.vrevium.hris.shift;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
@@ -54,9 +54,9 @@ class ShiftSwapConsentIT extends ShiftITSupport {
         JsonNode nightShift = createShift(
                 admin, "NIGHT", "Night Shift", "22:00:00", "06:00:00", List.of(1, 2, 3, 4, 5));
         LocalDate today = LocalDate.now();
-        assertThat(assign(admin, requesterId, dayShift.get("shiftId").asText(),
+        assertThat(assign(admin, requesterId, dayShift.get("shiftId").asString(),
                 today.minusDays(10), null, "Initial").getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(assign(admin, targetId, nightShift.get("shiftId").asText(),
+        assertThat(assign(admin, targetId, nightShift.get("shiftId").asString(),
                 today.minusDays(10), null, "Initial").getStatusCode()).isEqualTo(HttpStatus.CREATED);
 
         LocalDate swapDate = today.plusDays(2);
@@ -68,10 +68,10 @@ class ShiftSwapConsentIT extends ShiftITSupport {
                         "reason", "Family event"),
                 admin.token());
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        String swapId = created.getBody().get("swapRequestId").asText();
-        assertThat(created.getBody().get("status").asText())
+        String swapId = created.getBody().get("swapRequestId").asString();
+        assertThat(created.getBody().get("status").asString())
                 .isEqualTo("AWAITING_TARGET_CONSENT");
-        assertThat(created.getBody().get("consentStatus").asText()).isEqualTo("PENDING");
+        assertThat(created.getBody().get("consentStatus").asString()).isEqualTo("PENDING");
 
         ResponseEntity<JsonNode> reviewBeforeConsent = exchange(
                 HttpMethod.POST,
@@ -79,7 +79,7 @@ class ShiftSwapConsentIT extends ShiftITSupport {
                 Map.of(),
                 admin.token());
         assertThat(reviewBeforeConsent.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(reviewBeforeConsent.getBody().get("code").asText())
+        assertThat(reviewBeforeConsent.getBody().get("code").asString())
                 .isEqualTo("SHIFT_SWAP_CONSENT_PENDING");
 
         ResponseEntity<JsonNode> wrongActor = exchange(
@@ -88,7 +88,7 @@ class ShiftSwapConsentIT extends ShiftITSupport {
                 Map.of(),
                 admin.token());
         assertThat(wrongActor.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(wrongActor.getBody().get("code").asText())
+        assertThat(wrongActor.getBody().get("code").asString())
                 .isEqualTo("SHIFT_SWAP_NOT_TARGET");
 
         ResponseEntity<JsonNode> accepted = exchange(
@@ -97,11 +97,11 @@ class ShiftSwapConsentIT extends ShiftITSupport {
                 Map.of("remarks", "Happy to swap"),
                 target.token());
         assertThat(accepted.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(accepted.getBody().get("status").asText()).isEqualTo("PENDING");
-        assertThat(accepted.getBody().get("consentStatus").asText()).isEqualTo("ACCEPTED");
-        assertThat(accepted.getBody().get("consentRecordedBy").asText())
+        assertThat(accepted.getBody().get("status").asString()).isEqualTo("PENDING");
+        assertThat(accepted.getBody().get("consentStatus").asString()).isEqualTo("ACCEPTED");
+        assertThat(accepted.getBody().get("consentRecordedBy").asString())
                 .isEqualTo(targetId);
-        assertThat(accepted.getBody().get("consentRemarks").asText())
+        assertThat(accepted.getBody().get("consentRemarks").asString())
                 .isEqualTo("Happy to swap");
 
         ResponseEntity<JsonNode> again = exchange(
@@ -110,7 +110,7 @@ class ShiftSwapConsentIT extends ShiftITSupport {
                 Map.of(),
                 target.token());
         assertThat(again.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(again.getBody().get("code").asText())
+        assertThat(again.getBody().get("code").asString())
                 .isEqualTo("SHIFT_SWAP_CONSENT_ALREADY_RECORDED");
 
         JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
@@ -138,7 +138,7 @@ class ShiftSwapConsentIT extends ShiftITSupport {
                 Map.of("remarks", "Approved"),
                 reviewer.token());
         assertThat(approved.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(approved.getBody().get("status").asText()).isEqualTo("APPROVED");
+        assertThat(approved.getBody().get("status").asString()).isEqualTo("APPROVED");
 
         // A declined swap closes without reaching review.
         LocalDate declineDate = today.plusDays(3);
@@ -150,22 +150,22 @@ class ShiftSwapConsentIT extends ShiftITSupport {
                         "reason", "Clinic visit"),
                 admin.token());
         assertThat(second.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        String secondId = second.getBody().get("swapRequestId").asText();
+        String secondId = second.getBody().get("swapRequestId").asString();
         ResponseEntity<JsonNode> declined = exchange(
                 HttpMethod.POST,
                 "/api/v1/shifts/swap/" + secondId + "/decline",
                 Map.of("remarks", "Cannot do that day"),
                 target.token());
         assertThat(declined.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(declined.getBody().get("status").asText()).isEqualTo("DECLINED");
-        assertThat(declined.getBody().get("consentStatus").asText()).isEqualTo("DECLINED");
+        assertThat(declined.getBody().get("status").asString()).isEqualTo("DECLINED");
+        assertThat(declined.getBody().get("consentStatus").asString()).isEqualTo("DECLINED");
         ResponseEntity<JsonNode> reviewDeclined = exchange(
                 HttpMethod.POST,
                 "/api/v1/shifts/swap/" + secondId + "/approve",
                 Map.of(),
                 reviewer.token());
         assertThat(reviewDeclined.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(reviewDeclined.getBody().get("code").asText())
+        assertThat(reviewDeclined.getBody().get("code").asString())
                 .isEqualTo("SHIFT_SWAP_CONSENT_PENDING");
     }
 

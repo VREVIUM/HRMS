@@ -1,6 +1,6 @@
 package com.vrevium.hris.lev;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
@@ -38,8 +38,8 @@ class LeaveTypePolicyIT extends LeaveITSupport {
         Session admin = registerAndLogin("type-create");
         JsonNode created = createLeaveType(admin, "EL", "Earned Leave", true);
 
-        assertThat(created.get("leaveTypeCode").asText()).isEqualTo("EL");
-        assertThat(created.get("leaveTypeName").asText()).isEqualTo("Earned Leave");
+        assertThat(created.get("leaveTypeCode").asString()).isEqualTo("EL");
+        assertThat(created.get("leaveTypeName").asString()).isEqualTo("Earned Leave");
         assertThat(created.get("paid").asBoolean()).isTrue();
         assertThat(created.get("active").asBoolean()).isTrue();
 
@@ -50,8 +50,8 @@ class LeaveTypePolicyIT extends LeaveITSupport {
                 admin.token());
         assertThat(list.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(list.getBody()).hasSize(1);
-        assertThat(list.getBody().get(0).get("leaveTypeId").asText())
-                .isEqualTo(created.get("leaveTypeId").asText());
+        assertThat(list.getBody().get(0).get("leaveTypeId").asString())
+                .isEqualTo(created.get("leaveTypeId").asString());
     }
 
     @Test
@@ -68,7 +68,7 @@ class LeaveTypePolicyIT extends LeaveITSupport {
                 HttpMethod.POST, "/api/v1/leave/types", body, admin.token());
 
         assertThat(duplicate.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(duplicate.getBody().get("code").asText())
+        assertThat(duplicate.getBody().get("code").asString())
                 .isEqualTo("LEAVE_TYPE_CODE_DUPLICATE");
     }
 
@@ -76,7 +76,7 @@ class LeaveTypePolicyIT extends LeaveITSupport {
     void updateLeaveType() {
         Session admin = registerAndLogin("type-update");
         JsonNode created = createLeaveType(admin, "CL", "Casual Leave", true);
-        String typeId = created.get("leaveTypeId").asText();
+        String typeId = created.get("leaveTypeId").asString();
 
         Map<String, Object> body = Map.of(
                 "leaveTypeCode", "CL",
@@ -91,7 +91,7 @@ class LeaveTypePolicyIT extends LeaveITSupport {
                 admin.token());
 
         assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(updated.getBody().get("leaveTypeName").asText())
+        assertThat(updated.getBody().get("leaveTypeName").asString())
                 .isEqualTo("Casual Leave Updated");
         assertThat(updated.getBody().get("paid").asBoolean()).isFalse();
     }
@@ -103,7 +103,7 @@ class LeaveTypePolicyIT extends LeaveITSupport {
 
         ResponseEntity<JsonNode> deleted = exchange(
                 HttpMethod.DELETE,
-                "/api/v1/leave/types/" + created.get("leaveTypeId").asText(),
+                "/api/v1/leave/types/" + created.get("leaveTypeId").asString(),
                 null,
                 admin.token());
 
@@ -119,7 +119,7 @@ class LeaveTypePolicyIT extends LeaveITSupport {
         JsonNode type = createLeaveType(admin, "CL", "Casual Leave", true);
         createLeavePolicy(
                 admin,
-                type.get("leaveTypeId").asText(),
+                type.get("leaveTypeId").asString(),
                 new BigDecimal("12.00"),
                 true,
                 null,
@@ -127,12 +127,12 @@ class LeaveTypePolicyIT extends LeaveITSupport {
 
         ResponseEntity<JsonNode> deleted = exchange(
                 HttpMethod.DELETE,
-                "/api/v1/leave/types/" + type.get("leaveTypeId").asText(),
+                "/api/v1/leave/types/" + type.get("leaveTypeId").asString(),
                 null,
                 admin.token());
 
         assertThat(deleted.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(deleted.getBody().get("code").asText())
+        assertThat(deleted.getBody().get("code").asString())
                 .isEqualTo("LEAVE_TYPE_IN_USE");
     }
 
@@ -147,7 +147,7 @@ class LeaveTypePolicyIT extends LeaveITSupport {
                 "active", false);
         ResponseEntity<JsonNode> updated = exchange(
                 HttpMethod.PUT,
-                "/api/v1/leave/types/" + created.get("leaveTypeId").asText(),
+                "/api/v1/leave/types/" + created.get("leaveTypeId").asString(),
                 body,
                 admin.token());
         assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -170,7 +170,7 @@ class LeaveTypePolicyIT extends LeaveITSupport {
         JsonNode type = createLeaveType(admin, "CL", "Casual Leave", true);
         JsonNode policy = createLeavePolicy(
                 admin,
-                type.get("leaveTypeId").asText(),
+                type.get("leaveTypeId").asString(),
                 new BigDecimal("18.00"),
                 true,
                 null,
@@ -178,26 +178,26 @@ class LeaveTypePolicyIT extends LeaveITSupport {
 
         assertThat(policy.get("annualEntitlementDays").decimalValue())
                 .isEqualByComparingTo(new BigDecimal("18.00"));
-        assertThat(policy.get("accrualFrequency").asText()).isEqualTo("NONE");
-        assertThat(policy.get("leaveTypeCode").asText()).isEqualTo("CL");
+        assertThat(policy.get("accrualFrequency").asString()).isEqualTo("NONE");
+        assertThat(policy.get("leaveTypeCode").asString()).isEqualTo("CL");
 
         ResponseEntity<JsonNode> list = exchange(
                 HttpMethod.GET,
                 "/api/v1/leave/policies?leaveTypeId="
-                        + type.get("leaveTypeId").asText(),
+                        + type.get("leaveTypeId").asString(),
                 null,
                 admin.token());
         assertThat(list.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(list.getBody()).hasSize(1);
-        assertThat(list.getBody().get(0).get("leavePolicyId").asText())
-                .isEqualTo(policy.get("leavePolicyId").asText());
+        assertThat(list.getBody().get(0).get("leavePolicyId").asString())
+                .isEqualTo(policy.get("leavePolicyId").asString());
     }
 
     @Test
     void overlappingPolicyIsRejected() {
         Session admin = registerAndLogin("policy-overlap");
         JsonNode type = createLeaveType(admin, "CL", "Casual Leave", true);
-        String typeId = type.get("leaveTypeId").asText();
+        String typeId = type.get("leaveTypeId").asString();
         createLeavePolicy(
                 admin, typeId, new BigDecimal("12.00"), true, null, null);
 
@@ -216,7 +216,7 @@ class LeaveTypePolicyIT extends LeaveITSupport {
                 HttpMethod.POST, "/api/v1/leave/policies", body, admin.token());
 
         assertThat(duplicate.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(duplicate.getBody().get("code").asText())
+        assertThat(duplicate.getBody().get("code").asString())
                 .isEqualTo("LEAVE_POLICY_OVERLAP");
     }
 
@@ -224,10 +224,10 @@ class LeaveTypePolicyIT extends LeaveITSupport {
     void updatePolicyEntitlementAndDelete() {
         Session admin = registerAndLogin("policy-update");
         JsonNode type = createLeaveType(admin, "CL", "Casual Leave", true);
-        String typeId = type.get("leaveTypeId").asText();
+        String typeId = type.get("leaveTypeId").asString();
         JsonNode policy = createLeavePolicy(
                 admin, typeId, new BigDecimal("12.00"), true, null, null);
-        String policyId = policy.get("leavePolicyId").asText();
+        String policyId = policy.get("leavePolicyId").asString();
 
         Map<String, Object> body = new HashMap<>();
         body.put("leaveTypeId", typeId);
@@ -251,7 +251,7 @@ class LeaveTypePolicyIT extends LeaveITSupport {
         assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(updated.getBody().get("annualEntitlementDays").decimalValue())
                 .isEqualByComparingTo(new BigDecimal("15.00"));
-        assertThat(updated.getBody().get("accrualFrequency").asText())
+        assertThat(updated.getBody().get("accrualFrequency").asString())
                 .isEqualTo("YEARLY");
         assertThat(updated.getBody().get("maxConsecutiveDays").asInt())
                 .isEqualTo(10);
@@ -274,7 +274,7 @@ class LeaveTypePolicyIT extends LeaveITSupport {
         JsonNode type = createLeaveType(admin, "CL", "Casual Leave", true);
         createLeavePolicy(
                 admin,
-                type.get("leaveTypeId").asText(),
+                type.get("leaveTypeId").asString(),
                 new BigDecimal("12.00"),
                 true,
                 null,
@@ -300,7 +300,7 @@ class LeaveTypePolicyIT extends LeaveITSupport {
         ResponseEntity<JsonNode> createPolicy = exchange(
                 HttpMethod.POST,
                 "/api/v1/leave/policies",
-                Map.of("leaveTypeId", type.get("leaveTypeId").asText()),
+                Map.of("leaveTypeId", type.get("leaveTypeId").asString()),
                 employee.token());
 
         assertThat(createType.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);

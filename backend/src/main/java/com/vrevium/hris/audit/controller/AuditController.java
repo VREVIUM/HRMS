@@ -118,9 +118,9 @@ public class AuditController {
             return "";
         }
         try {
-            return new com.fasterxml.jackson.databind.ObjectMapper()
+            return new tools.jackson.databind.json.JsonMapper()
                     .writeValueAsString(metadata);
-        } catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
+        } catch (tools.jackson.core.JacksonException exception) {
             return metadata.toString();
         }
     }

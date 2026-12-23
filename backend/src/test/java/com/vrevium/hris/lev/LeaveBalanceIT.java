@@ -1,6 +1,6 @@
 package com.vrevium.hris.lev;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
@@ -55,7 +55,7 @@ class LeaveBalanceIT extends LeaveITSupport {
                 scenario.admin().token());
         assertThat(ledger.getStatusCode()).isEqualTo(HttpStatus.OK);
         return ledger.getBody().findValues("entryType").stream()
-                .map(node -> Map.<String, Object>of("entryType", node.asText()))
+                .map(node -> Map.<String, Object>of("entryType", node.asString()))
                 .toList();
     }
 
@@ -201,9 +201,9 @@ class LeaveBalanceIT extends LeaveITSupport {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).hasSize(1);
         JsonNode balance = response.getBody().get(0);
-        assertThat(balance.get("employeeId").asText())
+        assertThat(balance.get("employeeId").asString())
                 .isEqualTo(scenario.employeeId());
-        assertThat(balance.get("leaveTypeCode").asText()).isEqualTo("CL");
+        assertThat(balance.get("leaveTypeCode").asString()).isEqualTo("CL");
         assertThat(balance.get("balanceDays").decimalValue())
                 .isEqualByComparingTo(new BigDecimal("12.00"));
     }
@@ -269,7 +269,7 @@ class LeaveBalanceIT extends LeaveITSupport {
                 scenario.admin().token());
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(response.getBody().get("code").asText())
+        assertThat(response.getBody().get("code").asString())
                 .isEqualTo("LEAVE_BALANCE_ADJUSTMENT_INVALID");
     }
 
@@ -295,7 +295,7 @@ class LeaveBalanceIT extends LeaveITSupport {
                 scenario.admin().token());
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(response.getBody().get("code").asText())
+        assertThat(response.getBody().get("code").asString())
                 .isEqualTo("LEAVE_INSUFFICIENT_BALANCE");
     }
 
@@ -353,7 +353,7 @@ class LeaveBalanceIT extends LeaveITSupport {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).hasSize(1);
-        assertThat(response.getBody().get(0).get("employeeId").asText())
+        assertThat(response.getBody().get(0).get("employeeId").asString())
                 .isEqualTo(scenario.employeeId());
     }
 }

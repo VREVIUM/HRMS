@@ -92,6 +92,12 @@ and fails when it changed without a `docs/API_DESIGN.md` update in the same
 change. Update this document and the snapshot in the same commit as any
 endpoint, field, or error-code change.
 
+Spring Boot 4.2.1 / springdoc 3.3 changed schema rendering only (no endpoint,
+field, or error-code change): `LocalTime` properties are emitted as
+`type: string` with `format: time-local` instead of a `$ref` to the shared
+`LocalTime` schema, and string length constraints also emit `minLength`. The
+snapshot was regenerated for these rendering differences in GAP-M12-01.
+
 The `prod` profile disables springdoc and Swagger UI. Requests to these paths
 return `401` or `404`, never `200`.
 

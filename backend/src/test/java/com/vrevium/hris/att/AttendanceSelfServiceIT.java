@@ -1,6 +1,6 @@
 package com.vrevium.hris.att;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.vrevium.hris.auth.dto.LoginResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
@@ -52,11 +52,11 @@ class AttendanceSelfServiceIT extends AttendanceITSupport {
                 employee.token());
         assertThat(checkIn.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         JsonNode record = checkIn.getBody();
-        assertThat(record.get("status").asText()).isEqualTo("PRESENT");
+        assertThat(record.get("status").asString()).isEqualTo("PRESENT");
         assertThat(record.get("checkInAt").isNull()).isFalse();
         assertThat(record.get("checkOutAt").isNull()).isTrue();
-        assertThat(record.get("checkInSource").asText()).isEqualTo("SELF_WEB");
-        assertThat(record.get("employeeName").asText()).isEqualTo("Self Checkin");
+        assertThat(record.get("checkInSource").asString()).isEqualTo("SELF_WEB");
+        assertThat(record.get("employeeName").asString()).isEqualTo("Self Checkin");
 
         ResponseEntity<JsonNode> me = exchange(
                 HttpMethod.GET, "/api/v1/attendance/me", null, employee.token());
@@ -66,12 +66,12 @@ class AttendanceSelfServiceIT extends AttendanceITSupport {
 
         ResponseEntity<JsonNode> history = exchange(
                 HttpMethod.GET,
-                "/api/v1/attendance/" + record.get("attendanceId").asText() + "/history",
+                "/api/v1/attendance/" + record.get("attendanceId").asString() + "/history",
                 null,
                 employee.token());
         assertThat(history.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(history.getBody()).hasSize(1);
-        assertThat(history.getBody().get(0).get("changeType").asText())
+        assertThat(history.getBody().get(0).get("changeType").asString())
                 .isEqualTo("CHECK_IN");
     }
 
@@ -88,7 +88,7 @@ class AttendanceSelfServiceIT extends AttendanceITSupport {
         ResponseEntity<JsonNode> duplicate = exchange(
                 HttpMethod.POST, "/api/v1/attendance/check-in", Map.of(), employee.token());
         assertThat(duplicate.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(duplicate.getBody().get("code").asText())
+        assertThat(duplicate.getBody().get("code").asString())
                 .isEqualTo("ATTENDANCE_ALREADY_CHECKED_IN");
     }
 
@@ -109,11 +109,11 @@ class AttendanceSelfServiceIT extends AttendanceITSupport {
         assertThat(checkedOut.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(checkedOut.getBody().get("checkOutAt").isNull()).isFalse();
         assertThat(checkedOut.getBody().get("workedMinutes").asInt()).isGreaterThanOrEqualTo(0);
-        assertThat(checkedOut.getBody().get("status").asText()).isIn("PRESENT", "HALF_DAY");
+        assertThat(checkedOut.getBody().get("status").asString()).isIn("PRESENT", "HALF_DAY");
 
         ResponseEntity<JsonNode> history = exchange(
                 HttpMethod.GET,
-                "/api/v1/attendance/" + checkedIn.get("attendanceId").asText() + "/history",
+                "/api/v1/attendance/" + checkedIn.get("attendanceId").asString() + "/history",
                 null,
                 employee.token());
         assertThat(history.getBody()).hasSize(2);
@@ -121,7 +121,7 @@ class AttendanceSelfServiceIT extends AttendanceITSupport {
         ResponseEntity<JsonNode> again = exchange(
                 HttpMethod.POST, "/api/v1/attendance/check-out", Map.of(), employee.token());
         assertThat(again.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(again.getBody().get("code").asText())
+        assertThat(again.getBody().get("code").asString())
                 .isEqualTo("ATTENDANCE_NO_OPEN_CHECK_IN");
     }
 
@@ -135,7 +135,7 @@ class AttendanceSelfServiceIT extends AttendanceITSupport {
         ResponseEntity<JsonNode> response = exchange(
                 HttpMethod.POST, "/api/v1/attendance/check-out", Map.of(), employee.token());
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(response.getBody().get("code").asText())
+        assertThat(response.getBody().get("code").asString())
                 .isEqualTo("ATTENDANCE_NO_OPEN_CHECK_IN");
     }
 
@@ -186,7 +186,7 @@ class AttendanceSelfServiceIT extends AttendanceITSupport {
 
         ResponseEntity<JsonNode> denied = exchange(
                 HttpMethod.GET,
-                "/api/v1/attendance/" + created.getBody().get("attendanceId").asText(),
+                "/api/v1/attendance/" + created.getBody().get("attendanceId").asString(),
                 null,
                 employee.token());
         assertThat(denied.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
@@ -218,9 +218,9 @@ class AttendanceSelfServiceIT extends AttendanceITSupport {
         JsonNode profile = exchange(
                 HttpMethod.GET, "/api/v1/org/profile", null, admin.token()).getBody();
         Map<String, Object> update = new java.util.HashMap<>();
-        profile.fieldNames().forEachRemaining(field -> {
+        profile.propertyNames().forEach(field -> {
             if (!profile.get(field).isNull()) {
-                update.put(field, profile.get(field).asText());
+                update.put(field, profile.get(field).asString());
             }
         });
         update.put("timezone", nightZone.getId());
@@ -230,14 +230,14 @@ class AttendanceSelfServiceIT extends AttendanceITSupport {
 
         LocalDate tenantToday = LocalDate.now(nightZone);
         LocalDate attendanceDate = tenantToday.minusDays(1);
-        assign(admin, employeeId, shift.get("shiftId").asText(), attendanceDate, attendanceDate);
+        assign(admin, employeeId, shift.get("shiftId").asString(), attendanceDate, attendanceDate);
 
         ResponseEntity<JsonNode> checkIn = exchange(
                 HttpMethod.POST, "/api/v1/attendance/check-in", Map.of(), employee.token());
         assertThat(checkIn.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(checkIn.getBody().get("attendanceDate").asText())
+        assertThat(checkIn.getBody().get("attendanceDate").asString())
                 .isEqualTo(attendanceDate.toString());
-        assertThat(checkIn.getBody().get("shiftCode").asText()).isEqualTo("NIGHT");
+        assertThat(checkIn.getBody().get("shiftCode").asString()).isEqualTo("NIGHT");
     }
 
     @Test
@@ -259,7 +259,7 @@ class AttendanceSelfServiceIT extends AttendanceITSupport {
         ResponseEntity<JsonNode> denied = exchange(
                 HttpMethod.POST, "/api/v1/attendance/check-in", Map.of(), employee.token());
         assertThat(denied.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(denied.getBody().get("code").asText())
+        assertThat(denied.getBody().get("code").asString())
                 .isEqualTo("ATTENDANCE_PERIOD_LOCKED");
 
         ResponseEntity<JsonNode> corrected = exchange(
@@ -294,6 +294,6 @@ class AttendanceSelfServiceIT extends AttendanceITSupport {
         ResponseEntity<JsonNode> checkIn = exchange(
                 HttpMethod.POST, "/api/v1/attendance/check-in", Map.of(), employee.token());
         assertThat(checkIn.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(checkIn.getBody().get("status").asText()).isEqualTo("PRESENT");
+        assertThat(checkIn.getBody().get("status").asString()).isEqualTo("PRESENT");
     }
 }

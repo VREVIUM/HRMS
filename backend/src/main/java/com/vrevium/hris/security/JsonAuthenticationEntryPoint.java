@@ -1,6 +1,6 @@
 package com.vrevium.hris.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.vrevium.hris.exception.ErrorResponse;
 import com.vrevium.hris.observability.CorrelationIdFilter;
 import jakarta.servlet.http.HttpServletRequest;
@@ -20,9 +20,9 @@ import java.nio.charset.StandardCharsets;
  */
 public class JsonAuthenticationEntryPoint implements AuthenticationEntryPoint {
 
-    private final ObjectMapper objectMapper;
+    private final JsonMapper objectMapper;
 
-    public JsonAuthenticationEntryPoint(ObjectMapper objectMapper) {
+    public JsonAuthenticationEntryPoint(JsonMapper objectMapper) {
         this.objectMapper = objectMapper;
     }
 

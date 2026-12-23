@@ -1,6 +1,6 @@
 package com.vrevium.hris.dashboard;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
@@ -43,7 +43,7 @@ class ManagerDashboardIT extends DashboardITSupport {
 
         JsonNode dashboard = managerDashboard(team.manager());
 
-        assertThat(dashboard.get("today").asText()).isEqualTo(LocalDate.now().toString());
+        assertThat(dashboard.get("today").asString()).isEqualTo(LocalDate.now().toString());
         assertThat(dashboard.get("team").get("teamSize").asLong()).isEqualTo(5);
         assertThat(dashboard.get("team").get("directReports").asLong()).isEqualTo(3);
     }
@@ -60,7 +60,7 @@ class ManagerDashboardIT extends DashboardITSupport {
 
         JsonNode attendance = managerDashboard(team.manager()).get("teamAttendanceToday");
 
-        assertThat(attendance.get("date").asText()).isEqualTo(today.toString());
+        assertThat(attendance.get("date").asString()).isEqualTo(today.toString());
         assertThat(attendance.get("present").asLong()).isEqualTo(1);
         assertThat(attendance.get("absent").asLong()).isEqualTo(1);
         assertThat(attendance.get("onLeave").asLong()).isEqualTo(1);
@@ -71,11 +71,11 @@ class ManagerDashboardIT extends DashboardITSupport {
     void pendingApprovalsCountOnlyReports() {
         Team team = setupTeam("dash-manager-pending");
         JsonNode type = createLeaveType(team.admin(), "CL", "Casual Leave", true);
-        createLeavePolicy(team.admin(), type.get("leaveTypeId").asText(),
+        createLeavePolicy(team.admin(), type.get("leaveTypeId").asString(),
                 new BigDecimal("12.00"), true, null, null);
 
         ResponseEntity<JsonNode> reportLeave = applyLeave(
-                team.direct1(), type.get("leaveTypeId").asText(),
+                team.direct1(), type.get("leaveTypeId").asString(),
                 nextWorkingDay(), nextWorkingDay(), false, null, "Report leave");
         assertThat(reportLeave.getStatusCode()).isEqualTo(HttpStatus.CREATED);
 
@@ -84,7 +84,7 @@ class ManagerDashboardIT extends DashboardITSupport {
                 "dash-outsider-" + team.admin().slug() + "@example.com",
                 "EMPLOYEE", "Olive", "Outsider");
         ResponseEntity<JsonNode> outsiderLeave = applyLeave(
-                outsider, type.get("leaveTypeId").asText(),
+                outsider, type.get("leaveTypeId").asString(),
                 nextWorkingDay(), nextWorkingDay(), false, null, "Other team leave");
         assertThat(outsiderLeave.getStatusCode()).isEqualTo(HttpStatus.CREATED);
 
@@ -107,7 +107,7 @@ class ManagerDashboardIT extends DashboardITSupport {
     void teamLeaveCalendarShowsOnlyApprovedReportLeave() {
         Team team = setupTeam("dash-manager-calendar");
         JsonNode type = createLeaveType(team.admin(), "CL", "Casual Leave", true);
-        String leaveTypeId = type.get("leaveTypeId").asText();
+        String leaveTypeId = type.get("leaveTypeId").asString();
         createLeavePolicy(team.admin(), leaveTypeId,
                 new BigDecimal("12.00"), true, null, null);
 
@@ -134,9 +134,9 @@ class ManagerDashboardIT extends DashboardITSupport {
 
         assertThat(calendar.size()).isEqualTo(1);
         JsonNode entry = calendar.get(0);
-        assertThat(entry.get("employeeId").asText()).isEqualTo(team.direct1Id());
-        assertThat(entry.get("leaveTypeCode").asText()).isEqualTo("CL");
-        assertThat(entry.get("startDate").asText()).isEqualTo(reportDay.toString());
+        assertThat(entry.get("employeeId").asString()).isEqualTo(team.direct1Id());
+        assertThat(entry.get("leaveTypeCode").asString()).isEqualTo("CL");
+        assertThat(entry.get("startDate").asString()).isEqualTo(reportDay.toString());
     }
 
     @Test
@@ -208,7 +208,7 @@ class ManagerDashboardIT extends DashboardITSupport {
         JsonNode dashboard = managerDashboard(manager);
 
         // DASH-007: the tenant-local date is present even with an empty scope.
-        assertThat(dashboard.get("today").asText()).isEqualTo(LocalDate.now().toString());
+        assertThat(dashboard.get("today").asString()).isEqualTo(LocalDate.now().toString());
         assertThat(dashboard.get("team").get("teamSize").asLong()).isZero();
         assertThat(dashboard.get("team").get("directReports").asLong()).isZero();
         assertThat(dashboard.get("teamAttendanceToday").get("present").asLong()).isZero();

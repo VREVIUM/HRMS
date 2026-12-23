@@ -1,7 +1,8 @@
 package com.vrevium.hris.support;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -20,6 +21,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * RLS-protected rows either open a tenant context or use an owner connection
  * deliberately.</p>
  */
+@AutoConfigureTestRestTemplate
 public abstract class AbstractPostgresIT {
 
     protected static final String RUNTIME_PASSWORD = "change-me";

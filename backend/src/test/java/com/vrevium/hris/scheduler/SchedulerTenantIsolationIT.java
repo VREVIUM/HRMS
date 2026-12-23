@@ -1,6 +1,6 @@
 package com.vrevium.hris.scheduler;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.vrevium.hris.audit.Phase9ITSupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -42,7 +42,7 @@ class SchedulerTenantIsolationIT extends Phase9ITSupport {
                 admin, "job-read-" + admin.slug() + "@example.com", "Op", "Runner");
 
         JsonNode completed = triggerJob(admin, "AUTO_ABSENT_MARKER");
-        assertThat(completed.get("status").asText()).isEqualTo("COMPLETED");
+        assertThat(completed.get("status").asString()).isEqualTo("COMPLETED");
 
         ResponseEntity<JsonNode> response = exchange(
                 HttpMethod.GET, "/api/v1/scheduler/jobs", null, admin.token());
@@ -54,18 +54,18 @@ class SchedulerTenantIsolationIT extends Phase9ITSupport {
         JsonNode accrual = null;
         JsonNode retention = null;
         for (JsonNode job : jobs) {
-            if ("AUTO_ABSENT_MARKER".equals(job.get("jobName").asText())) {
+            if ("AUTO_ABSENT_MARKER".equals(job.get("jobName").asString())) {
                 autoAbsent = job;
-            } else if ("LEAVE_ACCRUAL".equals(job.get("jobName").asText())) {
+            } else if ("LEAVE_ACCRUAL".equals(job.get("jobName").asString())) {
                 accrual = job;
-            } else if ("AUDIT_RETENTION".equals(job.get("jobName").asText())) {
+            } else if ("AUDIT_RETENTION".equals(job.get("jobName").asString())) {
                 retention = job;
             }
         }
         assertThat(autoAbsent).isNotNull();
         assertThat(accrual).isNotNull();
         assertThat(retention).isNotNull();
-        assertThat(autoAbsent.get("lastRun").get("status").asText()).isEqualTo("COMPLETED");
+        assertThat(autoAbsent.get("lastRun").get("status").asString()).isEqualTo("COMPLETED");
         assertThat(autoAbsent.get("lastRun").get("processedCount").asInt()).isGreaterThan(0);
         assertThat(accrual.get("lastRun").isNull()).isTrue();
         assertThat(retention.get("lastRun").isNull()).isTrue();
@@ -81,8 +81,8 @@ class SchedulerTenantIsolationIT extends Phase9ITSupport {
                 second, "job-iso-b-" + second.slug() + "@example.com", "Bob", "Iso");
 
         JsonNode result = triggerJob(first, "AUTO_ABSENT_MARKER");
-        assertThat(result.get("tenantId").asText()).isEqualTo(first.tenantId().toString());
-        assertThat(result.get("status").asText()).isEqualTo("COMPLETED");
+        assertThat(result.get("tenantId").asString()).isEqualTo(first.tenantId().toString());
+        assertThat(result.get("status").asString()).isEqualTo("COMPLETED");
 
         JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
         long firstAbsent = absentCount(owner, first.tenantId(), firstEmployee);
@@ -141,7 +141,7 @@ class SchedulerTenantIsolationIT extends Phase9ITSupport {
                 null,
                 admin.token());
         assertThat(conflict.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(conflict.getBody().get("code").asText())
+        assertThat(conflict.getBody().get("code").asString())
                 .isEqualTo("JOB_ALREADY_RUNNING");
         // No second RUNNING row and no new audit event were created.
         JobRunCounts counts = owner.queryForObject("""
@@ -163,7 +163,7 @@ class SchedulerTenantIsolationIT extends Phase9ITSupport {
         ResponseEntity<JsonNode> otherRun = exchange(HttpMethod.POST,
                 "/api/v1/scheduler/jobs/AUTO_ABSENT_MARKER/run", null, other.token());
         assertThat(otherRun.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(otherRun.getBody().get("status").asText()).isEqualTo("COMPLETED");
+        assertThat(otherRun.getBody().get("status").asString()).isEqualTo("COMPLETED");
     }
 
     private record JobRunCounts(long running, long total) {

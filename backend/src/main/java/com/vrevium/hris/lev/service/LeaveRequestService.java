@@ -811,7 +811,7 @@ public class LeaveRequestService {
             case LeaveApprovalStage.APPROVER_DESIGNATION -> {
                 String designationId = stage.getApproverConfig() == null
                         ? null
-                        : stage.getApproverConfig().path("designationId").asText(null);
+                        : stage.getApproverConfig().path("designationId").asString(null);
                 yield designationId != null
                         && actorEmployeeId != null
                         && designationId.equals(String.valueOf(employeeDesignation(actorEmployeeId)));
@@ -824,7 +824,7 @@ public class LeaveRequestService {
                 boolean byEmployee = false;
                 if (config.has("employeeIds") && actorEmployeeId != null) {
                     for (var node : config.get("employeeIds")) {
-                        if (actorEmployeeId.toString().equals(node.asText())) {
+                        if (actorEmployeeId.toString().equals(node.asString())) {
                             byEmployee = true;
                             break;
                         }
@@ -834,7 +834,7 @@ public class LeaveRequestService {
                 if (config.has("roles")) {
                     for (var node : config.get("roles")) {
                         if (principal.roles() != null
-                                && principal.roles().contains(node.asText())) {
+                                && principal.roles().contains(node.asString())) {
                             byRole = true;
                             break;
                         }
@@ -884,7 +884,7 @@ public class LeaveRequestService {
                     !teamLeadLookup.leadEmployeeIds(tenantId, employee.getEmployeeId()).isEmpty();
             case LeaveApprovalStage.APPROVER_HR -> true;
             case LeaveApprovalStage.APPROVER_DESIGNATION -> stage.getApproverConfig() != null
-                    && stage.getApproverConfig().path("designationId").asText(null) != null;
+                    && stage.getApproverConfig().path("designationId").asString(null) != null;
             case LeaveApprovalStage.APPROVER_USER_GROUP -> {
                 var config = stage.getApproverConfig();
                 if (config == null) {

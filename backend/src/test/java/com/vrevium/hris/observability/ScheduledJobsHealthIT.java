@@ -1,6 +1,6 @@
 package com.vrevium.hris.observability;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.vrevium.hris.audit.Phase9ITSupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -47,7 +47,7 @@ class ScheduledJobsHealthIT extends Phase9ITSupport {
         ResponseEntity<JsonNode> before = health();
         assertThat(before.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
         assertThat(before.getBody().get("components").get("scheduledJobs")
-                .get("status").asText()).isEqualTo("DOWN");
+                .get("status").asString()).isEqualTo("DOWN");
 
         // WF-SCHED-003: the health component is only UP when every known job
         // has a successful run.
@@ -62,7 +62,7 @@ class ScheduledJobsHealthIT extends Phase9ITSupport {
         ResponseEntity<JsonNode> after = health();
         assertThat(after.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(after.getBody().get("components").get("scheduledJobs")
-                .get("status").asText()).isEqualTo("UP");
+                .get("status").asString()).isEqualTo("UP");
     }
 
     private ResponseEntity<JsonNode> health() {

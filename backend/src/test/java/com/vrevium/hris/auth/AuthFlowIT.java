@@ -1,7 +1,7 @@
 package com.vrevium.hris.auth;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import com.vrevium.hris.auth.dto.LoginResponse;
 import com.vrevium.hris.auth.dto.TenantRegistrationRequest;
 import com.vrevium.hris.auth.dto.TenantRegistrationResponse;
@@ -71,7 +71,7 @@ class AuthFlowIT extends AbstractPostgresIT {
     private EntityManager entityManager;
 
     @Autowired
-    private ObjectMapper objectMapper;
+    private JsonMapper objectMapper;
 
     @Value("${APP_PLATFORM_ADMIN_PASSWORD}")
     private String platformAdminPassword;
@@ -108,7 +108,7 @@ class AuthFlowIT extends AbstractPostgresIT {
         assertThat(tokenRow.get("revoked_at")).isNull();
 
         JsonNode claims = decodePayload(body.accessToken());
-        assertThat(claims.get("tenant_id").asText()).isEqualTo(tenant.tenantId().toString());
+        assertThat(claims.get("tenant_id").asString()).isEqualTo(tenant.tenantId().toString());
         assertThat(claims.get("roles").toString()).contains("TENANT_ADMIN");
 
         ResponseEntity<Map<String, Object>> me = getMe(body.accessToken(), null);

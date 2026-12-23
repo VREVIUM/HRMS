@@ -1,6 +1,6 @@
 package com.vrevium.hris.dashboard;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
@@ -42,12 +42,12 @@ class ListSortingIT extends DashboardITSupport {
         createEmployee(admin, "sort-amy-" + admin.slug() + "@example.com", "Amy", "Alpha");
 
         JsonNode byName = list(admin, "/api/v1/employees?size=50&sort=name&direction=desc");
-        assertThat(byName.get("content").get(0).get("firstName").asText()).isEqualTo("Zoe");
+        assertThat(byName.get("content").get(0).get("firstName").asString()).isEqualTo("Zoe");
 
         JsonNode byCode = list(admin, "/api/v1/employees?size=50&sort=code&direction=asc");
-        String first = byCode.get("content").get(0).get("employeeCode").asText();
+        String first = byCode.get("content").get(0).get("employeeCode").asString();
         String last = byCode.get("content").get(byCode.get("content").size() - 1)
-                .get("employeeCode").asText();
+                .get("employeeCode").asString();
         assertThat(first.compareTo(last)).isLessThanOrEqualTo(0);
     }
 
@@ -64,8 +64,8 @@ class ListSortingIT extends DashboardITSupport {
         JsonNode page = list(admin, "/api/v1/attendance?size=50&sort=date&direction=asc");
         JsonNode content = page.get("content");
         assertThat(content.size()).isGreaterThanOrEqualTo(2);
-        String earlier = content.get(0).get("attendanceDate").asText();
-        String later = content.get(content.size() - 1).get("attendanceDate").asText();
+        String earlier = content.get(0).get("attendanceDate").asString();
+        String later = content.get(content.size() - 1).get("attendanceDate").asString();
         assertThat(earlier.compareTo(later)).isLessThanOrEqualTo(0);
     }
 
@@ -80,7 +80,7 @@ class ListSortingIT extends DashboardITSupport {
                 admin.token());
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(response.getBody().get("code").asText()).isEqualTo("VALIDATION_ERROR");
+        assertThat(response.getBody().get("code").asString()).isEqualTo("VALIDATION_ERROR");
     }
 
     private JsonNode list(Session session, String path) {
