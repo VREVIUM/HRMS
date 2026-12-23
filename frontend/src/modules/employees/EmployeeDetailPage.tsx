@@ -56,6 +56,8 @@ export function EmployeeDetailPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { user } = useAuth()
   const canWrite = user?.permissions.includes('EMPLOYEE_WRITE') ?? false
+const isDeletableStatus = (status: string) =>
+  status === 'INACTIVE' || status === 'TERMINATED'
   const canChangeStatus = user?.permissions.includes('EMPLOYEE_STATUS_WRITE') ?? false
   const canReadShift =
     (user?.permissions.includes('SHIFT_ASSIGNMENT_READ') ?? false) ||
@@ -208,24 +210,26 @@ export function EmployeeDetailPage() {
                     >
                       Edit employee
                     </Button>
-                    <Button
-                      variant="destructive"
-                      onClick={async () => {
-                        const confirmed = await confirm({
-                          title: 'Delete employee?',
-                          description:
-                            'The record will be soft-deleted and hidden from the directory. Historical data is retained.',
-                          confirmLabel: 'Delete employee',
-                          tone: 'destructive',
-                        })
-                        if (confirmed) {
-                          deleteMutation.mutate()
-                        }
-                      }}
-                      loading={deleteMutation.isPending}
-                    >
-                      Delete employee
-                    </Button>
+                    {isDeletableStatus(employeeQuery.data.employmentStatus) && (
+                      <Button
+                        variant="destructive"
+                        onClick={async () => {
+                          const confirmed = await confirm({
+                            title: 'Delete employee?',
+                            description:
+                              'Only inactive or terminated employees can be deleted. The record will be soft-deleted and hidden from the directory. Historical data is retained.',
+                            confirmLabel: 'Delete employee',
+                            tone: 'destructive',
+                          })
+                          if (confirmed) {
+                            deleteMutation.mutate()
+                          }
+                        }}
+                        loading={deleteMutation.isPending}
+                      >
+                        Delete employee
+                      </Button>
+                    )}
                     {dialog}
                   </>
                 ) : undefined

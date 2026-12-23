@@ -163,6 +163,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **DELETE employee status guard (GAP-M4-08):** deleting an ACTIVE or
+  ON_NOTICE employee returns `409 EMPLOYEE_STATUS_TRANSITION_INVALID`;
+  INACTIVE/TERMINATED employees can still be deleted. The UI hides Delete
+  for non-deletable statuses.
 - **Employee document audit trail (GAP-M4-07):** V97 whitelists
   `EMPLOYEE_DOCUMENT_CREATED`, `EMPLOYEE_DOCUMENT_UPDATED` and
   `EMPLOYEE_DOCUMENT_DELETED`; document metadata mutations now write one

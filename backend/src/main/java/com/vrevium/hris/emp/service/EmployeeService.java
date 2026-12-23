@@ -375,6 +375,15 @@ public class EmployeeService {
 
         transactionCallback.executeInTenant(tenantId, () -> {
             Employee employee = loadActive(employeeId);
+            // GAP-M4-08: an ACTIVE or ON_NOTICE employee must go through the
+            // status matrix before the record can be deleted.
+            if (!List.of(Employee.STATUS_INACTIVE, Employee.STATUS_TERMINATED)
+                    .contains(employee.getEmploymentStatus())) {
+                throw new BusinessException(
+                        HttpStatus.CONFLICT,
+                        "EMPLOYEE_STATUS_TRANSITION_INVALID",
+                        "Employee must be INACTIVE or TERMINATED before deletion");
+            }
             employee.softDelete(actorId);
             employeeRepository.saveAndFlush(employee);
             orgChartRefresher.refresh();

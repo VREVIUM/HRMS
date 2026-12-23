@@ -588,7 +588,7 @@ in use when an active employee references a work location under the branch.
 | `POST /api/v1/employees` | `EMPLOYEE_WRITE` | `201 Created` |
 | `PUT /api/v1/employees/{id}` | `EMPLOYEE_WRITE` | Full update |
 | `PATCH /api/v1/employees/{id}/status` | `EMPLOYEE_STATUS_WRITE` | Employment status |
-| `DELETE /api/v1/employees/{id}` | `EMPLOYEE_WRITE` | Soft delete, `204` |
+| `DELETE /api/v1/employees/{id}` | `EMPLOYEE_WRITE` | Soft delete, `204`; only INACTIVE or TERMINATED employees. ACTIVE/ON_NOTICE return `409 EMPLOYEE_STATUS_TRANSITION_INVALID` (GAP-M4-08) |
 
 List query parameters: `page`, `size`, `q` (name, code, or email),
 `departmentId`, `designationId`, `branchId`, `employmentStatus`, and
