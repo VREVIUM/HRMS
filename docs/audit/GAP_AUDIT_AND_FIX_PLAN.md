@@ -1499,10 +1499,12 @@ Start of remediation: branch `fix/gap-remediation` from `a5c3733` (audit changes
 
 | Check | Command | Result | Evidence |
 |---|---|---|---|
-| Backend tests | `cd backend && mvn test` | _pending_ | `tmp/baseline-mvn.log` |
-| Frontend typecheck/lint/test/build | `cd frontend && npx tsc -b && npm run lint && npm test && npm run build` | _pending_ | `tmp/baseline-frontend.log` |
-| OpenAPI contract | `bash scripts/check-openapi-contract.sh` | _pending_ | run after baseline tests |
-| Playwright E2E | `cd frontend && npx playwright test` (disposable DB) | _pending_ | disposable stack required |
+| Backend tests | `cd backend && mvn test` | PASS on Spring Boot 4.2.1: 320 tests, 0 failures, 0 errors | `tmp/boot42-full2.log` (commit `fcf1a3a`). The first 3.4.2 run was disturbed by a mid-run recompile and was superseded by the clean 4.2.1 run. |
+| Frontend typecheck/lint/test/build | `cd frontend && npx tsc -b && npm run lint && npm test && npm run build` | PASS: 0 lint warnings/errors, 248 tests, build exit 0 | `tmp/baseline-frontend.log` |
+| OpenAPI contract | `bash scripts/check-openapi-contract.sh` | PASS exit 0 | `tmp/boot42-contract.log` |
+| Playwright E2E | `cd frontend && npx playwright test` (disposable DB `127.0.0.1:55432`) | 30/31 passed on first run; 1 stale selector fixed in GAP-PW-01; targeted rerun passes | `tmp/baseline-playwright2.log`, `tmp/baseline-playwright-fix.log` |
+
+Baseline Playwright new gap: **GAP-PW-01** (stale dashboard smoke selector; fixed before feature work, commit `1a9f2f9`).
 
 ### 9.2 Owner decisions applied
 
@@ -1590,8 +1592,9 @@ Start of remediation: branch `fix/gap-remediation` from `a5c3733` (audit changes
 | GAP-M11-03 | DEFERRED | — | — | Deferred by owner (API keys, do not build) |
 | GAP-M11-04 | DEFERRED | — | — | Deferred by owner (webhooks, do not build) |
 | GAP-M11-05 | TODO | — | — | Complete API_DESIGN §16 deviation table |
-| GAP-M12-01 | TODO | — | — | Spring Boot 4.2 on branch chore/spring-boot-4.2 (alone) |
+| GAP-M12-01 | DONE | `fcf1a3a` | `mvn test` 320 pass; `bash scripts/check-openapi-contract.sh` exit 0; frontend baseline pass; Playwright 31/31 after GAP-PW-01 | Spring Boot 4.2.1 on `chore/spring-boot-4.2`, merged into `fix/gap-remediation` by fast-forward. Jackson 3 with Jackson 2 compatibility defaults, Hibernate `Jackson3JsonFormatMapper`, springdoc 3.3.0, relocated actuator health imports, `spring-boot-starter-restclient` test scope. OpenAPI snapshot changed only in schema rendering. README technology line left unchanged under rule 1. |
 | GAP-M12-02 | BLOCKED | — | — | Needs M12-04 staging decision; scheduler stays off by default |
 | GAP-M12-03 | BLOCKED | — | — | Owner action: rotate exposed credentials, move `backups/*.dump` outside project, delete `tmp/` |
 | GAP-M12-04 | BLOCKED | — | — | Owner action: provision staging environment |
 | GAP-M12-05 | TODO | — | — | Bring release/operations/roadmap docs up to final migration head and job count |
+| GAP-PW-01 | DONE | `1a9f2f9` | `npx playwright test e2e/dashboard-smoke.spec.ts` 1 pass (baseline suite 30/31 then fixed) | New gap from baseline Playwright: stale `Pending approvals` selector renamed to `Pending requests` in Batch 5 |
