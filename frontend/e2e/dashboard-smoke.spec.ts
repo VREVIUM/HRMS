@@ -77,7 +77,7 @@ test.describe('@smoke Phase 8 dashboards', () => {
       .click()
     await expect(page.locator('text=Total employees')).toBeVisible({ timeout: 10000 })
     await expect(
-      page.getByRole('link', { name: /^Pending approvals/ })
+      page.getByRole('link', { name: /^Pending requests/ })
     ).toBeVisible()
     await expect(page.locator('text=Attendance today')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Employee Trend' })).toBeVisible()
