@@ -196,7 +196,8 @@ class AuthFlowIT extends AbstractPostgresIT {
                 UUID.randomUUID(),
                 "expired@example.com",
                 List.of("TENANT_ADMIN"),
-                List.of("AUTH_LOGIN"));
+                List.of("AUTH_LOGIN"),
+                0L);
 
         ResponseEntity<Map<String, Object>> expired = getMe(expiredToken, null);
         assertThat(expired.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);

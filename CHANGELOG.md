@@ -163,6 +163,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Immediate access-token invalidation on tenant suspend (GAP-M2-01):** V96
+  adds `session_epoch` to `vrmhr_tenant.tenant_tenants`, tenant access tokens
+  include it as a claim, and requests with a stale epoch or an inactive tenant
+  return `401 TOKEN_REVOKED`. Suspending or reactivating a tenant bumps the
+  epoch; other tenants are unaffected.
 - Attendance regularization self-review is blocked (`403
   ATTENDANCE_SELF_REVIEW_FORBIDDEN`); submit and cancel write audit events
   (`ATTENDANCE_REGULARIZATION_SUBMITTED`, `_CANCELLED`).

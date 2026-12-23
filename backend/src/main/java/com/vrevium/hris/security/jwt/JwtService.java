@@ -48,7 +48,8 @@ public class JwtService {
             UUID tenantId,
             String email,
             List<String> roles,
-            List<String> permissions) {
+            List<String> permissions,
+            long sessionEpoch) {
         Instant now = Instant.now();
         var builder = Jwts.builder()
                 .issuer(issuer)
@@ -60,6 +61,7 @@ public class JwtService {
                 .claim("permissions", permissions);
         if (tenantId != null) {
             builder.claim("tenant_id", tenantId.toString());
+            builder.claim("session_epoch", sessionEpoch);
         }
         return builder.signWith(signingKey).compact();
     }

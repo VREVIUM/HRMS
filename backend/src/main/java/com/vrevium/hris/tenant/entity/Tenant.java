@@ -71,6 +71,9 @@ public class Tenant {
     @Column(name = "remarks")
     private String remarks;
 
+    @Column(name = "session_epoch", nullable = false)
+    private long sessionEpoch;
+
     protected Tenant() {
     }
 
@@ -101,6 +104,9 @@ public class Tenant {
     }
 
     public void changeStatus(short newStatus, UUID actorId) {
+        if (this.status != newStatus) {
+            this.sessionEpoch = this.sessionEpoch + 1;
+        }
         this.status = newStatus;
         this.isActive = newStatus == STATUS_ACTIVE && !isDeleted;
         this.updatedBy = actorId;
@@ -178,5 +184,9 @@ public class Tenant {
 
     public String getRemarks() {
         return remarks;
+    }
+
+    public long getSessionEpoch() {
+        return sessionEpoch;
     }
 }

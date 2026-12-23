@@ -3,6 +3,7 @@ package com.vrevium.hris.security;
 import tools.jackson.databind.json.JsonMapper;
 import com.vrevium.hris.security.jwt.JwtAuthenticationFilter;
 import com.vrevium.hris.security.jwt.JwtService;
+import com.vrevium.hris.security.jwt.TenantSessionValidator;
 import com.vrevium.hris.tenant.TenantContextFilter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -46,6 +47,7 @@ public class SecurityConfig {
     private final boolean emailCaptureEnabled;
     private final boolean metricsPublic;
     private final JwtService jwtService;
+    private final TenantSessionValidator tenantSessionValidator;
     private final JsonMapper objectMapper;
 
     public SecurityConfig(
@@ -56,6 +58,7 @@ public class SecurityConfig {
             @Value("${app.security.metrics-public:false}") boolean metricsPublic,
             Environment environment,
             JwtService jwtService,
+            TenantSessionValidator tenantSessionValidator,
             JsonMapper objectMapper) {
         this.allowedOrigins = Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim)
@@ -67,6 +70,7 @@ public class SecurityConfig {
         this.metricsPublic = metricsPublic;
         this.prodProfile = Arrays.asList(environment.getActiveProfiles()).contains("prod");
         this.jwtService = jwtService;
+        this.tenantSessionValidator = tenantSessionValidator;
         this.objectMapper = objectMapper;
     }
 
@@ -124,7 +128,9 @@ public class SecurityConfig {
         if (prodProfile) {
             http.addFilterBefore(new TenantHeaderRejectionFilter(), JwtAuthenticationFilter.class);
         }
-        http.addFilterBefore(new JwtAuthenticationFilter(jwtService), UsernamePasswordAuthenticationFilter.class);
+        http.addFilterBefore(
+                new JwtAuthenticationFilter(jwtService, tenantSessionValidator, objectMapper),
+                UsernamePasswordAuthenticationFilter.class);
         if (!prodProfile) {
             http.addFilterAfter(
                     new TenantContextFilter(testHeaderEnabled, false),

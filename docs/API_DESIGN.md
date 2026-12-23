@@ -176,6 +176,14 @@ administration. Access tokens are bearer JWTs. Refresh tokens are opaque
 random values sent only in an httpOnly cookie and are never returned in a JSON
 body.
 
+Tenant access tokens carry a `session_epoch` claim from
+`vrmhr_tenant.tenant_tenants.session_epoch`. `JwtAuthenticationFilter` rejects
+a tenant token with `401 TOKEN_REVOKED` when the tenant is not active or the
+claim no longer matches the current epoch (GAP-M2-01). Suspending or
+reactivating a tenant bumps the epoch, so tokens issued before the change fail
+on their next request. Platform administrator tokens have no `tenant_id` claim
+and are not epoch-checked.
+
 ### Authentication Endpoints
 
 | Method | Path | Authentication | Success |

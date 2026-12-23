@@ -171,6 +171,8 @@ public class AuthService {
         }
 
         TenantSession session = transactionCallback.executeInTenant(user.tenantId(), () -> {
+            Tenant tenant = tenantRepository.findById(user.tenantId())
+                    .orElseThrow(InvalidCredentialsException::new);
             List<String> roles = loadRoles(user.tenantId(), user.tenantUserId());
             List<String> permissions = loadPermissions(user.tenantId(), user.tenantUserId());
             String rawRefreshToken = jwtService.issueRefreshTokenRaw();
@@ -187,7 +189,7 @@ public class AuthService {
             auditService.recordAuthEvent(user.tenantId(), user.tenantUserId(),
                     "AUTH_LOGIN_SUCCESS", "AUTH", user.tenantUserId(),
                     authMetadata("LOGIN", email));
-            return new TenantSession(roles, permissions, rawRefreshToken);
+            return new TenantSession(roles, permissions, rawRefreshToken, tenant.getSessionEpoch());
         });
 
         String accessToken = jwtService.issueAccessToken(
@@ -195,7 +197,8 @@ public class AuthService {
                 user.tenantId(),
                 user.email(),
                 session.roles(),
-                session.permissions());
+                session.permissions(),
+                session.sessionEpoch());
 
         loginAttemptService.recordSuccess(email, ipAddress);
 
@@ -283,7 +286,8 @@ public class AuthService {
                     tenantUser.getTenantId(),
                     tenantUser.getEmail(),
                     roles,
-                    permissions);
+                    permissions,
+                    tenant.getSessionEpoch());
             RefreshResponse response = new RefreshResponse(
                     accessToken, jwtService.getAccessTtlSeconds());
             return RotationOutcome.success(new RefreshResult(
@@ -683,7 +687,7 @@ public class AuthService {
         List<String> roles = List.of(PLATFORM_ADMIN_ROLE);
         List<String> permissions = List.of();
         String accessToken = jwtService.issueAccessToken(
-                user.getPlatformUserId(), null, user.getEmail(), roles, permissions);
+                user.getPlatformUserId(), null, user.getEmail(), roles, permissions, 0L);
         loginAttemptService.recordSuccess(email, ipAddress);
         auditService.recordAuthEvent(null, user.getPlatformUserId(),
                 "AUTH_LOGIN_SUCCESS", "AUTH", user.getPlatformUserId(),
@@ -819,7 +823,8 @@ public class AuthService {
     private record TenantSession(
             List<String> roles,
             List<String> permissions,
-            String rawRefreshToken) {
+            String rawRefreshToken,
+            long sessionEpoch) {
     }
 
     private record PasswordResetDispatch(TenantUser user, String rawToken) {
