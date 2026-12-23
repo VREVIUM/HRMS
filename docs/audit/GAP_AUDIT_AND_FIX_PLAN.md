@@ -1532,7 +1532,7 @@ Baseline Playwright new gap: **GAP-PW-01** (stale dashboard smoke selector; fixe
 | GAP-M1-03 | TODO | — | — | Change own password |
 | GAP-M1-04 | TODO | — | — | Session/device list and revoke |
 | GAP-M1-05 | TODO | — | — | Custom role/permission write |
-| GAP-M1-06 | TODO | — | — | Rate-limit all auth POSTs |
+| GAP-M1-06 | DONE | `e1021a4` | `RateLimitFilterTest` 7 pass; `AuthRateLimitIT` 2 pass; `LoginPage.test.tsx` 5 pass | Every auth POST path has per-IP limit + `429 RATE_LIMITED` + `Retry-After`; login page shows retry hint |
 | GAP-M2-01 | DONE | `a4a5b57` | `TenantSuspendIT` 1 pass; `AuthFlowIT` 16 pass | V96 adds `tenant_tenants.session_epoch`, bumped on status change; tenant JWT carries `session_epoch`; filter returns 401 `TOKEN_REVOKED` on stale epoch or inactive tenant; other tenants unaffected |
 | GAP-M2-02 | TODO | — | — | Platform-admin plan change, no payment provider |
 | GAP-M2-03 | TODO | — | — | Stop advertising API_ACCESS/API_CALLS_PER_MONTH/ADVANCED_REPORTS; enforce/sync plan features |
