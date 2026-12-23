@@ -248,10 +248,11 @@ public class LeavePolicyService {
             UUID establishmentTypeId,
             String state,
             LocalDate onDate) {
-        return policyRepository.findApplicable(
-                        leaveTypeId, workLocationId, employeeCategoryId,
-                        establishmentTypeId, state, onDate)
+        return policyRepository.findApplicable(leaveTypeId, onDate)
                 .stream()
+                .filter(policy -> matchesScope(
+                        policy, workLocationId, employeeCategoryId,
+                        establishmentTypeId, state))
                 .sorted((left, right) -> {
                     int score = Integer.compare(specificity(right), specificity(left));
                     if (score != 0) {
@@ -268,6 +269,22 @@ public class LeavePolicyService {
                 })
                 .findFirst()
                 .orElseThrow(LeaveValidation::leavePolicyMissing);
+    }
+
+    private static boolean matchesScope(
+            LeavePolicy policy,
+            UUID workLocationId,
+            UUID employeeCategoryId,
+            UUID establishmentTypeId,
+            String state) {
+        return (policy.getApplicableWorkLocationId() == null
+                    || policy.getApplicableWorkLocationId().equals(workLocationId))
+                && (policy.getApplicableEmployeeCategoryId() == null
+                    || policy.getApplicableEmployeeCategoryId().equals(employeeCategoryId))
+                && (policy.getApplicableEstablishmentTypeId() == null
+                    || policy.getApplicableEstablishmentTypeId().equals(establishmentTypeId))
+                && (policy.getApplicableState() == null
+                    || policy.getApplicableState().equals(state));
     }
 
     private static int specificity(LeavePolicy policy) {

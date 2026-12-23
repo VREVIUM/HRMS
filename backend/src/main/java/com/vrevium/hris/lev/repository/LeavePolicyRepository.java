@@ -43,26 +43,32 @@ public interface LeavePolicyRepository extends JpaRepository<LeavePolicy, UUID> 
               and p.isActive = true
               and p.effectiveFrom <= :onDate
               and (p.effectiveTo is null or p.effectiveTo >= :onDate)
-              and (p.applicableWorkLocationId is null
-                   or (:workLocationId is not null
-                       and p.applicableWorkLocationId = :workLocationId))
-              and (p.applicableEmployeeCategoryId is null
-                   or (:employeeCategoryId is not null
-                       and p.applicableEmployeeCategoryId = :employeeCategoryId))
-              and (p.applicableEstablishmentTypeId is null
-                   or (:establishmentTypeId is not null
-                       and p.applicableEstablishmentTypeId = :establishmentTypeId))
-              and (p.applicableState is null
-                   or (:state is not null and p.applicableState = :state))
             order by p.effectiveFrom desc, p.createdAt desc
             """)
     List<LeavePolicy> findApplicable(
             @Param("leaveTypeId") UUID leaveTypeId,
-            @Param("workLocationId") UUID workLocationId,
-            @Param("employeeCategoryId") UUID employeeCategoryId,
-            @Param("establishmentTypeId") UUID establishmentTypeId,
-            @Param("state") String state,
             @Param("onDate") LocalDate onDate);
+
+    default List<LeavePolicy> findApplicable(
+            UUID leaveTypeId,
+            UUID workLocationId,
+            UUID employeeCategoryId,
+            UUID establishmentTypeId,
+            String state,
+            LocalDate onDate) {
+        return findApplicable(leaveTypeId, onDate).stream()
+                .filter(policy -> (policy.getApplicableWorkLocationId() == null
+                            || policy.getApplicableWorkLocationId().equals(workLocationId))
+                        && (policy.getApplicableEmployeeCategoryId() == null
+                            || policy.getApplicableEmployeeCategoryId()
+                                    .equals(employeeCategoryId))
+                        && (policy.getApplicableEstablishmentTypeId() == null
+                            || policy.getApplicableEstablishmentTypeId()
+                                    .equals(establishmentTypeId))
+                        && (policy.getApplicableState() == null
+                            || policy.getApplicableState().equals(state)))
+                .toList();
+    }
 
     @Query("""
             select p from LeavePolicy p
