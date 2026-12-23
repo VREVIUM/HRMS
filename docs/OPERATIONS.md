@@ -329,6 +329,14 @@ and all later migrations complete.
 | `/api/v1/auth/login` | 10 requests / 60 seconds |
 | `/api/v1/auth/forgot-password` | 5 requests / 300 seconds |
 | `/api/v1/auth/register` | 3 requests / 3600 seconds |
+| `/api/v1/auth/reset-password` | 5 requests / 900 seconds |
+| `/api/v1/auth/verify-email` | 10 requests / 60 seconds |
+| `/api/v1/auth/resend-verification` | 2 requests / 300 seconds |
+| `/api/v1/auth/unlock` | 10 requests / 60 seconds |
+| `/api/v1/auth/refresh` | 60 requests / 60 seconds |
+| `/api/v1/auth/onboarding` | 10 requests / 60 seconds |
+| `/api/v1/auth/change-password` | 5 requests / 900 seconds |
+| `/api/v1/auth/logout` | 30 requests / 60 seconds |
 
 The limiter is per application instance (SEC-003). A multi-instance deployment
 must add an equivalent limit at the proxy or a shared store before the second

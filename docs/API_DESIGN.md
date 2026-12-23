@@ -198,6 +198,14 @@ and are not epoch-checked.
 | POST | `/api/v1/auth/forgot-password` | Public | `202 Accepted` |
 | POST | `/api/v1/auth/reset-password` | Public (token in body) | `204 No Content` |
 
+Authentication rate limits (GAP-M1-06) apply per client IP to every auth POST
+path. A blocked request returns `429` with the `RATE_LIMITED` error envelope and
+a `Retry-After` header in seconds: login 10/60 s, forgot-password 5/300 s,
+register 3/3600 s, reset-password 5/900 s, verify-email 10/60 s,
+resend-verification 2/300 s, unlock 10/60 s, refresh 60/60 s, onboarding
+10/60 s, logout 30/60 s. The existing per-address resend cooldown still runs in
+`AuthService`. Clients show the retry hint from `Retry-After`.
+
 Public paths are limited to registration, login, refresh, forgot-password,
 reset-password, verify-email, resend-verification, `/api/v1/health`,
 `/actuator/health`, and (dev

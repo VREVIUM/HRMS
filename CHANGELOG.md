@@ -163,6 +163,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Rate limits on all auth POST endpoints (GAP-M1-06):** reset-password,
+  verify-email, resend-verification, unlock, refresh, onboarding,
+  change-password and logout now share the per-IP rate-limit filter with
+  login, forgot-password and register. Blocked requests return `429` with
+  `RATE_LIMITED` and `Retry-After`; the login page shows the retry hint.
 - **Immediate access-token invalidation on tenant suspend (GAP-M2-01):** V96
   adds `session_epoch` to `vrmhr_tenant.tenant_tenants`, tenant access tokens
   include it as a claim, and requests with a stale epoch or an inactive tenant

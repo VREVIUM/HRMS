@@ -1,3 +1,4 @@
+import { AxiosError, AxiosHeaders } from 'axios'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -81,6 +82,28 @@ describe('LoginPage', () => {
       expect(login).toHaveBeenCalledWith('asha@acme.example', 'StrongPass#2026')
       expect(screen.getByText('Dashboard page')).toBeInTheDocument()
     })
+  })
+
+  it('shows a retry hint when login is rate limited', async () => {
+    const user = userEvent.setup()
+    login.mockRejectedValue(
+      new AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
+        data: { code: 'RATE_LIMITED', message: 'Too many requests. Retry later.' },
+        status: 429,
+        statusText: 'Too Many Requests',
+        headers: { 'retry-after': '30' },
+        config: { headers: new AxiosHeaders() },
+      })
+    )
+    renderLogin()
+
+    await user.type(screen.getByLabelText('Email Address'), 'asha@acme.example')
+    await user.type(screen.getByLabelText('Password'), 'StrongPass#2026')
+    await user.click(screen.getByRole('button', { name: 'Sign In' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Too many requests. Try again in 30 seconds.'
+    )
   })
 
   it('shows the backend error message when login fails', async () => {

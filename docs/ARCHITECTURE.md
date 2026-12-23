@@ -724,9 +724,12 @@ the production CSP would break the dev server.
 
 ### Rate limiting
 
-`RateLimitFilter` applies per-IP fixed windows to the three public auth
-endpoints: login 10 requests per 60 seconds, forgot-password 5 per 300 seconds,
-and registration 3 per 3600 seconds. A blocked request returns `429` with a
+`RateLimitFilter` applies per-IP fixed windows to every authentication POST
+endpoint: login 10 requests per 60 seconds, forgot-password 5 per 300 seconds,
+register 3 per 3600 seconds, reset-password 5 per 900 seconds, verify-email 10
+per 60 seconds, resend-verification 2 per 300 seconds, unlock 10 per 60 seconds,
+refresh 60 per 60 seconds, onboarding 10 per 60 seconds, change-password 5 per
+900 seconds, and logout 30 per 60 seconds (GAP-M1-06). A blocked request returns `429` with a
 `Retry-After` header and a `RATE_LIMITED` error body. The client key is the
 socket peer address. `X-Forwarded-For` is parsed only when the peer is listed in
 `RATE_LIMIT_TRUSTED_PROXIES`, and then the right-most untrusted hop is used
