@@ -1749,3 +1749,16 @@ with `employee_id`, `requested_by`, `requested_for_self`, `format` (`JSON` or
 `INSERT` and `UPDATE` grants (download counters only). V101 appends
 `PERSONAL_DATA_EXPORT_REQUESTED`, `PERSONAL_DATA_EXPORT_COMPLETED` and
 `PERSONAL_DATA_EXPORT_DOWNLOADED` to the audit action whitelist.
+
+### V102 - Privacy erasure requests and decisions (GAP-M10-03)
+
+`vrmhr_priv.priv_erasure_requests` stores tenant-scoped erasure requests
+(employee, requester, self flag, reason, status `REQUESTED`/`APPROVED`/
+`REJECTED`/`COMPLETED`, legal hold fields, reviewer, executor and completion
+report) with a partial unique index preventing duplicate open requests per
+employee. `vrmhr_priv.priv_erasure_decisions` records every approve/reject
+decision. Both tables enable and force tenant-scoped RLS; requests allow
+`SELECT, INSERT, UPDATE` and decisions are append-only with `SELECT, INSERT`
+grants. V102 seeds `PRIVACY_ERASURE_MANAGE` for `TENANT_ADMIN` and `HR_ADMIN`
+and appends `ERASURE_REQUESTED`, `ERASURE_APPROVED`, `ERASURE_REJECTED` and
+`ERASURE_COMPLETED` to the audit action whitelist.

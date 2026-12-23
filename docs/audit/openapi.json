@@ -1446,6 +1446,21 @@
         },
         "type" : "object"
       },
+      "CreateErasureRequest" : {
+        "properties" : {
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "reason" : {
+            "maxLength" : 2000,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
       "CurrencyResponse" : {
         "properties" : {
           "decimalDigits" : {
@@ -2641,6 +2656,143 @@
           }
         },
         "required" : [ "effectiveTo" ],
+        "type" : "object"
+      },
+      "ErasureDecisionRequest" : {
+        "properties" : {
+          "legalHold" : {
+            "type" : "boolean"
+          },
+          "legalHoldReason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "remarks" : {
+            "maxLength" : 2000,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ErasureDecisionResponse" : {
+        "properties" : {
+          "actorUserId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "decidedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "decision" : {
+            "type" : "string"
+          },
+          "decisionId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "legalHold" : {
+            "type" : "boolean"
+          },
+          "legalHoldReason" : {
+            "type" : "string"
+          },
+          "remarks" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ErasureDryRunResponse" : {
+        "properties" : {
+          "anonymisationPlan" : {
+            "additionalProperties" : {
+              "format" : "int32",
+              "type" : "integer"
+            },
+            "type" : "object"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "requestId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "retainedExceptions" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "ErasureRequestResponse" : {
+        "properties" : {
+          "completionReport" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "decisionRemarks" : {
+            "type" : "string"
+          },
+          "decisions" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ErasureDecisionResponse"
+            },
+            "type" : "array"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "executedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "executedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "legalHold" : {
+            "type" : "boolean"
+          },
+          "legalHoldReason" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "requestId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "requestedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "requestedForSelf" : {
+            "type" : "boolean"
+          },
+          "reviewedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "reviewedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
         "type" : "object"
       },
       "ExitRequest" : {
@@ -8112,7 +8264,7 @@
   "paths" : {
     "/api/v1/attendance" : {
       "get" : {
-        "operationId" : "list_28",
+        "operationId" : "list_29",
         "parameters" : [ {
           "in" : "query",
           "name" : "from",
@@ -8276,7 +8428,7 @@
     },
     "/api/v1/attendance/holidays" : {
       "get" : {
-        "operationId" : "list_31",
+        "operationId" : "list_32",
         "parameters" : [ {
           "in" : "query",
           "name" : "from",
@@ -8320,7 +8472,7 @@
         "tags" : [ "attendance-holiday-controller" ]
       },
       "post" : {
-        "operationId" : "create_25",
+        "operationId" : "create_26",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -8438,7 +8590,7 @@
     },
     "/api/v1/attendance/missing-punches" : {
       "get" : {
-        "operationId" : "list_37",
+        "operationId" : "list_38",
         "parameters" : [ {
           "in" : "query",
           "name" : "from",
@@ -8528,7 +8680,7 @@
     },
     "/api/v1/attendance/overtime" : {
       "get" : {
-        "operationId" : "list_36",
+        "operationId" : "list_37",
         "parameters" : [ {
           "in" : "query",
           "name" : "employeeId",
@@ -8581,7 +8733,7 @@
     },
     "/api/v1/attendance/overtime/{overtimeEntryId}/approve" : {
       "post" : {
-        "operationId" : "approve_4",
+        "operationId" : "approve_5",
         "parameters" : [ {
           "in" : "path",
           "name" : "overtimeEntryId",
@@ -8617,7 +8769,7 @@
     },
     "/api/v1/attendance/overtime/{overtimeEntryId}/reject" : {
       "post" : {
-        "operationId" : "reject_4",
+        "operationId" : "reject_5",
         "parameters" : [ {
           "in" : "path",
           "name" : "overtimeEntryId",
@@ -8653,7 +8805,7 @@
     },
     "/api/v1/attendance/period-locks" : {
       "get" : {
-        "operationId" : "list_30",
+        "operationId" : "list_31",
         "parameters" : [ {
           "in" : "query",
           "name" : "year",
@@ -8824,7 +8976,7 @@
     },
     "/api/v1/attendance/regularization" : {
       "get" : {
-        "operationId" : "list_29",
+        "operationId" : "list_30",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -8890,7 +9042,7 @@
         "tags" : [ "attendance-regularization-controller" ]
       },
       "post" : {
-        "operationId" : "create_24",
+        "operationId" : "create_25",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -8939,7 +9091,7 @@
     },
     "/api/v1/attendance/regularization/{requestId}" : {
       "get" : {
-        "operationId" : "get_19",
+        "operationId" : "get_20",
         "parameters" : [ {
           "in" : "path",
           "name" : "requestId",
@@ -8966,7 +9118,7 @@
     },
     "/api/v1/attendance/regularization/{requestId}/approve" : {
       "post" : {
-        "operationId" : "approve_3",
+        "operationId" : "approve_4",
         "parameters" : [ {
           "in" : "path",
           "name" : "requestId",
@@ -9029,7 +9181,7 @@
     },
     "/api/v1/attendance/regularization/{requestId}/reject" : {
       "post" : {
-        "operationId" : "reject_3",
+        "operationId" : "reject_4",
         "parameters" : [ {
           "in" : "path",
           "name" : "requestId",
@@ -9848,7 +10000,7 @@
     },
     "/api/v1/employees" : {
       "get" : {
-        "operationId" : "list_18",
+        "operationId" : "list_19",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -9943,7 +10095,7 @@
         "tags" : [ "employee-controller" ]
       },
       "post" : {
-        "operationId" : "create_16",
+        "operationId" : "create_17",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -10090,7 +10242,7 @@
     },
     "/api/v1/employees/{employeeId}/addresses" : {
       "get" : {
-        "operationId" : "list_27",
+        "operationId" : "list_28",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -10118,7 +10270,7 @@
         "tags" : [ "employee-address-controller" ]
       },
       "post" : {
-        "operationId" : "create_23",
+        "operationId" : "create_24",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -10226,7 +10378,7 @@
     },
     "/api/v1/employees/{employeeId}/bank-accounts" : {
       "get" : {
-        "operationId" : "list_26",
+        "operationId" : "list_27",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -10254,7 +10406,7 @@
         "tags" : [ "employee-bank-account-controller" ]
       },
       "post" : {
-        "operationId" : "create_22",
+        "operationId" : "create_23",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -10397,7 +10549,7 @@
     },
     "/api/v1/employees/{employeeId}/contacts" : {
       "get" : {
-        "operationId" : "list_25",
+        "operationId" : "list_26",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -10425,7 +10577,7 @@
         "tags" : [ "employee-contact-controller" ]
       },
       "post" : {
-        "operationId" : "create_21",
+        "operationId" : "create_22",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -10690,7 +10842,7 @@
     },
     "/api/v1/employees/{employeeId}/documents" : {
       "get" : {
-        "operationId" : "list_24",
+        "operationId" : "list_25",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -10718,7 +10870,7 @@
         "tags" : [ "employee-document-controller" ]
       },
       "post" : {
-        "operationId" : "create_20",
+        "operationId" : "create_21",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -10826,7 +10978,7 @@
     },
     "/api/v1/employees/{employeeId}/education" : {
       "get" : {
-        "operationId" : "list_23",
+        "operationId" : "list_24",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -10854,7 +11006,7 @@
         "tags" : [ "employee-education-controller" ]
       },
       "post" : {
-        "operationId" : "create_19",
+        "operationId" : "create_20",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -11126,7 +11278,7 @@
     },
     "/api/v1/employees/{employeeId}/family" : {
       "get" : {
-        "operationId" : "list_22",
+        "operationId" : "list_23",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -11154,7 +11306,7 @@
         "tags" : [ "employee-family-controller" ]
       },
       "post" : {
-        "operationId" : "create_18",
+        "operationId" : "create_19",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -11298,7 +11450,7 @@
     },
     "/api/v1/employees/{employeeId}/history" : {
       "get" : {
-        "operationId" : "list_35",
+        "operationId" : "list_36",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -11328,7 +11480,7 @@
     },
     "/api/v1/employees/{employeeId}/lifecycle-events" : {
       "get" : {
-        "operationId" : "list_21",
+        "operationId" : "list_22",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -11456,7 +11608,7 @@
     },
     "/api/v1/employees/{employeeId}/shift-assignments" : {
       "get" : {
-        "operationId" : "list_20",
+        "operationId" : "list_21",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -11638,7 +11790,7 @@
     },
     "/api/v1/employees/{employeeId}/statutory-ids" : {
       "get" : {
-        "operationId" : "list_19",
+        "operationId" : "list_20",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -11666,7 +11818,7 @@
         "tags" : [ "employee-statutory-id-controller" ]
       },
       "post" : {
-        "operationId" : "create_17",
+        "operationId" : "create_18",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -11830,7 +11982,7 @@
     },
     "/api/v1/leave/balances" : {
       "get" : {
-        "operationId" : "list_34",
+        "operationId" : "list_35",
         "parameters" : [ {
           "in" : "query",
           "name" : "year",
@@ -11934,7 +12086,7 @@
     },
     "/api/v1/leave/balances/{leaveBalanceId}" : {
       "get" : {
-        "operationId" : "get_18",
+        "operationId" : "get_19",
         "parameters" : [ {
           "in" : "path",
           "name" : "leaveBalanceId",
@@ -12028,7 +12180,7 @@
     },
     "/api/v1/leave/encashment" : {
       "get" : {
-        "operationId" : "list_17",
+        "operationId" : "list_18",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -12063,7 +12215,7 @@
         "tags" : [ "leave-encashment-controller" ]
       },
       "post" : {
-        "operationId" : "create_15",
+        "operationId" : "create_16",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -12175,7 +12327,7 @@
     },
     "/api/v1/leave/encashment/{encashmentRequestId}/approve" : {
       "post" : {
-        "operationId" : "approve_2",
+        "operationId" : "approve_3",
         "parameters" : [ {
           "in" : "path",
           "name" : "encashmentRequestId",
@@ -12211,7 +12363,7 @@
     },
     "/api/v1/leave/encashment/{encashmentRequestId}/reject" : {
       "post" : {
-        "operationId" : "reject_2",
+        "operationId" : "reject_3",
         "parameters" : [ {
           "in" : "path",
           "name" : "encashmentRequestId",
@@ -12247,7 +12399,7 @@
     },
     "/api/v1/leave/policies" : {
       "get" : {
-        "operationId" : "list_16",
+        "operationId" : "list_17",
         "parameters" : [ {
           "in" : "query",
           "name" : "leaveTypeId",
@@ -12283,7 +12435,7 @@
         "tags" : [ "leave-policy-controller" ]
       },
       "post" : {
-        "operationId" : "create_14",
+        "operationId" : "create_15",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -12475,7 +12627,7 @@
     },
     "/api/v1/leave/requests" : {
       "get" : {
-        "operationId" : "list_15",
+        "operationId" : "list_16",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -12649,7 +12801,7 @@
     },
     "/api/v1/leave/requests/{requestId}" : {
       "get" : {
-        "operationId" : "get_17",
+        "operationId" : "get_18",
         "parameters" : [ {
           "in" : "path",
           "name" : "requestId",
@@ -12676,7 +12828,7 @@
     },
     "/api/v1/leave/requests/{requestId}/approve" : {
       "post" : {
-        "operationId" : "approve_1",
+        "operationId" : "approve_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "requestId",
@@ -12748,7 +12900,7 @@
     },
     "/api/v1/leave/requests/{requestId}/reject" : {
       "post" : {
-        "operationId" : "reject_1",
+        "operationId" : "reject_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "requestId",
@@ -12784,7 +12936,7 @@
     },
     "/api/v1/leave/types" : {
       "get" : {
-        "operationId" : "list_14",
+        "operationId" : "list_15",
         "parameters" : [ {
           "in" : "query",
           "name" : "activeOnly",
@@ -12812,7 +12964,7 @@
         "tags" : [ "leave-type-controller" ]
       },
       "post" : {
-        "operationId" : "create_13",
+        "operationId" : "create_14",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -13021,7 +13173,7 @@
     },
     "/api/v1/notifications" : {
       "get" : {
-        "operationId" : "list_33",
+        "operationId" : "list_34",
         "parameters" : [ {
           "in" : "query",
           "name" : "unreadOnly",
@@ -13128,7 +13280,7 @@
     },
     "/api/v1/org/branches" : {
       "get" : {
-        "operationId" : "list_13",
+        "operationId" : "list_14",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -13184,7 +13336,7 @@
         "tags" : [ "branch-controller" ]
       },
       "post" : {
-        "operationId" : "create_12",
+        "operationId" : "create_13",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -13359,7 +13511,7 @@
     },
     "/api/v1/org/cost-centers" : {
       "get" : {
-        "operationId" : "list_12",
+        "operationId" : "list_13",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -13415,7 +13567,7 @@
         "tags" : [ "cost-center-controller" ]
       },
       "post" : {
-        "operationId" : "create_11",
+        "operationId" : "create_12",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -13560,7 +13712,7 @@
     },
     "/api/v1/org/departments" : {
       "get" : {
-        "operationId" : "list_11",
+        "operationId" : "list_12",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -13616,7 +13768,7 @@
         "tags" : [ "department-controller" ]
       },
       "post" : {
-        "operationId" : "create_10",
+        "operationId" : "create_11",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -13761,7 +13913,7 @@
     },
     "/api/v1/org/designations" : {
       "get" : {
-        "operationId" : "list_10",
+        "operationId" : "list_11",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -13817,7 +13969,7 @@
         "tags" : [ "designation-controller" ]
       },
       "post" : {
-        "operationId" : "create_9",
+        "operationId" : "create_10",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -13962,7 +14114,7 @@
     },
     "/api/v1/org/divisions" : {
       "get" : {
-        "operationId" : "list_9",
+        "operationId" : "list_10",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -14018,7 +14170,7 @@
         "tags" : [ "division-controller" ]
       },
       "post" : {
-        "operationId" : "create_8",
+        "operationId" : "create_9",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -14163,7 +14315,7 @@
     },
     "/api/v1/org/employment-types" : {
       "get" : {
-        "operationId" : "list_8",
+        "operationId" : "list_9",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -14219,7 +14371,7 @@
         "tags" : [ "employment-type-controller" ]
       },
       "post" : {
-        "operationId" : "create_7",
+        "operationId" : "create_8",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -14386,7 +14538,7 @@
     },
     "/api/v1/org/job-grades" : {
       "get" : {
-        "operationId" : "list_7",
+        "operationId" : "list_8",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -14442,7 +14594,7 @@
         "tags" : [ "job-grade-controller" ]
       },
       "post" : {
-        "operationId" : "create_6",
+        "operationId" : "create_7",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -14587,7 +14739,7 @@
     },
     "/api/v1/org/positions" : {
       "get" : {
-        "operationId" : "list_6",
+        "operationId" : "list_7",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -14658,7 +14810,7 @@
         "tags" : [ "position-controller" ]
       },
       "post" : {
-        "operationId" : "create_5",
+        "operationId" : "create_6",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -14847,7 +14999,7 @@
     },
     "/api/v1/org/teams" : {
       "get" : {
-        "operationId" : "list_5",
+        "operationId" : "list_6",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -14911,7 +15063,7 @@
         "tags" : [ "team-controller" ]
       },
       "post" : {
-        "operationId" : "create_4",
+        "operationId" : "create_5",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -15149,7 +15301,7 @@
     },
     "/api/v1/org/work-locations" : {
       "get" : {
-        "operationId" : "list_4",
+        "operationId" : "list_5",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -15213,7 +15365,7 @@
         "tags" : [ "work-location-controller" ]
       },
       "post" : {
-        "operationId" : "create_3",
+        "operationId" : "create_4",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -16985,6 +17137,206 @@
         "tags" : [ "privacy-controller" ]
       }
     },
+    "/api/v1/privacy/erasure-requests" : {
+      "get" : {
+        "operationId" : "list_4",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/ErasureRequestResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "erasure-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_3",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateErasureRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErasureRequestResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "erasure-controller" ]
+      }
+    },
+    "/api/v1/privacy/erasure-requests/{requestId}" : {
+      "get" : {
+        "operationId" : "get_17",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "requestId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErasureRequestResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "erasure-controller" ]
+      }
+    },
+    "/api/v1/privacy/erasure-requests/{requestId}/approve" : {
+      "post" : {
+        "operationId" : "approve_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "requestId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ErasureDecisionRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErasureRequestResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "erasure-controller" ]
+      }
+    },
+    "/api/v1/privacy/erasure-requests/{requestId}/dry-run" : {
+      "get" : {
+        "operationId" : "dryRun",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "requestId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErasureDryRunResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "erasure-controller" ]
+      }
+    },
+    "/api/v1/privacy/erasure-requests/{requestId}/execute" : {
+      "post" : {
+        "operationId" : "execute",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "requestId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErasureRequestResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "erasure-controller" ]
+      }
+    },
+    "/api/v1/privacy/erasure-requests/{requestId}/reject" : {
+      "post" : {
+        "operationId" : "reject_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "requestId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ErasureDecisionRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErasureRequestResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "erasure-controller" ]
+      }
+    },
     "/api/v1/privacy/notice" : {
       "get" : {
         "operationId" : "currentNotice",
@@ -17964,7 +18316,7 @@
     },
     "/api/v1/tenant/roles" : {
       "get" : {
-        "operationId" : "list_32",
+        "operationId" : "list_33",
         "responses" : {
           "200" : {
             "content" : {

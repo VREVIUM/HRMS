@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Privacy erasure/anonymisation workflow (GAP-M10-03):** data principals can
+  request erasure of their own linked employee record and privacy officers
+  (`PRIVACY_ERASURE_MANAGE`) can request, approve, reject, dry-run and execute
+  erasure requests. Requesters cannot approve their own request; legal holds
+  block execution; execution is disabled by default per owner decision 4.
+  Execution irreversibly anonymises names/contact/address/document/attendance
+  notes/leave reasons while preserving ids, aggregates, masked bank/statutory
+  rows, append-only consent evidence and audit references, and stores a
+  completion report. Audits `ERASURE_REQUESTED/APPROVED/REJECTED/COMPLETED`.
+  New `/dashboard/privacy/erasure` page and sidebar link.
 - **Personal-data access/export package (GAP-M10-02):** employees can create a
   self export and HR (`EMPLOYEE_READ`) can create an export for an employee.
   The package covers profile, addresses, contacts, education, family, document

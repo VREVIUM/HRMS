@@ -99,6 +99,10 @@ const PrivacyNoticePage = lazyPage(
   () => import('../modules/privacy/PrivacyNoticePage'),
   'PrivacyNoticePage',
 )
+const ErasureRequestsPage = lazyPage(
+  () => import('../modules/privacy/ErasureRequestsPage'),
+  'ErasureRequestsPage',
+)
 const MyTeamPage = lazyPage(() => import('../modules/employees/MyTeamPage'), 'MyTeamPage')
 const ShiftsPage = lazyPage(() => import('../modules/shifts/ShiftsPage'), 'ShiftsPage')
 const ShiftFormPage = lazyPage(() => import('../modules/shifts/ShiftFormPage'), 'ShiftFormPage')
@@ -347,6 +351,10 @@ export const router = createBrowserRouter([
           {
             path: 'privacy',
             element: <PrivacyNoticePage />,
+          },
+          {
+            path: 'privacy/erasure',
+            element: <ErasureRequestsPage />,
           },
           {
             path: 'my-team',

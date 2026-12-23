@@ -3168,3 +3168,25 @@ Creating an export writes `PERSONAL_DATA_EXPORT_REQUESTED` and
 `PERSONAL_DATA_EXPORT_READY` in-app notification. Artefacts live in
 `vrmhr_priv.priv_data_exports` with tenant-scoped RLS and 24-hour expiry.
 
+### Privacy erasure workflow (V102, GAP-M10-03)
+
+Controlled erasure/anonymisation workflow with approval separated from the
+requester, legal-hold blocking and execution disabled by default
+(`app.privacy.erasure.execution-enabled=false`, owner decision 4).
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/privacy/erasure-requests` | Authenticated tenant user (self) or `PRIVACY_ERASURE_MANAGE` with `employeeId` | Body `{ reason, employeeId? }`. Self requests resolve the linked employee; HR requests need `employeeId`. Creates a `REQUESTED` request (`201 Created`), audits `ERASURE_REQUESTED` and notifies approvers. Duplicate open requests return `409 ERASURE_REQUEST_ALREADY_OPEN`. |
+| `GET` | `/api/v1/privacy/erasure-requests` | Authenticated tenant user | Privacy officers see all tenant requests; others see only their own submissions. |
+| `GET` | `/api/v1/privacy/erasure-requests/{id}` | Requester or `PRIVACY_ERASURE_MANAGE` | Request detail with decision timeline and completion report. |
+| `POST` | `/api/v1/privacy/erasure-requests/{id}/approve` | `PRIVACY_ERASURE_MANAGE` | Body `{ remarks?, legalHold?, legalHoldReason? }`. Requester cannot review their own request (`403 SELF_APPROVAL_FORBIDDEN`); audits `ERASURE_APPROVED`. |
+| `POST` | `/api/v1/privacy/erasure-requests/{id}/reject` | `PRIVACY_ERASURE_MANAGE` | Body `{ remarks? }`. Audits `ERASURE_REJECTED`. |
+| `POST` | `/api/v1/privacy/erasure-requests/{id}/execute` | `PRIVACY_ERASURE_MANAGE` | Requires `APPROVED`, no legal hold and execution enabled. Anonymises personal fields, preserves ids/aggregates, masked bank/statutory rows, consent evidence and audit references, writes the completion report and audits `ERASURE_COMPLETED`. Returns `409 ERASURE_EXECUTION_DISABLED` by default, `409 ERASURE_NOT_APPROVED` or `409 LEGAL_HOLD_ACTIVE` when blocked. |
+| `GET` | `/api/v1/privacy/erasure-requests/{id}/dry-run` | `PRIVACY_ERASURE_MANAGE` | Preview counts per anonymisation section and retained exceptions without changing data. |
+
+V102 adds the `PRIVACY_ERASURE_MANAGE` permission (seeded for `TENANT_ADMIN`
+and `HR_ADMIN`), tenant-scoped RLS tables `vrmhr_priv.priv_erasure_requests` and
+`vrmhr_priv.priv_erasure_decisions`, and audit actions `ERASURE_REQUESTED`,
+`ERASURE_APPROVED`, `ERASURE_REJECTED` and `ERASURE_COMPLETED`.
+
+

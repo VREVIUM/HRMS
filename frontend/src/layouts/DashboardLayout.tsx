@@ -158,6 +158,13 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         end: false,
         icon: ShieldCheck,
       },
+      {
+        name: 'Erasure Requests',
+        iconClassName: 'text-rose-400',
+        href: '/dashboard/privacy/erasure',
+        end: false,
+        icon: ShieldCheck,
+      },
     ],
   },
   {
