@@ -45,21 +45,28 @@ and common incidents.
 
 ## Scheduled jobs
 
-Three tenant jobs exist:
+Nine tenant job types exist (constraint `ck_sys_job_runs_job_name`, latest
+updated by V104):
 
 | Job | Default cron (tenant-local) | Purpose |
 |-----|-----------------------------|---------|
 | `AUTO_ABSENT_MARKER` | `0 15 2 * * *` | Mark overdue unmarked working days absent |
 | `LEAVE_ACCRUAL` | `0 30 2 1 * *` | Post the period accrual for accrual policies |
 | `AUDIT_RETENTION` | `0 0 3 * * *` | Delete the tenant's audit events older than the retention window |
+| `DATA_RETENTION` | `0 30 3 * * *` | Run the configured retention purge (dry-run by default) |
+| `BREACH_DEADLINE_REMINDER` | `0 0 8 * * *` | Remind security contacts of approaching breach deadlines |
+| `LEAVE_CARRY_FORWARD` | `0 45 2 1 1 *` | Post year-end leave carry-forward and lapse |
+| `OVERTIME_CALCULATION` | `0 10 1 * * *` | Derive overtime entries from attendance records |
+| `MISSING_PUNCH_DETECTION` | `0 5 1 * * *` | Flag missing check-in/check-out days for review |
+| `NOTIFICATION_RETRY` | `0 */15 * * * *` | Retry due email/notification outbox deliveries |
 
 Dispatch is disabled by default (`SCHEDULER_ENABLED=false`). Enable it only
 after a verified backup and restore drill. Each run writes a `sys_job_runs` row
 per tenant; a failure is terminal for that row and does not stop other tenants.
 
 Manual trigger (tenant administrator/HR with `SCHEDULER_JOB_RUN`; the
-destructive `AUDIT_RETENTION` job additionally requires `AUDIT_RETENTION_RUN`,
-granted to `TENANT_ADMIN` only):
+destructive `AUDIT_RETENTION` and `DATA_RETENTION` jobs additionally require
+`AUDIT_RETENTION_RUN`, granted to `TENANT_ADMIN` only):
 
 ```bash
 curl -X POST https://hris.example.com/api/v1/scheduler/jobs/AUTO_ABSENT_MARKER/run \
@@ -162,7 +169,8 @@ live database. Verify:
 ```sql
 SELECT count(*) FROM vrmhr_tenant.tenant_users;
 SELECT count(*) FROM vrmhr_audit.audit_events;
-SELECT max(version::int) FROM flyway_schema_history WHERE success;
+SELECT version FROM flyway_schema_history WHERE success
+ORDER BY installed_rank DESC LIMIT 1;
 ```
 
 Record the drill date, dump name, duration, and row counts. Enable the scheduler
@@ -172,7 +180,9 @@ only after a drill passes.
 
 This transcript was produced locally against PostgreSQL 17.12 in Docker
 (`postgres:17`, host port `55432`). The application ran with its normal
-default profile, so Flyway applied V1–V30 before any data was written.
+default profile, so Flyway applied the then-current 30 migrations before any
+data was written (the current head is V106; rerun this drill on the current
+schema before enabling the scheduler).
 
 | Step | Command / check | Result |
 |---|---|---|
@@ -214,9 +224,9 @@ environment, not from this transcript alone:
    scratch database with the verification above.
 2. The restore included the production `flyway_schema_history` at the release's
    version, and the application booted against the restored copy.
-3. The operator has run each job manually for one pilot tenant
-   (`/dashboard/operations` or the curl above) and reviewed the `sys_job_runs`
-   row plus the audit event.
+3. The operator has run each of the nine job types manually for one pilot
+   tenant (`/dashboard/operations` or the curl above) and reviewed the
+   `sys_job_runs` row plus the audit event.
 4. Attendance, leave and audit data look correct for that pilot tenant after
    the run; locked periods, holidays and approved leave were skipped as
    expected.
@@ -227,9 +237,15 @@ Then set the environment variable and restart the API:
 
 ```bash
 SCHEDULER_ENABLED=true
-SCHEDULER_AUTO_ABSENT_CRON="0 15 2 * * *"      # optional override
-SCHEDULER_LEAVE_ACCRUAL_CRON="0 30 2 1 * *"    # optional override
-SCHEDULER_RETENTION_CRON="0 0 3 * * *"         # optional override
+SCHEDULER_AUTO_ABSENT_CRON="0 15 2 * * *"              # optional override
+SCHEDULER_LEAVE_ACCRUAL_CRON="0 30 2 1 * *"            # optional override
+SCHEDULER_RETENTION_CRON="0 0 3 * * *"                 # optional override
+SCHEDULER_DATA_RETENTION_CRON="0 30 3 * * *"           # optional override
+SCHEDULER_BREACH_REMINDER_CRON="0 0 8 * * *"           # optional override
+SCHEDULER_LEAVE_CARRY_FORWARD_CRON="0 45 2 1 1 *"      # optional override
+SCHEDULER_OVERTIME_CALCULATION_CRON="0 10 1 * * *"     # optional override
+SCHEDULER_MISSING_PUNCH_DETECTION_CRON="0 5 1 * * *"   # optional override
+# NOTIFICATION_RETRY uses app.scheduler.notification-retry-cron (default every 15 minutes)
 ```
 
 After the restart, confirm `GET /actuator/health` no longer reports
@@ -242,7 +258,7 @@ needed.
 ## Migration reversal
 
 Flyway Community is forward-only: there are no `U*` undo scripts, and an
-applied migration is never edited (V1–V30). The policy is **expand/contract**
+applied migration is never edited (current chain V1–V106). The policy is **expand/contract**
 with a compensating migration, not a rollback.
 
 1. **Expand** — ship additive DDL only: new tables, new nullable columns, new
@@ -329,6 +345,7 @@ and all later migrations complete.
 | Path | Limit |
 |------|-------|
 | `/api/v1/auth/login` | 10 requests / 60 seconds |
+| `/api/v1/auth/mfa/challenge` | 10 requests / 60 seconds |
 | `/api/v1/auth/forgot-password` | 5 requests / 300 seconds |
 | `/api/v1/auth/register` | 3 requests / 3600 seconds |
 | `/api/v1/auth/reset-password` | 5 requests / 900 seconds |
@@ -337,7 +354,7 @@ and all later migrations complete.
 | `/api/v1/auth/unlock` | 10 requests / 60 seconds |
 | `/api/v1/auth/refresh` | 60 requests / 60 seconds |
 | `/api/v1/auth/onboarding` | 10 requests / 60 seconds |
-| `/api/v1/auth/change-password` | 5 requests / 900 seconds |
+| `/api/v1/auth/change-password` | 5 requests / 900 seconds (route reserved for GAP-M1-03) |
 | `/api/v1/auth/logout` | 30 requests / 60 seconds |
 
 The limiter is per application instance (SEC-003). A multi-instance deployment

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation
 
+- **Release, operations and roadmap docs aligned to current schema (GAP-M12-05):**
+  release checklist, operations runbook, roadmap and development docs now state
+  V1–V106, all nine scheduled job types, all rate-limited auth endpoints and
+  current deferral/source-of-truth links.
 - **README §16 endpoint deviation table (GAP-M11-05):** `docs/API_DESIGN.md`
   now accounts for every README §16 path, including the unimplemented
   `/tenant/settings` proposal, shift-assignment routes and path-variable
