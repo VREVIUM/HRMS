@@ -1580,7 +1580,7 @@ Baseline Playwright new gap: **GAP-PW-01** (stale dashboard smoke selector; fixe
 | GAP-M7-01 | TODO | — | — | Roster calendar + bulk shift assignment |
 | GAP-M7-02 | DEFERRED | — | — | Deferred by owner (split shifts, do not build) |
 | GAP-M7-03 | TODO | — | — | Auto-end shift assignments on termination |
-| GAP-M8-01 | TODO | — | — | Notifications for overtime/missing-punch/shift/rotation/encashment |
+| GAP-M8-01 | DONE | `dc4dfea` | `NotificationCoverageIT` 5 pass; `NotificationsPage.test.tsx` 8 pass; full backend `mvn test` 366 pass; `DuplicateEmailUpgradeIT`, `AuditActionUpgradeIT`, `MigrationConstraintGuardTest` pass; frontend tsc/lint/test/build pass; OpenAPI contract pass; Playwright 31/31 on disposable DB | V109 seeds IN_APP+EMAIL templates for OVERTIME_*, MISSING_PUNCH_*, SHIFT_* (including SHIFT_ASSIGNED EMAIL and SHIFT_ASSIGNMENT_ENDED), SHIFT_ROTATION_* and LEAVE_ENCASHMENT_*; `WorkflowNotifier` wired into `OvertimeService`/`OvertimeCalculationJob`, `MissingPunchDetectionJob`/`MissingPunchService`, `ShiftAssignmentService` (assign/end/auto-close), `ShiftRotationService` and `LeaveEncashmentService` with existing dedupe indexes, recipient rules and module action URLs; `NotificationsPage` labels the new template families; migration-head guards/docs updated to V109 |
 | GAP-M8-02 | TODO | — | — | Unified approvals inbox |
 | GAP-M8-03 | TODO | — | — | User notification preferences |
 | GAP-M8-04 | DEFERRED | — | — | Deferred by owner (noticeboard, do not build) |
