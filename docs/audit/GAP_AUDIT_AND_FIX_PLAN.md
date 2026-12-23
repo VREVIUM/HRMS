@@ -1506,6 +1506,16 @@ Start of remediation: branch `fix/gap-remediation` from `a5c3733` (audit changes
 
 Baseline Playwright new gap: **GAP-PW-01** (stale dashboard smoke selector; fixed before feature work, commit `1a9f2f9`).
 
+
+#### Release gate results
+
+| Release | Check | Command | Result | Evidence |
+|---|---|---|---|---|
+| R0 (P0) | Backend tests | `cd backend && mvn test` | 334 tests run, 333 pass; `DuplicateEmailUpgradeIT` expected migration head 95 and was updated to V99 (`ea5b168`), targeted rerun passes; full log before the fix shows no other failures | `tmp/r0-mvn.log`, `tmp/r0-dupemail.log` |
+| R0 (P0) | Frontend typecheck/lint/test/build | `cd frontend && npx tsc -b && npm run lint && npm test && npm run build` | PASS exit 0 | `tmp/r0-frontend.log` |
+| R0 (P0) | OpenAPI contract | `bash scripts/check-openapi-contract.sh` | PASS exit 0 after MFA snapshot regeneration | `tmp/openapi-mfa.log` |
+| R0 (P0) | Playwright E2E | disposable DB `127.0.0.1:55432`, backend V96-V99 applied | 31/31 passed | `tmp/r0-playwright.log` |
+
 ### 9.2 Owner decisions applied
 
 - Decision 1: Spring Boot 4.2 upgrade on branch `chore/spring-boot-4.2`, alone; fall back to 3.4.2 and mark BLOCKED if not green.
