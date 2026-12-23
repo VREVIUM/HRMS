@@ -1608,3 +1608,33 @@ Baseline Playwright new gap: **GAP-PW-01** (stale dashboard smoke selector; fixe
 | GAP-M12-04 | BLOCKED | — | — | Owner action: provision staging environment |
 | GAP-M12-05 | DONE | `9cd9598`, `d47ae20` | Doc review (no stale V1–V83/V84–V106/V1–V106/V96–V106 references remain in current-state docs; historical drill and phase notes retained); contract script passed | `RELEASE_CHECKLIST.md` reflects branch/gate, V1–V107 head, V107 migration check and nine jobs, all auth rate-limit paths and scheduler preconditions; `docs/OPERATIONS.md` lists all nine jobs with cron/permission notes, current V107 chain, corrected latest-version query and complete rate-limit table; `docs/MASTER_ROADMAP.md` updated to `fix/gap-remediation`, P0/P1 complete with M12-03/M12-04 blocked, V84–V107 and nine jobs; `docs/MASTER_DEVELOPMENT.md` adds current-state/source-of-truth links, V96–V107 S4 row and Phase 16 count caveat; `docs/DEPLOYMENT.md` and `docs/ARCHITECTURE.md` corrected from V83 to V107 head |
 | GAP-PW-01 | DONE | `1a9f2f9` | `npx playwright test e2e/dashboard-smoke.spec.ts` 1 pass (baseline suite 30/31 then fixed) | New gap from baseline Playwright: stale `Pending approvals` selector renamed to `Pending requests` in Batch 5 |
+
+### 9.4 Post-remediation database follow-up: V100-V108 audit-action repair
+
+| Item | Status | Result / Evidence |
+|---|---|---|
+| Root cause | CONFIRMED | V99 `ck_audit_events_action` allowed 155 actions including `AUTH_MFA_ENROLLED`, `AUTH_MFA_VERIFIED`, `AUTH_MFA_DISABLED` and `AUTH_MFA_RESET`. V100 rebuilt the constraint with 154 actions (added 3 privacy actions, dropped the 4 MFA actions); V101-V105 kept the omission; V107 restored all four (176 actions); V108 added 3 bulk-import actions (179 actions). |
+| Reproduction before fix | CONFIRMED | Disposable PostgreSQL 17 on `127.0.0.1:55447`: migrate to V99, insert an `AUTH_MFA_ENROLLED` audit row, migrate latest -> `V100__privacy_notice_and_consent.sql` line 162 failed with SQLSTATE `23514` (`ck_audit_events_action` violated by some row). The new upgrade IT failed the same way before the fix. |
+| Migration fix | DONE | V100-V105 allowlists now preserve every predecessor value plus their own new actions (added the four `AUTH_MFA_*` actions); V107, V108 and all pre-V100 migrations are unchanged. Allowlist counts: V99 155, V100 158, V101 161, V102 165, V103 167, V104 172, V105 176, V107 176, V108 179. |
+| Constraint scan | DONE | Every CHECK drop/re-add through V108 was compared to its predecessor. Post-fix V100-V105 all lost=0 (each gained only its new actions). Remaining historical pre-V100 findings are intentional: V58 replaces `HR`/`SELF` with six source values after migrating rows; V72 drops both source checks in favour of the `sys_punch_types` FK and null-pair checks; V40 re-adds the same currency regex. |
+| Upgrade IT | PASS | `AuditActionUpgradeIT`: at V99 inserts one row for each of the 155 allowed actions, migrates to V108, asserts all 155 rows retained, zero failed `flyway_schema_history` rows, head version `108`, and a new `AUTH_MFA_ENROLLED` insert succeeds. |
+| Recurrence guards | PASS | `MigrationConstraintGuardTest`: fails if any later migration removes an allowed CHECK value without a documented exception (V58/V72 documented); scans main Java sources for `auditService.record*` calls and fails if an emitted action is absent from the final V108 `ck_audit_events_action` allowlist. |
+| Operations documentation | DONE | `docs/OPERATIONS.md` "Flyway checksum mismatch and schema-history repair" documents detection, verified backup, schema verification, exact launcher (`repair-db`) and standalone migrator commands, migrate step and post-checks, plus the V99 no-repair case. `repair-db` was added to both launchers and `FlywayMigrator` but not executed. |
+| Full gate | PARTIAL | Frontend gate PASS: `npx tsc -b`, `npm run lint`, `npm test` (65 files, 272 tests), `npm run build`. Targeted backend tests PASS (3 tests): `MigrationConstraintGuardTest` (2) and `AuditActionUpgradeIT` (1). Full `mvn test`, OpenAPI contract and disposable Playwright run were still in progress when this commit was requested. |
+| Local dev DB | NOTE | A database still at V99 has no applied V100+ checksum to mismatch, so it needs no Flyway repair; rerun migrations with the corrected files. No evidence of V100+ being applied in staging/production was found on this unreleased branch. |
+
+CHECK allowlist scan across all 110 migrations (V1-V108 including fractional 40.1 and 55.1; no migrations after V108). Every rebuilt constraint was compared with the predecessor definition:
+
+| Migration | Constraint(s) | Disappearing values vs predecessor | Result |
+|---|---|---|---|
+| V58 | `ck_att_records_check_in_source`, `ck_att_records_check_out_source` | `HR`, `SELF` | Documented pre-V100 historical exception: rows are translated to `HR_MANUAL`/`SELF_WEB` before the allowlist expands to six source values; excluded from edits on this branch. |
+| V72 | `ck_att_records_check_in_source`, `ck_att_records_check_out_source` | Checks dropped (previous six values) | Documented pre-V100 historical exception: replaced by `sys_punch_types` FK plus null-pair checks; excluded from edits on this branch. |
+| V100 | `ck_audit_events_action` | Pre-fix: `AUTH_MFA_DISABLED`, `AUTH_MFA_ENROLLED`, `AUTH_MFA_RESET`, `AUTH_MFA_VERIFIED`; post-fix: none | Fixed: predecessor 155 + 3 privacy = 158. |
+| V101 | `ck_audit_events_action` | Pre-fix: four `AUTH_MFA_*`; post-fix: none | Fixed: predecessor 158 + 3 export = 161. |
+| V102 | `ck_audit_events_action` | Pre-fix: four `AUTH_MFA_*`; post-fix: none | Fixed: predecessor 161 + 4 erasure = 165. |
+| V103 | `ck_audit_events_action`; `ck_sys_job_runs_job_name` | Pre-fix: four `AUTH_MFA_*` on audit; none on job name | Fixed: predecessor 165 + 2 retention = 167; job name + `DATA_RETENTION` = 8. |
+| V104 | `ck_audit_events_action`; `ck_sys_job_runs_job_name` | Pre-fix: four `AUTH_MFA_*` on audit; none on job name | Fixed: predecessor 167 + 5 breach = 172; job name + `BREACH_DEADLINE_REMINDER` = 9. |
+| V105 | `ck_audit_events_action` | Pre-fix: four `AUTH_MFA_*`; post-fix: none | Fixed: predecessor 172 + 4 labour-code = 176. |
+| V107 | `ck_audit_events_action` | none | Unchanged: 176 -> 176. |
+| V108 | `ck_audit_events_action` | none (`EMPLOYEE_BULK_UPDATED`, `EMPLOYEE_IMPORT_COMPLETED`, `EMPLOYEE_IMPORT_STARTED` gained) | Unchanged: 176 -> 179. |
+| V20, V23, V30, V40, V55.1, V60, V67, V70, V74, V80, V81, V85, V86, V88, V90, V91, V93, V94, V97, V99 | All other rebuilt named CHECK constraints | none | Gain-only or same expression (V40 currency regex); no disappearing values. |

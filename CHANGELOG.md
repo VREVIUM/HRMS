@@ -13,6 +13,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   V107 rebuilds `ck_audit_events_action` with the four `AUTH_MFA_*` actions that
   V105's whitelist rebuild accidentally omitted, so MFA enrolment/verification/
   disable/reset audit writes succeed again (`MfaLoginIT` passes).
+- **Preserve V99 MFA audit actions across V100-V105 migrations (GAP-M1-01
+  follow-up):** V100-V105 rebuilt `ck_audit_events_action` without
+  `AUTH_MFA_ENROLLED`, `AUTH_MFA_VERIFIED`, `AUTH_MFA_DISABLED` and
+  `AUTH_MFA_RESET`, so upgrading a V99 database with existing MFA audit rows
+  failed at V100 with SQLSTATE `23514`. Each V100-V105 allowlist now preserves
+  its predecessor's values plus that migration's new actions; V107 and V108 are
+  unchanged. Added `AuditActionUpgradeIT` (all V99 audit rows survive to V108
+  and a new MFA audit row inserts) and `MigrationConstraintGuardTest`
+  (migration allowlist superset guard plus application audit-action coverage),
+  documented checksum mismatch detection/repair in `docs/OPERATIONS.md`, and
+  exposed the explicit standalone `repair-db` action in the launchers.
 
 ### Documentation
 

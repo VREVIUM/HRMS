@@ -570,6 +570,33 @@ run_database_migrations() {
     log "migrate" "Database migrations completed successfully."
 }
 
+run_database_repair() {
+    assert_docker
+    ensure_database
+    require_env DB_URL DB_USERNAME DB_PASSWORD APP_DB_RUNTIME_PASSWORD
+    assert_java21
+    resolve_backend_jar 1
+
+    local logf errf
+    logf="$(log_file flyway)"
+    errf="$(log_file flyway-error)"
+    log "repair" "Running Flyway schema-history repair (standalone, no web server)..."
+    if ! java -Duser.timezone=Asia/Kolkata \
+        -Dloader.main=com.vrevium.hris.platform.tools.FlywayMigrator \
+        -cp "$BACKEND_JAR" \
+        org.springframework.boot.loader.launch.PropertiesLauncher repair >"$logf" 2>"$errf"; then
+        tail -40 "$logf" 2>/dev/null || true
+        tail -40 "$errf" 2>/dev/null || true
+        fail "Flyway schema-history repair failed." 1
+    fi
+
+    grep '^\[flyway\]' "$logf" 2>/dev/null | while IFS= read -r line; do
+        log "repair" "$line"
+    done || true
+    grep -q '^\[flyway\]' "$logf" 2>/dev/null || log "repair" "Flyway schema-history repair completed successfully."
+    log "repair" "Flyway schema-history repair completed. Run --action migrate-db next."
+}
+
 # -----------------------------------------------------------------------------
 # Backend
 # -----------------------------------------------------------------------------
@@ -1133,6 +1160,7 @@ run_named_action() {
         list-backups)    list_backups ;;
         restore-db)      restore_database ;;
         migrate-db)      run_database_migrations ;;
+        repair-db)       run_database_repair ;;
         *)               fail "Unknown action '$1'. Use --help for the action list." 2 ;;
     esac
 }
@@ -1149,7 +1177,7 @@ Actions:
   start-db, stop-db, remove-db, db-status
   start-backend, stop-backend, backend-status
   start-frontend, stop-frontend, frontend-status
-  backup-db, list-backups, restore-db, migrate-db
+  backup-db, list-backups, restore-db, migrate-db, repair-db
 
 Options:
   --backup-file <path>   Backup used by restore-db (default: newest)
@@ -1159,6 +1187,8 @@ Notes:
   start-backend and start-all run pending Flyway migrations, create/repair
   the vrevium_runtime role, and re-apply runtime grants before the JVM starts.
   restore-db stops the backend during the restore and restarts it afterwards.
+  repair-db explicitly realigns Flyway checksums/history; take a verified
+  backup and verify the schema before running it, then run migrate-db.
 EOF
 }
 

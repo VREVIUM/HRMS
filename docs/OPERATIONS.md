@@ -295,6 +295,107 @@ If a committed migration must be undone, write a new compensating migration.
 Restoring the last verified dump is the fallback, and it loses everything
 written since that dump — see [DEPLOYMENT.md](DEPLOYMENT.md#rollback).
 
+## Flyway checksum mismatch and schema-history repair
+
+Flyway validates the checksum of every applied migration on startup and on
+`migrate-db`. A mismatch stops the run before any pending migration executes:
+
+```text
+Validate failed: Migrations have failed validation
+Migration checksum mismatch for migration version 100
+```
+
+Treat this as a deployment stop, not as something to click past. Confirm what
+the database has applied and whether a failed row exists:
+
+```sql
+SELECT installed_rank, version, description, script, checksum, success, installed_on
+FROM public.flyway_schema_history
+WHERE version IS NOT NULL
+ORDER BY installed_rank;
+
+SELECT count(*) AS failed_history_rows
+FROM public.flyway_schema_history
+WHERE success = FALSE;
+```
+
+If an applied migration was corrected before release (for example this branch's
+V100-V105 repairs preserving the four `AUTH_MFA_*` audit actions), the schema
+must be verified before realigning the checksum. Flyway `repair` only realigns
+`flyway_schema_history` (checksums, failed rows and missing rows); it does not
+change schema or data and must never be used to pretend an unrun migration is
+applied.
+
+Procedure:
+
+1. **Stop writes and take a verified backup.** Stop the backend and scheduler,
+   then run the repository launcher's backup action:
+   - Windows PowerShell: `.\scripts\vrm-hris-start.ps1 -Action backup-db`
+   - Linux/macOS: `./scripts/vrm-hris-start.sh --action backup-db`
+
+   The backup action verifies the dump with `pg_restore --list`. For production
+   or shared environments use `database/backup.sh` as well, copy the dump off
+   host, and restore it into a scratch database if the change is high risk.
+   Do not continue if the dump is missing, empty or unreadable.
+
+2. **Verify the live schema matches the corrected migration files.** Run on the
+   schema-owner connection:
+
+   ```sql
+   -- Latest successful applied version and any failed entries.
+   SELECT version, description, success, installed_on
+   FROM public.flyway_schema_history
+   WHERE success = TRUE
+   ORDER BY installed_rank DESC
+   LIMIT 5;
+
+   SELECT version, description, success
+   FROM public.flyway_schema_history
+   WHERE version IN ('100', '101', '102', '103', '104', '105', '107', '108')
+   ORDER BY installed_rank;
+
+   -- The audit-action constraint must be the corrected superset.
+   SELECT pg_get_constraintdef(oid) AS audit_action_check
+   FROM pg_constraint
+   WHERE conrelid = 'vrmhr_audit.audit_events'::regclass
+     AND conname = 'ck_audit_events_action';
+   ```
+
+   For the V100-V105 fix, `audit_action_check` must contain all four values
+   `AUTH_MFA_ENROLLED`, `AUTH_MFA_VERIFIED`, `AUTH_MFA_DISABLED` and
+   `AUTH_MFA_RESET`, and all existing audit rows must satisfy the constraint.
+   If the schema does not match the corrected files (for example an older
+   V100-V105 is present without the MFA actions), do **not** repair over it:
+   restore the verified backup or write a new forward migration.
+
+3. **Run Flyway repair explicitly.** This is a deliberate, non-interactive
+   action; it is not in the interactive menu and is not run automatically.
+   - Windows PowerShell: `.\scripts\vrm-hris-start.ps1 -Action repair-db`
+   - Linux/macOS: `./scripts/vrm-hris-start.sh --action repair-db`
+
+   The launcher invokes the repository's standalone migrator through the
+   backend JAR (`com.vrevium.hris.platform.tools.FlywayMigrator repair` with
+   `PropertiesLauncher`). It loads `backend/.env` and requires `DB_URL`,
+   `DB_USERNAME`, `DB_PASSWORD` and `APP_DB_RUNTIME_PASSWORD`. Inspect the
+   `[flyway] Repair actions:` output; do not edit `flyway_schema_history` by
+   hand.
+
+4. **Apply pending migrations.** After repair succeeds, run the normal migration
+   action and confirm every migration succeeds:
+   - Windows PowerShell: `.\scripts\vrm-hris-start.ps1 -Action migrate-db`
+   - Linux/macOS: `./scripts/vrm-hris-start.sh --action migrate-db`
+
+5. **Verify history and application health.** Re-run the history query above
+   and confirm `failed_history_rows = 0`, the latest successful version is the
+   expected head (currently `108`), and the audit constraint still contains the
+   MFA actions. Start the backend, confirm `/actuator/health` is `UP`, and check
+   the application log for `Successfully validated` with no checksum warning.
+
+A database still at V99 has no applied V100+ checksum to mismatch; after pulling
+the corrected migrations, run `migrate-db` directly without repair. If a repair
+fails or schema verification is inconclusive, restore the verified backup and
+investigate rather than forcing the history table.
+
 ## Email
 
 Production uses SMTP with auth and STARTTLS. Startup fails fast when

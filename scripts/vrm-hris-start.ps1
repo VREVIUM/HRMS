@@ -912,31 +912,41 @@ function Get-BackendJar {
 }
 
 function Run-DatabaseMigrations {
+    param([switch]$Repair)
     Assert-DockerRunning
     Ensure-Database
     Assert-RequiredEnv @('DB_URL', 'DB_USERNAME', 'DB_PASSWORD', 'APP_DB_RUNTIME_PASSWORD')
     Assert-Java21
 
     $jar = Get-BackendJar -RequireMigrator
+    $mode = if ($Repair) { 'repair' } else { 'migrate' }
     $log = Get-LogFile 'flyway'
     $err = Get-LogFile 'flyway-error'
 
-    Log 'migrate' 'Running Flyway migrations (standalone, no web server)...'
+    if ($Repair) {
+        Log 'repair' 'Running Flyway schema-history repair (standalone, no web server)...'
+    } else {
+        Log 'migrate' 'Running Flyway migrations (standalone, no web server)...'
+    }
     $arguments = @(
         '-Duser.timezone=Asia/Kolkata',
         '-Dloader.main=com.vrevium.hris.platform.tools.FlywayMigrator',
         '-cp', "`"$($jar.FullName)`"",
         'org.springframework.boot.loader.launch.PropertiesLauncher'
     )
+    if ($Repair) { $arguments += 'repair' }
     $process = Start-Process -FilePath 'java' -ArgumentList $arguments `
         -WorkingDirectory $BackendDir `
         -RedirectStandardOutput $log -RedirectStandardError $err `
         -PassThru -WindowStyle Hidden -Wait
 
     if ($process.ExitCode -ne 0) {
-        Log 'migrate' "Flyway failed (exit code $($process.ExitCode))." 'ERROR'
+        Log $mode "Flyway failed (exit code $($process.ExitCode))." 'ERROR'
         Show-LogTail $log 40
         Show-LogTail $err 40
+        if ($Repair) {
+            Fail-Action 'Flyway schema-history repair failed.' 1
+        }
         Fail-Action 'Database migration failed.' 1
     }
 
@@ -945,9 +955,18 @@ function Run-DatabaseMigrations {
         $summary = @(Get-Content -LiteralPath $log | Where-Object { $_ -match '^\[flyway\]' })
     }
     if ($summary.Count -eq 0) {
-        Log 'migrate' 'Flyway completed successfully.'
+        if ($Repair) {
+            Log 'repair' 'Flyway schema-history repair completed successfully.'
+        } else {
+            Log 'migrate' 'Flyway completed successfully.'
+        }
     } else {
-        foreach ($line in $summary) { Log 'migrate' $line }
+        foreach ($line in $summary) { Log $mode $line }
+    }
+
+    if ($Repair) {
+        Log 'repair' 'Flyway schema-history repair completed. Run migrate-db next.'
+        return
     }
 
     # Guarantees the role/password/grants even when the schema history says the
@@ -1616,6 +1635,7 @@ function Invoke-Action {
         'list-backups'   { List-Backups }
         'restore-db'     { Restore-Database -RequestedFile $script:OptBackupFile }
         'migrate-db'     { Run-DatabaseMigrations }
+        'repair-db'      { Run-DatabaseMigrations -Repair }
         default          { Fail-Action "Unknown action '$Name'. Use -Help for the action list." 2 }
     }
 }
@@ -1632,7 +1652,7 @@ Actions:
   start-db, stop-db, remove-db, db-status
   start-backend, stop-backend, backend-status
   start-frontend, stop-frontend, frontend-status
-  backup-db, list-backups, restore-db, migrate-db
+  backup-db, list-backups, restore-db, migrate-db, repair-db
 
 Options:
   -BackupFile <path>   Backup used by restore-db (default: newest backup)
@@ -1642,6 +1662,8 @@ Notes:
   start-backend and start-all run pending Flyway migrations, create/repair
   the vrevium_runtime role, and re-apply runtime grants before the JVM starts.
   restore-db stops the backend during the restore and restarts it afterwards.
+  repair-db explicitly realigns Flyway checksums/history; take a verified
+  backup and verify the schema before running it, then run migrate-db.
 "@ | Write-Host
 }
 
