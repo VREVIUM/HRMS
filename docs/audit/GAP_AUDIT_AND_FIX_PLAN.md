@@ -1551,7 +1551,7 @@ Baseline Playwright new gap: **GAP-PW-01** (stale dashboard smoke selector; fixe
 | GAP-M3-01 | TODO | — | — | Org logo upload |
 | GAP-M3-02 | DEFERRED | — | — | Deferred by owner (multi-entity, do not build) |
 | GAP-M3-03 | TODO | — | — | Custom fields |
-| GAP-M3-04 | TODO | — | — | Branch/state/establishment holiday calendars |
+| GAP-M3-04 | DONE | `5087725` | `HolidayCalendarIT` 1 pass; `HolidaysPage.test.tsx` 1 pass; tsc pass | V106 adds nullable branch/state-id/state/establishment-type scope to `att_holidays` with scoped uniqueness and RLS; resolver applies global < state/establishment < branch < location precedence in attendance/leave calculations, auto-absent and overtime jobs; holiday API filters/DTO/audit expose scope; holiday form/table expose scope; cross-tenant isolation tested. Optional/restricted holiday flags remain tracked by GAP-M6-03 |
 | GAP-M3-05 | TODO | — | — | Decision: keep as optional reference data; document in MASTER_DEVELOPMENT |
 | GAP-M4-01 | TODO | — | — | Bulk employee CSV/XLSX import |
 | GAP-M4-02 | TODO | — | — | Employee document file storage + expiry alerts |
