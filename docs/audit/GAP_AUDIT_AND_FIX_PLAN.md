@@ -1590,7 +1590,7 @@ Baseline Playwright new gap: **GAP-PW-01** (stale dashboard smoke selector; fixe
 | GAP-M9-03 | TODO | — | — | Scheduled reports |
 | GAP-M9-04 | DEFERRED | — | — | Class C, excluded by PRD/owner |
 | GAP-M10-01 | DONE | `2e51ac9` | `PrivacyNoticeConsentIT` 5 pass; `PrivacyNoticePage.test.tsx` 3 pass; `DashboardLayout.test.tsx` 15 pass; tsc pass | V100 adds versioned platform/tenant notices + append-only tenant-scoped consent records with RLS and audit whitelist; placeholder notice non-blocking per owner decision 4; accept/withdraw/history/catalog/publish endpoints; optional-consent withdrawal blocks bank/statutory processing (`403 OPTIONAL_CONSENT_WITHDRAWN`); tenant publish notifies users; `/dashboard/privacy` page, sidebar link and My Profile link |
-| GAP-M10-02 | TODO | — | — | Personal-data access/export package |
+| GAP-M10-02 | DONE | `7edcfd0` | `PersonalDataExportIT` 2 pass; `PersonalDataExportPanel.test.tsx` 2 pass; `EmployeeDetailPage.test.tsx` 5 pass; tsc pass | V101 adds `priv_data_exports` with RLS and 24h expiry; self and HR JSON/CSV exports with row caps, masked sensitive sections gated by read permission, consent/audit references; audited REQUESTED/COMPLETED/DOWNLOADED + in-app notification; My Profile and Employee Detail export panels |
 | GAP-M10-03 | TODO | — | — | Erasure/anonymisation workflow (execution disabled by default) |
 | GAP-M10-04 | TODO | — | — | Retention configuration + jobs (dry-run default) |
 | GAP-M10-05 | TODO | — | — | Breach response runbook + breach register |
