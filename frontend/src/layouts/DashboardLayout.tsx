@@ -59,7 +59,7 @@ import { Tooltip } from '../components/ui/Tooltip'
 import { fetchAdminDashboard } from '../modules/dashboard/api'
 import { HeaderNotifications } from '../modules/notifications/HeaderNotifications'
 import { dashboardKindForRoles } from '../modules/dashboard/dashboardRoles'
-import { fetchEmployees } from '../modules/employees/api'
+import { fetchGlobalSearch } from '../modules/search/api'
 
 interface DashboardLayoutProps {
   children?: ReactNode
@@ -871,11 +871,9 @@ interface SearchResult {
 function HeaderSearch({
   entries,
   onNavigate,
-  canSearchEmployees,
 }: {
   entries: SearchEntry[]
   onNavigate: (href: string) => void
-  canSearchEmployees: boolean
 }) {
   const [query, setQuery] = useState('')
   const [debounced, setDebounced] = useState('')
@@ -903,29 +901,28 @@ function HeaderSearch({
         }))
     : []
 
-  const employeesQuery = useQuery({
-    queryKey: ['header-employee-search', debounced],
-    queryFn: () => fetchEmployees({ page: 0, size: 5, q: debounced }),
-    enabled: canSearchEmployees && debounced.length >= 2,
+  const globalSearchQuery = useQuery({
+    queryKey: ['header-global-search', debounced],
+    queryFn: () => fetchGlobalSearch(debounced),
+    enabled: debounced.length >= 2,
     staleTime: 30_000,
     retry: false,
   })
 
-  const employeeResults: SearchResult[] =
-    canSearchEmployees && trimmed.length >= 2
-      ? (employeesQuery.data?.content ?? []).map((employee) => ({
-          id: `employee-${employee.employeeId}`,
-          name: `${employee.firstName} ${employee.lastName}`.trim(),
-          subtitle:
-            [employee.employeeCode, employee.departmentName].filter(Boolean).join(' · ') ||
-            'Employee',
-          href: `/dashboard/employees/${employee.employeeId}`,
-          icon: User,
-          iconClassName: 'text-violet-500',
+  const remoteResults: SearchResult[] =
+    trimmed.length >= 2
+      ? (globalSearchQuery.data?.results ?? []).map((item) => ({
+          id: `${item.type.toLowerCase()}-${item.id}`,
+          name: item.title,
+          subtitle: item.subtitle,
+          href: item.deepLink,
+          icon: item.type === 'EMPLOYEE' ? User : Search,
+          iconClassName:
+            item.type === 'EMPLOYEE' ? 'text-violet-500' : 'text-brand-blue',
         }))
       : []
 
-  const results = [...pageResults, ...employeeResults].slice(0, 10)
+  const results = [...pageResults, ...remoteResults].slice(0, 10)
   const showResults = open && trimmed !== ''
 
   useEffect(() => {
@@ -1023,8 +1020,8 @@ function HeaderSearch({
         <div className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-border-default bg-white p-1 shadow-lg">
           {results.length === 0 ? (
             <p className="px-3 py-2 text-sm text-text-muted">
-              {employeesQuery.isFetching && canSearchEmployees && trimmed.length >= 2
-                ? 'Searching employees…'
+              {globalSearchQuery.isFetching && trimmed.length >= 2
+                ? 'Searching…'
                 : `No results match “${query.trim()}”.`}
             </p>
           ) : (
@@ -1786,7 +1783,6 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
             <HeaderSearch
               entries={searchEntries}
-              canSearchEmployees={can('EMPLOYEE_READ')}
               onNavigate={(href) => {
                 setSidebarOpen(false)
                 navigate(href)
