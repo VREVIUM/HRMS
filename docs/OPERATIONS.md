@@ -45,8 +45,8 @@ and common incidents.
 
 ## Scheduled jobs
 
-Ten tenant job types exist (constraint `ck_sys_job_runs_job_name`, latest
-updated by V111):
+Eleven tenant job types exist (constraint `ck_sys_job_runs_job_name`, latest
+updated by V115):
 
 | Job | Default cron (tenant-local) | Purpose |
 |-----|-----------------------------|---------|
@@ -60,6 +60,7 @@ updated by V111):
 | `MISSING_PUNCH_DETECTION` | `0 5 1 * * *` | Flag missing check-in/check-out days for review |
 | `NOTIFICATION_RETRY` | `0 */15 * * * *` | Retry due email/notification outbox deliveries |
 | `DOCUMENT_EXPIRY_ALERTS` | `0 0 7 * * *` | Notify employees and HR admins about expiring/expired document files |
+| `LEAVE_ESCALATION_SCAN` | `0 */30 * * * *` | Escalate overdue leave approval stages and auto-approve configured stages |
 
 Dispatch is disabled by default (`SCHEDULER_ENABLED=false`). Enable it only
 after a verified backup and restore drill. Each run writes a `sys_job_runs` row
@@ -117,10 +118,11 @@ pooled connection. `UPDATE` remains forbidden for every role.
 ### Document file storage (GAP-M4-02)
 
 Employee document files are stored on local disk under `APP_STORAGE_ROOT`
-(empty defaults to a folder under the system temp directory, which is not
-durable across hosts). Set `APP_STORAGE_ROOT` to a persistent volume that is
-backed up with the database; `sys_files` rows are tenant-scoped and RLS
-protected. Uploads accept PDF, PNG and JPEG only, verified by magic bytes and
+(empty defaults to a folder under the system temp directory in non-prod only).
+The `prod` profile refuses to start when `APP_STORAGE_ROOT` is blank or points
+inside the system temporary directory. Set `APP_STORAGE_ROOT` to a persistent
+volume that is backed up with the database; `sys_files` rows are tenant-scoped
+and RLS protected. Uploads accept PDF, PNG and JPEG only, verified by magic bytes and
 declared content type, and are capped at `APP_STORAGE_MAX_BYTES` (default 5 MB).
 Deleting an employee document or erasing personal data removes the stored blob
 and redacts the file row.
@@ -129,10 +131,13 @@ and redacts the file row.
 
 Offboarding suspends the tenant immediately and schedules a close date with a
 grace period. The platform administrator can request a tenant data export and,
-after the grace period, archive the export as a `TENANT_EXPORT` file. Permanent
-purge is disabled by default and returns `409 PURGE_DISABLED`; enabling
-`OFFBOARDING_PURGE_ENABLED=true` is an explicit operator and legal decision
-after verified backups.
+after the grace period, archive the export as a `TENANT_EXPORT` file. The export
+includes employee document file contents as Base64 and marks metadata
+`complete=false`, `truncated=true` and `truncatedSections` whenever a section
+hits the 5,000-row cap or a stored file is missing, so a partial export is never
+silently presented as complete. Permanent purge is disabled by default and
+returns `409 PURGE_DISABLED`; enabling `OFFBOARDING_PURGE_ENABLED=true` is an
+explicit operator and legal decision after verified backups.
 
 Run the job manually once before enabling the scheduler so the first large
 purge happens under observation:
@@ -164,8 +169,10 @@ Do not update terminal job-run rows; the database trigger rejects it.
 
 ## Backup
 
-`database/backup.sh` writes a compressed custom-format dump and verifies it
-with `pg_restore --list`.
+`database/backup.sh` writes a compressed custom-format database dump, verifies
+it with `pg_restore --list`, and archives `APP_STORAGE_ROOT` to
+`storage-<timestamp>.tar.gz` so employee document files are recoverable too.
+Both `PGPASSWORD` and an existing `APP_STORAGE_ROOT` are required.
 
 ```bash
 export PGHOST=db.internal
@@ -174,6 +181,7 @@ export PGDATABASE=vrevium_hris
 export PGUSER=vrevium_app
 export PGPASSWORD='<secret>'
 export BACKUP_DIR=/var/backups/vrevium
+export APP_STORAGE_ROOT=/var/lib/vrevium-hris/storage
 ./database/backup.sh
 ```
 
@@ -182,13 +190,17 @@ off host. The script does not encrypt, upload, or rotate files.
 
 ## Restore drill
 
-`database/restore.sh` restores into a fresh database and runs a smoke query.
+`database/restore.sh` restores into a fresh database, runs a smoke query, and
+restores stored files into an empty `RESTORE_STORAGE_DIR` when the storage
+archive is supplied. Never point `RESTORE_STORAGE_DIR` at the live
+`APP_STORAGE_ROOT`.
 
 ```bash
 export PGHOST=db.internal
 export PGUSER=vrevium_app
 export PGPASSWORD='<secret>'
-./database/restore.sh /var/backups/vrevium/backup-YYYYMMDD-HHMMSS.dump vrevium_hris_restore
+export RESTORE_STORAGE_DIR=/var/restore/vrevium-storage
+./database/restore.sh /var/backups/vrevium/backup-YYYYMMDD-HHMMSS.dump vrevium_hris_restore /var/backups/vrevium/storage-YYYYMMDD-HHMMSS.tar.gz
 ```
 
 The target database is dropped and recreated. Never point the target at the
@@ -209,7 +221,7 @@ only after a drill passes.
 This transcript was produced locally against PostgreSQL 17.12 in Docker
 (`postgres:17`, host port `55432`). The application ran with its normal
 default profile, so Flyway applied the then-current 30 migrations before any
-data was written (the current head is V114; rerun this drill on the current
+data was written (the current head is V115; rerun this drill on the current
 schema before enabling the scheduler).
 
 | Step | Command / check | Result |
@@ -286,7 +298,7 @@ needed.
 ## Migration reversal
 
 Flyway Community is forward-only: there are no `U*` undo scripts, and an
-applied migration is never edited (current chain V1–V114). The policy is **expand/contract**
+applied migration is never edited (current chain V1–V115). The policy is **expand/contract**
 with a compensating migration, not a rollback.
 
 1. **Expand** — ship additive DDL only: new tables, new nullable columns, new

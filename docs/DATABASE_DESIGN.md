@@ -1905,3 +1905,14 @@ reference, audit columns) with forced tenant RLS and one open request per
 tenant; adds `TENANT_OFFBOARD_SCHEDULED`, `TENANT_OFFBOARD_ARCHIVED`,
 `TENANT_OFFBOARD_PURGED`, `TENANT_EXPORT_REQUESTED` and
 `TENANT_EXPORT_COMPLETED` audit actions.
+
+### V115 - Leave sandwich rule, delegation, approved cancellation and escalation (GAP-M6-02, M6-04, M6-05, M6-06)
+
+Adds `sandwich_rule_enabled` to `vrmhr_lev.lev_leave_policies`; creates
+`vrmhr_lev.lev_approval_delegations` with forced tenant RLS, no-self and
+start<=end checks, and active-window indexes. Extends approval actions with
+`ESCALATED`, job names with `LEAVE_ESCALATION_SCAN`, and the audit allowlist
+with `LEAVE_APPROVED_CANCELLED`, `LEAVE_ESCALATED`, `DELEGATION_CREATED` and
+`DELEGATION_REVOKED`; seeds IN_APP+EMAIL templates for those events. Drops the
+approval/reviewed-by/changed-by tenant-user foreign keys so the zero system
+actor can record scheduled escalation approvals and attendance history.

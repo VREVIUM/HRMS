@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Leave sandwich rule, approval delegation, approved-leave cancellation and
+  escalation job (GAP-M6-02, GAP-M6-04, GAP-M6-05, GAP-M6-06):** V115 adds
+  `sandwich_rule_enabled` to leave policies (off-days and holidays between leave
+  dates count toward duration and `ON_LEAVE` attendance), time-boxed approval
+  delegations with RLS, `ESCALATED` approval actions, `LEAVE_ESCALATION_SCAN`
+  scheduler job (scheduler remains off by default; manual run supported,
+  auto-approves configured stages and finalizes the ledger/attendance), and
+  `POST /leave/requests/{id}/cancel-approved` (atomic refund, attendance
+  reversal, audit and notification). New templates `LEAVE_ESCALATED`,
+  `LEAVE_APPROVED_CANCELLED`, `DELEGATION_CREATED` and `DELEGATION_REVOKED`.
+- **Production storage root guard, stored-file backup/restore and complete
+  tenant export:** the `prod` profile now fails fast when `APP_STORAGE_ROOT` is
+  blank or inside the system temp directory. `database/backup.sh` archives
+  `APP_STORAGE_ROOT` alongside the database dump and `database/restore.sh`
+  restores it into an empty `RESTORE_STORAGE_DIR`; `DatabaseRecoveryIT` proves a
+  real restore of database and stored files. Tenant export includes employee
+  document contents as Base64 and sets `complete`/`truncated`/
+  `truncatedSections` when a row cap or missing file makes it partial.
+
 ### Fixed
 
 - **Bulk employee import hardening (GAP-M4-01 follow-up):** commit imports

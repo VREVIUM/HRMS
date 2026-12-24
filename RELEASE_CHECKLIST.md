@@ -59,8 +59,8 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
 ## 3. Database and migrations
 
 - [ ] A baseline backup exists if the target database is not empty.
-- [ ] Flyway applies all migrations V1–V114 in order on an empty PostgreSQL 17
-  database; `flyway_schema_history` shows **V114** as the latest successful
+- [ ] Flyway applies all migrations V1–V115 in order on an empty PostgreSQL 17
+  database; `flyway_schema_history` shows **V115** as the latest successful
   version. Verify with `SELECT version FROM flyway_schema_history WHERE success
   ORDER BY installed_rank DESC LIMIT 1;` (do not cast versions with `.1`
   suffixes to integer).
@@ -73,12 +73,13 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
   job types (`AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL`, `AUDIT_RETENTION`,
   `DATA_RETENTION`, `BREACH_DEADLINE_REMINDER`, `LEAVE_CARRY_FORWARD`,
   `OVERTIME_CALCULATION`, `MISSING_PUNCH_DETECTION`, `NOTIFICATION_RETRY`,
-  `DOCUMENT_EXPIRY_ALERTS`); V103 retention-policy tables, V104 breach-register
+  `DOCUMENT_EXPIRY_ALERTS`, `LEAVE_ESCALATION_SCAN`); V103 retention-policy tables, V104 breach-register
   tables, V105 employee category/establishment-type master tables, V106
   holiday-scope columns, the V107 MFA audit-action constraint, the V108
   employee-import tables, the V109 workflow-notification templates, the V110
   report/muster audit actions, V111 `sys_files` and document-file actions, V112
-  subscription history, V113 retired plan features and V114 tenant offboarding
+  subscription history, V113 retired plan features, V114 tenant offboarding and
+  V115 leave sandwich rule, approval delegations and escalation-job support
   tables exist with RLS/constraints.
 - [ ] No applied migration was edited; reversal is forward-fix only
   (expand → backfill → switch → contract).

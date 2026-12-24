@@ -1556,6 +1556,7 @@ Policy payload:
   "allowsNegativeBalance": false,
   "requiresManagerApproval": true,
   "requiresHrFinalApproval": false,
+  "sandwichRuleEnabled": false,
   "applicableWorkLocationId": null,
   "effectiveFrom": "2026-01-01",
   "effectiveTo": null,
@@ -1570,7 +1571,9 @@ cleared when disabled. `maxConsecutiveDays` is positive when present.
 `applicableWorkLocationId` is optional; `null` means every work location. Only
 one active policy may cover the same type, location scope, and effective range
 (`409 LEAVE_POLICY_OVERLAP`), and a policy cannot be moved to another leave
-type. Accrual and carry-forward fields are configuration only; Phase 7 does not
+type. `sandwichRuleEnabled` (default `false`) includes off-days and holidays
+between the first and last working date in the leave duration and the dates
+marked `ON_LEAVE` at approval. Accrual and carry-forward fields are configuration only; Phase 7 does not
 run accrual, carry-forward, expiry, encashment, or loss-of-pay calculations.
 
 ### Leave Requests
@@ -1584,6 +1587,10 @@ run accrual, carry-forward, expiry, encashment, or loss-of-pay calculations.
 | `POST /api/v1/leave/requests/{requestId}/approve` | `LEAVE_REQUEST_APPROVE` | `200 OK` |
 | `POST /api/v1/leave/requests/{requestId}/reject` | `LEAVE_REQUEST_APPROVE` | `200 OK` |
 | `POST /api/v1/leave/requests/{requestId}/cancel` | `LEAVE_REQUEST_SELF_CREATE` | Cancel own pending request |
+| `POST /api/v1/leave/requests/{requestId}/cancel-approved` | `LEAVE_REQUEST_SELF_CREATE` or `LEAVE_REQUEST_OVERRIDE` | Cancel approved leave, refund balance, revert attendance |
+| `GET /api/v1/leave/delegations` | `LEAVE_REQUEST_APPROVE` | List own/received delegations |
+| `POST /api/v1/leave/delegations` | `LEAVE_REQUEST_APPROVE` | Create a date-bounded delegation, `201 Created` |
+| `DELETE /api/v1/leave/delegations/{delegationId}` | `LEAVE_REQUEST_APPROVE` | Revoke own delegation |
 
 Apply payload:
 
@@ -1635,7 +1642,9 @@ Preview response:
 Request list scoping: a self-only reader sees own requests, `LEAVE_REQUEST_READ`
 sees the whole tenant, and `LEAVE_REQUEST_READ_TEAM` sees direct and indirect
 reports plus the members of the teams the caller leads (`org_teams`,
-`org_team_members`; WF-ORG-002, WF-LEAVE-003). When `employeeId` is supplied,
+`org_team_members`; WF-ORG-002, WF-LEAVE-003). An active delegate also sees
+requests in the delegator's reporting chain and led teams, and can review only
+the stages where the delegator is the natural approver. When `employeeId` is supplied,
 the caller must hold object access to that employee. The `status` filter accepts `PENDING`, `APPROVED`, `REJECTED`, or
 `CANCELLED`. List sorting is `appliedAt DESC, createdAt DESC`. Request detail
 wraps the request and its approval trail:
@@ -1714,12 +1723,30 @@ Cancellation payload:
 }
 ```
 
-Cancellation is limited to the employee's own `PENDING` request; another
-employee receives `403 FORBIDDEN`, and an approved or rejected request returns
-`409 LEAVE_REQUEST_NOT_PENDING`. Cancellation writes an append-only approval row
-but does not touch balances or attendance. Rejection records the reviewer,
-timestamp, remarks, and an approval row without touching balances or attendance.
-Approved cancellation (refund and attendance reversal) is deferred.
+Cancellation on `/cancel` is limited to the employee's own `PENDING` request;
+another employee receives `403 FORBIDDEN`, and an approved or rejected request
+returns `409 LEAVE_REQUEST_NOT_PENDING`. Cancellation writes an append-only
+approval row but does not touch balances or attendance. Rejection records the
+reviewer, timestamp, remarks, and an approval row without touching balances or
+attendance.
+
+`POST /api/v1/leave/requests/{requestId}/cancel-approved` requires an `APPROVED`
+request and a `cancellationReason`. It atomically refunds the deducted days
+(`REFUND` ledger entry), reverts `ON_LEAVE` attendance for the request to
+`NOT_MARKED` with `LEAVE_CANCELLED` history, marks the request `CANCELLED`, and
+audits `LEAVE_APPROVED_CANCELLED`. Employees can only cancel before the leave
+starts; HR override can cancel past dates only when the attendance period is
+open. A locked period returns `409 ATTENDANCE_PERIOD_LOCKED`, and cancelling an
+already-cancelled request returns `409 LEAVE_REQUEST_NOT_APPROVED`.
+
+Approval delegation: `POST /api/v1/leave/delegations` accepts
+`{delegateEmployeeId, startDate, endDate, reason?}`. The delegate must be an
+active employee with an active login holding `LEAVE_REQUEST_APPROVE`; self and
+overlapping delegations are rejected. While the delegation covers the tenant
+date, the delegate can act on stages the delegator would normally approve, and
+the stage/final audit metadata records `delegatorEmployeeId` and
+`delegateEmployeeId`. Revoking sets the delegation inactive; actions by the
+previous delegate then return `403 FORBIDDEN`.
 
 ### Leave Balances and Ledger
 
