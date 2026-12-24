@@ -74,6 +74,9 @@ describe('EmployeeFormPage labour-code category', () => {
           ],
         } as AxiosResponse)
       }
+      if (url === '/org/custom-fields') {
+        return Promise.resolve({ data: [] } as AxiosResponse)
+      }
       if (url.startsWith('/platform/')) {
         return Promise.resolve({ data: [] } as AxiosResponse)
       }
