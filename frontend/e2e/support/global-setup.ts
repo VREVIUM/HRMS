@@ -79,9 +79,11 @@ export default async function globalSetup(): Promise<void> {
     await client.dispose()
   }
 
-  // Prove the running frontend calls only the disposable API. The login page
-  // sends one failed login with a synthetic account; any request to the dev
-  // backend (or another API origin) fails the guard before tests start.
+  // Prove the running frontend was built with the disposable API target and
+  // actually calls only that target. The first check imports the app's own API
+  // module from the served page and reads its exported API_BASE_URL. The login
+  // probe then sends one failed login with a synthetic account; any request to
+  // the dev backend (or another API origin) fails the guard before tests start.
   const browser = await chromium.launch()
   try {
     const context = await browser.newContext()
@@ -89,33 +91,42 @@ export default async function globalSetup(): Promise<void> {
     const apiRequests: string[] = []
     const loginBase = `${API_BASE}/auth/login`
     page.on('request', (browserRequest) => {
-      const url = browserRequest.url()
-      const path = new URL(url).pathname
-      if (path.startsWith('/api/')) {
-        apiRequests.push(url)
+      if (browserRequest.resourceType() === 'xhr' || browserRequest.resourceType() === 'fetch') {
+        apiRequests.push(browserRequest.url())
       }
     })
     await page.goto(`${APP_BASE}/login`, { waitUntil: 'domcontentloaded', timeout: 30_000 })
+    const runtimeApiBase = await page.evaluate(async () => {
+      const modulePath = '/src/services/api.ts'
+      const module = (await import(/* @vite-ignore */ modulePath)) as {
+        API_BASE_URL?: string
+      }
+      return module.API_BASE_URL ?? null
+    })
+    if (runtimeApiBase !== API_BASE) {
+      throw new Error(
+        `Refusing to run Playwright tests: frontend API_BASE_URL is ${runtimeApiBase ?? 'missing'}, expected ${API_BASE}. Configure VITE_API_BASE_URL for the app server.`
+      )
+    }
     await page.getByLabel('Email Address').fill(`guard-${Date.now()}@example.invalid`)
     await page.locator('#password').fill('GuardCheck#2026')
     await page.getByRole('button', { name: 'Sign In' }).click()
-    await page.waitForResponse(
+    const loginResponse = await page.waitForResponse(
       (response) => response.url().includes('/auth/login'),
       { timeout: 15_000 }
     )
+    if (new URL(loginResponse.url()).origin !== new URL(API_BASE).origin) {
+      throw new Error(
+        `Refusing to run Playwright tests: frontend login hit ${loginResponse.url()}, expected ${loginBase}.`
+      )
+    }
     await page.waitForTimeout(500)
     if (apiRequests.length === 0) {
       throw new Error(
         'Refusing to run Playwright tests: the frontend did not call any API during the login probe.'
       )
     }
-    const apiOrigin = new URL(API_BASE).origin
-    const unexpected = apiRequests.filter((url) => {
-      if (!url.startsWith(`${API_BASE}/`)) {
-        return true
-      }
-      return new URL(url).origin !== apiOrigin
-    })
+    const unexpected = apiRequests.filter((url) => !url.startsWith(`${API_BASE}/`))
     if (unexpected.length > 0) {
       throw new Error(
         `Refusing to run Playwright tests: frontend called an unexpected API (${unexpected[0]}). Configure VITE_API_BASE_URL to ${API_BASE}.`
