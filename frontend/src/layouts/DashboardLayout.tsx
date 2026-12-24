@@ -239,6 +239,14 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         icon: ClipboardList,
       },
       {
+        name: 'Muster Roll',
+        iconClassName: 'text-emerald-400',
+        href: '/dashboard/attendance/muster',
+        end: false,
+        anyPermissions: ['ATTENDANCE_READ', 'ATTENDANCE_TEAM_READ'],
+        icon: CalendarCheck,
+      },
+      {
         name: 'Regularization Review',
         iconClassName: 'text-rose-400',
         href: '/dashboard/attendance/regularization/review',

@@ -1,6 +1,8 @@
 import { api } from '../../services/api'
 import type { PageResponse } from '../../types/auth'
 import type {
+  AttendanceMusterResponse,
+  MusterParams,
   AttendanceCheckInRequest,
   AttendanceCheckOutRequest,
   AttendanceCorrectionRequest,
@@ -133,6 +135,23 @@ export async function updateHoliday(
 
 export async function deleteHoliday(holidayId: string): Promise<void> {
   await api.delete(`/attendance/holidays/${holidayId}`)
+}
+
+export async function fetchMuster(
+  params: MusterParams
+): Promise<AttendanceMusterResponse> {
+  const response = await api.get<AttendanceMusterResponse>('/attendance/muster', { params })
+  return response.data
+}
+
+export async function downloadMusterExport(
+  params: MusterParams & { format: 'csv' | 'xlsx' }
+): Promise<Blob> {
+  const response = await api.get<Blob>('/attendance/muster/export', {
+    params,
+    responseType: 'blob',
+  })
+  return response.data
 }
 
 export async function fetchMyRegularizations(): Promise<RegularizationRequest[]> {

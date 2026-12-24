@@ -152,6 +152,10 @@ const AttendanceDetailPage = lazyPage(
   () => import('../modules/attendance/AttendanceDetailPage'),
   'AttendanceDetailPage',
 )
+const MusterRollPage = lazyPage(
+  () => import('../modules/attendance/MusterRollPage'),
+  'MusterRollPage',
+)
 const RegularizationReviewPage = lazyPage(
   () => import('../modules/attendance/RegularizationReviewPage'),
   'RegularizationReviewPage',
@@ -461,6 +465,16 @@ export const router = createBrowserRouter([
                 ]}
               >
                 <AttendanceDetailPage />
+              </RequireAnyPermission>
+            ),
+          },
+          {
+            path: 'attendance/muster',
+            element: (
+              <RequireAnyPermission
+                permissions={['ATTENDANCE_READ', 'ATTENDANCE_TEAM_READ']}
+              >
+                <MusterRollPage />
               </RequireAnyPermission>
             ),
           },

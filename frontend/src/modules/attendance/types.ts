@@ -122,6 +122,70 @@ export interface CompanyAttendanceSummary {
   late: number
 }
 
+export interface MusterDay {
+  date: string
+  status: AttendanceStatus
+  locked: boolean
+  marked: boolean
+  checkInAt: string | null
+  checkOutAt: string | null
+  workedMinutes: number | null
+  lateMinutes: number
+  earlyDepartureMinutes: number
+}
+
+export interface MusterTotals {
+  totalDays: number
+  expectedWorkingDays: number
+  presentDays: number
+  workFromHomeDays: number
+  halfDays: number
+  absentDays: number
+  onLeaveDays: number
+  holidayDays: number
+  weeklyOffDays: number
+  notMarkedDays: number
+  lateCount: number
+  totalWorkedMinutes: number
+}
+
+export interface MusterEmployeeRow {
+  employeeId: string
+  employeeCode: string | null
+  employeeName: string | null
+  departmentId: string | null
+  departmentName: string | null
+  workLocationId: string | null
+  workLocationName: string | null
+  days: MusterDay[]
+  totals: MusterTotals
+}
+
+export interface AttendanceMusterResponse {
+  from: string
+  to: string
+  dates: string[]
+  periodLocked: boolean
+  content: MusterEmployeeRow[]
+  page: number
+  size: number
+  totalElements: number
+  totalPages: number
+}
+
+export interface MusterParams {
+  from?: string
+  to?: string
+  branchId?: string
+  departmentId?: string
+  workLocationId?: string
+  shiftId?: string
+  status?: string
+  q?: string
+  page?: number
+  size?: number
+}
+
 export interface AttendanceListParams {
   page: number
   size: number
