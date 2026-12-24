@@ -114,11 +114,35 @@ class ShiftRosterIT extends AttendanceITSupport {
         assertThat(teamEntries.valueStream().allMatch(entry ->
                 reportEmployeeId.equals(entry.get("employeeId").asString()))).isTrue();
 
-        // Employee without a roster permission is refused.
+        // Employee without a roster permission is refused, and team roster
+        // read does not grant bulk assignment.
         ResponseEntity<JsonNode> employeeRoster = exchange(HttpMethod.GET,
                 "/api/v1/shifts/roster?from=" + from + "&to=" + to,
                 null, report.token());
         assertThat(employeeRoster.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        Map<String, Object> managerBulk = new HashMap<>(bulk);
+        managerBulk.put("employeeIds", List.of(reportEmployeeId));
+        ResponseEntity<JsonNode> managerWrite = exchange(HttpMethod.POST,
+                "/api/v1/shifts/assignments/bulk", managerBulk, manager.token());
+        assertThat(managerWrite.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        ResponseEntity<JsonNode> employeeWrite = exchange(HttpMethod.POST,
+                "/api/v1/shifts/assignments/bulk", managerBulk, report.token());
+        assertThat(employeeWrite.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        // Another tenant sees none of tenant A's employees or shifts.
+        Session other = registerAndLogin("roster-other");
+        ResponseEntity<JsonNode> otherRoster = exchange(HttpMethod.GET,
+                "/api/v1/shifts/roster?from=" + from + "&to=" + to,
+                null, other.token());
+        assertThat(otherRoster.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(otherRoster.getBody().get("entries").valueStream().noneMatch(entry ->
+                reportEmployeeId.equals(entry.get("employeeId").asString())
+                        || otherId.equals(entry.get("employeeId").asString()))).isTrue();
+        Map<String, Object> crossBulk = new HashMap<>(bulk);
+        crossBulk.put("employeeIds", List.of(reportEmployeeId));
+        ResponseEntity<JsonNode> crossAssign = exchange(HttpMethod.POST,
+                "/api/v1/shifts/assignments/bulk", crossBulk, other.token());
+        assertThat(crossAssign.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
     private String sessionEmail(Session session) {

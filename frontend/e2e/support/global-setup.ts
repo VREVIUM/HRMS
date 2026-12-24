@@ -1,4 +1,4 @@
-import { request } from '@playwright/test'
+import { chromium, request } from '@playwright/test'
 import { API_BASE, APP_BASE, DEV_API_PORT, DEV_APP_PORT } from './env'
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]'])
@@ -77,5 +77,57 @@ export default async function globalSetup(): Promise<void> {
     }
   } finally {
     await client.dispose()
+  }
+
+  // Prove the running frontend calls only the disposable API. The login page
+  // sends one failed login with a synthetic account; any request to the dev
+  // backend (or another API origin) fails the guard before tests start.
+  const browser = await chromium.launch()
+  try {
+    const context = await browser.newContext()
+    const page = await context.newPage()
+    const apiRequests: string[] = []
+    const loginBase = `${API_BASE}/auth/login`
+    page.on('request', (browserRequest) => {
+      const url = browserRequest.url()
+      const path = new URL(url).pathname
+      if (path.startsWith('/api/')) {
+        apiRequests.push(url)
+      }
+    })
+    await page.goto(`${APP_BASE}/login`, { waitUntil: 'domcontentloaded', timeout: 30_000 })
+    await page.getByLabel('Email Address').fill(`guard-${Date.now()}@example.invalid`)
+    await page.locator('#password').fill('GuardCheck#2026')
+    await page.getByRole('button', { name: 'Sign In' }).click()
+    await page.waitForResponse(
+      (response) => response.url().includes('/auth/login'),
+      { timeout: 15_000 }
+    )
+    await page.waitForTimeout(500)
+    if (apiRequests.length === 0) {
+      throw new Error(
+        'Refusing to run Playwright tests: the frontend did not call any API during the login probe.'
+      )
+    }
+    const apiOrigin = new URL(API_BASE).origin
+    const unexpected = apiRequests.filter((url) => {
+      if (!url.startsWith(`${API_BASE}/`)) {
+        return true
+      }
+      return new URL(url).origin !== apiOrigin
+    })
+    if (unexpected.length > 0) {
+      throw new Error(
+        `Refusing to run Playwright tests: frontend called an unexpected API (${unexpected[0]}). Configure VITE_API_BASE_URL to ${API_BASE}.`
+      )
+    }
+    if (!apiRequests.some((url) => url.startsWith(loginBase))) {
+      throw new Error(
+        `Refusing to run Playwright tests: frontend login did not call ${loginBase}.`
+      )
+    }
+    await context.close()
+  } finally {
+    await browser.close()
   }
 }

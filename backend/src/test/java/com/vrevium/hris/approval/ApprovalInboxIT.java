@@ -90,5 +90,14 @@ class ApprovalInboxIT extends LeaveITSupport {
         ResponseEntity<JsonNode> forbidden = exchange(HttpMethod.GET,
                 "/api/v1/approvals/pending", null, employee.token());
         assertThat(forbidden.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        // Another tenant's inbox never exposes tenant A's pending items.
+        Session otherAdmin = registerAndLogin("approval-other");
+        ResponseEntity<JsonNode> otherInbox = exchange(HttpMethod.GET,
+                "/api/v1/approvals/pending", null, otherAdmin.token());
+        assertThat(otherInbox.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(otherInbox.getBody().get("counts").get("total").asLong()).isZero();
+        assertThat(otherInbox.getBody().get("items").size()).isZero();
+        assertThat(otherInbox.getBody().get("counts").get("leave").asLong()).isZero();
     }
 }
