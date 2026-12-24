@@ -223,6 +223,7 @@ public class PersonalDataExportService {
                 Map.of("section", "contacts", "source", "vrmhr_emp.emp_employee_contacts", "purpose", "CORE_HR"),
                 Map.of("section", "education", "source", "vrmhr_emp.emp_employee_education", "purpose", "CORE_HR"),
                 Map.of("section", "family", "source", "vrmhr_emp.emp_employee_family", "purpose", "OPTIONAL_SENSITIVE_DATA"),
+                Map.of("section", "customFields", "source", "vrmhr_emp.emp_employee_custom_values", "purpose", "CORE_HR"),
                 Map.of("section", "documents", "source", "vrmhr_emp.emp_employee_documents", "purpose", "CORE_HR"),
                 Map.of("section", "documentFiles", "source", "vrmhr_sys.sys_files", "purpose", "CORE_HR"),
                 Map.of("section", "attendance", "source", "vrmhr_att.att_records", "purpose", "CORE_HR"),
@@ -286,6 +287,16 @@ public class PersonalDataExportService {
                 FROM vrmhr_emp.emp_employee_family
                 WHERE tenant_id = ? AND employee_id = ? AND is_deleted = FALSE
                 ORDER BY created_at LIMIT %d
+                """.formatted(ROW_CAP), tenantId, employeeId));
+        sections.put("customFields", queryRows("""
+                SELECT d.field_key AS "fieldKey", d.label, d.field_type AS "fieldType",
+                       v.value
+                FROM vrmhr_emp.emp_employee_custom_values v
+                JOIN vrmhr_org.org_custom_field_definitions d
+                  ON d.tenant_id = v.tenant_id
+                 AND d.custom_field_id = v.custom_field_id
+                WHERE v.tenant_id = ? AND v.employee_id = ? AND v.is_deleted = FALSE
+                ORDER BY d.sort_order, d.field_key LIMIT %d
                 """.formatted(ROW_CAP), tenantId, employeeId));
         sections.put("documents", queryRows("""
                 SELECT d.employee_document_id AS "documentId", d.document_type AS "documentType",

@@ -18,6 +18,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.JsonNode;
 
+import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -52,6 +54,7 @@ class PersonalDataExportIT extends AttendanceITSupport {
         linkTenantUser(admin.tenantId(), email, employeeId);
         exchange(HttpMethod.POST, "/api/v1/privacy/notice/accept", null, employee.token());
         createBankAccount(admin, employeeId);
+        createCustomFieldValue(admin, employeeId, email, "Riya");
         createEmployee(admin, "other-" + admin.slug() + "@example.com", "Other", "Person");
 
         ResponseEntity<JsonNode> created = exchange(
@@ -85,6 +88,11 @@ class PersonalDataExportIT extends AttendanceITSupport {
         assertThat(sections.get("leaveRequests").isArray()).isTrue();
         assertThat(sections.get("bankAccounts").get(0).get("maskedAccountNumber").asString())
                 .isEqualTo("****9012");
+        assertThat(sections.get("customFields").size()).isEqualTo(1);
+        assertThat(sections.get("customFields").get(0).get("fieldKey").asString())
+                .isEqualTo("PERSONAL_ALIAS");
+        assertThat(sections.get("customFields").get(0).get("value").asString())
+                .isEqualTo("Riya");
         assertThat(sections.get("consentRecords").size()).isGreaterThanOrEqualTo(2);
         assertThat(sections.get("auditTrailReferences").isArray()).isTrue();
         String payload = sections.toString();
@@ -102,6 +110,7 @@ class PersonalDataExportIT extends AttendanceITSupport {
         assertThat(csv.getBody()).contains("path,value");
         assertThat(csv.getBody()).contains("profile[0].officialEmail," + email);
         assertThat(csv.getBody()).contains("bankAccounts[0].maskedAccountNumber,****9012");
+        assertThat(csv.getBody()).contains("customFields[0].value,Riya");
         assertThat(csv.getBody()).doesNotContain("123456789012");
 
         JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
@@ -223,6 +232,26 @@ class PersonalDataExportIT extends AttendanceITSupport {
                 UUID.class, tenantId, email);
         owner.update("UPDATE vrmhr_emp.emp_employees SET tenant_user_id = ? WHERE employee_id = ?",
                 userId, UUID.fromString(employeeId));
+    }
+
+    private void createCustomFieldValue(
+            Session admin, String employeeId, String email, String value) {
+        ResponseEntity<JsonNode> field = exchange(HttpMethod.POST,
+                "/api/v1/org/custom-fields",
+                Map.of("fieldKey", "PERSONAL_ALIAS", "label", "Personal alias",
+                        "fieldType", "TEXT", "required", false, "sortOrder", 1),
+                admin.token());
+        assertThat(field.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        Map<String, Object> body = new HashMap<>();
+        body.put("firstName", "Export");
+        body.put("lastName", "Self");
+        body.put("officialEmail", email);
+        body.put("dateOfJoining", LocalDate.now().toString());
+        body.put("contactNumber", "+91 90000 00000");
+        body.put("customFields", Map.of("PERSONAL_ALIAS", value));
+        ResponseEntity<JsonNode> updated = exchange(HttpMethod.PUT,
+                "/api/v1/employees/" + employeeId, body, admin.token());
+        assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
     private void createBankAccount(Session admin, String employeeId) {

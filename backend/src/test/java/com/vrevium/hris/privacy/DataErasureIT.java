@@ -103,6 +103,8 @@ class DataErasureIT extends LeaveITSupport {
                 .isEqualTo(1);
         assertThat(dryRun.getBody().get("anonymisationPlan").get("addresses").asInt())
                 .isEqualTo(1);
+        assertThat(dryRun.getBody().get("anonymisationPlan").get("customFields").asInt())
+                .isEqualTo(1);
         assertThat(dryRun.getBody().get("retainedExceptions").size()).isGreaterThanOrEqualTo(4);
 
         JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
@@ -122,6 +124,8 @@ class DataErasureIT extends LeaveITSupport {
                 .get("employeeProfiles").asInt()).isEqualTo(1);
         assertThat(result.get("completionReport").get("anonymised")
                 .get("addresses").asInt()).isEqualTo(1);
+        assertThat(result.get("completionReport").get("anonymised")
+                .get("customFields").asInt()).isEqualTo(1);
         assertThat(result.get("completionReport").get("anonymised")
                 .get("documents").asInt()).isEqualTo(1);
         assertThat(result.get("completionReport").get("anonymised")
@@ -151,6 +155,13 @@ class DataErasureIT extends LeaveITSupport {
         assertThat(owner.queryForObject("""
                 SELECT contact_value FROM vrmhr_emp.emp_employee_contacts
                 WHERE tenant_id = ? AND employee_id = ?
+                """, String.class, admin.tenantId(), UUID.fromString(employeeId)))
+                .isEqualTo("[REDACTED]");
+        assertThat(owner.queryForObject("""
+                SELECT v.value FROM vrmhr_emp.emp_employee_custom_values v
+                JOIN vrmhr_org.org_custom_field_definitions d
+                  ON d.tenant_id = v.tenant_id AND d.custom_field_id = v.custom_field_id
+                WHERE v.tenant_id = ? AND v.employee_id = ? AND d.field_key = 'PERSONAL_ALIAS'
                 """, String.class, admin.tenantId(), UUID.fromString(employeeId)))
                 .isEqualTo("[REDACTED]");
         assertThat(owner.queryForObject("""
@@ -264,6 +275,22 @@ class DataErasureIT extends LeaveITSupport {
 
     private void createSensitiveProfile(
             Session admin, Session employee, String employeeId, String slug) {
+        ResponseEntity<JsonNode> field = exchange(HttpMethod.POST,
+                "/api/v1/org/custom-fields",
+                Map.of("fieldKey", "PERSONAL_ALIAS", "label", "Personal alias",
+                        "fieldType", "TEXT", "required", false, "sortOrder", 1),
+                admin.token());
+        assertThat(field.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        Map<String, Object> updateBody = new HashMap<>();
+        updateBody.put("firstName", "Tara");
+        updateBody.put("lastName", "Target");
+        updateBody.put("officialEmail", employee.email());
+        updateBody.put("dateOfJoining", java.time.LocalDate.now().toString());
+        updateBody.put("contactNumber", "+91 90000 00000");
+        updateBody.put("customFields", Map.of("PERSONAL_ALIAS", "Tara private alias"));
+        ResponseEntity<JsonNode> updated = exchange(HttpMethod.PUT,
+                "/api/v1/employees/" + employeeId, updateBody, admin.token());
+        assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
         ResponseEntity<JsonNode> address = exchange(HttpMethod.POST,
                 "/api/v1/employees/" + employeeId + "/addresses",
                 Map.of("addressType", "CURRENT",

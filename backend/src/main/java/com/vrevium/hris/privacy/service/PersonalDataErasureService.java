@@ -406,6 +406,12 @@ public class PersonalDataErasureService {
                     updated_by = ?, updated_at = ?, row_version = row_version + 1
                 WHERE tenant_id = ? AND employee_id = ? AND is_deleted = FALSE
                 """, actorId, updatedAt, tenantId, employeeId));
+        counts.put("customFields", jdbcTemplate.update("""
+                UPDATE vrmhr_emp.emp_employee_custom_values
+                SET value = '[REDACTED]',
+                    updated_by = ?, updated_at = ?, row_version = row_version + 1
+                WHERE tenant_id = ? AND employee_id = ? AND is_deleted = FALSE
+                """, actorId, updatedAt, tenantId, employeeId));
         counts.put("documents", jdbcTemplate.update("""
                 UPDATE vrmhr_emp.emp_employee_documents
                 SET document_name = '[REDACTED]', document_url = '[REDACTED]',
@@ -481,6 +487,10 @@ public class PersonalDataErasureService {
                 tenantId, employeeId));
         plan.put("family", countRows(
                 "SELECT count(*) FROM vrmhr_emp.emp_employee_family "
+                        + "WHERE tenant_id = ? AND employee_id = ? AND is_deleted = FALSE",
+                tenantId, employeeId));
+        plan.put("customFields", countRows(
+                "SELECT count(*) FROM vrmhr_emp.emp_employee_custom_values "
                         + "WHERE tenant_id = ? AND employee_id = ? AND is_deleted = FALSE",
                 tenantId, employeeId));
         plan.put("documents", countRows(
