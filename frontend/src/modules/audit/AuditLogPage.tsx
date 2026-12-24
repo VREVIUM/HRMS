@@ -4,7 +4,7 @@ import { useAuth } from '../../auth/AuthContext'
 import { Pagination } from '../../components/Pagination'
 import { DataTable, type Column } from '../../components/ui/DataTable'
 import { PageHeader } from '../../components/ui/PageHeader'
-import { downloadAuditEvents, fetchAuditEvents, fetchPlatformAuditEvents } from './api'
+import { downloadAuditEvents, downloadPlatformAuditEvents, fetchAuditEvents, fetchPlatformAuditEvents } from './api'
 import type { AuditEvent, AuditEventPage } from './types'
 
 const PAGE_SIZE = 20
@@ -306,6 +306,7 @@ export function PlatformAuditPage() {
       permissionDenied={!isPlatformAdmin(user)}
       deniedMessage="Only platform administrators can view platform audit events."
       load={fetchPlatformAuditEvents}
+      exportEvents={downloadPlatformAuditEvents}
     />
   )
 }

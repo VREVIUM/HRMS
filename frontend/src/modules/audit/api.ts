@@ -44,3 +44,14 @@ export async function fetchPlatformAuditEvents(
   })
   return response.data
 }
+
+export async function downloadPlatformAuditEvents(filters: AuditEventFilters): Promise<Blob> {
+  const response = await api.get<Blob>('/platform/audit/events/export', {
+    params: {
+      from: filters.from || undefined,
+      to: filters.to || undefined,
+    },
+    responseType: 'blob',
+  })
+  return response.data
+}

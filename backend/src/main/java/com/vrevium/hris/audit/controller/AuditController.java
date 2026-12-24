@@ -165,6 +165,56 @@ public class AuditController {
         return auditService.platformEvents(from, to, pageable(page, size));
     }
 
+    @GetMapping("/platform/audit/events/export")
+    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+    public ResponseEntity<byte[]> exportPlatformEvents(
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        List<AuditEventResponse> events = auditService.platformEvents(
+                from, to, PageRequest.of(0, EXPORT_ROW_CAP,
+                        Sort.by(Sort.Direction.DESC, "occurredAt"))).content();
+        List<String> headers = List.of(
+                "auditId", "occurredAt", "actorType", "actorUserId", "actorName",
+                "action", "entityType", "entityId", "requestId", "safeMetadata");
+        List<List<?>> rows = new ArrayList<>();
+        for (AuditEventResponse event : events) {
+            List<Object> row = new ArrayList<>();
+            row.add(event.auditId());
+            row.add(event.occurredAt());
+            row.add(event.actorType());
+            row.add(event.actorUserId());
+            row.add(event.actorName());
+            row.add(event.action());
+            row.add(event.entityType());
+            row.add(event.entityId());
+            row.add(event.requestId());
+            row.add(json(event.safeMetadata()));
+            rows.add(row);
+        }
+        ExportService.ExportFile file = exportService.export(
+                "csv", "platform-audit-events", "Platform Audit Events", headers, rows,
+                EXPORT_ROW_CAP);
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("rowCount", events.size());
+        metadata.put("format", "csv");
+        if (from != null) {
+            metadata.put("from", from.toString());
+        }
+        if (to != null) {
+            metadata.put("to", to.toString());
+        }
+        auditService.recordPlatformEvent(principal.userId(), "AUDIT_EXPORTED",
+                "AUDIT_EVENT", null, metadata);
+        return ResponseEntity.ok()
+                .contentType(new MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8))
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"" + file.filename() + "\"")
+                .body(file.body());
+    }
+
     private Pageable pageable(int page, int size) {
         int safeSize = Math.max(1, Math.min(size, MAX_PAGE_SIZE));
         return PageRequest.of(Math.max(0, page), safeSize,

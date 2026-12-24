@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import type { AxiosResponse } from 'axios'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { AuditLogPage } from './AuditLogPage'
+import { AuditLogPage, PlatformAuditPage } from './AuditLogPage'
 import { api } from '../../services/api'
 import type { AuditEventPage } from './types'
 
@@ -63,14 +63,14 @@ const page: AuditEventPage = {
   totalPages: 1,
 }
 
-function renderPage() {
+function renderPage(platform = false) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   })
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
-        <AuditLogPage />
+        {platform ? <PlatformAuditPage /> : <AuditLogPage />}
       </MemoryRouter>
     </QueryClientProvider>
   )
@@ -142,6 +142,31 @@ describe('AuditLogPage', () => {
     await waitFor(() =>
       expect(api.get).toHaveBeenCalledWith('/audit/events/export', {
         params: expect.objectContaining({ action: 'LEAVE_APPROVED' }),
+        responseType: 'blob',
+      })
+    )
+  })
+
+  it('downloads the filtered platform audit log as CSV', async () => {
+    authState.permissions = []
+    authState.roles = ['PLATFORM_ADMIN']
+    URL.createObjectURL = vi.fn(() => 'blob:platform-audit')
+    URL.revokeObjectURL = vi.fn()
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === '/platform/audit/events/export') {
+        return Promise.resolve({
+          data: new Blob(['auditId,action\n'], { type: 'text/csv' }),
+        } as AxiosResponse)
+      }
+      return Promise.resolve({ data: page } as AxiosResponse)
+    })
+    renderPage(true)
+    await screen.findByText('LEAVE_APPROVED')
+    fireEvent.click(await screen.findByRole('button', { name: 'Export CSV' }))
+
+    await waitFor(() =>
+      expect(api.get).toHaveBeenCalledWith('/platform/audit/events/export', {
+        params: expect.objectContaining({}),
         responseType: 'blob',
       })
     )
