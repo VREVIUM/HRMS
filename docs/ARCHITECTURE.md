@@ -355,7 +355,7 @@ constraint rules.
   the restore-drill requirement are in `OPERATIONS.md` (DB-002). If a local
   database reports a checksum mismatch or history that no longer matches the
   migration files, reset the local volume with `docker compose down -v` in
-  `database/` and reapply V1–V110; never edit an applied migration.
+  `database/` and reapply V1–V114; never edit an applied migration.
 
 ## Row-Level Security Approach
 
@@ -629,7 +629,8 @@ The `scheduler` module runs tenant-scoped background jobs (D-56/D-57/D-58).
   batches. It is the only delete path: the append-only trigger permits `DELETE`
   only inside the job's transaction-local `app.audit_purge` flag, and the run is
   audited as `AUDIT_RETENTION_PURGE`. Platform events are not purged by a tenant
-  job.
+  job, and security/workflow actions (`AuditRetentionJob.EXEMPT_ACTIONS`) are
+  excluded from the short purge (GAP-M10-07).
 
 ## Employee Provisioning
 
@@ -1127,7 +1128,7 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
     `DELETE` unless the transaction-local `app.audit_purge` flag is `on`; only
     `AuditRetentionJob` sets that flag. Each run is audited as
     `AUDIT_RETENTION_PURGE`. Platform-level events (`tenant_id IS NULL`) are not
-    purged by a tenant job.
+    purged by a tenant job, and security/workflow actions are exempt (GAP-M10-07).
 64. **The 1.0.0 release ships with the scheduler disabled (D-64).**
     `SCHEDULER_ENABLED` defaults to `false` even after the executed backup →
     restore drill. Enabling it is an operator action with five preconditions

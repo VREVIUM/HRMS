@@ -45,8 +45,8 @@ and common incidents.
 
 ## Scheduled jobs
 
-Nine tenant job types exist (constraint `ck_sys_job_runs_job_name`, latest
-updated by V104):
+Ten tenant job types exist (constraint `ck_sys_job_runs_job_name`, latest
+updated by V111):
 
 | Job | Default cron (tenant-local) | Purpose |
 |-----|-----------------------------|---------|
@@ -59,6 +59,7 @@ updated by V104):
 | `OVERTIME_CALCULATION` | `0 10 1 * * *` | Derive overtime entries from attendance records |
 | `MISSING_PUNCH_DETECTION` | `0 5 1 * * *` | Flag missing check-in/check-out days for review |
 | `NOTIFICATION_RETRY` | `0 */15 * * * *` | Retry due email/notification outbox deliveries |
+| `DOCUMENT_EXPIRY_ALERTS` | `0 0 7 * * *` | Notify employees and HR admins about expiring/expired document files |
 
 Dispatch is disabled by default (`SCHEDULER_ENABLED=false`). Enable it only
 after a verified backup and restore drill. Each run writes a `sys_job_runs` row
@@ -98,6 +99,13 @@ pooled connection. `UPDATE` remains forbidden for every role.
 - Only the calling tenant's rows are touched. Platform-level events
   (`tenant_id IS NULL`) are not tenant data and are retained for operator
   review rather than purged by a tenant job.
+- Security and workflow actions are exempt from the short purge (GAP-M10-07):
+  authentication, session, MFA, role/permission, tenant lifecycle,
+  subscription/offboarding, approval/workflow, privacy, retention, breach and
+  audit-export actions have their own retention rules and are never deleted by
+  this job. The exact exempt list is `AuditRetentionJob.EXEMPT_ACTIONS` and the
+  run audit metadata records it as `exemptActions`; database security events
+  that these actions reference therefore remain defensible.
 - Each run writes an `AUDIT_RETENTION_PURGE` event with `purgedCount`,
   `retentionDays` and `cutoff`. The purge record itself is newer than the
   cutoff, so it is never deleted by the run that created it.
@@ -105,6 +113,26 @@ pooled connection. `UPDATE` remains forbidden for every role.
   demand with `POST /api/v1/scheduler/jobs/AUDIT_RETENTION/run`. Check the
   latest result with `GET /api/v1/scheduler/jobs` or
   `/dashboard/operations`.
+
+### Document file storage (GAP-M4-02)
+
+Employee document files are stored on local disk under `APP_STORAGE_ROOT`
+(empty defaults to a folder under the system temp directory, which is not
+durable across hosts). Set `APP_STORAGE_ROOT` to a persistent volume that is
+backed up with the database; `sys_files` rows are tenant-scoped and RLS
+protected. Uploads accept PDF, PNG and JPEG only, verified by magic bytes and
+declared content type, and are capped at `APP_STORAGE_MAX_BYTES` (default 5 MB).
+Deleting an employee document or erasing personal data removes the stored blob
+and redacts the file row.
+
+### Tenant offboarding (GAP-M2-04)
+
+Offboarding suspends the tenant immediately and schedules a close date with a
+grace period. The platform administrator can request a tenant data export and,
+after the grace period, archive the export as a `TENANT_EXPORT` file. Permanent
+purge is disabled by default and returns `409 PURGE_DISABLED`; enabling
+`OFFBOARDING_PURGE_ENABLED=true` is an explicit operator and legal decision
+after verified backups.
 
 Run the job manually once before enabling the scheduler so the first large
 purge happens under observation:
@@ -181,7 +209,7 @@ only after a drill passes.
 This transcript was produced locally against PostgreSQL 17.12 in Docker
 (`postgres:17`, host port `55432`). The application ran with its normal
 default profile, so Flyway applied the then-current 30 migrations before any
-data was written (the current head is V110; rerun this drill on the current
+data was written (the current head is V114; rerun this drill on the current
 schema before enabling the scheduler).
 
 | Step | Command / check | Result |
@@ -224,7 +252,7 @@ environment, not from this transcript alone:
    scratch database with the verification above.
 2. The restore included the production `flyway_schema_history` at the release's
    version, and the application booted against the restored copy.
-3. The operator has run each of the nine job types manually for one pilot
+3. The operator has run each of the ten job types manually for one pilot
    tenant (`/dashboard/operations` or the curl above) and reviewed the
    `sys_job_runs` row plus the audit event.
 4. Attendance, leave and audit data look correct for that pilot tenant after
@@ -258,7 +286,7 @@ needed.
 ## Migration reversal
 
 Flyway Community is forward-only: there are no `U*` undo scripts, and an
-applied migration is never edited (current chain V1–V110). The policy is **expand/contract**
+applied migration is never edited (current chain V1–V114). The policy is **expand/contract**
 with a compensating migration, not a rollback.
 
 1. **Expand** — ship additive DDL only: new tables, new nullable columns, new
@@ -540,7 +568,7 @@ periods at `/dashboard/settings/retention` or
 | `EMPLOYEE_DOCUMENTS` | 365 days | Delete | Document metadata older than cutoff. |
 | `NOTIFICATIONS` | 90 days | Delete | In-app notifications older than cutoff. |
 | `DATA_EXPORTS` | 30 days | Delete | Export artefacts past cutoff or expiry. |
-| `AUDIT_EVENTS` | 365 days | Delete | Separate `AUDIT_RETENTION` job controlled by `AUDIT_RETENTION_DAYS`; exempt security/workflow policy reviewed in GAP-M10-07. |
+| `AUDIT_EVENTS` | 365 days | Delete | Separate `AUDIT_RETENTION` job controlled by `AUDIT_RETENTION_DAYS`; security and workflow actions are exempt (`AuditRetentionJob.EXEMPT_ACTIONS`). |
 
 `DATA_RETENTION` is scheduled at 03:30 daily when `SCHEDULER_ENABLED=true` and
 is **dry-run by default** (`DATA_RETENTION_DRY_RUN=true`, owner decision 4):

@@ -3436,3 +3436,46 @@ apostrophe so spreadsheets treat them as text.
 shared export helper and audits `AUDIT_EXPORTED`. UI routes:
 `/dashboard/reports` and `/dashboard/attendance/muster`.
 
+### Employee document files (V111, GAP-M4-02)
+
+- `POST /api/v1/employees/{employeeId}/documents/{documentId}/file` — multipart
+  `file` upload (PDF/PNG/JPEG by declared type and magic bytes, max 5 MB).
+  Replaces an existing file, validates the same employee read/manage scope as
+  document metadata, stores a tenant-scoped generated key and audits
+  `EMPLOYEE_DOCUMENT_FILE_UPLOADED` with IDs, content type and size only.
+- `GET /api/v1/employees/{employeeId}/documents/{documentId}/file` — downloads
+  the file with `Content-Disposition` and the original content type; tenant
+  scoped.
+- `DELETE /api/v1/employees/{employeeId}/documents/{documentId}/file` — removes
+  the file row and blob and audits `EMPLOYEE_DOCUMENT_FILE_DELETED`.
+- Document responses embed `file` metadata (`fileId`, `fileName`, `contentType`,
+  `sizeBytes`, `uploadedAt`).
+- `DocumentExpiryAlerts` scheduled job (`DOCUMENT_EXPIRY_ALERTS`) emits
+  `DOCUMENT_EXPIRING`/`DOCUMENT_EXPIRED` notifications.
+
+### Platform subscription changes and offboarding (V112–V114, GAP-M2-02 / M2-03 / M2-04)
+
+- `POST /api/v1/platform/tenants/{tenantId}/subscription/change` — platform
+  administrator changes a tenant's plan immediately (`planCode`, `reason`).
+  Returns `409 PLAN_DOWNGRADE_BLOCKED` when live usage exceeds the target plan;
+  writes a subscription history row, tenant and platform audit events
+  (`SUBSCRIPTION_PLAN_CHANGED`) and a tenant admin notification.
+- `GET /api/v1/platform/tenants/{tenantId}/subscription/history` — platform
+  administrator lists subscription plan changes (newest first).
+- Retired features: `API_ACCESS`, `API_CALLS_PER_MONTH` and `ADVANCED_REPORTS`
+  are inactive and unpublished from plans; subscription responses list only
+  active features and usage sync soft-deletes stale meters.
+- `POST /api/v1/platform/tenants/{tenantId}/offboard` — schedules offboarding,
+  suspends the tenant, records `TENANT_OFFBOARD_SCHEDULED` and bumps session
+  epoch. `GET .../offboarding` lists the tenant's requests.
+- `POST /api/v1/platform/tenants/{tenantId}/offboarding/archive` — after the
+  grace period, writes a row-capped `TENANT_EXPORT` archive file and marks the
+  request `ARCHIVED` (`TENANT_OFFBOARD_ARCHIVED`).
+- `POST /api/v1/platform/tenants/{tenantId}/offboarding/purge` — permanent
+  purge; returns `409 PURGE_DISABLED` unless `OFFBOARDING_PURGE_ENABLED=true`.
+- `GET /api/v1/platform/tenants/{tenantId}/export` — platform administrator
+  exports a tenant's data as a CSV archive document.
+- `POST /api/v1/tenant/export` — tenant administrator exports the caller's own
+  tenant data as a CSV archive document; audits `TENANT_EXPORT_REQUESTED` and
+  `TENANT_EXPORT_COMPLETED`.
+

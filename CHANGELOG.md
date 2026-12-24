@@ -50,6 +50,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Employee document files and expiry alerts (GAP-M4-02):** V111 adds
+  tenant-scoped `vrmhr_sys.sys_files` (RLS forced), audit actions
+  `EMPLOYEE_DOCUMENT_FILE_UPLOADED`/`EMPLOYEE_DOCUMENT_FILE_DELETED`,
+  `DOCUMENT_EXPIRING`/`DOCUMENT_EXPIRED` notification templates and the
+  `DOCUMENT_EXPIRY_ALERTS` job. `POST/GET/DELETE
+  /api/v1/employees/{employeeId}/documents/{documentId}/file` validate PDF/PNG/
+  JPEG magic bytes and declared type, cap files at 5 MB, store under generated
+  tenant-scoped keys, enforce the same read scope as document metadata and audit
+  uploads/deletes without file names. Personal-data export now includes file
+  metadata and erasure removes file blobs and redacts file records. UI document
+  list adds upload, replace, download and remove controls.
+- **Platform plan changes, feature retirement and tenant offboarding
+  (GAP-M2-02, GAP-M2-03, GAP-M2-04):** V112 adds tenant subscription history;
+  `POST /api/v1/platform/tenants/{id}/subscription/change` and
+  `GET .../subscription/history` let the platform administrator change a plan
+  immediately with a live-usage downgrade guard (`409 PLAN_DOWNGRADE_BLOCKED`),
+  history row, audit events and tenant notification. V113 retires the
+  unimplemented `API_ACCESS`, `API_CALLS_PER_MONTH` and `ADVANCED_REPORTS`
+  features so plans and subscriptions no longer advertise them; usage meters
+  stay in sync with active plan features. V114 adds tenant offboarding:
+  `POST /api/v1/platform/tenants/{id}/offboard`, `GET .../offboarding`,
+  `POST .../offboarding/archive`, `POST .../offboarding/purge`,
+  `GET /api/v1/platform/tenants/{id}/export` and tenant `POST
+  /api/v1/tenant/export`; offboarding suspends the tenant, exports only its own
+  row-capped data, archives after the grace period and keeps permanent purge
+  disabled by default (`OFFBOARDING_PURGE_ENABLED=false`).
+- **Audit retention exemption (GAP-M10-07):** the 365-day default stays, but
+  security and workflow actions (authentication, tenant lifecycle, roles,
+  approvals, privacy, retention, breach) are exempt from the short purge.
 - **Standard reports hub and safe exports (GAP-M9-01, GAP-M9-02):** V110 adds
   `ix_att_records_tenant_employee_date` and audit actions `REPORT_VIEWED`,
   `REPORT_EXPORTED`, `ATTENDANCE_MUSTER_EXPORTED` and `AUDIT_EXPORTED`.

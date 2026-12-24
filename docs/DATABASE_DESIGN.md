@@ -1873,3 +1873,35 @@ Adds `ix_att_records_tenant_employee_date` on
 reads. Extends the audit action allowlist with `ATTENDANCE_MUSTER_EXPORTED`,
 `REPORT_VIEWED`, `REPORT_EXPORTED` and `AUDIT_EXPORTED`. No tables, columns or
 RLS policies change.
+
+### V111 - Employee document files and expiry alerts (GAP-M4-02)
+
+Creates `vrmhr_sys.sys_files` for tenant-scoped files (`owner_type`
+`EMPLOYEE_DOCUMENT` or `TENANT_EXPORT`, original file name, content type,
+size, SHA-256, generated storage key, lifecycle columns) with forced
+`app.tenant_id` RLS and runtime grants. Adds an expiry index on
+`emp_employee_documents (tenant_id, expiry_date)`, the
+`DOCUMENT_EXPIRY_ALERTS` job name, `DOCUMENT_EXPIRING`/`DOCUMENT_EXPIRED`
+IN_APP/EMAIL templates and the `EMPLOYEE_DOCUMENT_FILE_UPLOADED` and
+`EMPLOYEE_DOCUMENT_FILE_DELETED` audit actions.
+
+### V112 - Subscription plan change history (GAP-M2-02)
+
+Creates `vrmhr_tenant.tenant_subscription_history` with from/to plan and status,
+change type, reason, effective date, changed-by and forced tenant RLS; adds the
+`SUBSCRIPTION_PLAN_CHANGED` audit action.
+
+### V113 - Retired plan features (GAP-M2-03)
+
+Deactivates `API_ACCESS`, `API_CALLS_PER_MONTH` and `ADVANCED_REPORTS` in
+`sys_features` and deletes their `sys_plan_features` mappings so plans and
+subscription responses stop advertising them.
+
+### V114 - Tenant offboarding (GAP-M2-04)
+
+Creates `vrmhr_tenant.tenant_offboarding_requests` (grace days, close date,
+scheduled archive time, status `SCHEDULED`/`ARCHIVED`/`PURGED`, archive file
+reference, audit columns) with forced tenant RLS and one open request per
+tenant; adds `TENANT_OFFBOARD_SCHEDULED`, `TENANT_OFFBOARD_ARCHIVED`,
+`TENANT_OFFBOARD_PURGED`, `TENANT_EXPORT_REQUESTED` and
+`TENANT_EXPORT_COMPLETED` audit actions.

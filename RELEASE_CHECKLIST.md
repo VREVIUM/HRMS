@@ -59,8 +59,8 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
 ## 3. Database and migrations
 
 - [ ] A baseline backup exists if the target database is not empty.
-- [ ] Flyway applies all migrations V1–V110 in order on an empty PostgreSQL 17
-  database; `flyway_schema_history` shows **V110** as the latest successful
+- [ ] Flyway applies all migrations V1–V114 in order on an empty PostgreSQL 17
+  database; `flyway_schema_history` shows **V114** as the latest successful
   version. Verify with `SELECT version FROM flyway_schema_history WHERE success
   ORDER BY installed_rank DESC LIMIT 1;` (do not cast versions with `.1`
   suffixes to integer).
@@ -69,14 +69,17 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
 - [ ] V30 baseline checks still pass: `ck_sys_job_runs_job_name` includes
   `AUDIT_RETENTION`, `ck_audit_events_action` includes `AUDIT_RETENTION_PURGE`,
   and the append-only audit trigger is present.
-- [ ] Latest schema checks pass: `ck_sys_job_runs_job_name` includes all nine
+- [ ] Latest schema checks pass: `ck_sys_job_runs_job_name` includes all ten
   job types (`AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL`, `AUDIT_RETENTION`,
   `DATA_RETENTION`, `BREACH_DEADLINE_REMINDER`, `LEAVE_CARRY_FORWARD`,
-  `OVERTIME_CALCULATION`, `MISSING_PUNCH_DETECTION`, `NOTIFICATION_RETRY`);
-  V103 retention-policy tables, V104 breach-register tables, V105 employee
-  category/establishment-type master tables, V106 holiday-scope columns,
-  the V107 MFA audit-action constraint, the V108 employee-import tables and
-  the V109 workflow-notification templates and V110 audit actions (`REPORT_VIEWED`, `REPORT_EXPORTED`, `ATTENDANCE_MUSTER_EXPORTED`, `AUDIT_EXPORTED`) exist with RLS/constraints.
+  `OVERTIME_CALCULATION`, `MISSING_PUNCH_DETECTION`, `NOTIFICATION_RETRY`,
+  `DOCUMENT_EXPIRY_ALERTS`); V103 retention-policy tables, V104 breach-register
+  tables, V105 employee category/establishment-type master tables, V106
+  holiday-scope columns, the V107 MFA audit-action constraint, the V108
+  employee-import tables, the V109 workflow-notification templates, the V110
+  report/muster audit actions, V111 `sys_files` and document-file actions, V112
+  subscription history, V113 retired plan features and V114 tenant offboarding
+  tables exist with RLS/constraints.
 - [ ] No applied migration was edited; reversal is forward-fix only
   (expand → backfill → switch → contract).
 
@@ -104,7 +107,7 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
   environment, with row-count, schema and functional checks recorded
   (`OPERATIONS.md` "Executed drill").
 - [ ] If enabling: all enablement preconditions in `OPERATIONS.md`
-  "Enabling the scheduler" are satisfied, all nine job types in the
+  "Enabling the scheduler" are satisfied, all ten job types in the
   "Scheduled jobs" table have been run manually for a pilot tenant, and
   monitoring alerts on `FAILED` runs and a `DOWN` health component.
 

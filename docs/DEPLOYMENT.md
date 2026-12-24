@@ -62,6 +62,10 @@ APP_PLATFORM_ADMIN_EMAIL=platform.admin@example.com  # default: platform.admin@v
 SCHEDULER_ENABLED=false           # enable after a verified backup
 SCHEDULER_RETENTION_CRON="0 0 3 * * *"
 AUDIT_RETENTION_DAYS=365          # audit window; 0 disables the purge
+APP_STORAGE_ROOT=                 # persistent root for employee document files; empty uses a temp folder
+APP_STORAGE_MAX_BYTES=5242880     # max document file size in bytes (5 MB)
+OFFBOARDING_PURGE_ENABLED=false  # permanent tenant purge stays disabled unless explicitly enabled
+SCHEDULER_DOCUMENT_EXPIRY_CRON="0 0 7 * * *"
 RATE_LIMIT_ENABLED=true
 RATE_LIMIT_TRUSTED_PROXIES=       # comma-separated reverse-proxy IPs allowed to set X-Forwarded-For
 LOG_LEVEL=INFO
@@ -108,7 +112,7 @@ Serve `frontend/dist` as static files through the reverse proxy and proxy
 ## Migrations
 
 Flyway runs on application startup using the `DB_*` migration credentials.
-Migrations V1–V110 must apply in order on an empty PostgreSQL 17 database.
+Migrations V1–V114 must apply in order on an empty PostgreSQL 17 database.
 Never edit an applied migration; add a new one. Reversal is forward-fix only:
 see the expand/contract policy in [OPERATIONS.md](OPERATIONS.md#migration-reversal).
 Before V79, the `beforeMigrate.sql` callback checks for duplicate active tenant
@@ -120,7 +124,7 @@ Before the first production start:
 1. Create the database and roles.
 2. Take a baseline backup if the database is not empty.
 3. Start the backend once with `SCHEDULER_ENABLED=false`.
-4. Confirm `flyway_schema_history` shows V110 as the latest successful version.
+4. Confirm `flyway_schema_history` shows V114 as the latest successful version.
 5. Sign in as the platform administrator (email from `APP_PLATFORM_ADMIN_EMAIL`,
    password from `APP_PLATFORM_ADMIN_PASSWORD`) and verify the platform dashboard.
 

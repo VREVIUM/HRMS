@@ -17,12 +17,12 @@ One place for what has been built, in which phase, and what comes next.
 
 Rules: behaviour changes update the README in the same PR. Do not create new per-phase report files; add an entry here. If code and docs disagree, record it in the audit and resolve it.
 
-**Current state (2026-12-23).** Branch `fix/gap-remediation`; latest migration
-**V110**. The remediation prompt and ordered backlog are in
-`audit/GAP_AUDIT_AND_FIX_PLAN.md` §9. The latest job catalog has nine types
+**Current state (2026-12-24).** Branch `fix/gap-remediation`; latest migration
+**V114**. The remediation prompt and ordered backlog are in
+`audit/GAP_AUDIT_AND_FIX_PLAN.md` §9. The latest job catalog has ten types
 (`AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL`, `AUDIT_RETENTION`, `DATA_RETENTION`,
 `BREACH_DEADLINE_REMINDER`, `LEAVE_CARRY_FORWARD`, `OVERTIME_CALCULATION`,
-`MISSING_PUNCH_DETECTION`, `NOTIFICATION_RETRY`). Role-to-permission counts
+`MISSING_PUNCH_DETECTION`, `NOTIFICATION_RETRY`, `DOCUMENT_EXPIRY_ALERTS`). Role-to-permission counts
 changed after Phase 16 with later permission seeds; query
 `GET /api/v1/tenant/roles/{roleCode}/permissions` or the Flyway migrations for
 the current grants rather than relying on the Phase 16 totals below.
@@ -60,6 +60,7 @@ Statuses and test counts are as reported at the time by each phase report. The r
 | Gap remediation P2 | Bulk employee import (GAP-M4-01) | V108 | Done; see §3 and audit §9 |
 | Gap remediation P2 | Workflow notification coverage (GAP-M8-01) | V109 | Done; see §3 and audit §9 |
 | Gap remediation P2 | Shift auto-end, muster roll, safe exports and reports hub (GAP-M7-03, M5-02, M9-02, M9-01) | V110 | Done; see §3 and audit §9 |
+| Gap remediation P2 | Audit retention exemptions, employee document files, platform plan changes, feature retirement and tenant offboarding (GAP-M10-07, M4-02, M2-02, M2-03, M2-04) | V111–V114 | Done; see §3 and audit §9 |
 
 ## 3. Phase detail
 
@@ -118,6 +119,8 @@ Statuses and test counts are as reported at the time by each phase report. The r
 **Auth endpoint rate limits (GAP-M1-06, 2026-12-23).** `RateLimitFilter` now covers every authentication POST path: reset-password, verify-email, resend-verification, unlock, refresh, onboarding, change-password and logout in addition to login, forgot-password and register. The existing per-IP key, trusted-proxy handling, `429 RATE_LIMITED` envelope and `Retry-After` header are unchanged. The login page shows the retry hint for `429`. Tests: `RateLimitFilterTest` (7 cases), `AuthRateLimitIT` (2 burst cases), `LoginPage.test.tsx` (5 tests).
 
 **Workflow notification coverage (GAP-M8-01, 2026-12-23).** V109 seeds IN_APP and EMAIL notification templates for overtime submit/approve/reject, missing-punch detected/resolved, shift assignment/end, rotation start/end and leave encashment create/approve/reject. `OvertimeService`, `OvertimeCalculationJob`, `MissingPunchDetectionJob`, `MissingPunchService`, `ShiftAssignmentService`, `ShiftRotationService` and `LeaveEncashmentService` now call `WorkflowNotifier` in the business transaction with per-event dedupe keys, recipient rules (approver manager/HR, employee, HR/admin) and deep links. The notifications list labels the new template families. Tests: `NotificationCoverageIT` (5, including template resolution and tenant copy-on-write override), `NotificationsPage.test.tsx` (8).
+
+**Audit retention exemptions, document files, plan changes, feature retirement and tenant offboarding (GAP-M10-07, M4-02, M2-02, M2-03, M2-04, 2026-12-24).** `AuditRetentionJob` keeps the 365-day default and exempts a fixed list of security/workflow actions, recording them in run metadata. V111 adds tenant-scoped `sys_files` with forced RLS, PDF/PNG/JPEG magic-byte and declared-type validation, a 5 MB limit, tenant-scoped keys, `EmployeeDocumentFileService` endpoints under `/employees/{employeeId}/documents/{documentId}/file` with document read-scope checks and audit, a `DOCUMENT_EXPIRY_ALERTS` job with notification templates, and file metadata in personal-data export with blob/file erasure. V112 adds subscription history and platform `POST /platform/tenants/{id}/subscription/change` with immediate plan change, live-usage downgrade guard `409 PLAN_DOWNGRADE_BLOCKED`, audit events and tenant notification; `GET .../subscription/history` lists changes. V113 retires `API_ACCESS`, `API_CALLS_PER_MONTH` and `ADVANCED_REPORTS` from plan features and usage sync. V114 adds tenant offboarding (`schedule` suspends the tenant, `archive` writes a `TENANT_EXPORT` archive file, `export` is row-capped and tenant-scoped, permanent `purge` returns `409 PURGE_DISABLED` unless `OFFBOARDING_PURGE_ENABLED=true`). UI adds document upload/download/remove controls, tenant export, and platform Export/Offboard actions. Tests: `AuditRetentionIT` (5), `EmployeeDocumentFileIT`, `PersonalDataExportIT`, `DataErasureIT`, `SubscriptionPlanChangeIT`, `TenantOffboardingIT`, `EmployeeDocumentsTab.test.tsx`, `SubscriptionPage.test.tsx`, `PlatformTenantsPage.test.tsx`.
 
 **Shift auto-end, muster roll, safe exports and reports hub (GAP-M7-03, M5-02, M9-02, M9-01, 2026-12-24).** Termination and inactive status now end active/future shift assignments and rotation assignments effective on the status date with audit metadata. V110 adds the attendance-records tenant/employee/date index and audit actions `ATTENDANCE_MUSTER_EXPORTED`, `REPORT_VIEWED`, `REPORT_EXPORTED` and `AUDIT_EXPORTED`. `GET /api/v1/attendance/muster` and `/muster/export` provide the monthly muster roll; `/dashboard/attendance/muster` is the UI. A shared `ExportService` caps rows, sanitises filenames and neutralises spreadsheet formulas for CSV/XLSX; audit export and report export reuse it. `GET /api/v1/reports`, `GET /api/v1/reports/{code}` and `GET /api/v1/reports/{code}/export` expose the nine standard reports with permission filtering, manager team scope, tenant scoping, 366-day range cap and `REPORT_VIEWED`/`REPORT_EXPORTED` audits; `/dashboard/reports` is the UI. Tests: `EmployeeLifecycleShiftIT` (3), `AttendanceMusterIT` (3), `ExportServiceTest` (3), `AuditAccessGuardIT` (7), `ReportsIT` (3), `ReportExportIT` (2), `MusterRollPage.test.tsx` (3), `AuditLogPage.test.tsx` (5), `ReportsPage.test.tsx` (3).
 
