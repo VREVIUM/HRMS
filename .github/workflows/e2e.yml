@@ -92,11 +92,19 @@ jobs:
           tail -n 200 /tmp/backend.log
           exit 1
 
+      - name: Run accessibility gate (axe WCAG 2.1 AA)
+        working-directory: frontend
+        env:
+          APP_PLATFORM_ADMIN_PASSWORD: CiOnlyPlatformAdmin#2026
+          DEMO_ADMIN_PASSWORD: CiOnlyDemoPassword#2026
+        run: npx playwright test e2e/accessibility.spec.ts
+
       - name: Run Playwright suite
         working-directory: frontend
         env:
           APP_PLATFORM_ADMIN_PASSWORD: CiOnlyPlatformAdmin#2026
-        run: npx playwright test
+          DEMO_ADMIN_PASSWORD: CiOnlyDemoPassword#2026
+        run: npx playwright test --grep-invert @a11y
 
       - name: Upload Playwright report
         if: always()

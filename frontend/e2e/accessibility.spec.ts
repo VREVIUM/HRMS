@@ -1,0 +1,77 @@
+import AxeBuilder from '@axe-core/playwright'
+import { test, expect, type Page } from '@playwright/test'
+
+const demoPassword = () => process.env.DEMO_ADMIN_PASSWORD ?? ''
+
+const BLOCKING_IMPACTS = new Set(['serious', 'critical'])
+
+async function analyze(page: Page) {
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze()
+  return results.violations
+    .filter((violation) => BLOCKING_IMPACTS.has(violation.impact ?? ''))
+    .map((violation) => ({
+      id: violation.id,
+      impact: violation.impact,
+      help: violation.help,
+      nodes: violation.nodes.map((node) => node.target.join(' ')),
+    }))
+}
+
+async function expectAccessible(page: Page, route: string) {
+  await page.goto(route)
+  await page.waitForLoadState('networkidle')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15000 })
+  const violations = await analyze(page)
+  expect(violations, `Serious/critical axe violations on ${route}`).toEqual([])
+}
+
+async function loginAsDemoAdmin(page: Page) {
+  await page.goto('/login')
+  await page.getByLabel('Email').fill('asha.rao@vrevium.org')
+  await page.locator('#password').fill(demoPassword())
+  await page.getByRole('button', { name: 'Sign In' }).click()
+  await page.waitForURL(/\/dashboard(\/|$)/, { timeout: 30000 })
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15000 })
+}
+
+test.describe('@a11y WCAG 2.1 AA accessibility gate', () => {
+  test('public pages have no serious or critical axe violations', async ({ page }) => {
+    test.setTimeout(90000)
+    await expectAccessible(page, '/login')
+    await expectAccessible(page, '/register')
+  })
+
+  test('login supports keyboard focus visibility and tab order', async ({ page }) => {
+    await page.goto('/login')
+    await page.keyboard.press('Tab')
+    const firstFocusable = page.locator(':focus')
+    await expect(firstFocusable).toBeVisible()
+    const tag = await firstFocusable.evaluate((element) => element.tagName)
+    expect(['A', 'BUTTON', 'INPUT', 'SELECT', 'TEXTAREA']).toContain(tag)
+    await page.getByLabel('Email').focus()
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('link', { name: 'Forgot password?' })).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(page.locator('#password')).toBeFocused()
+  })
+
+  test('authenticated key pages have no serious or critical axe violations', async ({ page }) => {
+    test.setTimeout(180000)
+    test.skip(!demoPassword(), 'DEMO_ADMIN_PASSWORD is required for the authenticated a11y gate')
+    await loginAsDemoAdmin(page)
+    const routes = [
+      '/dashboard',
+      '/dashboard/employees',
+      '/dashboard/employees/new',
+      '/dashboard/leave/my',
+      '/dashboard/audit-log',
+      '/dashboard/notifications',
+      '/dashboard/my-profile',
+    ]
+    for (const route of routes) {
+      await expectAccessible(page, route)
+    }
+  })
+})

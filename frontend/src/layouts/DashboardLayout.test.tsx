@@ -221,7 +221,7 @@ describe('DashboardLayout navigation', () => {
 
     expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main')
     // One trigger in the header, one on the sidebar footer.
-    expect(screen.getAllByRole('button', { name: 'Account menu' }).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('button', { name: /Account menu/ }).length).toBeGreaterThan(0)
   })
 
   it('shows approval badges and notification links from cached dashboard data', async () => {
@@ -354,7 +354,7 @@ describe('DashboardLayout navigation', () => {
     renderLayout()
 
     const banner = screen.getByRole('banner')
-    await actor.click(within(banner).getByRole('button', { name: 'Account menu' }))
+    await actor.click(within(banner).getByRole('button', { name: /Account menu/ }))
     expect(await screen.findByText('Tenant: Acme Pvt Ltd')).toBeInTheDocument()
   })
 

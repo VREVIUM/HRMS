@@ -1719,7 +1719,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             <span>Sign Out</span>
           </button>
           <p
-            className={`mt-2 text-center text-[10px] tracking-wide text-slate-500 ${
+            className={`mt-2 text-center text-[10px] tracking-wide text-slate-300 ${
               isCollapsed ? 'lg:hidden' : ''
             }`}
           >
