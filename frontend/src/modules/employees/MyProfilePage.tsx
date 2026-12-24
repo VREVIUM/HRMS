@@ -11,6 +11,7 @@ import { EmployeeSubresources } from './EmployeeSubresources'
 import { Card } from '../../components/ui/Card'
 import { PersonalDataExportPanel } from '../privacy/PersonalDataExportPanel'
 import { ChangePasswordDialog } from '../auth/ChangePasswordDialog'
+import { EmployeeOnboardingPanel } from '../onboarding/EmployeeOnboardingPanel'
 
 export function MyProfilePage() {
   const { user } = useAuth()
@@ -106,6 +107,7 @@ export function MyProfilePage() {
           <>
             <EmployeeProfileCard employee={profileQuery.data} />
             <EmployeeSubresources employeeId={profileQuery.data.employeeId} canWrite={false} />
+            <EmployeeOnboardingPanel employeeId={profileQuery.data.employeeId} />
           </>
         )}
       </div>

@@ -128,6 +128,10 @@ const ApprovalInboxPage = lazyPage(
   () => import('../modules/approvals/ApprovalInboxPage'),
   'ApprovalInboxPage',
 )
+const OnboardingTemplatePage = lazyPage(
+  () => import('../modules/onboarding/OnboardingTemplatePage'),
+  'OnboardingTemplatePage',
+)
 const BreachRegisterPage = lazyPage(
   () => import('../modules/privacy/BreachRegisterPage'),
   'BreachRegisterPage',
@@ -360,6 +364,16 @@ export const router = createBrowserRouter([
                 permissions={['TENANT_SETTINGS_MANAGE', 'ORG_PROFILE_WRITE']}
               >
                 <CustomFieldsPage />
+              </RequireAnyPermission>
+            ),
+          },
+          {
+            path: 'settings/onboarding',
+            element: (
+              <RequireAnyPermission
+                permissions={['TENANT_SETTINGS_MANAGE', 'ORG_PROFILE_WRITE']}
+              >
+                <OnboardingTemplatePage />
               </RequireAnyPermission>
             ),
           },

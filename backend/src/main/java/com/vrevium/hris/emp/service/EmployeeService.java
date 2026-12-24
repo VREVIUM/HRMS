@@ -73,6 +73,9 @@ public class EmployeeService {
     @Autowired
     private com.vrevium.hris.shift.service.ShiftRotationService shiftRotationService;
 
+    @Autowired
+    private OnboardingService onboardingService;
+
     public EmployeeService(
             EmployeeRepository employeeRepository,
             DepartmentRepository departmentRepository,
@@ -283,6 +286,8 @@ public class EmployeeService {
             employeeRepository.saveAndFlush(employee);
             customFieldService.saveValues(
                     tenantId, employee.getEmployeeId(), request.customFields(), actorId);
+            onboardingService.instantiateFor(
+                    tenantId, employee.getEmployeeId(), employee.getDateOfJoining(), actorId);
             orgChartRefresher.refresh();
             auditService.record("EMPLOYEE_CREATED", "EMPLOYEE", employee.getEmployeeId(),
                     Map.of("employeeCode", employee.getEmployeeCode()));

@@ -503,6 +503,14 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         anyPermissions: ['TENANT_SETTINGS_MANAGE', 'ORG_PROFILE_WRITE'],
         icon: Settings2,
       },
+      {
+        name: 'Onboarding Template',
+        iconClassName: 'text-purple-400',
+        href: '/dashboard/settings/onboarding',
+        end: false,
+        anyPermissions: ['TENANT_SETTINGS_MANAGE', 'ORG_PROFILE_WRITE'],
+        icon: Settings2,
+      },
     ],
   },
   {
