@@ -61,6 +61,13 @@ class EmployeeChangeRequestIT extends LeaveITSupport {
                 "/api/v1/employee-change-requests/" + requestId + "/approve",
                 Map.of("remarks", "self"), employee.token());
         assertThat(employeeApprove.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        ResponseEntity<JsonNode> employeeQueue = exchange(HttpMethod.GET,
+                "/api/v1/employee-change-requests", null, employee.token());
+        assertThat(employeeQueue.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        ResponseEntity<JsonNode> employeeReject = exchange(HttpMethod.POST,
+                "/api/v1/employee-change-requests/" + requestId + "/reject",
+                Map.of("remarks", "self"), employee.token());
+        assertThat(employeeReject.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
 
         ResponseEntity<JsonNode> queue = exchange(HttpMethod.GET,
                 "/api/v1/employee-change-requests?status=PENDING", null, admin.token());
@@ -139,6 +146,18 @@ class EmployeeChangeRequestIT extends LeaveITSupport {
                 "/api/v1/employees/" + employeeId + "/change-requests",
                 Map.of("fieldName", "qualification", "newValue", "M.Sc"), other.token())
                 .getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(exchange(HttpMethod.POST,
+                "/api/v1/employee-change-requests/" + requestId + "/reject",
+                Map.of("remarks", "cross tenant"), other.token()).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(exchange(HttpMethod.POST,
+                "/api/v1/employee-change-requests/" + requestId + "/cancel",
+                Map.of(), other.token()).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(exchange(HttpMethod.GET,
+                "/api/v1/employees/" + employeeId + "/change-requests",
+                null, other.token()).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
     }
 
     private void linkTenantUser(JdbcTemplate jdbcTemplate, UUID tenantId, String email, String employeeId) {

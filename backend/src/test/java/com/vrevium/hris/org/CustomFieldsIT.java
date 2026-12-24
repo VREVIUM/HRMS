@@ -214,6 +214,16 @@ class CustomFieldsIT extends LeaveITSupport {
                 Map.of("fieldKey", "PF_NUMBER", "label", "Self edit", "fieldType", "TEXT"),
                 employee.token());
         assertThat(employeeUpdate.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        ResponseEntity<JsonNode> employeeDelete = exchange(HttpMethod.DELETE,
+                "/api/v1/org/custom-fields/" + fieldId, null, employee.token());
+        assertThat(employeeDelete.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        // Another tenant cannot update the employee or its custom values.
+        Map<String, Object> crossEmployeeUpdate = employeeBody("cross-update-" + other.slug() + "@example.com");
+        crossEmployeeUpdate.put("customFields", Map.of("PF_NUMBER", "HIJACK"));
+        ResponseEntity<JsonNode> crossEmployeeWrite = exchange(HttpMethod.PUT,
+                "/api/v1/employees/" + employeeId, crossEmployeeUpdate, other.token());
+        assertThat(crossEmployeeWrite.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
     private Map<String, Object> employeeBody(String email) {

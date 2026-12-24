@@ -129,6 +129,16 @@ class ShiftRosterIT extends AttendanceITSupport {
                 "/api/v1/shifts/assignments/bulk", managerBulk, report.token());
         assertThat(employeeWrite.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
 
+        // A manager with no reporting team gets an empty roster, not tenant data.
+        String lonelyManagerEmail = "lonely-manager-" + admin.slug() + "@example.com";
+        Session lonelyManager = createTenantUserWithRole(
+                POSTGRES, admin, lonelyManagerEmail, "MANAGER", "Lina", "Manager");
+        ResponseEntity<JsonNode> lonelyRoster = exchange(HttpMethod.GET,
+                "/api/v1/shifts/roster?from=" + from + "&to=" + to,
+                null, lonelyManager.token());
+        assertThat(lonelyRoster.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(lonelyRoster.getBody().get("entries").size()).isZero();
+
         // Another tenant sees none of tenant A's employees or shifts.
         Session other = registerAndLogin("roster-other");
         ResponseEntity<JsonNode> otherRoster = exchange(HttpMethod.GET,
