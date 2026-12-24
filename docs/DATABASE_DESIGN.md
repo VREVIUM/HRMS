@@ -1969,3 +1969,26 @@ and runtime grants. Extends the audit allowlist with `LETTER_TEMPLATE_CREATED`,
 `LETTER_TEMPLATE_UPDATED`, `LETTER_TEMPLATE_DELETED`, `LETTER_GENERATED`,
 `LETTER_SENT` and `LETTER_ACKNOWLEDGED`, and seeds IN_APP+EMAIL notification
 templates `LETTER_SENT` and `LETTER_ACKNOWLEDGED`. No scheduler job is added.
+
+### V120 - Notification preferences and audit actions (GAP-M8-03)
+
+Creates `vrmhr_notif.notif_preferences` with forced tenant RLS and runtime
+grants: tenant id, nullable user id (null = tenant default), category
+(`LEAVE`, `OVERTIME`, `ATTENDANCE`, `SHIFT`, `EMPLOYEE`, `ONBOARDING`,
+`WORKFLOW`), channel (`IN_APP`, `EMAIL`), enabled flag and audit columns, with a
+unique key for tenant/user/category/channel. Extends the audit allowlist with
+`NOTIFICATION_PREFERENCES_UPDATED` and future role/session/logo actions
+(`AUTH_SESSION_REVOKED`, `ROLE_CREATED`, `ROLE_UPDATED`,
+`ROLE_PERMISSIONS_UPDATED`, `USER_ROLE_CHANGED`, `ORG_PROFILE_LOGO_UPDATED`).
+
+### V121 - Custom tenant role codes (GAP-M1-05)
+
+Adds a unique index `uq_iam_roles_tenant_code` on `vrmhr_iam.iam_roles`
+(`tenant_id`, upper(`role_code`)) for active roles so custom roles are unique
+within a tenant; built-in roles remain global/system-owned.
+
+### V122 - Organization logo file owner type (GAP-M3-01)
+
+Extends the `ck_sys_files_owner_type` check constraint on `vrmhr_sys.sys_files`
+to allow `ORG_LOGO` alongside `EMPLOYEE_DOCUMENT` and `TENANT_EXPORT`. No new
+table or scheduler job is added.

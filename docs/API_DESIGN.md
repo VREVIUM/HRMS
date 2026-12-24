@@ -3624,4 +3624,47 @@ shared export helper and audits `AUDIT_EXPORTED`. UI routes:
   on serious or critical violations; the dedicated CI step is in
   `.github/workflows/e2e.yml`. Target and exceptions are documented in
   `docs/ACCESSIBILITY.md` (WCAG 2.1 AA, no current exceptions).
+- Notification preferences (GAP-M8-03): `GET/PUT /api/v1/notifications/preferences`
+  reads and updates the caller's per-category channel choices for `LEAVE`,
+  `OVERTIME`, `ATTENDANCE`, `SHIFT`, `EMPLOYEE`, `ONBOARDING` and `WORKFLOW`
+  (channels `IN_APP`, `EMAIL`). `GET/PUT /api/v1/notifications/preferences/defaults`
+  reads and updates tenant defaults (`TENANT_SETTINGS_MANAGE`). Rows are stored
+  per user or as tenant-default in `notif_preferences`; updates audit
+  `NOTIFICATION_PREFERENCES_UPDATED`.
+- Global search (GAP-M8-05): `GET /api/v1/search?q=` searches permitted
+  employees, leave requests, attendance regularizations, overtime requests and
+  shift swaps. The query is capped at 100 characters (`400
+  SEARCH_QUERY_TOO_LONG`) and results at 30 items. Scope is tenant-wide, team or
+  self based on the caller's permissions; each item carries a `deepLink`. The
+  header search box uses this endpoint.
+- Sessions (GAP-M1-04): `GET /api/v1/auth/sessions` lists active refresh-token
+  sessions for the caller with `sessionId`, timestamps and current-session flag;
+  `DELETE /api/v1/auth/sessions/{sessionId}` revokes one other session and
+  `POST /api/v1/auth/sessions/revoke-all` revokes all sessions, issuing a fresh
+  refresh cookie. Revoking a session audits `AUTH_SESSION_REVOKED`.
+- Custom tenant roles (GAP-M1-05): `POST /api/v1/tenant/roles`, `PUT
+  /api/v1/tenant/roles/{roleCode}`, `PUT /api/v1/tenant/roles/{roleCode}/permissions`,
+  `DELETE /api/v1/tenant/roles/{roleCode}`, `GET
+  /api/v1/tenant/roles/permission-catalog` and `PUT
+  /api/v1/tenant/users/{userId}/role` manage custom roles and assignment
+  (`TENANT_SETTINGS_MANAGE`). Built-in roles return `403 SYSTEM_ROLE_IMMUTABLE`;
+  granting a permission the caller lacks returns `403
+  PERMISSION_CEILING_EXCEEDED`; custom role codes are tenant-unique (V121).
+  Audit actions: `ROLE_CREATED`, `ROLE_UPDATED`, `ROLE_PERMISSIONS_UPDATED`,
+  `USER_ROLE_CHANGED`.
+- Platform audit export (GAP-M10-06): `GET /api/v1/platform/audit/events/export`
+  returns platform-only audit rows as CSV (`PLATFORM_ADMIN`), capped at 5,000
+  rows, and records `AUDIT_EXPORTED`. The tenant export remains `GET
+  /api/v1/audit/events/export`; both audit pages expose an Export CSV button.
+- Organization logo (GAP-M3-01): `POST /api/v1/org/profile/logo` (multipart
+  `file`, `ORG_PROFILE_WRITE`) accepts PNG, JPEG or WebP up to 2 MB, checks magic
+  bytes (`400 INVALID_LOGO_TYPE`, `400 LOGO_TOO_LARGE`), stores it in `sys_files`
+  as `ORG_LOGO`, replaces and soft-deletes the previous logo, audits
+  `ORG_PROFILE_LOGO_UPDATED` and returns the profile with `logoUrl`. `GET
+  /api/v1/org/profile/logo/{fileId}` (`ORG_PROFILE_READ`) serves the bytes
+  tenant-scoped (cross-tenant returns `404`). The organization profile page has
+  an upload control and preview.
+- Migration head V122: V120 adds notification preferences and future audit
+  actions; V121 adds `uq_iam_roles_tenant_code`; V122 extends `sys_files`
+  `owner_type` with `ORG_LOGO`.
 
