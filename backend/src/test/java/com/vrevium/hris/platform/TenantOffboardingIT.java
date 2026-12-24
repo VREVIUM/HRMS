@@ -2,7 +2,9 @@ package com.vrevium.hris.platform;
 
 import com.vrevium.hris.audit.Phase9ITSupport;
 import com.vrevium.hris.auth.dto.LoginResponse;
+import com.vrevium.hris.storage.FileStorageService;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpEntity;
@@ -18,7 +20,10 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.JsonNode;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -46,6 +51,9 @@ class TenantOffboardingIT extends Phase9ITSupport {
 
     @Value("${APP_PLATFORM_ADMIN_PASSWORD}")
     private String platformAdminPassword;
+
+    @Autowired
+    private FileStorageService fileStorageService;
 
     @Test
     void offboardingSuspendsExportsArchivesAndKeepsPurgeDisabled() {
@@ -174,6 +182,84 @@ class TenantOffboardingIT extends Phase9ITSupport {
                 "SELECT status FROM vrmhr_tenant.tenant_tenants WHERE tenant_id = ?",
                 Integer.class, other.tenantId());
         assertThat(otherStatus).isEqualTo(1);
+    }
+
+    @Test
+    void exportIncludesDocumentFileContentsAndCompletionFlags() {
+        Session session = registerAndLogin("offboard-files");
+        JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
+        byte[] content = "employee document bytes".getBytes(StandardCharsets.UTF_8);
+        String storageKey = fileStorageService.store(session.tenantId(), content);
+        UUID fileId = UUID.randomUUID();
+        try {
+            owner.update("""
+                    INSERT INTO vrmhr_sys.sys_files
+                        (file_id, tenant_id, owner_type, owner_id, original_filename,
+                         content_type, size_bytes, sha256, storage_key,
+                         created_by, created_at, updated_by, updated_at)
+                    VALUES (?, ?, 'EMPLOYEE_DOCUMENT', ?, 'id-proof.txt', 'text/plain', ?, ?, ?,
+                            ?, CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP)
+                    """, fileId, session.tenantId(), UUID.randomUUID(), (long) content.length,
+                    FileStorageService.sha256(content), storageKey,
+                    session.tenantId(), session.tenantId());
+
+            ResponseEntity<JsonNode> complete = restTemplate.exchange(
+                    "/api/v1/tenant/export",
+                    HttpMethod.POST,
+                    new HttpEntity<>(jsonHeaders(session.token())),
+                    JsonNode.class);
+            assertThat(complete.getStatusCode()).isEqualTo(HttpStatus.OK);
+            JsonNode metadata = complete.getBody().get("metadata");
+            assertThat(metadata.get("complete").asBoolean()).isTrue();
+            assertThat(metadata.get("truncated").asBoolean()).isFalse();
+            assertThat(metadata.get("truncatedSections").size()).isZero();
+            JsonNode files = complete.getBody().get("sections").get("documentFiles");
+            assertThat(files.size()).isEqualTo(1);
+            assertThat(files.get(0).get("fileId").asString()).isEqualTo(fileId.toString());
+            assertThat(files.get(0).get("contentMissing").asBoolean()).isFalse();
+            assertThat(files.get(0).get("contentBase64").asString())
+                    .isEqualTo(Base64.getEncoder().encodeToString(content));
+
+            // A missing stored file marks the export incomplete instead of
+            // silently returning only metadata.
+            UUID missingFileId = UUID.randomUUID();
+            owner.update("""
+                    INSERT INTO vrmhr_sys.sys_files
+                        (file_id, tenant_id, owner_type, owner_id, original_filename,
+                         content_type, size_bytes, sha256, storage_key,
+                         created_by, created_at, updated_by, updated_at)
+                    VALUES (?, ?, 'EMPLOYEE_DOCUMENT', ?, 'missing.txt', 'text/plain', 1, ?, ?,
+                            ?, CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP)
+                    """, missingFileId, session.tenantId(), UUID.randomUUID(),
+                    FileStorageService.sha256(new byte[]{1}),
+                    session.tenantId() + "/missing-file",
+                    session.tenantId(), session.tenantId());
+
+            ResponseEntity<JsonNode> truncated = restTemplate.exchange(
+                    "/api/v1/tenant/export",
+                    HttpMethod.POST,
+                    new HttpEntity<>(jsonHeaders(session.token())),
+                    JsonNode.class);
+            assertThat(truncated.getStatusCode()).isEqualTo(HttpStatus.OK);
+            JsonNode truncatedMetadata = truncated.getBody().get("metadata");
+            assertThat(truncatedMetadata.get("complete").asBoolean()).isFalse();
+            assertThat(truncatedMetadata.get("truncated").asBoolean()).isTrue();
+            assertThat(truncatedMetadata.get("missingFileContent").asBoolean()).isTrue();
+            assertThat(truncatedMetadata.get("truncatedSections").toString())
+                    .contains("documentFiles");
+            JsonNode truncatedFiles = truncated.getBody().get("sections").get("documentFiles");
+            JsonNode missingRow = null;
+            for (JsonNode row : truncatedFiles) {
+                if (missingFileId.toString().equals(row.get("fileId").asString())) {
+                    missingRow = row;
+                }
+            }
+            assertThat(missingRow).isNotNull();
+            assertThat(missingRow.get("contentMissing").asBoolean()).isTrue();
+            assertThat(missingRow.get("contentBase64").isNull()).isTrue();
+        } finally {
+            fileStorageService.deleteQuietly(storageKey);
+        }
     }
 
     private String platformAdminToken() {

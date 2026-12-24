@@ -77,6 +77,60 @@ class StartupConfigValidatorTest {
     }
 
     @Test
+    void prodProfileRejectsBlankStorageRoot() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("prod");
+        environment.setProperty("app.storage.root", "");
+
+        assertThatThrownBy(() -> StartupConfigValidator.assertStorageRoot(environment))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("APP_STORAGE_ROOT must be set");
+    }
+
+    @Test
+    void prodProfileRejectsTemporaryStorageRoot() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("prod");
+        environment.setProperty("APP_STORAGE_ROOT",
+                java.nio.file.Paths.get(System.getProperty("java.io.tmpdir"), "vrevium-hris-storage")
+                        .toString());
+
+        assertThatThrownBy(() -> StartupConfigValidator.assertStorageRoot(environment))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("temporary directory");
+    }
+
+    @Test
+    void prodProfileRejectsTmpLiteralStorageRoot() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("prod");
+        environment.setProperty("APP_STORAGE_ROOT", "/tmp/vrevium-hris-storage");
+
+        assertThatThrownBy(() -> StartupConfigValidator.assertStorageRoot(environment))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("temporary directory");
+    }
+
+    @Test
+    void prodProfileAcceptsPersistentStorageRoot() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("prod");
+        environment.setProperty("APP_STORAGE_ROOT", "/var/lib/vrevium-hris/storage");
+
+        assertThatCode(() -> StartupConfigValidator.assertStorageRoot(environment))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void nonProdProfileAllowsDefaultStorageRoot() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("dev");
+
+        assertThatCode(() -> StartupConfigValidator.assertStorageRoot(environment))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
     void devProfileAllowsDisabledEmailVerification() {
         MockEnvironment environment = new MockEnvironment();
         environment.setActiveProfiles("dev");

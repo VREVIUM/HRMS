@@ -25,6 +25,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -300,19 +301,21 @@ public class PlatformOffboardingService {
                 Map.of("section", "attendance", "source", "vrmhr_att.att_records"),
                 Map.of("section", "leaveRequests", "source", "vrmhr_lev.lev_leave_requests"),
                 Map.of("section", "documents", "source", "vrmhr_emp.emp_employee_documents"),
-                Map.of("section", "documentFiles", "source", "vrmhr_sys.sys_files"),
+                Map.of("section", "documentFiles", "source", "vrmhr_sys.sys_files",
+                        "content", "base64"),
                 Map.of("section", "subscriptions", "source", "vrmhr_tenant.tenant_subscriptions")));
 
         Map<String, Object> sections = new LinkedHashMap<>();
         Map<String, Integer> counts = new LinkedHashMap<>();
-        sections.put("organizationProfile", queryRows("""
+        List<String> truncatedSections = new ArrayList<>();
+        sections.put("organizationProfile", cappedRows("organizationProfile", truncatedSections, """
                 SELECT legal_name AS "legalName", business_email AS "businessEmail",
                        contact_number AS "contactNumber", city, state, country,
                        currency, timezone
                 FROM vrmhr_org.org_organization_profiles
                 WHERE tenant_id = ? AND is_deleted = FALSE LIMIT %d
-                """.formatted(ROW_CAP), tenantId));
-        sections.put("employees", queryRows("""
+                """.formatted(ROW_CAP + 1), tenantId));
+        sections.put("employees", cappedRows("employees", truncatedSections, """
                 SELECT employee_id AS "employeeId", employee_code AS "employeeCode",
                        first_name AS "firstName", middle_name AS "middleName",
                        last_name AS "lastName", official_email AS "officialEmail",
@@ -322,36 +325,36 @@ public class PlatformOffboardingService {
                        work_location_id AS "workLocationId", is_deleted AS "deleted"
                 FROM vrmhr_emp.emp_employees
                 WHERE tenant_id = ? ORDER BY employee_code LIMIT %d
-                """.formatted(ROW_CAP), tenantId));
-        sections.put("branches", queryRows("""
+                """.formatted(ROW_CAP + 1), tenantId));
+        sections.put("branches", cappedRows("branches", truncatedSections, """
                 SELECT branch_id AS "branchId", branch_code AS "branchCode",
                        branch_name AS "branchName", city, state
                 FROM vrmhr_org.org_branches
                 WHERE tenant_id = ? AND is_deleted = FALSE LIMIT %d
-                """.formatted(ROW_CAP), tenantId));
-        sections.put("departments", queryRows("""
+                """.formatted(ROW_CAP + 1), tenantId));
+        sections.put("departments", cappedRows("departments", truncatedSections, """
                 SELECT department_id AS "departmentId", department_code AS "departmentCode",
                        department_name AS "departmentName"
                 FROM vrmhr_org.org_departments
                 WHERE tenant_id = ? AND is_deleted = FALSE LIMIT %d
-                """.formatted(ROW_CAP), tenantId));
-        sections.put("attendance", queryRows("""
+                """.formatted(ROW_CAP + 1), tenantId));
+        sections.put("attendance", cappedRows("attendance", truncatedSections, """
                 SELECT attendance_id AS "attendanceId", employee_id AS "employeeId",
                        attendance_date AS "attendanceDate", attendance_status AS "attendanceStatus",
                        check_in_at AS "checkInAt", check_out_at AS "checkOutAt",
                        worked_minutes AS "workedMinutes"
                 FROM vrmhr_att.att_records
                 WHERE tenant_id = ? ORDER BY attendance_date DESC LIMIT %d
-                """.formatted(ROW_CAP), tenantId));
-        sections.put("leaveRequests", queryRows("""
+                """.formatted(ROW_CAP + 1), tenantId));
+        sections.put("leaveRequests", cappedRows("leaveRequests", truncatedSections, """
                 SELECT leave_request_id AS "leaveRequestId", employee_id AS "employeeId",
                        leave_type_id AS "leaveTypeId", start_date AS "startDate",
                        end_date AS "endDate", total_days AS "totalDays", reason,
                        request_status AS "requestStatus"
                 FROM vrmhr_lev.lev_leave_requests
                 WHERE tenant_id = ? ORDER BY applied_at DESC LIMIT %d
-                """.formatted(ROW_CAP), tenantId));
-        sections.put("documents", queryRows("""
+                """.formatted(ROW_CAP + 1), tenantId));
+        sections.put("documents", cappedRows("documents", truncatedSections, """
                 SELECT employee_document_id AS "documentId", employee_id AS "employeeId",
                        document_type AS "documentType", document_name AS "documentName",
                        document_url AS "documentUrl", issued_date AS "issuedDate",
@@ -359,29 +362,65 @@ public class PlatformOffboardingService {
                 FROM vrmhr_emp.emp_employee_documents
                 WHERE tenant_id = ? AND is_deleted = FALSE
                 ORDER BY created_at DESC LIMIT %d
-                """.formatted(ROW_CAP), tenantId));
-        sections.put("documentFiles", queryRows("""
+                """.formatted(ROW_CAP + 1), tenantId));
+
+        List<Map<String, Object>> documentFileRows = queryRows("""
                 SELECT file_id AS "fileId", owner_type AS "ownerType", owner_id AS "ownerId",
                        original_filename AS "fileName", content_type AS "contentType",
-                       size_bytes AS "sizeBytes", sha256, created_at AS "uploadedAt"
+                       size_bytes AS "sizeBytes", sha256, created_at AS "uploadedAt",
+                       storage_key AS "storageKey"
                 FROM vrmhr_sys.sys_files
-                WHERE tenant_id = ? AND is_deleted = FALSE
+                WHERE tenant_id = ? AND owner_type = 'EMPLOYEE_DOCUMENT' AND is_deleted = FALSE
                 ORDER BY created_at DESC LIMIT %d
-                """.formatted(ROW_CAP), tenantId));
-        sections.put("subscriptions", queryRows("""
+                """.formatted(ROW_CAP + 1), tenantId);
+        boolean documentsCapped = documentFileRows.size() > ROW_CAP;
+        if (documentsCapped) {
+            documentFileRows = new ArrayList<>(documentFileRows.subList(0, ROW_CAP));
+        }
+        boolean contentMissing = false;
+        List<Map<String, Object>> documentFiles = new ArrayList<>();
+        for (Map<String, Object> row : documentFileRows) {
+            Map<String, Object> copy = new LinkedHashMap<>(row);
+            Object key = copy.remove("storageKey");
+            String contentBase64 = null;
+            boolean missing = true;
+            if (key != null) {
+                try {
+                    byte[] bytes = fileStorageService.read(key.toString());
+                    contentBase64 = Base64.getEncoder().encodeToString(bytes);
+                    missing = false;
+                } catch (BusinessException exception) {
+                    contentMissing = true;
+                }
+            } else {
+                contentMissing = true;
+            }
+            copy.put("contentBase64", contentBase64);
+            copy.put("contentMissing", missing);
+            documentFiles.add(copy);
+        }
+        if (documentsCapped || contentMissing) {
+            truncatedSections.add("documentFiles");
+        }
+        sections.put("documentFiles", documentFiles);
+        sections.put("subscriptions", cappedRows("subscriptions", truncatedSections, """
                 SELECT subscription_id AS "subscriptionId", plan_id AS "planId",
                        subscription_status AS "status",
                        current_period_start AS "periodStart",
                        current_period_end AS "periodEnd"
                 FROM vrmhr_tenant.tenant_subscriptions
-                WHERE tenant_id = ? AND is_deleted = FALSE
-                """, tenantId));
+                WHERE tenant_id = ? AND is_deleted = FALSE LIMIT %d
+                """.formatted(ROW_CAP + 1), tenantId));
 
         for (Map.Entry<String, Object> entry : sections.entrySet()) {
             Object value = entry.getValue();
             counts.put(entry.getKey(), value instanceof List<?> list ? list.size() : 0);
         }
         metadata.put("sectionCounts", counts);
+        metadata.put("truncated", !truncatedSections.isEmpty());
+        metadata.put("complete", truncatedSections.isEmpty());
+        metadata.put("truncatedSections", truncatedSections);
+        metadata.put("missingFileContent", contentMissing);
         packageData.put("metadata", metadata);
         packageData.put("sections", sections);
         try {
@@ -390,6 +429,18 @@ public class PlatformOffboardingService {
             throw new BusinessException(HttpStatus.INTERNAL_SERVER_ERROR,
                     "TENANT_EXPORT_FAILED", "Unable to build the tenant export");
         }
+    }
+
+    private List<Map<String, Object>> cappedRows(
+            String section, List<String> truncatedSections, String sql, Object... args) {
+        List<Map<String, Object>> rows = queryRows(sql, args);
+        if (rows.size() > ROW_CAP) {
+            if (!truncatedSections.contains(section)) {
+                truncatedSections.add(section);
+            }
+            return new ArrayList<>(rows.subList(0, ROW_CAP));
+        }
+        return rows;
     }
 
     private List<Map<String, Object>> queryRows(String sql, Object... args) {
