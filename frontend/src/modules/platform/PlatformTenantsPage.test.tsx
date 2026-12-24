@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import type { AxiosResponse } from 'axios'
@@ -101,6 +101,42 @@ describe('PlatformTenantsPage status history', () => {
     expect(await screen.findByText('Status history · Acme Pvt Ltd')).toBeInTheDocument()
     expect(await screen.findByText('Active → Suspended')).toBeInTheDocument()
     expect(screen.getByText('Non-payment')).toBeInTheDocument()
+  })
+
+  it('offers tenant export and offboarding actions', async () => {
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === '/platform/tenants') {
+        return Promise.resolve({
+          data: { content: [tenant], page: 0, size: 10, totalElements: 1, totalPages: 1 },
+        } as AxiosResponse)
+      }
+      if (url === '/platform/tenants/tenant-1/export') {
+        return Promise.resolve({ data: new Blob(['{}']) } as AxiosResponse)
+      }
+      return Promise.reject(new Error(`unexpected GET ${url}`))
+    })
+    vi.mocked(api.post).mockResolvedValue({ data: {} } as AxiosResponse)
+    Object.assign(URL, {
+      createObjectURL: vi.fn().mockReturnValue('blob:tenant'),
+      revokeObjectURL: vi.fn(),
+    })
+    const actor = userEvent.setup()
+    renderPage()
+
+    expect(await screen.findByText('Acme Pvt Ltd')).toBeInTheDocument()
+    await actor.click(screen.getByRole('button', { name: 'Export' }))
+    await waitFor(() => {
+      expect(api.get).toHaveBeenCalledWith('/platform/tenants/tenant-1/export', {
+        responseType: 'blob',
+      })
+    })
+    await actor.click(screen.getByRole('button', { name: 'Offboard' }))
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith('/platform/tenants/tenant-1/offboard', {
+        reason: 'Offboarding requested by platform administrator',
+        graceDays: 30,
+      })
+    })
   })
 
   it('denies access to non-platform roles without calling the API', () => {

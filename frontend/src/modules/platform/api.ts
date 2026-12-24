@@ -247,3 +247,35 @@ export async function fetchTenantSubscription(): Promise<TenantSubscription> {
   const response = await api.get<TenantSubscription>('/tenant/subscription')
   return response.data
 }
+
+export async function changeTenantPlan(
+  tenantId: string,
+  planCode: string,
+  reason?: string
+): Promise<TenantSubscription> {
+  const response = await api.post<TenantSubscription>(
+    `/platform/tenants/${tenantId}/subscription/change`,
+    { planCode, reason }
+  )
+  return response.data
+}
+
+export async function exportTenantData(): Promise<Blob> {
+  const response = await api.post<Blob>('/tenant/export', {}, { responseType: 'blob' })
+  return response.data
+}
+
+export async function exportPlatformTenantData(tenantId: string): Promise<Blob> {
+  const response = await api.get<Blob>(`/platform/tenants/${tenantId}/export`, {
+    responseType: 'blob',
+  })
+  return response.data
+}
+
+export async function offboardTenant(
+  tenantId: string,
+  reason: string,
+  graceDays = 30
+): Promise<void> {
+  await api.post(`/platform/tenants/${tenantId}/offboard`, { reason, graceDays })
+}
