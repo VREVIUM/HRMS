@@ -117,7 +117,7 @@ class OnboardingChecklistIT extends LeaveITSupport {
         Integer createdAudit = jdbcTemplate.queryForObject("""
                 SELECT count(*) FROM vrmhr_audit.audit_events
                 WHERE tenant_id = ? AND action = 'ONBOARDING_TASK_CREATED' AND entity_id = ?
-                """, Integer.class, admin.tenantId(), UUID.fromString(taskId));
+                """, Integer.class, admin.tenantId(), UUID.fromString(ownTaskId));
         Boolean completedAudit = jdbcTemplate.queryForObject("""
                 SELECT count(*) > 0 FROM vrmhr_audit.audit_events
                 WHERE tenant_id = ? AND action = 'ONBOARDING_TASK_COMPLETED' AND entity_id = ?

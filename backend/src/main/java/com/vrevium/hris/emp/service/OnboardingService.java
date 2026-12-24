@@ -176,8 +176,7 @@ public class OnboardingService {
                 WHERE tenant_id = ? AND is_deleted = FALSE AND is_active = TRUE
                 ORDER BY sort_order, created_at
                 """, tenantId);
-        boolean defaulted = items.isEmpty();
-        if (defaulted) {
+        if (items.isEmpty()) {
             items = new ArrayList<>();
             for (DefaultItem item : DEFAULT_ITEMS) {
                 Map<String, Object> row = new LinkedHashMap<>();
@@ -206,14 +205,9 @@ public class OnboardingService {
                     item.get("title").toString(), item.get("category").toString(),
                     item.get("description"), item.get("owner_name"),
                     Date.valueOf(start.plusDays(offset)), actorId, actorId);
-            auditService.record("ONBOARDING_TASK_CREATED", "ONBOARDING_TASK", taskId,
-                    Map.of("employeeId", employeeId.toString()));
         }
-        workflowNotifier.notifyEmployeeManagerHr(tenantId, employeeId,
-                "ONBOARDING_TASKS_ASSIGNED", "EMPLOYEE", employeeId,
-                "/dashboard/employees/" + employeeId + "?tab=onboarding",
-                Map.of("employeeName", employeeName(employeeId), "taskCount",
-                        String.valueOf(items.size())));
+        // Automatic checklist instantiation is covered by the EMPLOYEE_CREATED
+        // event; it does not emit per-task audit rows or notifications.
     }
 
     public OnboardingResponse list(UUID employeeId, AuthenticatedUser principal) {

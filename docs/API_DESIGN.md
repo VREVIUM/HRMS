@@ -3564,14 +3564,16 @@ shared export helper and audits `AUDIT_EXPORTED`. UI routes:
   pending, completed and waived counts plus `tasks` for the employee (self,
   team and read/write scopes enforced). `POST .../onboarding/tasks` adds an
   ad-hoc task and `PUT .../onboarding/tasks/{taskId}` sets status
-  `PENDING`/`COMPLETED`/`WAIVED`; completing or reopening is audited
-  (`ONBOARDING_TASK_CREATED`, `ONBOARDING_TASK_COMPLETED`,
-  `ONBOARDING_TASK_REOPENED`) and notifies the employee, manager and HR.
-  Template item audit actions: `ONBOARDING_TEMPLATE_ITEM_CREATED`,
-  `ONBOARDING_TEMPLATE_ITEM_UPDATED`, `ONBOARDING_TEMPLATE_ITEM_DELETED`. When
-  no template items exist, employee create instantiates the default four-task
-  checklist. UI: `/dashboard/settings/onboarding` and the employee Onboarding
-  tab / My Profile panel.
+  `PENDING`/`COMPLETED`/`WAIVED`; ad-hoc task creation, completion and
+  reopening are audited (`ONBOARDING_TASK_CREATED`,
+  `ONBOARDING_TASK_COMPLETED`, `ONBOARDING_TASK_REOPENED`) and create/completion
+  notifies the employee, manager and HR. Template item audit actions:
+  `ONBOARDING_TEMPLATE_ITEM_CREATED`, `ONBOARDING_TEMPLATE_ITEM_UPDATED`,
+  `ONBOARDING_TEMPLATE_ITEM_DELETED`. When no template items exist, employee
+  create instantiates the default four-task checklist; automatic instantiation
+  emits no per-task audit or notification (it is covered by the
+  `EMPLOYEE_CREATED` event). UI: `/dashboard/settings/onboarding` and the
+  employee Onboarding tab / My Profile panel.
 - `GET /api/v1/employees/{employeeId}/change-requests` lists an employee's
   profile change requests. `POST /api/v1/employees/{employeeId}/change-requests`
   submits one with a whitelisted `fieldName` (`personalEmail`, `contactNumber`,
