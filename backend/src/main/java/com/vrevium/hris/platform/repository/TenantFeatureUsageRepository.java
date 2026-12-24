@@ -14,4 +14,7 @@ public interface TenantFeatureUsageRepository extends JpaRepository<TenantFeatur
 
     Optional<TenantFeatureUsage> findByTenantIdAndFeatureCodeAndPeriodStartAndIsDeletedFalse(
             UUID tenantId, String featureCode, LocalDate periodStart);
+
+    java.util.List<TenantFeatureUsage> findAllByTenantIdAndPeriodStartAndIsDeletedFalseOrderByFeatureCodeAsc(
+            UUID tenantId, LocalDate periodStart);
 }

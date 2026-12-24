@@ -7,7 +7,9 @@ import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.FeatureRequest;
 import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.FeatureResponse;
 import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.PlanFeatureResponse;
 import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.PlanRequest;
+import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.PlanChangeRequest;
 import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.PlanResponse;
+import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.SubscriptionHistoryResponse;
 import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.TenantSubscriptionResponse;
 import com.vrevium.hris.platform.entity.SysFeature;
 import com.vrevium.hris.platform.entity.SysSubscriptionPlan;
@@ -20,6 +22,7 @@ import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import com.vrevium.hris.tenant.repository.TenantRepository;
 import jakarta.persistence.EntityManager;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -57,6 +60,7 @@ public class PlatformSubscriptionService {
     private final PlatformAdminTransactionCallback platformAdminCallback;
     private final AuditService auditService;
     private final EntityManager entityManager;
+    private final JdbcTemplate jdbcTemplate;
 
     public PlatformSubscriptionService(
             SysFeatureRepository featureRepository,
@@ -67,7 +71,8 @@ public class PlatformSubscriptionService {
             TenantAwareTransactionCallback transactionCallback,
             PlatformAdminTransactionCallback platformAdminCallback,
             AuditService auditService,
-            EntityManager entityManager) {
+            EntityManager entityManager,
+            JdbcTemplate jdbcTemplate) {
         this.featureRepository = featureRepository;
         this.planRepository = planRepository;
         this.subscriptionRepository = subscriptionRepository;
@@ -77,6 +82,7 @@ public class PlatformSubscriptionService {
         this.platformAdminCallback = platformAdminCallback;
         this.auditService = auditService;
         this.entityManager = entityManager;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     // ------------------------------------------------------------------
@@ -85,7 +91,10 @@ public class PlatformSubscriptionService {
 
     @Transactional(readOnly = true)
     public List<FeatureResponse> listFeatures() {
+        // GAP-M2-03: deactivated features (for example the retired API_ACCESS,
+        // API_CALLS_PER_MONTH and ADVANCED_REPORTS) are no longer advertised.
         return featureRepository.findAllByIsDeletedFalseOrderBySortOrderAsc().stream()
+                .filter(SysFeature::isActive)
                 .map(this::toFeature)
                 .toList();
     }
@@ -265,6 +274,180 @@ public class PlatformSubscriptionService {
         });
     }
 
+    /**
+     * GAP-M2-02 / owner decision 7: platform-admin plan change with an
+     * immediate effective date, downgrade guard against live usage, history
+     * row, audit events and a tenant admin notification.
+     */
+    public TenantSubscriptionResponse changeTenantPlan(
+            UUID tenantId, PlanChangeRequest request, UUID actorId) {
+        SysSubscriptionPlan targetPlan = planRepository
+                .findByCodeAndIsDeletedFalse(normalizeCode(request.planCode()))
+                .orElseThrow(() -> new BusinessException(
+                        HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Unknown plan code"));
+        if (!targetPlan.isActive()) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST, "PLAN_INACTIVE", "The target plan is inactive");
+        }
+        String reason = request.reason() == null || request.reason().isBlank()
+                ? null
+                : request.reason().trim();
+        if (tenantRepository.findById(tenantId).isEmpty()) {
+            throw notFound("Tenant");
+        }
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            TenantSubscription subscription = subscriptionRepository
+                    .findFirstByTenantIdAndSubscriptionStatusInAndIsDeletedFalseOrderByCreatedAtDesc(
+                            tenantId, LIVE_STATUSES)
+                    .orElseThrow(() -> new BusinessException(
+                            HttpStatus.CONFLICT,
+                            "SUBSCRIPTION_NOT_FOUND",
+                            "This tenant has no active subscription to change"));
+            if (subscription.getPlanId().equals(targetPlan.getPlanId())) {
+                throw new BusinessException(
+                        HttpStatus.CONFLICT,
+                        "PLAN_UNCHANGED",
+                        "The tenant is already on this plan");
+            }
+            SysSubscriptionPlan currentPlan = planRepository
+                    .findById(subscription.getPlanId())
+                    .orElse(null);
+            requireDowngradeFits(tenantId, targetPlan);
+            LocalDate today = LocalDate.now();
+            LocalDate periodEnd = subscription.getCurrentPeriodEnd() != null
+                    && subscription.getCurrentPeriodEnd().isAfter(today)
+                    ? subscription.getCurrentPeriodEnd()
+                    : today.plusDays(30);
+            String previousStatus = subscription.getSubscriptionStatus();
+            subscription.changePlan(
+                    targetPlan.getPlanId(), today, periodEnd,
+                    TenantSubscription.STATUS_ACTIVE, null, actorId);
+            subscriptionRepository.saveAndFlush(subscription);
+            tenantSubscriptionService.syncUsage(tenantId, targetPlan.getPlanId(), actorId);
+            jdbcTemplate.update("""
+                    INSERT INTO vrmhr_tenant.tenant_subscription_history
+                        (history_id, tenant_id, subscription_id, from_plan_id, from_plan_code,
+                         from_status, to_plan_id, to_plan_code, to_status, change_type,
+                         reason, effective_date, changed_by)
+                    VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, ?, ?, ?, 'PLAN_CHANGE', ?, ?, ?)
+                    """, tenantId, subscription.getSubscriptionId(),
+                    currentPlan == null ? null : currentPlan.getPlanId(),
+                    currentPlan == null ? null : currentPlan.getCode(), previousStatus,
+                    targetPlan.getPlanId(), targetPlan.getCode(),
+                    TenantSubscription.STATUS_ACTIVE, reason, today, actorId);
+            Map<String, Object> metadata = new LinkedHashMap<>();
+            metadata.put("tenantId", tenantId.toString());
+            if (currentPlan != null) {
+                metadata.put("fromPlanCode", currentPlan.getCode());
+            }
+            metadata.put("toPlanCode", targetPlan.getCode());
+            if (reason != null) {
+                metadata.put("reason", reason);
+            }
+            auditService.recordSystem(tenantId, "SUBSCRIPTION_PLAN_CHANGED", "TENANT",
+                    tenantId, metadata);
+            auditService.recordPlatformEvent(actorId, "SUBSCRIPTION_PLAN_CHANGED", "TENANT",
+                    tenantId, metadata);
+            notifyPlanChange(tenantId, targetPlan);
+            return tenantSubscriptionService.getSubscription(tenantId);
+        });
+    }
+
+    public List<SubscriptionHistoryResponse> subscriptionHistory(UUID tenantId) {
+        if (tenantRepository.findById(tenantId).isEmpty()) {
+            throw notFound("Tenant");
+        }
+        return transactionCallback.executeInTenant(tenantId, () ->
+                jdbcTemplate.query("""
+                        SELECT history_id, tenant_id, subscription_id, from_plan_code,
+                               from_status, to_plan_code, to_status, reason,
+                               effective_date, changed_by, created_at
+                        FROM vrmhr_tenant.tenant_subscription_history
+                        WHERE tenant_id = ?
+                        ORDER BY created_at DESC
+                        """,
+                        (rs, rowNum) -> new SubscriptionHistoryResponse(
+                                rs.getObject("history_id", UUID.class),
+                                rs.getObject("tenant_id", UUID.class),
+                                rs.getObject("subscription_id", UUID.class),
+                                rs.getString("from_plan_code"),
+                                rs.getString("from_status"),
+                                rs.getString("to_plan_code"),
+                                rs.getString("to_status"),
+                                rs.getString("reason"),
+                                rs.getDate("effective_date").toLocalDate(),
+                                rs.getObject("changed_by", UUID.class),
+                                rs.getTimestamp("created_at").toInstant()),
+                        tenantId));
+    }
+
+    private void requireDowngradeFits(UUID tenantId, SysSubscriptionPlan targetPlan) {
+        List<?> rows = entityManager.createNativeQuery("""
+                SELECT f.feature_code, pf.limit_value
+                FROM vrmhr_sys.sys_plan_features pf
+                JOIN vrmhr_sys.sys_features f ON f.feature_id = pf.feature_id
+                WHERE pf.plan_id = ?1 AND f.is_active = TRUE AND pf.limit_value IS NOT NULL
+                """)
+                .setParameter(1, targetPlan.getPlanId())
+                .getResultList();
+        for (Object row : rows) {
+            Object[] columns = (Object[]) row;
+            String featureCode = columns[0].toString();
+            long limit = ((Number) columns[1]).longValue();
+            long liveUsage = switch (featureCode) {
+                case "MAX_EMPLOYEES" -> countTenantRows(
+                        "vrmhr_emp.emp_employees", tenantId);
+                case "MAX_BRANCHES" -> countTenantRows(
+                        "vrmhr_org.org_branches", tenantId);
+                default -> 0;
+            };
+            if (liveUsage > limit) {
+                throw new BusinessException(
+                        HttpStatus.CONFLICT,
+                        "PLAN_DOWNGRADE_BLOCKED",
+                        "Current usage of " + featureCode + " (" + liveUsage
+                                + ") exceeds the target plan limit of " + limit);
+            }
+        }
+    }
+
+    private long countTenantRows(String table, UUID tenantId) {
+        Object result = entityManager.createNativeQuery(
+                        "SELECT count(*) FROM " + table
+                                + " WHERE tenant_id = ?1 AND is_deleted = FALSE")
+                .setParameter(1, tenantId)
+                .getSingleResult();
+        return ((Number) result).longValue();
+    }
+
+    private void notifyPlanChange(UUID tenantId, SysSubscriptionPlan plan) {
+        List<UUID> admins = jdbcTemplate.queryForList("""
+                SELECT DISTINCT u.tenant_user_id
+                FROM vrmhr_tenant.tenant_users u
+                JOIN vrmhr_iam.iam_user_role_assignments a
+                  ON a.tenant_id = u.tenant_id AND a.tenant_user_id = u.tenant_user_id
+                 AND a.is_deleted = FALSE AND a.is_active = TRUE
+                JOIN vrmhr_iam.iam_roles r
+                  ON r.role_id = a.role_id AND r.is_deleted = FALSE
+                WHERE u.tenant_id = ?
+                  AND u.is_deleted = FALSE AND u.is_active = TRUE
+                  AND r.code IN ('TENANT_ADMIN', 'HR_ADMIN')
+                """, UUID.class, tenantId);
+        for (UUID adminId : admins) {
+            jdbcTemplate.update("""
+                    INSERT INTO vrmhr_notif.notif_notifications
+                        (notification_id, tenant_id, user_id, template_code, title, body,
+                         entity_type, entity_id, action_url, is_read, created_at)
+                    VALUES (gen_random_uuid(), ?, ?, 'SUBSCRIPTION_PLAN_CHANGED',
+                            'Subscription plan changed',
+                            'Your tenant subscription was changed to ' || ? || '.',
+                            'TENANT', ?, '/dashboard/settings/subscription', FALSE,
+                            CURRENT_TIMESTAMP)
+                    ON CONFLICT DO NOTHING
+                    """, tenantId, adminId, plan.getName(), tenantId);
+        }
+    }
+
     public TenantSubscriptionResponse getTenantSubscription(UUID tenantId) {
         return transactionCallback.executeInTenant(
                 tenantId, () -> tenantSubscriptionService.getSubscription(tenantId));
@@ -390,6 +573,8 @@ public class PlatformSubscriptionService {
                         FROM vrmhr_sys.sys_plan_features pf
                         JOIN vrmhr_sys.sys_features f ON f.feature_id = pf.feature_id
                         WHERE pf.plan_id = ?1
+                          AND f.is_active = TRUE
+                          AND f.is_deleted = FALSE
                         ORDER BY f.sort_order, f.feature_code
                         """)
                 .setParameter(1, planId)

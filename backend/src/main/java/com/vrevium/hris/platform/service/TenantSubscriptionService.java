@@ -232,6 +232,8 @@ public class TenantSubscriptionService {
                         FROM vrmhr_sys.sys_plan_features pf
                         JOIN vrmhr_sys.sys_features f ON f.feature_id = pf.feature_id
                         WHERE pf.plan_id = ?1
+                          AND f.is_active = TRUE
+                          AND f.is_deleted = FALSE
                         ORDER BY f.sort_order, f.feature_code
                         """)
                 .setParameter(1, planId)
@@ -272,6 +274,17 @@ public class TenantSubscriptionService {
             } else {
                 usage.updateUsage(usage.getCurrentValue(), entry.getValue().limit(), actorId);
                 usageRepository.save(usage);
+            }
+        }
+        // GAP-M2-03: remove meters for features no longer on this plan (for
+        // example retired features or features dropped by a plan change) so
+        // the stored usage matches the plan's advertised entitlements.
+        for (TenantFeatureUsage stored : usageRepository
+                .findAllByTenantIdAndPeriodStartAndIsDeletedFalseOrderByFeatureCodeAsc(
+                        tenantId, periodStart)) {
+            if (!features.containsKey(stored.getFeatureCode())) {
+                stored.softDelete(actorId);
+                usageRepository.save(stored);
             }
         }
         usageRepository.flush();
