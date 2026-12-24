@@ -62,6 +62,7 @@ const SecuritySettingsPage = lazyPage(
   'SecuritySettingsPage',
 )
 const AuditLogPage = lazyPage(() => import('../modules/audit/AuditLogPage'), 'AuditLogPage')
+const ReportsPage = lazyPage(() => import('../modules/reports/ReportsPage'), 'ReportsPage')
 const NotificationsPage = lazyPage(
   () => import('../modules/notifications/NotificationsPage'),
   'NotificationsPage',
@@ -378,6 +379,25 @@ export const router = createBrowserRouter([
               <RequirePermission permission="AUDIT_LOG_READ">
                 <AuditLogPage />
               </RequirePermission>
+            ),
+          },
+          {
+            path: 'reports',
+            element: (
+              <RequireAnyPermission
+                permissions={[
+                  'EMPLOYEE_READ',
+                  'EMPLOYEE_READ_TEAM',
+                  'ATTENDANCE_READ',
+                  'ATTENDANCE_TEAM_READ',
+                  'LEAVE_BALANCE_READ',
+                  'LEAVE_BALANCE_READ_TEAM',
+                  'SHIFT_ASSIGNMENT_READ',
+                  'AUDIT_LOG_READ',
+                ]}
+              >
+                <ReportsPage />
+              </RequireAnyPermission>
             ),
           },
           {

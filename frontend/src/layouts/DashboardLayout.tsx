@@ -491,6 +491,23 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         icon: Activity,
       },
       {
+        name: 'Reports',
+        iconClassName: 'text-emerald-400',
+        href: '/dashboard/reports',
+        end: false,
+        anyPermissions: [
+          'EMPLOYEE_READ',
+          'EMPLOYEE_READ_TEAM',
+          'ATTENDANCE_READ',
+          'ATTENDANCE_TEAM_READ',
+          'LEAVE_BALANCE_READ',
+          'LEAVE_BALANCE_READ_TEAM',
+          'SHIFT_ASSIGNMENT_READ',
+          'AUDIT_LOG_READ',
+        ],
+        icon: FileText,
+      },
+      {
         name: 'Audit Log',
         iconClassName: 'text-slate-400',
         href: '/dashboard/audit-log',

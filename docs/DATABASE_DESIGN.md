@@ -1865,3 +1865,11 @@ shift rotations (`SHIFT_ROTATION_ASSIGNED`, `SHIFT_ROTATION_ENDED`) and leave
 encashment (`LEAVE_ENCASHMENT_REQUESTED`, `LEAVE_ENCASHMENT_APPROVED`,
 `LEAVE_ENCASHMENT_REJECTED`). Existing platform rows are preserved; tenants
 override through `vrmhr_sys.tenant_notification_templates`.
+
+### V110 - Reports, muster roll and export audit actions (GAP-M5-02 / M9-02 / M9-01)
+
+Adds `ix_att_records_tenant_employee_date` on
+`vrmhr_att.att_records (tenant_id, employee_id, attendance_date)` for report
+reads. Extends the audit action allowlist with `ATTENDANCE_MUSTER_EXPORTED`,
+`REPORT_VIEWED`, `REPORT_EXPORTED` and `AUDIT_EXPORTED`. No tables, columns or
+RLS policies change.

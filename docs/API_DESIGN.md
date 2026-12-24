@@ -3408,3 +3408,29 @@ same date and exact scope are rejected with `409 ATTENDANCE_HOLIDAY_DUPLICATE`;
 different scopes may share a date. Holiday audit metadata includes scope ids
 and state.
 
+### Reports hub, muster roll and safe exports (V110, GAP-M9-01 / M9-02 / M5-02)
+
+`GET /api/v1/reports` returns the report catalogue filtered by the caller's
+permissions. `GET /api/v1/reports/{code}` returns a paged `ReportResponse`
+(`code`, `title`, `description`, `from`, `to`, `columns`, `content`, `page`,
+`size`, `totalElements`, `totalPages`) and `GET /api/v1/reports/{code}/export`
+returns CSV (`format=csv`, default) or XLSX (`format=xlsx`). Codes:
+`HEADCOUNT`, `JOINING_LEAVING`, `ATTENDANCE_REGISTER`, `LEAVE_UTILISATION`,
+`OVERTIME`, `REGULARIZATION`, `SHIFT_ROSTER`, `DOCUMENT_EXPIRY`, `AUDIT`.
+Filters: `from`, `to`, `branchId`, `departmentId`, `workLocationId`,
+`shiftId`, `status`, `q`, `page`, `size` (max 100). Date ranges are capped at
+366 days; exports are capped at 5000 rows. Tenant-wide permissions read the
+whole tenant; team permissions (`EMPLOYEE_READ_TEAM`,
+`ATTENDANCE_TEAM_READ`, `LEAVE_BALANCE_READ_TEAM`) read only the caller's
+reporting chain; `AUDIT` requires `AUDIT_LOG_READ`. Every view audits
+`REPORT_VIEWED` and every export audits `REPORT_EXPORTED`; exports also
+neutralise spreadsheet formulas and sanitise filenames.
+
+`GET /api/v1/attendance/muster` returns the monthly attendance grid (filters
+`from`/`to` limited to one calendar month, `status`, `q`, `branchId`,
+`departmentId`, `workLocationId`, `page`, `size`).
+`GET /api/v1/attendance/muster/export` returns CSV/XLSX and audits
+`ATTENDANCE_MUSTER_EXPORTED`. `GET /api/v1/audit/events/export` reuses the
+shared export helper and audits `AUDIT_EXPORTED`. UI routes:
+`/dashboard/reports` and `/dashboard/attendance/muster`.
+

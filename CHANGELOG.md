@@ -50,6 +50,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Standard reports hub and safe exports (GAP-M9-01, GAP-M9-02):** V110 adds
+  `ix_att_records_tenant_employee_date` and audit actions `REPORT_VIEWED`,
+  `REPORT_EXPORTED`, `ATTENDANCE_MUSTER_EXPORTED` and `AUDIT_EXPORTED`.
+  `GET /api/v1/reports` lists permission-filtered standard reports;
+  `GET /api/v1/reports/{code}` and `/reports/{code}/export` serve HEADCOUNT,
+  JOINING_LEAVING, ATTENDANCE_REGISTER, LEAVE_UTILISATION, OVERTIME,
+  REGULARIZATION, SHIFT_ROSTER, DOCUMENT_EXPIRY and AUDIT with manager team
+  scope, tenant isolation, a 366-day range cap and CSV/XLSX export. A shared
+  `ExportService` caps rows, sanitises filenames and neutralises spreadsheet
+  formulas; audit export reuses it and the audit page adds an Export CSV
+  button. UI route `/dashboard/reports`.
+- **Monthly muster roll and shift auto-end (GAP-M5-02, GAP-M7-03):** employee
+  termination/inactive status ends active and future shift assignments and
+  rotations effective on the status date with history reason metadata.
+  `GET /api/v1/attendance/muster` and `/muster/export` return the monthly
+  attendance grid and CSV/XLSX export for tenant or team scope; UI route
+  `/dashboard/attendance/muster`.
 - **Workflow notification coverage (GAP-M8-01):** V109 adds IN_APP and EMAIL
   platform templates for overtime submit/approve/reject, missing-punch
   detected/resolved, shift assignment/end, rotation start/end and leave
