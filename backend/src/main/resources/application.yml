@@ -88,6 +88,11 @@ app:
       # Comma-separated proxy addresses whose X-Forwarded-For header is trusted.
       # Empty means the socket peer address is always used (PA-03).
       trusted-proxies: ${RATE_LIMIT_TRUSTED_PROXIES:}
+  test:
+    # Marks this process as an isolated disposable test stack. The Playwright
+    # global setup refuses to run against a backend that does not return this
+    # marker as true. Never enable it on the persistent dev stack.
+    disposable: ${DISPOSABLE_STACK:false}
   tenant:
     # Test-only tenant header. Never enabled in prod.
     test-header:

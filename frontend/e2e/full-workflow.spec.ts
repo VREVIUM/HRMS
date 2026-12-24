@@ -1,7 +1,6 @@
 import { test, expect, type APIRequestContext } from '@playwright/test'
 
-const API_BASE = 'http://localhost:8080/api/v1'
-const APP_BASE = 'http://localhost:5173'
+import { API_BASE, APP_BASE } from './support/env'
 const ADMIN_PASSWORD = 'StrongPass#2026'
 const EMPLOYEE_PASSWORD = 'EmployeePass#2026'
 
