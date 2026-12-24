@@ -440,6 +440,26 @@ public class PersonalDataErasureService {
                   )
                 """, actorId, updatedAt, actorId, updatedAt, tenantId, tenantId, employeeId));
         fileKeys.forEach(fileStorageService::deleteQuietly);
+        counts.put("onboardingTasks", jdbcTemplate.update("""
+                UPDATE vrmhr_emp.emp_onboarding_tasks
+                SET title = '[REDACTED]', description = NULL, owner_name = NULL,
+                    remarks = NULL,
+                    updated_by = ?, updated_at = ?, row_version = row_version + 1
+                WHERE tenant_id = ? AND employee_id = ?
+                """, actorId, updatedAt, tenantId, employeeId));
+        counts.put("employeeChangeRequests", jdbcTemplate.update("""
+                UPDATE vrmhr_emp.emp_employee_change_requests
+                SET old_value = NULL, new_value = '[REDACTED]', reason = NULL,
+                    review_remarks = NULL,
+                    updated_by = ?, updated_at = ?, row_version = row_version + 1
+                WHERE tenant_id = ? AND employee_id = ? AND is_deleted = FALSE
+                """, actorId, updatedAt, tenantId, employeeId));
+        counts.put("employeeLetters", jdbcTemplate.update("""
+                UPDATE vrmhr_emp.emp_employee_letters
+                SET title = '[REDACTED]', rendered_body = '[REDACTED]',
+                    updated_by = ?, updated_at = ?, row_version = row_version + 1
+                WHERE tenant_id = ? AND employee_id = ?
+                """, actorId, updatedAt, tenantId, employeeId));
         counts.put("attendanceNotes", jdbcTemplate.update("""
                 UPDATE vrmhr_att.att_records
                 SET remarks = '[REDACTED]',
@@ -496,6 +516,18 @@ public class PersonalDataErasureService {
         plan.put("documents", countRows(
                 "SELECT count(*) FROM vrmhr_emp.emp_employee_documents "
                         + "WHERE tenant_id = ? AND employee_id = ? AND is_deleted = FALSE",
+                tenantId, employeeId));
+        plan.put("onboardingTasks", countRows(
+                "SELECT count(*) FROM vrmhr_emp.emp_onboarding_tasks "
+                        + "WHERE tenant_id = ? AND employee_id = ?",
+                tenantId, employeeId));
+        plan.put("employeeChangeRequests", countRows(
+                "SELECT count(*) FROM vrmhr_emp.emp_employee_change_requests "
+                        + "WHERE tenant_id = ? AND employee_id = ? AND is_deleted = FALSE",
+                tenantId, employeeId));
+        plan.put("employeeLetters", countRows(
+                "SELECT count(*) FROM vrmhr_emp.emp_employee_letters "
+                        + "WHERE tenant_id = ? AND employee_id = ?",
                 tenantId, employeeId));
         plan.put("attendanceNotes", countRows(
                 "SELECT count(*) FROM vrmhr_att.att_records "

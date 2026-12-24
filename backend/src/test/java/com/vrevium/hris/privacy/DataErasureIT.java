@@ -58,6 +58,14 @@ class DataErasureIT extends LeaveITSupport {
 
         createSensitiveProfile(admin, employee, employeeId, admin.slug());
         insertAttendanceNote(admin.tenantId(), employeeId);
+        ResponseEntity<JsonNode> changeRequest = exchange(HttpMethod.POST,
+                "/api/v1/employees/" + employeeId + "/change-requests",
+                Map.of("fieldName", "contactNumber",
+                        "newValue", "+91 90000 33333",
+                        "reason", "Private change reason Tara"),
+                employee.token());
+        assertThat(changeRequest.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        createGeneratedLetter(admin, employeeId, "Private letter body Tara");
 
         ResponseEntity<JsonNode> created = createErasureRequest(
                 admin, Map.of("reason", "Data principal erasure request", "employeeId", employeeId));
@@ -105,6 +113,12 @@ class DataErasureIT extends LeaveITSupport {
                 .isEqualTo(1);
         assertThat(dryRun.getBody().get("anonymisationPlan").get("customFields").asInt())
                 .isEqualTo(1);
+        assertThat(dryRun.getBody().get("anonymisationPlan").get("onboardingTasks").asInt())
+                .isGreaterThanOrEqualTo(4);
+        assertThat(dryRun.getBody().get("anonymisationPlan").get("employeeChangeRequests").asInt())
+                .isEqualTo(1);
+        assertThat(dryRun.getBody().get("anonymisationPlan").get("employeeLetters").asInt())
+                .isEqualTo(1);
         assertThat(dryRun.getBody().get("retainedExceptions").size()).isGreaterThanOrEqualTo(4);
 
         JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
@@ -127,9 +141,15 @@ class DataErasureIT extends LeaveITSupport {
         assertThat(result.get("completionReport").get("anonymised")
                 .get("customFields").asInt()).isEqualTo(1);
         assertThat(result.get("completionReport").get("anonymised")
-                .get("documents").asInt()).isEqualTo(1);
+                .get("documents").asInt()).isEqualTo(2);
         assertThat(result.get("completionReport").get("anonymised")
-                .get("documentFiles").asInt()).isEqualTo(1);
+                .get("documentFiles").asInt()).isEqualTo(2);
+        assertThat(result.get("completionReport").get("anonymised")
+                .get("onboardingTasks").asInt()).isGreaterThanOrEqualTo(4);
+        assertThat(result.get("completionReport").get("anonymised")
+                .get("employeeChangeRequests").asInt()).isEqualTo(1);
+        assertThat(result.get("completionReport").get("anonymised")
+                .get("employeeLetters").asInt()).isEqualTo(1);
         assertThat(result.get("completionReport").get("retainedExceptions")
                 .get("statutoryIds").asInt()).isEqualTo(1);
 
@@ -165,7 +185,22 @@ class DataErasureIT extends LeaveITSupport {
                 """, String.class, admin.tenantId(), UUID.fromString(employeeId)))
                 .isEqualTo("[REDACTED]");
         assertThat(owner.queryForObject("""
-                SELECT document_name FROM vrmhr_emp.emp_employee_documents
+                SELECT count(*) FROM vrmhr_emp.emp_employee_documents
+                WHERE tenant_id = ? AND employee_id = ? AND document_name = '[REDACTED]'
+                """, Integer.class, admin.tenantId(), UUID.fromString(employeeId)))
+                .isEqualTo(2);
+        assertThat(owner.queryForObject("""
+                SELECT title FROM vrmhr_emp.emp_onboarding_tasks
+                WHERE tenant_id = ? AND employee_id = ? LIMIT 1
+                """, String.class, admin.tenantId(), UUID.fromString(employeeId)))
+                .isEqualTo("[REDACTED]");
+        assertThat(owner.queryForObject("""
+                SELECT new_value FROM vrmhr_emp.emp_employee_change_requests
+                WHERE tenant_id = ? AND employee_id = ?
+                """, String.class, admin.tenantId(), UUID.fromString(employeeId)))
+                .isEqualTo("[REDACTED]");
+        assertThat(owner.queryForObject("""
+                SELECT rendered_body FROM vrmhr_emp.emp_employee_letters
                 WHERE tenant_id = ? AND employee_id = ?
                 """, String.class, admin.tenantId(), UUID.fromString(employeeId)))
                 .isEqualTo("[REDACTED]");
@@ -371,6 +406,20 @@ class DataErasureIT extends LeaveITSupport {
                     "Private medical reason for erasure test",
                     admin.tenantId(), admin.tenantId());
         }
+    }
+
+    private void createGeneratedLetter(Session admin, String employeeId, String body) {
+        ResponseEntity<JsonNode> template = exchange(HttpMethod.POST,
+                "/api/v1/org/letter-templates",
+                Map.of("name", "Erasure letter", "letterType", "GENERAL",
+                        "subject", "Personal letter", "bodyTemplate", body,
+                        "active", true), admin.token());
+        assertThat(template.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<JsonNode> letter = exchange(HttpMethod.POST,
+                "/api/v1/employees/" + employeeId + "/letters",
+                Map.of("templateId", template.getBody().get("templateId").asString(),
+                        "title", "Personal Letter"), admin.token());
+        assertThat(letter.getStatusCode()).isEqualTo(HttpStatus.CREATED);
     }
 
     private void insertAttendanceNote(UUID tenantId, String employeeId) {

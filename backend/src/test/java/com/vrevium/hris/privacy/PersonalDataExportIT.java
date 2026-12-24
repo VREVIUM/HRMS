@@ -55,6 +55,14 @@ class PersonalDataExportIT extends AttendanceITSupport {
         exchange(HttpMethod.POST, "/api/v1/privacy/notice/accept", null, employee.token());
         createBankAccount(admin, employeeId);
         createCustomFieldValue(admin, employeeId, email, "Riya");
+        ResponseEntity<JsonNode> changeRequest = exchange(HttpMethod.POST,
+                "/api/v1/employees/" + employeeId + "/change-requests",
+                Map.of("fieldName", "contactNumber",
+                        "newValue", "+91 90000 22222",
+                        "reason", "Private change reason Riya"),
+                employee.token());
+        assertThat(changeRequest.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        createGeneratedLetter(admin, employeeId, "Private letter body Riya");
         createEmployee(admin, "other-" + admin.slug() + "@example.com", "Other", "Person");
 
         ResponseEntity<JsonNode> created = exchange(
@@ -93,6 +101,16 @@ class PersonalDataExportIT extends AttendanceITSupport {
                 .isEqualTo("PERSONAL_ALIAS");
         assertThat(sections.get("customFields").get(0).get("value").asString())
                 .isEqualTo("Riya");
+        assertThat(sections.get("onboardingTasks").size()).isGreaterThanOrEqualTo(4);
+        assertThat(sections.get("changeRequests").size()).isEqualTo(1);
+        assertThat(sections.get("changeRequests").get(0).get("reason").asString())
+                .isEqualTo("Private change reason Riya");
+        assertThat(sections.get("letters").size()).isEqualTo(1);
+        assertThat(sections.get("letters").get(0).get("renderedBody").asString())
+                .contains("Private letter body Riya");
+        assertThat(sections.get("documents").size()).isEqualTo(1);
+        assertThat(sections.get("documents").get(0).get("fileName").asString())
+                .isNotBlank();
         assertThat(sections.get("consentRecords").size()).isGreaterThanOrEqualTo(2);
         assertThat(sections.get("auditTrailReferences").isArray()).isTrue();
         String payload = sections.toString();
@@ -111,6 +129,9 @@ class PersonalDataExportIT extends AttendanceITSupport {
         assertThat(csv.getBody()).contains("profile[0].officialEmail," + email);
         assertThat(csv.getBody()).contains("bankAccounts[0].maskedAccountNumber,****9012");
         assertThat(csv.getBody()).contains("customFields[0].value,Riya");
+        assertThat(csv.getBody()).contains("letters[0].renderedBody");
+        assertThat(csv.getBody()).contains("changeRequests[0].reason,Private change reason Riya");
+        assertThat(csv.getBody()).contains("onboardingTasks[0].title");
         assertThat(csv.getBody()).doesNotContain("123456789012");
 
         JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
@@ -252,6 +273,20 @@ class PersonalDataExportIT extends AttendanceITSupport {
         ResponseEntity<JsonNode> updated = exchange(HttpMethod.PUT,
                 "/api/v1/employees/" + employeeId, body, admin.token());
         assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    private void createGeneratedLetter(Session admin, String employeeId, String body) {
+        ResponseEntity<JsonNode> template = exchange(HttpMethod.POST,
+                "/api/v1/org/letter-templates",
+                Map.of("name", "Export letter", "letterType", "GENERAL",
+                        "subject", "Personal letter", "bodyTemplate", body,
+                        "active", true), admin.token());
+        assertThat(template.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<JsonNode> letter = exchange(HttpMethod.POST,
+                "/api/v1/employees/" + employeeId + "/letters",
+                Map.of("templateId", template.getBody().get("templateId").asString(),
+                        "title", "Personal Letter"), admin.token());
+        assertThat(letter.getStatusCode()).isEqualTo(HttpStatus.CREATED);
     }
 
     private void createBankAccount(Session admin, String employeeId) {

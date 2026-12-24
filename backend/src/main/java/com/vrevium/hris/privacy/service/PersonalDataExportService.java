@@ -226,6 +226,9 @@ public class PersonalDataExportService {
                 Map.of("section", "customFields", "source", "vrmhr_emp.emp_employee_custom_values", "purpose", "CORE_HR"),
                 Map.of("section", "documents", "source", "vrmhr_emp.emp_employee_documents", "purpose", "CORE_HR"),
                 Map.of("section", "documentFiles", "source", "vrmhr_sys.sys_files", "purpose", "CORE_HR"),
+                Map.of("section", "onboardingTasks", "source", "vrmhr_emp.emp_onboarding_tasks", "purpose", "CORE_HR"),
+                Map.of("section", "changeRequests", "source", "vrmhr_emp.emp_employee_change_requests", "purpose", "CORE_HR"),
+                Map.of("section", "letters", "source", "vrmhr_emp.emp_employee_letters", "purpose", "CORE_HR"),
                 Map.of("section", "attendance", "source", "vrmhr_att.att_records", "purpose", "CORE_HR"),
                 Map.of("section", "leaveRequests", "source", "vrmhr_lev.lev_leave_requests", "purpose", "CORE_HR"),
                 Map.of("section", "shifts", "source", "vrmhr_shift.shift_assignments", "purpose", "CORE_HR"),
@@ -317,6 +320,33 @@ public class PersonalDataExportService {
                 ) f ON TRUE
                 WHERE d.tenant_id = ? AND d.employee_id = ? AND d.is_deleted = FALSE
                 ORDER BY d.created_at DESC LIMIT %d
+                """.formatted(ROW_CAP), tenantId, employeeId));
+        sections.put("onboardingTasks", queryRows("""
+                SELECT task_id AS "taskId", title, category, description,
+                       owner_name AS "ownerName", due_date AS "dueDate", status,
+                       completed_at AS "completedAt", remarks,
+                       created_at AS "createdAt"
+                FROM vrmhr_emp.emp_onboarding_tasks
+                WHERE tenant_id = ? AND employee_id = ?
+                ORDER BY created_at LIMIT %d
+                """.formatted(ROW_CAP), tenantId, employeeId));
+        sections.put("changeRequests", queryRows("""
+                SELECT change_request_id AS "changeRequestId", field_name AS "fieldName",
+                       old_value AS "oldValue", new_value AS "newValue", reason,
+                       request_status AS "requestStatus", reviewed_at AS "reviewedAt",
+                       review_remarks AS "reviewRemarks", created_at AS "createdAt"
+                FROM vrmhr_emp.emp_employee_change_requests
+                WHERE tenant_id = ? AND employee_id = ? AND is_deleted = FALSE
+                ORDER BY created_at DESC LIMIT %d
+                """.formatted(ROW_CAP), tenantId, employeeId));
+        sections.put("letters", queryRows("""
+                SELECT letter_id AS "letterId", title, letter_type AS "letterType",
+                       rendered_body AS "renderedBody", status,
+                       generated_at AS "generatedAt", sent_at AS "sentAt",
+                       acknowledged_at AS "acknowledgedAt"
+                FROM vrmhr_emp.emp_employee_letters
+                WHERE tenant_id = ? AND employee_id = ?
+                ORDER BY generated_at DESC LIMIT %d
                 """.formatted(ROW_CAP), tenantId, employeeId));
         sections.put("attendance", queryRows("""
                 SELECT attendance_id AS "attendanceId", attendance_date AS "attendanceDate",
