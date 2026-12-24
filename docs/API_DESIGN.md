@@ -3424,7 +3424,9 @@ whole tenant; team permissions (`EMPLOYEE_READ_TEAM`,
 `ATTENDANCE_TEAM_READ`, `LEAVE_BALANCE_READ_TEAM`) read only the caller's
 reporting chain; `AUDIT` requires `AUDIT_LOG_READ`. Every view audits
 `REPORT_VIEWED` and every export audits `REPORT_EXPORTED`; exports also
-neutralise spreadsheet formulas and sanitise filenames.
+neutralise spreadsheet formulas and sanitise filenames. Exported row values follow
+the report column order; formula-prefixed text cells are written with a leading
+apostrophe so spreadsheets treat them as text.
 
 `GET /api/v1/attendance/muster` returns the monthly attendance grid (filters
 `from`/`to` limited to one calendar month, `status`, `q`, `branchId`,
