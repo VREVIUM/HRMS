@@ -120,6 +120,33 @@ describe('AuditLogPage', () => {
     ).toBeInTheDocument()
   })
 
+  it('downloads the filtered audit log as CSV', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:audit')
+    URL.revokeObjectURL = vi.fn()
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === '/audit/events/export') {
+        return Promise.resolve({
+          data: new Blob(['auditId,action\n'], { type: 'text/csv' }),
+        } as AxiosResponse)
+      }
+      return Promise.resolve({ data: page } as AxiosResponse)
+    })
+    renderPage()
+    await screen.findByText('LEAVE_APPROVED')
+    fireEvent.change(screen.getByLabelText('Action'), {
+      target: { value: 'LEAVE_APPROVED' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Export CSV' }))
+
+    await waitFor(() =>
+      expect(api.get).toHaveBeenCalledWith('/audit/events/export', {
+        params: expect.objectContaining({ action: 'LEAVE_APPROVED' }),
+        responseType: 'blob',
+      })
+    )
+  })
+
   it('renders a permission-denied state', async () => {
     authState.permissions = []
     renderPage()

@@ -22,6 +22,20 @@ export async function fetchAuditEvents(
   return response.data
 }
 
+export async function downloadAuditEvents(filters: AuditEventFilters): Promise<Blob> {
+  const response = await api.get<Blob>('/audit/events/export', {
+    params: {
+      action: filters.action?.trim() || undefined,
+      entityType: filters.entityType?.trim() || undefined,
+      entityId: filters.entityId?.trim() || undefined,
+      from: filters.from || undefined,
+      to: filters.to || undefined,
+    },
+    responseType: 'blob',
+  })
+  return response.data
+}
+
 export async function fetchPlatformAuditEvents(
   filters: AuditEventFilters
 ): Promise<AuditEventPage> {

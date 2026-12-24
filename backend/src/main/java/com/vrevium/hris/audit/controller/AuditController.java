@@ -4,7 +4,9 @@ import com.vrevium.hris.audit.dto.AuditEventResponse;
 import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.common.dto.PageResponse;
+import com.vrevium.hris.report.service.ExportService;
 import com.vrevium.hris.security.AuthenticatedUser;
+import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -19,8 +21,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -39,10 +42,18 @@ public class AuditController {
 
     private final AuditService auditService;
     private final AuditActor auditActor;
+    private final ExportService exportService;
+    private final TenantAwareTransactionCallback transactionCallback;
 
-    public AuditController(AuditService auditService, AuditActor auditActor) {
+    public AuditController(
+            AuditService auditService,
+            AuditActor auditActor,
+            ExportService exportService,
+            TenantAwareTransactionCallback transactionCallback) {
         this.auditService = auditService;
         this.auditActor = auditActor;
+        this.exportService = exportService;
+        this.transactionCallback = transactionCallback;
     }
 
     @GetMapping("/audit/events")
@@ -75,42 +86,59 @@ public class AuditController {
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
             @AuthenticationPrincipal AuthenticatedUser principal) {
         UUID tenantId = auditActor.requireTenantId(principal);
-        // WF-AUDIT-005: bounded export of the same filtered tenant feed.
+        // WF-AUDIT-005 / GAP-M9-02: bounded, formula-safe export of the same
+        // filtered tenant feed. Scope and permission match the list endpoint.
         List<AuditEventResponse> events = auditService.tenantEvents(
                         tenantId, action, entityType, entityId, from, to,
                         PageRequest.of(0, EXPORT_ROW_CAP, Sort.by(Sort.Direction.DESC, "occurredAt")))
                 .content();
-        StringBuilder csv = new StringBuilder(
-                "auditId,occurredAt,actorType,actorUserId,actorName,action,entityType,entityId,requestId,safeMetadata\n");
+        List<String> headers = List.of(
+                "auditId", "occurredAt", "actorType", "actorUserId", "actorName",
+                "action", "entityType", "entityId", "requestId", "safeMetadata");
+        List<List<?>> rows = new ArrayList<>();
         for (AuditEventResponse event : events) {
-            csv.append(csvValue(event.auditId())).append(',')
-                    .append(csvValue(event.occurredAt())).append(',')
-                    .append(csvValue(event.actorType())).append(',')
-                    .append(csvValue(event.actorUserId())).append(',')
-                    .append(csvValue(event.actorName())).append(',')
-                    .append(csvValue(event.action())).append(',')
-                    .append(csvValue(event.entityType())).append(',')
-                    .append(csvValue(event.entityId())).append(',')
-                    .append(csvValue(event.requestId())).append(',')
-                    .append(csvValue(json(event.safeMetadata()))).append('\n');
+            List<Object> row = new ArrayList<>();
+            row.add(event.auditId());
+            row.add(event.occurredAt());
+            row.add(event.actorType());
+            row.add(event.actorUserId());
+            row.add(event.actorName());
+            row.add(event.action());
+            row.add(event.entityType());
+            row.add(event.entityId());
+            row.add(event.requestId());
+            row.add(json(event.safeMetadata()));
+            rows.add(row);
         }
-        byte[] body = csv.toString().getBytes(StandardCharsets.UTF_8);
+        ExportService.ExportFile file = exportService.export(
+                "csv", "audit-events", "Audit Events", headers, rows, EXPORT_ROW_CAP);
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("rowCount", events.size());
+        metadata.put("format", "csv");
+        if (action != null && !action.isBlank()) {
+            metadata.put("action", action.trim());
+        }
+        if (entityType != null && !entityType.isBlank()) {
+            metadata.put("entityType", entityType.trim());
+        }
+        if (entityId != null) {
+            metadata.put("entityId", entityId.toString());
+        }
+        if (from != null) {
+            metadata.put("from", from.toString());
+        }
+        if (to != null) {
+            metadata.put("to", to.toString());
+        }
+        transactionCallback.executeInTenant(tenantId, () -> {
+            auditService.record("AUDIT_EXPORTED", "AUDIT_EVENT", null, metadata);
+            return null;
+        });
         return ResponseEntity.ok()
-                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                .contentType(new MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8))
                 .header(HttpHeaders.CONTENT_DISPOSITION,
-                        "attachment; filename=\"audit-events.csv\"")
-                .body(body);
-    }
-
-    private static String csvValue(Object value) {
-        if (value == null) {
-            return "";
-        }
-        String text = value.toString();
-        if (text.contains(",") || text.contains("\"") || text.contains("\n")) {
-            return "\"" + text.replace("\"", "\"\"") + "\"";
-        }
-        return text;
+                        "attachment; filename=\"" + file.filename() + "\"")
+                .body(file.body());
     }
 
     private static String json(Map<String, Object> metadata) {
