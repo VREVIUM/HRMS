@@ -12,12 +12,14 @@ import {
   markNotificationRead,
 } from './api'
 import { formatNotificationTime, notificationCategory, notificationHref } from './format'
+import { NotificationPreferences } from './NotificationPreferences'
 import type { NotificationItem } from './types'
 
 const PAGE_SIZE = 10
 
 function NotificationsInbox() {
   const [unreadOnly, setUnreadOnly] = useState(false)
+  const [showPreferences, setShowPreferences] = useState(false)
   const [page, setPage] = useState(0)
   const queryClient = useQueryClient()
 
@@ -124,14 +126,23 @@ function NotificationsInbox() {
         title="Notifications"
         description="Updates about your leave, attendance, shifts and account."
         actions={
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => markAll.mutate()}
-            disabled={unreadCount === 0 || markAll.isPending}
-          >
-            Mark all read
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setShowPreferences((value) => !value)}
+            >
+              {showPreferences ? 'Hide preferences' : 'Notification preferences'}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => markAll.mutate()}
+              disabled={unreadCount === 0 || markAll.isPending}
+            >
+              Mark all read
+            </Button>
+          </div>
         }
       />
       <div className="flex flex-wrap items-center gap-4">
@@ -151,6 +162,7 @@ function NotificationsInbox() {
           {unreadCount} unread notification{unreadCount === 1 ? '' : 's'}
         </span>
       </div>
+      {showPreferences && <NotificationPreferences />}
       <DataTable
         data={listQuery.data?.content}
         columns={columns}

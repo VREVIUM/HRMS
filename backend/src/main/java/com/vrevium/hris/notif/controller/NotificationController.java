@@ -1,15 +1,21 @@
 package com.vrevium.hris.notif.controller;
 
 import com.vrevium.hris.common.dto.PageResponse;
+import com.vrevium.hris.notif.dto.NotificationPreferencesDtos.PreferencesResponse;
+import com.vrevium.hris.notif.dto.NotificationPreferencesDtos.UpdatePreferencesRequest;
 import com.vrevium.hris.notif.dto.NotificationResponse;
 import com.vrevium.hris.notif.dto.UnreadCountResponse;
 import com.vrevium.hris.notif.service.NotificationInboxService;
+import com.vrevium.hris.notif.service.NotificationPreferencesService;
+import jakarta.validation.Valid;
 import com.vrevium.hris.security.AuthenticatedUser;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -26,9 +32,13 @@ import java.util.UUID;
 public class NotificationController {
 
     private final NotificationInboxService inboxService;
+    private final NotificationPreferencesService preferencesService;
 
-    public NotificationController(NotificationInboxService inboxService) {
+    public NotificationController(
+            NotificationInboxService inboxService,
+            NotificationPreferencesService preferencesService) {
         this.inboxService = inboxService;
+        this.preferencesService = preferencesService;
     }
 
     @GetMapping
@@ -61,5 +71,35 @@ public class NotificationController {
     public UnreadCountResponse markAllRead(
             @AuthenticationPrincipal AuthenticatedUser principal) {
         return inboxService.markAllRead(principal);
+    }
+
+    @GetMapping("/preferences")
+    @PreAuthorize("hasAuthority('NOTIFICATION_READ')")
+    public PreferencesResponse getPreferences(
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return preferencesService.getSelf(principal);
+    }
+
+    @PutMapping("/preferences")
+    @PreAuthorize("hasAuthority('NOTIFICATION_READ')")
+    public PreferencesResponse updatePreferences(
+            @Valid @RequestBody UpdatePreferencesRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return preferencesService.updateSelf(request, principal);
+    }
+
+    @GetMapping("/preferences/defaults")
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public PreferencesResponse getDefaultPreferences(
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return preferencesService.getDefaults(principal);
+    }
+
+    @PutMapping("/preferences/defaults")
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public PreferencesResponse updateDefaultPreferences(
+            @Valid @RequestBody UpdatePreferencesRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return preferencesService.updateDefaults(request, principal);
     }
 }
