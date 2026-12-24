@@ -52,7 +52,7 @@ export function ReportsPage() {
   const canRead =
     user?.permissions.some((permission) => REPORT_PERMISSIONS.includes(permission)) ??
     false
-  const range = useMemo(defaultRange, [])
+  const range = useMemo(() => defaultRange(), [])
   const [selectedCode, setSelectedCode] = useState('')
   const [from, setFrom] = useState(range.from)
   const [to, setTo] = useState(range.to)
