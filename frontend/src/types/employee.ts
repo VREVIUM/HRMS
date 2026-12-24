@@ -134,6 +134,16 @@ export interface ContactRequest {
   relationship?: string
 }
 
+export interface EmployeeDocumentFile {
+  fileId: string
+  fileName: string
+  contentType: string
+  sizeBytes: number
+  sha256: string
+  uploadedAt: string
+  downloadUrl: string
+}
+
 export interface EmployeeDocument {
   employeeDocumentId: string
   employeeId: string
@@ -147,6 +157,7 @@ export interface EmployeeDocument {
   expiryDate: string | null
   createdAt: string
   updatedAt: string
+  file?: EmployeeDocumentFile | null
 }
 
 export interface EmployeeDocumentRequest {

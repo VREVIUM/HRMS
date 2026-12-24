@@ -16,6 +16,7 @@ import com.vrevium.hris.privacy.repository.ErasureDecisionRepository;
 import com.vrevium.hris.privacy.repository.ErasureRequestRepository;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.security.AuthorityChecker;
+import com.vrevium.hris.storage.FileStorageService;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -56,6 +57,7 @@ public class PersonalDataErasureService {
     private final AuthorityChecker authorityChecker;
     private final JsonMapper objectMapper;
     private final JdbcTemplate jdbcTemplate;
+    private final FileStorageService fileStorageService;
 
     @Value("${app.privacy.erasure.execution-enabled:false}")
     private boolean executionEnabled;
@@ -69,7 +71,8 @@ public class PersonalDataErasureService {
             AuditService auditService,
             AuthorityChecker authorityChecker,
             JsonMapper objectMapper,
-            JdbcTemplate jdbcTemplate) {
+            JdbcTemplate jdbcTemplate,
+            FileStorageService fileStorageService) {
         this.requestRepository = requestRepository;
         this.decisionRepository = decisionRepository;
         this.employeeRepository = employeeRepository;
@@ -79,6 +82,7 @@ public class PersonalDataErasureService {
         this.authorityChecker = authorityChecker;
         this.objectMapper = objectMapper;
         this.jdbcTemplate = jdbcTemplate;
+        this.fileStorageService = fileStorageService;
     }
 
     public ErasureRequestResponse createRequest(
@@ -328,7 +332,8 @@ public class PersonalDataErasureService {
                     "bankStatutory", "Payroll/statutory records retained with masked identifiers",
                     "consent", "Append-only consent evidence retained for audit",
                     "audit", "Audit trail retained per audit retention policy",
-                    "aggregates", "Attendance/leave/shift rows preserved without free-text notes"));
+                    "aggregates", "Attendance/leave/shift rows preserved without free-text notes",
+                    "documentFiles", "Stored document files removed and file metadata redacted"));
             String reportJson = objectMapper.writeValueAsString(report);
             request.complete(actorId, reportJson, now);
             requestRepository.saveAndFlush(request);
@@ -407,6 +412,28 @@ public class PersonalDataErasureService {
                     updated_by = ?, updated_at = ?, row_version = row_version + 1
                 WHERE tenant_id = ? AND employee_id = ? AND is_deleted = FALSE
                 """, actorId, updatedAt, tenantId, employeeId));
+        List<String> fileKeys = jdbcTemplate.queryForList("""
+                SELECT sf.storage_key
+                FROM vrmhr_sys.sys_files sf
+                JOIN vrmhr_emp.emp_employee_documents d
+                  ON d.tenant_id = sf.tenant_id AND d.employee_document_id = sf.owner_id
+                WHERE sf.tenant_id = ? AND sf.owner_type = 'EMPLOYEE_DOCUMENT'
+                  AND sf.is_deleted = FALSE
+                  AND d.employee_id = ? AND d.is_deleted = FALSE
+                """, String.class, tenantId, employeeId);
+        counts.put("documentFiles", jdbcTemplate.update("""
+                UPDATE vrmhr_sys.sys_files
+                SET original_filename = '[REDACTED]', is_deleted = TRUE,
+                    deleted_by = ?, deleted_at = ?, updated_by = ?, updated_at = ?,
+                    row_version = row_version + 1
+                WHERE tenant_id = ? AND owner_type = 'EMPLOYEE_DOCUMENT'
+                  AND is_deleted = FALSE
+                  AND owner_id IN (
+                      SELECT employee_document_id FROM vrmhr_emp.emp_employee_documents
+                      WHERE tenant_id = ? AND employee_id = ? AND is_deleted = FALSE
+                  )
+                """, actorId, updatedAt, actorId, updatedAt, tenantId, tenantId, employeeId));
+        fileKeys.forEach(fileStorageService::deleteQuietly);
         counts.put("attendanceNotes", jdbcTemplate.update("""
                 UPDATE vrmhr_att.att_records
                 SET remarks = '[REDACTED]',
@@ -476,6 +503,15 @@ public class PersonalDataErasureService {
                 "SELECT count(*) FROM vrmhr_priv.priv_data_exports "
                         + "WHERE tenant_id = ? AND employee_id = ? AND is_deleted = FALSE",
                 tenantId, employeeId));
+        plan.put("documentFiles", countRows("""
+                SELECT count(*)
+                FROM vrmhr_sys.sys_files sf
+                JOIN vrmhr_emp.emp_employee_documents d
+                  ON d.tenant_id = sf.tenant_id AND d.employee_document_id = sf.owner_id
+                WHERE sf.tenant_id = ? AND sf.owner_type = 'EMPLOYEE_DOCUMENT'
+                  AND sf.is_deleted = FALSE
+                  AND d.employee_id = ? AND d.is_deleted = FALSE
+                """, tenantId, employeeId));
         return plan;
     }
 
@@ -485,7 +521,8 @@ public class PersonalDataErasureService {
                 "statutoryIds: statutory records retained with masked identifiers",
                 "consentRecords: append-only consent evidence retained",
                 "auditEvents: audit trail retained per retention policy",
-                "attendance/leave/shift rows: aggregates retained without free-text notes");
+                "attendance/leave/shift rows: aggregates retained without free-text notes",
+                "documentFiles: file blobs removed and file metadata redacted");
     }
 
     private int countRows(String sql, Object... args) {

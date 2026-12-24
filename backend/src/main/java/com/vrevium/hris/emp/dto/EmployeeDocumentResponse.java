@@ -16,6 +16,7 @@ public record EmployeeDocumentResponse(
         LocalDate issuedDate,
         LocalDate expiryDate,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        EmployeeDocumentFileResponse file
 ) {
 }

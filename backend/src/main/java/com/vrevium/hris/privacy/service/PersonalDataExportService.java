@@ -224,6 +224,7 @@ public class PersonalDataExportService {
                 Map.of("section", "education", "source", "vrmhr_emp.emp_employee_education", "purpose", "CORE_HR"),
                 Map.of("section", "family", "source", "vrmhr_emp.emp_employee_family", "purpose", "OPTIONAL_SENSITIVE_DATA"),
                 Map.of("section", "documents", "source", "vrmhr_emp.emp_employee_documents", "purpose", "CORE_HR"),
+                Map.of("section", "documentFiles", "source", "vrmhr_sys.sys_files", "purpose", "CORE_HR"),
                 Map.of("section", "attendance", "source", "vrmhr_att.att_records", "purpose", "CORE_HR"),
                 Map.of("section", "leaveRequests", "source", "vrmhr_lev.lev_leave_requests", "purpose", "CORE_HR"),
                 Map.of("section", "shifts", "source", "vrmhr_shift.shift_assignments", "purpose", "CORE_HR"),
@@ -287,12 +288,24 @@ public class PersonalDataExportService {
                 ORDER BY created_at LIMIT %d
                 """.formatted(ROW_CAP), tenantId, employeeId));
         sections.put("documents", queryRows("""
-                SELECT employee_document_id AS "documentId", document_type AS "documentType",
-                       document_name AS "documentName", document_url AS "documentUrl",
-                       issued_date AS "issuedDate", expiry_date AS "expiryDate"
-                FROM vrmhr_emp.emp_employee_documents
-                WHERE tenant_id = ? AND employee_id = ? AND is_deleted = FALSE
-                ORDER BY created_at DESC LIMIT %d
+                SELECT d.employee_document_id AS "documentId", d.document_type AS "documentType",
+                       d.document_name AS "documentName", d.document_url AS "documentUrl",
+                       d.issued_date AS "issuedDate", d.expiry_date AS "expiryDate",
+                       f.file_id AS "fileId", f.original_filename AS "fileName",
+                       f.content_type AS "fileContentType", f.size_bytes AS "fileSizeBytes",
+                       f.sha256 AS "fileSha256", f.created_at AS "fileUploadedAt"
+                FROM vrmhr_emp.emp_employee_documents d
+                LEFT JOIN LATERAL (
+                    SELECT file_id, original_filename, content_type, size_bytes, sha256, created_at
+                    FROM vrmhr_sys.sys_files sf
+                    WHERE sf.tenant_id = d.tenant_id
+                      AND sf.owner_type = 'EMPLOYEE_DOCUMENT'
+                      AND sf.owner_id = d.employee_document_id
+                      AND sf.is_deleted = FALSE
+                    ORDER BY sf.created_at DESC LIMIT 1
+                ) f ON TRUE
+                WHERE d.tenant_id = ? AND d.employee_id = ? AND d.is_deleted = FALSE
+                ORDER BY d.created_at DESC LIMIT %d
                 """.formatted(ROW_CAP), tenantId, employeeId));
         sections.put("attendance", queryRows("""
                 SELECT attendance_id AS "attendanceId", attendance_date AS "attendanceDate",

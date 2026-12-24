@@ -33,6 +33,7 @@ public class EmployeeDocumentService {
     private final AuditActor auditActor;
     private final SysDocumentCategoryRepository categoryRepository;
     private final AuditService auditService;
+    private final EmployeeDocumentFileService documentFileService;
 
     public EmployeeDocumentService(
             EmployeeRepository employeeRepository,
@@ -41,7 +42,8 @@ public class EmployeeDocumentService {
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
             SysDocumentCategoryRepository categoryRepository,
-            AuditService auditService) {
+            AuditService auditService,
+            EmployeeDocumentFileService documentFileService) {
         this.employeeRepository = employeeRepository;
         this.documentRepository = documentRepository;
         this.accessGuard = accessGuard;
@@ -49,6 +51,7 @@ public class EmployeeDocumentService {
         this.auditActor = auditActor;
         this.categoryRepository = categoryRepository;
         this.auditService = auditService;
+        this.documentFileService = documentFileService;
     }
 
     public List<EmployeeDocumentResponse> list(UUID employeeId, AuthenticatedUser principal) {
@@ -67,8 +70,16 @@ public class EmployeeDocumentService {
                             .collect(java.util.stream.Collectors.toMap(
                                     SysDocumentCategory::getDocumentCategoryId,
                                     category -> category));
+            java.util.Map<UUID, com.vrevium.hris.emp.dto.EmployeeDocumentFileResponse> files =
+                    documentFileService.activeFilesByDocument(
+                            tenantId,
+                            employeeId,
+                            documents.stream().map(EmployeeDocument::getEmployeeDocumentId).toList());
             return documents.stream()
-                    .map(document -> toResponse(document, categories))
+                    .map(document -> toResponse(
+                            document,
+                            categories,
+                            files.get(document.getEmployeeDocumentId())))
                     .toList();
         });
     }
@@ -95,7 +106,7 @@ public class EmployeeDocumentService {
             documentRepository.saveAndFlush(document);
             auditService.record("EMPLOYEE_DOCUMENT_CREATED", "EMPLOYEE_DOCUMENT",
                     document.getEmployeeDocumentId(), documentAuditMetadata(document));
-            return toResponse(document, category);
+            return toResponse(document, category, null);
         });
     }
 
@@ -123,7 +134,8 @@ public class EmployeeDocumentService {
             documentRepository.saveAndFlush(document);
             auditService.record("EMPLOYEE_DOCUMENT_UPDATED", "EMPLOYEE_DOCUMENT",
                     document.getEmployeeDocumentId(), documentAuditMetadata(document));
-            return toResponse(document, category);
+            return toResponse(document, category, documentFileService.findForDocument(
+                    tenantId, employeeId, document.getEmployeeDocumentId()));
         });
     }
 
@@ -177,18 +189,23 @@ public class EmployeeDocumentService {
     }
 
     private EmployeeDocumentResponse toResponse(
-            EmployeeDocument document, SysDocumentCategory category) {
+            EmployeeDocument document,
+            SysDocumentCategory category,
+            com.vrevium.hris.emp.dto.EmployeeDocumentFileResponse file) {
         return EmpMapper.toResponse(
                 document,
                 category == null ? null : category.getCode(),
-                category == null ? null : category.getName());
+                category == null ? null : category.getName(),
+                file);
     }
 
     private EmployeeDocumentResponse toResponse(
-            EmployeeDocument document, java.util.Map<UUID, SysDocumentCategory> categories) {
+            EmployeeDocument document,
+            java.util.Map<UUID, SysDocumentCategory> categories,
+            com.vrevium.hris.emp.dto.EmployeeDocumentFileResponse file) {
         UUID categoryId = document.getDocumentCategoryId();
         SysDocumentCategory category = categoryId == null ? null : categories.get(categoryId);
-        return toResponse(document, category);
+        return toResponse(document, category, file);
     }
 
     private void validateDates(LocalDate issuedDate, LocalDate expiryDate) {

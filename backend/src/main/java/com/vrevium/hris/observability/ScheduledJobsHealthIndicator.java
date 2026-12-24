@@ -35,7 +35,8 @@ public class ScheduledJobsHealthIndicator implements HealthIndicator {
             JobRun.LEAVE_CARRY_FORWARD, Duration.ofDays(400),
             JobRun.OVERTIME_CALCULATION, Duration.ofHours(48),
             JobRun.MISSING_PUNCH_DETECTION, Duration.ofHours(48),
-            JobRun.NOTIFICATION_RETRY, Duration.ofHours(24));
+            JobRun.NOTIFICATION_RETRY, Duration.ofHours(24),
+            JobRun.DOCUMENT_EXPIRY_ALERTS, Duration.ofHours(48));
 
     private final ScheduledJobsProperties properties;
     private final TenantRepository tenantRepository;

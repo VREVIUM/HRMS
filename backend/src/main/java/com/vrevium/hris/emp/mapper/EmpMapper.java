@@ -151,11 +151,19 @@ public final class EmpMapper {
     }
 
     public static EmployeeDocumentResponse toResponse(EmployeeDocument document) {
-        return toResponse(document, null, null);
+        return toResponse(document, null, null, null);
     }
 
     public static EmployeeDocumentResponse toResponse(
             EmployeeDocument document, String categoryCode, String categoryName) {
+        return toResponse(document, categoryCode, categoryName, null);
+    }
+
+    public static EmployeeDocumentResponse toResponse(
+            EmployeeDocument document,
+            String categoryCode,
+            String categoryName,
+            com.vrevium.hris.emp.dto.EmployeeDocumentFileResponse file) {
         return new EmployeeDocumentResponse(
                 document.getEmployeeDocumentId(),
                 document.getEmployeeId(),
@@ -168,7 +176,8 @@ public final class EmpMapper {
                 document.getIssuedDate(),
                 document.getExpiryDate(),
                 document.getCreatedAt(),
-                document.getUpdatedAt());
+                document.getUpdatedAt(),
+                file);
     }
 
     public static EmployeeHistoryResponse toResponse(EmployeeHistory history) {

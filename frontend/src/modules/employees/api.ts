@@ -199,6 +199,38 @@ export async function deleteDocument(
   await api.delete(`/employees/${employeeId}/documents/${documentId}`)
 }
 
+export async function uploadDocumentFile(
+  employeeId: string,
+  documentId: string,
+  file: File
+): Promise<import('../../types/employee').EmployeeDocumentFile> {
+  const formData = new FormData()
+  formData.append('file', file)
+  const response = await api.post<import('../../types/employee').EmployeeDocumentFile>(
+    `/employees/${employeeId}/documents/${documentId}/file`,
+    formData
+  )
+  return response.data
+}
+
+export async function downloadDocumentFile(
+  employeeId: string,
+  documentId: string
+): Promise<Blob> {
+  const response = await api.get<Blob>(
+    `/employees/${employeeId}/documents/${documentId}/file`,
+    { responseType: 'blob' }
+  )
+  return response.data
+}
+
+export async function deleteDocumentFile(
+  employeeId: string,
+  documentId: string
+): Promise<void> {
+  await api.delete(`/employees/${employeeId}/documents/${documentId}/file`)
+}
+
 export async function fetchEducation(employeeId: string): Promise<Education[]> {
   const response = await api.get<Education[]>(`/employees/${employeeId}/education`)
   return response.data

@@ -31,6 +31,7 @@ public class JobRun {
     public static final String OVERTIME_CALCULATION = "OVERTIME_CALCULATION";
     public static final String MISSING_PUNCH_DETECTION = "MISSING_PUNCH_DETECTION";
     public static final String NOTIFICATION_RETRY = "NOTIFICATION_RETRY";
+    public static final String DOCUMENT_EXPIRY_ALERTS = "DOCUMENT_EXPIRY_ALERTS";
 
     /** Actor recorded for job runs started without a human caller. */
     public static final UUID SYSTEM_ACTOR =

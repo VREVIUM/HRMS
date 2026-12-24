@@ -108,6 +108,15 @@ app:
     # verification link; login is blocked until verified. Defaults to true;
     # the dev profile defaults it to false and the prod profile forces true.
     verification-required: ${EMAIL_VERIFICATION_REQUIRED:true}
+  storage:
+    # GAP-M4-02 local file storage root. Empty uses a folder under the system
+    # temp directory; production should set APP_STORAGE_ROOT to persistent disk.
+    root: ${APP_STORAGE_ROOT:}
+    max-bytes: ${APP_STORAGE_MAX_BYTES:5242880}
+  offboarding:
+    # GAP-M2-04: permanent tenant purge stays disabled unless an operator
+    # explicitly enables it after legal and backup checks.
+    purge-enabled: ${OFFBOARDING_PURGE_ENABLED:false}
   employee:
     # Employee creation rejects a date of joining further in the future than
     # this many days. Configurable per environment.
@@ -124,6 +133,7 @@ app:
     retention-cron: "${SCHEDULER_RETENTION_CRON:0 0 3 * * *}"
     data-retention-cron: "${SCHEDULER_DATA_RETENTION_CRON:0 30 3 * * *}"
     breach-reminder-cron: "${SCHEDULER_BREACH_REMINDER_CRON:0 0 8 * * *}"
+    document-expiry-cron: "${SCHEDULER_DOCUMENT_EXPIRY_CRON:0 0 7 * * *}"
     leave-carry-forward-cron: "${SCHEDULER_LEAVE_CARRY_FORWARD_CRON:0 45 2 1 1 *}"
     overtime-calculation-cron: "${SCHEDULER_OVERTIME_CALCULATION_CRON:0 10 1 * * *}"
     missing-punch-detection-cron: "${SCHEDULER_MISSING_PUNCH_DETECTION_CRON:0 5 1 * * *}"

@@ -41,7 +41,8 @@ public class SchedulerController {
             JobRun.LEAVE_CARRY_FORWARD,
             JobRun.OVERTIME_CALCULATION,
             JobRun.MISSING_PUNCH_DETECTION,
-            JobRun.NOTIFICATION_RETRY);
+            JobRun.NOTIFICATION_RETRY,
+            JobRun.DOCUMENT_EXPIRY_ALERTS);
 
     private static final Map<String, String> JOB_DESCRIPTIONS = Map.of(
             JobRun.AUTO_ABSENT_MARKER,
@@ -61,7 +62,9 @@ public class SchedulerController {
             JobRun.MISSING_PUNCH_DETECTION,
             "Flags completed shifts with a missing punch.",
             JobRun.NOTIFICATION_RETRY,
-            "Retries failed workflow email outbox rows.");
+            "Retries failed workflow email outbox rows.",
+            JobRun.DOCUMENT_EXPIRY_ALERTS,
+            "Sends alerts for employee documents that are expiring or expired.");
 
     private final TenantJobRunner runner;
     private final JobRunRepository jobRunRepository;
@@ -114,6 +117,7 @@ public class SchedulerController {
             case JobRun.MISSING_PUNCH_DETECTION ->
                     schedulerProperties.getMissingPunchDetectionCron();
             case JobRun.NOTIFICATION_RETRY -> schedulerProperties.getNotificationRetryCron();
+            case JobRun.DOCUMENT_EXPIRY_ALERTS -> schedulerProperties.getDocumentExpiryCron();
             default -> "";
         };
     }

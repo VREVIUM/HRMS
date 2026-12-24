@@ -27,6 +27,17 @@ public class ScheduledJobsProperties {
     /** 08:00 daily; breach deadline reminders. */
     private String breachReminderCron = "0 0 8 * * *";
 
+    /** 07:00 daily; employee document expiry alerts. */
+    private String documentExpiryCron = "0 0 7 * * *";
+
+    public String getDocumentExpiryCron() {
+        return documentExpiryCron;
+    }
+
+    public void setDocumentExpiryCron(String documentExpiryCron) {
+        this.documentExpiryCron = documentExpiryCron;
+    }
+
     public String getBreachReminderCron() {
         return breachReminderCron;
     }

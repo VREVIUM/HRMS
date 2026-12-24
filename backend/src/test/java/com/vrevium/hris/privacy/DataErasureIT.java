@@ -122,6 +122,10 @@ class DataErasureIT extends LeaveITSupport {
                 .get("employeeProfiles").asInt()).isEqualTo(1);
         assertThat(result.get("completionReport").get("anonymised")
                 .get("addresses").asInt()).isEqualTo(1);
+        assertThat(result.get("completionReport").get("anonymised")
+                .get("documents").asInt()).isEqualTo(1);
+        assertThat(result.get("completionReport").get("anonymised")
+                .get("documentFiles").asInt()).isEqualTo(1);
         assertThat(result.get("completionReport").get("retainedExceptions")
                 .get("statutoryIds").asInt()).isEqualTo(1);
 
@@ -282,6 +286,29 @@ class DataErasureIT extends LeaveITSupport {
                         "documentName", "Employment Contract",
                         "documentUrl", "https://files.example.com/contract.pdf"), admin.token());
         assertThat(document.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        String documentId = document.getBody().get("employeeDocumentId").asString();
+        org.springframework.core.io.ByteArrayResource resource =
+                new org.springframework.core.io.ByteArrayResource(
+                        "%PDF-1.4 contract".getBytes(java.nio.charset.StandardCharsets.UTF_8)) {
+                    @Override
+                    public String getFilename() {
+                        return "contract.pdf";
+                    }
+                };
+        org.springframework.http.HttpHeaders partHeaders = new org.springframework.http.HttpHeaders();
+        partHeaders.setContentType(org.springframework.http.MediaType.APPLICATION_PDF);
+        org.springframework.util.MultiValueMap<String, Object> multipart =
+                new org.springframework.util.LinkedMultiValueMap<>();
+        multipart.add("file", new org.springframework.http.HttpEntity<>(resource, partHeaders));
+        org.springframework.http.HttpHeaders uploadHeaders = new org.springframework.http.HttpHeaders();
+        uploadHeaders.setContentType(org.springframework.http.MediaType.MULTIPART_FORM_DATA);
+        uploadHeaders.setBearerAuth(admin.token());
+        ResponseEntity<JsonNode> uploaded = restTemplate.exchange(
+                "/api/v1/employees/" + employeeId + "/documents/" + documentId + "/file",
+                HttpMethod.POST,
+                new org.springframework.http.HttpEntity<>(multipart, uploadHeaders),
+                JsonNode.class);
+        assertThat(uploaded.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         ResponseEntity<JsonNode> statutory = exchange(HttpMethod.POST,
                 "/api/v1/employees/" + employeeId + "/statutory-ids",
                 Map.of("idType", "PAN", "idValue", "ABCDE1234F"), admin.token());

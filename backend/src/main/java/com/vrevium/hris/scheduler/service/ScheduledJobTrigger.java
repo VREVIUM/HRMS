@@ -79,4 +79,10 @@ public class ScheduledJobTrigger {
         log.info("Triggering scheduled job {}", JobRun.NOTIFICATION_RETRY);
         runner.runForAllTenants(JobRun.NOTIFICATION_RETRY);
     }
+
+    @Scheduled(cron = "${app.scheduler.document-expiry-cron:0 0 7 * * *}")
+    public void documentExpiryAlerts() {
+        log.info("Triggering scheduled job {}", JobRun.DOCUMENT_EXPIRY_ALERTS);
+        runner.runForAllTenants(JobRun.DOCUMENT_EXPIRY_ALERTS);
+    }
 }
