@@ -180,6 +180,11 @@ public class OrganizationProfile extends BaseTenantEntity {
         touch(actorId);
     }
 
+    public void updateLogoUrl(String logoUrl, UUID actorId) {
+        this.logoUrl = logoUrl;
+        touch(actorId);
+    }
+
     /**
      * Reserves the next employee-code sequence value. The caller must hold a
      * row lock on this profile (SELECT ... FOR UPDATE) so concurrent employee

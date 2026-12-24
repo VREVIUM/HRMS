@@ -138,6 +138,9 @@ export function OrgProfilePage() {
   const canWrite = user?.permissions.includes('ORG_PROFILE_WRITE') ?? false
   const [saved, setSaved] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const [logoPreview, setLogoPreview] = useState<string | null>(null)
+  const [logoError, setLogoError] = useState<string | null>(null)
+  const [logoUploading, setLogoUploading] = useState(false)
 
   const profileQuery = useQuery({
     queryKey: ['org-profile'],
@@ -242,6 +245,37 @@ export function OrgProfilePage() {
     },
   })
 
+  async function onLogoSelected(file: File | undefined) {
+    setLogoError(null)
+    setSaved(false)
+    if (!file) return
+    if (file.size > 2 * 1024 * 1024) {
+      setLogoError('Logo must be 2 MB or smaller.')
+      return
+    }
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      setLogoError('Logo must be a PNG, JPEG or WebP image.')
+      return
+    }
+    const preview = URL.createObjectURL(file)
+    setLogoPreview(preview)
+    setLogoUploading(true)
+    try {
+      const form = new FormData()
+      form.append('file', file)
+      const response = await api.post<OrganizationProfile>('/org/profile/logo', form)
+      const updated = response.data
+      queryClient.setQueryData(['org-profile'], updated)
+      reset(toFormValues(updated))
+      setSaved(true)
+    } catch (error) {
+      setLogoPreview(null)
+      setLogoError(apiErrorMessage(error, 'Unable to upload the logo.'))
+    } finally {
+      setLogoUploading(false)
+    }
+  }
+
   const onSubmit = handleSubmit((values) => {
     setSaved(false)
     setSaveError(null)
@@ -336,6 +370,32 @@ export function OrgProfilePage() {
                   error={errors.logoUrl?.message}
                   {...register('logoUrl')}
                 />
+                <div className="space-y-2">
+                  <label htmlFor="org-logo-upload" className="block text-sm font-medium text-text-primary">
+                    Upload logo
+                  </label>
+                  <input
+                    id="org-logo-upload"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    disabled={!canWrite || logoUploading}
+                    aria-describedby="org-logo-help"
+                    onChange={(event) => void onLogoSelected(event.target.files?.[0])}
+                    className="block text-sm text-text-secondary"
+                  />
+                  <p id="org-logo-help" className="text-xs text-text-secondary">
+                    PNG, JPEG or WebP, up to 2 MB.
+                  </p>
+                  {logoUploading && <p className="text-xs text-text-secondary">Uploading logo...</p>}
+                  {logoError && <p role="alert" className="text-xs text-danger-600">{logoError}</p>}
+                  {logoPreview && (
+                    <img
+                      src={logoPreview}
+                      alt="Organization logo preview"
+                      className="h-16 w-16 rounded border border-border-default object-contain"
+                    />
+                  )}
+                </div>
               </div>
             </section>
 
