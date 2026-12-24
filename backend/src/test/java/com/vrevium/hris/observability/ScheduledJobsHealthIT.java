@@ -60,6 +60,7 @@ class ScheduledJobsHealthIT extends Phase9ITSupport {
         triggerJob(admin, "OVERTIME_CALCULATION");
         triggerJob(admin, "MISSING_PUNCH_DETECTION");
         triggerJob(admin, "NOTIFICATION_RETRY");
+        triggerJob(admin, "DOCUMENT_EXPIRY_ALERTS");
 
         ResponseEntity<JsonNode> after = health();
         assertThat(after.getStatusCode()).isEqualTo(HttpStatus.OK);
