@@ -64,6 +64,12 @@ public class EmployeeService {
     @Autowired
     private EntityManager entityManager;
 
+    @Autowired
+    private com.vrevium.hris.shift.service.ShiftAssignmentService shiftAssignmentService;
+
+    @Autowired
+    private com.vrevium.hris.shift.service.ShiftRotationService shiftRotationService;
+
     public EmployeeService(
             EmployeeRepository employeeRepository,
             DepartmentRepository departmentRepository,
@@ -370,6 +376,14 @@ public class EmployeeService {
             if (Employee.STATUS_INACTIVE.equals(requestedStatus)
                     || Employee.STATUS_TERMINATED.equals(requestedStatus)) {
                 revokeLoginAccess(tenantId, employee, actorId);
+                // GAP-M7-03: terminal status auto-ends active and future shift
+                // plans so no shift resolves for the employee afterwards.
+                String reason = Employee.STATUS_TERMINATED.equals(requestedStatus)
+                        ? "EMPLOYEE_TERMINATED" : "EMPLOYEE_INACTIVE";
+                shiftAssignmentService.endAllForEmployee(
+                        employeeId, LocalDate.now(), reason, actorId);
+                shiftRotationService.endAllForEmployee(
+                        employeeId, LocalDate.now(), reason, actorId);
             }
             return assembler.toDetail(employee);
         });

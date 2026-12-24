@@ -67,6 +67,13 @@ public class ShiftRotationAssignment extends BaseTenantEntity {
         touch(actorId);
     }
 
+    /** GAP-M7-03: automatic end on employee status change, keeping the reason. */
+    public void autoEndOn(LocalDate effectiveTo, String reason, UUID actorId) {
+        this.effectiveTo = effectiveTo;
+        this.changeReason = reason;
+        touch(actorId);
+    }
+
     public UUID getRotationAssignmentId() {
         return rotationAssignmentId;
     }

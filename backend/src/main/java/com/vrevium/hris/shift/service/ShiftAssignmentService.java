@@ -246,6 +246,65 @@ public class ShiftAssignmentService {
     }
 
     /**
+     * GAP-M7-03: ends active and future plain shift assignments when an employee
+     * becomes INACTIVE or TERMINATED. Must be called inside the caller's tenant
+     * transaction. Idempotent: assignments already ended on or before the date
+     * are untouched. Future assignments that never became effective are
+     * soft-deleted so no shift resolves after the status date; past history is
+     * preserved.
+     */
+    public int endAllForEmployee(
+            UUID employeeId, LocalDate effectiveDate, String reason, UUID actorId) {
+        Employee employee = employeeRepository.findById(employeeId).orElse(null);
+        LocalDate endDate = effectiveDate.minusDays(1);
+        int ended = 0;
+        for (ShiftAssignment assignment : assignmentRepository.findHistory(employeeId)) {
+            if (assignment.getEffectiveFrom().isAfter(endDate)) {
+                assignment.softDelete(actorId);
+                assignmentRepository.saveAndFlush(assignment);
+                Map<String, Object> metadata = new java.util.LinkedHashMap<>();
+                metadata.put("employeeId", employeeId);
+                metadata.put("reason", reason);
+                metadata.put("effectiveFrom", assignment.getEffectiveFrom());
+                metadata.put("autoEnded", true);
+                auditService.record("SHIFT_ASSIGNMENT_ENDED", "SHIFT_ASSIGNMENT",
+                        assignment.getShiftAssignmentId(), metadata);
+                ended++;
+                continue;
+            }
+            if (assignment.getEffectiveTo() != null
+                    && !assignment.getEffectiveTo().isAfter(endDate)) {
+                continue;
+            }
+            assignment.autoEndOn(endDate, reason, actorId);
+            assignmentRepository.saveAndFlush(assignment);
+            Map<String, Object> metadata = new java.util.LinkedHashMap<>();
+            metadata.put("employeeId", employeeId);
+            metadata.put("reason", reason);
+            metadata.put("effectiveTo", endDate);
+            metadata.put("autoEnded", true);
+            auditService.record("SHIFT_ASSIGNMENT_ENDED", "SHIFT_ASSIGNMENT",
+                    assignment.getShiftAssignmentId(), metadata);
+            workflowNotifier.notifyEmployee(
+                    tenantIdOf(assignment),
+                    employeeId,
+                    "SHIFT_ASSIGNMENT_ENDED",
+                    "SHIFT_ASSIGNMENT",
+                    assignment.getShiftAssignmentId(),
+                    "/my-shift",
+                    Map.of(
+                            "employeeName", employeeName(employee),
+                            "date", endDate.toString()));
+            ended++;
+        }
+        return ended;
+    }
+
+    private UUID tenantIdOf(ShiftAssignment assignment) {
+        return assignment.getTenantId();
+    }
+
+    /**
      * D-31: when a shift names an applicable work location, the employee must
      * belong to that same location. A null employee location does not match a
      * location-scoped shift; a shift without a location applies everywhere.

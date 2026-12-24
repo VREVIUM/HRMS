@@ -59,6 +59,10 @@ public class EmployeeExitService {
     private WorkflowNotifier workflowNotifier;
     @Autowired
     private EntityManager entityManager;
+    @Autowired
+    private com.vrevium.hris.shift.service.ShiftAssignmentService shiftAssignmentService;
+    @Autowired
+    private com.vrevium.hris.shift.service.ShiftRotationService shiftRotationService;
 
     public EmployeeExitService(EmployeeExitProcessRepository exitRepository,
                                EmployeeExitClearanceItemRepository clearanceRepository,
@@ -209,6 +213,14 @@ public class EmployeeExitService {
             }
             employeeRepository.saveAndFlush(employee);
             orgChartRefresher.refresh();
+            // GAP-M7-03: exit completion ends active and future shift plans on
+            // the last working day in the same transaction.
+            shiftAssignmentService.endAllForEmployee(
+                    employeeId, process.getLastWorkingDay(),
+                    "EMPLOYEE_TERMINATED", actorId);
+            shiftRotationService.endAllForEmployee(
+                    employeeId, process.getLastWorkingDay(),
+                    "EMPLOYEE_TERMINATED", actorId);
 
             auditService.record("EMPLOYEE_EXIT_COMPLETED", "EMPLOYEE_EXIT",
                     process.getExitProcessId(),

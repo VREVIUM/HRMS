@@ -272,6 +272,64 @@ public class ShiftRotationService {
         });
     }
 
+    /**
+     * GAP-M7-03: ends active and future rotation assignments when an employee
+     * becomes INACTIVE or TERMINATED. Must be called inside the caller's tenant
+     * transaction. Idempotent. Future assignments that never became effective
+     * are soft-deleted; past history is preserved.
+     */
+    public int endAllForEmployee(
+            UUID employeeId, LocalDate effectiveDate, String reason, UUID actorId) {
+        Employee employee = employeeRepository.findById(employeeId).orElse(null);
+        LocalDate endDate = effectiveDate.minusDays(1);
+        Map<UUID, ShiftRotationPattern> patterns = new HashMap<>();
+        int ended = 0;
+        for (ShiftRotationAssignment assignment : assignmentRepository.findHistory(employeeId)) {
+            if (assignment.getEffectiveFrom().isAfter(endDate)) {
+                assignment.softDelete(actorId);
+                assignmentRepository.saveAndFlush(assignment);
+                Map<String, Object> metadata = new java.util.LinkedHashMap<>();
+                metadata.put("employeeId", employeeId);
+                metadata.put("reason", reason);
+                metadata.put("effectiveFrom", assignment.getEffectiveFrom());
+                metadata.put("autoEnded", true);
+                auditService.record("SHIFT_ROTATION_ENDED", "SHIFT_ROTATION_ASSIGNMENT",
+                        assignment.getRotationAssignmentId(), metadata);
+                ended++;
+                continue;
+            }
+            if (assignment.getEffectiveTo() != null
+                    && !assignment.getEffectiveTo().isAfter(endDate)) {
+                continue;
+            }
+            assignment.autoEndOn(endDate, reason, actorId);
+            assignmentRepository.saveAndFlush(assignment);
+            Map<String, Object> metadata = new java.util.LinkedHashMap<>();
+            metadata.put("employeeId", employeeId);
+            metadata.put("reason", reason);
+            metadata.put("effectiveTo", endDate);
+            metadata.put("autoEnded", true);
+            auditService.record("SHIFT_ROTATION_ENDED", "SHIFT_ROTATION_ASSIGNMENT",
+                    assignment.getRotationAssignmentId(), metadata);
+            ShiftRotationPattern pattern = patterns.computeIfAbsent(
+                    assignment.getRotationPatternId(),
+                    key -> patternRepository.findActiveById(key).orElse(null));
+            workflowNotifier.notifyEmployee(
+                    assignment.getTenantId(),
+                    employeeId,
+                    "SHIFT_ROTATION_ENDED",
+                    "SHIFT_ROTATION_ASSIGNMENT",
+                    assignment.getRotationAssignmentId(),
+                    "/my-shift",
+                    Map.of(
+                            "employeeName", safe(employeeName(employee)),
+                            "patternName", safe(pattern == null ? null : pattern.getPatternName()),
+                            "date", endDate.toString()));
+            ended++;
+        }
+        return ended;
+    }
+
     public List<RotationAssignmentResponse> listAssignments(
             UUID employeeId, AuthenticatedUser principal) {
         UUID tenantId = auditActor.requireTenantId(principal);
