@@ -132,6 +132,18 @@ const OnboardingTemplatePage = lazyPage(
   () => import('../modules/onboarding/OnboardingTemplatePage'),
   'OnboardingTemplatePage',
 )
+const EmployeeChangeRequestsPage = lazyPage(
+  () => import('../modules/employees/EmployeeChangeRequestsPage'),
+  'EmployeeChangeRequestsPage',
+)
+const LetterTemplatesPage = lazyPage(
+  () => import('../modules/letters/LetterTemplatesPage'),
+  'LetterTemplatesPage',
+)
+const EmployeeChangeRequestsPage = lazyPage(
+  () => import('../modules/employees/EmployeeChangeRequestsPage'),
+  'EmployeeChangeRequestsPage',
+)
 const BreachRegisterPage = lazyPage(
   () => import('../modules/privacy/BreachRegisterPage'),
   'BreachRegisterPage',
@@ -375,6 +387,32 @@ export const router = createBrowserRouter([
               >
                 <OnboardingTemplatePage />
               </RequireAnyPermission>
+            ),
+          },
+          {
+            path: 'settings/letter-templates',
+            element: (
+              <RequireAnyPermission
+                permissions={['TENANT_SETTINGS_MANAGE', 'ORG_PROFILE_WRITE']}
+              >
+                <LetterTemplatesPage />
+              </RequireAnyPermission>
+            ),
+          },
+          {
+            path: 'employee-change-requests',
+            element: (
+              <RequirePermission permission="EMPLOYEE_CHANGE_REQUEST_REVIEW">
+                <EmployeeChangeRequestsPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'employee-change-requests',
+            element: (
+              <RequirePermission permission="EMPLOYEE_CHANGE_REQUEST_REVIEW">
+                <EmployeeChangeRequestsPage />
+              </RequirePermission>
             ),
           },
           {
