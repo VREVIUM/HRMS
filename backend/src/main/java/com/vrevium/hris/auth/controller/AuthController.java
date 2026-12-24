@@ -1,6 +1,7 @@
 package com.vrevium.hris.auth.controller;
 
 import com.vrevium.hris.auth.dto.AdminMfaResetRequest;
+import com.vrevium.hris.auth.dto.ChangePasswordRequest;
 import com.vrevium.hris.auth.dto.ForgotPasswordRequest;
 import com.vrevium.hris.auth.dto.LoginRequest;
 import com.vrevium.hris.auth.dto.LoginResponse;
@@ -144,6 +145,19 @@ public class AuthController {
         authService.logout(refreshToken);
         return ResponseEntity.noContent()
                 .header(HttpHeaders.SET_COOKIE, clearedRefreshCookie().toString())
+                .build();
+    }
+
+    @PostMapping("/change-password")
+    public ResponseEntity<Void> changePassword(
+            @Valid @RequestBody ChangePasswordRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            HttpServletRequest httpRequest) {
+        AuthService.ChangePasswordResult result =
+                authService.changeOwnPassword(request, principal, httpRequest);
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE,
+                        refreshCookie(result.rawRefreshToken()).toString())
                 .build();
     }
 

@@ -13,6 +13,10 @@ import type { Department, Designation, EmployeeCategory, EmploymentType, WorkLoc
 import type { EmployeeDetail, EmployeeRequest, EmployeeSummary } from '../../types/employee'
 import { fetchMasterRows } from '../platform/api'
 import { createEmployee, fetchEmployee, updateEmployee } from './api'
+import {
+  fetchCustomFieldDefinitions,
+  type CustomFieldDefinition,
+} from '../org/customFieldsApi'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { ErrorState } from '../../components/ui/ErrorState'
@@ -115,7 +119,10 @@ function toFormValues(
   }
 }
 
-function employeePayload(values: EmployeeFormValues): EmployeeRequest {
+function employeePayload(
+  values: EmployeeFormValues,
+  customFields?: Record<string, string>
+): EmployeeRequest {
   return {
     employeeCode: values.employeeCode.trim() || undefined,
     firstName: values.firstName.trim(),
@@ -138,6 +145,7 @@ function employeePayload(values: EmployeeFormValues): EmployeeRequest {
     workExperienceYears:
       values.workExperienceYears === '' ? undefined : Number(values.workExperienceYears),
     profilePhotoUrl: values.profilePhotoUrl.trim() || undefined,
+    customFields,
   }
 }
 
@@ -167,6 +175,7 @@ export function EmployeeFormPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [customFieldValues, setCustomFieldValues] = useState<Record<string, string>>({})
 
   const employeeQuery = useQuery({
     queryKey: ['employee', employeeId],
@@ -238,6 +247,15 @@ export function EmployeeFormPage() {
     queryFn: () => fetchMasterRows('marital-statuses'),
   })
 
+  const customFieldDefinitionsQuery = useQuery({
+    queryKey: ['org-custom-fields'],
+    queryFn: fetchCustomFieldDefinitions,
+    retry: false,
+  })
+  const activeCustomFields: CustomFieldDefinition[] = (
+    customFieldDefinitionsQuery.data ?? []
+  ).filter((definition) => definition.active)
+
   const genderRows = gendersQuery.data
   const genders = (genderRows ?? [])
     .filter((row) => row.active)
@@ -283,15 +301,26 @@ export function EmployeeFormPage() {
       (row) => row.code === employee.gender
     )?.id
     reset(toFormValues(employee, legacyGenderId ?? ''))
+    setCustomFieldValues(employee.customFields ?? {})
     initializedEmployeeId.current = employee.employeeId
   }, [employeeQuery.data, genderRows, reset])
 
   const saveMutation = useMutation({
     mutationFn: async (values: EmployeeFormValues) => {
-      if (isEdit && employeeId) {
-        return updateEmployee(employeeId, employeePayload(values))
+      const customPayload: Record<string, string> = {}
+      for (const definition of activeCustomFields) {
+        const value = (customFieldValues[definition.fieldKey] ?? '').trim()
+        if (value !== '') {
+          customPayload[definition.fieldKey] = value
+        } else if (definition.required || isEdit) {
+          customPayload[definition.fieldKey] = ''
+        }
       }
-      return createEmployee(employeePayload(values))
+      const payload = employeePayload(values, customPayload)
+      if (isEdit && employeeId) {
+        return updateEmployee(employeeId, payload)
+      }
+      return createEmployee(payload)
     },
     onSuccess: async (saved) => {
       await queryClient.invalidateQueries({ queryKey: ['employees'] })
@@ -516,6 +545,71 @@ export function EmployeeFormPage() {
               />
             </div>
           </section>
+
+          {activeCustomFields.length > 0 && (
+            <section className="space-y-4">
+              <h2 className="text-lg font-semibold text-text-primary">Additional fields</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {activeCustomFields.map((definition) => {
+                  const value = customFieldValues[definition.fieldKey] ?? ''
+                  const setValueForKey = (next: string) =>
+                    setCustomFieldValues((current) => ({
+                      ...current,
+                      [definition.fieldKey]: next,
+                    }))
+                  const label = `${definition.label}${definition.required ? ' *' : ''}`
+                  if (definition.fieldType === 'SELECT') {
+                    return (
+                      <SelectField
+                        key={definition.customFieldId}
+                        label={label}
+                        name={`customField_${definition.fieldKey}`}
+                        value={value}
+                        placeholder="Select an option"
+                        options={definition.options.map((option) => ({
+                          value: option,
+                          label: option,
+                        }))}
+                        onChange={setValueForKey}
+                      />
+                    )
+                  }
+                  if (definition.fieldType === 'BOOLEAN') {
+                    return (
+                      <SelectField
+                        key={definition.customFieldId}
+                        label={label}
+                        name={`customField_${definition.fieldKey}`}
+                        value={value}
+                        placeholder="Not set"
+                        options={[
+                          { value: 'true', label: 'Yes' },
+                          { value: 'false', label: 'No' },
+                        ]}
+                        onChange={setValueForKey}
+                      />
+                    )
+                  }
+                  return (
+                    <TextField
+                      key={definition.customFieldId}
+                      label={label}
+                      name={`customField_${definition.fieldKey}`}
+                      type={
+                        definition.fieldType === 'DATE'
+                          ? 'date'
+                          : definition.fieldType === 'NUMBER'
+                            ? 'number'
+                            : 'text'
+                      }
+                      value={value}
+                      onChange={(event) => setValueForKey(event.target.value)}
+                    />
+                  )
+                })}
+              </div>
+            </section>
+          )}
 
           <div className="flex justify-end gap-2 border-t border-border-default pt-4">
             <Button

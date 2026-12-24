@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Map;
 import java.util.UUID;
 
 public record EmployeeRequest(
@@ -37,6 +38,35 @@ public record EmployeeRequest(
         @Digits(integer = 3, fraction = 1, message = "Work experience supports at most one decimal place")
         BigDecimal workExperienceYears,
         @Size(max = 500) String profilePhotoUrl,
-        UUID employeeCategoryId
+        UUID employeeCategoryId,
+        Map<String, String> customFields
 ) {
+    public EmployeeRequest(
+            String employeeCode,
+            String firstName,
+            String middleName,
+            String lastName,
+            LocalDate dateOfBirth,
+            String gender,
+            UUID genderId,
+            UUID maritalStatusId,
+            String personalEmail,
+            String officialEmail,
+            String contactNumber,
+            LocalDate dateOfJoining,
+            UUID departmentId,
+            UUID designationId,
+            UUID reportingManagerId,
+            UUID employmentTypeId,
+            UUID workLocationId,
+            String qualification,
+            BigDecimal workExperienceYears,
+            String profilePhotoUrl,
+            UUID employeeCategoryId) {
+        this(employeeCode, firstName, middleName, lastName, dateOfBirth, gender,
+                genderId, maritalStatusId, personalEmail, officialEmail, contactNumber,
+                dateOfJoining, departmentId, designationId, reportingManagerId,
+                employmentTypeId, workLocationId, qualification, workExperienceYears,
+                profilePhotoUrl, employeeCategoryId, null);
+    }
 }

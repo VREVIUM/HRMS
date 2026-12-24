@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -9,9 +10,11 @@ import { EmployeeProfileCard } from './EmployeeProfileCard'
 import { EmployeeSubresources } from './EmployeeSubresources'
 import { Card } from '../../components/ui/Card'
 import { PersonalDataExportPanel } from '../privacy/PersonalDataExportPanel'
+import { ChangePasswordDialog } from '../auth/ChangePasswordDialog'
 
 export function MyProfilePage() {
   const { user } = useAuth()
+  const [passwordOpen, setPasswordOpen] = useState(false)
   // Tenant and HR administrators are the HR team, so the "Contact HR" copy is
   // redundant for them; the linking guidance only targets EMPLOYEE accounts.
   const isHrRole =
@@ -42,15 +45,31 @@ export function MyProfilePage() {
 
         <Card className="flex flex-wrap items-center justify-between gap-2 p-4" padded={false}>
           <p className="text-sm text-text-secondary">
-            Review the privacy notice and manage your consent choices.
+            Change your password or review the privacy notice and consent choices.
           </p>
+          <div className="flex flex-wrap items-center gap-4">
+            {user?.tenantId && (
+              <button
+                type="button"
+                onClick={() => setPasswordOpen(true)}
+                className="text-sm font-medium text-brand-blue hover:underline"
+              >
+                Change password
+              </button>
+            )}
           <Link
             to="/dashboard/privacy"
             className="text-sm font-medium text-brand-blue hover:underline"
           >
             Privacy Notice &amp; Consent
           </Link>
+          </div>
         </Card>
+
+        <ChangePasswordDialog
+          open={passwordOpen}
+          onClose={() => setPasswordOpen(false)}
+        />
 
         <PersonalDataExportPanel />
 

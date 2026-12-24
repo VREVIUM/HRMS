@@ -20,6 +20,7 @@ import com.vrevium.hris.lev.entity.LeaveBalance;
 import com.vrevium.hris.lev.entity.LeaveType;
 import com.vrevium.hris.lev.repository.LeaveBalanceRepository;
 import com.vrevium.hris.lev.repository.LeaveTypeRepository;
+import com.vrevium.hris.org.entity.CustomFieldDefinition;
 import com.vrevium.hris.org.entity.Department;
 import com.vrevium.hris.org.entity.WorkLocation;
 import com.vrevium.hris.org.repository.DepartmentRepository;
@@ -221,6 +222,9 @@ public class ReportService {
     private final AuditActor auditActor;
     private final TenantAwareTransactionCallback transactionCallback;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.vrevium.hris.org.service.CustomFieldService customFieldService;
+
     public ReportService(
             EmployeeRepository employeeRepository,
             WorkLocationRepository workLocationRepository,
@@ -322,7 +326,7 @@ public class ReportService {
             auditService.record("REPORT_VIEWED", "REPORT", null, metadata);
             return new ReportResponse(
                     def.code(), def.title(), def.description(),
-                    rangeFrom, rangeTo, def.columns(), content,
+                    rangeFrom, rangeTo, columnsFor(def), content,
                     safePage, safeSize, total, totalPages);
         });
     }
@@ -358,12 +362,13 @@ public class ReportService {
                 throw new BusinessException(HttpStatus.BAD_REQUEST, "EXPORT_TOO_LARGE",
                         "Export exceeds the maximum row limit of " + EXPORT_MAX_ROWS);
             }
-            List<String> headers = def.columns().stream()
+            List<ReportColumn> exportColumns = columnsFor(def);
+            List<String> headers = exportColumns.stream()
                     .map(ReportColumn::key).toList();
             List<List<?>> values = new ArrayList<>();
             for (Map<String, Object> row : rows) {
                 List<Object> line = new ArrayList<>();
-                for (ReportColumn column : def.columns()) {
+                for (ReportColumn column : exportColumns) {
                     line.add(row.get(column.key()));
                 }
                 values.add(line);
@@ -440,11 +445,22 @@ public class ReportService {
         List<Map<String, Object>> rows = new ArrayList<>();
         switch (def.code()) {
             case "HEADCOUNT" -> {
+                List<com.vrevium.hris.org.entity.CustomFieldDefinition> customDefs =
+                        customFieldService.activeDefinitions();
+                Map<UUID, Map<String, String>> customValues =
+                        customFieldService.valuesForEmployees(employees.keySet());
                 for (Employee employee : employees.values()) {
                     if (status != null && !status.equals(employee.getEmploymentStatus())) {
                         continue;
                     }
-                    rows.add(employeeRow(employee, locations, departments));
+                    Map<String, Object> row = employeeRow(employee, locations, departments);
+                    Map<String, String> employeeValues = customValues.getOrDefault(
+                            employee.getEmployeeId(), Map.of());
+                    for (com.vrevium.hris.org.entity.CustomFieldDefinition customDef : customDefs) {
+                        row.put("cf_" + customDef.getFieldKey(),
+                                employeeValues.get(customDef.getFieldKey()));
+                    }
+                    rows.add(row);
                 }
             }
             case "JOINING_LEAVING" -> {
@@ -646,6 +662,26 @@ public class ReportService {
             rows.add(row);
         }
         return rows;
+    }
+
+    private List<ReportColumn> columnsFor(ReportDef def) {
+        if (!"HEADCOUNT".equals(def.code()) || customFieldService == null) {
+            return def.columns();
+        }
+        List<CustomFieldDefinition> customDefs = customFieldService.activeDefinitions();
+        if (customDefs.isEmpty()) {
+            return def.columns();
+        }
+        List<ReportColumn> columns = new ArrayList<>(def.columns());
+        for (CustomFieldDefinition customDef : customDefs) {
+            String type = switch (customDef.getFieldType()) {
+                case "NUMBER" -> "number";
+                case "DATE" -> "date";
+                default -> "string";
+            };
+            columns.add(col("cf_" + customDef.getFieldKey(), customDef.getLabel(), type));
+        }
+        return columns;
     }
 
     private Map<String, Object> employeeRow(

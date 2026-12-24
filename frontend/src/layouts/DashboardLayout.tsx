@@ -214,6 +214,14 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         permission: 'SHIFT_READ',
         icon: Layers,
       },
+      {
+        name: 'Shift Roster',
+        iconClassName: 'text-teal-400',
+        href: '/dashboard/shifts/roster',
+        end: false,
+        anyPermissions: ['SHIFT_ASSIGNMENT_READ', 'SHIFT_ROSTER_TEAM_READ'],
+        icon: CalendarDays,
+      },
     ],
   },
   {
@@ -222,6 +230,19 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
     icon: CheckSquare,
     iconClassName: 'text-amber-400',
     items: [
+      {
+        name: 'Pending Approvals',
+        iconClassName: 'text-amber-400',
+        href: '/dashboard/approvals',
+        end: false,
+        anyPermissions: [
+          'LEAVE_REQUEST_APPROVE',
+          'ATTENDANCE_REGULARIZATION_REVIEW',
+          'ATTENDANCE_WRITE',
+          'SHIFT_SWAP_REVIEW',
+        ],
+        icon: CheckSquare,
+      },
       {
         name: 'Leave Approvals',
         iconClassName: 'text-green-400',
@@ -473,6 +494,14 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         end: false,
         permission: 'TENANT_SETTINGS_MANAGE',
         icon: ShieldCheck,
+      },
+      {
+        name: 'Custom Fields',
+        iconClassName: 'text-purple-400',
+        href: '/dashboard/settings/custom-fields',
+        end: false,
+        anyPermissions: ['TENANT_SETTINGS_MANAGE', 'ORG_PROFILE_WRITE'],
+        icon: Settings2,
       },
     ],
   },

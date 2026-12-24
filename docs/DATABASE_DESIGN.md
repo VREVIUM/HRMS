@@ -1916,3 +1916,15 @@ with `LEAVE_APPROVED_CANCELLED`, `LEAVE_ESCALATED`, `DELEGATION_CREATED` and
 `DELEGATION_REVOKED`; seeds IN_APP+EMAIL templates for those events. Drops the
 approval/reviewed-by/changed-by tenant-user foreign keys so the zero system
 actor can record scheduled escalation approvals and attendance history.
+
+### V116 - Change password, custom fields, shift roster and approval inbox (GAP-M1-03, M3-03, M7-01, M8-02)
+
+Extends the audit action allowlist with `AUTH_PASSWORD_CHANGED`,
+`CUSTOM_FIELD_CREATED`, `CUSTOM_FIELD_UPDATED` and
+`CUSTOM_FIELD_DEACTIVATED`. Creates `vrmhr_org.org_custom_field_definitions`
+(tenant-unique active key, type, required/active flags, select options, display
+order) and `vrmhr_emp.emp_employee_custom_values` (unique employee+definition,
+text value, auditing columns), both with forced tenant RLS and runtime grants.
+Adds global permission `SHIFT_ROSTER_TEAM_READ` and grants it to `MANAGER` for
+reporting-chain and led-team roster reads; no scheduler job or template is
+added.

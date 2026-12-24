@@ -65,6 +65,9 @@ public class EmployeeService {
     private EntityManager entityManager;
 
     @Autowired
+    private com.vrevium.hris.org.service.CustomFieldService customFieldService;
+
+    @Autowired
     private com.vrevium.hris.shift.service.ShiftAssignmentService shiftAssignmentService;
 
     @Autowired
@@ -278,6 +281,8 @@ public class EmployeeService {
                     probationEndDateFor(request.dateOfJoining(), request.employmentTypeId()),
                     actorId);
             employeeRepository.saveAndFlush(employee);
+            customFieldService.saveValues(
+                    tenantId, employee.getEmployeeId(), request.customFields(), actorId);
             orgChartRefresher.refresh();
             auditService.record("EMPLOYEE_CREATED", "EMPLOYEE", employee.getEmployeeId(),
                     Map.of("employeeCode", employee.getEmployeeCode()));
@@ -339,6 +344,10 @@ public class EmployeeService {
                         actorId);
             }
             employeeRepository.saveAndFlush(employee);
+            if (request.customFields() != null) {
+                customFieldService.saveValues(
+                        tenantId, employee.getEmployeeId(), request.customFields(), actorId);
+            }
             orgChartRefresher.refresh();
             historyRecorder.recordChanges(before, employee, actorId);
             auditService.record("EMPLOYEE_UPDATED", "EMPLOYEE", employee.getEmployeeId(),

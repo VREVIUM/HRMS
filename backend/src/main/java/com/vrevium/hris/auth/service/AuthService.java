@@ -1,6 +1,7 @@
 package com.vrevium.hris.auth.service;
 
 import com.vrevium.hris.audit.service.AuditService;
+import com.vrevium.hris.auth.dto.ChangePasswordRequest;
 import com.vrevium.hris.auth.dto.LoginRequest;
 import com.vrevium.hris.auth.dto.LoginResponse;
 import com.vrevium.hris.auth.dto.MfaChallengeRequest;
@@ -462,6 +463,75 @@ public class AuthService {
                     authMetadata("LOGOUT", null));
             return null;
         });
+    }
+
+    /**
+     * GAP-M1-03: changes the signed-in tenant user's own password. The current
+     * password must match, the shared password policy applies, every previous
+     * refresh token is revoked, a fresh refresh family is issued for this
+     * session, the change is audited and an email notice is sent.
+     */
+    public ChangePasswordResult changeOwnPassword(
+            ChangePasswordRequest request,
+            AuthenticatedUser principal,
+            HttpServletRequest httpRequest) {
+        if (principal == null || principal.tenantId() == null) {
+            throw new BusinessException(
+                    HttpStatus.FORBIDDEN,
+                    "FORBIDDEN",
+                    "Only tenant users can change their password while signed in");
+        }
+        String ipAddress = clientIp(httpRequest);
+        String userAgent = truncate(httpRequest.getHeader("User-Agent"), 500);
+        ChangePasswordResult result = transactionCallback.executeInTenant(
+                principal.tenantId(), () -> {
+                    TenantUser user = tenantUserRepository.findById(principal.userId())
+                            .orElseThrow(() -> new BusinessException(
+                                    HttpStatus.UNAUTHORIZED,
+                                    "USER_NOT_FOUND",
+                                    "Authenticated user no longer exists"));
+                    if (!user.isActive() || user.isDeleted()) {
+                        throw new BusinessException(
+                                HttpStatus.UNAUTHORIZED,
+                                "USER_NOT_FOUND",
+                                "Authenticated user no longer exists");
+                    }
+                    if (!passwordEncoder.matches(
+                            request.currentPassword(), user.getPasswordHash())) {
+                        throw new BusinessException(
+                                HttpStatus.BAD_REQUEST,
+                                "INVALID_CURRENT_PASSWORD",
+                                "Current password is incorrect");
+                    }
+                    passwordPolicy.validate(request.newPassword());
+                    user.changePassword(passwordEncoder.encode(request.newPassword()));
+                    tenantUserRepository.saveAndFlush(user);
+                    Instant now = Instant.now();
+                    refreshTokenRepository.revokeAllForUser(
+                            user.getTenantId(), user.getTenantUserId(), now);
+                    String rawRefreshToken = jwtService.issueRefreshTokenRaw();
+                    RefreshToken refreshToken = new RefreshToken(
+                            user.getTenantId(),
+                            user.getTenantUserId(),
+                            TokenHasher.sha256Hex(rawRefreshToken),
+                            now,
+                            now.plus(jwtProperties.getRefreshTtlDays(), ChronoUnit.DAYS),
+                            userAgent,
+                            ipAddress);
+                    refreshTokenRepository.saveAndFlush(refreshToken);
+                    auditService.recordAuthEvent(
+                            user.getTenantId(), user.getTenantUserId(),
+                            "AUTH_PASSWORD_CHANGED", "AUTH", user.getTenantUserId(),
+                            authMetadata("CHANGE_PASSWORD", null));
+                    return new ChangePasswordResult(user, rawRefreshToken);
+                });
+        try {
+            emailService.sendPasswordChangedEmail(result.user());
+        } catch (RuntimeException ex) {
+            log.warn("Failed to send password changed email for user {}",
+                    principal.userId());
+        }
+        return result;
     }
 
     public MeResponse me(AuthenticatedUser principal) {
@@ -971,6 +1041,9 @@ public class AuthService {
     }
 
     public record LoginResult(LoginResponse response, String rawRefreshToken) {
+    }
+
+    public record ChangePasswordResult(TenantUser user, String rawRefreshToken) {
     }
 
     public record RefreshResult(

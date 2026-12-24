@@ -17,6 +17,7 @@ import com.vrevium.hris.org.repository.DesignationRepository;
 import com.vrevium.hris.org.repository.EmployeeCategoryRepository;
 import com.vrevium.hris.org.repository.EmploymentTypeRepository;
 import com.vrevium.hris.org.repository.WorkLocationRepository;
+import com.vrevium.hris.org.service.CustomFieldService;
 import com.vrevium.hris.platform.entity.SysGender;
 import com.vrevium.hris.platform.entity.SysMaritalStatus;
 import com.vrevium.hris.platform.repository.SysGenderRepository;
@@ -49,6 +50,7 @@ public class EmployeeViewAssembler {
     private final BranchRepository branchRepository;
     private final SysGenderRepository genderRepository;
     private final SysMaritalStatusRepository maritalStatusRepository;
+    private final CustomFieldService customFieldService;
 
     public EmployeeViewAssembler(
             EmployeeRepository employeeRepository,
@@ -59,7 +61,8 @@ public class EmployeeViewAssembler {
             WorkLocationRepository workLocationRepository,
             BranchRepository branchRepository,
             SysGenderRepository genderRepository,
-            SysMaritalStatusRepository maritalStatusRepository) {
+            SysMaritalStatusRepository maritalStatusRepository,
+            CustomFieldService customFieldService) {
         this.employeeRepository = employeeRepository;
         this.departmentRepository = departmentRepository;
         this.designationRepository = designationRepository;
@@ -69,6 +72,7 @@ public class EmployeeViewAssembler {
         this.branchRepository = branchRepository;
         this.genderRepository = genderRepository;
         this.maritalStatusRepository = maritalStatusRepository;
+        this.customFieldService = customFieldService;
     }
 
     public EmployeeSummaryResponse toSummary(Employee employee) {
@@ -83,7 +87,10 @@ public class EmployeeViewAssembler {
     }
 
     public EmployeeDetailResponse toDetail(Employee employee) {
-        return EmpMapper.toDetail(employee, lookup(employee, contextFor(Set.of(employee))));
+        return EmpMapper.toDetail(
+                employee,
+                lookup(employee, contextFor(Set.of(employee))),
+                customFieldService.valuesForEmployee(employee.getEmployeeId()));
     }
 
     private EmpMapper.LookupNames lookup(Employee employee, LookupContext context) {

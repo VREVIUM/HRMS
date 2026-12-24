@@ -66,6 +66,7 @@ export interface EmployeeDetail extends EmployeeSummary {
   workExperienceYears: number | null
   probationEndDate?: string | null
   confirmationDate?: string | null
+  customFields?: Record<string, string>
 }
 
 export interface EmployeeRequest {
@@ -90,6 +91,7 @@ export interface EmployeeRequest {
   workExperienceYears?: number
   profilePhotoUrl?: string
   employeeCategoryId?: string
+  customFields?: Record<string, string>
 }
 
 export interface Address {

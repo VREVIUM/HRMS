@@ -102,6 +102,107 @@
         "required" : [ "email" ],
         "type" : "object"
       },
+      "ApprovalCounts" : {
+        "properties" : {
+          "leave" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "overtime" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "regularization" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "shiftSwap" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "ApprovalInboxItem" : {
+        "properties" : {
+          "deepLink" : {
+            "type" : "string"
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "employeeName" : {
+            "type" : "string"
+          },
+          "fromDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "recordId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "submittedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "summary" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "toDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ApprovalInboxResponse" : {
+        "properties" : {
+          "counts" : {
+            "$ref" : "#/components/schemas/ApprovalCounts"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ApprovalInboxItem"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "size" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPages" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "AssignSubscriptionRequest" : {
         "properties" : {
           "periodDays" : {
@@ -1384,6 +1485,85 @@
         },
         "type" : "object"
       },
+      "BulkAssignError" : {
+        "properties" : {
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "BulkAssignRequest" : {
+        "properties" : {
+          "changeReason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "departmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "effectiveFrom" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "effectiveTo" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "employeeIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "shiftId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "teamId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "workLocationId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "effectiveFrom", "shiftId" ],
+        "type" : "object"
+      },
+      "BulkAssignResponse" : {
+        "properties" : {
+          "applied" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "errors" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BulkAssignError"
+            },
+            "type" : "array"
+          },
+          "requested" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "CapturedEmail" : {
         "properties" : {
           "capturedAt" : {
@@ -1400,6 +1580,21 @@
             "type" : "string"
           }
         },
+        "type" : "object"
+      },
+      "ChangePasswordRequest" : {
+        "properties" : {
+          "currentPassword" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "newPassword" : {
+            "maxLength" : 72,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "currentPassword", "newPassword" ],
         "type" : "object"
       },
       "CityRequest" : {
@@ -1771,6 +1966,93 @@
             "type" : "string"
           },
           "swappedWithName" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "CustomFieldRequest" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "fieldKey" : {
+            "maxLength" : 60,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "fieldType" : {
+            "maxLength" : 20,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "label" : {
+            "maxLength" : 150,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "options" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "required" : {
+            "type" : "boolean"
+          },
+          "sectionName" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "sortOrder" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "fieldKey", "fieldType", "label" ],
+        "type" : "object"
+      },
+      "CustomFieldResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "customFieldId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "fieldKey" : {
+            "type" : "string"
+          },
+          "fieldType" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "options" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "required" : {
+            "type" : "boolean"
+          },
+          "sectionName" : {
+            "type" : "string"
+          },
+          "sortOrder" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
             "type" : "string"
           }
         },
@@ -2354,6 +2636,12 @@
             "format" : "date-time",
             "type" : "string"
           },
+          "customFields" : {
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "type" : "object"
+          },
           "dateOfBirth" : {
             "format" : "date",
             "type" : "string"
@@ -2775,6 +3063,12 @@
             "maxLength" : 30,
             "minLength" : 0,
             "type" : "string"
+          },
+          "customFields" : {
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "type" : "object"
           },
           "dateOfBirth" : {
             "format" : "date",
@@ -7493,6 +7787,95 @@
         },
         "type" : "object"
       },
+      "RosterEntry" : {
+        "properties" : {
+          "date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "departmentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "departmentName" : {
+            "type" : "string"
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "employeeName" : {
+            "type" : "string"
+          },
+          "endTime" : {
+            "format" : "time-local",
+            "type" : "string"
+          },
+          "holidayName" : {
+            "type" : "string"
+          },
+          "leaveTypeCode" : {
+            "type" : "string"
+          },
+          "leaveTypeName" : {
+            "type" : "string"
+          },
+          "overnight" : {
+            "type" : "boolean"
+          },
+          "shiftCode" : {
+            "type" : "string"
+          },
+          "shiftId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "shiftName" : {
+            "type" : "string"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "startTime" : {
+            "format" : "time-local",
+            "type" : "string"
+          },
+          "workLocationId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "workLocationName" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "RosterResponse" : {
+        "properties" : {
+          "days" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "entries" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RosterEntry"
+            },
+            "type" : "array"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "RotationAssignmentRequest" : {
         "properties" : {
           "changeReason" : {
@@ -9371,9 +9754,67 @@
   },
   "openapi" : "3.1.0",
   "paths" : {
+    "/api/v1/approvals/pending" : {
+      "get" : {
+        "operationId" : "pending",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "type",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "direction",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApprovalInboxResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "approval-inbox-controller" ]
+      }
+    },
     "/api/v1/attendance" : {
       "get" : {
-        "operationId" : "list_30",
+        "operationId" : "list_31",
         "parameters" : [ {
           "in" : "query",
           "name" : "from",
@@ -9537,7 +9978,7 @@
     },
     "/api/v1/attendance/holidays" : {
       "get" : {
-        "operationId" : "list_33",
+        "operationId" : "list_34",
         "parameters" : [ {
           "in" : "query",
           "name" : "from",
@@ -9612,7 +10053,7 @@
         "tags" : [ "attendance-holiday-controller" ]
       },
       "post" : {
-        "operationId" : "create_27",
+        "operationId" : "create_28",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -9658,7 +10099,7 @@
         "tags" : [ "attendance-holiday-controller" ]
       },
       "put" : {
-        "operationId" : "update_25",
+        "operationId" : "update_26",
         "parameters" : [ {
           "in" : "path",
           "name" : "holidayId",
@@ -9730,7 +10171,7 @@
     },
     "/api/v1/attendance/missing-punches" : {
       "get" : {
-        "operationId" : "list_39",
+        "operationId" : "list_40",
         "parameters" : [ {
           "in" : "query",
           "name" : "from",
@@ -10009,7 +10450,7 @@
     },
     "/api/v1/attendance/overtime" : {
       "get" : {
-        "operationId" : "list_38",
+        "operationId" : "list_39",
         "parameters" : [ {
           "in" : "query",
           "name" : "employeeId",
@@ -10134,7 +10575,7 @@
     },
     "/api/v1/attendance/period-locks" : {
       "get" : {
-        "operationId" : "list_32",
+        "operationId" : "list_33",
         "parameters" : [ {
           "in" : "query",
           "name" : "year",
@@ -10233,7 +10674,7 @@
         "tags" : [ "attendance-policy-controller" ]
       },
       "put" : {
-        "operationId" : "update_24",
+        "operationId" : "update_25",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -10305,7 +10746,7 @@
     },
     "/api/v1/attendance/regularization" : {
       "get" : {
-        "operationId" : "list_31",
+        "operationId" : "list_32",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -10371,7 +10812,7 @@
         "tags" : [ "attendance-regularization-controller" ]
       },
       "post" : {
-        "operationId" : "create_26",
+        "operationId" : "create_27",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -10845,6 +11286,27 @@
           }
         },
         "tags" : [ "audit-controller" ]
+      }
+    },
+    "/api/v1/auth/change-password" : {
+      "post" : {
+        "operationId" : "changePassword",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "auth-controller" ]
       }
     },
     "/api/v1/auth/dev/email-links" : {
@@ -11329,7 +11791,7 @@
     },
     "/api/v1/employees" : {
       "get" : {
-        "operationId" : "list_20",
+        "operationId" : "list_21",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -11424,7 +11886,7 @@
         "tags" : [ "employee-controller" ]
       },
       "post" : {
-        "operationId" : "create_18",
+        "operationId" : "create_19",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -11688,7 +12150,7 @@
         "tags" : [ "employee-controller" ]
       },
       "put" : {
-        "operationId" : "update_16",
+        "operationId" : "update_17",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -11725,7 +12187,7 @@
     },
     "/api/v1/employees/{employeeId}/addresses" : {
       "get" : {
-        "operationId" : "list_29",
+        "operationId" : "list_30",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -11753,7 +12215,7 @@
         "tags" : [ "employee-address-controller" ]
       },
       "post" : {
-        "operationId" : "create_25",
+        "operationId" : "create_26",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -11816,7 +12278,7 @@
         "tags" : [ "employee-address-controller" ]
       },
       "put" : {
-        "operationId" : "update_23",
+        "operationId" : "update_24",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -11861,7 +12323,7 @@
     },
     "/api/v1/employees/{employeeId}/bank-accounts" : {
       "get" : {
-        "operationId" : "list_28",
+        "operationId" : "list_29",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -11889,7 +12351,7 @@
         "tags" : [ "employee-bank-account-controller" ]
       },
       "post" : {
-        "operationId" : "create_24",
+        "operationId" : "create_25",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -11952,7 +12414,7 @@
         "tags" : [ "employee-bank-account-controller" ]
       },
       "put" : {
-        "operationId" : "update_22",
+        "operationId" : "update_23",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -12032,7 +12494,7 @@
     },
     "/api/v1/employees/{employeeId}/contacts" : {
       "get" : {
-        "operationId" : "list_27",
+        "operationId" : "list_28",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -12060,7 +12522,7 @@
         "tags" : [ "employee-contact-controller" ]
       },
       "post" : {
-        "operationId" : "create_23",
+        "operationId" : "create_24",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -12123,7 +12585,7 @@
         "tags" : [ "employee-contact-controller" ]
       },
       "put" : {
-        "operationId" : "update_21",
+        "operationId" : "update_22",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -12325,7 +12787,7 @@
     },
     "/api/v1/employees/{employeeId}/documents" : {
       "get" : {
-        "operationId" : "list_26",
+        "operationId" : "list_27",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -12353,7 +12815,7 @@
         "tags" : [ "employee-document-controller" ]
       },
       "post" : {
-        "operationId" : "create_22",
+        "operationId" : "create_23",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -12416,7 +12878,7 @@
         "tags" : [ "employee-document-controller" ]
       },
       "put" : {
-        "operationId" : "update_20",
+        "operationId" : "update_21",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -12572,7 +13034,7 @@
     },
     "/api/v1/employees/{employeeId}/education" : {
       "get" : {
-        "operationId" : "list_25",
+        "operationId" : "list_26",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -12600,7 +13062,7 @@
         "tags" : [ "employee-education-controller" ]
       },
       "post" : {
-        "operationId" : "create_21",
+        "operationId" : "create_22",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -12663,7 +13125,7 @@
         "tags" : [ "employee-education-controller" ]
       },
       "put" : {
-        "operationId" : "update_19",
+        "operationId" : "update_20",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -12872,7 +13334,7 @@
     },
     "/api/v1/employees/{employeeId}/family" : {
       "get" : {
-        "operationId" : "list_24",
+        "operationId" : "list_25",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -12900,7 +13362,7 @@
         "tags" : [ "employee-family-controller" ]
       },
       "post" : {
-        "operationId" : "create_20",
+        "operationId" : "create_21",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -12963,7 +13425,7 @@
         "tags" : [ "employee-family-controller" ]
       },
       "put" : {
-        "operationId" : "update_18",
+        "operationId" : "update_19",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -13044,7 +13506,7 @@
     },
     "/api/v1/employees/{employeeId}/history" : {
       "get" : {
-        "operationId" : "list_37",
+        "operationId" : "list_38",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -13074,7 +13536,7 @@
     },
     "/api/v1/employees/{employeeId}/lifecycle-events" : {
       "get" : {
-        "operationId" : "list_23",
+        "operationId" : "list_24",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -13202,7 +13664,7 @@
     },
     "/api/v1/employees/{employeeId}/shift-assignments" : {
       "get" : {
-        "operationId" : "list_22",
+        "operationId" : "list_23",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -13384,7 +13846,7 @@
     },
     "/api/v1/employees/{employeeId}/statutory-ids" : {
       "get" : {
-        "operationId" : "list_21",
+        "operationId" : "list_22",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -13412,7 +13874,7 @@
         "tags" : [ "employee-statutory-id-controller" ]
       },
       "post" : {
-        "operationId" : "create_19",
+        "operationId" : "create_20",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -13475,7 +13937,7 @@
         "tags" : [ "employee-statutory-id-controller" ]
       },
       "put" : {
-        "operationId" : "update_17",
+        "operationId" : "update_18",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -13576,7 +14038,7 @@
     },
     "/api/v1/leave/balances" : {
       "get" : {
-        "operationId" : "list_36",
+        "operationId" : "list_37",
         "parameters" : [ {
           "in" : "query",
           "name" : "year",
@@ -13774,7 +14236,7 @@
     },
     "/api/v1/leave/delegations" : {
       "get" : {
-        "operationId" : "list_19",
+        "operationId" : "list_20",
         "responses" : {
           "200" : {
             "content" : {
@@ -13793,7 +14255,7 @@
         "tags" : [ "leave-delegation-controller" ]
       },
       "post" : {
-        "operationId" : "create_17",
+        "operationId" : "create_18",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -13848,7 +14310,7 @@
     },
     "/api/v1/leave/encashment" : {
       "get" : {
-        "operationId" : "list_18",
+        "operationId" : "list_19",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -13883,7 +14345,7 @@
         "tags" : [ "leave-encashment-controller" ]
       },
       "post" : {
-        "operationId" : "create_16",
+        "operationId" : "create_17",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -14067,7 +14529,7 @@
     },
     "/api/v1/leave/policies" : {
       "get" : {
-        "operationId" : "list_17",
+        "operationId" : "list_18",
         "parameters" : [ {
           "in" : "query",
           "name" : "leaveTypeId",
@@ -14103,7 +14565,7 @@
         "tags" : [ "leave-policy-controller" ]
       },
       "post" : {
-        "operationId" : "create_15",
+        "operationId" : "create_16",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -14196,7 +14658,7 @@
         "tags" : [ "leave-policy-controller" ]
       },
       "put" : {
-        "operationId" : "update_14",
+        "operationId" : "update_15",
         "parameters" : [ {
           "in" : "path",
           "name" : "leavePolicyId",
@@ -14258,7 +14720,7 @@
         "tags" : [ "leave-workflow-controller" ]
       },
       "put" : {
-        "operationId" : "update_15",
+        "operationId" : "update_16",
         "parameters" : [ {
           "in" : "path",
           "name" : "leavePolicyId",
@@ -14295,7 +14757,7 @@
     },
     "/api/v1/leave/requests" : {
       "get" : {
-        "operationId" : "list_16",
+        "operationId" : "list_17",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -14640,7 +15102,7 @@
     },
     "/api/v1/leave/types" : {
       "get" : {
-        "operationId" : "list_15",
+        "operationId" : "list_16",
         "parameters" : [ {
           "in" : "query",
           "name" : "activeOnly",
@@ -14668,7 +15130,7 @@
         "tags" : [ "leave-type-controller" ]
       },
       "post" : {
-        "operationId" : "create_14",
+        "operationId" : "create_15",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -14736,7 +15198,7 @@
         "tags" : [ "leave-type-controller" ]
       },
       "put" : {
-        "operationId" : "update_13",
+        "operationId" : "update_14",
         "parameters" : [ {
           "in" : "path",
           "name" : "leaveTypeId",
@@ -14877,7 +15339,7 @@
     },
     "/api/v1/notifications" : {
       "get" : {
-        "operationId" : "list_35",
+        "operationId" : "list_36",
         "parameters" : [ {
           "in" : "query",
           "name" : "unreadOnly",
@@ -14984,7 +15446,7 @@
     },
     "/api/v1/org/branches" : {
       "get" : {
-        "operationId" : "list_14",
+        "operationId" : "list_15",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -15040,7 +15502,7 @@
         "tags" : [ "branch-controller" ]
       },
       "post" : {
-        "operationId" : "create_13",
+        "operationId" : "create_14",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -15111,7 +15573,7 @@
         "tags" : [ "branch-controller" ]
       },
       "put" : {
-        "operationId" : "update_12",
+        "operationId" : "update_13",
         "parameters" : [ {
           "in" : "path",
           "name" : "branchId",
@@ -15215,7 +15677,7 @@
     },
     "/api/v1/org/cost-centers" : {
       "get" : {
-        "operationId" : "list_13",
+        "operationId" : "list_14",
         "parameters" : [ {
           "in" : "query",
           "name" : "page",
@@ -15271,7 +15733,7 @@
         "tags" : [ "cost-center-controller" ]
       },
       "post" : {
-        "operationId" : "create_12",
+        "operationId" : "create_13",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -15342,7 +15804,7 @@
         "tags" : [ "cost-center-controller" ]
       },
       "put" : {
-        "operationId" : "update_11",
+        "operationId" : "update_12",
         "parameters" : [ {
           "in" : "path",
           "name" : "costCenterId",
@@ -15412,6 +15874,108 @@
           }
         },
         "tags" : [ "cost-center-controller" ]
+      }
+    },
+    "/api/v1/org/custom-fields" : {
+      "get" : {
+        "operationId" : "list_13",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/CustomFieldResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "custom-field-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_12",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CustomFieldRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomFieldResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "custom-field-controller" ]
+      }
+    },
+    "/api/v1/org/custom-fields/{customFieldId}" : {
+      "delete" : {
+        "operationId" : "deactivate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "customFieldId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "custom-field-controller" ]
+      },
+      "put" : {
+        "operationId" : "update_11",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "customFieldId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CustomFieldRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomFieldResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "custom-field-controller" ]
       }
     },
     "/api/v1/org/departments" : {
@@ -20163,6 +20727,34 @@
         "tags" : [ "shift-controller" ]
       }
     },
+    "/api/v1/shifts/assignments/bulk" : {
+      "post" : {
+        "operationId" : "bulkAssign",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BulkAssignRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BulkAssignResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shift-roster-controller" ]
+      }
+    },
     "/api/v1/shifts/me" : {
       "get" : {
         "operationId" : "myShift",
@@ -20179,6 +20771,73 @@
           }
         },
         "tags" : [ "shift-controller" ]
+      }
+    },
+    "/api/v1/shifts/roster" : {
+      "get" : {
+        "operationId" : "roster",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "employeeId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "departmentId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "workLocationId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "teamId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RosterResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "shift-roster-controller" ]
       }
     },
     "/api/v1/shifts/rotation-assignments" : {
@@ -20909,7 +21568,7 @@
     },
     "/api/v1/tenant/roles" : {
       "get" : {
-        "operationId" : "list_34",
+        "operationId" : "list_35",
         "responses" : {
           "200" : {
             "content" : {

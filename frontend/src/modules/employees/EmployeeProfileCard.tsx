@@ -70,6 +70,23 @@ export function EmployeeProfileCard({ employee }: { employee: EmployeeDetail }) 
           ) : null}
         </dl>
       </section>
+
+      {employee.customFields && Object.keys(employee.customFields).length > 0 && (
+        <section>
+          <h2 className="text-sm font-semibold text-text-primary uppercase tracking-wide mb-3">
+            Additional fields
+          </h2>
+          <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
+            {Object.entries(employee.customFields).map(([key, value]) => (
+              <Field
+                key={key}
+                label={key.replace(/_/g, ' ').toLowerCase()}
+                value={value}
+              />
+            ))}
+          </dl>
+        </section>
+      )}
     </Card>
   )
 }

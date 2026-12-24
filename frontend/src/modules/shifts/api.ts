@@ -199,3 +199,72 @@ export async function cancelShiftSwap(
   )
   return response.data
 }
+
+export interface ShiftRosterEntry {
+  employeeId: string
+  employeeCode: string
+  employeeName: string
+  departmentId: string | null
+  departmentName: string | null
+  workLocationId: string | null
+  workLocationName: string | null
+  date: string
+  shiftId: string | null
+  shiftCode: string | null
+  shiftName: string | null
+  startTime: string | null
+  endTime: string | null
+  overnight: boolean
+  source: string
+  leaveTypeCode: string | null
+  leaveTypeName: string | null
+  holidayName: string | null
+}
+
+export interface ShiftRosterResponse {
+  from: string
+  to: string
+  days: number
+  entries: ShiftRosterEntry[]
+}
+
+export interface BulkAssignRequest {
+  shiftId: string
+  effectiveFrom: string
+  effectiveTo?: string
+  changeReason?: string
+  employeeIds?: string[]
+  departmentId?: string
+  workLocationId?: string
+  teamId?: string
+}
+
+export interface BulkAssignResponse {
+  requested: number
+  applied: number
+  errors: Array<{
+    employeeId: string | null
+    employeeCode: string | null
+    errorCode: string
+    message: string
+  }>
+}
+
+export async function fetchShiftRoster(params: {
+  from: string
+  to: string
+  employeeId?: string
+  departmentId?: string
+  workLocationId?: string
+  teamId?: string
+}): Promise<ShiftRosterResponse> {
+  const response = await api.get<ShiftRosterResponse>('/shifts/roster', { params })
+  return response.data
+}
+
+export async function bulkAssignShifts(
+  payload: BulkAssignRequest
+): Promise<BulkAssignResponse> {
+  const response = await api.post<BulkAssignResponse>('/shifts/assignments/bulk', payload)
+  return response.data
+}

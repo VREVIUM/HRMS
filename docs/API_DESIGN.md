@@ -3506,3 +3506,47 @@ shared export helper and audits `AUDIT_EXPORTED`. UI routes:
   tenant data as a CSV archive document; audits `TENANT_EXPORT_REQUESTED` and
   `TENANT_EXPORT_COMPLETED`.
 
+### Change password, custom fields, roster and approval inbox (V116, GAP-M1-03 / M3-03 / M7-01 / M8-02)
+
+- `POST /api/v1/auth/change-password` — signed-in tenant user changes their own
+  password (`currentPassword`, `newPassword`). Wrong current password returns
+  `400 INVALID_CURRENT_PASSWORD`; the shared password policy returns
+  `400 WEAK_PASSWORD`. Every refresh token is revoked, a fresh refresh cookie is
+  issued, `AUTH_PASSWORD_CHANGED` is audited and a security notice email is sent
+  as best effort. Platform administrators receive `403 FORBIDDEN`. The UI dialog
+  is on `/dashboard/my-profile`.
+- `GET /api/v1/org/custom-fields` — lists tenant custom field definitions.
+  `POST /api/v1/org/custom-fields`, `PUT /api/v1/org/custom-fields/{customFieldId}`
+  and `DELETE /api/v1/org/custom-fields/{customFieldId}` create, update and
+  deactivate definitions (`ORG_PROFILE_WRITE` or `TENANT_SETTINGS_MANAGE`).
+  Types are `TEXT`, `NUMBER`, `DATE`, `SELECT` (options list) and `BOOLEAN`;
+  keys are unique uppercase identifiers. Audit actions:
+  `CUSTOM_FIELD_CREATED`, `CUSTOM_FIELD_UPDATED`, `CUSTOM_FIELD_DEACTIVATED`.
+  Deactivation keeps stored employee values. Employee create/update accept
+  `customFields` keyed by `fieldKey`; employee detail responses return
+  `customFields`. Validation errors: `CUSTOM_FIELD_REQUIRED`,
+  `CUSTOM_FIELD_INVALID`, `CUSTOM_FIELD_UNKNOWN`. `HEADCOUNT` report columns and
+  exports add active custom fields as `cf_<FIELD_KEY>`. UI lives at
+  `/dashboard/settings/custom-fields` and the employee form/profile.
+- `POST /api/v1/shifts/assignments/bulk` — assigns one shift to selected
+  employees (`employeeIds`) or a department/work-location/team filter for a date
+  range. All-or-nothing: conflicts return `applied: 0` with per-row `errors`
+  (`employeeId`, `employeeCode`, `errorCode`, `message`) and reuse overlap,
+  work-location/department restriction and auto-close rules.
+  `GET /api/v1/shifts/roster` returns `entries` per employee and date for a
+  range of up to 62 days (`ROSTER_RANGE_TOO_LONG` above that), resolving approved
+  swaps, rotations and plain assignments with approved leave and holiday
+  overlays. `SHIFT_ASSIGNMENT_READ` reads the whole tenant;
+  `SHIFT_ROSTER_TEAM_READ` (added for `MANAGER` in V116) limits the roster to the
+  manager's reporting chain and led-team members. UI:
+  `/dashboard/shifts/roster`.
+- `GET /api/v1/approvals/pending` — unified pending approvals inbox across
+  `LEAVE`, `REGULARIZATION`, `OVERTIME` and `SHIFT_SWAP`. Supports `type`, `page`,
+  `size`, `sort` (`submittedAt`, `type`, `employeeName`, `date`) and `direction`.
+  Returns `items`, paging and `counts` per type. Each source uses its existing
+  review permission (`LEAVE_REQUEST_APPROVE`,
+  `ATTENDANCE_REGULARIZATION_REVIEW`, `ATTENDANCE_WRITE`/regularization review,
+  `SHIFT_SWAP_REVIEW`); a caller with none receives `403 FORBIDDEN`. Team-scoped
+  reviewers only see their team, self-review items are excluded, and each item
+  carries a deep link to its review page. UI: `/dashboard/approvals`.
+

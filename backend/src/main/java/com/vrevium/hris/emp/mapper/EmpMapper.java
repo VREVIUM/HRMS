@@ -12,6 +12,7 @@ import com.vrevium.hris.emp.entity.EmployeeContact;
 import com.vrevium.hris.emp.entity.EmployeeDocument;
 import com.vrevium.hris.emp.entity.EmployeeHistory;
 
+import java.util.Map;
 import java.util.UUID;
 
 public final class EmpMapper {
@@ -77,6 +78,11 @@ public final class EmpMapper {
     }
 
     public static EmployeeDetailResponse toDetail(Employee employee, LookupNames names) {
+        return toDetail(employee, names, Map.of());
+    }
+
+    public static EmployeeDetailResponse toDetail(
+            Employee employee, LookupNames names, Map<String, String> customFields) {
         return new EmployeeDetailResponse(
                 employee.getEmployeeId(),
                 employee.getEmployeeCode(),
@@ -120,7 +126,8 @@ public final class EmpMapper {
                 employee.getUpdatedAt(),
                 names.employeeCategoryId(),
                 names.employeeCategoryCode(),
-                names.employeeCategoryName());
+                names.employeeCategoryName(),
+                customFields == null ? Map.of() : customFields);
     }
 
     public static EmployeeAddressResponse toResponse(EmployeeAddress address) {

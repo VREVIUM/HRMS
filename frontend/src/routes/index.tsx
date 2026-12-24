@@ -116,6 +116,18 @@ const LabourCodeSettingsPage = lazyPage(
   () => import('../modules/org/LabourCodeSettingsPage'),
   'LabourCodeSettingsPage',
 )
+const CustomFieldsPage = lazyPage(
+  () => import('../modules/org/CustomFieldsPage'),
+  'CustomFieldsPage',
+)
+const ShiftRosterPage = lazyPage(
+  () => import('../modules/shifts/ShiftRosterPage'),
+  'ShiftRosterPage',
+)
+const ApprovalInboxPage = lazyPage(
+  () => import('../modules/approvals/ApprovalInboxPage'),
+  'ApprovalInboxPage',
+)
 const BreachRegisterPage = lazyPage(
   () => import('../modules/privacy/BreachRegisterPage'),
   'BreachRegisterPage',
@@ -339,6 +351,31 @@ export const router = createBrowserRouter([
               <RequirePermission permission="TENANT_SETTINGS_MANAGE">
                 <LabourCodeSettingsPage />
               </RequirePermission>
+            ),
+          },
+          {
+            path: 'settings/custom-fields',
+            element: (
+              <RequireAnyPermission
+                permissions={['TENANT_SETTINGS_MANAGE', 'ORG_PROFILE_WRITE']}
+              >
+                <CustomFieldsPage />
+              </RequireAnyPermission>
+            ),
+          },
+          {
+            path: 'approvals',
+            element: (
+              <RequireAnyPermission
+                permissions={[
+                  'LEAVE_REQUEST_APPROVE',
+                  'ATTENDANCE_REGULARIZATION_REVIEW',
+                  'ATTENDANCE_WRITE',
+                  'SHIFT_SWAP_REVIEW',
+                ]}
+              >
+                <ApprovalInboxPage />
+              </RequireAnyPermission>
             ),
           },
           {
@@ -630,6 +667,16 @@ export const router = createBrowserRouter([
               <RequirePermission permission="SHIFT_READ">
                 <RotationPatternsPage />
               </RequirePermission>
+            ),
+          },
+          {
+            path: 'shifts/roster',
+            element: (
+              <RequireAnyPermission
+                permissions={['SHIFT_ASSIGNMENT_READ', 'SHIFT_ROSTER_TEAM_READ']}
+              >
+                <ShiftRosterPage />
+              </RequireAnyPermission>
             ),
           },
           {
