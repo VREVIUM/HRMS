@@ -70,6 +70,26 @@ class AuditRetentionIT extends Phase9ITSupport {
     }
 
     @Test
+    void securityAndWorkflowActionsAreExemptFromTheShortPurge() {
+        Session admin = registerAndLogin("audit-retention-exempt");
+
+        UUID oldLogin = insertEvent(admin.tenantId(), 400, "AUTH_LOGIN_FAILED");
+        UUID oldRole = insertEvent(admin.tenantId(), 400, "ROLE_CHANGED");
+        UUID oldLeave = insertEvent(admin.tenantId(), 400, "LEAVE_APPROVED");
+        UUID oldDocument = insertEvent(admin.tenantId(), 400, "EMPLOYEE_DOCUMENT_CREATED");
+
+        JsonNode result = triggerJob(admin, "AUDIT_RETENTION");
+        assertThat(result.get("status").asString()).isEqualTo("COMPLETED");
+        assertThat(result.get("processedCount").asInt()).isEqualTo(1);
+
+        JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
+        assertThat(eventExists(owner, oldLogin)).isTrue();
+        assertThat(eventExists(owner, oldRole)).isTrue();
+        assertThat(eventExists(owner, oldLeave)).isTrue();
+        assertThat(eventExists(owner, oldDocument)).isFalse();
+    }
+
+    @Test
     void anEmptyWindowIsACompletedNoOp() {
         Session admin = registerAndLogin("audit-retention-empty");
 
@@ -113,17 +133,22 @@ class AuditRetentionIT extends Phase9ITSupport {
     }
 
     private UUID insertEvent(UUID tenantId, int ageDays) {
+        return insertEvent(tenantId, ageDays, "EMPLOYEE_UPDATED");
+    }
+
+    private UUID insertEvent(UUID tenantId, int ageDays, String action) {
         UUID auditId = UUID.randomUUID();
         ownerJdbcTemplate(POSTGRES).update("""
                 INSERT INTO vrmhr_audit.audit_events
                     (audit_id, tenant_id, actor_type, action, entity_type,
                      occurred_at, created_by, created_at)
                 VALUES
-                    (?, ?::uuid, 'SYSTEM', 'EMPLOYEE_UPDATED', 'EMPLOYEE',
+                    (?, ?::uuid, 'SYSTEM', ?, 'EMPLOYEE',
                      now() - (? || ' days')::interval, ?, now())
                 """,
                 auditId,
                 tenantId,
+                action,
                 ageDays,
                 SYSTEM_ACTOR);
         return auditId;
