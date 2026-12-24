@@ -1597,6 +1597,102 @@
         "required" : [ "currentPassword", "newPassword" ],
         "type" : "object"
       },
+      "ChangeRequestCreate" : {
+        "properties" : {
+          "fieldName" : {
+            "maxLength" : 60,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "newValue" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "reason" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "supportingDocumentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "fieldName", "newValue" ],
+        "type" : "object"
+      },
+      "ChangeRequestDecision" : {
+        "properties" : {
+          "remarks" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ChangeRequestResponse" : {
+        "properties" : {
+          "changeRequestId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "employeeCode" : {
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "employeeName" : {
+            "type" : "string"
+          },
+          "fieldName" : {
+            "type" : "string"
+          },
+          "newValue" : {
+            "type" : "string"
+          },
+          "oldValue" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "requestedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "reviewRemarks" : {
+            "type" : "string"
+          },
+          "reviewedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "reviewedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "supportingDocumentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "CityRequest" : {
         "properties" : {
           "name" : {
@@ -3845,6 +3941,21 @@
         "required" : [ "email" ],
         "type" : "object"
       },
+      "GenerateLetterRequest" : {
+        "properties" : {
+          "templateId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "title" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "templateId" ],
+        "type" : "object"
+      },
       "JobGradeRequest" : {
         "properties" : {
           "currencyId" : {
@@ -5027,6 +5138,126 @@
         "required" : [ "stages" ],
         "type" : "object"
       },
+      "LetterResponse" : {
+        "properties" : {
+          "acknowledgedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "acknowledgedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "downloadUrl" : {
+            "type" : "string"
+          },
+          "employeeDocumentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "fileId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "generatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "generatedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "letterId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "letterType" : {
+            "type" : "string"
+          },
+          "renderedBody" : {
+            "type" : "string"
+          },
+          "sentAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "templateId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "LetterTemplateRequest" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "bodyTemplate" : {
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "letterType" : {
+            "maxLength" : 30,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 150,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "subject" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "bodyTemplate", "letterType", "name", "subject" ],
+        "type" : "object"
+      },
+      "LetterTemplateResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "bodyTemplate" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "letterType" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "subject" : {
+            "type" : "string"
+          },
+          "templateId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "LifecycleEventRequest" : {
         "properties" : {
           "approvedBy" : {
@@ -5912,6 +6143,37 @@
           }
         },
         "required" : [ "newPassword", "token" ],
+        "type" : "object"
+      },
+      "OnboardingResponse" : {
+        "properties" : {
+          "completed" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "pending" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "tasks" : {
+            "items" : {
+              "$ref" : "#/components/schemas/TaskResponse"
+            },
+            "type" : "array"
+          },
+          "total" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "waived" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
         "type" : "object"
       },
       "OrgChartNode" : {
@@ -8619,6 +8881,107 @@
         },
         "type" : "object"
       },
+      "TaskCreateRequest" : {
+        "properties" : {
+          "category" : {
+            "maxLength" : 30,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "dueDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "ownerName" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "ownerUserId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "title" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "title" ],
+        "type" : "object"
+      },
+      "TaskResponse" : {
+        "properties" : {
+          "category" : {
+            "type" : "string"
+          },
+          "completedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "completedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "dueDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "employeeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "ownerName" : {
+            "type" : "string"
+          },
+          "ownerUserId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "remarks" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "taskId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "templateItemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "TaskUpdateRequest" : {
+        "properties" : {
+          "remarks" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "status" : {
+            "maxLength" : 30,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "status" ],
+        "type" : "object"
+      },
       "TeamAttendanceToday" : {
         "properties" : {
           "absent" : {
@@ -8856,6 +9219,85 @@
           "teamSize" : {
             "format" : "int64",
             "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "TemplateItemRequest" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "category" : {
+            "maxLength" : 30,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "defaultOwnerRole" : {
+            "maxLength" : 30,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "description" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "dueDaysOffset" : {
+            "format" : "int32",
+            "maximum" : 365,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "ownerName" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "sortOrder" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "title" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "title" ],
+        "type" : "object"
+      },
+      "TemplateItemResponse" : {
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "category" : {
+            "type" : "string"
+          },
+          "defaultOwnerRole" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "dueDaysOffset" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "itemId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "ownerName" : {
+            "type" : "string"
+          },
+          "sortOrder" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "title" : {
+            "type" : "string"
           }
         },
         "type" : "object"
@@ -9814,7 +10256,7 @@
     },
     "/api/v1/attendance" : {
       "get" : {
-        "operationId" : "list_31",
+        "operationId" : "list_32",
         "parameters" : [ {
           "in" : "query",
           "name" : "from",
@@ -9978,7 +10420,7 @@
     },
     "/api/v1/attendance/holidays" : {
       "get" : {
-        "operationId" : "list_34",
+        "operationId" : "list_35",
         "parameters" : [ {
           "in" : "query",
           "name" : "from",
@@ -10053,7 +10495,7 @@
         "tags" : [ "attendance-holiday-controller" ]
       },
       "post" : {
-        "operationId" : "create_28",
+        "operationId" : "create_29",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -10171,7 +10613,7 @@
     },
     "/api/v1/attendance/missing-punches" : {
       "get" : {
-        "operationId" : "list_40",
+        "operationId" : "list_42",
         "parameters" : [ {
           "in" : "query",
           "name" : "from",
@@ -10450,7 +10892,7 @@
     },
     "/api/v1/attendance/overtime" : {
       "get" : {
-        "operationId" : "list_39",
+        "operationId" : "list_41",
         "parameters" : [ {
           "in" : "query",
           "name" : "employeeId",
@@ -10503,7 +10945,7 @@
     },
     "/api/v1/attendance/overtime/{overtimeEntryId}/approve" : {
       "post" : {
-        "operationId" : "approve_5",
+        "operationId" : "approve_6",
         "parameters" : [ {
           "in" : "path",
           "name" : "overtimeEntryId",
@@ -10539,7 +10981,7 @@
     },
     "/api/v1/attendance/overtime/{overtimeEntryId}/reject" : {
       "post" : {
-        "operationId" : "reject_5",
+        "operationId" : "reject_6",
         "parameters" : [ {
           "in" : "path",
           "name" : "overtimeEntryId",
@@ -10575,7 +11017,7 @@
     },
     "/api/v1/attendance/period-locks" : {
       "get" : {
-        "operationId" : "list_33",
+        "operationId" : "list_34",
         "parameters" : [ {
           "in" : "query",
           "name" : "year",
@@ -10746,7 +11188,7 @@
     },
     "/api/v1/attendance/regularization" : {
       "get" : {
-        "operationId" : "list_32",
+        "operationId" : "list_33",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -10812,7 +11254,7 @@
         "tags" : [ "attendance-regularization-controller" ]
       },
       "post" : {
-        "operationId" : "create_27",
+        "operationId" : "create_28",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -10888,7 +11330,7 @@
     },
     "/api/v1/attendance/regularization/{requestId}/approve" : {
       "post" : {
-        "operationId" : "approve_4",
+        "operationId" : "approve_5",
         "parameters" : [ {
           "in" : "path",
           "name" : "requestId",
@@ -10924,7 +11366,7 @@
     },
     "/api/v1/attendance/regularization/{requestId}/cancel" : {
       "post" : {
-        "operationId" : "cancel_2",
+        "operationId" : "cancel_3",
         "parameters" : [ {
           "in" : "path",
           "name" : "requestId",
@@ -10951,7 +11393,7 @@
     },
     "/api/v1/attendance/regularization/{requestId}/reject" : {
       "post" : {
-        "operationId" : "reject_4",
+        "operationId" : "reject_5",
         "parameters" : [ {
           "in" : "path",
           "name" : "requestId",
@@ -11789,6 +12231,134 @@
         "tags" : [ "dashboard-controller" ]
       }
     },
+    "/api/v1/employee-change-requests" : {
+      "get" : {
+        "operationId" : "queue",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/ChangeRequestResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "employee-change-request-controller" ]
+      }
+    },
+    "/api/v1/employee-change-requests/{requestId}/approve" : {
+      "post" : {
+        "operationId" : "approve_4",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "requestId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangeRequestDecision"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ChangeRequestResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "employee-change-request-controller" ]
+      }
+    },
+    "/api/v1/employee-change-requests/{requestId}/cancel" : {
+      "post" : {
+        "operationId" : "cancel_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "requestId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ChangeRequestResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "employee-change-request-controller" ]
+      }
+    },
+    "/api/v1/employee-change-requests/{requestId}/reject" : {
+      "post" : {
+        "operationId" : "reject_4",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "requestId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangeRequestDecision"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ChangeRequestResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "employee-change-request-controller" ]
+      }
+    },
     "/api/v1/employees" : {
       "get" : {
         "operationId" : "list_21",
@@ -12187,7 +12757,7 @@
     },
     "/api/v1/employees/{employeeId}/addresses" : {
       "get" : {
-        "operationId" : "list_30",
+        "operationId" : "list_31",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -12215,7 +12785,7 @@
         "tags" : [ "employee-address-controller" ]
       },
       "post" : {
-        "operationId" : "create_26",
+        "operationId" : "create_27",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -12323,7 +12893,7 @@
     },
     "/api/v1/employees/{employeeId}/bank-accounts" : {
       "get" : {
-        "operationId" : "list_29",
+        "operationId" : "list_30",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -12351,7 +12921,7 @@
         "tags" : [ "employee-bank-account-controller" ]
       },
       "post" : {
-        "operationId" : "create_25",
+        "operationId" : "create_26",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -12492,9 +13062,74 @@
         "tags" : [ "employee-bank-account-controller" ]
       }
     },
+    "/api/v1/employees/{employeeId}/change-requests" : {
+      "get" : {
+        "operationId" : "listForEmployee",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/ChangeRequestResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "employee-change-request-controller" ]
+      },
+      "post" : {
+        "operationId" : "create_25",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ChangeRequestCreate"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ChangeRequestResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "employee-change-request-controller" ]
+      }
+    },
     "/api/v1/employees/{employeeId}/contacts" : {
       "get" : {
-        "operationId" : "list_28",
+        "operationId" : "list_29",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -12787,7 +13422,7 @@
     },
     "/api/v1/employees/{employeeId}/documents" : {
       "get" : {
-        "operationId" : "list_27",
+        "operationId" : "list_28",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -13034,7 +13669,7 @@
     },
     "/api/v1/employees/{employeeId}/education" : {
       "get" : {
-        "operationId" : "list_26",
+        "operationId" : "list_27",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -13334,7 +13969,7 @@
     },
     "/api/v1/employees/{employeeId}/family" : {
       "get" : {
-        "operationId" : "list_25",
+        "operationId" : "list_26",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -13506,7 +14141,7 @@
     },
     "/api/v1/employees/{employeeId}/history" : {
       "get" : {
-        "operationId" : "list_38",
+        "operationId" : "list_40",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -13532,6 +14167,177 @@
           }
         },
         "tags" : [ "employee-history-controller" ]
+      }
+    },
+    "/api/v1/employees/{employeeId}/letters" : {
+      "get" : {
+        "operationId" : "list_25",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/LetterResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "letter-controller" ]
+      },
+      "post" : {
+        "operationId" : "generate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/GenerateLetterRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LetterResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "letter-controller" ]
+      }
+    },
+    "/api/v1/employees/{employeeId}/letters/{letterId}/acknowledge" : {
+      "post" : {
+        "operationId" : "acknowledge",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "letterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LetterResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "letter-controller" ]
+      }
+    },
+    "/api/v1/employees/{employeeId}/letters/{letterId}/file" : {
+      "get" : {
+        "operationId" : "download_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "letterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "letter-controller" ]
+      }
+    },
+    "/api/v1/employees/{employeeId}/letters/{letterId}/send" : {
+      "post" : {
+        "operationId" : "send",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "letterId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LetterResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "letter-controller" ]
       }
     },
     "/api/v1/employees/{employeeId}/lifecycle-events" : {
@@ -13597,6 +14403,115 @@
           }
         },
         "tags" : [ "employee-lifecycle-controller" ]
+      }
+    },
+    "/api/v1/employees/{employeeId}/onboarding" : {
+      "get" : {
+        "operationId" : "list_39",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OnboardingResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "onboarding-controller" ]
+      }
+    },
+    "/api/v1/employees/{employeeId}/onboarding/tasks" : {
+      "post" : {
+        "operationId" : "addTask",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TaskCreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "onboarding-controller" ]
+      }
+    },
+    "/api/v1/employees/{employeeId}/onboarding/tasks/{taskId}" : {
+      "put" : {
+        "operationId" : "updateTask",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "employeeId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "path",
+          "name" : "taskId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TaskUpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TaskResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "onboarding-controller" ]
       }
     },
     "/api/v1/employees/{employeeId}/probation-review" : {
@@ -14038,7 +14953,7 @@
     },
     "/api/v1/leave/balances" : {
       "get" : {
-        "operationId" : "list_37",
+        "operationId" : "list_38",
         "parameters" : [ {
           "in" : "query",
           "name" : "year",
@@ -15339,7 +16254,7 @@
     },
     "/api/v1/notifications" : {
       "get" : {
-        "operationId" : "list_36",
+        "operationId" : "list_37",
         "parameters" : [ {
           "in" : "query",
           "name" : "unreadOnly",
@@ -17171,6 +18086,212 @@
           }
         },
         "tags" : [ "job-grade-controller" ]
+      }
+    },
+    "/api/v1/org/letter-templates" : {
+      "get" : {
+        "operationId" : "listTemplates",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/LetterTemplateResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "letter-controller" ]
+      },
+      "post" : {
+        "operationId" : "createTemplate",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LetterTemplateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LetterTemplateResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "letter-controller" ]
+      }
+    },
+    "/api/v1/org/letter-templates/{templateId}" : {
+      "delete" : {
+        "operationId" : "deleteTemplate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "templateId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "letter-controller" ]
+      },
+      "put" : {
+        "operationId" : "updateTemplate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "templateId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LetterTemplateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LetterTemplateResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "letter-controller" ]
+      }
+    },
+    "/api/v1/org/onboarding-template" : {
+      "get" : {
+        "operationId" : "listTemplate",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/TemplateItemResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "onboarding-controller" ]
+      }
+    },
+    "/api/v1/org/onboarding-template/items" : {
+      "post" : {
+        "operationId" : "createItem",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TemplateItemRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TemplateItemResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "onboarding-controller" ]
+      }
+    },
+    "/api/v1/org/onboarding-template/items/{itemId}" : {
+      "delete" : {
+        "operationId" : "deleteItem",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "itemId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "onboarding-controller" ]
+      },
+      "put" : {
+        "operationId" : "updateItem",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "itemId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TemplateItemRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TemplateItemResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "onboarding-controller" ]
       }
     },
     "/api/v1/org/positions" : {
@@ -21568,7 +22689,7 @@
     },
     "/api/v1/tenant/roles" : {
       "get" : {
-        "operationId" : "list_35",
+        "operationId" : "list_36",
         "responses" : {
           "200" : {
             "content" : {

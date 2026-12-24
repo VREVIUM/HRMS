@@ -3550,3 +3550,76 @@ shared export helper and audits `AUDIT_EXPORTED`. UI routes:
   reviewers only see their team, self-review items are excluded, and each item
   carries a deep link to its review page. UI: `/dashboard/approvals`.
 
+### Onboarding, profile change requests, letters and PWA/a11y (V117–V119, GAP-M4-04 / M4-05 / M4-06 / M11-01 / M11-02)
+
+- `GET /api/v1/org/onboarding-template` lists active onboarding template items
+  ordered by `sortOrder`. `POST /api/v1/org/onboarding-template/items`,
+  `PUT /api/v1/org/onboarding-template/items/{itemId}` and
+  `DELETE /api/v1/org/onboarding-template/items/{itemId}` manage items
+  (`EMPLOYEE_WRITE` or `TENANT_SETTINGS_MANAGE`; list also readable with
+  employee/org-profile read permissions). Each item has `title`, `category`
+  (`DOCUMENT`, `IT`, `INDUCTION`, `PROBATION`, `HR`, `GENERAL`), optional
+  `description`, `ownerName`, `defaultOwnerRole`, `dueDaysOffset` and
+  `sortOrder`. `GET /api/v1/employees/{employeeId}/onboarding` returns total,
+  pending, completed and waived counts plus `tasks` for the employee (self,
+  team and read/write scopes enforced). `POST .../onboarding/tasks` adds an
+  ad-hoc task and `PUT .../onboarding/tasks/{taskId}` sets status
+  `PENDING`/`COMPLETED`/`WAIVED`; completing or reopening is audited
+  (`ONBOARDING_TASK_CREATED`, `ONBOARDING_TASK_COMPLETED`,
+  `ONBOARDING_TASK_REOPENED`) and notifies the employee, manager and HR.
+  Template item audit actions: `ONBOARDING_TEMPLATE_ITEM_CREATED`,
+  `ONBOARDING_TEMPLATE_ITEM_UPDATED`, `ONBOARDING_TEMPLATE_ITEM_DELETED`. When
+  no template items exist, employee create instantiates the default four-task
+  checklist. UI: `/dashboard/settings/onboarding` and the employee Onboarding
+  tab / My Profile panel.
+- `GET /api/v1/employees/{employeeId}/change-requests` lists an employee's
+  profile change requests. `POST /api/v1/employees/{employeeId}/change-requests`
+  submits one with a whitelisted `fieldName` (`personalEmail`, `contactNumber`,
+  `qualification`, `dateOfBirth`, `profilePhotoUrl`), `newValue`, optional
+  `reason` and `supportingDocumentId` (must belong to the employee). Self or
+  HR/manager scoped callers may submit. `GET /api/v1/employee-change-requests`
+  lists the review queue with optional `status` filter
+  (`EMPLOYEE_WRITE` or `EMPLOYEE_CHANGE_REQUEST_REVIEW`; managers see team
+  scope). `POST /api/v1/employee-change-requests/{requestId}/approve` applies
+  the validated new value, updates the employee, writes lifecycle history
+  event `PERSONAL_DETAILS`, audits `EMPLOYEE_CHANGE_REQUEST_APPROVED` and
+  notifies; `.../reject` audits and notifies without changing the profile;
+  `.../cancel` cancels a pending request. A requester cannot review their own
+  request (`403 SELF_APPROVAL_FORBIDDEN`). Other errors:
+  `CHANGE_REQUEST_INVALID_STATE`. UI: `/dashboard/employee-change-requests` and
+  the My Profile "Request a profile change" dialog.
+- `GET /api/v1/org/letter-templates`, `POST /api/v1/org/letter-templates`,
+  `PUT /api/v1/org/letter-templates/{templateId}` and
+  `DELETE /api/v1/org/letter-templates/{templateId}` manage letter templates
+  (`TENANT_SETTINGS_MANAGE` for writes; reads also allow employee read/write).
+  `letterType` is `OFFER`, `EXPERIENCE`, `RELIEVING` or `GENERAL`; merge fields
+  are `{{employeeName}}`, `{{employeeCode}}`, `{{officialEmail}}`,
+  `{{designation}}`, `{{department}}`, `{{dateOfJoining}}`, `{{companyName}}`
+  and `{{issueDate}}`; unknown fields return `400 LETTER_MERGE_FIELD_UNKNOWN`.
+  `POST /api/v1/employees/{employeeId}/letters` generates a letter PDF from a
+  template, stores it in `sys_files` as an `EMPLOYEE_DOCUMENT`, creates an
+  `emp_employee_documents` row and audits `LETTER_GENERATED`. `GET
+  /api/v1/employees/{employeeId}/letters` lists letters; `GET
+  .../letters/{letterId}/file` downloads the PDF (`application/pdf`); `POST
+  .../letters/{letterId}/send` moves `GENERATED` to `SENT`, audits
+  `LETTER_SENT` and notifies the employee; `POST .../acknowledge` lets the
+  employee self-acknowledge a `SENT` letter (`ACKNOWLEDGED`, audited
+  `LETTER_ACKNOWLEDGED`, notifies HR/admins). Invalid transitions return
+  `409 LETTER_INVALID_STATE`. Template audit actions:
+  `LETTER_TEMPLATE_CREATED`, `LETTER_TEMPLATE_UPDATED`,
+  `LETTER_TEMPLATE_DELETED`. UI: `/dashboard/settings/letter-templates` and the
+  employee Letters tab / My Profile panel.
+- PWA (GAP-M11-01): `frontend/public/manifest.webmanifest`, install icons
+  `/brand/pwa-icon-192.png` and `/brand/pwa-icon-512.png`, and
+  `frontend/public/sw.js`. The service worker precaches only static shell
+  assets, never intercepts `/api/` requests, caches only same-origin static
+  assets at runtime, and falls back to `/index.html` for offline navigations.
+  The offline status banner and install prompt are in
+  `frontend/src/pwa/PwaStatus.tsx`; the service worker is registered in
+  production builds only.
+- Accessibility (GAP-M11-02): `frontend/e2e/accessibility.spec.ts` runs axe-core
+  WCAG 2.0/2.1 A and AA rules on key public and authenticated routes and fails
+  on serious or critical violations; the dedicated CI step is in
+  `.github/workflows/e2e.yml`. Target and exceptions are documented in
+  `docs/ACCESSIBILITY.md` (WCAG 2.1 AA, no current exceptions).
+

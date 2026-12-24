@@ -12,14 +12,12 @@ import { Card } from '../../components/ui/Card'
 import { PersonalDataExportPanel } from '../privacy/PersonalDataExportPanel'
 import { ChangePasswordDialog } from '../auth/ChangePasswordDialog'
 import { ChangeRequestDialog } from './ChangeRequestDialog'
-import { ChangeRequestDialog } from './ChangeRequestDialog'
 import { EmployeeOnboardingPanel } from '../onboarding/EmployeeOnboardingPanel'
 import { EmployeeLettersPanel } from '../letters/EmployeeLettersPanel'
 
 export function MyProfilePage() {
   const { user } = useAuth()
   const [passwordOpen, setPasswordOpen] = useState(false)
-  const [changeRequestOpen, setChangeRequestOpen] = useState(false)
   const [changeRequestOpen, setChangeRequestOpen] = useState(false)
   // Tenant and HR administrators are the HR team, so the "Contact HR" copy is
   // redundant for them; the linking guidance only targets EMPLOYEE accounts.
@@ -111,20 +109,6 @@ export function MyProfilePage() {
         {profileQuery.data && (
           <>
             <EmployeeProfileCard employee={profileQuery.data} />
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => setChangeRequestOpen(true)}
-                className="text-sm font-medium text-brand-blue hover:underline"
-              >
-                Request a profile change
-              </button>
-            </div>
-            <ChangeRequestDialog
-              employeeId={profileQuery.data.employeeId}
-              open={changeRequestOpen}
-              onClose={() => setChangeRequestOpen(false)}
-            />
             <div className="flex justify-end">
               <button
                 type="button"

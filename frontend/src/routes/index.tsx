@@ -140,10 +140,6 @@ const LetterTemplatesPage = lazyPage(
   () => import('../modules/letters/LetterTemplatesPage'),
   'LetterTemplatesPage',
 )
-const EmployeeChangeRequestsPage = lazyPage(
-  () => import('../modules/employees/EmployeeChangeRequestsPage'),
-  'EmployeeChangeRequestsPage',
-)
 const BreachRegisterPage = lazyPage(
   () => import('../modules/privacy/BreachRegisterPage'),
   'BreachRegisterPage',
@@ -397,14 +393,6 @@ export const router = createBrowserRouter([
               >
                 <LetterTemplatesPage />
               </RequireAnyPermission>
-            ),
-          },
-          {
-            path: 'employee-change-requests',
-            element: (
-              <RequirePermission permission="EMPLOYEE_CHANGE_REQUEST_REVIEW">
-                <EmployeeChangeRequestsPage />
-              </RequirePermission>
             ),
           },
           {

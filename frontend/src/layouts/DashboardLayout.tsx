@@ -512,14 +512,6 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         icon: Settings2,
       },
       {
-        name: 'Profile Change Requests',
-        iconClassName: 'text-purple-400',
-        href: '/dashboard/employee-change-requests',
-        end: false,
-        permission: 'EMPLOYEE_CHANGE_REQUEST_REVIEW',
-        icon: Settings2,
-      },
-      {
         name: 'Letter Templates',
         iconClassName: 'text-purple-400',
         href: '/dashboard/settings/letter-templates',

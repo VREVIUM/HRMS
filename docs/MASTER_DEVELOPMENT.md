@@ -18,7 +18,7 @@ One place for what has been built, in which phase, and what comes next.
 Rules: behaviour changes update the README in the same PR. Do not create new per-phase report files; add an entry here. If code and docs disagree, record it in the audit and resolve it.
 
 **Current state (2026-12-24).** Branch `fix/gap-remediation`; latest migration
-**V116**. The remediation prompt and ordered backlog are in
+**V119**. The remediation prompt and ordered backlog are in
 `audit/GAP_AUDIT_AND_FIX_PLAN.md` §9. The latest job catalog has eleven types
 (`AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL`, `AUDIT_RETENTION`, `DATA_RETENTION`,
 `BREACH_DEADLINE_REMINDER`, `LEAVE_CARRY_FORWARD`, `OVERTIME_CALCULATION`,
@@ -64,6 +64,7 @@ Statuses and test counts are as reported at the time by each phase report. The r
 | Gap remediation P2 | Audit retention exemptions, employee document files, platform plan changes, feature retirement and tenant offboarding (GAP-M10-07, M4-02, M2-02, M2-03, M2-04) | V111–V114 | Done; see §3 and audit §9 |
 | Gap remediation P2 | Leave sandwich rule, approval delegation, approved cancellation, escalation job and storage/backup/export hardening (GAP-M6-02, M6-04, M6-05, M6-06) | V115 | Done; see §3 and audit §9 |
 | Gap remediation P2 | Change own password, custom fields, shift roster with bulk assignment and unified pending approvals inbox (GAP-M1-03, M3-03, M7-01, M8-02) | V116 | Done; see §3 and audit §9 |
+| Gap remediation P2 | Onboarding checklist, profile change requests, letter templates/acknowledgement, PWA shell and axe accessibility gate (GAP-M4-04, M4-05, M4-06, M11-01, M11-02) | V117–V119 | Done; see §3 and audit §9 |
 
 ## 3. Phase detail
 

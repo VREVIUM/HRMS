@@ -1928,3 +1928,44 @@ text value, auditing columns), both with forced tenant RLS and runtime grants.
 Adds global permission `SHIFT_ROSTER_TEAM_READ` and grants it to `MANAGER` for
 reporting-chain and led-team roster reads; no scheduler job or template is
 added.
+
+### V117 - Employee onboarding checklist (GAP-M4-04)
+
+Creates `vrmhr_emp.emp_onboarding_template_items` (tenant-scoped ordered
+template tasks with category, optional owner/default role, due-day offset and
+active flag) and `vrmhr_emp.emp_onboarding_tasks` (per-employee checklist tasks
+with status `PENDING`/`COMPLETED`/`WAIVED`, due date, owner user/name,
+completion actor/time and remarks), both with forced tenant RLS and runtime
+grants. Extends the audit allowlist with `ONBOARDING_TEMPLATE_ITEM_CREATED`,
+`ONBOARDING_TEMPLATE_ITEM_UPDATED`, `ONBOARDING_TEMPLATE_ITEM_DELETED`,
+`ONBOARDING_TASK_CREATED`, `ONBOARDING_TASK_COMPLETED` and
+`ONBOARDING_TASK_REOPENED`, and seeds IN_APP+EMAIL notification templates
+`ONBOARDING_TASKS_ASSIGNED` and `ONBOARDING_TASK_COMPLETED`. No scheduler job is
+added.
+
+### V118 - Employee profile change requests (GAP-M4-05)
+
+Creates `vrmhr_emp.emp_employee_change_requests` with forced tenant RLS and
+runtime grants: request id, employee, requester, whitelisted field name,
+old/new values, reason, optional supporting document, request status
+(`PENDING`/`APPROVED`/`REJECTED`/`CANCELLED`), reviewer, review time and
+remarks, with an index on `(tenant_id, request_status, created_at DESC)`.
+Adds the global permission `EMPLOYEE_CHANGE_REQUEST_REVIEW` and grants it to
+`TENANT_ADMIN`, `HR_ADMIN` and `MANAGER`. Seeds notification templates
+`EMPLOYEE_CHANGE_REQUEST_SUBMITTED`, `EMPLOYEE_CHANGE_REQUEST_APPROVED` and
+`EMPLOYEE_CHANGE_REQUEST_REJECTED`, adds lifecycle event type `PERSONAL_DETAILS`
+and extends the audit allowlist with `EMPLOYEE_CHANGE_REQUEST_CREATED`,
+`EMPLOYEE_CHANGE_REQUEST_APPROVED`, `EMPLOYEE_CHANGE_REQUEST_REJECTED` and
+`EMPLOYEE_CHANGE_REQUEST_CANCELLED`.
+
+### V119 - Letter templates and acknowledgement (GAP-M4-06)
+
+Creates `vrmhr_emp.emp_letter_templates` (tenant-unique active name, letter
+type, subject, body template, active flag) and `vrmhr_emp.emp_employee_letters`
+(employee, optional template, title, letter type, rendered body, status
+`GENERATED`/`SENT`/`ACKNOWLEDGED`, generated/sent/acknowledged actors and
+times, linked `employee_document_id` and `file_id`), both with forced tenant RLS
+and runtime grants. Extends the audit allowlist with `LETTER_TEMPLATE_CREATED`,
+`LETTER_TEMPLATE_UPDATED`, `LETTER_TEMPLATE_DELETED`, `LETTER_GENERATED`,
+`LETTER_SENT` and `LETTER_ACKNOWLEDGED`, and seeds IN_APP+EMAIL notification
+templates `LETTER_SENT` and `LETTER_ACKNOWLEDGED`. No scheduler job is added.

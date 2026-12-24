@@ -35,6 +35,7 @@ import { ErrorState } from '../../components/ui/ErrorState'
 import { SkeletonText } from '../../components/ui/Skeleton'
 import { SelectField } from '../../components/FormFields'
 import { EmployeeOnboardingPanel } from '../onboarding/EmployeeOnboardingPanel'
+import { EmployeeLettersPanel } from '../letters/EmployeeLettersPanel'
 import { PersonalDataExportPanel } from '../privacy/PersonalDataExportPanel'
 
 function allowedTransitions(current: EmploymentStatus): EmploymentStatus[] {
@@ -83,6 +84,7 @@ const isDeletableStatus = (status: string) =>
     'lifecycle',
     'exit',
     'onboarding',
+    'letters',
   ] as const
   type RecordTab = (typeof recordTabs)[number]
   const isRecordTab = (value: string | null): value is RecordTab =>
@@ -282,6 +284,7 @@ const isDeletableStatus = (status: string) =>
                       { id: 'statutory', label: 'Statutory' },
                       { id: 'lifecycle', label: 'Lifecycle' },
                       { id: 'onboarding', label: 'Onboarding' },
+                      { id: 'letters', label: 'Letters' },
                     ]
                   : []),
                 ...(canReadRecords && canWrite ? [{ id: 'exit', label: 'Exit' }] : []),
@@ -365,6 +368,12 @@ const isDeletableStatus = (status: string) =>
             {activeTab === 'onboarding' && canReadRecords && (
               <div role="tabpanel" id="panel-onboarding" aria-labelledby="tab-onboarding">
                 <EmployeeOnboardingPanel employeeId={employeeQuery.data.employeeId} />
+              </div>
+            )}
+
+            {activeTab === 'letters' && canReadRecords && (
+              <div role="tabpanel" id="panel-letters" aria-labelledby="tab-letters">
+                <EmployeeLettersPanel employeeId={employeeQuery.data.employeeId} />
               </div>
             )}
 
