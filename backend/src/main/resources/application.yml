@@ -134,6 +134,7 @@ app:
     data-retention-cron: "${SCHEDULER_DATA_RETENTION_CRON:0 30 3 * * *}"
     breach-reminder-cron: "${SCHEDULER_BREACH_REMINDER_CRON:0 0 8 * * *}"
     document-expiry-cron: "${SCHEDULER_DOCUMENT_EXPIRY_CRON:0 0 7 * * *}"
+    leave-escalation-cron: "${SCHEDULER_LEAVE_ESCALATION_CRON:0 */30 * * * *}"
     leave-carry-forward-cron: "${SCHEDULER_LEAVE_CARRY_FORWARD_CRON:0 45 2 1 1 *}"
     overtime-calculation-cron: "${SCHEDULER_OVERTIME_CALCULATION_CRON:0 10 1 * * *}"
     missing-punch-detection-cron: "${SCHEDULER_MISSING_PUNCH_DETECTION_CRON:0 5 1 * * *}"

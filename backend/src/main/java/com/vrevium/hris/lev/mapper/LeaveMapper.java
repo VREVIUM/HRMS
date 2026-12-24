@@ -65,7 +65,8 @@ public final class LeaveMapper {
                 policy.getUpdatedAt(),
                 policy.getApplicableEmployeeCategoryId(),
                 policy.getApplicableEstablishmentTypeId(),
-                policy.getApplicableState());
+                policy.getApplicableState(),
+                policy.isSandwichRuleEnabled());
     }
 
     public static LeaveRequestResponse toResponse(

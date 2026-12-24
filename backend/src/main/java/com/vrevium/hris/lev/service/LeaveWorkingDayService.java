@@ -116,6 +116,30 @@ public class LeaveWorkingDayService {
         return dates;
     }
 
+    /**
+     * Dates consumed by a leave request. When the policy enables the sandwich
+     * rule, off-days and holidays between the first and last working date are
+     * included so a Friday-Monday leave also counts the weekend.
+     */
+    public List<LocalDate> leaveDates(
+            UUID tenantId,
+            Employee employee,
+            LocalDate from,
+            LocalDate to,
+            boolean sandwichRuleEnabled) {
+        List<LocalDate> working = workingDates(tenantId, employee, from, to);
+        if (!sandwichRuleEnabled || working.size() < 2) {
+            return working;
+        }
+        LocalDate first = working.get(0);
+        LocalDate last = working.get(working.size() - 1);
+        List<LocalDate> expanded = new ArrayList<>();
+        for (LocalDate date = first; !date.isAfter(last); date = date.plusDays(1)) {
+            expanded.add(date);
+        }
+        return expanded;
+    }
+
     private boolean isWorkingDay(
             LocalDate date,
             List<ShiftAssignment> assignments,

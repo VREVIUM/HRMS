@@ -26,17 +26,18 @@ import java.util.UUID;
 @Component("scheduledJobs")
 public class ScheduledJobsHealthIndicator implements HealthIndicator {
 
-    private static final Map<String, Duration> MAX_AGE = Map.of(
-            JobRun.AUTO_ABSENT_MARKER, Duration.ofHours(48),
-            JobRun.LEAVE_ACCRUAL, Duration.ofDays(62),
-            JobRun.AUDIT_RETENTION, Duration.ofHours(48),
-            JobRun.DATA_RETENTION, Duration.ofHours(48),
-            JobRun.BREACH_DEADLINE_REMINDER, Duration.ofHours(48),
-            JobRun.LEAVE_CARRY_FORWARD, Duration.ofDays(400),
-            JobRun.OVERTIME_CALCULATION, Duration.ofHours(48),
-            JobRun.MISSING_PUNCH_DETECTION, Duration.ofHours(48),
-            JobRun.NOTIFICATION_RETRY, Duration.ofHours(24),
-            JobRun.DOCUMENT_EXPIRY_ALERTS, Duration.ofHours(48));
+    private static final Map<String, Duration> MAX_AGE = Map.ofEntries(
+            Map.entry(JobRun.AUTO_ABSENT_MARKER, Duration.ofHours(48)),
+            Map.entry(JobRun.LEAVE_ACCRUAL, Duration.ofDays(62)),
+            Map.entry(JobRun.AUDIT_RETENTION, Duration.ofHours(48)),
+            Map.entry(JobRun.DATA_RETENTION, Duration.ofHours(48)),
+            Map.entry(JobRun.BREACH_DEADLINE_REMINDER, Duration.ofHours(48)),
+            Map.entry(JobRun.LEAVE_CARRY_FORWARD, Duration.ofDays(400)),
+            Map.entry(JobRun.OVERTIME_CALCULATION, Duration.ofHours(48)),
+            Map.entry(JobRun.MISSING_PUNCH_DETECTION, Duration.ofHours(48)),
+            Map.entry(JobRun.NOTIFICATION_RETRY, Duration.ofHours(24)),
+            Map.entry(JobRun.DOCUMENT_EXPIRY_ALERTS, Duration.ofHours(48)),
+            Map.entry(JobRun.LEAVE_ESCALATION_SCAN, Duration.ofHours(48)));
 
     private final ScheduledJobsProperties properties;
     private final TenantRepository tenantRepository;

@@ -587,6 +587,45 @@ public class LeaveBalanceService {
         return balanceRepository.saveAndFlush(balance);
     }
 
+    /**
+     * GAP-M6-05: refunds days deducted by an approved leave request that is now
+     * cancelled. The ledger row is the source of truth for the balance cache.
+     */
+    public LeaveBalance refund(
+            UUID tenantId,
+            Employee employee,
+            UUID leaveTypeId,
+            LeavePolicy policy,
+            int year,
+            UUID leaveRequestId,
+            BigDecimal days,
+            LocalDate effectiveDate,
+            UUID actorId) {
+        ensureBalance(tenantId, employee, leaveTypeId, policy, year, actorId);
+        LeaveBalance balance = balanceRepository.findActiveByKeyForUpdate(
+                        employee.getEmployeeId(), leaveTypeId, year)
+                .orElseThrow(() -> LeaveValidation.notFound("Leave balance"));
+        LeaveLedger ledger = new LeaveLedger(
+                tenantId,
+                employee.getEmployeeId(),
+                leaveTypeId,
+                year,
+                LeaveLedger.ENTRY_REFUND,
+                days,
+                LeaveLedger.REFERENCE_LEAVE_REQUEST,
+                leaveRequestId,
+                effectiveDate,
+                "Cancelled approved leave request " + leaveRequestId + " refund",
+                actorId);
+        ledgerRepository.saveAndFlush(ledger);
+        balance.removeUsedDays(days, actorId);
+        balance.setBalanceFromLedger(
+                ledgerRepository.sumAmounts(
+                        employee.getEmployeeId(), leaveTypeId, year),
+                actorId);
+        return balanceRepository.saveAndFlush(balance);
+    }
+
     private LeaveBalance createBalance(
             UUID tenantId,
             Employee employee,

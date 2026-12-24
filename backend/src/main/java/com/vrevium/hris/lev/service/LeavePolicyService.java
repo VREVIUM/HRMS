@@ -126,7 +126,8 @@ public class LeavePolicyService {
                     actorId,
                     values.applicableEmployeeCategoryId(),
                     values.applicableEstablishmentTypeId(),
-                    values.applicableState());
+                    values.applicableState(),
+                    values.sandwichRuleEnabled());
             if (request.active() != null && !request.active()) {
                 policy.changeActive(false, actorId);
             }
@@ -185,7 +186,8 @@ public class LeavePolicyService {
                     actorId,
                     values.applicableEmployeeCategoryId(),
                     values.applicableEstablishmentTypeId(),
-                    values.applicableState());
+                    values.applicableState(),
+                    values.sandwichRuleEnabled());
             try {
                 LeavePolicy saved = policyRepository.saveAndFlush(policy);
                 auditService.record("LEAVE_POLICY_UPDATED", "LEAVE_POLICY",
@@ -446,7 +448,8 @@ public class LeavePolicyService {
                 request.effectiveTo(),
                 request.applicableEmployeeCategoryId(),
                 request.applicableEstablishmentTypeId(),
-                state);
+                state,
+                Boolean.TRUE.equals(request.sandwichRuleEnabled()));
     }
 
     private Map<UUID, SysLeaveCategory> categoryMap(List<UUID> categoryIds) {
@@ -487,6 +490,7 @@ public class LeavePolicyService {
             LocalDate effectiveTo,
             UUID applicableEmployeeCategoryId,
             UUID applicableEstablishmentTypeId,
-            String applicableState) {
+            String applicableState,
+            boolean sandwichRuleEnabled) {
     }
 }

@@ -51,6 +51,7 @@ const policySchema = z
     allowsNegativeBalance: z.boolean(),
     requiresManagerApproval: z.boolean(),
     requiresHrFinalApproval: z.boolean(),
+    sandwichRuleEnabled: z.boolean(),
     applicableWorkLocationId: z.string(),
     applicableEmployeeCategoryId: z.string(),
     applicableEstablishmentTypeId: z.string(),
@@ -107,6 +108,7 @@ const emptyPolicy: PolicyFormValues = {
   allowsNegativeBalance: false,
   requiresManagerApproval: true,
   requiresHrFinalApproval: false,
+  sandwichRuleEnabled: false,
   applicableWorkLocationId: '',
   applicableEmployeeCategoryId: '',
   applicableEstablishmentTypeId: '',
@@ -227,6 +229,7 @@ export function LeavePoliciesPage() {
         allowsNegativeBalance: editing.allowsNegativeBalance,
         requiresManagerApproval: editing.requiresManagerApproval,
         requiresHrFinalApproval: editing.requiresHrFinalApproval,
+        sandwichRuleEnabled: editing.sandwichRuleEnabled,
         applicableWorkLocationId: editing.applicableWorkLocationId ?? '',
         applicableEmployeeCategoryId: editing.applicableEmployeeCategoryId ?? '',
         applicableEstablishmentTypeId: editing.applicableEstablishmentTypeId ?? '',
@@ -259,6 +262,7 @@ export function LeavePoliciesPage() {
         allowsNegativeBalance: values.allowsNegativeBalance,
         requiresManagerApproval: values.requiresManagerApproval,
         requiresHrFinalApproval: values.requiresHrFinalApproval,
+        sandwichRuleEnabled: values.sandwichRuleEnabled,
         applicableWorkLocationId: values.applicableWorkLocationId || null,
         applicableEmployeeCategoryId: values.applicableEmployeeCategoryId || null,
         applicableEstablishmentTypeId: values.applicableEstablishmentTypeId || null,
@@ -579,6 +583,17 @@ export function LeavePoliciesPage() {
                   {...register('requiresHrFinalApproval')}
                 />
                 HR final approval required
+              </label>
+              <label className="flex items-center gap-2 text-sm font-medium text-text-secondary">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 rounded border-border-default text-brand-blue"
+                  {...register('sandwichRuleEnabled')}
+                />
+                Apply sandwich rule
+                <span className="text-xs font-normal text-text-secondary">
+                  (count off-days and holidays between leave dates)
+                </span>
               </label>
               <label className="flex items-center gap-2 text-sm font-medium text-text-secondary">
                 <input

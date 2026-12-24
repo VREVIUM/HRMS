@@ -28,6 +28,7 @@ public class AttendanceHistory {
     public static final String CHANGE_HR_CORRECTION = "HR_CORRECTION";
     public static final String CHANGE_REGULARIZATION_APPROVED = "REGULARIZATION_APPROVED";
     public static final String CHANGE_LEAVE_APPROVED = "LEAVE_APPROVED";
+    public static final String CHANGE_LEAVE_CANCELLED = "LEAVE_CANCELLED";
 
     @Id
     @Column(name = "attendance_history_id", nullable = false, updatable = false)

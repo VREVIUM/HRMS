@@ -30,5 +30,6 @@ public record LeavePolicyResponse(
         Instant updatedAt,
         UUID applicableEmployeeCategoryId,
         UUID applicableEstablishmentTypeId,
-        String applicableState) {
+        String applicableState,
+        boolean sandwichRuleEnabled) {
 }

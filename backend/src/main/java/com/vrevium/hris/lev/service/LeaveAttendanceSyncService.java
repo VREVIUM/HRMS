@@ -134,6 +134,54 @@ public class LeaveAttendanceSyncService {
         }
     }
 
+    /**
+     * GAP-M6-05: reverts attendance rows created or converted by
+     * {@link #markOnLeave} for the cancelled approved request. Locked periods
+     * reject the reversal before any write.
+     */
+    public int revertOnLeave(
+            LeaveRequest request,
+            UUID actorId,
+            String reason) {
+        List<AttendanceRecord> records = recordRepository.findForEmployee(
+                request.getEmployeeId(), request.getStartDate(), request.getEndDate());
+        List<AttendanceRecord> affected = records.stream()
+                .filter(record -> AttendanceRecord.STATUS_ON_LEAVE.equals(
+                        record.getAttendanceStatus()))
+                .filter(record -> record.getRemarks() != null
+                        && record.getRemarks().contains(request.getLeaveRequestId().toString()))
+                .toList();
+        if (affected.isEmpty()) {
+            return 0;
+        }
+        ensurePeriodsOpen(affected.stream().map(AttendanceRecord::getAttendanceDate).toList());
+        for (AttendanceRecord record : affected) {
+            ObjectNode oldValue = snapshot(record);
+            record.applyValues(
+                    AttendanceRecord.STATUS_NOT_MARKED,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    0,
+                    0,
+                    reason,
+                    actorId);
+            AttendanceRecord saved = recordRepository.saveAndFlush(record);
+            historyRepository.save(new AttendanceHistory(
+                    request.getTenantId(),
+                    saved.getAttendanceId(),
+                    AttendanceHistory.CHANGE_LEAVE_CANCELLED,
+                    oldValue,
+                    snapshot(saved),
+                    Instant.now(),
+                    actorId,
+                    reason));
+        }
+        return affected.size();
+    }
+
     private boolean isPresence(String status) {
         return AttendanceRecord.STATUS_PRESENT.equals(status)
                 || AttendanceRecord.STATUS_HALF_DAY.equals(status)

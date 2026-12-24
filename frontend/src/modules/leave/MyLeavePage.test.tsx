@@ -106,6 +106,13 @@ const pendingRequest: LeaveRequest = {
   canReview: false,
 }
 
+const approvedRequest: LeaveRequest = {
+  ...pendingRequest,
+  leaveRequestId: 'req-approved',
+  status: 'APPROVED',
+  reason: 'Approved vacation',
+}
+
 const preview: LeaveRequestPreview = {
   leaveTypeId: 'type-1',
   startDate: '2026-01-05',
@@ -255,6 +262,33 @@ describe('MyLeavePage', () => {
       })
     )
     expect(await screen.findByText('Leave request cancelled.')).toBeInTheDocument()
+  })
+
+  it('cancels an approved request with a reason', async () => {
+    const user = userEvent.setup()
+    mockReads([approvedRequest])
+    vi.mocked(api.post).mockResolvedValue({
+      data: { request: approvedRequest, approvals: [] },
+    } as AxiosResponse)
+    renderPage()
+
+    await screen.findByText('Approved vacation')
+    await user.click(screen.getByRole('button', { name: 'Cancel approved' }))
+    await user.type(
+      screen.getByLabelText('Cancellation reason'),
+      'Plans changed'
+    )
+    await user.click(screen.getByRole('button', { name: 'Confirm cancellation' }))
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        '/leave/requests/req-approved/cancel-approved',
+        { cancellationReason: 'Plans changed' }
+      )
+    )
+    expect(
+      await screen.findByText('Approved leave cancelled.')
+    ).toBeInTheDocument()
   })
 
   it('shows empty states for balances and requests', async () => {

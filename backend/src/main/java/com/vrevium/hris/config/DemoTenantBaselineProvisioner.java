@@ -1164,7 +1164,8 @@ public class DemoTenantBaselineProvisioner {
                     policy.active(),
                     policy.applicableEmployeeCategoryId(),
                     policy.applicableEstablishmentTypeId(),
-                    policy.applicableState()), principal);
+                    policy.applicableState(),
+                    policy.sandwichRuleEnabled()), principal);
         }
         LeaveWorkflowResponse workflow = leaveWorkflowService.get(
                 policy.leavePolicyId(), principal);

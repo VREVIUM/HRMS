@@ -15,6 +15,8 @@ import type {
   LeaveBalanceInitializeResponse,
   LeaveBalanceListParams,
   LeaveCancelRequest,
+  LeaveDelegation,
+  LeaveDelegationRequest,
   LeaveLedgerEntry,
   LeaveListParams,
   LeavePolicy,
@@ -143,6 +145,36 @@ export async function cancelLeave(
     `/leave/requests/${requestId}/cancel`,
     payload
   )
+  return response.data
+}
+
+export async function cancelApprovedLeave(
+  requestId: string,
+  payload: LeaveCancelRequest
+): Promise<LeaveRequestDetail> {
+  const response = await api.post<LeaveRequestDetail>(
+    `/leave/requests/${requestId}/cancel-approved`,
+    payload
+  )
+  return response.data
+}
+
+export async function fetchLeaveDelegations(): Promise<LeaveDelegation[]> {
+  const response = await api.get<LeaveDelegation[]>('/leave/delegations')
+  return response.data
+}
+
+export async function createLeaveDelegation(
+  payload: LeaveDelegationRequest
+): Promise<LeaveDelegation> {
+  const response = await api.post<LeaveDelegation>('/leave/delegations', payload)
+  return response.data
+}
+
+export async function revokeLeaveDelegation(
+  delegationId: string
+): Promise<LeaveDelegation> {
+  const response = await api.delete<LeaveDelegation>(`/leave/delegations/${delegationId}`)
   return response.data
 }
 

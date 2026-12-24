@@ -20,6 +20,7 @@ public class LeaveApproval {
     public static final String ACTION_OVERRIDE = "OVERRIDE";
     public static final String ACTION_REJECTED = "REJECTED";
     public static final String ACTION_CANCELLED = "CANCELLED";
+    public static final String ACTION_ESCALATED = "ESCALATED";
 
     @Id
     @Column(name = "leave_approval_id", nullable = false, updatable = false)

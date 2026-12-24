@@ -22,5 +22,6 @@ public record LeavePolicyRequest(
         Boolean active,
         UUID applicableEmployeeCategoryId,
         UUID applicableEstablishmentTypeId,
-        String applicableState) {
+        String applicableState,
+        Boolean sandwichRuleEnabled) {
 }

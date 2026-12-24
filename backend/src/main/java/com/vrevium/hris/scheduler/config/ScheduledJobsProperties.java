@@ -66,6 +66,17 @@ public class ScheduledJobsProperties {
     /** Every 15 minutes; retries failed workflow email outbox rows. */
     private String notificationRetryCron = "0 */15 * * * *";
 
+    /** Every 30 minutes; escalates overdue leave approval stages. */
+    private String leaveEscalationCron = "0 */30 * * * *";
+
+    public String getLeaveEscalationCron() {
+        return leaveEscalationCron;
+    }
+
+    public void setLeaveEscalationCron(String leaveEscalationCron) {
+        this.leaveEscalationCron = leaveEscalationCron;
+    }
+
     public boolean isEnabled() {
         return enabled;
     }

@@ -48,6 +48,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -81,6 +82,8 @@ public class LeaveRequestService {
     private WorkflowNotifier workflowNotifier;
     @Autowired
     private TeamLeadLookup teamLeadLookup;
+    @Autowired
+    private LeaveDelegationService delegationService;
     private final HrisMetrics metrics;
 
     public LeaveRequestService(
@@ -271,8 +274,19 @@ public class LeaveRequestService {
             } else if (accessGuard.hasAuthority(LeaveAccessGuard.REQUEST_READ)) {
                 page = requestRepository.searchTenant(
                         normalizedStatus, null, leaveTypeId, from, to, pageable);
-            } else if (accessGuard.hasAuthority(LeaveAccessGuard.REQUEST_TEAM_READ)) {
-                Set<UUID> reports = accessGuard.requestEmployeeIds(principal);
+            } else if (accessGuard.hasAuthority(LeaveAccessGuard.REQUEST_TEAM_READ)
+                    || accessGuard.hasAuthority(LeaveAccessGuard.REQUEST_APPROVE)) {
+                Set<UUID> reports = new HashSet<>();
+                if (accessGuard.hasAuthority(LeaveAccessGuard.REQUEST_TEAM_READ)) {
+                    Set<UUID> scoped = accessGuard.requestEmployeeIds(principal);
+                    if (scoped != null) {
+                        reports.addAll(scoped);
+                    }
+                }
+                Employee self = accessGuard.requireSelf(principal);
+                reports.addAll(delegationService.delegatedEmployeeIds(
+                        self.getEmployeeId(), tenantId,
+                        workingDayService.tenantToday(tenantId)));
                 if (reports.isEmpty()) {
                     page = new PageImpl<>(List.of(), pageable, 0);
                 } else {
@@ -350,6 +364,7 @@ public class LeaveRequestService {
             List<LeaveApprovalStage> workflowStages = workflowStagesFor(
                     request, policy, principal, actorId);
             LeaveApproval pendingFinalApproval = null;
+            UUID delegatorEmployeeId = null;
             if (!workflowStages.isEmpty()) {
                 WorkflowOutcome stageResult = advanceWorkflow(
                         request,
@@ -359,6 +374,7 @@ public class LeaveRequestService {
                         reviewRemarks,
                         actorId,
                         principal);
+                delegatorEmployeeId = stageResult.delegatorEmployeeId();
                 if (stageResult.detail() != null) {
                     workflowNotifier.notifyReviewers(tenantId, employee.getEmployeeId(),
                             "LEAVE_APPROVAL_PENDING", "LEAVE_REQUEST", request.getLeaveRequestId(),
@@ -370,8 +386,9 @@ public class LeaveRequestService {
                 }
                 pendingFinalApproval = stageResult.pendingFinalApproval();
             }
-            List<LocalDate> workingDates = workingDayService.workingDates(
-                    tenantId, employee, request.getStartDate(), request.getEndDate());
+            List<LocalDate> workingDates = workingDayService.leaveDates(
+                    tenantId, employee, request.getStartDate(), request.getEndDate(),
+                    policy.isSandwichRuleEnabled() && !request.isHalfDay());
             if (workingDates.isEmpty()) {
                 throw LeaveValidation.noWorkingDays();
             }
@@ -427,12 +444,17 @@ public class LeaveRequestService {
                         pendingFinalApproval.getStageId(),
                         pendingFinalApproval.getStageOrder()));
             }
+            Map<String, Object> approvalMetadata = new LinkedHashMap<>();
+            approvalMetadata.put("employeeId", employee.getEmployeeId());
+            approvalMetadata.put("leaveTypeId", saved.getLeaveTypeId());
+            approvalMetadata.put("totalDays", approvalTotalDays);
+            if (delegatorEmployeeId != null) {
+                approvalMetadata.put("delegatorEmployeeId", delegatorEmployeeId.toString());
+                approvalMetadata.put("delegateEmployeeId", actorEmployeeId(principal) == null
+                        ? actorId.toString() : actorEmployeeId(principal).toString());
+            }
             auditService.record("LEAVE_APPROVED", "LEAVE_REQUEST",
-                    saved.getLeaveRequestId(),
-                    Map.of(
-                            "employeeId", employee.getEmployeeId(),
-                            "leaveTypeId", saved.getLeaveTypeId(),
-                            "totalDays", approvalTotalDays));
+                    saved.getLeaveRequestId(), approvalMetadata);
             metrics.leaveApproved();
             workflowNotifier.notifyEmployee(tenantId, employee.getEmployeeId(),
                     "LEAVE_APPROVED", "LEAVE_REQUEST", saved.getLeaveRequestId(),
@@ -563,6 +585,353 @@ public class LeaveRequestService {
     }
 
     /**
+     * GAP-M6-05: cancels an approved leave request. The ledger is refunded,
+     * ON_LEAVE attendance rows for the request are reverted, and the change is
+     * audited as LEAVE_APPROVED_CANCELLED. Employees may only cancel before the
+     * leave starts; HR override may cancel earlier dates unless the attendance
+     * period is locked.
+     */
+    public LeaveRequestDetailResponse cancelApproved(
+            UUID requestId,
+            LeaveCancelRequest cancelRequest,
+            AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        String reason = LeaveValidation.normalizeOptional(
+                cancelRequest == null ? null : cancelRequest.cancellationReason());
+        String requiredReason = LeaveValidation.requireReason(reason);
+
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            LeaveRequest request = loadRequestForUpdate(requestId);
+            if (!LeaveRequest.STATUS_APPROVED.equals(request.getRequestStatus())) {
+                throw new BusinessException(
+                        HttpStatus.CONFLICT,
+                        "LEAVE_REQUEST_NOT_APPROVED",
+                        "Only approved leave requests can be cancelled with this action");
+            }
+            Employee employee = loadEmployee(request.getEmployeeId());
+            boolean override = isHrApprover(principal);
+            if (!override) {
+                Employee self = employeeRepository.findActiveByTenantUserId(principal.userId())
+                        .or(() -> employeeRepository.findActiveByOfficialEmail(principal.email()))
+                        .orElse(null);
+                if (self == null || !self.getEmployeeId().equals(employee.getEmployeeId())) {
+                    throw new BusinessException(HttpStatus.FORBIDDEN, "FORBIDDEN",
+                            "You can only cancel your own approved leave requests");
+                }
+                LocalDate today = workingDayService.tenantToday(tenantId);
+                if (request.getStartDate().isBefore(today)) {
+                    throw new BusinessException(
+                            HttpStatus.CONFLICT,
+                            "LEAVE_APPROVED_CANCEL_PAST",
+                            "Approved leave that has already started cannot be cancelled without HR override");
+                }
+            }
+            LeaveType type = typeRepository.findActiveById(request.getLeaveTypeId())
+                    .orElse(null);
+            if (type == null) {
+                throw LeaveValidation.notFound("Leave type");
+            }
+            LeavePolicy policy = policyService.applicablePolicy(
+                    request.getLeaveTypeId(), employee, request.getStartDate());
+            List<LocalDate> leaveDates = workingDayService.leaveDates(
+                    tenantId, employee, request.getStartDate(), request.getEndDate(),
+                    policy.isSandwichRuleEnabled() && !request.isHalfDay());
+            attendanceSyncService.ensurePeriodsOpen(leaveDates);
+            BigDecimal refundedDays = request.getTotalDays();
+            balanceService.refund(
+                    tenantId,
+                    employee,
+                    request.getLeaveTypeId(),
+                    policy,
+                    request.getStartDate().getYear(),
+                    request.getLeaveRequestId(),
+                    refundedDays,
+                    request.getStartDate(),
+                    actorId);
+            attendanceSyncService.revertOnLeave(
+                    request, actorId,
+                    "Leave approved cancelled: request " + request.getLeaveRequestId());
+            Instant cancelledAt = Instant.now();
+            request.cancel(actorId, cancelledAt, requiredReason, actorId);
+            LeaveRequest saved = requestRepository.saveAndFlush(request);
+            approvalRepository.saveAndFlush(new LeaveApproval(
+                    tenantId,
+                    saved.getLeaveRequestId(),
+                    LeaveApproval.ACTION_CANCELLED,
+                    actorId,
+                    cancelledAt,
+                    "Approved leave cancelled: " + requiredReason));
+            Map<String, Object> metadata = new LinkedHashMap<>();
+            metadata.put("employeeId", employee.getEmployeeId().toString());
+            metadata.put("leaveTypeId", saved.getLeaveTypeId().toString());
+            metadata.put("totalDays", refundedDays);
+            metadata.put("refundedDays", refundedDays);
+            metadata.put("reason", requiredReason);
+            auditService.record("LEAVE_APPROVED_CANCELLED", "LEAVE_REQUEST",
+                    saved.getLeaveRequestId(), metadata);
+            Map<String, String> placeholders = new LinkedHashMap<>();
+            placeholders.put("employeeName", employeeName(employee.getEmployeeId()));
+            placeholders.put("startDate", saved.getStartDate().toString());
+            placeholders.put("endDate", saved.getEndDate().toString());
+            placeholders.put("reason", requiredReason);
+            placeholders.put("leaveRequestId", saved.getLeaveRequestId().toString());
+            workflowNotifier.notifyEmployee(tenantId, employee.getEmployeeId(),
+                    "LEAVE_APPROVED_CANCELLED", "LEAVE_REQUEST",
+                    saved.getLeaveRequestId(), "/leave/my", placeholders);
+            workflowNotifier.notifyManagersAndHr(tenantId, employee.getEmployeeId(),
+                    "LEAVE_APPROVED_CANCELLED", "LEAVE_REQUEST",
+                    saved.getLeaveRequestId(), "/leave/approvals", placeholders);
+            return detail(saved, employee, type, principal);
+        });
+    }
+
+    /**
+     * GAP-M6-06: scans pending requests for overdue approval stages. Stages
+     * with autoApproveOnEscalation are approved by the system actor and, when
+     * the final stage completes, the request is finalized (ledger deduction,
+     * attendance sync, audit and notification). Other stages are escalated once
+     * (recorded with the ESCALATED action as an idempotency marker) and notify
+     * the reviewers. Must be called inside a tenant transaction.
+     */
+    public int escalateOverdue(UUID tenantId) {
+        int escalated = 0;
+        List<LeaveRequest> pending =
+                requestRepository.findByRequestStatusAndIsDeletedFalse(
+                        LeaveRequest.STATUS_PENDING);
+        for (LeaveRequest request : pending) {
+            Employee employee = employeeRepository.findActiveById(request.getEmployeeId())
+                    .orElse(null);
+            if (employee == null) {
+                continue;
+            }
+            LeaveType type = typeRepository.findActiveById(request.getLeaveTypeId())
+                    .orElse(null);
+            if (type == null) {
+                continue;
+            }
+            LeavePolicy policy;
+            try {
+                policy = policyService.applicablePolicy(
+                        request.getLeaveTypeId(), employee, request.getStartDate());
+            } catch (BusinessException exception) {
+                continue;
+            }
+            List<LeaveApprovalStage> stages = workflowStagesForSystem(
+                    tenantId, request, policy);
+            if (stages.isEmpty()) {
+                continue;
+            }
+            int order = request.getCurrentStageOrder() == null
+                    ? stages.get(0).getStageOrder()
+                    : request.getCurrentStageOrder();
+            List<LeaveApproval> actions = approvalRepository.findForRequest(
+                    request.getLeaveRequestId());
+            Instant enteredAt = actions.stream()
+                    .map(LeaveApproval::getActedAt)
+                    .filter(java.util.Objects::nonNull)
+                    .max(Instant::compareTo)
+                    .orElse(request.getAppliedAt());
+            Instant now = Instant.now();
+            for (LeaveApprovalStage stage : stagesAtOrder(stages, order)) {
+                if (stage.getEscalationHours() == null
+                        || isStageApproved(stage, actions)
+                        || isStageEscalated(stage, actions)) {
+                    continue;
+                }
+                Instant dueAt = enteredAt.plusSeconds(
+                        stage.getEscalationHours() * 3600L);
+                if (now.isBefore(dueAt)) {
+                    continue;
+                }
+                if (stage.isAutoApproveOnEscalation()) {
+                    LeaveApproval auto = new LeaveApproval(
+                            tenantId,
+                            request.getLeaveRequestId(),
+                            LeaveApproval.ACTION_APPROVED,
+                            SYSTEM_ACTOR,
+                            now,
+                            "Auto-approved after " + stage.getEscalationHours()
+                                    + "h escalation",
+                            stage.getStageId(),
+                            order);
+                    approvalRepository.saveAndFlush(auto);
+                    actions.add(auto);
+                    auditService.recordSystem(tenantId, "LEAVE_ESCALATED",
+                            "LEAVE_REQUEST", request.getLeaveRequestId(),
+                            escalationMetadata(request, employee, stage, order, true));
+                    notifyEscalation(tenantId, employee, request, true);
+                } else {
+                    approvalRepository.saveAndFlush(new LeaveApproval(
+                            tenantId,
+                            request.getLeaveRequestId(),
+                            LeaveApproval.ACTION_ESCALATED,
+                            SYSTEM_ACTOR,
+                            now,
+                            "Escalated after " + stage.getEscalationHours()
+                                    + "h without action",
+                            stage.getStageId(),
+                            order));
+                    auditService.recordSystem(tenantId, "LEAVE_ESCALATED",
+                            "LEAVE_REQUEST", request.getLeaveRequestId(),
+                            escalationMetadata(request, employee, stage, order, false));
+                    notifyEscalation(tenantId, employee, request, false);
+                }
+                escalated++;
+            }
+            actions = approvalRepository.findForRequest(request.getLeaveRequestId());
+            List<LeaveApprovalStage> atOrder = stagesAtOrder(stages, order);
+            Integer next = nextStageOrder(stages, order);
+            while (next != null && allMandatoryApproved(atOrder, actions)) {
+                order = next;
+                atOrder = stagesAtOrder(stages, order);
+                next = nextStageOrder(stages, order);
+            }
+            if (!allMandatoryApproved(atOrder, actions)) {
+                if (!java.util.Objects.equals(
+                        request.getCurrentStageOrder(), order)) {
+                    request.advanceStage(order, SYSTEM_ACTOR);
+                    requestRepository.saveAndFlush(request);
+                }
+                continue;
+            }
+            if (next != null) {
+                request.advanceStage(next, SYSTEM_ACTOR);
+                requestRepository.saveAndFlush(request);
+                notifyEscalation(tenantId, employee, request, true);
+                continue;
+            }
+            if (!LeaveRequest.STATUS_PENDING.equals(request.getRequestStatus())) {
+                continue;
+            }
+            List<LocalDate> leaveDates = workingDayService.leaveDates(
+                    tenantId, employee, request.getStartDate(), request.getEndDate(),
+                    policy.isSandwichRuleEnabled() && !request.isHalfDay());
+            if (leaveDates.isEmpty()) {
+                continue;
+            }
+            BigDecimal approvalTotalDays = request.isHalfDay()
+                    ? HALF_DAY
+                    : BigDecimal.valueOf(leaveDates.size())
+                            .setScale(2, RoundingMode.UNNECESSARY);
+            try {
+                attendanceSyncService.ensurePeriodsOpen(leaveDates);
+                if (attendanceRecordRepository.existsStampInRange(
+                        employee.getEmployeeId(),
+                        request.getStartDate(),
+                        request.getEndDate())) {
+                    continue;
+                }
+                balanceService.deduct(
+                        tenantId,
+                        employee,
+                        request.getLeaveTypeId(),
+                        policy,
+                        request.getStartDate().getYear(),
+                        request.getLeaveRequestId(),
+                        approvalTotalDays,
+                        request.getStartDate(),
+                        SYSTEM_ACTOR);
+                attendanceSyncService.markOnLeave(
+                        tenantId, employee, request, type, leaveDates, SYSTEM_ACTOR);
+            } catch (BusinessException exception) {
+                // Leave the request pending when approval preconditions fail;
+                // the next scan retries after the conflict is resolved.
+                continue;
+            }
+            Instant reviewedAt = Instant.now();
+            request.updateTotalDays(approvalTotalDays, SYSTEM_ACTOR);
+            request.approve(SYSTEM_ACTOR, reviewedAt,
+                    "Auto-approved after escalation", SYSTEM_ACTOR);
+            request.clearStage(SYSTEM_ACTOR);
+            LeaveRequest saved = requestRepository.saveAndFlush(request);
+            Map<String, Object> approvalMetadata = new LinkedHashMap<>();
+            approvalMetadata.put("employeeId", employee.getEmployeeId().toString());
+            approvalMetadata.put("leaveTypeId", saved.getLeaveTypeId().toString());
+            approvalMetadata.put("totalDays", approvalTotalDays);
+            approvalMetadata.put("escalation", true);
+            auditService.recordSystem(tenantId, "LEAVE_APPROVED", "LEAVE_REQUEST",
+                    saved.getLeaveRequestId(), approvalMetadata);
+            metrics.leaveApproved();
+            Map<String, String> placeholders = new LinkedHashMap<>();
+            placeholders.put("employeeName", employeeName(employee.getEmployeeId()));
+            placeholders.put("startDate", saved.getStartDate().toString());
+            placeholders.put("endDate", saved.getEndDate().toString());
+            placeholders.put("leaveRequestId", saved.getLeaveRequestId().toString());
+            workflowNotifier.notifyEmployee(tenantId, employee.getEmployeeId(),
+                    "LEAVE_APPROVED", "LEAVE_REQUEST",
+                    saved.getLeaveRequestId(), "/leave/my", placeholders);
+        }
+        return escalated;
+    }
+
+    private List<LeaveApprovalStage> workflowStagesForSystem(
+            UUID tenantId, LeaveRequest request, LeavePolicy policy) {
+        if (request.getWorkflowId() != null) {
+            List<LeaveApprovalStage> existing =
+                    workflowService.stagesFor(request.getWorkflowId());
+            if (!existing.isEmpty()) {
+                return existing;
+            }
+        }
+        if (policy == null) {
+            return List.of();
+        }
+        LeaveApprovalWorkflow workflow = workflowService.ensureDefaultWorkflow(
+                tenantId, policy, SYSTEM_ACTOR);
+        List<LeaveApprovalStage> stages =
+                workflowService.stagesFor(workflow.getWorkflowId());
+        if (!stages.isEmpty() && !workflow.getWorkflowId().equals(request.getWorkflowId())) {
+            request.assignWorkflow(
+                    workflow.getWorkflowId(), stages.get(0).getStageOrder(), SYSTEM_ACTOR);
+        }
+        return stages;
+    }
+
+    private boolean isStageEscalated(
+            LeaveApprovalStage stage, List<LeaveApproval> actions) {
+        return actions.stream().anyMatch(action ->
+                LeaveApproval.ACTION_ESCALATED.equals(action.getAction())
+                        && stage.getStageId().equals(action.getStageId()));
+    }
+
+    private Map<String, Object> escalationMetadata(
+            LeaveRequest request,
+            Employee employee,
+            LeaveApprovalStage stage,
+            int order,
+            boolean autoApproved) {
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("employeeId", employee.getEmployeeId().toString());
+        metadata.put("stageOrder", order);
+        metadata.put("stageName", stage.getStageName());
+        metadata.put("escalationHours", stage.getEscalationHours());
+        metadata.put("autoApproved", autoApproved);
+        metadata.put("leaveRequestId", request.getLeaveRequestId().toString());
+        return metadata;
+    }
+
+    private void notifyEscalation(
+            UUID tenantId,
+            Employee employee,
+            LeaveRequest request,
+            boolean autoApproved) {
+        Map<String, String> placeholders = new LinkedHashMap<>();
+        placeholders.put("employeeName", employeeName(employee.getEmployeeId()));
+        placeholders.put("startDate", request.getStartDate().toString());
+        placeholders.put("endDate", request.getEndDate().toString());
+        placeholders.put("leaveRequestId", request.getLeaveRequestId().toString());
+        workflowNotifier.notifyReviewers(tenantId, employee.getEmployeeId(),
+                "LEAVE_ESCALATED", "LEAVE_REQUEST", request.getLeaveRequestId(),
+                "/leave/approvals", placeholders);
+        if (autoApproved) {
+            workflowNotifier.notifyEmployee(tenantId, employee.getEmployeeId(),
+                    "LEAVE_ESCALATED", "LEAVE_REQUEST", request.getLeaveRequestId(),
+                    "/leave/my", placeholders);
+        }
+    }
+
+    /**
      * WF-DASH-002: true when the caller can act on the request's current
      * stage now. Used by the manager dashboard so "pending approvals" only
      * counts requests the manager can actually review.
@@ -667,7 +1036,9 @@ public class LeaveRequestService {
         // Tenant and HR administrators may act on any open stage as an explicit
         // override. The action is recorded as OVERRIDE so history shows who
         // bypassed the assigned approver.
+        UUID delegatedFrom = delegatedFrom(actionable, employee, principal);
         boolean override = isHrApprover(principal)
+                && delegatedFrom == null
                 && !actorMatches(actionable, employee, principal);
         Instant actedAt = Instant.now();
         LeaveApproval action = new LeaveApproval(
@@ -680,6 +1051,15 @@ public class LeaveRequestService {
                 actionable.getStageId(),
                 order);
         actions.add(action);
+        Map<String, Object> stageMetadata = new LinkedHashMap<>();
+        stageMetadata.put("stageOrder", order);
+        stageMetadata.put("stageName", actionable.getStageName());
+        stageMetadata.put("override", override);
+        if (delegatedFrom != null) {
+            stageMetadata.put("delegatorEmployeeId", delegatedFrom.toString());
+            stageMetadata.put("delegateEmployeeId", actorEmployeeId(principal) == null
+                    ? actorId.toString() : actorEmployeeId(principal).toString());
+        }
 
         if (!allMandatoryApproved(atOrder, actions)) {
             approvalRepository.saveAndFlush(action);
@@ -687,10 +1067,9 @@ public class LeaveRequestService {
                     override ? "LEAVE_APPROVAL_OVERRIDDEN" : "LEAVE_APPROVAL_STAGE_APPROVED",
                     "LEAVE_REQUEST",
                     request.getLeaveRequestId(),
-                    Map.of("stageOrder", order,
-                            "stageName", actionable.getStageName(),
-                            "override", override));
-            return new WorkflowOutcome(detail(request, employee, type, principal), null);
+                    stageMetadata);
+            return new WorkflowOutcome(detail(request, employee, type, principal), null,
+                    delegatedFrom);
         }
 
         Integer following = nextStageOrder(stages, order);
@@ -698,22 +1077,22 @@ public class LeaveRequestService {
             approvalRepository.saveAndFlush(action);
             request.advanceStage(following, actorId);
             LeaveRequest saved = requestRepository.saveAndFlush(request);
+            stageMetadata.put("nextStageOrder", following);
             auditService.record(
                     override ? "LEAVE_APPROVAL_OVERRIDDEN" : "LEAVE_APPROVAL_STAGE_APPROVED",
                     "LEAVE_REQUEST",
                     saved.getLeaveRequestId(),
-                    Map.of("stageOrder", order,
-                            "stageName", actionable.getStageName(),
-                            "nextStageOrder", following,
-                            "override", override));
-            return new WorkflowOutcome(detail(saved, employee, type, principal), null);
+                    stageMetadata);
+            return new WorkflowOutcome(detail(saved, employee, type, principal), null,
+                    delegatedFrom);
         }
-        return new WorkflowOutcome(null, action);
+        return new WorkflowOutcome(null, action, delegatedFrom);
     }
 
     private record WorkflowOutcome(
             LeaveRequestDetailResponse detail,
-            LeaveApproval pendingFinalApproval) {
+            LeaveApproval pendingFinalApproval,
+            UUID delegatorEmployeeId) {
     }
 
     private boolean escalateDueStages(
@@ -764,7 +1143,8 @@ public class LeaveRequestService {
             if (isStageApproved(stage, actions)) {
                 continue;
             }
-            if (actorMatches(stage, employee, principal)) {
+            if (actorMatches(stage, employee, principal)
+                    || delegatedFrom(stage, employee, principal) != null) {
                 return stage;
             }
             // README §5.3: TENANT_ADMIN and HR_ADMIN can act on any tenant HR
@@ -905,6 +1285,27 @@ public class LeaveRequestService {
         };
     }
 
+    private UUID actorEmployeeId(AuthenticatedUser principal) {
+        if (principal == null) {
+            return null;
+        }
+        return employeeRepository.findActiveByTenantUserId(principal.userId())
+                .or(() -> employeeRepository.findActiveByOfficialEmail(principal.email()))
+                .map(Employee::getEmployeeId)
+                .orElse(null);
+    }
+
+    private UUID delegatedFrom(
+            LeaveApprovalStage stage, Employee employee, AuthenticatedUser principal) {
+        UUID actorEmployeeId = actorEmployeeId(principal);
+        if (actorEmployeeId == null) {
+            return null;
+        }
+        return delegationService.delegatorForStage(
+                stage, employee, actorEmployeeId,
+                workingDayService.tenantToday(employee.getTenantId()));
+    }
+
     private UUID employeeDesignation(UUID employeeId) {
         return employeeRepository.findActiveById(employeeId)
                 .map(Employee::getDesignationId)
@@ -1009,8 +1410,9 @@ public class LeaveRequestService {
         if (halfDay && !policy.isHalfDayAllowed()) {
             throw LeaveValidation.halfDayNotAllowed();
         }
-        List<LocalDate> workingDates = workingDayService.workingDates(
-                tenantId, employee, startDate, endDate);
+        List<LocalDate> workingDates = workingDayService.leaveDates(
+                tenantId, employee, startDate, endDate,
+                policy.isSandwichRuleEnabled() && !halfDay);
         if (workingDates.isEmpty()) {
             throw LeaveValidation.noWorkingDays();
         }
@@ -1136,7 +1538,8 @@ public class LeaveRequestService {
                 && principal != null
                 && !isSelf(employee, principal)
                 && (isHrApprover(principal)
-                        || actorMatches(stage, employee, principal));
+                        || actorMatches(stage, employee, principal)
+                        || delegatedFrom(stage, employee, principal) != null);
         return LeaveMapper.toResponse(
                 request,
                 employee,

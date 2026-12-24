@@ -85,4 +85,10 @@ public class ScheduledJobTrigger {
         log.info("Triggering scheduled job {}", JobRun.DOCUMENT_EXPIRY_ALERTS);
         runner.runForAllTenants(JobRun.DOCUMENT_EXPIRY_ALERTS);
     }
+
+    @Scheduled(cron = "${app.scheduler.leave-escalation-cron:0 */30 * * * *}")
+    public void leaveEscalationScan() {
+        log.info("Triggering scheduled job {}", JobRun.LEAVE_ESCALATION_SCAN);
+        runner.runForAllTenants(JobRun.LEAVE_ESCALATION_SCAN);
+    }
 }

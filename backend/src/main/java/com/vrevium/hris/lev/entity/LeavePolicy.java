@@ -63,6 +63,9 @@ public class LeavePolicy extends BaseTenantEntity {
     @Column(name = "requires_hr_final_approval", nullable = false)
     private boolean requiresHrFinalApproval;
 
+    @Column(name = "sandwich_rule_enabled", nullable = false)
+    private boolean sandwichRuleEnabled;
+
     @Column(name = "applicable_work_location_id")
     private UUID applicableWorkLocationId;
 
@@ -109,7 +112,8 @@ public class LeavePolicy extends BaseTenantEntity {
             UUID actorId,
             UUID applicableEmployeeCategoryId,
             UUID applicableEstablishmentTypeId,
-            String applicableState) {
+            String applicableState,
+            boolean sandwichRuleEnabled) {
         this.leavePolicyId = UUID.randomUUID();
         initializeCommon(tenantId, actorId);
         this.leaveTypeId = leaveTypeId;
@@ -129,7 +133,8 @@ public class LeavePolicy extends BaseTenantEntity {
                 effectiveTo,
                 applicableEmployeeCategoryId,
                 applicableEstablishmentTypeId,
-                applicableState);
+                applicableState,
+                sandwichRuleEnabled);
     }
 
     public void update(
@@ -150,7 +155,8 @@ public class LeavePolicy extends BaseTenantEntity {
             UUID actorId,
             UUID applicableEmployeeCategoryId,
             UUID applicableEstablishmentTypeId,
-            String applicableState) {
+            String applicableState,
+            boolean sandwichRuleEnabled) {
         this.leaveCategoryId = leaveCategoryId;
         apply(
                 annualEntitlementDays,
@@ -167,7 +173,8 @@ public class LeavePolicy extends BaseTenantEntity {
                 effectiveTo,
                 applicableEmployeeCategoryId,
                 applicableEstablishmentTypeId,
-                applicableState);
+                applicableState,
+                sandwichRuleEnabled);
         changeActive(active, actorId);
     }
 
@@ -186,7 +193,8 @@ public class LeavePolicy extends BaseTenantEntity {
             LocalDate effectiveTo,
             UUID applicableEmployeeCategoryId,
             UUID applicableEstablishmentTypeId,
-            String applicableState) {
+            String applicableState,
+            boolean sandwichRuleEnabled) {
         this.annualEntitlementDays = annualEntitlementDays;
         this.accrualFrequency = accrualFrequency;
         this.carryForwardEnabled = carryForwardEnabled;
@@ -196,6 +204,7 @@ public class LeavePolicy extends BaseTenantEntity {
         this.allowsNegativeBalance = allowsNegativeBalance;
         this.requiresManagerApproval = requiresManagerApproval;
         this.requiresHrFinalApproval = requiresHrFinalApproval;
+        this.sandwichRuleEnabled = sandwichRuleEnabled;
         this.applicableWorkLocationId = applicableWorkLocationId;
         this.applicableEmployeeCategoryId = applicableEmployeeCategoryId;
         this.applicableEstablishmentTypeId = applicableEstablishmentTypeId;
@@ -268,6 +277,10 @@ public class LeavePolicy extends BaseTenantEntity {
 
     public boolean isRequiresHrFinalApproval() {
         return requiresHrFinalApproval;
+    }
+
+    public boolean isSandwichRuleEnabled() {
+        return sandwichRuleEnabled;
     }
 
     public UUID getApplicableWorkLocationId() {

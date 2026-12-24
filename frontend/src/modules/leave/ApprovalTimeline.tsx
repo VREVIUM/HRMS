@@ -6,6 +6,7 @@ const ACTION_LABELS: Record<LeaveApproval['action'], string> = {
   OVERRIDE: 'Override approved',
   REJECTED: 'Rejected',
   CANCELLED: 'Cancelled',
+  ESCALATED: 'Escalated',
 }
 
 /** WF-SHELL-002: shows each recorded approval action, actor, time, and remark. */

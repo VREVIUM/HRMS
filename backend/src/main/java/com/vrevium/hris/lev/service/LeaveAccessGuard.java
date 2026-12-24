@@ -4,6 +4,7 @@ import com.vrevium.hris.emp.entity.Employee;
 import com.vrevium.hris.emp.repository.EmployeeRepository;
 import com.vrevium.hris.exception.BusinessException;
 import com.vrevium.hris.lev.config.LeaveProperties;
+import com.vrevium.hris.lev.repository.LeaveApprovalDelegationRepository;
 import com.vrevium.hris.lev.validation.LeaveValidation;
 import com.vrevium.hris.org.service.TeamLeadLookup;
 import com.vrevium.hris.security.AuthenticatedUser;
@@ -13,6 +14,7 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
@@ -45,12 +47,15 @@ public class LeaveAccessGuard {
     private final EmployeeRepository employeeRepository;
     private final LeaveProperties properties;
     private final TeamLeadLookup teamLeadLookup;
+    private final LeaveApprovalDelegationRepository delegationRepository;
 
     public LeaveAccessGuard(EmployeeRepository employeeRepository, LeaveProperties properties,
-                            TeamLeadLookup teamLeadLookup) {
+                            TeamLeadLookup teamLeadLookup,
+                            LeaveApprovalDelegationRepository delegationRepository) {
         this.employeeRepository = employeeRepository;
         this.properties = properties;
         this.teamLeadLookup = teamLeadLookup;
+        this.delegationRepository = delegationRepository;
     }
 
     public Employee requireSelf(AuthenticatedUser principal) {
@@ -69,6 +74,9 @@ public class LeaveAccessGuard {
             return;
         }
         if (hasAuthority(REQUEST_TEAM_READ) && isManagedBy(target, principal)) {
+            return;
+        }
+        if (hasAuthority(REQUEST_APPROVE) && isActiveDelegate(principal)) {
             return;
         }
         throw forbidden("You do not have permission to view this employee's leave requests");
@@ -93,6 +101,9 @@ public class LeaveAccessGuard {
             return;
         }
         if (hasAuthority(REQUEST_TEAM_READ) && isManagedBy(target, principal)) {
+            return;
+        }
+        if (isActiveDelegate(principal)) {
             return;
         }
         throw forbidden("You do not have permission to review this employee's leave request");
@@ -164,6 +175,15 @@ public class LeaveAccessGuard {
         return findSelf(principal)
                 .map(self -> self.getEmployeeId().equals(target.getEmployeeId()))
                 .orElse(false);
+    }
+
+    private boolean isActiveDelegate(AuthenticatedUser principal) {
+        Employee self = findSelf(principal).orElse(null);
+        if (self == null) {
+            return false;
+        }
+        return !delegationRepository.findActiveForDelegate(
+                self.getEmployeeId(), LocalDate.now()).isEmpty();
     }
 
     private boolean isManagedBy(Employee target, AuthenticatedUser principal) {

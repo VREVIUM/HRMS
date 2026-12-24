@@ -104,12 +104,18 @@ describe('LeaveApprovalsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     authState.permissions = ['LEAVE_REQUEST_APPROVE']
-    vi.mocked(api.get).mockResolvedValue({
-      data: pageResponse([pendingRequest]),
-    } as AxiosResponse)
+    vi.mocked(api.get).mockImplementation((url) => {
+      if (url === '/leave/delegations') {
+        return Promise.resolve({ data: [] } as AxiosResponse)
+      }
+      return Promise.resolve({
+        data: pageResponse([pendingRequest]),
+      } as AxiosResponse)
+    })
     vi.mocked(api.post).mockResolvedValue({
       data: { request: pendingRequest, approvals: [] },
     } as AxiosResponse)
+    vi.mocked(api.delete).mockResolvedValue({ data: undefined } as AxiosResponse)
   })
 
   it('lists pending requests for review', async () => {
@@ -174,6 +180,46 @@ describe('LeaveApprovalsPage', () => {
     expect(
       await screen.findByText('Attendance period is locked.')
     ).toBeInTheDocument()
+  })
+
+  it('creates and lists an approval delegation', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.get).mockImplementation((url) => {
+      if (url === '/employees/search') {
+        return Promise.resolve({
+          data: [{ employeeId: 'employee-2', employeeCode: 'EMP-002', firstName: 'Dana', lastName: 'Delegate' }],
+        } as AxiosResponse)
+      }
+      if (url === '/leave/delegations') {
+        return Promise.resolve({
+          data: [
+            {
+              delegationId: 'del-1',
+              delegatorEmployeeId: 'employee-1',
+              delegatorName: 'Mira Manager',
+              delegateEmployeeId: 'employee-2',
+              delegateName: 'Dana Delegate',
+              permission: 'LEAVE_REQUEST_APPROVE',
+              startDate: '2026-02-01',
+              endDate: '2026-02-05',
+              reason: 'Vacation',
+              active: true,
+              createdAt: '2026-01-30T09:00:00Z',
+            },
+          ],
+        } as AxiosResponse)
+      }
+      return Promise.resolve({
+        data: pageResponse([pendingRequest]),
+      } as AxiosResponse)
+    })
+    renderPage()
+
+    expect(await screen.findByText('Dana Delegate')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Revoke' }))
+    await waitFor(() =>
+      expect(api.delete).toHaveBeenCalledWith('/leave/delegations/del-1')
+    )
   })
 
   it('denies users without approval permission', async () => {

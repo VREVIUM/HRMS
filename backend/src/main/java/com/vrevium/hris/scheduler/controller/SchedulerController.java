@@ -42,29 +42,32 @@ public class SchedulerController {
             JobRun.OVERTIME_CALCULATION,
             JobRun.MISSING_PUNCH_DETECTION,
             JobRun.NOTIFICATION_RETRY,
-            JobRun.DOCUMENT_EXPIRY_ALERTS);
-
-    private static final Map<String, String> JOB_DESCRIPTIONS = Map.of(
-            JobRun.AUTO_ABSENT_MARKER,
-            "Marks overdue unmarked working days absent.",
-            JobRun.LEAVE_ACCRUAL,
-            "Adds the monthly leave entitlement to employee ledgers.",
-            JobRun.AUDIT_RETENTION,
-            "Deletes audit events older than the retention window.",
-            JobRun.DATA_RETENTION,
-            "Applies configured data-category retention (dry-run by default).",
-            JobRun.BREACH_DEADLINE_REMINDER,
-            "Reminds security contacts of breach notification deadlines within 24 hours.",
-            JobRun.LEAVE_CARRY_FORWARD,
-            "Carries forward or lapses unused leave at leave-year start.",
-            JobRun.OVERTIME_CALCULATION,
-            "Calculates overtime and comp-off credits from attendance.",
-            JobRun.MISSING_PUNCH_DETECTION,
-            "Flags completed shifts with a missing punch.",
-            JobRun.NOTIFICATION_RETRY,
-            "Retries failed workflow email outbox rows.",
             JobRun.DOCUMENT_EXPIRY_ALERTS,
-            "Sends alerts for employee documents that are expiring or expired.");
+            JobRun.LEAVE_ESCALATION_SCAN);
+
+    private static final Map<String, String> JOB_DESCRIPTIONS = Map.ofEntries(
+            Map.entry(JobRun.AUTO_ABSENT_MARKER,
+                    "Marks overdue unmarked working days absent."),
+            Map.entry(JobRun.LEAVE_ACCRUAL,
+                    "Adds the monthly leave entitlement to employee ledgers."),
+            Map.entry(JobRun.AUDIT_RETENTION,
+                    "Deletes audit events older than the retention window."),
+            Map.entry(JobRun.DATA_RETENTION,
+                    "Applies configured data-category retention (dry-run by default)."),
+            Map.entry(JobRun.BREACH_DEADLINE_REMINDER,
+                    "Reminds security contacts of breach notification deadlines within 24 hours."),
+            Map.entry(JobRun.LEAVE_CARRY_FORWARD,
+                    "Carries forward or lapses unused leave at leave-year start."),
+            Map.entry(JobRun.OVERTIME_CALCULATION,
+                    "Calculates overtime and comp-off credits from attendance."),
+            Map.entry(JobRun.MISSING_PUNCH_DETECTION,
+                    "Flags completed shifts with a missing punch."),
+            Map.entry(JobRun.NOTIFICATION_RETRY,
+                    "Retries failed workflow email outbox rows."),
+            Map.entry(JobRun.DOCUMENT_EXPIRY_ALERTS,
+                    "Sends alerts for employee documents that are expiring or expired."),
+            Map.entry(JobRun.LEAVE_ESCALATION_SCAN,
+                    "Escalates overdue leave approval stages and auto-approves configured stages."));
 
     private final TenantJobRunner runner;
     private final JobRunRepository jobRunRepository;
@@ -118,6 +121,7 @@ public class SchedulerController {
                     schedulerProperties.getMissingPunchDetectionCron();
             case JobRun.NOTIFICATION_RETRY -> schedulerProperties.getNotificationRetryCron();
             case JobRun.DOCUMENT_EXPIRY_ALERTS -> schedulerProperties.getDocumentExpiryCron();
+            case JobRun.LEAVE_ESCALATION_SCAN -> schedulerProperties.getLeaveEscalationCron();
             default -> "";
         };
     }
