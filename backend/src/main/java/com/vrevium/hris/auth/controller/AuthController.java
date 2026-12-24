@@ -1,6 +1,7 @@
 package com.vrevium.hris.auth.controller;
 
 import com.vrevium.hris.auth.dto.AdminMfaResetRequest;
+import com.vrevium.hris.auth.dto.AuthSessionResponse;
 import com.vrevium.hris.auth.dto.ChangePasswordRequest;
 import com.vrevium.hris.auth.dto.ForgotPasswordRequest;
 import com.vrevium.hris.auth.dto.LoginRequest;
@@ -33,7 +34,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -41,6 +44,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Duration;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -164,6 +168,34 @@ public class AuthController {
     @GetMapping("/me")
     public MeResponse me(@AuthenticationPrincipal AuthenticatedUser principal) {
         return authService.me(principal);
+    }
+
+    @GetMapping("/sessions")
+    @PreAuthorize("isAuthenticated()")
+    public List<AuthSessionResponse> sessions(
+            @CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return authService.listSessions(principal, refreshToken);
+    }
+
+    @DeleteMapping("/sessions/{sessionId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("isAuthenticated()")
+    public void revokeSession(
+            @PathVariable java.util.UUID sessionId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        authService.revokeSession(sessionId, principal);
+    }
+
+    @PostMapping("/sessions/revoke-all")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<Void> revokeAllSessions(
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            HttpServletRequest httpRequest) {
+        String rawRefreshToken = authService.revokeAllSessions(principal, httpRequest);
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, refreshCookie(rawRefreshToken).toString())
+                .build();
     }
 
     @PostMapping("/verify-email")

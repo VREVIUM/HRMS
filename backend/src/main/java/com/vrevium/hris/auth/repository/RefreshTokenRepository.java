@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -32,4 +33,10 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
             @Param("tenantId") UUID tenantId,
             @Param("tenantUserId") UUID tenantUserId,
             @Param("now") Instant now);
+
+    List<RefreshToken> findByTenantIdAndTenantUserIdAndRevokedAtIsNullAndReplacedByIsNullAndExpiresAtAfterOrderByIssuedAtDesc(
+            UUID tenantId, UUID tenantUserId, Instant now);
+
+    Optional<RefreshToken> findByRefreshTokenIdAndTenantIdAndTenantUserId(
+            UUID refreshTokenId, UUID tenantId, UUID tenantUserId);
 }

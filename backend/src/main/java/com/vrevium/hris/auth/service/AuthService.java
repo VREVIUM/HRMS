@@ -1,6 +1,7 @@
 package com.vrevium.hris.auth.service;
 
 import com.vrevium.hris.audit.service.AuditService;
+import com.vrevium.hris.auth.dto.AuthSessionResponse;
 import com.vrevium.hris.auth.dto.ChangePasswordRequest;
 import com.vrevium.hris.auth.dto.LoginRequest;
 import com.vrevium.hris.auth.dto.LoginResponse;
@@ -362,7 +363,15 @@ public class AuthService {
                 .findRefreshToken(tokenHash)
                 .orElseThrow(InvalidRefreshTokenException::new);
 
+        if (lookup.replacedBy() != null
+                && lookup.replacedBy().equals(lookup.refreshTokenId())) {
+            // Explicitly revoked on its own (session list): fail with 401 but
+            // do not revoke the user's other active sessions.
+            throw new InvalidRefreshTokenException();
+        }
         if (lookup.revokedAt() != null || lookup.replacedBy() != null) {
+            // A rotated-away, logged-out or password-reset token is reuse/theft
+            // evidence: revoke every session for the account.
             revokeAllInTenant(lookup.tenantId(), lookup.tenantUserId());
             throw new InvalidRefreshTokenException();
         }
@@ -532,6 +541,84 @@ public class AuthService {
                     principal.userId());
         }
         return result;
+    }
+
+    /** GAP-M1-04: list the signed-in user's active sessions. */
+    public List<AuthSessionResponse> listSessions(
+            AuthenticatedUser principal, String rawRefreshCookie) {
+        if (principal == null || principal.tenantId() == null) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "FORBIDDEN",
+                    "Only tenant users have session lists");
+        }
+        UUID tenantId = principal.tenantId();
+        UUID userId = principal.userId();
+        String currentHash = rawRefreshCookie == null || rawRefreshCookie.isBlank()
+                ? null : TokenHasher.sha256Hex(rawRefreshCookie);
+        return transactionCallback.executeInTenant(tenantId, () ->
+                refreshTokenRepository
+                        .findByTenantIdAndTenantUserIdAndRevokedAtIsNullAndReplacedByIsNullAndExpiresAtAfterOrderByIssuedAtDesc(
+                                tenantId, userId, Instant.now())
+                        .stream()
+                        .map(token -> new AuthSessionResponse(
+                                token.getRefreshTokenId(),
+                                token.getUserAgent(),
+                                token.getIpAddress(),
+                                token.getIssuedAt(),
+                                token.getExpiresAt(),
+                                currentHash != null && currentHash.equals(token.getTokenHash())))
+                        .toList());
+    }
+
+    /** GAP-M1-04: revoke one active session owned by the signed-in user. */
+    public void revokeSession(UUID sessionId, AuthenticatedUser principal) {
+        if (principal == null || principal.tenantId() == null) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "FORBIDDEN",
+                    "Only tenant users can revoke sessions");
+        }
+        UUID tenantId = principal.tenantId();
+        UUID userId = principal.userId();
+        transactionCallback.executeInTenant(tenantId, () -> {
+            RefreshToken token = refreshTokenRepository
+                    .findByRefreshTokenIdAndTenantIdAndTenantUserId(sessionId, tenantId, userId)
+                    .orElseThrow(() -> new BusinessException(
+                            HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "Session was not found"));
+            if (token.getRevokedAt() != null || token.getReplacedBy() != null
+                    || !token.getExpiresAt().isAfter(Instant.now())) {
+                throw new BusinessException(
+                        HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "Session was not found");
+            }
+            token.revoke(sessionId);
+            refreshTokenRepository.saveAndFlush(token);
+            auditService.record("AUTH_SESSION_REVOKED", "AUTH_SESSION", sessionId,
+                    authMetadata("REVOKE_SESSION", null));
+            return null;
+        });
+    }
+
+    /** GAP-M1-04: revoke every other session and issue a fresh token for this one. */
+    public String revokeAllSessions(
+            AuthenticatedUser principal, HttpServletRequest httpRequest) {
+        if (principal == null || principal.tenantId() == null) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "FORBIDDEN",
+                    "Only tenant users can revoke sessions");
+        }
+        UUID tenantId = principal.tenantId();
+        UUID userId = principal.userId();
+        String ipAddress = clientIp(httpRequest);
+        String userAgent = truncate(httpRequest.getHeader("User-Agent"), 500);
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Instant now = Instant.now();
+            refreshTokenRepository.revokeAllForUser(tenantId, userId, now);
+            String rawRefreshToken = jwtService.issueRefreshTokenRaw();
+            RefreshToken refreshed = new RefreshToken(
+                    tenantId, userId, TokenHasher.sha256Hex(rawRefreshToken), now,
+                    now.plus(jwtProperties.getRefreshTtlDays(), ChronoUnit.DAYS),
+                    userAgent, ipAddress);
+            refreshTokenRepository.saveAndFlush(refreshed);
+            auditService.record("AUTH_SESSION_REVOKED", "AUTH_SESSION", userId,
+                    authMetadata("REVOKE_ALL_SESSIONS", null));
+            return rawRefreshToken;
+        });
     }
 
     public MeResponse me(AuthenticatedUser principal) {

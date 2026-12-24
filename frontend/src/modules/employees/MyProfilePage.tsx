@@ -11,6 +11,7 @@ import { EmployeeSubresources } from './EmployeeSubresources'
 import { Card } from '../../components/ui/Card'
 import { PersonalDataExportPanel } from '../privacy/PersonalDataExportPanel'
 import { ChangePasswordDialog } from '../auth/ChangePasswordDialog'
+import { SessionsSection } from '../auth/SessionsSection'
 import { ChangeRequestDialog } from './ChangeRequestDialog'
 import { EmployeeOnboardingPanel } from '../onboarding/EmployeeOnboardingPanel'
 import { EmployeeLettersPanel } from '../letters/EmployeeLettersPanel'
@@ -76,6 +77,8 @@ export function MyProfilePage() {
         />
 
         <PersonalDataExportPanel />
+
+        {user?.tenantId && <SessionsSection />}
 
         {profileQuery.isLoading && (
           <Card className="p-6 text-text-secondary" padded={false}>
