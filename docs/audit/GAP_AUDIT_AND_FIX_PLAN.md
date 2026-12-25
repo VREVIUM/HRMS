@@ -1640,3 +1640,146 @@ CHECK allowlist scan across all 110 migrations present at the fix commit (V1-V10
 | V107 | `ck_audit_events_action` | none | Unchanged: 176 -> 176. |
 | V108 | `ck_audit_events_action` | none (`EMPLOYEE_BULK_UPDATED`, `EMPLOYEE_IMPORT_COMPLETED`, `EMPLOYEE_IMPORT_STARTED` gained) | Unchanged: 176 -> 179. |
 | V20, V23, V30, V40, V55.1, V60, V67, V70, V74, V80, V81, V85, V86, V88, V90, V91, V93, V94, V97, V99 | All other rebuilt named CHECK constraints | none | Gain-only or same expression (V40 currency regex); no disappearing values. |
+
+## 10. Re-verification
+
+Independent re-verification of branch `fix/gap-remediation` against base `eb41fb7` (2026-12-25). Method: read §9, inspected code, wrote failing tests first, fixed defects, then ran the full gate from clean disposable databases on ports 8081/5174/55432. The dev stack on ports 8080/5173/5432 was not stopped, modified or tested against.
+
+Verdict values: `CONFIRMED` (re-checked against code/tests and observed), `FIXED NOW` (defect found and fixed in this pass), `PARTIAL` (automated suites pass, but the full UI→API→service→database trace was not repeated), `FAILED`, `NOT VERIFIED`, `BLOCKED` (needs a person).
+
+### 10.1 Counts by verdict
+
+| Verdict | Count |
+|---|---|
+| FIXED NOW | 8 |
+| CONFIRMED | 17 (4 DONE gaps + 13 DEFERRED/DECIDED unchanged) |
+| PARTIAL | 41 |
+| FAILED | 0 |
+| NOT VERIFIED | 0 (see limitations in 10.4) |
+| BLOCKED | 3 |
+| **Total gap rows** | **69** |
+
+### 10.2 Defects found and fixed
+
+| Severity | Gap | Defect | Fix | Commit |
+|---|---|---|---|---|
+| High | GAP-M9-03 | Scheduled reports built a synthetic scheduler principal with all report permissions, ignored saved filters at run time, failed the whole run when one recipient was deactivated, and sent creator-scoped data to every recipient. | `ScheduledReportService` reloads the creator at send time (inactive/unpermitted creator → `FAILED` and `CREATOR_UNAVAILABLE` audit, no send), renders per active permitted recipient with that recipient's own scope, applies parsed saved filters and skips inactive/unpermitted recipients with counts. `ScheduledReportAccessIT` added. | `7821c80` |
+| High | GAP-M8-05 | Global search used over-permissive gates (`EMPLOYEE_WRITE`, `ATTENDANCE_WRITE/REVIEW`, `SHIFT_ASSIGNMENT_READ` for swaps), missed self-read gates, and omitted led-team members from manager scope. | `GlobalSearchService` gates now match list permissions (employee READ/TEAM/SELF, leave READ/TEAM/APPROVE/SELF_READ, regularization READ/REVIEW/self, overtime `ATTENDANCE_READ`, shift swap REVIEW tenant-wide/CREATE self) and manager scope includes led-team members. Parity test `searchNeverReturnsRowsListEndpointsWouldDeny` added to `GlobalSearchIT`. | `d37e149` |
+| Medium | GAP-M5-01 | `IpAllowlist` resolved hostnames (e.g. `localhost`) and did not handle IPv4-mapped IPv6; `ClientIpResolver` did not canonicalise IPv6 trusted-proxy hops. | `IpAllowlist` accepts numeric literals only and normalises IPv4-mapped IPv6; `ClientIpResolver` canonicalises trusted proxies and hops. `IpAllowlistTest` (2) and `ClientIpResolverTest` (3) added. | `7424696` |
+| Medium | GAP-M10-02, M10-03, M10-04, M2-04 | Personal-data export, erasure, retention and tenant offboarding missed data added after `a3cd76b`: `sys_files` EMPLOYEE_PHOTO rows/blobs, `att_optional_holiday_selections`, `notif_preferences`, `auth_refresh_tokens`, `lev_leave_ledger` notes/remarks, `sys_report_schedules`. No guard test existed for new personal-data tables. | Export adds sections `leaveLedger`, `optionalHolidaySelections`, `photoFiles`, `notificationPreferences`, `sessions`, `reportSchedules`; erasure anonymises/physical-deletes and reports counts for all six; retention purges photo files, optional selections and document files/blobs; offboarding archive includes `reportSchedules`. `PersonalDataClassificationTest` fails when a new table is not classified; `PersonalDataExportIT`/`DataErasureIT` extended with seeded rows and assertions. | `f9faf33` |
+| Low | GAP-M3-01 | Organization Profile logo file input caused horizontal scroll at 375 px (390 px width). | Added width/min-width constraints to the upload control in `OrgProfilePage.tsx`. | `937857b` |
+| Info | — | `GAP-M11-05` §9 row still shows commit `pending`; the API deviations documentation and contract script comment are on the branch and the contract script passes. | Recorded here (no code change). | — |
+
+Priority check 2 (custom roles): inspected `TenantRoleService`/`TenantUserRoleController`; create, update, permission update and assignment all enforce the caller's permission ceiling, system roles are immutable, and `TenantRoleAdminIT` passed in the full suite. Self-assignment and changing a held role cannot exceed the ceiling; no escalation path found.
+
+Priority check 9 (upgrade): `V83UpgradeIT` seeds a tenant, user and employee at V83 and migrates to V127 with zero failed Flyway history rows and intact data; `EmptyUpgradeIT` migrates an empty database to V127 with zero failed rows. Commit `55921fd`.
+
+### 10.3 Gap rows
+
+| Gap | Verdict | Evidence | Commit |
+|---|---|---|---|
+| GAP-M1-01 | PARTIAL | Full backend suite passed (`MfaLoginIT`, `AuthFlowIT`, `RateLimitFilterTest`); deep trace not repeated | existing branch commits |
+| GAP-M1-02 | CONFIRMED | Still DEFERRED; no SSO code added | — |
+| GAP-M1-03 | PARTIAL | Full backend/frontend suites passed (`AuthFlowIT`, `ChangePasswordDialog.test.tsx`); deep trace not repeated | existing branch commits |
+| GAP-M1-04 | PARTIAL | Full suites passed (`AuthSessionsIT`, `SessionsSection.test.tsx`); deep trace not repeated | existing branch commits |
+| GAP-M1-05 | CONFIRMED | `TenantRoleService` ceiling/immutability inspected; `TenantRoleAdminIT` passed in full suite; tenant isolation and audit events confirmed in test | existing branch commits |
+| GAP-M1-06 | PARTIAL | Full suites passed (`RateLimitFilterTest`, `AuthRateLimitIT`); deep trace not repeated | existing branch commits |
+| GAP-M2-01 | PARTIAL | Full suite passed (`TenantSuspendIT`, `AuthFlowIT`); deep trace not repeated | existing branch commits |
+| GAP-M2-02 | PARTIAL | Full suite passed (`SubscriptionPlanChangeIT`); deep trace not repeated | existing branch commits |
+| GAP-M2-03 | PARTIAL | Full suite passed; inactive feature mappings not re-inspected | existing branch commits |
+| GAP-M2-04 | FIXED NOW | Offboarding archive now includes `sys_report_schedules`; `TenantOffboardingIT` passed in full suite and targeted rerun; export/erasure/retention gaps closed under `f9faf33` | `f9faf33` |
+| GAP-M2-05 | CONFIRMED | Still DEFERRED; no invoicing code added | — |
+| GAP-M3-01 | FIXED NOW | `OrgProfileLogoIT` passed in full suite; mobile overflow at 375 px found in enhancement pass and fixed; screenshot re-check shows no overflow | `937857b` |
+| GAP-M3-02 | CONFIRMED | Still DEFERRED; no multi-entity code added | — |
+| GAP-M3-03 | PARTIAL | Full suite passed (`CustomFieldsIT`); export/erasure values re-covered by `PersonalDataExportIT`/`DataErasureIT` | `f9faf33` |
+| GAP-M3-04 | PARTIAL | Full suite passed (`HolidayCalendarIT`, `HolidaysPage.test.tsx`); deep trace not repeated | existing branch commits |
+| GAP-M3-05 | CONFIRMED | Still DECIDED; README scope amendment present and owner-approved | `058858a` |
+| GAP-M4-01 | PARTIAL | Full suite passed (`EmployeeBulkImportIT`, `EmployeeImportParserTest`); deep trace not repeated | existing branch commits |
+| GAP-M4-02 | PARTIAL | Full suite passed (`EmployeeDocumentFileIT`); retention/erasure file handling now covered by new tests | `f9faf33` |
+| GAP-M4-03 | PARTIAL | Full suite passed (`EmployeePhotoIT`); erasure/retention/export photo coverage now tested | `f9faf33` |
+| GAP-M4-04 | PARTIAL | Full suite passed (`OnboardingChecklistIT`); deep trace not repeated | existing branch commits |
+| GAP-M4-05 | PARTIAL | Full suite passed (`EmployeeChangeRequestIT`); deep trace not repeated | existing branch commits |
+| GAP-M4-06 | PARTIAL | Full suite passed (`LetterTemplateIT`); deep trace not repeated | existing branch commits |
+| GAP-M4-07 | PARTIAL | Full suite passed (`EmployeeDocumentIT`); deep trace not repeated | existing branch commits |
+| GAP-M4-08 | PARTIAL | Full suite passed (`EmployeeLifecycleIT`, `OrgCoreHrIT`); deep trace not repeated | existing branch commits |
+| GAP-M4-09 | CONFIRMED | Still DEFERRED; README scope amendment noted, no payroll code added | — |
+| GAP-M4-10 | CONFIRMED | Still DECIDED; README scope amendment present and owner-approved | `058858a` |
+| GAP-M5-01 | FIXED NOW | Hostname resolution and IPv6 normalisation defects fixed; `IpAllowlistTest`/`ClientIpResolverTest` pass; `AttendanceIpRestrictionIT` passed in full suite | `7424696` |
+| GAP-M5-02 | PARTIAL | Full suite passed (`AttendanceMusterIT`, `ExportServiceTest`, `MusterRollPage.test.tsx`); deep trace not repeated | existing branch commits |
+| GAP-M5-03 | CONFIRMED | Still DEFERRED; no split-attendance code added | — |
+| GAP-M5-04 | CONFIRMED | Still DEFERRED; no excluded feature added | — |
+| GAP-M6-01 | PARTIAL | Full suite passed (`LabourCodeConfigIT`); deep trace not repeated | existing branch commits |
+| GAP-M6-02 | PARTIAL | Full suite passed (`LeaveSandwichRuleIT`); deep trace not repeated | existing branch commits |
+| GAP-M6-03 | PARTIAL | Full suite passed (`OptionalHolidayIT`); new privacy tests exercise select/export/erasure/retention | existing branch commits |
+| GAP-M6-04 | PARTIAL | Full suite passed (`ApprovalDelegationIT`); deep trace not repeated | existing branch commits |
+| GAP-M6-05 | PARTIAL | Full suite passed (`LeaveApprovedCancellationIT`); deep trace not repeated | existing branch commits |
+| GAP-M6-06 | PARTIAL | Full suite passed (`LeaveEscalationJobIT`, `SchedulerTenantIsolationIT`); deep trace not repeated | existing branch commits |
+| GAP-M6-07 | PARTIAL | Full suite and frontend tests passed; UI/API decision not re-inspected line by line | existing branch commits |
+| GAP-M6-08 | PARTIAL | Full suite passed (`CompOffAdjustmentIT`); deep trace not repeated | existing branch commits |
+| GAP-M6-09 | PARTIAL | Full suite passed (`Phase13WorkflowIT`, `LeaveWorkflowVersioningIT`); deep trace not repeated | existing branch commits |
+| GAP-M6-10 | PARTIAL | Full suite passed (`LabourCodeConfigIT`, `LabourCodeSettingsPage.test.tsx`); domain validation still needs an owner/labour-law expert | existing branch commits |
+| GAP-M7-01 | PARTIAL | Full suite passed (`ShiftRosterIT`); manager roster 403 noise noted as suggestion | existing branch commits |
+| GAP-M7-02 | CONFIRMED | Still DEFERRED; no split-shift code added | — |
+| GAP-M7-03 | PARTIAL | Full suite passed (`EmployeeLifecycleShiftIT`); deep trace not repeated | existing branch commits |
+| GAP-M8-01 | PARTIAL | Full suite passed (`NotificationCoverageIT`); deep trace not repeated | existing branch commits |
+| GAP-M8-02 | PARTIAL | Full suite passed (`ApprovalInboxIT`); deep trace not repeated | existing branch commits |
+| GAP-M8-03 | PARTIAL | Full suite passed (`NotificationPreferencesIT`); preferences now exported/erased by new tests | `f9faf33` |
+| GAP-M8-04 | CONFIRMED | Still DEFERRED; no noticeboard code added | — |
+| GAP-M8-05 | FIXED NOW | Permission gates and team scope fixed; `GlobalSearchIT` (2 tests incl. parity test) passes | `d37e149` |
+| GAP-M9-01 | PARTIAL | Full suite passed (`ReportsIT`, `ReportExportIT`); deep trace not repeated | existing branch commits |
+| GAP-M9-02 | PARTIAL | Full suite passed (`AuditAccessGuardIT`); deep trace not repeated | existing branch commits |
+| GAP-M9-03 | FIXED NOW | Send-time creator/recipient permission and active checks, recipient scope and saved filters fixed; `ScheduledReportIT` and `ScheduledReportAccessIT` pass | `7821c80` |
+| GAP-M9-04 | CONFIRMED | Still DEFERRED; no excluded feature added | — |
+| GAP-M10-01 | PARTIAL | Full suite passed (`PrivacyNoticeConsentIT`); legal notice text still placeholder per owner decision | existing branch commits |
+| GAP-M10-02 | FIXED NOW | Export covers six missing sources; `PersonalDataExportIT` (2 tests, extended assertions) passes | `f9faf33` |
+| GAP-M10-03 | FIXED NOW | Erasure anonymises photos, selections, preferences, sessions, ledger notes and schedule recipients; `DataErasureIT` (2 tests, extended assertions) passes | `f9faf33` |
+| GAP-M10-04 | FIXED NOW | Retention purges photo files, optional selections and document files/blobs; `DataRetentionIT` passes; classification guard passes | `f9faf33` |
+| GAP-M10-05 | PARTIAL | Full suite passed (`BreachRegisterIT`); legal sign-off remains an owner action | existing branch commits |
+| GAP-M10-06 | PARTIAL | Full suite passed (`AuditAccessGuardIT`); deep trace not repeated | existing branch commits |
+| GAP-M10-07 | PARTIAL | Full suite passed (`AuditRetentionIT`); deep trace not repeated | existing branch commits |
+| GAP-M10-08 | PARTIAL | Full suite passed (`SchedulerTenantIsolationIT`, `AuditRetentionIT`); deep trace not repeated | existing branch commits |
+| GAP-M11-01 | PARTIAL | Full suites passed (`serviceWorker.test.ts`, `PwaStatus.test.tsx`); offline behaviour not observed in browser | existing branch commits |
+| GAP-M11-02 | CONFIRMED | Playwright run on disposable stack: 34/34 passed, including 3 axe accessibility specs | existing branch commits |
+| GAP-M11-03 | CONFIRMED | Still DEFERRED; no API-key code added | — |
+| GAP-M11-04 | CONFIRMED | Still DEFERRED; no webhook code added | — |
+| GAP-M11-05 | CONFIRMED | `bash scripts/check-openapi-contract.sh` exit 0; API deviations table present; §9 commit `pending` is stale metadata | existing branch commits |
+| GAP-M12-01 | CONFIRMED | Build and full suite run on Spring Boot 4.2.1; isolated `mvn package` succeeded | `fcf1a3a` / existing branch commits |
+| GAP-M12-02 | BLOCKED | Owner staging decision pending; scheduler stays off | — |
+| GAP-M12-03 | BLOCKED | Owner must rotate exposed credentials, move dumps, delete `tmp/` | — |
+| GAP-M12-04 | BLOCKED | Owner must provision staging | — |
+| GAP-M12-05 | PARTIAL | Spot check: current-state docs updated, historical V107/V83 mentions are contextual; not every doc re-read | existing branch commits |
+| GAP-PW-01 | PARTIAL | Full Playwright 34/34 passed, including dashboard smoke; deep trace not repeated | existing branch commits |
+
+### 10.4 Gate results
+
+| Check | Result | Evidence |
+|---|---|---|
+| Backend `mvn test` | PASS: 433 tests, 0 failures, 0 errors, 0 skipped (36 min 28 s), clean Testcontainers databases | `tmp/reverify-full-mvn.log` |
+| Backend `mvn clean package` | PASS: `BUILD SUCCESS`; JAR 73,257,357 bytes. Built from an isolated source copy because the dev backend locks `backend/target/*.jar` | `tmp/reverify-package.log`, `tmp/reverify-src/backend/target/` |
+| Frontend `npx tsc -b` | PASS exit 0 | `tmp/reverify-frontend.log` |
+| Frontend `npm run lint` | PASS: 0 warnings, 0 errors | `tmp/reverify-frontend.log` |
+| Frontend `npm test -- --run` | PASS: 79 files, 310 tests | `tmp/reverify-frontend.log` |
+| Frontend `npm run build` | PASS exit 0 | `tmp/reverify-frontend.log` |
+| OpenAPI contract | PASS: snapshot matches committed contract | `tmp/reverify-openapi.log` |
+| Playwright | PASS: 34/34 (2.5 min) on disposable stack (ports 8081/5174, disposable Postgres 55432, `DISPOSABLE_STACK=true`, `EMAIL_VERIFICATION_REQUIRED=true`), incl. 3 axe WCAG checks | `tmp/reverify-playwright.log` |
+| CI workflow match | `.github/workflows/ci.yml` runs backend `mvn test`, contract script, frontend `npm ci`, `tsc --noEmit`, `npm test`, `npm run lint`, `npm run build`; `e2e.yml` builds backend and runs axe + Playwright `--grep-invert @a11y`. GitHub CI run not observed → not counted as verified | `.github/workflows/*.yml` |
+| Launcher isolated test | NOT VERIFIED: `.sh`/`.ps1` hardcode container `vrevium-hris-postgres` and repo-root `.env`/`database/` compose; an isolated run would collide with the dev stack, so it was not executed. Previous launcher fix `3cb20be` is not runtime-verified here | — |
+
+### 10.5 Re-verification findings outside gap rows
+
+- Existing failing tests were proven first (`tmp/reverify-failing-tests.log`): 10 targeted tests, 5 failures, 1 error before fixes. All targeted tests now pass.
+- Privacy classification guard: `PersonalDataClassificationTest` fails for any table created in migrations that is not classified, and verifies export/erasure/retention/offboarding coverage claims in service sources. Residual tables still marked not covered in the manifest remain owner-suggested follow-ups (for example attendance history, overtime/regularization, auth MFA/verification/login attempts, import jobs, leave approvals/delegations/balances, shift swap/rotation, exit process, employee history/lifecycle, notifications/outbox, breach incidents, erasure requests/decisions, tenant/platform user tables).
+- README changes on the branch since `eb41fb7`: (1) "Scope Amendments (owner decisions)" for GAP-M4-10 and GAP-M3-05 — owner-approved; (2) disposable-stack Playwright instructions — documentation/test fix, not owner-approved PRD amendment; (3) replaced old audit-doc links with `GAP_AUDIT_AND_FIX_PLAN.md` — documentation fix, flagged. No other README change.
+- Enhancement pass: 50 screenshots saved to `tmp/reverify-screens/` (platform admin, tenant admin, manager, employee; desktop 1280 px and 375 px; 25 pages). Checked navigation, headings, empty/loaded states, horizontal overflow, API failures and console errors. Fixed the one horizontal overflow (Organization Profile logo input). Suggestions only: non-platform roles trigger 403/401 console noise on some pages (Roles, Approvals, Shift roster `/employees`, My Profile `platform/document-categories`); employee `/dashboard/reports` renders a shell with no heading; dark mode and offline behaviour were not exercised.
+- Dev stack check after cleanup: ports 8080 and 5173 still respond; disposable backend, frontend server and Postgres container were stopped and removed.
+
+### 10.6 Owner actions and verdict
+
+Owner actions still open:
+1. GAP-M12-03: rotate previously exposed credentials, move `backups/*.dump` outside the project, delete `tmp/`.
+2. GAP-M12-04: provision a staging environment; GAP-M12-02: staging scheduler decision.
+3. Legal sign-off for the privacy notice text and breach register; labour-law validation of labour-code configuration; triage residual personal-data tables listed in the classification test manifest as suggestions.
+4. Approve or adjust the two README documentation additions flagged in 10.5.
+5. Observe GitHub CI and run the launcher isolated tests in a safe environment (or add isolation knobs for container name, ports and `.env` paths).
+
+**Verdict: `READY FOR REVIEW`.** The branch is not `READY FOR STAGING` or production-ready: M12-02/03/04 are blocked on owner actions, GitHub CI was not observed, the launcher isolated test is `NOT VERIFIED`, many DONE gaps have automated-suite evidence only (`PARTIAL`), and the listed owner/legal sign-offs are outstanding.
