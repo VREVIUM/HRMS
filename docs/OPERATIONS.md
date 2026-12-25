@@ -45,19 +45,31 @@ and common incidents.
 
 ## Scheduled jobs
 
-Three tenant jobs exist:
+Twelve tenant job types exist (constraint `ck_sys_job_runs_job_name`, latest
+updated by V127; V116–V126 add no job):
 
 | Job | Default cron (tenant-local) | Purpose |
 |-----|-----------------------------|---------|
 | `AUTO_ABSENT_MARKER` | `0 15 2 * * *` | Mark overdue unmarked working days absent |
 | `LEAVE_ACCRUAL` | `0 30 2 1 * *` | Post the period accrual for accrual policies |
 | `AUDIT_RETENTION` | `0 0 3 * * *` | Delete the tenant's audit events older than the retention window |
+| `DATA_RETENTION` | `0 30 3 * * *` | Run the configured retention purge (dry-run by default) |
+| `BREACH_DEADLINE_REMINDER` | `0 0 8 * * *` | Remind security contacts of approaching breach deadlines |
+| `LEAVE_CARRY_FORWARD` | `0 45 2 1 1 *` | Post year-end leave carry-forward and lapse |
+| `OVERTIME_CALCULATION` | `0 10 1 * * *` | Derive overtime entries from attendance records |
+| `MISSING_PUNCH_DETECTION` | `0 5 1 * * *` | Flag missing check-in/check-out days for review |
+| `NOTIFICATION_RETRY` | `0 */15 * * * *` | Retry due email/notification outbox deliveries |
+| `DOCUMENT_EXPIRY_ALERTS` | `0 0 7 * * *` | Notify employees and HR admins about expiring/expired document files |
+| `LEAVE_ESCALATION_SCAN` | `0 */30 * * * *` | Escalate overdue leave approval stages and auto-approve configured stages |
+| `REPORT_SCHEDULE_RUN` | `0 0 * * * *` | Render due scheduled reports and enqueue email delivery |
 
 Dispatch is disabled by default (`SCHEDULER_ENABLED=false`). Enable it only
 after a verified backup and restore drill. Each run writes a `sys_job_runs` row
 per tenant; a failure is terminal for that row and does not stop other tenants.
 
-Manual trigger (tenant administrator/HR with `SCHEDULER_JOB_RUN`):
+Manual trigger (tenant administrator/HR with `SCHEDULER_JOB_RUN`; the
+destructive `AUDIT_RETENTION` and `DATA_RETENTION` jobs additionally require
+`AUDIT_RETENTION_RUN`, granted to `TENANT_ADMIN` only):
 
 ```bash
 curl -X POST https://hris.example.com/api/v1/scheduler/jobs/AUTO_ABSENT_MARKER/run \
@@ -89,6 +101,13 @@ pooled connection. `UPDATE` remains forbidden for every role.
 - Only the calling tenant's rows are touched. Platform-level events
   (`tenant_id IS NULL`) are not tenant data and are retained for operator
   review rather than purged by a tenant job.
+- Security and workflow actions are exempt from the short purge (GAP-M10-07):
+  authentication, session, MFA, role/permission, tenant lifecycle,
+  subscription/offboarding, approval/workflow, privacy, retention, breach and
+  audit-export actions have their own retention rules and are never deleted by
+  this job. The exact exempt list is `AuditRetentionJob.EXEMPT_ACTIONS` and the
+  run audit metadata records it as `exemptActions`; database security events
+  that these actions reference therefore remain defensible.
 - Each run writes an `AUDIT_RETENTION_PURGE` event with `purgedCount`,
   `retentionDays` and `cutoff`. The purge record itself is newer than the
   cutoff, so it is never deleted by the run that created it.
@@ -96,6 +115,30 @@ pooled connection. `UPDATE` remains forbidden for every role.
   demand with `POST /api/v1/scheduler/jobs/AUDIT_RETENTION/run`. Check the
   latest result with `GET /api/v1/scheduler/jobs` or
   `/dashboard/operations`.
+
+### Document file storage (GAP-M4-02)
+
+Employee document files are stored on local disk under `APP_STORAGE_ROOT`
+(empty defaults to a folder under the system temp directory in non-prod only).
+The `prod` profile refuses to start when `APP_STORAGE_ROOT` is blank or points
+inside the system temporary directory. Set `APP_STORAGE_ROOT` to a persistent
+volume that is backed up with the database; `sys_files` rows are tenant-scoped
+and RLS protected. Uploads accept PDF, PNG and JPEG only, verified by magic bytes and
+declared content type, and are capped at `APP_STORAGE_MAX_BYTES` (default 5 MB).
+Deleting an employee document or erasing personal data removes the stored blob
+and redacts the file row.
+
+### Tenant offboarding (GAP-M2-04)
+
+Offboarding suspends the tenant immediately and schedules a close date with a
+grace period. The platform administrator can request a tenant data export and,
+after the grace period, archive the export as a `TENANT_EXPORT` file. The export
+includes employee document file contents as Base64 and marks metadata
+`complete=false`, `truncated=true` and `truncatedSections` whenever a section
+hits the 5,000-row cap or a stored file is missing, so a partial export is never
+silently presented as complete. Permanent purge is disabled by default and
+returns `409 PURGE_DISABLED`; enabling `OFFBOARDING_PURGE_ENABLED=true` is an
+explicit operator and legal decision after verified backups.
 
 Run the job manually once before enabling the scheduler so the first large
 purge happens under observation:
@@ -127,8 +170,10 @@ Do not update terminal job-run rows; the database trigger rejects it.
 
 ## Backup
 
-`database/backup.sh` writes a compressed custom-format dump and verifies it
-with `pg_restore --list`.
+`database/backup.sh` writes a compressed custom-format database dump, verifies
+it with `pg_restore --list`, and archives `APP_STORAGE_ROOT` to
+`storage-<timestamp>.tar.gz` so employee document files are recoverable too.
+Both `PGPASSWORD` and an existing `APP_STORAGE_ROOT` are required.
 
 ```bash
 export PGHOST=db.internal
@@ -137,6 +182,7 @@ export PGDATABASE=vrevium_hris
 export PGUSER=vrevium_app
 export PGPASSWORD='<secret>'
 export BACKUP_DIR=/var/backups/vrevium
+export APP_STORAGE_ROOT=/var/lib/vrevium-hris/storage
 ./database/backup.sh
 ```
 
@@ -145,13 +191,17 @@ off host. The script does not encrypt, upload, or rotate files.
 
 ## Restore drill
 
-`database/restore.sh` restores into a fresh database and runs a smoke query.
+`database/restore.sh` restores into a fresh database, runs a smoke query, and
+restores stored files into an empty `RESTORE_STORAGE_DIR` when the storage
+archive is supplied. Never point `RESTORE_STORAGE_DIR` at the live
+`APP_STORAGE_ROOT`.
 
 ```bash
 export PGHOST=db.internal
 export PGUSER=vrevium_app
 export PGPASSWORD='<secret>'
-./database/restore.sh /var/backups/vrevium/backup-YYYYMMDD-HHMMSS.dump vrevium_hris_restore
+export RESTORE_STORAGE_DIR=/var/restore/vrevium-storage
+./database/restore.sh /var/backups/vrevium/backup-YYYYMMDD-HHMMSS.dump vrevium_hris_restore /var/backups/vrevium/storage-YYYYMMDD-HHMMSS.tar.gz
 ```
 
 The target database is dropped and recreated. Never point the target at the
@@ -160,7 +210,8 @@ live database. Verify:
 ```sql
 SELECT count(*) FROM vrmhr_tenant.tenant_users;
 SELECT count(*) FROM vrmhr_audit.audit_events;
-SELECT max(version::int) FROM flyway_schema_history WHERE success;
+SELECT version FROM flyway_schema_history WHERE success
+ORDER BY installed_rank DESC LIMIT 1;
 ```
 
 Record the drill date, dump name, duration, and row counts. Enable the scheduler
@@ -170,7 +221,9 @@ only after a drill passes.
 
 This transcript was produced locally against PostgreSQL 17.12 in Docker
 (`postgres:17`, host port `55432`). The application ran with its normal
-default profile, so Flyway applied V1–V30 before any data was written.
+default profile, so Flyway applied the then-current 30 migrations before any
+data was written (the current head is V127; rerun this drill on the current
+schema before enabling the scheduler).
 
 | Step | Command / check | Result |
 |---|---|---|
@@ -212,9 +265,9 @@ environment, not from this transcript alone:
    scratch database with the verification above.
 2. The restore included the production `flyway_schema_history` at the release's
    version, and the application booted against the restored copy.
-3. The operator has run each job manually for one pilot tenant
-   (`/dashboard/operations` or the curl above) and reviewed the `sys_job_runs`
-   row plus the audit event.
+3. The operator has run each of the twelve job types manually for one pilot
+   tenant (`/dashboard/operations` or the curl above) and reviewed the
+   `sys_job_runs` row plus the audit event.
 4. Attendance, leave and audit data look correct for that pilot tenant after
    the run; locked periods, holidays and approved leave were skipped as
    expected.
@@ -225,9 +278,15 @@ Then set the environment variable and restart the API:
 
 ```bash
 SCHEDULER_ENABLED=true
-SCHEDULER_AUTO_ABSENT_CRON="0 15 2 * * *"      # optional override
-SCHEDULER_LEAVE_ACCRUAL_CRON="0 30 2 1 * *"    # optional override
-SCHEDULER_RETENTION_CRON="0 0 3 * * *"         # optional override
+SCHEDULER_AUTO_ABSENT_CRON="0 15 2 * * *"              # optional override
+SCHEDULER_LEAVE_ACCRUAL_CRON="0 30 2 1 * *"            # optional override
+SCHEDULER_RETENTION_CRON="0 0 3 * * *"                 # optional override
+SCHEDULER_DATA_RETENTION_CRON="0 30 3 * * *"           # optional override
+SCHEDULER_BREACH_REMINDER_CRON="0 0 8 * * *"           # optional override
+SCHEDULER_LEAVE_CARRY_FORWARD_CRON="0 45 2 1 1 *"      # optional override
+SCHEDULER_OVERTIME_CALCULATION_CRON="0 10 1 * * *"     # optional override
+SCHEDULER_MISSING_PUNCH_DETECTION_CRON="0 5 1 * * *"   # optional override
+# NOTIFICATION_RETRY uses app.scheduler.notification-retry-cron (default every 15 minutes)
 ```
 
 After the restart, confirm `GET /actuator/health` no longer reports
@@ -240,7 +299,7 @@ needed.
 ## Migration reversal
 
 Flyway Community is forward-only: there are no `U*` undo scripts, and an
-applied migration is never edited (V1–V30). The policy is **expand/contract**
+applied migration is never edited (current chain V1–V127). The policy is **expand/contract**
 with a compensating migration, not a rollback.
 
 1. **Expand** — ship additive DDL only: new tables, new nullable columns, new
@@ -276,6 +335,107 @@ Large tables:
 If a committed migration must be undone, write a new compensating migration.
 Restoring the last verified dump is the fallback, and it loses everything
 written since that dump — see [DEPLOYMENT.md](DEPLOYMENT.md#rollback).
+
+## Flyway checksum mismatch and schema-history repair
+
+Flyway validates the checksum of every applied migration on startup and on
+`migrate-db`. A mismatch stops the run before any pending migration executes:
+
+```text
+Validate failed: Migrations have failed validation
+Migration checksum mismatch for migration version 100
+```
+
+Treat this as a deployment stop, not as something to click past. Confirm what
+the database has applied and whether a failed row exists:
+
+```sql
+SELECT installed_rank, version, description, script, checksum, success, installed_on
+FROM public.flyway_schema_history
+WHERE version IS NOT NULL
+ORDER BY installed_rank;
+
+SELECT count(*) AS failed_history_rows
+FROM public.flyway_schema_history
+WHERE success = FALSE;
+```
+
+If an applied migration was corrected before release (for example this branch's
+V100-V105 repairs preserving the four `AUTH_MFA_*` audit actions), the schema
+must be verified before realigning the checksum. Flyway `repair` only realigns
+`flyway_schema_history` (checksums, failed rows and missing rows); it does not
+change schema or data and must never be used to pretend an unrun migration is
+applied.
+
+Procedure:
+
+1. **Stop writes and take a verified backup.** Stop the backend and scheduler,
+   then run the repository launcher's backup action:
+   - Windows PowerShell: `.\scripts\vrm-hris-start.ps1 -Action backup-db`
+   - Linux/macOS: `./scripts/vrm-hris-start.sh --action backup-db`
+
+   The backup action verifies the dump with `pg_restore --list`. For production
+   or shared environments use `database/backup.sh` as well, copy the dump off
+   host, and restore it into a scratch database if the change is high risk.
+   Do not continue if the dump is missing, empty or unreadable.
+
+2. **Verify the live schema matches the corrected migration files.** Run on the
+   schema-owner connection:
+
+   ```sql
+   -- Latest successful applied version and any failed entries.
+   SELECT version, description, success, installed_on
+   FROM public.flyway_schema_history
+   WHERE success = TRUE
+   ORDER BY installed_rank DESC
+   LIMIT 5;
+
+   SELECT version, description, success
+   FROM public.flyway_schema_history
+   WHERE version IN ('100', '101', '102', '103', '104', '105', '107', '108', '109')
+   ORDER BY installed_rank;
+
+   -- The audit-action constraint must be the corrected superset.
+   SELECT pg_get_constraintdef(oid) AS audit_action_check
+   FROM pg_constraint
+   WHERE conrelid = 'vrmhr_audit.audit_events'::regclass
+     AND conname = 'ck_audit_events_action';
+   ```
+
+   For the V100-V105 fix, `audit_action_check` must contain all four values
+   `AUTH_MFA_ENROLLED`, `AUTH_MFA_VERIFIED`, `AUTH_MFA_DISABLED` and
+   `AUTH_MFA_RESET`, and all existing audit rows must satisfy the constraint.
+   If the schema does not match the corrected files (for example an older
+   V100-V105 is present without the MFA actions), do **not** repair over it:
+   restore the verified backup or write a new forward migration.
+
+3. **Run Flyway repair explicitly.** This is a deliberate, non-interactive
+   action; it is not in the interactive menu and is not run automatically.
+   - Windows PowerShell: `.\scripts\vrm-hris-start.ps1 -Action repair-db`
+   - Linux/macOS: `./scripts/vrm-hris-start.sh --action repair-db`
+
+   The launcher invokes the repository's standalone migrator through the
+   backend JAR (`com.vrevium.hris.platform.tools.FlywayMigrator repair` with
+   `PropertiesLauncher`). It loads `backend/.env` and requires `DB_URL`,
+   `DB_USERNAME`, `DB_PASSWORD` and `APP_DB_RUNTIME_PASSWORD`. Inspect the
+   `[flyway] Repair actions:` output; do not edit `flyway_schema_history` by
+   hand.
+
+4. **Apply pending migrations.** After repair succeeds, run the normal migration
+   action and confirm every migration succeeds:
+   - Windows PowerShell: `.\scripts\vrm-hris-start.ps1 -Action migrate-db`
+   - Linux/macOS: `./scripts/vrm-hris-start.sh --action migrate-db`
+
+5. **Verify history and application health.** Re-run the history query above
+   and confirm `failed_history_rows = 0`, the latest successful version is the
+   expected head (currently `109`), and the audit constraint still contains the
+   MFA actions. Start the backend, confirm `/actuator/health` is `UP`, and check
+   the application log for `Successfully validated` with no checksum warning.
+
+A database still at V99 has no applied V100+ checksum to mismatch; after pulling
+the corrected migrations, run `migrate-db` directly without repair. If a repair
+fails or schema verification is inconclusive, restore the verified backup and
+investigate rather than forcing the history table.
 
 ## Email
 
@@ -327,8 +487,17 @@ and all later migrations complete.
 | Path | Limit |
 |------|-------|
 | `/api/v1/auth/login` | 10 requests / 60 seconds |
+| `/api/v1/auth/mfa/challenge` | 10 requests / 60 seconds |
 | `/api/v1/auth/forgot-password` | 5 requests / 300 seconds |
 | `/api/v1/auth/register` | 3 requests / 3600 seconds |
+| `/api/v1/auth/reset-password` | 5 requests / 900 seconds |
+| `/api/v1/auth/verify-email` | 10 requests / 60 seconds |
+| `/api/v1/auth/resend-verification` | 2 requests / 300 seconds |
+| `/api/v1/auth/unlock` | 10 requests / 60 seconds |
+| `/api/v1/auth/refresh` | 60 requests / 60 seconds |
+| `/api/v1/auth/onboarding` | 10 requests / 60 seconds |
+| `/api/v1/auth/change-password` | 5 requests / 900 seconds (route reserved for GAP-M1-03) |
+| `/api/v1/auth/logout` | 30 requests / 60 seconds |
 
 The limiter is per application instance (SEC-003). A multi-instance deployment
 must add an equivalent limit at the proxy or a shared store before the second
@@ -395,3 +564,136 @@ investigation.
 Logs are structured; the `requestId`/correlation id is present in the response
 header and audit rows. Production emits JSON via `logback-spring.xml`. Never
 log passwords, tokens, cookies, or full personal records.
+
+## Data retention schedule (GAP-M10-04)
+
+`vrmhr_priv.priv_retention_policies` holds platform defaults/floors and tenant
+overrides per category. Platform administrators can adjust floors via
+`PUT /api/v1/platform/privacy/retention`; tenant administrators configure
+periods at `/dashboard/settings/retention` or
+`PUT /api/v1/tenant/settings/retention`, bounded by the platform floor.
+
+| Category | Default floor | Default action | Notes |
+| --- | --- | --- | --- |
+| `EMPLOYEES` | 365 days | Anonymise | Inactive/terminated employee profiles past cutoff; ids, aggregates and statutory rows stay. |
+| `ATTENDANCE` | 365 days | Delete | Attendance rows older than cutoff. |
+| `LEAVE_REQUESTS` | 365 days | Delete | Leave requests older than cutoff. |
+| `EMPLOYEE_DOCUMENTS` | 365 days | Delete | Document metadata older than cutoff. |
+| `NOTIFICATIONS` | 90 days | Delete | In-app notifications older than cutoff. |
+| `DATA_EXPORTS` | 30 days | Delete | Export artefacts past cutoff or expiry. |
+| `AUDIT_EVENTS` | 365 days | Delete | Separate `AUDIT_RETENTION` job controlled by `AUDIT_RETENTION_DAYS`; security and workflow actions are exempt (`AuditRetentionJob.EXEMPT_ACTIONS`). |
+
+`DATA_RETENTION` is scheduled at 03:30 daily when `SCHEDULER_ENABLED=true` and
+is **dry-run by default** (`DATA_RETENTION_DRY_RUN=true`, owner decision 4):
+it counts candidates and audits `RETENTION_PURGE_COMPLETED` with
+`dryRun=true`; no rows change. Set `DATA_RETENTION_DRY_RUN=false` only after
+backups are verified and legal/owner sign-off is recorded. Legal-hold
+categories are skipped. Manual destructive runs require `AUDIT_RETENTION_RUN`.
+
+## Personal-data breach response runbook (GAP-M10-05)
+
+**Status:** operational procedure implemented in the product; named contacts
+and legal sign-off are completed by the owner/DPO before go-live (see
+"Approval" below).
+
+### Roles and contacts
+
+| Role | Responsibility | Contact placeholder |
+| --- | --- | --- |
+| Incident lead (Security/Platform Admin) | Declares the incident, owns containment and evidence, runs the register. | security@example.com (to be confirmed) |
+| Privacy officer / DPO | Assesses personal-data impact, decides notification duties, signs off closure. | dpo@example.com (to be confirmed) |
+| Tenant administrator / HR administrator | Records tenant incidents, notifies the tenant's affected persons, keeps tenant evidence. | Tenant admin contact in tenant profile |
+| Engineering on-call | Technical containment, log preservation, root-cause input. | on-call rota in internal runbook |
+| Legal counsel | Reviews notification text and regulator correspondence. | legal@example.com (to be confirmed) |
+
+Tenant users with `BREACH_REGISTER_MANAGE` (seeded for `TENANT_ADMIN` and
+`HR_ADMIN`) use `/dashboard/privacy/breach-incidents`. Platform administrators
+use `/dashboard/platform/breach-incidents` and can see all scopes.
+
+### Detection and recording (target: same day, before any external notice)
+
+1. Incident lead or tenant privacy officer records the incident in the
+   Breach Register: title, description, category (`CONFIDENTIALITY`,
+   `INTEGRITY`, `AVAILABILITY`), severity, and actual detected time. The
+   system assigns a `BR-YYYYMMDD-XXXXXX` reference and calculates deadlines.
+2. Record only facts needed for response. Do not paste raw personal data,
+   credentials or secrets into the description.
+3. The register audits `BREACH_INCIDENT_RECORDED` and notifies tenant
+   security contacts (`TENANT_ADMIN`, `HR_ADMIN`) with template
+   `BREACH_INCIDENT_RECORDED`.
+4. Move the status to `ASSESSED` after the initial triage; record root cause
+   and remediation notes when known.
+
+### Containment and evidence preservation
+
+1. Revoke compromised credentials, links, tokens and sessions; isolate
+   affected hosts; preserve logs before cleanup.
+2. Take a snapshot/copy of audit events, access logs, notification outbox and
+   relevant database rows. Store evidence access-restricted with a hash and
+   chain-of-custody note.
+3. Mark the incident `CONTAINED` when spread is stopped. Keep the incident
+   open until notification decisions and remediation are complete.
+
+### Assessment and notification timelines
+
+Deadlines are configurable (`BREACH_BOARD_NOTIFICATION_HOURS`, default 72;
+`BREACH_DETAILED_REPORT_DAYS`, default 30) and displayed on each incident.
+These defaults are operational settings, not legal advice; the DPO/legal
+counsel confirm the applicable DPDP requirements and update environment
+variables if needed.
+
+1. Assess likelihood and nature of harm to Data Principals; document the
+   decision and rationale.
+2. If notification is required, notify affected Data Principals without
+   undue delay, in clear language, with the breach details, likely impact,
+   mitigation steps and contact point.
+3. Intimate the Data Protection Board within the configured board deadline,
+   including nature, extent, timing and likely impact, mitigation, and the
+   report of the DPO or person responsible.
+4. Submit the detailed report within the configured detailed report deadline.
+5. Record notification by moving the incident to `NOTIFIED` and selecting
+   `boardNotified` and/or `affectedNotified`. The system sets timestamps and
+   audits `BREACH_INCIDENT_NOTIFIED`; affected-person and Board templates are
+   listed below.
+
+### Notification templates
+
+- **Affected Data Principal:** "We detected a personal-data breach affecting
+  [data categories] on [date]. What happened: [facts]. What we are doing:
+  [containment/remediation]. What you can do: [steps]. Contact: [DPO
+  contact]."
+- **Data Protection Board intimation:** "Organisation, breach reference,
+  date/time of detection, nature and extent of breach, data categories and
+  approximate number of Data Principals affected, likely impact, mitigation
+  taken, DPO contact, proposed remediation and timelines."
+- **Internal security contact (system-generated):** template codes
+  `BREACH_INCIDENT_RECORDED`, `BREACH_INCIDENT_NOTIFIED`,
+  `BREACH_INCIDENT_CLOSED`, `BREACH_DEADLINE_REMINDER` (in-app inbox).
+
+### Deadline reminders
+
+`BREACH_DEADLINE_REMINDER` runs daily at 08:00 when `SCHEDULER_ENABLED=true`.
+For open tenant incidents whose board notification deadline is within 24
+hours and not yet notified, it sends one `BREACH_DEADLINE_REMINDER`
+in-app notification to security contacts and audits
+`BREACH_DEADLINE_REMINDER_SENT`. Repeated runs within 20 hours do not send
+duplicates. Platform incidents are monitored directly on the platform
+register page (overdue flag).
+
+### Closure and post-incident review
+
+1. Verify remediation, evidence retention and any required notifications.
+2. Move the incident to `CLOSED`; the system audits
+   `BREACH_INCIDENT_CLOSED` and notifies tenant security contacts.
+3. Complete a post-incident review within 10 working days: timeline,
+   root cause, control gaps, corrective actions with owners/dates, and
+   lessons learned. Store the review with the incident evidence.
+4. Update this runbook and perform a tabletop exercise at least annually
+   (record date, participants, scenario and actions in the evidence log).
+
+### Approval
+
+Technical controls and this runbook are implemented. Owner/DPO/legal review
+and sign-off remain required before production reliance; record the signed
+version, reviewer names, date and any changes to the contact table or
+statutory timelines.

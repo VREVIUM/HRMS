@@ -25,10 +25,15 @@ public class JobRun {
     public static final String AUTO_ABSENT_MARKER = "AUTO_ABSENT_MARKER";
     public static final String LEAVE_ACCRUAL = "LEAVE_ACCRUAL";
     public static final String AUDIT_RETENTION = "AUDIT_RETENTION";
+    public static final String DATA_RETENTION = "DATA_RETENTION";
+    public static final String BREACH_DEADLINE_REMINDER = "BREACH_DEADLINE_REMINDER";
     public static final String LEAVE_CARRY_FORWARD = "LEAVE_CARRY_FORWARD";
     public static final String OVERTIME_CALCULATION = "OVERTIME_CALCULATION";
     public static final String MISSING_PUNCH_DETECTION = "MISSING_PUNCH_DETECTION";
     public static final String NOTIFICATION_RETRY = "NOTIFICATION_RETRY";
+    public static final String DOCUMENT_EXPIRY_ALERTS = "DOCUMENT_EXPIRY_ALERTS";
+    public static final String LEAVE_ESCALATION_SCAN = "LEAVE_ESCALATION_SCAN";
+    public static final String REPORT_SCHEDULE_RUN = "REPORT_SCHEDULE_RUN";
 
     /** Actor recorded for job runs started without a human caller. */
     public static final UUID SYSTEM_ACTOR =

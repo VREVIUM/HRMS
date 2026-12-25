@@ -469,6 +469,11 @@ Collect only information necessary for the product's stated HR purposes.
 
 Aadhaar, PAN, bank information and other highly sensitive identifiers are outside the initial scope.
 
+### Scope Amendments (owner decisions, 2026-12-25)
+
+- Bank and statutory identifier fields (for example Aadhaar/PAN) are optional, encrypted at rest, masked in API responses and readable only by authorised HR roles (GAP-M4-10).
+- Job grades, cost centres and positions are optional organisation reference data beyond the 1.0 scope. They are not linked to employees or payroll (GAP-M3-05).
+
 ## 7.3 Employee Status
 
 - ACTIVE
@@ -1584,6 +1589,30 @@ Test:
 ## End-to-End
 
 Use Playwright.
+
+The end-to-end suite refuses to start unless it targets a verified disposable
+stack. Start a disposable backend with `DISPOSABLE_STACK=true` on a loopback
+port other than 8080, and a frontend on a loopback port other than 5173, then
+run with explicit addresses:
+
+```bash
+PLAYWRIGHT_DISPOSABLE_STACK=true \
+PLAYWRIGHT_API_BASE_URL=http://127.0.0.1:8081/api/v1 \
+PLAYWRIGHT_APP_BASE_URL=http://127.0.0.1:5174 \
+PLAYWRIGHT_START_WEB_SERVER=false \
+npm run test:e2e
+```
+
+When you start the disposable frontend manually, set
+`VITE_API_BASE_URL` to the same disposable API address (for example
+`http://127.0.0.1:8081/api/v1`) so the browser does not call the default dev
+backend on port 8080. The Playwright `webServer` passes this variable when it
+starts Vite itself.
+
+The global setup rejects the persistent dev backend (port 8080), the dev
+frontend (port 5173), non-loopback hosts, and any backend whose `/api/v1/health`
+response does not return `"disposable":"true"`. The suite must never run against
+the persistent dev database.
 
 Critical user journeys:
 

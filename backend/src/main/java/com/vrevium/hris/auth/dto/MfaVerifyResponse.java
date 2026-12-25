@@ -1,0 +1,9 @@
+package com.vrevium.hris.auth.dto;
+
+import java.util.List;
+
+public record MfaVerifyResponse(
+        boolean enabled,
+        List<String> recoveryCodes
+) {
+}

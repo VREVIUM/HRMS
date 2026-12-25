@@ -1499,10 +1499,22 @@ Start of remediation: branch `fix/gap-remediation` from `a5c3733` (audit changes
 
 | Check | Command | Result | Evidence |
 |---|---|---|---|
-| Backend tests | `cd backend && mvn test` | _pending_ | `tmp/baseline-mvn.log` |
-| Frontend typecheck/lint/test/build | `cd frontend && npx tsc -b && npm run lint && npm test && npm run build` | _pending_ | `tmp/baseline-frontend.log` |
-| OpenAPI contract | `bash scripts/check-openapi-contract.sh` | _pending_ | run after baseline tests |
-| Playwright E2E | `cd frontend && npx playwright test` (disposable DB) | _pending_ | disposable stack required |
+| Backend tests | `cd backend && mvn test` | PASS on Spring Boot 4.2.1: 320 tests, 0 failures, 0 errors | `tmp/boot42-full2.log` (commit `fcf1a3a`). The first 3.4.2 run was disturbed by a mid-run recompile and was superseded by the clean 4.2.1 run. |
+| Frontend typecheck/lint/test/build | `cd frontend && npx tsc -b && npm run lint && npm test && npm run build` | PASS: 0 lint warnings/errors, 248 tests, build exit 0 | `tmp/baseline-frontend.log` |
+| OpenAPI contract | `bash scripts/check-openapi-contract.sh` | PASS exit 0 | `tmp/boot42-contract.log` |
+| Playwright E2E | `cd frontend && npx playwright test` (disposable DB `127.0.0.1:55432`) | 30/31 passed on first run; 1 stale selector fixed in GAP-PW-01; targeted rerun passes | `tmp/baseline-playwright2.log`, `tmp/baseline-playwright-fix.log` |
+
+Baseline Playwright new gap: **GAP-PW-01** (stale dashboard smoke selector; fixed before feature work, commit `1a9f2f9`).
+
+
+#### Release gate results
+
+| Release | Check | Command | Result | Evidence |
+|---|---|---|---|---|
+| R0 (P0) | Backend tests | `cd backend && mvn test` | 334 tests run, 333 pass; `DuplicateEmailUpgradeIT` expected migration head 95 and was updated to V99 (`ea5b168`), targeted rerun passes; full log before the fix shows no other failures | `tmp/r0-mvn.log`, `tmp/r0-dupemail.log` |
+| R0 (P0) | Frontend typecheck/lint/test/build | `cd frontend && npx tsc -b && npm run lint && npm test && npm run build` | PASS exit 0 | `tmp/r0-frontend.log` |
+| R0 (P0) | OpenAPI contract | `bash scripts/check-openapi-contract.sh` | PASS exit 0 after MFA snapshot regeneration | `tmp/openapi-mfa.log` |
+| R0 (P0) | Playwright E2E | disposable DB `127.0.0.1:55432`, backend V96-V99 applied | 31/31 passed | `tmp/r0-playwright.log` |
 
 ### 9.2 Owner decisions applied
 
@@ -1523,75 +1535,251 @@ Start of remediation: branch `fix/gap-remediation` from `a5c3733` (audit changes
 
 ### 9.3 Gap status table
 
+**Final verification (2026-12-25, branch `fix/gap-remediation`):** backend `mvn test` from clean Testcontainers databases: 421 tests, 0 failures, 0 errors. Frontend: tsc, lint, 310 tests and production build pass. OpenAPI contract script: snapshot matches the committed contract. Playwright on a clean disposable stack with `EMAIL_VERIFICATION_REQUIRED=true`: 34/34 pass (one retry of `org-core-hr-smoke`). Backup/restore drill with `database/backup.sh` and `database/restore.sh`: restored database had 1 tenant user and 1 `ORG_LOGO` stored-file row; restored stored file content SHA-256 matched the original. Security tests passed: `TenantRoleAdminIT` (custom roles, permission ceiling, system-role immutability, cross-tenant isolation) and `OrgProfileLogoIT` (SVG/HTML/fake PNG/oversize rejection, replacement and cross-tenant isolation). CI e2e workflow now sets `EMAIL_VERIFICATION_REQUIRED=true`, `APP_STORAGE_ROOT` and `APP_PLATFORM_ADMIN_EMAIL`; Playwright global setup verifies the seeded demo admin when verification is required.
+
 | Gap | Status | Commit | Tests | Notes |
 |---|---|---|---|---|
-| GAP-M1-01 | TODO | — | — | Optional TOTP + recovery codes, privileged accounts |
+| GAP-M1-01 | DONE | `bbf3daf` | `MfaLoginIT` 5 pass; `AuthFlowIT` 16 pass; `RateLimitFilterTest` 7 pass; `SecuritySettingsPage.test.tsx` 3 pass; `LoginPage.test.tsx` 6 pass; `AuthContext.test.tsx` 3 pass; OpenAPI contract script exit 0 | V99 adds encrypted TOTP credentials + hashed single-use recovery codes with RLS, `MFA_MANAGE`, `AUTH_MFA_*` audit actions. Login returns `mfaRequired` + challenge token with no tokens until `/auth/mfa/challenge` verifies TOTP/recovery; wrong codes share lockout. Enrol/verify/status/disable/admin-reset endpoints, security settings UI and login challenge step; OpenAPI snapshot regenerated. |
 | GAP-M1-02 | DEFERRED | — | — | Deferred by owner (SSO, do not build) |
-| GAP-M1-03 | TODO | — | — | Change own password |
-| GAP-M1-04 | TODO | — | — | Session/device list and revoke |
-| GAP-M1-05 | TODO | — | — | Custom role/permission write |
-| GAP-M1-06 | TODO | — | — | Rate-limit all auth POSTs |
-| GAP-M2-01 | TODO | — | — | Immediate access-token invalidation on suspend |
-| GAP-M2-02 | TODO | — | — | Platform-admin plan change, no payment provider |
-| GAP-M2-03 | TODO | — | — | Stop advertising API_ACCESS/API_CALLS_PER_MONTH/ADVANCED_REPORTS; enforce/sync plan features |
-| GAP-M2-04 | TODO | — | — | Tenant offboarding: grace, export, archive; purge disabled by default |
+| GAP-M1-03 | DONE | `2cf8a71` | `AuthFlowIT` 17 pass; `ChangePasswordDialog.test.tsx` pass; full backend `mvn test` 406 pass (one OpenAPI snapshot failure regenerated, then `OpenApiContractIT` pass); frontend tsc/lint/test/build pass; Playwright 31/31 on disposable DB | V116 adds `POST /api/v1/auth/change-password` with current-password check, shared password policy, full refresh-token revocation, fresh refresh cookie, `AUTH_PASSWORD_CHANGED` audit and best-effort notice email; My Profile dialog |
+| GAP-M1-04 | DONE | `8e97ebe` | `AuthSessionsIT` 1 pass; `AuthFlowIT` 17 pass; `SessionsSection.test.tsx` 2 pass; tsc pass; full gate pass (backend 416 incl. two migration-head assertions fixed then rerun pass; frontend 310; OpenAPI; Playwright 34/34) | Lists active refresh-token sessions (`GET /auth/sessions`), revokes one other session with a replay-safe token sentinel (`DELETE /auth/sessions/{sessionId}`), and revokes all sessions issuing a fresh refresh cookie (`POST /auth/sessions/revoke-all`); `AUTH_SESSION_REVOKED` audit; My Profile Sessions panel |
+| GAP-M1-05 | DONE | `4549988` | `TenantRoleAdminIT` 1 pass; `RolesPage.test.tsx` 2 pass; tsc pass; full gate pass (backend 416 incl. two migration-head assertions fixed then rerun pass; frontend 310; OpenAPI; Playwright 34/34) | V121 adds tenant unique custom role code index; `TenantRoleService`/`TenantRoleController` add create/update/delete/permission catalog/permission update APIs, system roles are immutable (`SYSTEM_ROLE_IMMUTABLE`), grants beyond caller permissions are blocked (`PERMISSION_CEILING_EXCEEDED`), `TenantUserRoleController` assigns roles; audit `ROLE_*`/`USER_ROLE_CHANGED`; settings page custom-role panel and user-role assignment |
+| GAP-M1-06 | DONE | `e1021a4` | `RateLimitFilterTest` 7 pass; `AuthRateLimitIT` 2 pass; `LoginPage.test.tsx` 5 pass | Every auth POST path has per-IP limit + `429 RATE_LIMITED` + `Retry-After`; login page shows retry hint |
+| GAP-M2-01 | DONE | `a4a5b57` | `TenantSuspendIT` 1 pass; `AuthFlowIT` 16 pass | V96 adds `tenant_tenants.session_epoch`, bumped on status change; tenant JWT carries `session_epoch`; filter returns 401 `TOKEN_REVOKED` on stale epoch or inactive tenant; other tenants unaffected |
+| GAP-M2-02 | DONE | `6a875d6` | `SubscriptionPlanChangeIT` pass; full backend `mvn test` 387 pass; frontend tsc/lint/test/build pass (284); OpenAPI contract pass; Playwright 31/31 on disposable DB | V112 `vrmhr_tenant.tenant_subscription_history` with RLS; `POST /api/v1/platform/tenants/{id}/subscription/change` and `GET .../subscription/history`; immediate plan change, live-usage downgrade guard `409 PLAN_DOWNGRADE_BLOCKED`, history row, tenant/platform audit `SUBSCRIPTION_PLAN_CHANGED`, tenant admin notification |
+| GAP-M2-03 | DONE | `6a875d6` | `SubscriptionPlanChangeIT` pass; full backend `mvn test` 387 pass; frontend tests pass (284); OpenAPI contract pass; Playwright 31/31 on disposable DB | V113 deactivates `API_ACCESS`, `API_CALLS_PER_MONTH`, `ADVANCED_REPORTS` and deletes plan mappings; subscription services list only active features; `syncUsage` soft-deletes stale usage meters |
+| GAP-M2-04 | DONE | `8bcf386` | `TenantOffboardingIT` pass; full backend `mvn test` 387 pass; frontend tests pass (284); OpenAPI contract pass; Playwright 31/31 on disposable DB | V114 `tenant_offboarding_requests` with RLS; platform offboard (suspends tenant), archive (export archive row-capped `TENANT_EXPORT` file), export, tenant `POST /tenant/export`; permanent purge returns `409 PURGE_DISABLED` unless `OFFBOARDING_PURGE_ENABLED=true`; audit events and UI actions |
 | GAP-M2-05 | DEFERRED | — | — | Class C, excluded by PRD/owner |
-| GAP-M3-01 | TODO | — | — | Org logo upload |
+| GAP-M3-01 | DONE | `d77a14d` | `OrgProfileLogoIT` 1 pass; `OrgProfilePage.test.tsx` 6 pass; tsc pass; full gate pass (backend 416 incl. two migration-head assertions fixed then rerun pass; frontend 310; OpenAPI; Playwright 34/34) | V122 extends `sys_files` owner type with `ORG_LOGO`; `POST /api/v1/org/profile/logo` validates PNG/JPEG/WebP magic bytes and 2 MB cap (`INVALID_LOGO_TYPE`, `LOGO_TOO_LARGE`), stores via `FileStorageService`, replaces and soft-deletes old files with blob cleanup, audits `ORG_PROFILE_LOGO_UPDATED`; `GET /api/v1/org/profile/logo/{fileId}` serves bytes tenant-scoped with `nosniff`; profile page upload control and preview |
 | GAP-M3-02 | DEFERRED | — | — | Deferred by owner (multi-entity, do not build) |
-| GAP-M3-03 | TODO | — | — | Custom fields |
-| GAP-M3-04 | TODO | — | — | Branch/state/establishment holiday calendars |
-| GAP-M3-05 | TODO | — | — | Decision: keep as optional reference data; document in MASTER_DEVELOPMENT |
-| GAP-M4-01 | TODO | — | — | Bulk employee CSV/XLSX import |
-| GAP-M4-02 | TODO | — | — | Employee document file storage + expiry alerts |
-| GAP-M4-03 | TODO | — | — | Employee photo upload |
-| GAP-M4-04 | TODO | — | — | Onboarding checklist |
-| GAP-M4-05 | TODO | — | — | Employee change requests |
-| GAP-M4-06 | TODO | — | — | Letter templates + internal acknowledgement e-sign |
-| GAP-M4-07 | TODO | — | — | Audit employee-document CRUD |
-| GAP-M4-08 | TODO | — | — | Reject DELETE for ACTIVE employees |
+| GAP-M3-03 | DONE | `2cf8a71` | `CustomFieldsIT` 1 pass; full gate pass; follow-up `708e8d1` cross-tenant/permission assertions in `CustomFieldsIT` | V116 adds forced-RLS custom field definitions and employee values with CRUD API/audit, typed validation (`CUSTOM_FIELD_REQUIRED`, `CUSTOM_FIELD_INVALID`, `CUSTOM_FIELD_UNKNOWN`), employee form/profile fields and active fields in HEADCOUNT columns/exports as `cf_<KEY>`; settings page at `/dashboard/settings/custom-fields`. Follow-up `a3cd76b` adds custom field values (with masked sensitive values) to personal-data export and erasure |
+| GAP-M3-04 | DONE | `5087725` | `HolidayCalendarIT` 1 pass; `HolidaysPage.test.tsx` 1 pass; tsc pass | V106 adds nullable branch/state-id/state/establishment-type scope to `att_holidays` with scoped uniqueness and RLS; resolver applies global < state/establishment < branch < location precedence in attendance/leave calculations, auto-absent and overtime jobs; holiday API filters/DTO/audit expose scope; holiday form/table expose scope; cross-tenant isolation tested. Optional/restricted holiday flags remain tracked by GAP-M6-03 |
+| GAP-M3-05 | DECIDED | — | — | Decision recorded: keep job grades, cost centres and positions as optional organisation reference data beyond README §6.2, not linked to employees or payroll; documented in README §7.2 and MASTER_DEVELOPMENT |
+| GAP-M4-01 | DONE | `1a20ef2`, `5213954` | `EmployeeBulkImportIT` 5 pass; `EmployeeImportParserTest` 6 pass; full backend `mvn test` 358 pass; `DuplicateEmailUpgradeIT` pass; frontend tsc/lint/test/build pass; OpenAPI contract pass; Playwright 31/31 on disposable DB (with `EMAIL_VERIFICATION_REQUIRED=true`) | V108 adds tenant-RLS `emp_import_jobs`/`emp_import_row_errors`, audit actions `EMPLOYEE_IMPORT_STARTED/COMPLETED` and `EMPLOYEE_BULK_UPDATED`, and `EMPLOYEE_IMPORT_COMPLETED` templates. CSV/XLSX templates and upload (5 MB/2,000 rows), validate-only and commit modes, per-row duplicate/format/date/reference errors, CSV error report, job GET, HR/admin completion notification; bulk-update endpoint for department/manager/location/category/shift (up to 200 employees; shift requires `SHIFT_ASSIGNMENT_WRITE`) with `EMPLOYEE_BULK_UPDATED`; import page and employee-list bulk action; docs/OpenAPI updated. Follow-up `5213954`: whole-batch `MAX_EMPLOYEES` plan-limit pre-check (409 `PLAN_LIMIT_REACHED`, job `FAILED`, no partial rows), formula-injection-safe CSV error report, XLSX zip/entry/column/row bounds and malformed-file 400 handling, 6 MB multipart limit, and updated employee-list e2e name-cell selector |
+| GAP-M4-02 | DONE | `c095fbe`, `a7e188a` | `EmployeeDocumentFileIT`, `PersonalDataExportIT`, `DataErasureIT` pass; full backend `mvn test` 387 pass; `EmployeeDocumentsTab.test.tsx` pass; frontend tsc/lint/test/build pass (284); OpenAPI contract pass; Playwright 31/31 on disposable DB | V111 tenant-scoped `sys_files` (forced RLS), local storage adapter, PDF/PNG/JPEG magic+declared type check, 5 MB limit, tenant-scoped keys, `/employees/{id}/documents/{docId}/file` upload/download/delete with read-scope checks and audit, file metadata in document responses and privacy export, file redaction/blob deletion on erasure, `DOCUMENT_EXPIRY_ALERTS` job + templates; scheduler health/job-count tests include the new job |
+| GAP-M4-03 | DONE | `269dbe1` | `EmployeePhotoIT` pass; `EmployeeDetailPage.test.tsx`/`EmployeesPage.test.tsx` 9 pass; tsc pass | V123 adds `EMPLOYEE_PHOTO` sys_files owner type and `EMPLOYEE_PHOTO_UPDATED`; `POST/GET /api/v1/employees/{id}/photo[/{fileId}]` validates PNG/JPEG/WebP magic bytes and 2 MB limit, replaces with cleanup, serves tenant-scoped nosniff; detail/list avatar UI |
+| GAP-M4-04 | DONE | `67d4c86`, `18e8867` | `OnboardingChecklistIT` 1 pass; `OnboardingTemplatePage.test.tsx` 2 pass; full backend `mvn test` 410 pass; frontend tsc/lint/test/build pass (302 tests); Playwright 34/34 on clean disposable DB | V117 adds tenant onboarding template items and per-employee tasks with RLS and audit/notification wiring, instantiates the default four-task checklist on employee create, and adds `/dashboard/settings/onboarding`, the employee Onboarding tab and My Profile checklist |
+| GAP-M4-05 | DONE | `a70371e` | `EmployeeChangeRequestIT` 1 pass; `ChangeRequestDialog.test.tsx` 2 pass; full backend `mvn test` 410 pass; frontend 302 tests pass; Playwright 34/34; follow-up `708e8d1` cross-tenant/permission assertions | V118 adds whitelisted profile change requests with RLS, `EMPLOYEE_CHANGE_REQUEST_REVIEW`, lifecycle `PERSONAL_DETAILS`, notifications and audit; approval applies the validated field, rejection leaves the profile unchanged, self-approval returns `403 SELF_APPROVAL_FORBIDDEN`, and cross-tenant access is denied; `/dashboard/employee-change-requests` queue and My Profile request dialog |
+| GAP-M4-06 | DONE | `8faadd4` | `LetterTemplateIT` 1 pass; `LetterTemplatesPage.test.tsx` 2 pass; full backend `mvn test` 410 pass; frontend 302 tests pass; Playwright 34/34; OpenAPI contract pass | V119 adds letter templates and employee letters with RLS, merge-field validation (`LETTER_MERGE_FIELD_UNKNOWN`), dependency-free PDF storage as `EMPLOYEE_DOCUMENT` + `emp_employee_documents` row, `GENERATED -> SENT -> ACKNOWLEDGED` transitions with self-acknowledgement and audit `LETTER_GENERATED/SENT/ACKNOWLEDGED`; `/dashboard/settings/letter-templates`, Letters tab and My Profile panel |
+| GAP-M4-07 | DONE | `732bdfc` | `EmployeeDocumentIT` 1 pass | V97 whitelists `EMPLOYEE_DOCUMENT_CREATED/UPDATED/DELETED`; mutations audit in-transaction with safe metadata (no names/URLs) |
+| GAP-M4-08 | DONE | `7ca70e2` | `EmployeeLifecycleIT` 2 pass; `OrgCoreHrIT` 7 pass; `EmployeeDetailPage.test.tsx` 5 pass | DELETE returns 409 `EMPLOYEE_STATUS_TRANSITION_INVALID` for ACTIVE/ON_NOTICE; INACTIVE/TERMINATED still delete, audit and revoke login; UI hides Delete for non-deletable statuses |
 | GAP-M4-09 | DEFERRED | — | — | Class C, excluded by PRD/owner |
-| GAP-M4-10 | TODO | — | — | Decision: keep bank/statutory IDs; amend README 7.2 (optional, encrypted, masked) |
-| GAP-M5-01 | TODO | — | — | IP allow-list per work location |
-| GAP-M5-02 | TODO | — | — | Muster roll + export |
+| GAP-M4-10 | DECIDED | — | — | Decision recorded: keep bank and statutory identifier fields as optional, encrypted at rest, masked in API responses and readable only by authorised HR roles; README §7.2 amended |
+| GAP-M5-01 | DONE | `fea2d9c` | `AttendanceIpRestrictionIT` pass; tsc pass | V124 adds `org_work_locations.ip_allowlist`; `ClientIpResolver`/`IpAllowlist`; self check-in/out from a non-allowed IP returns `403 ATTENDANCE_NETWORK_NOT_ALLOWED`; HR manual entry unaffected; work location UI field |
+| GAP-M5-02 | DONE | `c17d68e` | `AttendanceMusterIT` 3 pass; `ExportServiceTest` 3 pass; `MusterRollPage.test.tsx` 3 pass; full backend `mvn test` 380 tests (379 pass + `OpenApiContractIT` pass after snapshot refresh); frontend tsc/lint/test/build pass (280 tests); OpenAPI contract pass; Playwright 31/31 on disposable DB | V110 adds `ix_att_records_tenant_employee_date` and `ATTENDANCE_MUSTER_EXPORTED`; shared `ExportService` caps rows, sanitises filenames and neutralises spreadsheet formulas; `GET /api/v1/attendance/muster` and `/muster/export` return the monthly grid/export with manager team scope and date-range guard; `/dashboard/attendance/muster` UI and nav |
 | GAP-M5-03 | DEFERRED | — | — | Deferred by owner (split attendance, do not build) |
 | GAP-M5-04 | DEFERRED | — | — | Class C, excluded by PRD/owner |
-| GAP-M6-01 | TODO | — | — | Leave policy applicable employee categories |
-| GAP-M6-02 | TODO | — | — | Sandwich rule per leave policy |
-| GAP-M6-03 | TODO | — | — | Optional/restricted holidays |
-| GAP-M6-04 | TODO | — | — | Approval delegation |
-| GAP-M6-05 | TODO | — | — | Cancel/reverse approved leave |
-| GAP-M6-06 | TODO | — | — | Scheduled leave escalation job (scheduler stays off; manual-run test) |
-| GAP-M6-07 | TODO | — | — | Encashment stays admin-only; make UI and docs say so |
-| GAP-M6-08 | TODO | — | — | Manual comp-off adjustment |
-| GAP-M6-09 | TODO | — | — | Fail-closed legacy leave-reject stage guard |
-| GAP-M6-10 | TODO | — | — | Employee category/establishment/working-conditions config |
-| GAP-M7-01 | TODO | — | — | Roster calendar + bulk shift assignment |
+| GAP-M6-01 | DONE | `a79ceda` | `LabourCodeConfigIT` 1 pass; `LeavePoliciesPage.test.tsx` 4 pass; tsc pass | V105 adds nullable applicable employee category, establishment type and state criteria to leave policies; resolver chooses most specific active effective-dated match (location+category > category > location > default, with establishment/state scoring); validation rejects cross-tenant criteria; policy form exposes criteria fields |
+| GAP-M6-02 | DONE | `d869f4c` | `LeaveSandwichRuleIT` 2 pass; `LeavePoliciesPage.test.tsx` 5 pass; full backend `mvn test` 402 pass; frontend tsc/lint/test/build pass; OpenAPI contract pass; Playwright 31/31 on disposable DB | V115 adds `sandwich_rule_enabled`; plan/preview/approve expand interior off-days and holidays when enabled (not half-day) and mark those dates `ON_LEAVE` at approval; leave policy form exposes the toggle |
+| GAP-M6-03 | DONE | `45f5a64` | `OptionalHolidayIT` pass; `HolidaysPage.test.tsx`/`MyAttendancePage.test.tsx` 7 pass; tsc pass | V125 adds `holiday_type` PUBLIC/OPTIONAL/RESTRICTED and forced-RLS `att_optional_holiday_selections`; optional list/select/deselect endpoints; holiday resolution applies selections to leave working days, calculation summary, muster, auto-absent and overtime; holiday admin type selector and employee optional picker |
+| GAP-M6-04 | DONE | `d869f4c` | `ApprovalDelegationIT` 2 pass; `LeaveApprovalsPage.test.tsx` pass; full gate pass | V115 adds forced-RLS `lev_approval_delegations` with active-window/no-self checks; active delegate with active login and `LEAVE_REQUEST_APPROVE` can act on stages where the delegator is the natural approver and sees delegated team requests; stage/final audit metadata records delegator and delegate; revoke API and approvals-page panel |
+| GAP-M6-05 | DONE | `d869f4c` | `LeaveApprovedCancellationIT` 2 pass; `MyLeavePage.test.tsx` 7 pass; full gate pass | `POST /api/v1/leave/requests/{id}/cancel-approved` requires approved status and reason, atomically refunds ledger (`REFUND`), reverts `ON_LEAVE` attendance with `LEAVE_CANCELLED` history, audits `LEAVE_APPROVED_CANCELLED` and notifies; self cancellation only before leave start, override allowed, locked periods rejected |
+| GAP-M6-06 | DONE | `d869f4c` | `LeaveEscalationJobIT` 2 pass; `SchedulerTenantIsolationIT` and `ScheduledJobsHealthIT` pass; full gate pass | V115 adds `LEAVE_ESCALATION_SCAN` job (cron `0 */30 * * * *`, scheduler stays off by default); overdue stage inserts one `ESCALATED` approval row, audits `LEAVE_ESCALATED` and notifies; auto-approve stages finalize ledger/attendance with the system actor; V115 seeds templates for escalation, approved cancellation and delegation events |
+| GAP-M6-07 | DONE | `86c24e7` | tsc pass; docs updated | Decision applied: encashment stays admin-only; request action removed from UI with admin-only notice; API_DESIGN records the rule |
+| GAP-M6-08 | DONE | `fa8dec8` | `CompOffAdjustmentIT` pass; tsc pass | V126 adds `COMP_OFF_ADJUSTED` audit action and templates; `POST /api/v1/leave/balances/{employeeId}/comp-off` (LEAVE_BALANCE_ADJUST) validates positive days/reason/expiry, rejects same-date duplicate 409, posts manual ACCRUAL ledger, reconciles balance, audits and notifies; balances page grant form |
+| GAP-M6-09 | DONE | `773fac8` | `Phase13WorkflowIT` 4 pass; `LeaveWorkflowVersioningIT` 1 pass | `reject` throws 403 `LEAVE_STAGE_NOT_ASSIGNED` when `workflowStagesFor` yields no stages (legacy `workflow_id = NULL` + inactive type); normal/override flows unchanged |
+| GAP-M6-10 | DONE | `a79ceda` | `LabourCodeConfigIT` 1 pass; `LabourCodeSettingsPage.test.tsx` 1 pass; `EmployeeFormPage.test.tsx` 1 pass; `LeavePoliciesPage.test.tsx` 4 pass; `DashboardLayout.test.tsx` 15 pass; tsc pass | V105 adds tenant `org_employee_categories` and `org_establishment_types` masters with seeded defaults and RLS, branch establishment/working-condition/exemption fields, employee category assignment, master CRUD APIs/audit, branch/employee form fields and `/dashboard/settings/labour-code` UI; cross-tenant ids rejected. Domain validation by labour-law professional pending per README §12.4 caveat |
+| GAP-M7-01 | DONE | `2cf8a71` | `ShiftRosterIT` 1 pass; full gate pass; follow-up `708e8d1` cross-tenant/permission assertions | V116 adds `POST /api/v1/shifts/assignments/bulk` (selected employees or org filters, all-or-nothing with per-row errors) and `GET /api/v1/shifts/roster` (≤62 days, approved leave/holiday overlays); `SHIFT_ROSTER_TEAM_READ` grants managers reporting-chain and led-team roster reads; roster page at `/dashboard/shifts/roster` |
 | GAP-M7-02 | DEFERRED | — | — | Deferred by owner (split shifts, do not build) |
-| GAP-M7-03 | TODO | — | — | Auto-end shift assignments on termination |
-| GAP-M8-01 | TODO | — | — | Notifications for overtime/missing-punch/shift/rotation/encashment |
-| GAP-M8-02 | TODO | — | — | Unified approvals inbox |
-| GAP-M8-03 | TODO | — | — | User notification preferences |
+| GAP-M7-03 | DONE | `597b966` | `EmployeeLifecycleShiftIT` 3 pass; full backend `mvn test` 380 tests (379 pass + `OpenApiContractIT` pass after snapshot refresh); frontend tsc/lint/test/build pass (280 tests); OpenAPI contract pass; Playwright 31/31 on disposable DB | `EmployeeService.updateStatus` and `EmployeeExitService.complete` end active/future shift assignments and rotation assignments effective on the status date with history reason `EMPLOYEE_TERMINATED`/`EMPLOYEE_INACTIVE`; assignments starting after the end date are soft-deleted; audit metadata includes `reason` and `autoEnded` |
+| GAP-M8-01 | DONE | `dc4dfea` | `NotificationCoverageIT` 5 pass; `NotificationsPage.test.tsx` 8 pass; full backend `mvn test` 366 pass; `DuplicateEmailUpgradeIT`, `AuditActionUpgradeIT`, `MigrationConstraintGuardTest` pass; frontend tsc/lint/test/build pass; OpenAPI contract pass; Playwright 31/31 on disposable DB | V109 seeds IN_APP+EMAIL templates for OVERTIME_*, MISSING_PUNCH_*, SHIFT_* (including SHIFT_ASSIGNED EMAIL and SHIFT_ASSIGNMENT_ENDED), SHIFT_ROTATION_* and LEAVE_ENCASHMENT_*; `WorkflowNotifier` wired into `OvertimeService`/`OvertimeCalculationJob`, `MissingPunchDetectionJob`/`MissingPunchService`, `ShiftAssignmentService` (assign/end/auto-close), `ShiftRotationService` and `LeaveEncashmentService` with existing dedupe indexes, recipient rules and module action URLs; `NotificationsPage` labels the new template families; migration-head guards/docs updated to V109 |
+| GAP-M8-02 | DONE | `2cf8a71` | `ApprovalInboxIT` 1 pass; `ApprovalInboxPage.test.tsx` pass; full gate pass; follow-up `708e8d1` cross-tenant/permission assertions | V116 adds `GET /api/v1/approvals/pending` aggregating pending LEAVE, REGULARIZATION, OVERTIME and SHIFT_SWAP with type filter, paging, per-type counts, team scope, self-review exclusion and deep links; page at `/dashboard/approvals` |
+| GAP-M8-03 | DONE | `dedf324` | `NotificationPreferencesIT` 1 pass; `NotificationPreferencesPanel.test.tsx`; `NotificationsPage.test.tsx`; `DashboardLayout.test.tsx` 24 pass; tsc pass; full gate pass (backend 416 incl. two migration-head assertions fixed then rerun pass; frontend 310; OpenAPI; Playwright 34/34) | V120 adds `notif_preferences` (user or tenant-default rows, RLS, categories LEAVE/OVERTIME/ATTENDANCE/SHIFT/EMPLOYEE/ONBOARDING/WORKFLOW, channels IN_APP/EMAIL); `GET/PUT /notifications/preferences` and `/preferences/defaults` (`TENANT_SETTINGS_MANAGE`); `NotificationPreferencesService` wired into notifier; audit `NOTIFICATION_PREFERENCES_UPDATED`; preferences panel in settings and notifications page |
 | GAP-M8-04 | DEFERRED | — | — | Deferred by owner (noticeboard, do not build) |
-| GAP-M8-05 | TODO | — | — | Global search incl. requests |
-| GAP-M9-01 | TODO | — | — | Standard reports hub |
-| GAP-M9-02 | TODO | — | — | CSV/XLSX export helper + export UI |
-| GAP-M9-03 | TODO | — | — | Scheduled reports |
+| GAP-M8-05 | DONE | `69a081a` | `GlobalSearchIT` 1 pass; tsc pass; full gate pass (backend 416 incl. two migration-head assertions fixed then rerun pass; frontend 310; OpenAPI; Playwright 34/34) | `GET /api/v1/search?q=` returns permission-scoped employee, leave, regularization, overtime and shift-swap items with deep links, query cap 100 (`SEARCH_QUERY_TOO_LONG`) and 30-item cap; tenant/team/self scopes and cross-tenant denial tested; header search uses the endpoint |
+| GAP-M9-01 | DONE | `924c49f`, `a10b8e5`, `c612a71` | `ReportsIT` 3 pass; `ReportExportIT` 2 pass; `ReportsPage.test.tsx` 3 pass; full backend `mvn test` 380 tests (379 pass + `OpenApiContractIT` pass after snapshot refresh); frontend tsc/lint/test/build pass (280 tests); OpenAPI contract pass; Playwright 31/31 on disposable DB | `GET /api/v1/reports` catalogue, `GET /api/v1/reports/{code}` and `GET /api/v1/reports/{code}/export` (`csv`/`xlsx`) for HEADCOUNT, JOINING_LEAVING, ATTENDANCE_REGISTER, LEAVE_UTILISATION, OVERTIME, REGULARIZATION, SHIFT_ROSTER, DOCUMENT_EXPIRY and AUDIT; permission-filtered catalogue, manager team scope, tenant isolation, 366-day range cap, 5000-row export cap, formula neutralisation, `REPORT_VIEWED`/`REPORT_EXPORTED` audits; `/dashboard/reports` UI/nav; OpenAPI snapshot and migration-head docs updated to V110 |
+| GAP-M9-02 | DONE | `af3918f` | `AuditAccessGuardIT` 7 pass; `AuditLogPage.test.tsx` 5 pass; full backend `mvn test` 380 tests (379 pass + `OpenApiContractIT` pass after snapshot refresh); frontend tsc/lint/test/build pass (280 tests); OpenAPI contract pass; Playwright 31/31 on disposable DB | `ExportService` shared CSV/XLSX helper; `AuditController` export uses it with 5000-row cap and `AUDIT_EXPORTED` audit inside the tenant transaction; audit page Export CSV button and API client |
+| GAP-M9-03 | DONE | `a278978` | `ScheduledReportIT` pass; tsc pass | V127 adds forced-RLS `sys_report_schedules`, `REPORT_SCHEDULE_RUN` job and `REPORT_SCHEDULE_*` audit actions; admin CRUD and run-now at `/api/v1/reports/schedules`; validates report code, CSV/XLSX format and active tenant-user recipients; job renders due reports and enqueues email outbox rows; Reports page schedules panel |
 | GAP-M9-04 | DEFERRED | — | — | Class C, excluded by PRD/owner |
-| GAP-M10-01 | TODO | — | — | Privacy notice + consent (placeholder notice, non-blocking) |
-| GAP-M10-02 | TODO | — | — | Personal-data access/export package |
-| GAP-M10-03 | TODO | — | — | Erasure/anonymisation workflow (execution disabled by default) |
-| GAP-M10-04 | TODO | — | — | Retention configuration + jobs (dry-run default) |
-| GAP-M10-05 | TODO | — | — | Breach response runbook + breach register |
-| GAP-M10-06 | TODO | — | — | Audit export button in UI |
-| GAP-M10-07 | TODO | — | — | Keep 365 days; exempt security/workflow actions from purge |
-| GAP-M10-08 | TODO | — | — | Separate permission for destructive retention trigger |
-| GAP-M11-01 | TODO | — | — | PWA shell/install/offline (never cache API or personal data) |
-| GAP-M11-02 | TODO | — | — | Automated accessibility (axe) gate |
+| GAP-M10-01 | DONE | `2e51ac9` | `PrivacyNoticeConsentIT` 5 pass; `PrivacyNoticePage.test.tsx` 3 pass; `DashboardLayout.test.tsx` 15 pass; tsc pass | V100 adds versioned platform/tenant notices + append-only tenant-scoped consent records with RLS and audit whitelist; placeholder notice non-blocking per owner decision 4; accept/withdraw/history/catalog/publish endpoints; optional-consent withdrawal blocks bank/statutory processing (`403 OPTIONAL_CONSENT_WITHDRAWN`); tenant publish notifies users; `/dashboard/privacy` page, sidebar link and My Profile link |
+| GAP-M10-02 | DONE | `7edcfd0` | `PersonalDataExportIT` 2 pass; `PersonalDataExportPanel.test.tsx` 2 pass; `EmployeeDetailPage.test.tsx` 5 pass; tsc pass; follow-up `a3cd76b` `PersonalDataExportIT` pass | V101 adds `priv_data_exports` with RLS and 24h expiry; self and HR JSON/CSV exports with row caps, masked sensitive sections gated by read permission, consent/audit references; audited REQUESTED/COMPLETED/DOWNLOADED + in-app notification; My Profile and Employee Detail export panels. Follow-up `a3cd76b` adds onboarding tasks, change requests, letters and custom field values (sensitive definitions masked) to export sections and sources |
+| GAP-M10-03 | DONE | `0c1f02f` | `DataErasureIT` 2 pass; `ErasureRequestsPage.test.tsx` 2 pass; `DashboardLayout.test.tsx` 15 pass; tsc pass; follow-up `a3cd76b` `DataErasureIT` pass | V102 adds erasure requests/decisions with RLS, `PRIVACY_ERASURE_MANAGE` permission and `ERASURE_*` audit actions; self/HR request, approve/reject/dry-run/execute endpoints; self-approval blocked, legal hold blocks execution, execution disabled by default (`app.privacy.erasure.execution-enabled=false`); anonymises personal fields with completion report and retained exceptions; `/dashboard/privacy/erasure` UI. Follow-up `a3cd76b` redacts onboarding tasks, change requests, letters, custom field values and document file blobs, and reports these counts in dry-run/report |
+| GAP-M10-04 | DONE | `2bca436` | `DataRetentionIT` 1 pass; `RetentionSettingsPage.test.tsx` 2 pass; `OperationsPage.test.tsx` 2 pass; `DashboardLayout.test.tsx` 15 pass; tsc pass | V103 adds platform floor/tenant override retention policies with RLS, `RETENTION_CONFIG_UPDATED/PURGE_COMPLETED` audit actions, tenant/platform retention APIs and dry-run endpoint; `DATA_RETENTION` job registered with dry-run default (`app.privacy.retention.dry-run=true`), legal-hold skip, per-category purge/anonymise, last-run status and `/dashboard/settings/retention` UI |
+| GAP-M10-05 | DONE | `9a86422` | `BreachRegisterIT` 1 pass; `BreachRegisterPage.test.tsx` 2 pass; `OperationsPage.test.tsx` 2 pass; `DashboardLayout.test.tsx` 15 pass; tsc pass | V104 `priv_breach_incidents` with tenant/platform RLS, `BREACH_REGISTER_MANAGE` permission, status transitions, configurable deadlines, audit actions, security-contact notifications, `BREACH_DEADLINE_REMINDER` job/health and tenant/platform breach register UI; breach runbook in `docs/OPERATIONS.md`. Owner/legal sign-off pending |
+| GAP-M10-06 | DONE | `3063251` | `AuditAccessGuardIT` 8 pass (includes tenant and platform export CSV); `AuditLogPage.test.tsx` 6 pass; tsc pass; full gate pass (backend 416 incl. two migration-head assertions fixed then rerun pass; frontend 310; OpenAPI; Playwright 34/34) | Tenant audit page already has Export CSV; adds `GET /api/v1/platform/audit/events/export` (`PLATFORM_ADMIN`, CSV, 5,000-row cap, `AUDIT_EXPORTED` platform audit) and wires Export CSV on the platform audit page; tenant admin denied platform export |
+| GAP-M10-07 | DONE | `8d192a6` | `AuditRetentionIT` 5 pass; full backend `mvn test` 387 pass; OpenAPI contract pass; Playwright 31/31 on disposable DB | Keeps 365-day default; `AuditRetentionJob.EXEMPT_ACTIONS` excludes security/workflow actions from the purge SQL; run audit metadata records `exemptActions`; docs updated |
+| GAP-M10-08 | DONE | `04f5398` | `SchedulerTenantIsolationIT` 5 pass; `AuditRetentionIT` 4 pass; `OperationsPage.test.tsx` 2 pass | V98 seeds `AUDIT_RETENTION_RUN` for TENANT_ADMIN only; `AUDIT_RETENTION` returns 403 `FORBIDDEN` without it; other jobs keep `SCHEDULER_JOB_RUN`; UI disables Run without the job permission |
+| GAP-M11-01 | DONE | `4a4771d` | `serviceWorker.test.ts` 4 pass; `PwaStatus.test.tsx` 2 pass; frontend tsc/lint/test/build pass (302 tests); Playwright 34/34 | Adds `manifest.webmanifest`, 192/512 install icons, `sw.js` precaching only static shell assets, never intercepting or caching `/api/` or navigations, offline `/index.html` fallback, production-only registration, offline banner and install prompt |
+| GAP-M11-02 | DONE | `10778a8` | `accessibility.spec.ts` 3 pass (axe WCAG 2.1 AA zero serious/critical on public + authenticated routes) on clean disposable DB; Playwright 34/34; frontend 302 tests pass; follow-up `4bc197c` Playwright setup verifies served frontend API target and records fetch/xhr origins | Adds `@axe-core/playwright` WCAG 2.0/2.1 A+AA gate failing on serious/critical violations across public and authenticated key routes, dedicated CI step (`e2e.yml`), keyboard focus checks and `docs/ACCESSIBILITY.md` (WCAG 2.1 AA target, no approved exceptions) |
 | GAP-M11-03 | DEFERRED | — | — | Deferred by owner (API keys, do not build) |
 | GAP-M11-04 | DEFERRED | — | — | Deferred by owner (webhooks, do not build) |
-| GAP-M11-05 | TODO | — | — | Complete API_DESIGN §16 deviation table |
-| GAP-M12-01 | TODO | — | — | Spring Boot 4.2 on branch chore/spring-boot-4.2 (alone) |
+| GAP-M11-05 | DONE | pending | Doc review; `scripts/check-openapi-contract.sh` comment added; contract script passed | `docs/API_DESIGN.md` "README §16 Deviations (DOC-004)" now accounts for all 7 auth, 4 tenant, 6 organisation, 5 employee, 6 attendance, 8 leave and 5 shift paths, including `/tenant/settings` as not implemented/replaced by module settings, `/shifts/assignments` mapped to employee/shift-scoped routes, and `{id}` path-variable renames; no behaviour change |
+| GAP-M12-01 | DONE | `fcf1a3a` | `mvn test` 320 pass; `bash scripts/check-openapi-contract.sh` exit 0; frontend baseline pass; Playwright 31/31 after GAP-PW-01 | Spring Boot 4.2.1 on `chore/spring-boot-4.2`, merged into `fix/gap-remediation` by fast-forward. Jackson 3 with Jackson 2 compatibility defaults, Hibernate `Jackson3JsonFormatMapper`, springdoc 3.3.0, relocated actuator health imports, `spring-boot-starter-restclient` test scope. OpenAPI snapshot changed only in schema rendering. README technology line left unchanged under rule 1. |
 | GAP-M12-02 | BLOCKED | — | — | Needs M12-04 staging decision; scheduler stays off by default |
 | GAP-M12-03 | BLOCKED | — | — | Owner action: rotate exposed credentials, move `backups/*.dump` outside project, delete `tmp/` |
 | GAP-M12-04 | BLOCKED | — | — | Owner action: provision staging environment |
-| GAP-M12-05 | TODO | — | — | Bring release/operations/roadmap docs up to final migration head and job count |
+| GAP-M12-05 | DONE | `9cd9598`, `d47ae20` | Doc review (no stale V1–V83/V84–V106/V1–V106/V96–V106 references remain in current-state docs; historical drill and phase notes retained); contract script passed | `RELEASE_CHECKLIST.md` reflects branch/gate, V1–V107 head, V107 migration check and nine jobs, all auth rate-limit paths and scheduler preconditions; `docs/OPERATIONS.md` lists all nine jobs with cron/permission notes, current V107 chain, corrected latest-version query and complete rate-limit table; `docs/MASTER_ROADMAP.md` updated to `fix/gap-remediation`, P0/P1 complete with M12-03/M12-04 blocked, V84–V107 and nine jobs; `docs/MASTER_DEVELOPMENT.md` adds current-state/source-of-truth links, V96–V107 S4 row and Phase 16 count caveat; `docs/DEPLOYMENT.md` and `docs/ARCHITECTURE.md` corrected from V83 to V107 head |
+| GAP-PW-01 | DONE | `1a9f2f9` | `npx playwright test e2e/dashboard-smoke.spec.ts` 1 pass (baseline suite 30/31 then fixed) | New gap from baseline Playwright: stale `Pending approvals` selector renamed to `Pending requests` in Batch 5 |
+
+### 9.4 Post-remediation database follow-up: V100-V108 audit-action repair
+
+| Item | Status | Result / Evidence |
+|---|---|---|
+| Root cause | CONFIRMED | V99 `ck_audit_events_action` allowed 155 actions including `AUTH_MFA_ENROLLED`, `AUTH_MFA_VERIFIED`, `AUTH_MFA_DISABLED` and `AUTH_MFA_RESET`. V100 rebuilt the constraint with 154 actions (added 3 privacy actions, dropped the 4 MFA actions); V101-V105 kept the omission; V107 restored all four (176 actions); V108 added 3 bulk-import actions (179 actions). |
+| Reproduction before fix | CONFIRMED | Disposable PostgreSQL 17 on `127.0.0.1:55447`: migrate to V99, insert an `AUTH_MFA_ENROLLED` audit row, migrate latest -> `V100__privacy_notice_and_consent.sql` line 162 failed with SQLSTATE `23514` (`ck_audit_events_action` violated by some row). The new upgrade IT failed the same way before the fix. |
+| Migration fix | DONE | V100-V105 allowlists now preserve every predecessor value plus their own new actions (added the four `AUTH_MFA_*` actions); V107, V108 and all pre-V100 migrations are unchanged. Allowlist counts: V99 155, V100 158, V101 161, V102 165, V103 167, V104 172, V105 176, V107 176, V108 179. |
+| Constraint scan | DONE | Every CHECK drop/re-add through V108 was compared to its predecessor. Post-fix V100-V105 all lost=0 (each gained only its new actions). Remaining historical pre-V100 findings are intentional: V58 replaces `HR`/`SELF` with six source values after migrating rows; V72 drops both source checks in favour of the `sys_punch_types` FK and null-pair checks; V40 re-adds the same currency regex. |
+| Upgrade IT | PASS | `AuditActionUpgradeIT`: at V99 inserts one row for each of the 155 allowed actions, migrates to V108, asserts all 155 rows retained, zero failed `flyway_schema_history` rows, head version `108`, and a new `AUTH_MFA_ENROLLED` insert succeeds. |
+| Recurrence guards | PASS | `MigrationConstraintGuardTest`: fails if any later migration removes an allowed CHECK value without a documented exception (V58/V72 documented); scans main Java sources for `auditService.record*` calls and fails if an emitted action is absent from the final V108 `ck_audit_events_action` allowlist. |
+| Operations documentation | DONE | `docs/OPERATIONS.md` "Flyway checksum mismatch and schema-history repair" documents detection, verified backup, schema verification, exact launcher (`repair-db`) and standalone migrator commands, migrate step and post-checks, plus the V99 no-repair case. `repair-db` was added to both launchers and `FlywayMigrator` but not executed. |
+| Full gate | PASS | Backend `mvn test`: 361 tests, 0 failures, 0 errors, 0 skipped (`BUILD SUCCESS`). Frontend: `npx tsc -b`, `npm run lint`, `npm test` (65 files, 272 tests), `npm run build` all pass. OpenAPI contract check: `OpenAPI snapshot matches the committed contract.` Disposable-DB Playwright: 31 passed (2.6m) with `EMAIL_VERIFICATION_REQUIRED=true` (dev profile defaults verification off, which omits the verification links 15 link-dependent specs require). Targeted guards `MigrationConstraintGuardTest` (2) and `AuditActionUpgradeIT` (1) pass. |
+| Local dev DB | NOTE | A database still at V99 has no applied V100+ checksum to mismatch, so it needs no Flyway repair; rerun migrations with the corrected files. No evidence of V100+ being applied in staging/production was found on this unreleased branch. |
+
+CHECK allowlist scan across all 110 migrations present at the fix commit (V1-V108 including fractional 40.1 and 55.1; a later V109 workflow-notification migration does not touch `ck_audit_events_action`). Every rebuilt constraint was compared with the predecessor definition:
+
+| Migration | Constraint(s) | Disappearing values vs predecessor | Result |
+|---|---|---|---|
+| V58 | `ck_att_records_check_in_source`, `ck_att_records_check_out_source` | `HR`, `SELF` | Documented pre-V100 historical exception: rows are translated to `HR_MANUAL`/`SELF_WEB` before the allowlist expands to six source values; excluded from edits on this branch. |
+| V72 | `ck_att_records_check_in_source`, `ck_att_records_check_out_source` | Checks dropped (previous six values) | Documented pre-V100 historical exception: replaced by `sys_punch_types` FK plus null-pair checks; excluded from edits on this branch. |
+| V100 | `ck_audit_events_action` | Pre-fix: `AUTH_MFA_DISABLED`, `AUTH_MFA_ENROLLED`, `AUTH_MFA_RESET`, `AUTH_MFA_VERIFIED`; post-fix: none | Fixed: predecessor 155 + 3 privacy = 158. |
+| V101 | `ck_audit_events_action` | Pre-fix: four `AUTH_MFA_*`; post-fix: none | Fixed: predecessor 158 + 3 export = 161. |
+| V102 | `ck_audit_events_action` | Pre-fix: four `AUTH_MFA_*`; post-fix: none | Fixed: predecessor 161 + 4 erasure = 165. |
+| V103 | `ck_audit_events_action`; `ck_sys_job_runs_job_name` | Pre-fix: four `AUTH_MFA_*` on audit; none on job name | Fixed: predecessor 165 + 2 retention = 167; job name + `DATA_RETENTION` = 8. |
+| V104 | `ck_audit_events_action`; `ck_sys_job_runs_job_name` | Pre-fix: four `AUTH_MFA_*` on audit; none on job name | Fixed: predecessor 167 + 5 breach = 172; job name + `BREACH_DEADLINE_REMINDER` = 9. |
+| V105 | `ck_audit_events_action` | Pre-fix: four `AUTH_MFA_*`; post-fix: none | Fixed: predecessor 172 + 4 labour-code = 176. |
+| V107 | `ck_audit_events_action` | none | Unchanged: 176 -> 176. |
+| V108 | `ck_audit_events_action` | none (`EMPLOYEE_BULK_UPDATED`, `EMPLOYEE_IMPORT_COMPLETED`, `EMPLOYEE_IMPORT_STARTED` gained) | Unchanged: 176 -> 179. |
+| V20, V23, V30, V40, V55.1, V60, V67, V70, V74, V80, V81, V85, V86, V88, V90, V91, V93, V94, V97, V99 | All other rebuilt named CHECK constraints | none | Gain-only or same expression (V40 currency regex); no disappearing values. |
+
+## 10. Re-verification
+
+Independent re-verification of branch `fix/gap-remediation` against base `eb41fb7` (2026-12-25). Method: read §9, inspected code, wrote failing tests first, fixed defects, then ran the full gate from clean disposable databases on ports 8081/5174/55432. The dev stack on ports 8080/5173/5432 was not stopped, modified or tested against.
+
+Verdict values: `CONFIRMED` (re-checked against code/tests and observed), `FIXED NOW` (defect found and fixed in this pass), `PARTIAL` (automated suites pass, but the full UI→API→service→database trace was not repeated), `FAILED`, `NOT VERIFIED`, `BLOCKED` (needs a person).
+
+### 10.1 Counts by verdict
+
+| Verdict | Count |
+|---|---|
+| FIXED NOW | 8 |
+| CONFIRMED | 17 (4 DONE gaps + 13 DEFERRED/DECIDED unchanged) |
+| PARTIAL | 41 |
+| FAILED | 0 |
+| NOT VERIFIED | 0 (see limitations in 10.4) |
+| BLOCKED | 3 |
+| **Total gap rows** | **69** |
+
+### 10.2 Defects found and fixed
+
+| Severity | Gap | Defect | Fix | Commit |
+|---|---|---|---|---|
+| High | GAP-M9-03 | Scheduled reports built a synthetic scheduler principal with all report permissions, ignored saved filters at run time, failed the whole run when one recipient was deactivated, and sent creator-scoped data to every recipient. | `ScheduledReportService` reloads the creator at send time (inactive/unpermitted creator → `FAILED` and `CREATOR_UNAVAILABLE` audit, no send), renders per active permitted recipient with that recipient's own scope, applies parsed saved filters and skips inactive/unpermitted recipients with counts. `ScheduledReportAccessIT` added. | `7821c80` |
+| High | GAP-M8-05 | Global search used over-permissive gates (`EMPLOYEE_WRITE`, `ATTENDANCE_WRITE/REVIEW`, `SHIFT_ASSIGNMENT_READ` for swaps), missed self-read gates, and omitted led-team members from manager scope. | `GlobalSearchService` gates now match list permissions (employee READ/TEAM/SELF, leave READ/TEAM/APPROVE/SELF_READ, regularization READ/REVIEW/self, overtime `ATTENDANCE_READ`, shift swap REVIEW tenant-wide/CREATE self) and manager scope includes led-team members. Parity test `searchNeverReturnsRowsListEndpointsWouldDeny` added to `GlobalSearchIT`. | `d37e149` |
+| Medium | GAP-M5-01 | `IpAllowlist` resolved hostnames (e.g. `localhost`) and did not handle IPv4-mapped IPv6; `ClientIpResolver` did not canonicalise IPv6 trusted-proxy hops. | `IpAllowlist` accepts numeric literals only and normalises IPv4-mapped IPv6; `ClientIpResolver` canonicalises trusted proxies and hops. `IpAllowlistTest` (2) and `ClientIpResolverTest` (3) added. | `7424696` |
+| Medium | GAP-M10-02, M10-03, M10-04, M2-04 | Personal-data export, erasure, retention and tenant offboarding missed data added after `a3cd76b`: `sys_files` EMPLOYEE_PHOTO rows/blobs, `att_optional_holiday_selections`, `notif_preferences`, `auth_refresh_tokens`, `lev_leave_ledger` notes/remarks, `sys_report_schedules`. No guard test existed for new personal-data tables. | Export adds sections `leaveLedger`, `optionalHolidaySelections`, `photoFiles`, `notificationPreferences`, `sessions`, `reportSchedules`; erasure anonymises/physical-deletes and reports counts for all six; retention purges photo files, optional selections and document files/blobs; offboarding archive includes `reportSchedules`. `PersonalDataClassificationTest` fails when a new table is not classified; `PersonalDataExportIT`/`DataErasureIT` extended with seeded rows and assertions. | `f9faf33` |
+| Low | GAP-M3-01 | Organization Profile logo file input caused horizontal scroll at 375 px (390 px width). | Added width/min-width constraints to the upload control in `OrgProfilePage.tsx`. | `937857b` |
+| Info | — | `GAP-M11-05` §9 row still shows commit `pending`; the API deviations documentation and contract script comment are on the branch and the contract script passes. | Recorded here (no code change). | — |
+
+Priority check 2 (custom roles): inspected `TenantRoleService`/`TenantUserRoleController`; create, update, permission update and assignment all enforce the caller's permission ceiling, system roles are immutable, and `TenantRoleAdminIT` passed in the full suite. Self-assignment and changing a held role cannot exceed the ceiling; no escalation path found.
+
+Priority check 9 (upgrade): `V83UpgradeIT` seeds a tenant, user and employee at V83 and migrates to V127 with zero failed Flyway history rows and intact data; `EmptyUpgradeIT` migrates an empty database to V127 with zero failed rows. Commit `55921fd`.
+
+### 10.3 Gap rows
+
+| Gap | Verdict | Evidence | Commit |
+|---|---|---|---|
+| GAP-M1-01 | PARTIAL | Full backend suite passed (`MfaLoginIT`, `AuthFlowIT`, `RateLimitFilterTest`); deep trace not repeated | existing branch commits |
+| GAP-M1-02 | CONFIRMED | Still DEFERRED; no SSO code added | — |
+| GAP-M1-03 | PARTIAL | Full backend/frontend suites passed (`AuthFlowIT`, `ChangePasswordDialog.test.tsx`); deep trace not repeated | existing branch commits |
+| GAP-M1-04 | PARTIAL | Full suites passed (`AuthSessionsIT`, `SessionsSection.test.tsx`); deep trace not repeated | existing branch commits |
+| GAP-M1-05 | CONFIRMED | `TenantRoleService` ceiling/immutability inspected; `TenantRoleAdminIT` passed in full suite; tenant isolation and audit events confirmed in test | existing branch commits |
+| GAP-M1-06 | PARTIAL | Full suites passed (`RateLimitFilterTest`, `AuthRateLimitIT`); deep trace not repeated | existing branch commits |
+| GAP-M2-01 | PARTIAL | Full suite passed (`TenantSuspendIT`, `AuthFlowIT`); deep trace not repeated | existing branch commits |
+| GAP-M2-02 | PARTIAL | Full suite passed (`SubscriptionPlanChangeIT`); deep trace not repeated | existing branch commits |
+| GAP-M2-03 | PARTIAL | Full suite passed; inactive feature mappings not re-inspected | existing branch commits |
+| GAP-M2-04 | FIXED NOW | Offboarding archive now includes `sys_report_schedules`; `TenantOffboardingIT` passed in full suite and targeted rerun; export/erasure/retention gaps closed under `f9faf33` | `f9faf33` |
+| GAP-M2-05 | CONFIRMED | Still DEFERRED; no invoicing code added | — |
+| GAP-M3-01 | FIXED NOW | `OrgProfileLogoIT` passed in full suite; mobile overflow at 375 px found in enhancement pass and fixed; screenshot re-check shows no overflow | `937857b` |
+| GAP-M3-02 | CONFIRMED | Still DEFERRED; no multi-entity code added | — |
+| GAP-M3-03 | PARTIAL | Full suite passed (`CustomFieldsIT`); export/erasure values re-covered by `PersonalDataExportIT`/`DataErasureIT` | `f9faf33` |
+| GAP-M3-04 | PARTIAL | Full suite passed (`HolidayCalendarIT`, `HolidaysPage.test.tsx`); deep trace not repeated | existing branch commits |
+| GAP-M3-05 | CONFIRMED | Still DECIDED; README scope amendment present and owner-approved | `058858a` |
+| GAP-M4-01 | PARTIAL | Full suite passed (`EmployeeBulkImportIT`, `EmployeeImportParserTest`); deep trace not repeated | existing branch commits |
+| GAP-M4-02 | PARTIAL | Full suite passed (`EmployeeDocumentFileIT`); retention/erasure file handling now covered by new tests | `f9faf33` |
+| GAP-M4-03 | PARTIAL | Full suite passed (`EmployeePhotoIT`); erasure/retention/export photo coverage now tested | `f9faf33` |
+| GAP-M4-04 | PARTIAL | Full suite passed (`OnboardingChecklistIT`); deep trace not repeated | existing branch commits |
+| GAP-M4-05 | PARTIAL | Full suite passed (`EmployeeChangeRequestIT`); deep trace not repeated | existing branch commits |
+| GAP-M4-06 | PARTIAL | Full suite passed (`LetterTemplateIT`); deep trace not repeated | existing branch commits |
+| GAP-M4-07 | PARTIAL | Full suite passed (`EmployeeDocumentIT`); deep trace not repeated | existing branch commits |
+| GAP-M4-08 | PARTIAL | Full suite passed (`EmployeeLifecycleIT`, `OrgCoreHrIT`); deep trace not repeated | existing branch commits |
+| GAP-M4-09 | CONFIRMED | Still DEFERRED; README scope amendment noted, no payroll code added | — |
+| GAP-M4-10 | CONFIRMED | Still DECIDED; README scope amendment present and owner-approved | `058858a` |
+| GAP-M5-01 | FIXED NOW | Hostname resolution and IPv6 normalisation defects fixed; `IpAllowlistTest`/`ClientIpResolverTest` pass; `AttendanceIpRestrictionIT` passed in full suite | `7424696` |
+| GAP-M5-02 | PARTIAL | Full suite passed (`AttendanceMusterIT`, `ExportServiceTest`, `MusterRollPage.test.tsx`); deep trace not repeated | existing branch commits |
+| GAP-M5-03 | CONFIRMED | Still DEFERRED; no split-attendance code added | — |
+| GAP-M5-04 | CONFIRMED | Still DEFERRED; no excluded feature added | — |
+| GAP-M6-01 | PARTIAL | Full suite passed (`LabourCodeConfigIT`); deep trace not repeated | existing branch commits |
+| GAP-M6-02 | PARTIAL | Full suite passed (`LeaveSandwichRuleIT`); deep trace not repeated | existing branch commits |
+| GAP-M6-03 | PARTIAL | Full suite passed (`OptionalHolidayIT`); new privacy tests exercise select/export/erasure/retention | existing branch commits |
+| GAP-M6-04 | PARTIAL | Full suite passed (`ApprovalDelegationIT`); deep trace not repeated | existing branch commits |
+| GAP-M6-05 | PARTIAL | Full suite passed (`LeaveApprovedCancellationIT`); deep trace not repeated | existing branch commits |
+| GAP-M6-06 | PARTIAL | Full suite passed (`LeaveEscalationJobIT`, `SchedulerTenantIsolationIT`); deep trace not repeated | existing branch commits |
+| GAP-M6-07 | PARTIAL | Full suite and frontend tests passed; UI/API decision not re-inspected line by line | existing branch commits |
+| GAP-M6-08 | PARTIAL | Full suite passed (`CompOffAdjustmentIT`); deep trace not repeated | existing branch commits |
+| GAP-M6-09 | PARTIAL | Full suite passed (`Phase13WorkflowIT`, `LeaveWorkflowVersioningIT`); deep trace not repeated | existing branch commits |
+| GAP-M6-10 | PARTIAL | Full suite passed (`LabourCodeConfigIT`, `LabourCodeSettingsPage.test.tsx`); domain validation still needs an owner/labour-law expert | existing branch commits |
+| GAP-M7-01 | PARTIAL | Full suite passed (`ShiftRosterIT`); manager roster 403 noise noted as suggestion | existing branch commits |
+| GAP-M7-02 | CONFIRMED | Still DEFERRED; no split-shift code added | — |
+| GAP-M7-03 | PARTIAL | Full suite passed (`EmployeeLifecycleShiftIT`); deep trace not repeated | existing branch commits |
+| GAP-M8-01 | PARTIAL | Full suite passed (`NotificationCoverageIT`); deep trace not repeated | existing branch commits |
+| GAP-M8-02 | PARTIAL | Full suite passed (`ApprovalInboxIT`); deep trace not repeated | existing branch commits |
+| GAP-M8-03 | PARTIAL | Full suite passed (`NotificationPreferencesIT`); preferences now exported/erased by new tests | `f9faf33` |
+| GAP-M8-04 | CONFIRMED | Still DEFERRED; no noticeboard code added | — |
+| GAP-M8-05 | FIXED NOW | Permission gates and team scope fixed; `GlobalSearchIT` (2 tests incl. parity test) passes | `d37e149` |
+| GAP-M9-01 | PARTIAL | Full suite passed (`ReportsIT`, `ReportExportIT`); deep trace not repeated | existing branch commits |
+| GAP-M9-02 | PARTIAL | Full suite passed (`AuditAccessGuardIT`); deep trace not repeated | existing branch commits |
+| GAP-M9-03 | FIXED NOW | Send-time creator/recipient permission and active checks, recipient scope and saved filters fixed; `ScheduledReportIT` and `ScheduledReportAccessIT` pass | `7821c80` |
+| GAP-M9-04 | CONFIRMED | Still DEFERRED; no excluded feature added | — |
+| GAP-M10-01 | PARTIAL | Full suite passed (`PrivacyNoticeConsentIT`); legal notice text still placeholder per owner decision | existing branch commits |
+| GAP-M10-02 | FIXED NOW | Export covers six missing sources; `PersonalDataExportIT` (2 tests, extended assertions) passes | `f9faf33` |
+| GAP-M10-03 | FIXED NOW | Erasure anonymises photos, selections, preferences, sessions, ledger notes and schedule recipients; `DataErasureIT` (2 tests, extended assertions) passes | `f9faf33` |
+| GAP-M10-04 | FIXED NOW | Retention purges photo files, optional selections and document files/blobs; `DataRetentionIT` passes; classification guard passes | `f9faf33` |
+| GAP-M10-05 | PARTIAL | Full suite passed (`BreachRegisterIT`); legal sign-off remains an owner action | existing branch commits |
+| GAP-M10-06 | PARTIAL | Full suite passed (`AuditAccessGuardIT`); deep trace not repeated | existing branch commits |
+| GAP-M10-07 | PARTIAL | Full suite passed (`AuditRetentionIT`); deep trace not repeated | existing branch commits |
+| GAP-M10-08 | PARTIAL | Full suite passed (`SchedulerTenantIsolationIT`, `AuditRetentionIT`); deep trace not repeated | existing branch commits |
+| GAP-M11-01 | PARTIAL | Full suites passed (`serviceWorker.test.ts`, `PwaStatus.test.tsx`); offline behaviour not observed in browser | existing branch commits |
+| GAP-M11-02 | CONFIRMED | Playwright run on disposable stack: 34/34 passed, including 3 axe accessibility specs | existing branch commits |
+| GAP-M11-03 | CONFIRMED | Still DEFERRED; no API-key code added | — |
+| GAP-M11-04 | CONFIRMED | Still DEFERRED; no webhook code added | — |
+| GAP-M11-05 | CONFIRMED | `bash scripts/check-openapi-contract.sh` exit 0; API deviations table present; §9 commit `pending` is stale metadata | existing branch commits |
+| GAP-M12-01 | CONFIRMED | Build and full suite run on Spring Boot 4.2.1; isolated `mvn package` succeeded | `fcf1a3a` / existing branch commits |
+| GAP-M12-02 | BLOCKED | Owner staging decision pending; scheduler stays off | — |
+| GAP-M12-03 | BLOCKED | Owner must rotate exposed credentials, move dumps, delete `tmp/` | — |
+| GAP-M12-04 | BLOCKED | Owner must provision staging | — |
+| GAP-M12-05 | PARTIAL | Spot check: current-state docs updated, historical V107/V83 mentions are contextual; not every doc re-read | existing branch commits |
+| GAP-PW-01 | PARTIAL | Full Playwright 34/34 passed, including dashboard smoke; deep trace not repeated | existing branch commits |
+
+### 10.4 Gate results
+
+| Check | Result | Evidence |
+|---|---|---|
+| Backend `mvn test` | PASS: 433 tests, 0 failures, 0 errors, 0 skipped (36 min 28 s), clean Testcontainers databases | `tmp/reverify-full-mvn.log` |
+| Backend `mvn clean package` | PASS: `BUILD SUCCESS`; JAR 73,257,357 bytes. Built from an isolated source copy because the dev backend locks `backend/target/*.jar` | `tmp/reverify-package.log`, `tmp/reverify-src/backend/target/` |
+| Frontend `npx tsc -b` | PASS exit 0 | `tmp/reverify-frontend.log` |
+| Frontend `npm run lint` | PASS: 0 warnings, 0 errors | `tmp/reverify-frontend.log` |
+| Frontend `npm test -- --run` | PASS: 79 files, 310 tests | `tmp/reverify-frontend.log` |
+| Frontend `npm run build` | PASS exit 0 | `tmp/reverify-frontend.log` |
+| OpenAPI contract | PASS: snapshot matches committed contract | `tmp/reverify-openapi.log` |
+| Playwright | PASS: 34/34 (2.5 min) on disposable stack (ports 8081/5174, disposable Postgres 55432, `DISPOSABLE_STACK=true`, `EMAIL_VERIFICATION_REQUIRED=true`), incl. 3 axe WCAG checks | `tmp/reverify-playwright.log` |
+| CI workflow match | `.github/workflows/ci.yml` runs backend `mvn test`, contract script, frontend `npm ci`, `tsc --noEmit`, `npm test`, `npm run lint`, `npm run build`; `e2e.yml` builds backend and runs axe + Playwright `--grep-invert @a11y`. GitHub CI run not observed → not counted as verified | `.github/workflows/*.yml` |
+| Launcher isolated test | NOT VERIFIED: `.sh`/`.ps1` hardcode container `vrevium-hris-postgres` and repo-root `.env`/`database/` compose; an isolated run would collide with the dev stack, so it was not executed. Previous launcher fix `3cb20be` is not runtime-verified here | — |
+
+### 10.5 Re-verification findings outside gap rows
+
+- Existing failing tests were proven first (`tmp/reverify-failing-tests.log`): 10 targeted tests, 5 failures, 1 error before fixes. All targeted tests now pass.
+- Privacy classification guard: `PersonalDataClassificationTest` fails for any table created in migrations that is not classified, and verifies export/erasure/retention/offboarding coverage claims in service sources. Residual tables still marked not covered in the manifest remain owner-suggested follow-ups (for example attendance history, overtime/regularization, auth MFA/verification/login attempts, import jobs, leave approvals/delegations/balances, shift swap/rotation, exit process, employee history/lifecycle, notifications/outbox, breach incidents, erasure requests/decisions, tenant/platform user tables).
+- README changes on the branch since `eb41fb7`: (1) "Scope Amendments (owner decisions)" for GAP-M4-10 and GAP-M3-05 — owner-approved; (2) disposable-stack Playwright instructions — documentation/test fix, not owner-approved PRD amendment; (3) replaced old audit-doc links with `GAP_AUDIT_AND_FIX_PLAN.md` — documentation fix, flagged. No other README change.
+- Enhancement pass: 50 screenshots saved to `tmp/reverify-screens/` (platform admin, tenant admin, manager, employee; desktop 1280 px and 375 px; 25 pages). Checked navigation, headings, empty/loaded states, horizontal overflow, API failures and console errors. Fixed the one horizontal overflow (Organization Profile logo input). Suggestions only: non-platform roles trigger 403/401 console noise on some pages (Roles, Approvals, Shift roster `/employees`, My Profile `platform/document-categories`); employee `/dashboard/reports` renders a shell with no heading; dark mode and offline behaviour were not exercised.
+- Dev stack check after cleanup: ports 8080 and 5173 still respond; disposable backend, frontend server and Postgres container were stopped and removed.
+
+### 10.6 Owner actions and verdict
+
+Owner actions still open:
+1. GAP-M12-03: rotate previously exposed credentials, move `backups/*.dump` outside the project, delete `tmp/`.
+2. GAP-M12-04: provision a staging environment; GAP-M12-02: staging scheduler decision.
+3. Legal sign-off for the privacy notice text and breach register; labour-law validation of labour-code configuration; triage residual personal-data tables listed in the classification test manifest as suggestions.
+4. Approve or adjust the two README documentation additions flagged in 10.5.
+5. Observe GitHub CI and run the launcher isolated tests in a safe environment (or add isolation knobs for container name, ports and `.env` paths).
+
+**Verdict: `READY FOR REVIEW`.** The branch is not `READY FOR STAGING` or production-ready: M12-02/03/04 are blocked on owner actions, GitHub CI was not observed, the launcher isolated test is `NOT VERIFIED`, many DONE gaps have automated-suite evidence only (`PARTIAL`), and the listed owner/legal sign-offs are outstanding.

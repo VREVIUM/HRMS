@@ -27,5 +27,9 @@ public record LeavePolicyResponse(
         LocalDate effectiveTo,
         boolean active,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        UUID applicableEmployeeCategoryId,
+        UUID applicableEstablishmentTypeId,
+        String applicableState,
+        boolean sandwichRuleEnabled) {
 }

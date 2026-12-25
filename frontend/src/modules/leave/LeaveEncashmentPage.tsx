@@ -33,7 +33,7 @@ export function LeaveEncashmentPage() {
   const queryClient = useQueryClient()
   const canManage =
     user?.permissions.includes('LEAVE_BALANCE_ADJUST') ?? false
-  const canApply = user?.permissions.includes('LEAVE_REQUEST_SELF_CREATE') ?? false
+
 
   const [policyOpen, setPolicyOpen] = useState(false)
   const [policyTypeId, setPolicyTypeId] = useState('')
@@ -62,7 +62,7 @@ export function LeaveEncashmentPage() {
     queryKey: ['employees', 'encashment'],
     queryFn: () =>
       fetchEmployees({ page: 0, size: 200, employmentStatus: 'ACTIVE' }),
-    enabled: canManage || canApply,
+    enabled: canManage,
   })
 
   const typeOptions =
@@ -224,9 +224,9 @@ export function LeaveEncashmentPage() {
     <div className="space-y-4">
       <PageHeader
         title="Leave encashment"
-        description="Encash unused leave through a policy. Approved requests post a negative ledger entry; payroll payout is out of scope."
+        description="Admin-only encashment. HR or a tenant admin creates and approves requests; employees cannot self-request. Approved requests post a negative ledger entry; payroll payout is out of scope."
         actions={
-          canApply ? (
+          canManage ? (
             <button
               type="button"
               className="inline-flex items-center gap-1 rounded-lg bg-brand-blue px-4 py-2 text-sm font-medium text-white hover:bg-brand-blue/90"
@@ -237,6 +237,10 @@ export function LeaveEncashmentPage() {
           ) : undefined
         }
       />
+
+      <div role="note" className="rounded-lg border border-border-default bg-surface-muted px-4 py-3 text-sm text-text-secondary">
+        Encashment stays admin-only. Employees see their balance and ledger, but only HR or a tenant admin can create, approve or reject an encashment request.
+      </div>
 
       <Card padded={false}>
         <div className="flex items-center justify-between p-5">

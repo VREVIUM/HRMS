@@ -139,6 +139,77 @@ describe('NotificationsPage', () => {
     expect(screen.getByText('1 unread notification')).toBeInTheDocument()
   })
 
+  it('renders overtime, missing punch, shift rotation and encashment types with deep links', async () => {
+    const typedNotifications: NotificationItem[] = [
+      {
+        notificationId: 'notif-ot',
+        templateCode: 'OVERTIME_APPROVED',
+        title: 'Overtime approved',
+        body: 'Your overtime was approved.',
+        entityType: 'OVERTIME_ENTRY',
+        entityId: 'entry-1',
+        actionUrl: '/attendance/overtime',
+        read: false,
+        readAt: null,
+        createdAt: '2026-12-22T09:00:00Z',
+      },
+      {
+        notificationId: 'notif-mp',
+        templateCode: 'MISSING_PUNCH_DETECTED',
+        title: 'Missing punch detected',
+        body: 'A missing punch was detected.',
+        entityType: 'MISSING_PUNCH',
+        entityId: 'punch-1',
+        actionUrl: '/attendance/missing-punches',
+        read: false,
+        readAt: null,
+        createdAt: '2026-12-22T10:00:00Z',
+      },
+      {
+        notificationId: 'notif-rot',
+        templateCode: 'SHIFT_ROTATION_ASSIGNED',
+        title: 'Shift rotation started',
+        body: 'Your rotation started.',
+        entityType: 'SHIFT_ROTATION_ASSIGNMENT',
+        entityId: 'rotation-1',
+        actionUrl: '/my-shift',
+        read: true,
+        readAt: '2026-12-22T11:05:00Z',
+        createdAt: '2026-12-22T11:00:00Z',
+      },
+      {
+        notificationId: 'notif-enc',
+        templateCode: 'LEAVE_ENCASHMENT_REQUESTED',
+        title: 'Leave encashment needs review',
+        body: 'An employee requested encashment.',
+        entityType: 'LEAVE_ENCASHMENT_REQUEST',
+        entityId: 'encashment-1',
+        actionUrl: '/leave/encashment',
+        read: false,
+        readAt: null,
+        createdAt: '2026-12-22T12:00:00Z',
+      },
+    ]
+    mockApi({ list: notificationsPage(typedNotifications), unreadCount: 3 })
+    renderPage()
+
+    expect(await screen.findByText('Overtime approved')).toBeInTheDocument()
+    expect(screen.getByText('Missing punch detected')).toBeInTheDocument()
+    expect(screen.getByText('Shift rotation started')).toBeInTheDocument()
+    expect(screen.getByText('Leave encashment needs review')).toBeInTheDocument()
+    expect(screen.getByText('Overtime')).toBeInTheDocument()
+    expect(screen.getByText('Missing punch')).toBeInTheDocument()
+    expect(screen.getByText('Shift rotation')).toBeInTheDocument()
+    expect(screen.getByText('Leave encashment')).toBeInTheDocument()
+    const links = screen.getAllByRole('link', { name: 'Open' })
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/dashboard/attendance/overtime',
+      '/dashboard/attendance/missing-punches',
+      '/dashboard/my-shift',
+      '/dashboard/leave/encashment',
+    ])
+  })
+
   it('marks one notification read', async () => {
     mockApi()
     const actor = userEvent.setup()

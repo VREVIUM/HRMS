@@ -4,7 +4,7 @@ import com.vrevium.hris.att.entity.AttendancePolicy;
 import com.vrevium.hris.att.entity.AttendanceRecord;
 import com.vrevium.hris.att.entity.OvertimeEntry;
 import com.vrevium.hris.att.entity.OvertimePolicy;
-import com.vrevium.hris.att.repository.AttendanceHolidayRepository;
+import com.vrevium.hris.att.service.AttendanceHolidayResolver;
 import com.vrevium.hris.att.repository.AttendancePolicyRepository;
 import com.vrevium.hris.att.repository.AttendanceRecordRepository;
 import com.vrevium.hris.att.repository.OvertimeEntryRepository;
@@ -19,6 +19,7 @@ import com.vrevium.hris.lev.repository.LeaveLedgerRepository;
 import com.vrevium.hris.lev.repository.LeavePolicyRepository;
 import com.vrevium.hris.lev.repository.LeaveTypeRepository;
 import com.vrevium.hris.lev.service.LeaveBalanceService;
+import com.vrevium.hris.notif.service.WorkflowNotifier;
 import com.vrevium.hris.scheduler.entity.JobRun;
 import com.vrevium.hris.shift.repository.ShiftWorkingDayRepository;
 import org.springframework.stereotype.Component;
@@ -49,7 +50,7 @@ public class OvertimeCalculationJob implements TenantJob {
 
     private final AttendanceRecordRepository attendanceRepository;
     private final AttendancePolicyRepository attendancePolicyRepository;
-    private final AttendanceHolidayRepository holidayRepository;
+    private final AttendanceHolidayResolver holidayResolver;
     private final OvertimeEntryRepository overtimeEntryRepository;
     private final OvertimeService overtimeService;
     private final EmployeeRepository employeeRepository;
@@ -60,11 +61,12 @@ public class OvertimeCalculationJob implements TenantJob {
     private final ShiftWorkingDayRepository workingDayRepository;
     private final AttendanceCalculationService calculation;
     private final AuditService auditService;
+    private final WorkflowNotifier workflowNotifier;
 
     public OvertimeCalculationJob(
             AttendanceRecordRepository attendanceRepository,
             AttendancePolicyRepository attendancePolicyRepository,
-            AttendanceHolidayRepository holidayRepository,
+            AttendanceHolidayResolver holidayResolver,
             OvertimeEntryRepository overtimeEntryRepository,
             OvertimeService overtimeService,
             EmployeeRepository employeeRepository,
@@ -74,10 +76,11 @@ public class OvertimeCalculationJob implements TenantJob {
             LeaveBalanceService balanceService,
             ShiftWorkingDayRepository workingDayRepository,
             AttendanceCalculationService calculation,
-            AuditService auditService) {
+            AuditService auditService,
+            WorkflowNotifier workflowNotifier) {
         this.attendanceRepository = attendanceRepository;
         this.attendancePolicyRepository = attendancePolicyRepository;
-        this.holidayRepository = holidayRepository;
+        this.holidayResolver = holidayResolver;
         this.overtimeEntryRepository = overtimeEntryRepository;
         this.overtimeService = overtimeService;
         this.employeeRepository = employeeRepository;
@@ -88,6 +91,7 @@ public class OvertimeCalculationJob implements TenantJob {
         this.workingDayRepository = workingDayRepository;
         this.calculation = calculation;
         this.auditService = auditService;
+        this.workflowNotifier = workflowNotifier;
     }
 
     @Override
@@ -124,8 +128,8 @@ public class OvertimeCalculationJob implements TenantJob {
                             .contains(employee.getEmploymentTypeId())) {
                 continue;
             }
-            boolean holiday = !holidayRepository.findForDate(
-                    date, employee.getWorkLocationId()).isEmpty();
+            boolean holiday = holidayResolver.isHolidayForEmployee(
+                    employee.getEmployeeId(), date, employee.getWorkLocationId());
             boolean weeklyOff = isWeeklyOff(record, attendancePolicy, date);
             String type = holiday
                     ? OvertimeEntry.TYPE_HOLIDAY
@@ -141,7 +145,7 @@ public class OvertimeCalculationJob implements TenantJob {
             if (otMinutes >= overtimePolicy.getMinimumOtMinutes()
                     && !overtimeEntryRepository.existsForEmployeeAndDate(
                             employee.getEmployeeId(), date)) {
-                overtimeEntryRepository.saveAndFlush(new OvertimeEntry(
+                OvertimeEntry saved = overtimeEntryRepository.saveAndFlush(new OvertimeEntry(
                         tenantId,
                         employee.getEmployeeId(),
                         record.getAttendanceId(),
@@ -152,6 +156,30 @@ public class OvertimeCalculationJob implements TenantJob {
                         overtimePolicy.multiplierFor(type),
                         overtimePolicy.isApprovalRequired(),
                         SYSTEM_ACTOR));
+                String employeeName = employeeName(employee);
+                Map<String, String> placeholders = Map.of(
+                        "employeeName", employeeName,
+                        "date", date.toString(),
+                        "otMinutes", String.valueOf(saved.getOtMinutes()));
+                if (overtimePolicy.isApprovalRequired()) {
+                    workflowNotifier.notifyManagersAndHr(
+                            tenantId,
+                            employee.getEmployeeId(),
+                            "OVERTIME_APPROVAL_PENDING",
+                            "OVERTIME_ENTRY",
+                            saved.getOvertimeEntryId(),
+                            "/attendance/overtime",
+                            placeholders);
+                } else {
+                    workflowNotifier.notifyEmployee(
+                            tenantId,
+                            employee.getEmployeeId(),
+                            "OVERTIME_APPROVED",
+                            "OVERTIME_ENTRY",
+                            saved.getOvertimeEntryId(),
+                            "/attendance/overtime",
+                            placeholders);
+                }
                 processed++;
             }
 
@@ -168,6 +196,15 @@ public class OvertimeCalculationJob implements TenantJob {
         auditService.recordSystem(tenantId, "OVERTIME_CALCULATION_JOB_RUN", "JOB_RUN",
                 null, Map.of("jobName", name(), "processedCount", processed));
         return processed;
+    }
+
+    private String employeeName(Employee employee) {
+        if (employee == null) {
+            return "";
+        }
+        String first = employee.getFirstName() == null ? "" : employee.getFirstName();
+        String last = employee.getLastName() == null ? "" : employee.getLastName();
+        return (first + " " + last).trim();
     }
 
     private int capOvertime(
@@ -219,7 +256,8 @@ public class OvertimeCalculationJob implements TenantJob {
             return 0;
         }
         LeavePolicy policy = leavePolicyRepository
-                .findApplicable(type.getLeaveTypeId(), employee.getWorkLocationId(), date)
+                .findApplicable(type.getLeaveTypeId(), employee.getWorkLocationId(),
+                        employee.getEmployeeCategoryId(), null, null, date)
                 .stream()
                 .findFirst()
                 .orElse(null);

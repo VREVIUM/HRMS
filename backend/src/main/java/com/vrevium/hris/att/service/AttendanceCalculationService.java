@@ -1,10 +1,8 @@
 package com.vrevium.hris.att.service;
 
 import com.vrevium.hris.att.dto.AttendanceSummaryResponse;
-import com.vrevium.hris.att.entity.AttendanceHoliday;
 import com.vrevium.hris.att.entity.AttendancePolicy;
 import com.vrevium.hris.att.entity.AttendanceRecord;
-import com.vrevium.hris.att.repository.AttendanceHolidayRepository;
 import com.vrevium.hris.att.repository.AttendancePolicyRepository;
 import com.vrevium.hris.att.validation.AttendanceValidation;
 import com.vrevium.hris.emp.entity.Employee;
@@ -50,7 +48,7 @@ import java.util.stream.Collectors;
 public class AttendanceCalculationService {
 
     private final AttendancePolicyRepository policyRepository;
-    private final AttendanceHolidayRepository holidayRepository;
+    private final AttendanceHolidayResolver holidayResolver;
     private final OrganizationProfileRepository organizationProfileRepository;
     private final ShiftAssignmentRepository assignmentRepository;
     private final ShiftRepository shiftRepository;
@@ -59,14 +57,14 @@ public class AttendanceCalculationService {
 
     public AttendanceCalculationService(
             AttendancePolicyRepository policyRepository,
-            AttendanceHolidayRepository holidayRepository,
+            AttendanceHolidayResolver holidayResolver,
             OrganizationProfileRepository organizationProfileRepository,
             ShiftAssignmentRepository assignmentRepository,
             ShiftRepository shiftRepository,
             ShiftWorkingDayRepository workingDayRepository,
             EmployeeShiftLookup shiftLookup) {
         this.policyRepository = policyRepository;
-        this.holidayRepository = holidayRepository;
+        this.holidayResolver = holidayResolver;
         this.organizationProfileRepository = organizationProfileRepository;
         this.assignmentRepository = assignmentRepository;
         this.shiftRepository = shiftRepository;
@@ -274,10 +272,9 @@ public class AttendanceCalculationService {
                                         day -> (int) day.getDayOfWeek(),
                                         Collectors.toSet())));
 
-        Set<LocalDate> calendarHolidays = holidayRepository
-                .findForRange(from, effectiveTo, employee.getWorkLocationId()).stream()
-                .map(AttendanceHoliday::getHolidayDate)
-                .collect(Collectors.toCollection(HashSet::new));
+        Set<LocalDate> calendarHolidays = new HashSet<>(holidayResolver
+                .resolvedHolidaysForEmployee(employee.getEmployeeId(),
+                        employee.getWorkLocationId(), from, effectiveTo));
 
         Map<LocalDate, AttendanceRecord> byDate = records.stream()
                 .filter(record -> !record.getAttendanceDate().isAfter(today))
@@ -408,10 +405,8 @@ public class AttendanceCalculationService {
                                 Collectors.mapping(
                                         day -> (int) day.getDayOfWeek(),
                                         Collectors.toSet())));
-        Set<LocalDate> holidays = holidayRepository
-                .findForRange(from, to, employee.getWorkLocationId()).stream()
-                .map(AttendanceHoliday::getHolidayDate)
-                .collect(Collectors.toSet());
+        Set<LocalDate> holidays = holidayResolver
+                .resolvedHolidays(employee.getWorkLocationId(), from, to);
         int expected = 0;
         for (LocalDate date = from; !date.isAfter(to); date = date.plusDays(1)) {
             if (holidays.contains(date)) {

@@ -1,0 +1,64 @@
+package com.vrevium.hris.privacy.controller;
+
+import com.vrevium.hris.privacy.dto.RetentionDtos.RetentionDryRunResponse;
+import com.vrevium.hris.privacy.dto.RetentionDtos.RetentionPolicyUpdateRequest;
+import com.vrevium.hris.privacy.dto.RetentionDtos.RetentionSettingsResponse;
+import com.vrevium.hris.privacy.service.DataRetentionService;
+import com.vrevium.hris.security.AuthenticatedUser;
+import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1")
+public class RetentionController {
+
+    private final DataRetentionService retentionService;
+
+    public RetentionController(DataRetentionService retentionService) {
+        this.retentionService = retentionService;
+    }
+
+    @GetMapping("/tenant/settings/retention")
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public RetentionSettingsResponse tenantSettings(
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return retentionService.getTenantSettings(principal);
+    }
+
+    @PutMapping("/tenant/settings/retention")
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public RetentionSettingsResponse updateTenantSettings(
+            @Valid @RequestBody RetentionPolicyUpdateRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return retentionService.updateTenantSettings(request, principal);
+    }
+
+    @PostMapping("/tenant/settings/retention/dry-run")
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public RetentionDryRunResponse dryRun(
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return retentionService.dryRunTenant(principal);
+    }
+
+    @GetMapping("/platform/privacy/retention")
+    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+    public RetentionSettingsResponse platformSettings(
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return retentionService.getPlatformSettings(principal);
+    }
+
+    @PutMapping("/platform/privacy/retention")
+    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+    public RetentionSettingsResponse updatePlatformSettings(
+            @Valid @RequestBody RetentionPolicyUpdateRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return retentionService.updatePlatformSettings(request, principal);
+    }
+}

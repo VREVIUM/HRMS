@@ -363,6 +363,9 @@ public class DemoTenantBaselineProvisioner {
                 DemoTenantSeeder.DEMO_TIMEZONE,
                 null,
                 null,
+                null,
+                null,
+                null,
                 null);
     }
 
@@ -402,6 +405,7 @@ public class DemoTenantBaselineProvisioner {
                 "Hyderabad",
                 "Telangana",
                 "500001",
+                null,
                 null,
                 null,
                 null);
@@ -509,7 +513,8 @@ public class DemoTenantBaselineProvisioner {
                 workLocationId,
                 demographicsFor("VRE-0001").qualification(),
                 BigDecimal.valueOf(demographicsFor("VRE-0001").experienceYears()),
-                employee.getProfilePhotoUrl()), principal);
+                employee.getProfilePhotoUrl(),
+                null), principal);
         log.info("Demo baseline: updated CEO profile for {}", employee.getEmployeeCode());
     }
 
@@ -652,7 +657,8 @@ public class DemoTenantBaselineProvisioner {
                     workLocationId,
                     demographic.qualification(),
                     BigDecimal.valueOf(demographic.experienceYears()),
-                    null // profilePhotoUrl
+                    null, // profilePhotoUrl
+                    null // employeeCategoryId
             );
             return employeeService.create(request, principal).employeeId();
         });
@@ -1156,7 +1162,11 @@ public class DemoTenantBaselineProvisioner {
                     policy.applicableWorkLocationId(),
                     policy.effectiveFrom(),
                     policy.effectiveTo(),
-                    policy.active()), principal);
+                    policy.active(),
+                    policy.applicableEmployeeCategoryId(),
+                    policy.applicableEstablishmentTypeId(),
+                    policy.applicableState(),
+                    policy.sandwichRuleEnabled()), principal);
         }
         LeaveWorkflowResponse workflow = leaveWorkflowService.get(
                 policy.leavePolicyId(), principal);
@@ -1205,8 +1215,12 @@ public class DemoTenantBaselineProvisioner {
         int created = transactionCallback.executeInTenant(tenantId, () -> {
             int inserted = 0;
             for (HolidaySpec spec : holidays) {
-                if (attendanceHolidayRepository.existsScope(
-                        spec.date(), spec.workLocationId())) {
+                boolean exists = attendanceHolidayRepository
+                        .findForRange(spec.date(), spec.date()).stream()
+                        .anyMatch(holiday -> java.util.Objects.equals(
+                                holiday.getApplicableWorkLocationId(),
+                                spec.workLocationId()));
+                if (exists) {
                     continue;
                 }
                 attendanceHolidayRepository.saveAndFlush(new AttendanceHoliday(
@@ -1214,7 +1228,12 @@ public class DemoTenantBaselineProvisioner {
                         spec.date(),
                         spec.name(),
                         spec.workLocationId(),
+                        null,
+                        null,
+                        null,
+                        null,
                         spec.description(),
+                        "PUBLIC",
                         principal.userId()));
                 inserted++;
             }
@@ -1251,7 +1270,7 @@ public class DemoTenantBaselineProvisioner {
                             .isPresent()) {
                         continue;
                     }
-                    if (attendanceHolidayRepository.existsScope(date, workLocationId)) {
+                    if (!attendanceHolidayRepository.findForRange(date, date).isEmpty()) {
                         continue;
                     }
                     AttendanceRecord record = new AttendanceRecord(

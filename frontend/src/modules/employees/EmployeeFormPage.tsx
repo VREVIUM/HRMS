@@ -9,10 +9,14 @@ import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { RequirePermission } from '../../components/RequirePermission'
 import { SelectField, TextField } from '../../components/FormFields'
 import type { PageResponse } from '../../types/auth'
-import type { Department, Designation, EmploymentType, WorkLocation } from '../../types/org'
+import type { Department, Designation, EmployeeCategory, EmploymentType, WorkLocation } from '../../types/org'
 import type { EmployeeDetail, EmployeeRequest, EmployeeSummary } from '../../types/employee'
 import { fetchMasterRows } from '../platform/api'
 import { createEmployee, fetchEmployee, updateEmployee } from './api'
+import {
+  fetchCustomFieldDefinitions,
+  type CustomFieldDefinition,
+} from '../org/customFieldsApi'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { ErrorState } from '../../components/ui/ErrorState'
@@ -50,6 +54,7 @@ const employeeSchema = z.object({
   reportingManagerId: z.string(),
   employmentTypeId: z.string(),
   workLocationId: z.string(),
+  employeeCategoryId: z.string(),
   qualification: z.string().max(200),
   workExperienceYears: z
     .string()
@@ -79,6 +84,7 @@ const emptyEmployee: EmployeeFormValues = {
   reportingManagerId: '',
   employmentTypeId: '',
   workLocationId: '',
+  employeeCategoryId: '',
   qualification: '',
   workExperienceYears: '',
   profilePhotoUrl: '',
@@ -105,6 +111,7 @@ function toFormValues(
     reportingManagerId: employee.reportingManagerId ?? '',
     employmentTypeId: employee.employmentTypeId ?? '',
     workLocationId: employee.workLocationId ?? '',
+    employeeCategoryId: employee.employeeCategoryId ?? '',
     qualification: employee.qualification ?? '',
     workExperienceYears:
       employee.workExperienceYears === null ? '' : String(employee.workExperienceYears),
@@ -112,7 +119,10 @@ function toFormValues(
   }
 }
 
-function employeePayload(values: EmployeeFormValues): EmployeeRequest {
+function employeePayload(
+  values: EmployeeFormValues,
+  customFields?: Record<string, string>
+): EmployeeRequest {
   return {
     employeeCode: values.employeeCode.trim() || undefined,
     firstName: values.firstName.trim(),
@@ -130,10 +140,12 @@ function employeePayload(values: EmployeeFormValues): EmployeeRequest {
     reportingManagerId: values.reportingManagerId || undefined,
     employmentTypeId: values.employmentTypeId || undefined,
     workLocationId: values.workLocationId || undefined,
+    employeeCategoryId: values.employeeCategoryId || undefined,
     qualification: values.qualification.trim() || undefined,
     workExperienceYears:
       values.workExperienceYears === '' ? undefined : Number(values.workExperienceYears),
     profilePhotoUrl: values.profilePhotoUrl.trim() || undefined,
+    customFields,
   }
 }
 
@@ -163,12 +175,21 @@ export function EmployeeFormPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [customFieldDrafts, setCustomFieldDrafts] = useState<{
+    employeeId: string
+    values: Record<string, string>
+  } | null>(null)
 
   const employeeQuery = useQuery({
     queryKey: ['employee', employeeId],
     queryFn: () => fetchEmployee(employeeId as string),
     enabled: isEdit,
   })
+  const employeeKey = employeeQuery.data?.employeeId ?? employeeId ?? 'new'
+  const customFieldValues =
+    customFieldDrafts?.employeeId === employeeKey
+      ? customFieldDrafts.values
+      : (employeeQuery.data?.customFields ?? {})
 
   const departments =
     useLookupOptions<Department>(
@@ -210,6 +231,21 @@ export function EmployeeFormPage() {
       (employee) => employee.employeeId
     ).filter((option) => option.value !== employeeId)
 
+
+  const employeeCategoriesQuery = useQuery({
+    queryKey: ['org-employee-categories', 'options'],
+    queryFn: async () => {
+      const response = await api.get<EmployeeCategory[]>('/org/employee-categories')
+      return response.data
+    },
+  })
+  const employeeCategoryOptions = (employeeCategoriesQuery.data ?? [])
+    .filter((category) => category.active)
+    .map((category) => ({
+      value: category.employeeCategoryId,
+      label: `${category.categoryCode} · ${category.categoryName}`,
+    }))
+
   const gendersQuery = useQuery({
     queryKey: ['platform-genders'],
     queryFn: () => fetchMasterRows('genders'),
@@ -218,6 +254,15 @@ export function EmployeeFormPage() {
     queryKey: ['platform-marital-statuses'],
     queryFn: () => fetchMasterRows('marital-statuses'),
   })
+
+  const customFieldDefinitionsQuery = useQuery({
+    queryKey: ['org-custom-fields'],
+    queryFn: fetchCustomFieldDefinitions,
+    retry: false,
+  })
+  const activeCustomFields: CustomFieldDefinition[] = (
+    customFieldDefinitionsQuery.data ?? []
+  ).filter((definition) => definition.active)
 
   const genderRows = gendersQuery.data
   const genders = (genderRows ?? [])
@@ -246,6 +291,7 @@ export function EmployeeFormPage() {
   const reportingManagerId = useWatch({ control, name: 'reportingManagerId' })
   const employmentTypeId = useWatch({ control, name: 'employmentTypeId' })
   const workLocationId = useWatch({ control, name: 'workLocationId' })
+  const employeeCategoryId = useWatch({ control, name: 'employeeCategoryId' })
 
   // Reset the form once per employee. The gender lookup loads separately; if it
   // arrived later and re-ran this effect, an in-progress edit would be wiped.
@@ -268,10 +314,20 @@ export function EmployeeFormPage() {
 
   const saveMutation = useMutation({
     mutationFn: async (values: EmployeeFormValues) => {
-      if (isEdit && employeeId) {
-        return updateEmployee(employeeId, employeePayload(values))
+      const customPayload: Record<string, string> = {}
+      for (const definition of activeCustomFields) {
+        const value = (customFieldValues[definition.fieldKey] ?? '').trim()
+        if (value !== '') {
+          customPayload[definition.fieldKey] = value
+        } else if (definition.required || isEdit) {
+          customPayload[definition.fieldKey] = ''
+        }
       }
-      return createEmployee(employeePayload(values))
+      const payload = employeePayload(values, customPayload)
+      if (isEdit && employeeId) {
+        return updateEmployee(employeeId, payload)
+      }
+      return createEmployee(payload)
     },
     onSuccess: async (saved) => {
       await queryClient.invalidateQueries({ queryKey: ['employees'] })
@@ -468,6 +524,14 @@ export function EmployeeFormPage() {
                 placeholder="No work location"
                 onChange={(value) => setValue('workLocationId', value)}
               />
+              <SelectField
+                label="Employee category"
+                name="employeeCategoryId"
+                value={employeeCategoryId}
+                options={employeeCategoryOptions}
+                placeholder="Default category"
+                onChange={(value) => setValue('employeeCategoryId', value)}
+              />
               <TextField
                 label="Qualification"
                 maxLength={200}
@@ -488,6 +552,74 @@ export function EmployeeFormPage() {
               />
             </div>
           </section>
+
+          {activeCustomFields.length > 0 && (
+            <section className="space-y-4">
+              <h2 className="text-lg font-semibold text-text-primary">Additional fields</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {activeCustomFields.map((definition) => {
+                  const value = customFieldValues[definition.fieldKey] ?? ''
+                  const setValueForKey = (next: string) =>
+                    setCustomFieldDrafts({
+                      employeeId: employeeKey,
+                      values: {
+                        ...customFieldValues,
+                        [definition.fieldKey]: next,
+                      },
+                    })
+                  const label = `${definition.label}${definition.required ? ' *' : ''}`
+                  if (definition.fieldType === 'SELECT') {
+                    return (
+                      <SelectField
+                        key={definition.customFieldId}
+                        label={label}
+                        name={`customField_${definition.fieldKey}`}
+                        value={value}
+                        placeholder="Select an option"
+                        options={definition.options.map((option) => ({
+                          value: option,
+                          label: option,
+                        }))}
+                        onChange={setValueForKey}
+                      />
+                    )
+                  }
+                  if (definition.fieldType === 'BOOLEAN') {
+                    return (
+                      <SelectField
+                        key={definition.customFieldId}
+                        label={label}
+                        name={`customField_${definition.fieldKey}`}
+                        value={value}
+                        placeholder="Not set"
+                        options={[
+                          { value: 'true', label: 'Yes' },
+                          { value: 'false', label: 'No' },
+                        ]}
+                        onChange={setValueForKey}
+                      />
+                    )
+                  }
+                  return (
+                    <TextField
+                      key={definition.customFieldId}
+                      label={label}
+                      name={`customField_${definition.fieldKey}`}
+                      type={
+                        definition.fieldType === 'DATE'
+                          ? 'date'
+                          : definition.fieldType === 'NUMBER'
+                            ? 'number'
+                            : 'text'
+                      }
+                      value={value}
+                      onChange={(event) => setValueForKey(event.target.value)}
+                    />
+                  )
+                })}
+              </div>
+            </section>
+          )}
 
           <div className="flex justify-end gap-2 border-t border-border-default pt-4">
             <Button

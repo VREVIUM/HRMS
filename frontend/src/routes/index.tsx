@@ -57,7 +57,12 @@ const TenantNotificationTemplatesPage = lazyPage(
   'TenantNotificationTemplatesPage',
 )
 const RolesPage = lazyPage(() => import('../modules/settings/RolesPage'), 'RolesPage')
+const SecuritySettingsPage = lazyPage(
+  () => import('../modules/settings/SecuritySettingsPage'),
+  'SecuritySettingsPage',
+)
 const AuditLogPage = lazyPage(() => import('../modules/audit/AuditLogPage'), 'AuditLogPage')
+const ReportsPage = lazyPage(() => import('../modules/reports/ReportsPage'), 'ReportsPage')
 const NotificationsPage = lazyPage(
   () => import('../modules/notifications/NotificationsPage'),
   'NotificationsPage',
@@ -90,7 +95,59 @@ const EmployeeDetailPage = lazyPage(
   () => import('../modules/employees/EmployeeDetailPage'),
   'EmployeeDetailPage',
 )
+const EmployeeImportPage = lazyPage(
+  () => import('../modules/employees/EmployeeImportPage'),
+  'EmployeeImportPage',
+)
 const MyProfilePage = lazyPage(() => import('../modules/employees/MyProfilePage'), 'MyProfilePage')
+const PrivacyNoticePage = lazyPage(
+  () => import('../modules/privacy/PrivacyNoticePage'),
+  'PrivacyNoticePage',
+)
+const ErasureRequestsPage = lazyPage(
+  () => import('../modules/privacy/ErasureRequestsPage'),
+  'ErasureRequestsPage',
+)
+const RetentionSettingsPage = lazyPage(
+  () => import('../modules/privacy/RetentionSettingsPage'),
+  'RetentionSettingsPage',
+)
+const LabourCodeSettingsPage = lazyPage(
+  () => import('../modules/org/LabourCodeSettingsPage'),
+  'LabourCodeSettingsPage',
+)
+const CustomFieldsPage = lazyPage(
+  () => import('../modules/org/CustomFieldsPage'),
+  'CustomFieldsPage',
+)
+const ShiftRosterPage = lazyPage(
+  () => import('../modules/shifts/ShiftRosterPage'),
+  'ShiftRosterPage',
+)
+const ApprovalInboxPage = lazyPage(
+  () => import('../modules/approvals/ApprovalInboxPage'),
+  'ApprovalInboxPage',
+)
+const OnboardingTemplatePage = lazyPage(
+  () => import('../modules/onboarding/OnboardingTemplatePage'),
+  'OnboardingTemplatePage',
+)
+const EmployeeChangeRequestsPage = lazyPage(
+  () => import('../modules/employees/EmployeeChangeRequestsPage'),
+  'EmployeeChangeRequestsPage',
+)
+const LetterTemplatesPage = lazyPage(
+  () => import('../modules/letters/LetterTemplatesPage'),
+  'LetterTemplatesPage',
+)
+const BreachRegisterPage = lazyPage(
+  () => import('../modules/privacy/BreachRegisterPage'),
+  'BreachRegisterPage',
+)
+const PlatformBreachRegisterPage = lazyPage(
+  () => import('../modules/privacy/BreachRegisterPage'),
+  'PlatformBreachRegisterPage',
+)
 const MyTeamPage = lazyPage(() => import('../modules/employees/MyTeamPage'), 'MyTeamPage')
 const ShiftsPage = lazyPage(() => import('../modules/shifts/ShiftsPage'), 'ShiftsPage')
 const ShiftFormPage = lazyPage(() => import('../modules/shifts/ShiftFormPage'), 'ShiftFormPage')
@@ -119,6 +176,10 @@ const AttendanceListPage = lazyPage(
 const AttendanceDetailPage = lazyPage(
   () => import('../modules/attendance/AttendanceDetailPage'),
   'AttendanceDetailPage',
+)
+const MusterRollPage = lazyPage(
+  () => import('../modules/attendance/MusterRollPage'),
+  'MusterRollPage',
 )
 const RegularizationReviewPage = lazyPage(
   () => import('../modules/attendance/RegularizationReviewPage'),
@@ -285,11 +346,92 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            path: 'settings/security',
+            element: <SecuritySettingsPage />,
+          },
+          {
+            path: 'settings/retention',
+            element: (
+              <RequirePermission permission="TENANT_SETTINGS_MANAGE">
+                <RetentionSettingsPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'settings/labour-code',
+            element: (
+              <RequirePermission permission="TENANT_SETTINGS_MANAGE">
+                <LabourCodeSettingsPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'settings/custom-fields',
+            element: (
+              <RequireAnyPermission
+                permissions={['TENANT_SETTINGS_MANAGE', 'ORG_PROFILE_WRITE']}
+              >
+                <CustomFieldsPage />
+              </RequireAnyPermission>
+            ),
+          },
+          {
+            path: 'settings/onboarding',
+            element: (
+              <RequireAnyPermission
+                permissions={['TENANT_SETTINGS_MANAGE', 'ORG_PROFILE_WRITE']}
+              >
+                <OnboardingTemplatePage />
+              </RequireAnyPermission>
+            ),
+          },
+          {
+            path: 'settings/letter-templates',
+            element: (
+              <RequireAnyPermission
+                permissions={['TENANT_SETTINGS_MANAGE', 'ORG_PROFILE_WRITE']}
+              >
+                <LetterTemplatesPage />
+              </RequireAnyPermission>
+            ),
+          },
+          {
+            path: 'employee-change-requests',
+            element: (
+              <RequirePermission permission="EMPLOYEE_CHANGE_REQUEST_REVIEW">
+                <EmployeeChangeRequestsPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'approvals',
+            element: (
+              <RequireAnyPermission
+                permissions={[
+                  'LEAVE_REQUEST_APPROVE',
+                  'ATTENDANCE_REGULARIZATION_REVIEW',
+                  'ATTENDANCE_WRITE',
+                  'SHIFT_SWAP_REVIEW',
+                ]}
+              >
+                <ApprovalInboxPage />
+              </RequireAnyPermission>
+            ),
+          },
+          {
             path: 'settings/notifications',
             element: (
               <RequirePermission permission="TENANT_NOTIFICATION_READ">
                 <TenantNotificationTemplatesPage />
               </RequirePermission>
+            ),
+          },
+          {
+            path: 'platform/breach-incidents',
+            element: (
+              <RequireRole role="PLATFORM_ADMIN">
+                <PlatformBreachRegisterPage />
+              </RequireRole>
             ),
           },
           {
@@ -317,6 +459,25 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            path: 'reports',
+            element: (
+              <RequireAnyPermission
+                permissions={[
+                  'EMPLOYEE_READ',
+                  'EMPLOYEE_READ_TEAM',
+                  'ATTENDANCE_READ',
+                  'ATTENDANCE_TEAM_READ',
+                  'LEAVE_BALANCE_READ',
+                  'LEAVE_BALANCE_READ_TEAM',
+                  'SHIFT_ASSIGNMENT_READ',
+                  'AUDIT_LOG_READ',
+                ]}
+              >
+                <ReportsPage />
+              </RequireAnyPermission>
+            ),
+          },
+          {
             path: 'notifications',
             element: (
               <RequirePermission permission="NOTIFICATION_READ">
@@ -329,6 +490,22 @@ export const router = createBrowserRouter([
             element: (
               <RequirePermission permission="EMPLOYEE_READ_SELF">
                 <MyProfilePage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'privacy',
+            element: <PrivacyNoticePage />,
+          },
+          {
+            path: 'privacy/erasure',
+            element: <ErasureRequestsPage />,
+          },
+          {
+            path: 'privacy/breach-incidents',
+            element: (
+              <RequirePermission permission="BREACH_REGISTER_MANAGE">
+                <BreachRegisterPage />
               </RequirePermission>
             ),
           },
@@ -385,6 +562,16 @@ export const router = createBrowserRouter([
                 ]}
               >
                 <AttendanceDetailPage />
+              </RequireAnyPermission>
+            ),
+          },
+          {
+            path: 'attendance/muster',
+            element: (
+              <RequireAnyPermission
+                permissions={['ATTENDANCE_READ', 'ATTENDANCE_TEAM_READ']}
+              >
+                <MusterRollPage />
               </RequireAnyPermission>
             ),
           },
@@ -523,6 +710,16 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            path: 'shifts/roster',
+            element: (
+              <RequireAnyPermission
+                permissions={['SHIFT_ASSIGNMENT_READ', 'SHIFT_ROSTER_TEAM_READ']}
+              >
+                <ShiftRosterPage />
+              </RequireAnyPermission>
+            ),
+          },
+          {
             path: 'shifts/swap',
             element: (
               <RequireAnyPermission
@@ -650,6 +847,14 @@ export const router = createBrowserRouter([
             element: (
               <RequirePermission permission="EMPLOYEE_WRITE">
                 <EmployeeFormPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'employees/import',
+            element: (
+              <RequirePermission permission="EMPLOYEE_WRITE">
+                <EmployeeImportPage />
               </RequirePermission>
             ),
           },

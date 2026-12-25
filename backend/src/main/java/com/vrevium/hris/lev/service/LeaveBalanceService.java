@@ -4,6 +4,7 @@ import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.emp.entity.Employee;
 import com.vrevium.hris.emp.repository.EmployeeRepository;
+import com.vrevium.hris.lev.dto.CompOffAdjustRequest;
 import com.vrevium.hris.lev.dto.LeaveBalanceAdjustRequest;
 import com.vrevium.hris.lev.dto.LeaveBalanceInitializeResponse;
 import com.vrevium.hris.lev.dto.LeaveBalanceResponse;
@@ -17,7 +18,10 @@ import com.vrevium.hris.lev.repository.LeaveBalanceRepository;
 import com.vrevium.hris.lev.repository.LeaveLedgerRepository;
 import com.vrevium.hris.lev.repository.LeaveTypeRepository;
 import com.vrevium.hris.lev.validation.LeaveValidation;
+import com.vrevium.hris.notif.service.WorkflowNotifier;
 import com.vrevium.hris.security.AuthenticatedUser;
+import org.springframework.http.HttpStatus;
+import com.vrevium.hris.exception.BusinessException;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.stereotype.Service;
@@ -50,6 +54,7 @@ public class LeaveBalanceService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final AuditService auditService;
+    private final WorkflowNotifier workflowNotifier;
 
     public LeaveBalanceService(
             LeaveBalanceRepository balanceRepository,
@@ -60,7 +65,8 @@ public class LeaveBalanceService {
             LeaveAccessGuard accessGuard,
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
-            AuditService auditService) {
+            AuditService auditService,
+            WorkflowNotifier workflowNotifier) {
         this.balanceRepository = balanceRepository;
         this.ledgerRepository = ledgerRepository;
         this.typeRepository = typeRepository;
@@ -70,6 +76,7 @@ public class LeaveBalanceService {
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
         this.auditService = auditService;
+        this.workflowNotifier = workflowNotifier;
     }
 
     public List<LeaveBalanceResponse> my(int year, AuthenticatedUser principal) {
@@ -226,7 +233,7 @@ public class LeaveBalanceService {
                 if (policy == null) {
                     policy = policyService.applicablePolicy(
                             balance.getLeaveTypeId(),
-                            employee.getWorkLocationId(),
+                            employee,
                             effectiveDate);
                 }
                 if (!policy.isAllowsNegativeBalance()) {
@@ -262,6 +269,93 @@ public class LeaveBalanceService {
                             "employeeId", employee.getEmployeeId(),
                             "leaveTypeId", saved.getLeaveTypeId(),
                             "days", days));
+            return LeaveMapper.toResponse(saved, employee, type);
+        });
+    }
+
+    /**
+     * GAP-M6-08: HR manually grants comp-off days (for example worked holidays
+     * without an overtime entry). Posts an auditable ACCRUAL ledger row,
+     * rejects non-positive days and duplicate grants on the same date, and
+     * notifies the employee.
+     */
+    public LeaveBalanceResponse adjustCompOff(
+            UUID employeeId, CompOffAdjustRequest request, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        BigDecimal days = LeaveValidation.normalizeDays(request.days(), "Comp-off days");
+        if (days.compareTo(BigDecimal.ZERO) <= 0) {
+            throw LeaveValidation.validationError("Comp-off days must be greater than zero");
+        }
+        String reason = LeaveValidation.requireReason(request.reason());
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Employee employee = loadEmployee(employeeId);
+            LeaveType type = typeRepository.findActiveByCode("COMPENSATORY")
+                    .orElseThrow(() -> LeaveValidation.notFound("Compensatory off leave type"));
+            LocalDate effectiveDate = request.effectiveDate() == null
+                    ? LocalDate.now()
+                    : request.effectiveDate();
+            LocalDate expiryDate = request.expiryDate();
+            if (expiryDate != null && expiryDate.isBefore(effectiveDate)) {
+                throw LeaveValidation.validationError(
+                        "Expiry date cannot be before the effective date");
+            }
+            if (ledgerRepository.existsEntryOnDate(employee.getEmployeeId(),
+                    type.getLeaveTypeId(), LeaveLedger.ENTRY_ACCRUAL, effectiveDate)) {
+                throw new BusinessException(HttpStatus.CONFLICT,
+                        "COMP_OFF_ALREADY_GRANTED",
+                        "Comp-off is already credited for this employee and date");
+            }
+            int year = effectiveDate.getYear();
+            LeavePolicy policy = policyService.applicablePolicyForYear(
+                    type.getLeaveTypeId(), employee.getWorkLocationId(), year);
+            if (policy == null) {
+                throw LeaveValidation.validationError(
+                        "No applicable leave policy exists for compensatory off");
+            }
+            LeaveBalance balance = ensureBalance(
+                    tenantId, employee, type.getLeaveTypeId(), policy, year, actorId);
+            balance = balanceRepository.findActiveByKeyForUpdate(
+                    employee.getEmployeeId(), type.getLeaveTypeId(), year)
+                    .orElseThrow(() -> LeaveValidation.notFound("Leave balance"));
+            String note = "Manual comp-off: " + reason
+                    + (expiryDate == null ? "" : "; expires " + expiryDate);
+            LeaveLedger ledger = new LeaveLedger(
+                    tenantId,
+                    employee.getEmployeeId(),
+                    type.getLeaveTypeId(),
+                    year,
+                    LeaveLedger.ENTRY_ACCRUAL,
+                    days,
+                    LeaveLedger.REFERENCE_MANUAL,
+                    balance.getLeaveBalanceId(),
+                    effectiveDate,
+                    note,
+                    actorId);
+            ledgerRepository.saveAndFlush(ledger);
+            balance.addAccruedDays(days, actorId);
+            balance.setBalanceFromLedger(
+                    ledgerRepository.sumAmounts(
+                            employee.getEmployeeId(), type.getLeaveTypeId(), year),
+                    actorId);
+            LeaveBalance saved = balanceRepository.saveAndFlush(balance);
+            Map<String, Object> metadata = new java.util.LinkedHashMap<>();
+            metadata.put("employeeId", employee.getEmployeeId().toString());
+            metadata.put("leaveTypeId", type.getLeaveTypeId().toString());
+            metadata.put("days", days);
+            if (expiryDate != null) {
+                metadata.put("expiryDate", expiryDate.toString());
+            }
+            auditService.record("COMP_OFF_ADJUSTED", "LEAVE_BALANCE",
+                    saved.getLeaveBalanceId(), metadata);
+            workflowNotifier.notifyEmployee(
+                    tenantId,
+                    employee.getEmployeeId(),
+                    "COMP_OFF_ADJUSTED",
+                    "LEAVE_BALANCE",
+                    saved.getLeaveBalanceId(),
+                    "/dashboard/leave/balances",
+                    Map.of("days", days.stripTrailingZeros().toPlainString()));
             return LeaveMapper.toResponse(saved, employee, type);
         });
     }
@@ -580,6 +674,45 @@ public class LeaveBalanceService {
                 actorId);
         ledgerRepository.saveAndFlush(ledger);
         balance.addUsedDays(days, actorId);
+        balance.setBalanceFromLedger(
+                ledgerRepository.sumAmounts(
+                        employee.getEmployeeId(), leaveTypeId, year),
+                actorId);
+        return balanceRepository.saveAndFlush(balance);
+    }
+
+    /**
+     * GAP-M6-05: refunds days deducted by an approved leave request that is now
+     * cancelled. The ledger row is the source of truth for the balance cache.
+     */
+    public LeaveBalance refund(
+            UUID tenantId,
+            Employee employee,
+            UUID leaveTypeId,
+            LeavePolicy policy,
+            int year,
+            UUID leaveRequestId,
+            BigDecimal days,
+            LocalDate effectiveDate,
+            UUID actorId) {
+        ensureBalance(tenantId, employee, leaveTypeId, policy, year, actorId);
+        LeaveBalance balance = balanceRepository.findActiveByKeyForUpdate(
+                        employee.getEmployeeId(), leaveTypeId, year)
+                .orElseThrow(() -> LeaveValidation.notFound("Leave balance"));
+        LeaveLedger ledger = new LeaveLedger(
+                tenantId,
+                employee.getEmployeeId(),
+                leaveTypeId,
+                year,
+                LeaveLedger.ENTRY_REFUND,
+                days,
+                LeaveLedger.REFERENCE_LEAVE_REQUEST,
+                leaveRequestId,
+                effectiveDate,
+                "Cancelled approved leave request " + leaveRequestId + " refund",
+                actorId);
+        ledgerRepository.saveAndFlush(ledger);
+        balance.removeUsedDays(days, actorId);
         balance.setBalanceFromLedger(
                 ledgerRepository.sumAmounts(
                         employee.getEmployeeId(), leaveTypeId, year),

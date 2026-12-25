@@ -21,6 +21,7 @@ import com.vrevium.hris.lev.repository.LeaveEncashmentRequestRepository;
 import com.vrevium.hris.lev.repository.LeavePolicyRepository;
 import com.vrevium.hris.lev.repository.LeaveTypeRepository;
 import com.vrevium.hris.lev.validation.LeaveValidation;
+import com.vrevium.hris.notif.service.WorkflowNotifier;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.http.HttpStatus;
@@ -51,6 +52,7 @@ public class LeaveEncashmentService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final AuditService auditService;
+    private final WorkflowNotifier workflowNotifier;
 
     public LeaveEncashmentService(
             LeaveEncashmentPolicyRepository policyRepository,
@@ -63,7 +65,8 @@ public class LeaveEncashmentService {
             LeaveWorkingDayService workingDayService,
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
-            AuditService auditService) {
+            AuditService auditService,
+            WorkflowNotifier workflowNotifier) {
         this.policyRepository = policyRepository;
         this.requestRepository = requestRepository;
         this.typeRepository = typeRepository;
@@ -75,6 +78,7 @@ public class LeaveEncashmentService {
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
         this.auditService = auditService;
+        this.workflowNotifier = workflowNotifier;
     }
 
     public List<LeaveEncashmentPolicyResponse> listPolicies(AuthenticatedUser principal) {
@@ -228,6 +232,17 @@ public class LeaveEncashmentService {
                     Map.of(
                             "employeeId", employee.getEmployeeId(),
                             "daysRequested", saved.getDaysRequested()));
+            workflowNotifier.notifyHrAndAdmins(
+                    tenantId,
+                    "LEAVE_ENCASHMENT_REQUESTED",
+                    "LEAVE_ENCASHMENT_REQUEST",
+                    saved.getEncashmentRequestId(),
+                    "/leave/encashment",
+                    Map.of(
+                            "employeeName", safe(employeeName(employee)),
+                            "leaveTypeName", safe(type.getLeaveTypeName()),
+                            "daysRequested", saved.getDaysRequested().toPlainString(),
+                            "year", String.valueOf(saved.getBalanceYear())));
             return toResponse(saved, employee, type);
         });
     }
@@ -253,6 +268,9 @@ public class LeaveEncashmentService {
                     .findApplicable(
                             entity.getLeaveTypeId(),
                             employee.getWorkLocationId(),
+                            employee.getEmployeeCategoryId(),
+                            null,
+                            null,
                             LocalDate.of(entity.getBalanceYear(), 1, 1))
                     .stream()
                     .findFirst()
@@ -296,6 +314,18 @@ public class LeaveEncashmentService {
                             "employeeId", saved.getEmployeeId(),
                             "daysRequested", saved.getDaysRequested(),
                             "encashmentValue", saved.getEncashmentValue()));
+            workflowNotifier.notifyEmployee(
+                    tenantId,
+                    employee.getEmployeeId(),
+                    "LEAVE_ENCASHMENT_APPROVED",
+                    "LEAVE_ENCASHMENT_REQUEST",
+                    saved.getEncashmentRequestId(),
+                    "/leave/encashment",
+                    Map.of(
+                            "employeeName", safe(employeeName(employee)),
+                            "leaveTypeName", safe(type.getLeaveTypeName()),
+                            "daysRequested", saved.getDaysRequested().toPlainString(),
+                            "reason", remarks == null ? "" : remarks));
             return toResponse(saved, employee, type);
         });
     }
@@ -319,6 +349,18 @@ public class LeaveEncashmentService {
             auditService.record("LEAVE_ENCASHMENT_REJECTED", "LEAVE_ENCASHMENT_REQUEST",
                     saved.getEncashmentRequestId(),
                     Map.of("employeeId", saved.getEmployeeId()));
+            workflowNotifier.notifyEmployee(
+                    tenantId,
+                    saved.getEmployeeId(),
+                    "LEAVE_ENCASHMENT_REJECTED",
+                    "LEAVE_ENCASHMENT_REQUEST",
+                    saved.getEncashmentRequestId(),
+                    "/leave/encashment",
+                    Map.of(
+                            "employeeName", safe(employeeName(employee)),
+                            "leaveTypeName", safe(type == null ? null : type.getLeaveTypeName()),
+                            "daysRequested", saved.getDaysRequested().toPlainString(),
+                            "reason", remarks == null ? "" : remarks));
             return toResponse(saved, employee, type);
         });
     }
@@ -465,6 +507,10 @@ public class LeaveEncashmentService {
                 request.getApprovedBy(),
                 request.getApprovedAt(),
                 request.getReviewRemarks());
+    }
+
+    private String safe(String value) {
+        return value == null ? "" : value;
     }
 
     private String employeeName(Employee employee) {

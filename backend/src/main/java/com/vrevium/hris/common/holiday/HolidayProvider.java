@@ -22,4 +22,18 @@ public interface HolidayProvider {
             UUID workLocationId,
             LocalDate from,
             LocalDate to);
+
+    /**
+     * GAP-M6-03: employee-aware variant. Optional or restricted holidays count
+     * only when selected by the employee; unselected optional days are working
+     * days for that employee.
+     */
+    default Set<LocalDate> holidaysForEmployee(
+            UUID tenantId,
+            UUID employeeId,
+            UUID workLocationId,
+            LocalDate from,
+            LocalDate to) {
+        return holidaysFor(tenantId, workLocationId, from, to);
+    }
 }

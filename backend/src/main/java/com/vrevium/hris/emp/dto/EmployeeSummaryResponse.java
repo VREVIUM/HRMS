@@ -30,6 +30,9 @@ public record EmployeeSummaryResponse(
         String profilePhotoUrl,
         boolean active,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        UUID employeeCategoryId,
+        String employeeCategoryCode,
+        String employeeCategoryName
 ) {
 }

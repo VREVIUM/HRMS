@@ -1,6 +1,11 @@
 import { api } from '../../services/api'
 import type { PageResponse } from '../../types/auth'
-import type { NotificationItem, UnreadCount } from './types'
+import type {
+  NotificationItem,
+  NotificationPreference,
+  NotificationPreferences,
+  UnreadCount,
+} from './types'
 
 export interface NotificationListParams {
   unreadOnly?: boolean
@@ -29,5 +34,19 @@ export async function markNotificationRead(notificationId: string): Promise<Noti
 
 export async function markAllNotificationsRead(): Promise<UnreadCount> {
   const response = await api.post<UnreadCount>('/notifications/read-all')
+  return response.data
+}
+
+export async function fetchNotificationPreferences(): Promise<NotificationPreferences> {
+  const response = await api.get<NotificationPreferences>('/notifications/preferences')
+  return response.data
+}
+
+export async function updateNotificationPreferences(
+  preferences: NotificationPreference[]
+): Promise<NotificationPreferences> {
+  const response = await api.put<NotificationPreferences>('/notifications/preferences', {
+    preferences,
+  })
   return response.data
 }

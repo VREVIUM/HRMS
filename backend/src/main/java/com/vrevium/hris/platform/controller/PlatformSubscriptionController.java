@@ -3,8 +3,10 @@ package com.vrevium.hris.platform.controller;
 import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.AssignSubscriptionRequest;
 import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.FeatureRequest;
 import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.FeatureResponse;
+import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.PlanChangeRequest;
 import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.PlanRequest;
 import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.PlanResponse;
+import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.SubscriptionHistoryResponse;
 import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.TenantSubscriptionResponse;
 import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.UsageResponse;
 import com.vrevium.hris.platform.service.PlatformSubscriptionService;
@@ -111,6 +113,19 @@ public class PlatformSubscriptionController {
             @Valid @RequestBody AssignSubscriptionRequest request,
             @AuthenticationPrincipal AuthenticatedUser principal) {
         return subscriptionService.assignSubscription(tenantId, request, principal.userId());
+    }
+
+    @PostMapping("/tenants/{tenantId}/subscription/change")
+    public TenantSubscriptionResponse changeTenantPlan(
+            @PathVariable UUID tenantId,
+            @Valid @RequestBody PlanChangeRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return subscriptionService.changeTenantPlan(tenantId, request, principal.userId());
+    }
+
+    @GetMapping("/tenants/{tenantId}/subscription/history")
+    public List<SubscriptionHistoryResponse> subscriptionHistory(@PathVariable UUID tenantId) {
+        return subscriptionService.subscriptionHistory(tenantId);
     }
 
     @GetMapping("/tenants/{tenantId}/usage")

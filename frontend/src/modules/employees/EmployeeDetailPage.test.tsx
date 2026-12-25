@@ -114,6 +114,9 @@ describe('EmployeeDetailPage', () => {
       if (url === '/employees/employee-1') {
         return Promise.resolve({ data: employee } as AxiosResponse)
       }
+      if (url.endsWith('/data-export')) {
+        return Promise.resolve({ data: { exports: [] } } as AxiosResponse)
+      }
       if (
         url.endsWith('/addresses') ||
         url.endsWith('/contacts') ||
@@ -133,11 +136,39 @@ describe('EmployeeDetailPage', () => {
     expect(screen.getByText('asha.personal@example.com')).toBeInTheDocument()
     expect(screen.getByText('B.E. Computer Science')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Edit employee' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Delete employee' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Delete employee' })
+    ).not.toBeInTheDocument()
     expect(screen.getByLabelText('Change employment status')).toBeInTheDocument()
     expect(await screen.findByText('No addresses recorded.')).toBeInTheDocument()
     expect(await screen.findByText('No contacts recorded.')).toBeInTheDocument()
     expect(await screen.findByText('No documents recorded.')).toBeInTheDocument()
+  })
+
+  it('shows Delete employee only for inactive or terminated employees', async () => {
+    vi.mocked(api.get).mockImplementation((url) => {
+      if (url === '/employees/employee-1') {
+        return Promise.resolve({
+          data: { ...employee, employmentStatus: 'INACTIVE' },
+        } as AxiosResponse)
+      }
+      if (url.endsWith('/data-export')) {
+        return Promise.resolve({ data: { exports: [] } } as AxiosResponse)
+      }
+      if (
+        url.endsWith('/addresses') ||
+        url.endsWith('/contacts') ||
+        url.endsWith('/documents') ||
+        url.endsWith('/history')
+      ) {
+        return Promise.resolve({ data: [] } as AxiosResponse)
+      }
+      return Promise.reject(new Error(`Unexpected request: ${url}`))
+    })
+    renderPage()
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Asha Rao' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete employee' })).toBeInTheDocument()
   })
 
   it('changes the employment status through the allowed transition', async () => {

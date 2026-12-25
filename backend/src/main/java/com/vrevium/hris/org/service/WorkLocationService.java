@@ -14,6 +14,7 @@ import com.vrevium.hris.org.repository.WorkLocationRepository;
 import com.vrevium.hris.org.validation.OrgValidation;
 import com.vrevium.hris.platform.service.PlatformReferenceLookup;
 import com.vrevium.hris.security.AuthenticatedUser;
+import com.vrevium.hris.security.IpAllowlist;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -81,6 +82,7 @@ public class WorkLocationService {
             OrgValidation.requireAvailableCode(
                     workLocationRepository.existsActiveCode(code), "Work location");
             Geography geography = resolveGeography(request);
+            String ipAllowlist = normalizeIpAllowlist(request.ipAllowlist());
             WorkLocation location = new WorkLocation(
                     tenantId,
                     request.branchId(),
@@ -94,6 +96,7 @@ public class WorkLocationService {
                     geography.countryId(),
                     geography.stateId(),
                     geography.cityId(),
+                    ipAllowlist,
                     actorId);
             workLocationRepository.saveAndFlush(location);
             auditService.record("ORG_WORK_LOCATION_CREATED", "WORK_LOCATION",
@@ -116,6 +119,7 @@ public class WorkLocationService {
                     workLocationRepository.existsActiveCodeExcluding(code, workLocationId),
                     "Work location");
             Geography geography = resolveGeography(request);
+            String ipAllowlist = normalizeIpAllowlist(request.ipAllowlist());
             location.update(
                     request.branchId(),
                     code,
@@ -128,6 +132,7 @@ public class WorkLocationService {
                     geography.countryId(),
                     geography.stateId(),
                     geography.cityId(),
+                    ipAllowlist,
                     actorId);
             workLocationRepository.saveAndFlush(location);
             auditService.record("ORG_WORK_LOCATION_UPDATED", "WORK_LOCATION",
@@ -167,6 +172,15 @@ public class WorkLocationService {
                     Map.of("workLocationCode", location.getWorkLocationCode()));
             return null;
         });
+    }
+
+    private String normalizeIpAllowlist(String value) {
+        try {
+            return IpAllowlist.normalize(value);
+        } catch (IllegalArgumentException exception) {
+            throw OrgValidation.validationError(
+                    "IP allow-list must contain valid IP addresses or CIDR ranges");
+        }
     }
 
     private Geography resolveGeography(WorkLocationRequest request) {

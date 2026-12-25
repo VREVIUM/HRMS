@@ -9,6 +9,201 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Leave sandwich rule, approval delegation, approved-leave cancellation and
+  escalation job (GAP-M6-02, GAP-M6-04, GAP-M6-05, GAP-M6-06):** V115 adds
+  `sandwich_rule_enabled` to leave policies (off-days and holidays between leave
+  dates count toward duration and `ON_LEAVE` attendance), time-boxed approval
+  delegations with RLS, `ESCALATED` approval actions, `LEAVE_ESCALATION_SCAN`
+  scheduler job (scheduler remains off by default; manual run supported,
+  auto-approves configured stages and finalizes the ledger/attendance), and
+  `POST /leave/requests/{id}/cancel-approved` (atomic refund, attendance
+  reversal, audit and notification). New templates `LEAVE_ESCALATED`,
+  `LEAVE_APPROVED_CANCELLED`, `DELEGATION_CREATED` and `DELEGATION_REVOKED`.
+- **Production storage root guard, stored-file backup/restore and complete
+  tenant export:** the `prod` profile now fails fast when `APP_STORAGE_ROOT` is
+  blank or inside the system temp directory. `database/backup.sh` archives
+  `APP_STORAGE_ROOT` alongside the database dump and `database/restore.sh`
+  restores it into an empty `RESTORE_STORAGE_DIR`; `DatabaseRecoveryIT` proves a
+  real restore of database and stored files. Tenant export includes employee
+  document contents as Base64 and sets `complete`/`truncated`/
+  `truncatedSections` when a row cap or missing file makes it partial.
+
+### Fixed
+
+- **Bulk employee import hardening (GAP-M4-01 follow-up):** commit imports
+  check the whole valid batch against the `MAX_EMPLOYEES` plan limit before
+  writing rows, so an over-limit file returns `409 PLAN_LIMIT_REACHED`, marks
+  the job `FAILED` and creates no partial employees. CSV error report cells
+  are neutralised against formula injection. XLSX parsing now rejects
+  malformed archives, too many rows/columns and zip bombs (64 entries, 6 MB per
+  entry, 10 MB total uncompressed) with `400 VALIDATION_ERROR`; multipart
+  limits are configured at 6 MB so the 5 MB parser limit returns the normal
+  error envelope.
+- **Restore MFA audit actions in audit constraint (GAP-M1-01 follow-up):**
+  V107 rebuilds `ck_audit_events_action` with the four `AUTH_MFA_*` actions that
+  V105's whitelist rebuild accidentally omitted, so MFA enrolment/verification/
+  disable/reset audit writes succeed again (`MfaLoginIT` passes).
+- **Preserve V99 MFA audit actions across V100-V105 migrations (GAP-M1-01
+  follow-up):** V100-V105 rebuilt `ck_audit_events_action` without
+  `AUTH_MFA_ENROLLED`, `AUTH_MFA_VERIFIED`, `AUTH_MFA_DISABLED` and
+  `AUTH_MFA_RESET`, so upgrading a V99 database with existing MFA audit rows
+  failed at V100 with SQLSTATE `23514`. Each V100-V105 allowlist now preserves
+  its predecessor's values plus that migration's new actions; V107 and V108 are
+  unchanged. Added `AuditActionUpgradeIT` (all V99 audit rows survive to V108
+  and a new MFA audit row inserts) and `MigrationConstraintGuardTest`
+  (migration allowlist superset guard plus application audit-action coverage),
+  documented checksum mismatch detection/repair in `docs/OPERATIONS.md`, and
+  exposed the explicit standalone `repair-db` action in the launchers.
+
+### Documentation
+
+- **Release, operations and roadmap docs aligned to current schema (GAP-M12-05):**
+  release checklist, operations runbook, roadmap and development docs aligned
+  to the migration head, all nine scheduled job types, all rate-limited auth
+  endpoints and current deferral/source-of-truth links. Follow-up corrected
+  stale V83/V106 migration references in `DEPLOYMENT.md`, `ARCHITECTURE.md`,
+  `MASTER_ROADMAP.md` and `MASTER_DEVELOPMENT.md`; true historical drill and
+  phase notes are retained.
+- **README §16 endpoint deviation table (GAP-M11-05):** `docs/API_DESIGN.md`
+  now accounts for every README §16 path, including the unimplemented
+  `/tenant/settings` proposal, shift-assignment routes and path-variable
+  naming; the OpenAPI contract script references the table.
+
+### Added
+
+- **Employee document files and expiry alerts (GAP-M4-02):** V111 adds
+  tenant-scoped `vrmhr_sys.sys_files` (RLS forced), audit actions
+  `EMPLOYEE_DOCUMENT_FILE_UPLOADED`/`EMPLOYEE_DOCUMENT_FILE_DELETED`,
+  `DOCUMENT_EXPIRING`/`DOCUMENT_EXPIRED` notification templates and the
+  `DOCUMENT_EXPIRY_ALERTS` job. `POST/GET/DELETE
+  /api/v1/employees/{employeeId}/documents/{documentId}/file` validate PDF/PNG/
+  JPEG magic bytes and declared type, cap files at 5 MB, store under generated
+  tenant-scoped keys, enforce the same read scope as document metadata and audit
+  uploads/deletes without file names. Personal-data export now includes file
+  metadata and erasure removes file blobs and redacts file records. UI document
+  list adds upload, replace, download and remove controls.
+- **Platform plan changes, feature retirement and tenant offboarding
+  (GAP-M2-02, GAP-M2-03, GAP-M2-04):** V112 adds tenant subscription history;
+  `POST /api/v1/platform/tenants/{id}/subscription/change` and
+  `GET .../subscription/history` let the platform administrator change a plan
+  immediately with a live-usage downgrade guard (`409 PLAN_DOWNGRADE_BLOCKED`),
+  history row, audit events and tenant notification. V113 retires the
+  unimplemented `API_ACCESS`, `API_CALLS_PER_MONTH` and `ADVANCED_REPORTS`
+  features so plans and subscriptions no longer advertise them; usage meters
+  stay in sync with active plan features. V114 adds tenant offboarding:
+  `POST /api/v1/platform/tenants/{id}/offboard`, `GET .../offboarding`,
+  `POST .../offboarding/archive`, `POST .../offboarding/purge`,
+  `GET /api/v1/platform/tenants/{id}/export` and tenant `POST
+  /api/v1/tenant/export`; offboarding suspends the tenant, exports only its own
+  row-capped data, archives after the grace period and keeps permanent purge
+  disabled by default (`OFFBOARDING_PURGE_ENABLED=false`).
+- **Audit retention exemption (GAP-M10-07):** the 365-day default stays, but
+  security and workflow actions (authentication, tenant lifecycle, roles,
+  approvals, privacy, retention, breach) are exempt from the short purge.
+- **Standard reports hub and safe exports (GAP-M9-01, GAP-M9-02):** V110 adds
+  `ix_att_records_tenant_employee_date` and audit actions `REPORT_VIEWED`,
+  `REPORT_EXPORTED`, `ATTENDANCE_MUSTER_EXPORTED` and `AUDIT_EXPORTED`.
+  `GET /api/v1/reports` lists permission-filtered standard reports;
+  `GET /api/v1/reports/{code}` and `/reports/{code}/export` serve HEADCOUNT,
+  JOINING_LEAVING, ATTENDANCE_REGISTER, LEAVE_UTILISATION, OVERTIME,
+  REGULARIZATION, SHIFT_ROSTER, DOCUMENT_EXPIRY and AUDIT with manager team
+  scope, tenant isolation, a 366-day range cap and CSV/XLSX export. A shared
+  `ExportService` caps rows, sanitises filenames and neutralises spreadsheet
+  formulas; audit export reuses it and the audit page adds an Export CSV
+  button. UI route `/dashboard/reports`.
+- **Monthly muster roll and shift auto-end (GAP-M5-02, GAP-M7-03):** employee
+  termination/inactive status ends active and future shift assignments and
+  rotations effective on the status date with history reason metadata.
+  `GET /api/v1/attendance/muster` and `/muster/export` return the monthly
+  attendance grid and CSV/XLSX export for tenant or team scope; UI route
+  `/dashboard/attendance/muster`.
+- **Workflow notification coverage (GAP-M8-01):** V109 adds IN_APP and EMAIL
+  platform templates for overtime submit/approve/reject, missing-punch
+  detected/resolved, shift assignment/end, rotation start/end and leave
+  encashment create/approve/reject. Overtime/attendance/shift/rotation/
+  encashment services and the overtime/missing-punch jobs now emit
+  in-app + outbox notifications in the business transaction with existing
+  dedupe keys, role-based recipients and module deep links; the notifications
+  page labels the new template families.
+- **Bulk employee import and bulk update (GAP-M4-01):** V108 adds
+  `vrmhr_emp.emp_import_jobs` and `vrmhr_emp.emp_import_row_errors` with
+  tenant-scoped RLS. `GET /api/v1/employees/import/template` downloads a CSV
+  or XLSX template; `POST /api/v1/employees/import` validates or commits a
+  file (up to 2,000 rows) with per-row errors for duplicates, bad emails,
+  mobiles, dates, unknown or cross-tenant references; `GET
+  /api/v1/employees/import/{jobId}` returns the job and `GET .../errors`
+  downloads the CSV error report. `POST /api/v1/employees/bulk-update` updates
+  department, reporting manager, work location, employee category or shift
+  for up to 200 employees. Import writes `EMPLOYEE_IMPORT_STARTED/COMPLETED`
+  audits and an `EMPLOYEE_IMPORT_COMPLETED` HR/admin notification; bulk update
+  writes `EMPLOYEE_BULK_UPDATED`. New `/dashboard/employees/import` page and
+  employee-list bulk action.
+- **Holiday calendar scope by branch/state/establishment (GAP-M3-04):**
+  V106 adds branch, state and establishment-type scope to `att_holidays`
+  with scoped uniqueness and RLS; one resolver enforces location > branch >
+  state/establishment > global precedence across attendance/leave
+  calculations, auto-absent and overtime jobs; holiday API/UI expose and
+  filter by scope.
+- **Labour-code configuration and leave policy criteria (GAP-M6-10, GAP-M6-01):**
+  V105 adds tenant employee-category and establishment-type masters with
+  seeded defaults and RLS, branch establishment/working-condition/exemption
+  fields, employee category assignment, master CRUD APIs/UI
+  (`/dashboard/settings/labour-code`), and leave-policy applicable category,
+  establishment-type and state criteria with specificity-ordered resolution.
+- **Personal-data breach register and runbook (GAP-M10-05):** V104 adds
+  `priv_breach_incidents` with tenant/platform RLS,
+  `BREACH_REGISTER_MANAGE`, audited status transitions
+  (`BREACH_INCIDENT_RECORDED/UPDATED/NOTIFIED/CLOSED`), configurable
+  notification deadlines, security-contact notifications and the
+  `BREACH_DEADLINE_REMINDER` job. New tenant and platform Breach Register
+  pages and the breach response runbook in `docs/OPERATIONS.md`.
+- **Retention configuration and per-category job (GAP-M10-04):** platform
+  defaults/floors and tenant overrides for employee, attendance, leave,
+  document, notification and export retention (`TENANT_SETTINGS_MANAGE`,
+  platform admin floors). The `DATA_RETENTION` job is registered in the job
+  catalogue/health indicator and runs dry-run by default per owner decision 4;
+  legal hold skips a category. Dry-run endpoint reports candidate counts;
+  destructive runs require `AUDIT_RETENTION_RUN` and audit
+  `RETENTION_PURGE_COMPLETED`. New `/dashboard/settings/retention` page.
+- **Privacy erasure/anonymisation workflow (GAP-M10-03):** data principals can
+  request erasure of their own linked employee record and privacy officers
+  (`PRIVACY_ERASURE_MANAGE`) can request, approve, reject, dry-run and execute
+  erasure requests. Requesters cannot approve their own request; legal holds
+  block execution; execution is disabled by default per owner decision 4.
+  Execution irreversibly anonymises names/contact/address/document/attendance
+  notes/leave reasons while preserving ids, aggregates, masked bank/statutory
+  rows, append-only consent evidence and audit references, and stores a
+  completion report. Audits `ERASURE_REQUESTED/APPROVED/REJECTED/COMPLETED`.
+  New `/dashboard/privacy/erasure` page and sidebar link.
+- **Personal-data access/export package (GAP-M10-02):** employees can create a
+  self export and HR (`EMPLOYEE_READ`) can create an export for an employee.
+  The package covers profile, addresses, contacts, education, family, document
+  metadata, attendance, leave, shifts, masked bank/statutory identifiers,
+  consent records and audit references with per-section row caps. Downloads
+  are JSON or CSV, audited (`PERSONAL_DATA_EXPORT_REQUESTED/COMPLETED/DOWNLOADED`),
+  trigger an in-app notification, and expire after 24 hours (`410
+  EXPORT_EXPIRED`). Sensitive sections need the matching read permission for
+  HR callers. New export panel on My Profile and Employee Detail.
+- **Privacy notice versions and consent evidence (GAP-M10-01):** a seeded
+  platform-default placeholder notice (`2026-01`) with optional tenant override
+  versions managed under `TENANT_SETTINGS_MANAGE`. Users can fetch the current
+  notice, accept it, withdraw optional bank/statutory data consent and view
+  their append-only consent history (version, purpose, IP, user agent). The
+  placeholder notice is non-blocking per owner decision 4; withdrawing optional
+  consent blocks bank/statutory processing until the notice is accepted again.
+  Publishing a tenant version notifies active users and audits
+  `PRIVACY_NOTICE_ACCEPTED/WITHDRAWN/PUBLISHED`. New `/dashboard/privacy` page
+  and My Profile link.
+- **Optional TOTP multi-factor authentication with recovery codes (GAP-M1-01):**
+  tenant admins/HR (`MFA_MANAGE`) and platform admins can enrol an
+  authenticator app, confirm it with a code, receive 8 single-use recovery
+  codes, and disable it with a valid code. Login returns `mfaRequired` and a
+  short-lived challenge token with no tokens until `/auth/mfa/challenge`
+  succeeds; wrong codes share the login lockout. Admins with
+  `TENANT_USER_MANAGE` can reset a user's MFA inside their own tenant. Secrets
+  are encrypted at rest, recovery codes are hashed, and all changes audit
+  `AUTH_MFA_ENROLLED/VERIFIED/DISABLED/RESET`. New `/dashboard/settings/security`
+  page and login challenge step.
 - **Admin unlock for locked logins (Batch 5, V91, WF-AUTH-004):**
   `POST /api/v1/auth/unlock` lets HR/Tenant Admin (`EMPLOYEE_PROVISION_USER`)
   clear a lockout in their own tenant immediately. The action is audited as
@@ -163,6 +358,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Dedicated permission for destructive audit retention runs (GAP-M10-08):**
+  V98 seeds `AUDIT_RETENTION_RUN` for `TENANT_ADMIN` only. Operators with
+  `SCHEDULER_JOB_RUN` can still run non-destructive jobs but get `403 FORBIDDEN`
+  for `AUDIT_RETENTION`; the Operations page disables Run without it.
+- **Leave reject fails closed (GAP-M6-09):** rejecting a pending leave request
+  now returns `403 LEAVE_STAGE_NOT_ASSIGNED` when no workflow stage can be
+  resolved (legacy `workflow_id = NULL` with an inactive leave type), instead
+  of bypassing the stage check.
+- **DELETE employee status guard (GAP-M4-08):** deleting an ACTIVE or
+  ON_NOTICE employee returns `409 EMPLOYEE_STATUS_TRANSITION_INVALID`;
+  INACTIVE/TERMINATED employees can still be deleted. The UI hides Delete
+  for non-deletable statuses.
+- **Employee document audit trail (GAP-M4-07):** V97 whitelists
+  `EMPLOYEE_DOCUMENT_CREATED`, `EMPLOYEE_DOCUMENT_UPDATED` and
+  `EMPLOYEE_DOCUMENT_DELETED`; document metadata mutations now write one
+  safe audit event each in the same transaction.
+- **Rate limits on all auth POST endpoints (GAP-M1-06):** reset-password,
+  verify-email, resend-verification, unlock, refresh, onboarding,
+  change-password and logout now share the per-IP rate-limit filter with
+  login, forgot-password and register. Blocked requests return `429` with
+  `RATE_LIMITED` and `Retry-After`; the login page shows the retry hint.
+- **Immediate access-token invalidation on tenant suspend (GAP-M2-01):** V96
+  adds `session_epoch` to `vrmhr_tenant.tenant_tenants`, tenant access tokens
+  include it as a claim, and requests with a stale epoch or an inactive tenant
+  return `401 TOKEN_REVOKED`. Suspending or reactivating a tenant bumps the
+  epoch; other tenants are unaffected.
 - Attendance regularization self-review is blocked (`403
   ATTENDANCE_SELF_REVIEW_FORBIDDEN`); submit and cancel write audit events
   (`ATTENDANCE_REGULARIZATION_SUBMITTED`, `_CANCELLED`).

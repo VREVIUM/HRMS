@@ -27,6 +27,7 @@ describe('ProtectedRoute', () => {
   const baseAuth = {
     user: null,
     login: vi.fn(),
+    verifyMfaLogin: vi.fn(),
     logout: vi.fn(),
     refreshUser: vi.fn(),
   }

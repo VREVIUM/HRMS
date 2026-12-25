@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { navigateSidebar } from './support/sidebar'
 
-const API_BASE = 'http://localhost:8080/api/v1'
+import { API_BASE } from './support/env'
 const PASSWORD = 'StrongPass#2026'
 const PLATFORM_EMAIL =
   process.env.APP_PLATFORM_ADMIN_EMAIL?.trim() || 'platform.admin@vrevium.local'
@@ -77,7 +77,7 @@ test.describe('@smoke Phase 8 dashboards', () => {
       .click()
     await expect(page.locator('text=Total employees')).toBeVisible({ timeout: 10000 })
     await expect(
-      page.getByRole('link', { name: /^Pending approvals/ })
+      page.getByRole('link', { name: /^Pending requests/ })
     ).toBeVisible()
     await expect(page.locator('text=Attendance today')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Employee Trend' })).toBeVisible()

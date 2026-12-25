@@ -16,7 +16,7 @@ import { SelectField, TextField } from '../../components/FormFields'
 import { Combobox } from '../../components/ui/Combobox'
 import { api } from '../../services/api'
 import type { PageResponse } from '../../types/auth'
-import type { WorkLocation } from '../../types/org'
+import type { EmployeeCategory, EstablishmentType, WorkLocation } from '../../types/org'
 import {
   createLeavePolicy,
   deleteLeavePolicy,
@@ -51,7 +51,11 @@ const policySchema = z
     allowsNegativeBalance: z.boolean(),
     requiresManagerApproval: z.boolean(),
     requiresHrFinalApproval: z.boolean(),
+    sandwichRuleEnabled: z.boolean(),
     applicableWorkLocationId: z.string(),
+    applicableEmployeeCategoryId: z.string(),
+    applicableEstablishmentTypeId: z.string(),
+    applicableState: z.string().max(100),
     effectiveFrom: z.string().min(1, 'Effective-from date is required'),
     effectiveTo: z.string(),
     active: z.boolean(),
@@ -104,7 +108,11 @@ const emptyPolicy: PolicyFormValues = {
   allowsNegativeBalance: false,
   requiresManagerApproval: true,
   requiresHrFinalApproval: false,
+  sandwichRuleEnabled: false,
   applicableWorkLocationId: '',
+  applicableEmployeeCategoryId: '',
+  applicableEstablishmentTypeId: '',
+  applicableState: '',
   effectiveFrom: '',
   effectiveTo: '',
   active: true,
@@ -170,6 +178,23 @@ export function LeavePoliciesPage() {
     enabled: canReadLocations,
   })
 
+
+  const employeeCategoriesQuery = useQuery({
+    queryKey: ['org-employee-categories', 'leave-policy-options'],
+    queryFn: async () => {
+      const response = await api.get<EmployeeCategory[]>('/org/employee-categories')
+      return response.data
+    },
+  })
+
+  const establishmentTypesQuery = useQuery({
+    queryKey: ['org-establishment-types', 'leave-policy-options'],
+    queryFn: async () => {
+      const response = await api.get<EstablishmentType[]>('/org/establishment-types')
+      return response.data
+    },
+  })
+
   const {
     register,
     control,
@@ -204,7 +229,11 @@ export function LeavePoliciesPage() {
         allowsNegativeBalance: editing.allowsNegativeBalance,
         requiresManagerApproval: editing.requiresManagerApproval,
         requiresHrFinalApproval: editing.requiresHrFinalApproval,
+        sandwichRuleEnabled: editing.sandwichRuleEnabled,
         applicableWorkLocationId: editing.applicableWorkLocationId ?? '',
+        applicableEmployeeCategoryId: editing.applicableEmployeeCategoryId ?? '',
+        applicableEstablishmentTypeId: editing.applicableEstablishmentTypeId ?? '',
+        applicableState: editing.applicableState ?? '',
         effectiveFrom: editing.effectiveFrom,
         effectiveTo: editing.effectiveTo ?? '',
         active: editing.active,
@@ -233,7 +262,11 @@ export function LeavePoliciesPage() {
         allowsNegativeBalance: values.allowsNegativeBalance,
         requiresManagerApproval: values.requiresManagerApproval,
         requiresHrFinalApproval: values.requiresHrFinalApproval,
+        sandwichRuleEnabled: values.sandwichRuleEnabled,
         applicableWorkLocationId: values.applicableWorkLocationId || null,
+        applicableEmployeeCategoryId: values.applicableEmployeeCategoryId || null,
+        applicableEstablishmentTypeId: values.applicableEstablishmentTypeId || null,
+        applicableState: values.applicableState?.trim() || null,
         effectiveFrom: values.effectiveFrom,
         effectiveTo: values.effectiveTo || null,
         active: values.active,
@@ -280,6 +313,23 @@ export function LeavePoliciesPage() {
       value: category.id,
       label: `${category.code} · ${category.name}`,
     })) ?? []
+
+
+  const employeeCategoryOptions =
+    employeeCategoriesQuery.data
+      ?.filter((category) => category.active)
+      .map((category) => ({
+        value: category.employeeCategoryId,
+        label: `${category.categoryCode} · ${category.categoryName}`,
+      })) ?? []
+
+  const establishmentTypeOptions =
+    establishmentTypesQuery.data
+      ?.filter((type) => type.active)
+      .map((type) => ({
+        value: type.establishmentTypeId,
+        label: `${type.typeCode} · ${type.typeName}`,
+      })) ?? []
 
   const locationOptions =
     locationsQuery.data?.content.map((location) => ({
@@ -538,6 +588,17 @@ export function LeavePoliciesPage() {
                 <input
                   type="checkbox"
                   className="h-4 w-4 rounded border-border-default text-brand-blue"
+                  {...register('sandwichRuleEnabled')}
+                />
+                Apply sandwich rule
+                <span className="text-xs font-normal text-text-secondary">
+                  (count off-days and holidays between leave dates)
+                </span>
+              </label>
+              <label className="flex items-center gap-2 text-sm font-medium text-text-secondary">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 rounded border-border-default text-brand-blue"
                   {...register('active')}
                 />
                 Active
@@ -561,6 +622,41 @@ export function LeavePoliciesPage() {
                     }
                   />
                 )}
+              />
+              <Controller
+                control={control}
+                name="applicableEmployeeCategoryId"
+                render={({ field }) => (
+                  <SelectField
+                    label="Applicable employee category"
+                    name="applicableEmployeeCategoryId"
+                    value={field.value}
+                    onChange={field.onChange}
+                    options={employeeCategoryOptions}
+                    placeholder="All employee categories"
+                  />
+                )}
+              />
+              <Controller
+                control={control}
+                name="applicableEstablishmentTypeId"
+                render={({ field }) => (
+                  <SelectField
+                    label="Applicable establishment type"
+                    name="applicableEstablishmentTypeId"
+                    value={field.value}
+                    onChange={field.onChange}
+                    options={establishmentTypeOptions}
+                    placeholder="All establishment types"
+                  />
+                )}
+              />
+              <TextField
+                label="Applicable state"
+                maxLength={100}
+                placeholder="All states"
+                error={errors.applicableState?.message}
+                {...register('applicableState')}
               />
               <TextField
                 label="Effective from"

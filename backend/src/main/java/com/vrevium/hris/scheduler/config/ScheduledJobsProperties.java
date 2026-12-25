@@ -21,6 +21,39 @@ public class ScheduledJobsProperties {
     /** 03:00 daily on the application clock; it only deletes expired rows. */
     private String retentionCron = "0 0 3 * * *";
 
+    /** 03:30 daily; data-category retention job (dry-run by default). */
+    private String dataRetentionCron = "0 30 3 * * *";
+
+    /** 08:00 daily; breach deadline reminders. */
+    private String breachReminderCron = "0 0 8 * * *";
+
+    /** 07:00 daily; employee document expiry alerts. */
+    private String documentExpiryCron = "0 0 7 * * *";
+
+    public String getDocumentExpiryCron() {
+        return documentExpiryCron;
+    }
+
+    public void setDocumentExpiryCron(String documentExpiryCron) {
+        this.documentExpiryCron = documentExpiryCron;
+    }
+
+    public String getBreachReminderCron() {
+        return breachReminderCron;
+    }
+
+    public void setBreachReminderCron(String breachReminderCron) {
+        this.breachReminderCron = breachReminderCron;
+    }
+
+    public String getDataRetentionCron() {
+        return dataRetentionCron;
+    }
+
+    public void setDataRetentionCron(String dataRetentionCron) {
+        this.dataRetentionCron = dataRetentionCron;
+    }
+
     /** 02:45 every 1 January, tenant-local. */
     private String leaveCarryForwardCron = "0 45 2 1 1 *";
 
@@ -32,6 +65,28 @@ public class ScheduledJobsProperties {
 
     /** Every 15 minutes; retries failed workflow email outbox rows. */
     private String notificationRetryCron = "0 */15 * * * *";
+
+    /** Every 30 minutes; escalates overdue leave approval stages. */
+    private String leaveEscalationCron = "0 */30 * * * *";
+
+    /** Every hour; runs due scheduled reports. */
+    private String reportScheduleCron = "0 0 * * * *";
+
+    public String getReportScheduleCron() {
+        return reportScheduleCron;
+    }
+
+    public void setReportScheduleCron(String reportScheduleCron) {
+        this.reportScheduleCron = reportScheduleCron;
+    }
+
+    public String getLeaveEscalationCron() {
+        return leaveEscalationCron;
+    }
+
+    public void setLeaveEscalationCron(String leaveEscalationCron) {
+        this.leaveEscalationCron = leaveEscalationCron;
+    }
 
     public boolean isEnabled() {
         return enabled;

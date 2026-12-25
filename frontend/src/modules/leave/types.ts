@@ -62,7 +62,11 @@ export interface LeavePolicy {
   allowsNegativeBalance: boolean
   requiresManagerApproval: boolean
   requiresHrFinalApproval: boolean
+  sandwichRuleEnabled: boolean
   applicableWorkLocationId: string | null
+  applicableEmployeeCategoryId?: string | null
+  applicableEstablishmentTypeId?: string | null
+  applicableState?: string | null
   effectiveFrom: string
   effectiveTo: string | null
   active: boolean
@@ -82,7 +86,11 @@ export interface LeavePolicyRequest {
   allowsNegativeBalance: boolean
   requiresManagerApproval: boolean
   requiresHrFinalApproval: boolean
+  sandwichRuleEnabled?: boolean
   applicableWorkLocationId?: string | null
+  applicableEmployeeCategoryId?: string | null
+  applicableEstablishmentTypeId?: string | null
+  applicableState?: string | null
   effectiveFrom: string
   effectiveTo?: string | null
   active?: boolean
@@ -121,7 +129,7 @@ export interface LeaveRequest {
 
 export interface LeaveApproval {
   leaveApprovalId: string
-  action: 'APPROVED' | 'OVERRIDE' | 'REJECTED' | 'CANCELLED'
+  action: 'APPROVED' | 'OVERRIDE' | 'REJECTED' | 'CANCELLED' | 'ESCALATED'
   actedBy: string
   actedAt: string
   remarks: string | null
@@ -147,6 +155,27 @@ export interface LeaveReviewRequest {
 
 export interface LeaveCancelRequest {
   cancellationReason?: string | null
+}
+
+export interface LeaveDelegation {
+  delegationId: string
+  delegatorEmployeeId: string
+  delegatorName: string | null
+  delegateEmployeeId: string
+  delegateName: string | null
+  permission: string
+  startDate: string
+  endDate: string
+  reason: string | null
+  active: boolean
+  createdAt: string
+}
+
+export interface LeaveDelegationRequest {
+  delegateEmployeeId: string
+  startDate: string
+  endDate: string
+  reason?: string | null
 }
 
 export interface LeaveRequestPreview {
@@ -201,6 +230,13 @@ export interface LeaveBalanceAdjustRequest {
   days: number
   reason: string
   effectiveDate?: string | null
+}
+
+export interface CompOffAdjustRequest {
+  days: number
+  reason: string
+  effectiveDate?: string | null
+  expiryDate?: string | null
 }
 
 export interface LeaveListParams {

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { navigateSidebar } from './support/sidebar'
 
-const API_BASE = 'http://localhost:8080/api/v1'
+import { API_BASE } from './support/env'
 const PASSWORD = 'StrongPass#2026'
 
 /**
@@ -94,12 +94,16 @@ test.describe('@smoke Phase 4 organization and core HR', () => {
 
     // The employee record is visible through the self-service endpoint.
     await navigateSidebar(page, 'My Profile')
-    await expect(page.locator('h1:has-text("Smoke Employee")')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'My Profile', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Smoke Employee', level: 2 })).toBeVisible()
     await expect(page.locator(`text=${email}`).first()).toBeVisible()
 
     // The directory list remains free of private fields.
     await navigateSidebar(page, 'Employees')
-    await expect(page.getByRole('cell', { name: /Smoke Employee/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Employees', level: 1 })).toBeVisible()
+    await expect(
+      page.getByRole('cell', { name: /Smoke Employee VRE-\d+/ })
+    ).toBeVisible()
     await expect(page.locator('text=Date of birth')).toHaveCount(0)
   })
 })

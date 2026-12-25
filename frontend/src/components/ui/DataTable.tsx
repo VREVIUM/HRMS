@@ -81,7 +81,12 @@ export function DataTable<T>({
 
   return (
     <div className="space-y-3">
-      <div className="overflow-x-auto rounded-xl border border-border-default bg-white shadow-sm">
+      <div
+        role="region"
+        aria-label={caption ?? 'Data table'}
+        tabIndex={0}
+        className="overflow-x-auto rounded-xl border border-border-default bg-white shadow-sm"
+      >
         <table>
           {caption && <caption className="sr-only">{caption}</caption>}
           <thead>

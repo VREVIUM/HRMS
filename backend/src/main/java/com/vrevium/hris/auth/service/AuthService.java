@@ -1,11 +1,15 @@
 package com.vrevium.hris.auth.service;
 
 import com.vrevium.hris.audit.service.AuditService;
+import com.vrevium.hris.auth.dto.AuthSessionResponse;
+import com.vrevium.hris.auth.dto.ChangePasswordRequest;
 import com.vrevium.hris.auth.dto.LoginRequest;
 import com.vrevium.hris.auth.dto.LoginResponse;
+import com.vrevium.hris.auth.dto.MfaChallengeRequest;
 import com.vrevium.hris.auth.dto.MeResponse;
 import com.vrevium.hris.auth.dto.RefreshResponse;
 import com.vrevium.hris.auth.entity.EmailVerification;
+import com.vrevium.hris.auth.entity.MfaCredential;
 import com.vrevium.hris.auth.entity.PasswordReset;
 import com.vrevium.hris.auth.entity.RefreshToken;
 import com.vrevium.hris.auth.exception.AccountLockedException;
@@ -23,6 +27,7 @@ import com.vrevium.hris.platform.repository.PlatformUserRepository;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.security.TokenHasher;
 import com.vrevium.hris.security.jwt.JwtService;
+import com.vrevium.hris.security.jwt.JwtValidationException;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import com.vrevium.hris.tenant.entity.Tenant;
 import com.vrevium.hris.tenant.entity.TenantUser;
@@ -70,6 +75,7 @@ public class AuthService {
     private final EntityManager entityManager;
     private final EmailService emailService;
     private final AuditService auditService;
+    private final MfaService mfaService;
     private final long verificationTtlHours;
     private final long passwordResetTtlMinutes;
     private final ConcurrentHashMap<String, Instant> verificationResendSentAt =
@@ -92,6 +98,7 @@ public class AuthService {
             EntityManager entityManager,
             EmailService emailService,
             AuditService auditService,
+            MfaService mfaService,
             @Value("${app.auth.verification-token-ttl-hours:24}") long verificationTtlHours,
             @Value("${app.auth.password-reset-token-ttl-minutes:60}") long passwordResetTtlMinutes) {
         this.jwtService = jwtService;
@@ -110,6 +117,7 @@ public class AuthService {
         this.entityManager = entityManager;
         this.emailService = emailService;
         this.auditService = auditService;
+        this.mfaService = mfaService;
         this.verificationTtlHours = verificationTtlHours;
         this.passwordResetTtlMinutes = passwordResetTtlMinutes;
     }
@@ -170,7 +178,29 @@ public class AuthService {
                     "Verify your email address before signing in");
         }
 
+        if (mfaService.isMfaEnabled(
+                user.tenantId(), MfaCredential.OWNER_TENANT_USER, user.tenantUserId())) {
+            String challengeToken = jwtService.issueMfaChallengeToken(
+                    user.tenantUserId(),
+                    user.tenantId(),
+                    user.email(),
+                    MfaCredential.OWNER_TENANT_USER);
+            LoginResponse challengeResponse = new LoginResponse(
+                    null,
+                    "Bearer",
+                    0,
+                    user.email(),
+                    true,
+                    user.tenantId(),
+                    List.of(),
+                    true,
+                    challengeToken);
+            return new LoginResult(challengeResponse, null);
+        }
+
         TenantSession session = transactionCallback.executeInTenant(user.tenantId(), () -> {
+            Tenant tenant = tenantRepository.findById(user.tenantId())
+                    .orElseThrow(InvalidCredentialsException::new);
             List<String> roles = loadRoles(user.tenantId(), user.tenantUserId());
             List<String> permissions = loadPermissions(user.tenantId(), user.tenantUserId());
             String rawRefreshToken = jwtService.issueRefreshTokenRaw();
@@ -187,7 +217,7 @@ public class AuthService {
             auditService.recordAuthEvent(user.tenantId(), user.tenantUserId(),
                     "AUTH_LOGIN_SUCCESS", "AUTH", user.tenantUserId(),
                     authMetadata("LOGIN", email));
-            return new TenantSession(roles, permissions, rawRefreshToken);
+            return new TenantSession(roles, permissions, rawRefreshToken, tenant.getSessionEpoch());
         });
 
         String accessToken = jwtService.issueAccessToken(
@@ -195,7 +225,8 @@ public class AuthService {
                 user.tenantId(),
                 user.email(),
                 session.roles(),
-                session.permissions());
+                session.permissions(),
+                session.sessionEpoch());
 
         loginAttemptService.recordSuccess(email, ipAddress);
 
@@ -206,7 +237,120 @@ public class AuthService {
                 user.email(),
                 user.emailVerified(),
                 user.tenantId(),
-                session.roles());
+                session.roles(),
+                false,
+                null);
+        return new LoginResult(response, session.rawRefreshToken());
+    }
+
+    /**
+     * GAP-M1-01: completes a password login that paused for a second factor.
+     * No tokens are issued until the TOTP or recovery code is valid.
+     */
+    public LoginResult completeMfaLogin(
+            MfaChallengeRequest request,
+            HttpServletRequest httpRequest) {
+        JwtService.MfaChallengeClaims claims;
+        try {
+            claims = jwtService.parseMfaChallenge(request.challengeToken());
+        } catch (JwtValidationException ex) {
+            throw new BusinessException(
+                    HttpStatus.UNAUTHORIZED,
+                    "INVALID_MFA_CHALLENGE",
+                    "MFA challenge is invalid or expired");
+        }
+        String email = claims.email().trim().toLowerCase(Locale.ROOT);
+        String ipAddress = clientIp(httpRequest);
+        String userAgent = truncate(httpRequest.getHeader("User-Agent"), 500);
+
+        mfaService.verifyLoginCode(
+                claims.tenantId(),
+                claims.ownerType(),
+                claims.userId(),
+                email,
+                request.code(),
+                ipAddress);
+
+        if (MfaCredential.OWNER_PLATFORM_USER.equals(claims.ownerType())) {
+            PlatformUser user = platformUserRepository.findById(claims.userId())
+                    .orElseThrow(InvalidCredentialsException::new);
+            if (!user.isActive()
+                    || user.isDeleted()
+                    || user.getStatus() != Tenant.STATUS_ACTIVE) {
+                throw new InvalidCredentialsException();
+            }
+            List<String> roles = List.of(PLATFORM_ADMIN_ROLE);
+            List<String> permissions = List.of();
+            String accessToken = jwtService.issueAccessToken(
+                    user.getPlatformUserId(), null, user.getEmail(), roles, permissions, 0L);
+            loginAttemptService.recordSuccess(email, ipAddress);
+            auditService.recordAuthEvent(null, user.getPlatformUserId(),
+                    "AUTH_LOGIN_SUCCESS", "AUTH", user.getPlatformUserId(),
+                    authMetadata("PLATFORM_LOGIN_MFA", email));
+            LoginResponse response = new LoginResponse(
+                    accessToken,
+                    "Bearer",
+                    jwtService.getAccessTtlSeconds(),
+                    user.getEmail(),
+                    true,
+                    null,
+                    roles,
+                    false,
+                    null);
+            return new LoginResult(response, null);
+        }
+
+        UUID tenantId = claims.tenantId();
+        TenantSession session = transactionCallback.executeInTenant(tenantId, () -> {
+            Tenant tenant = tenantRepository.findById(tenantId)
+                    .orElseThrow(InvalidCredentialsException::new);
+            if (tenant.isDeleted()
+                    || !tenant.isActive()
+                    || tenant.getStatus() != Tenant.STATUS_ACTIVE) {
+                throw new InvalidCredentialsException();
+            }
+            TenantUser tenantUser = tenantUserRepository.findById(claims.userId())
+                    .orElseThrow(InvalidCredentialsException::new);
+            if (!tenantUser.isActive() || tenantUser.isDeleted()) {
+                throw new InvalidCredentialsException();
+            }
+            List<String> roles = loadRoles(tenantId, tenantUser.getTenantUserId());
+            List<String> permissions = loadPermissions(tenantId, tenantUser.getTenantUserId());
+            String rawRefreshToken = jwtService.issueRefreshTokenRaw();
+            Instant now = Instant.now();
+            RefreshToken refreshToken = new RefreshToken(
+                    tenantId,
+                    tenantUser.getTenantUserId(),
+                    TokenHasher.sha256Hex(rawRefreshToken),
+                    now,
+                    now.plus(jwtProperties.getRefreshTtlDays(), ChronoUnit.DAYS),
+                    userAgent,
+                    ipAddress);
+            refreshTokenRepository.saveAndFlush(refreshToken);
+            auditService.recordAuthEvent(tenantId, tenantUser.getTenantUserId(),
+                    "AUTH_LOGIN_SUCCESS", "AUTH", tenantUser.getTenantUserId(),
+                    authMetadata("LOGIN_MFA", email));
+            return new TenantSession(roles, permissions, rawRefreshToken, tenant.getSessionEpoch());
+        });
+
+        String accessToken = jwtService.issueAccessToken(
+                claims.userId(),
+                tenantId,
+                email,
+                session.roles(),
+                session.permissions(),
+                session.sessionEpoch());
+        loginAttemptService.recordSuccess(email, ipAddress);
+        LoginResponse response = new LoginResponse(
+                accessToken,
+                "Bearer",
+                jwtService.getAccessTtlSeconds(),
+                email,
+                true,
+                tenantId,
+                session.roles(),
+                false,
+                null);
         return new LoginResult(response, session.rawRefreshToken());
     }
 
@@ -219,7 +363,15 @@ public class AuthService {
                 .findRefreshToken(tokenHash)
                 .orElseThrow(InvalidRefreshTokenException::new);
 
+        if (lookup.replacedBy() != null
+                && lookup.replacedBy().equals(lookup.refreshTokenId())) {
+            // Explicitly revoked on its own (session list): fail with 401 but
+            // do not revoke the user's other active sessions.
+            throw new InvalidRefreshTokenException();
+        }
         if (lookup.revokedAt() != null || lookup.replacedBy() != null) {
+            // A rotated-away, logged-out or password-reset token is reuse/theft
+            // evidence: revoke every session for the account.
             revokeAllInTenant(lookup.tenantId(), lookup.tenantUserId());
             throw new InvalidRefreshTokenException();
         }
@@ -283,7 +435,8 @@ public class AuthService {
                     tenantUser.getTenantId(),
                     tenantUser.getEmail(),
                     roles,
-                    permissions);
+                    permissions,
+                    tenant.getSessionEpoch());
             RefreshResponse response = new RefreshResponse(
                     accessToken, jwtService.getAccessTtlSeconds());
             return RotationOutcome.success(new RefreshResult(
@@ -318,6 +471,153 @@ public class AuthService {
                     "AUTH_LOGOUT", "AUTH", lookup.tenantUserId(),
                     authMetadata("LOGOUT", null));
             return null;
+        });
+    }
+
+    /**
+     * GAP-M1-03: changes the signed-in tenant user's own password. The current
+     * password must match, the shared password policy applies, every previous
+     * refresh token is revoked, a fresh refresh family is issued for this
+     * session, the change is audited and an email notice is sent.
+     */
+    public ChangePasswordResult changeOwnPassword(
+            ChangePasswordRequest request,
+            AuthenticatedUser principal,
+            HttpServletRequest httpRequest) {
+        if (principal == null || principal.tenantId() == null) {
+            throw new BusinessException(
+                    HttpStatus.FORBIDDEN,
+                    "FORBIDDEN",
+                    "Only tenant users can change their password while signed in");
+        }
+        String ipAddress = clientIp(httpRequest);
+        String userAgent = truncate(httpRequest.getHeader("User-Agent"), 500);
+        ChangePasswordResult result = transactionCallback.executeInTenant(
+                principal.tenantId(), () -> {
+                    TenantUser user = tenantUserRepository.findById(principal.userId())
+                            .orElseThrow(() -> new BusinessException(
+                                    HttpStatus.UNAUTHORIZED,
+                                    "USER_NOT_FOUND",
+                                    "Authenticated user no longer exists"));
+                    if (!user.isActive() || user.isDeleted()) {
+                        throw new BusinessException(
+                                HttpStatus.UNAUTHORIZED,
+                                "USER_NOT_FOUND",
+                                "Authenticated user no longer exists");
+                    }
+                    if (!passwordEncoder.matches(
+                            request.currentPassword(), user.getPasswordHash())) {
+                        throw new BusinessException(
+                                HttpStatus.BAD_REQUEST,
+                                "INVALID_CURRENT_PASSWORD",
+                                "Current password is incorrect");
+                    }
+                    passwordPolicy.validate(request.newPassword());
+                    user.changePassword(passwordEncoder.encode(request.newPassword()));
+                    tenantUserRepository.saveAndFlush(user);
+                    Instant now = Instant.now();
+                    refreshTokenRepository.revokeAllForUser(
+                            user.getTenantId(), user.getTenantUserId(), now);
+                    String rawRefreshToken = jwtService.issueRefreshTokenRaw();
+                    RefreshToken refreshToken = new RefreshToken(
+                            user.getTenantId(),
+                            user.getTenantUserId(),
+                            TokenHasher.sha256Hex(rawRefreshToken),
+                            now,
+                            now.plus(jwtProperties.getRefreshTtlDays(), ChronoUnit.DAYS),
+                            userAgent,
+                            ipAddress);
+                    refreshTokenRepository.saveAndFlush(refreshToken);
+                    auditService.recordAuthEvent(
+                            user.getTenantId(), user.getTenantUserId(),
+                            "AUTH_PASSWORD_CHANGED", "AUTH", user.getTenantUserId(),
+                            authMetadata("CHANGE_PASSWORD", null));
+                    return new ChangePasswordResult(user, rawRefreshToken);
+                });
+        try {
+            emailService.sendPasswordChangedEmail(result.user());
+        } catch (RuntimeException ex) {
+            log.warn("Failed to send password changed email for user {}",
+                    principal.userId());
+        }
+        return result;
+    }
+
+    /** GAP-M1-04: list the signed-in user's active sessions. */
+    public List<AuthSessionResponse> listSessions(
+            AuthenticatedUser principal, String rawRefreshCookie) {
+        if (principal == null || principal.tenantId() == null) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "FORBIDDEN",
+                    "Only tenant users have session lists");
+        }
+        UUID tenantId = principal.tenantId();
+        UUID userId = principal.userId();
+        String currentHash = rawRefreshCookie == null || rawRefreshCookie.isBlank()
+                ? null : TokenHasher.sha256Hex(rawRefreshCookie);
+        return transactionCallback.executeInTenant(tenantId, () ->
+                refreshTokenRepository
+                        .findByTenantIdAndTenantUserIdAndRevokedAtIsNullAndReplacedByIsNullAndExpiresAtAfterOrderByIssuedAtDesc(
+                                tenantId, userId, Instant.now())
+                        .stream()
+                        .map(token -> new AuthSessionResponse(
+                                token.getRefreshTokenId(),
+                                token.getUserAgent(),
+                                token.getIpAddress(),
+                                token.getIssuedAt(),
+                                token.getExpiresAt(),
+                                currentHash != null && currentHash.equals(token.getTokenHash())))
+                        .toList());
+    }
+
+    /** GAP-M1-04: revoke one active session owned by the signed-in user. */
+    public void revokeSession(UUID sessionId, AuthenticatedUser principal) {
+        if (principal == null || principal.tenantId() == null) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "FORBIDDEN",
+                    "Only tenant users can revoke sessions");
+        }
+        UUID tenantId = principal.tenantId();
+        UUID userId = principal.userId();
+        transactionCallback.executeInTenant(tenantId, () -> {
+            RefreshToken token = refreshTokenRepository
+                    .findByRefreshTokenIdAndTenantIdAndTenantUserId(sessionId, tenantId, userId)
+                    .orElseThrow(() -> new BusinessException(
+                            HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "Session was not found"));
+            if (token.getRevokedAt() != null || token.getReplacedBy() != null
+                    || !token.getExpiresAt().isAfter(Instant.now())) {
+                throw new BusinessException(
+                        HttpStatus.NOT_FOUND, "SESSION_NOT_FOUND", "Session was not found");
+            }
+            token.revoke(sessionId);
+            refreshTokenRepository.saveAndFlush(token);
+            auditService.record("AUTH_SESSION_REVOKED", "AUTH_SESSION", sessionId,
+                    authMetadata("REVOKE_SESSION", null));
+            return null;
+        });
+    }
+
+    /** GAP-M1-04: revoke every other session and issue a fresh token for this one. */
+    public String revokeAllSessions(
+            AuthenticatedUser principal, HttpServletRequest httpRequest) {
+        if (principal == null || principal.tenantId() == null) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "FORBIDDEN",
+                    "Only tenant users can revoke sessions");
+        }
+        UUID tenantId = principal.tenantId();
+        UUID userId = principal.userId();
+        String ipAddress = clientIp(httpRequest);
+        String userAgent = truncate(httpRequest.getHeader("User-Agent"), 500);
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Instant now = Instant.now();
+            refreshTokenRepository.revokeAllForUser(tenantId, userId, now);
+            String rawRefreshToken = jwtService.issueRefreshTokenRaw();
+            RefreshToken refreshed = new RefreshToken(
+                    tenantId, userId, TokenHasher.sha256Hex(rawRefreshToken), now,
+                    now.plus(jwtProperties.getRefreshTtlDays(), ChronoUnit.DAYS),
+                    userAgent, ipAddress);
+            refreshTokenRepository.saveAndFlush(refreshed);
+            auditService.record("AUTH_SESSION_REVOKED", "AUTH_SESSION", userId,
+                    authMetadata("REVOKE_ALL_SESSIONS", null));
+            return rawRefreshToken;
         });
     }
 
@@ -680,10 +980,29 @@ public class AuthService {
                     authMetadata("BAD_PLATFORM_CREDENTIALS", email));
             throw new InvalidCredentialsException();
         }
+        if (mfaService.isMfaEnabled(
+                null, MfaCredential.OWNER_PLATFORM_USER, user.getPlatformUserId())) {
+            String challengeToken = jwtService.issueMfaChallengeToken(
+                    user.getPlatformUserId(),
+                    null,
+                    user.getEmail(),
+                    MfaCredential.OWNER_PLATFORM_USER);
+            LoginResponse challengeResponse = new LoginResponse(
+                    null,
+                    "Bearer",
+                    0,
+                    user.getEmail(),
+                    true,
+                    null,
+                    List.of(),
+                    true,
+                    challengeToken);
+            return new LoginResult(challengeResponse, null);
+        }
         List<String> roles = List.of(PLATFORM_ADMIN_ROLE);
         List<String> permissions = List.of();
         String accessToken = jwtService.issueAccessToken(
-                user.getPlatformUserId(), null, user.getEmail(), roles, permissions);
+                user.getPlatformUserId(), null, user.getEmail(), roles, permissions, 0L);
         loginAttemptService.recordSuccess(email, ipAddress);
         auditService.recordAuthEvent(null, user.getPlatformUserId(),
                 "AUTH_LOGIN_SUCCESS", "AUTH", user.getPlatformUserId(),
@@ -695,7 +1014,9 @@ public class AuthService {
                 user.getEmail(),
                 true,
                 null,
-                roles);
+                roles,
+                false,
+                null);
         // Platform administrators have no tenant_users row, so there is no
         // tenant refresh-token row to persist. Their access token is short-lived
         // and they log in again when it expires.
@@ -809,6 +1130,9 @@ public class AuthService {
     public record LoginResult(LoginResponse response, String rawRefreshToken) {
     }
 
+    public record ChangePasswordResult(TenantUser user, String rawRefreshToken) {
+    }
+
     public record RefreshResult(
             RefreshResponse response,
             String rawRefreshToken,
@@ -819,7 +1143,8 @@ public class AuthService {
     private record TenantSession(
             List<String> roles,
             List<String> permissions,
-            String rawRefreshToken) {
+            String rawRefreshToken,
+            long sessionEpoch) {
     }
 
     private record PasswordResetDispatch(TenantUser user, String rawToken) {

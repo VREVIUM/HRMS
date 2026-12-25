@@ -32,8 +32,9 @@ public interface LeavePolicyRepository extends JpaRepository<LeavePolicy, UUID> 
             @Param("workLocationId") UUID workLocationId);
 
     /**
-     * Location-specific policy wins over a tenant-wide policy. If both exist
-     * for the same type and date, the first row is the specific one.
+     * Candidate active policies for a type/date whose nullable criteria all
+     * match the employee context. Specificity ordering is applied by the
+     * service: location+category > category > location > default.
      */
     @Query("""
             select p from LeavePolicy p
@@ -42,17 +43,32 @@ public interface LeavePolicyRepository extends JpaRepository<LeavePolicy, UUID> 
               and p.isActive = true
               and p.effectiveFrom <= :onDate
               and (p.effectiveTo is null or p.effectiveTo >= :onDate)
-              and (p.applicableWorkLocationId is null
-                   or (:workLocationId is not null
-                       and p.applicableWorkLocationId = :workLocationId))
-            order by case when p.applicableWorkLocationId is null then 1 else 0 end,
-                     p.effectiveFrom desc,
-                     p.createdAt desc
+            order by p.effectiveFrom desc, p.createdAt desc
             """)
     List<LeavePolicy> findApplicable(
             @Param("leaveTypeId") UUID leaveTypeId,
-            @Param("workLocationId") UUID workLocationId,
             @Param("onDate") LocalDate onDate);
+
+    default List<LeavePolicy> findApplicable(
+            UUID leaveTypeId,
+            UUID workLocationId,
+            UUID employeeCategoryId,
+            UUID establishmentTypeId,
+            String state,
+            LocalDate onDate) {
+        return findApplicable(leaveTypeId, onDate).stream()
+                .filter(policy -> (policy.getApplicableWorkLocationId() == null
+                            || policy.getApplicableWorkLocationId().equals(workLocationId))
+                        && (policy.getApplicableEmployeeCategoryId() == null
+                            || policy.getApplicableEmployeeCategoryId()
+                                    .equals(employeeCategoryId))
+                        && (policy.getApplicableEstablishmentTypeId() == null
+                            || policy.getApplicableEstablishmentTypeId()
+                                    .equals(establishmentTypeId))
+                        && (policy.getApplicableState() == null
+                            || policy.getApplicableState().equals(state)))
+                .toList();
+    }
 
     @Query("""
             select p from LeavePolicy p
@@ -75,23 +91,15 @@ public interface LeavePolicyRepository extends JpaRepository<LeavePolicy, UUID> 
     boolean existsActiveForLeaveType(@Param("leaveTypeId") UUID leaveTypeId);
 
     @Query("""
-            select count(p) > 0 from LeavePolicy p
+            select p from LeavePolicy p
             where p.isDeleted = false
               and p.isActive = true
               and p.leaveTypeId = :leaveTypeId
               and p.effectiveFrom <= :toBound
               and (p.effectiveTo is null or p.effectiveTo >= :from)
-              and ((cast(:workLocationId as uuid) is null
-                    and p.applicableWorkLocationId is null)
-                   or (:workLocationId is not null
-                       and p.applicableWorkLocationId = :workLocationId))
-              and (cast(:excludedId as uuid) is null
-                   or p.leavePolicyId <> :excludedId)
             """)
-    boolean existsOverlapping(
+    List<LeavePolicy> findActiveOverlapping(
             @Param("leaveTypeId") UUID leaveTypeId,
-            @Param("workLocationId") UUID workLocationId,
             @Param("from") LocalDate from,
-            @Param("toBound") LocalDate toBound,
-            @Param("excludedId") UUID excludedId);
+            @Param("toBound") LocalDate toBound);
 }

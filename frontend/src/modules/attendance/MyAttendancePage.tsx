@@ -10,7 +10,14 @@ import { RequirePermission } from '../../components/RequirePermission'
 import { StatusBadge } from '../../components/StatusBadge'
 import { useCodeSetLabel } from '../platform/codeSetApi'
 import type { AttendanceRecord } from './types'
-import { checkIn, checkOut, fetchMyAttendance } from './api'
+import {
+  checkIn,
+  checkOut,
+  deselectOptionalHoliday,
+  fetchMyAttendance,
+  fetchOptionalHolidays,
+  selectOptionalHoliday,
+} from './api'
 import {
   currentMonthValue,
   formatDate,
@@ -19,6 +26,8 @@ import {
   monthRange,
   statusLabel,
 } from './format'
+
+const FALLBACK_OPTIONAL_HOLIDAY_YEAR = new Date().getFullYear()
 
 export function MyAttendancePage() {
   const resolveStatusLabel = useCodeSetLabel('ATTENDANCE_STATUS')
@@ -62,6 +71,26 @@ export function MyAttendancePage() {
     },
     onError: (error) => {
       setActionError(apiErrorMessage(error, 'Unable to check out.'))
+    },
+  })
+
+  const optionalYear = Number(month.slice(0, 4)) || FALLBACK_OPTIONAL_HOLIDAY_YEAR
+  const optionalQuery = useQuery({
+    queryKey: ['optional-holidays', optionalYear],
+    queryFn: () => fetchOptionalHolidays(optionalYear),
+    retry: false,
+  })
+  const optionalMutation = useMutation({
+    mutationFn: (input: { holidayId: string; selected: boolean }) =>
+      input.selected
+        ? selectOptionalHoliday(input.holidayId)
+        : deselectOptionalHoliday(input.holidayId),
+    onSuccess: (data) => {
+      setActionError(null)
+      queryClient.setQueryData(['optional-holidays', optionalYear], data)
+    },
+    onError: (error) => {
+      setActionError(apiErrorMessage(error, 'Unable to update the optional holiday selection.'))
     },
   })
 
@@ -207,6 +236,45 @@ export function MyAttendancePage() {
                 empty={{ title: "No attendance records for this month yet." }}
               />
             </Card>
+
+            {(optionalQuery.data?.holidays?.length ?? 0) > 0 && (
+              <Card className="p-4 space-y-3" padded={false}>
+                <div>
+                  <h2 className="text-lg font-semibold text-text-primary">
+                    Optional holidays
+                  </h2>
+                  <p className="text-sm text-text-secondary">
+                    Selected {optionalQuery.data?.used ?? 0} of {optionalQuery.data?.limit ?? 0}.
+                    Unselected optional holidays are working days for you.
+                  </p>
+                </div>
+                <ul className="divide-y divide-border-default">
+                  {optionalQuery.data?.holidays.map((holiday) => (
+                    <li
+                      key={holiday.holidayId}
+                      className="flex items-center justify-between gap-3 py-2"
+                    >
+                      <span className="text-sm text-text-primary">
+                        {formatDate(holiday.holidayDate)} · {holiday.holidayName}
+                      </span>
+                      <button
+                        type="button"
+                        className="rounded-md border border-border-default px-3 py-1 text-sm font-medium text-text-primary hover:bg-surface-muted disabled:opacity-50"
+                        disabled={optionalMutation.isPending}
+                        onClick={() =>
+                          optionalMutation.mutate({
+                            holidayId: holiday.holidayId,
+                            selected: !holiday.selected,
+                          })
+                        }
+                      >
+                        {holiday.selected ? 'Remove selection' : 'Select'}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            )}
           </>
         )}
       </div>

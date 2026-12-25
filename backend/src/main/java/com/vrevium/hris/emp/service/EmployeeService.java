@@ -14,6 +14,7 @@ import com.vrevium.hris.exception.BusinessException;
 import jakarta.persistence.EntityManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import com.vrevium.hris.org.repository.DepartmentRepository;
+import com.vrevium.hris.org.repository.EmployeeCategoryRepository;
 import com.vrevium.hris.org.repository.DesignationRepository;
 import com.vrevium.hris.org.repository.EmploymentTypeRepository;
 import com.vrevium.hris.org.repository.WorkLocationRepository;
@@ -45,6 +46,7 @@ public class EmployeeService {
     private final DepartmentRepository departmentRepository;
     private final DesignationRepository designationRepository;
     private final EmploymentTypeRepository employmentTypeRepository;
+    private final EmployeeCategoryRepository employeeCategoryRepository;
     private final WorkLocationRepository workLocationRepository;
     private final SysGenderRepository genderRepository;
     private final SysMaritalStatusRepository maritalStatusRepository;
@@ -62,11 +64,24 @@ public class EmployeeService {
     @Autowired
     private EntityManager entityManager;
 
+    @Autowired
+    private com.vrevium.hris.org.service.CustomFieldService customFieldService;
+
+    @Autowired
+    private com.vrevium.hris.shift.service.ShiftAssignmentService shiftAssignmentService;
+
+    @Autowired
+    private com.vrevium.hris.shift.service.ShiftRotationService shiftRotationService;
+
+    @Autowired
+    private OnboardingService onboardingService;
+
     public EmployeeService(
             EmployeeRepository employeeRepository,
             DepartmentRepository departmentRepository,
             DesignationRepository designationRepository,
             EmploymentTypeRepository employmentTypeRepository,
+            EmployeeCategoryRepository employeeCategoryRepository,
             WorkLocationRepository workLocationRepository,
             SysGenderRepository genderRepository,
             SysMaritalStatusRepository maritalStatusRepository,
@@ -84,6 +99,7 @@ public class EmployeeService {
         this.departmentRepository = departmentRepository;
         this.designationRepository = designationRepository;
         this.employmentTypeRepository = employmentTypeRepository;
+        this.employeeCategoryRepository = employeeCategoryRepository;
         this.workLocationRepository = workLocationRepository;
         this.genderRepository = genderRepository;
         this.maritalStatusRepository = maritalStatusRepository;
@@ -263,10 +279,15 @@ public class EmployeeService {
                     EmpValidation.normalizeOptional(request.profilePhotoUrl()),
                     actorId);
 
+            employee.assignEmployeeCategory(request.employeeCategoryId(), actorId);
             employee.scheduleProbationEnd(
                     probationEndDateFor(request.dateOfJoining(), request.employmentTypeId()),
                     actorId);
             employeeRepository.saveAndFlush(employee);
+            customFieldService.saveValues(
+                    tenantId, employee.getEmployeeId(), request.customFields(), actorId);
+            onboardingService.instantiateFor(
+                    tenantId, employee.getEmployeeId(), employee.getDateOfJoining(), actorId);
             orgChartRefresher.refresh();
             auditService.record("EMPLOYEE_CREATED", "EMPLOYEE", employee.getEmployeeId(),
                     Map.of("employeeCode", employee.getEmployeeCode()));
@@ -321,12 +342,17 @@ public class EmployeeService {
                     EmpValidation.normalizeOptional(request.profilePhotoUrl()),
                     actorId);
 
+            employee.assignEmployeeCategory(request.employeeCategoryId(), actorId);
             if (employee.getConfirmationDate() == null) {
                 employee.scheduleProbationEnd(
                         probationEndDateFor(request.dateOfJoining(), request.employmentTypeId()),
                         actorId);
             }
             employeeRepository.saveAndFlush(employee);
+            if (request.customFields() != null) {
+                customFieldService.saveValues(
+                        tenantId, employee.getEmployeeId(), request.customFields(), actorId);
+            }
             orgChartRefresher.refresh();
             historyRecorder.recordChanges(before, employee, actorId);
             auditService.record("EMPLOYEE_UPDATED", "EMPLOYEE", employee.getEmployeeId(),
@@ -364,6 +390,14 @@ public class EmployeeService {
             if (Employee.STATUS_INACTIVE.equals(requestedStatus)
                     || Employee.STATUS_TERMINATED.equals(requestedStatus)) {
                 revokeLoginAccess(tenantId, employee, actorId);
+                // GAP-M7-03: terminal status auto-ends active and future shift
+                // plans so no shift resolves for the employee afterwards.
+                String reason = Employee.STATUS_TERMINATED.equals(requestedStatus)
+                        ? "EMPLOYEE_TERMINATED" : "EMPLOYEE_INACTIVE";
+                shiftAssignmentService.endAllForEmployee(
+                        employeeId, LocalDate.now(), reason, actorId);
+                shiftRotationService.endAllForEmployee(
+                        employeeId, LocalDate.now(), reason, actorId);
             }
             return assembler.toDetail(employee);
         });
@@ -375,6 +409,15 @@ public class EmployeeService {
 
         transactionCallback.executeInTenant(tenantId, () -> {
             Employee employee = loadActive(employeeId);
+            // GAP-M4-08: an ACTIVE or ON_NOTICE employee must go through the
+            // status matrix before the record can be deleted.
+            if (!List.of(Employee.STATUS_INACTIVE, Employee.STATUS_TERMINATED)
+                    .contains(employee.getEmploymentStatus())) {
+                throw new BusinessException(
+                        HttpStatus.CONFLICT,
+                        "EMPLOYEE_STATUS_TRANSITION_INVALID",
+                        "Employee must be INACTIVE or TERMINATED before deletion");
+            }
             employee.softDelete(actorId);
             employeeRepository.saveAndFlush(employee);
             orgChartRefresher.refresh();
@@ -434,6 +477,11 @@ public class EmployeeService {
         if (request.workLocationId() != null && workLocationRepository
                 .findActiveById(request.workLocationId()).isEmpty()) {
             throw OrgValidation.validationError("Work location does not exist in this tenant");
+        }
+        if (request.employeeCategoryId() != null && employeeCategoryRepository
+                .findActiveById(request.employeeCategoryId()).isEmpty()) {
+            throw OrgValidation.validationError(
+                    "Employee category does not exist in this tenant");
         }
         if (request.genderId() != null && genderRepository.findById(request.genderId())
                 .filter(gender -> !gender.isDeleted() && gender.isActive()).isEmpty()) {

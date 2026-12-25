@@ -11,6 +11,7 @@ vi.mock('../../services/api', () => ({
   api: {
     get: vi.fn(),
     put: vi.fn(),
+    post: vi.fn(),
   },
 }))
 
@@ -191,6 +192,45 @@ describe('OrgProfilePage', () => {
       )
     })
     expect(await screen.findByText('Organization profile saved.')).toBeInTheDocument()
+  })
+
+  it('uploads a logo file and updates the profile preview', async () => {
+    const user = userEvent.setup()
+    URL.createObjectURL = vi.fn(() => 'blob:logo-preview')
+    vi.mocked(api.post).mockResolvedValue({
+      data: { ...profile, logoUrl: '/api/v1/org/profile/logo/logo-1' },
+    } as AxiosResponse)
+    renderPage()
+
+    await screen.findByDisplayValue('Acme Corp')
+    const input = screen.getByLabelText('Upload logo')
+    const file = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'logo.png', {
+      type: 'image/png',
+    })
+    await user.upload(input, file)
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/org/profile/logo', expect.any(FormData))
+    )
+    expect(await screen.findByAltText('Organization logo preview')).toHaveAttribute(
+      'src',
+      'blob:logo-preview'
+    )
+    expect(screen.getByText('Organization profile saved.')).toBeInTheDocument()
+  })
+
+  it('rejects a logo larger than 2 MB before upload', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    await screen.findByDisplayValue('Acme Corp')
+    const file = new File([new Uint8Array(2 * 1024 * 1024 + 1)], 'big.png', {
+      type: 'image/png',
+    })
+    await user.upload(screen.getByLabelText('Upload logo'), file)
+
+    expect(await screen.findByText('Logo must be 2 MB or smaller.')).toBeInTheDocument()
+    expect(api.post).not.toHaveBeenCalled()
   })
 
   it('renders read-only when the write permission is missing', async () => {

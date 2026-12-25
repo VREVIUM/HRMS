@@ -20,6 +20,18 @@ public interface EmailService {
      * the failure on the notification outbox row and does not roll back the
      * business transaction.
      */
+    /**
+     * Security notice sent after a multi-factor authentication change. Best
+     * effort: callers must not fail the change when delivery fails.
+     */
+    void sendMfaChangedEmail(String toEmail, String event);
+
+    /**
+     * Security notice sent after a signed-in user changes their own password.
+     * Best effort: callers must not fail the change when delivery fails.
+     */
+    void sendPasswordChangedEmail(TenantUser user);
+
     void sendWorkflowEmail(
             java.util.UUID tenantId,
             String toEmail,

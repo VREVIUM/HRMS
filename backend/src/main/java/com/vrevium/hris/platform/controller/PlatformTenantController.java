@@ -1,9 +1,12 @@
 package com.vrevium.hris.platform.controller;
 
 import com.vrevium.hris.common.dto.PageResponse;
+import com.vrevium.hris.platform.dto.OffboardingDtos.OffboardRequest;
+import com.vrevium.hris.platform.dto.OffboardingDtos.TenantOffboardingResponse;
 import com.vrevium.hris.platform.dto.PlatformTenantSummary;
 import com.vrevium.hris.platform.dto.TenantStatusHistoryResponse;
 import com.vrevium.hris.platform.dto.TenantStatusUpdateRequest;
+import com.vrevium.hris.platform.service.PlatformOffboardingService;
 import com.vrevium.hris.platform.service.PlatformTenantService;
 import com.vrevium.hris.security.AuthenticatedUser;
 import jakarta.validation.Valid;
@@ -12,12 +15,20 @@ import org.springframework.data.domain.Sort;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import java.nio.charset.StandardCharsets;
 
 import java.util.List;
 import java.util.UUID;
@@ -30,9 +41,13 @@ public class PlatformTenantController {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final PlatformTenantService platformTenantService;
+    private final PlatformOffboardingService offboardingService;
 
-    public PlatformTenantController(PlatformTenantService platformTenantService) {
+    public PlatformTenantController(
+            PlatformTenantService platformTenantService,
+            PlatformOffboardingService offboardingService) {
         this.platformTenantService = platformTenantService;
+        this.offboardingService = offboardingService;
     }
 
     @GetMapping
@@ -62,5 +77,47 @@ public class PlatformTenantController {
                     tenantId, request.reason(), principal.userId());
             default -> throw new IllegalArgumentException("Unsupported tenant status");
         };
+    }
+
+    @PostMapping("/{tenantId}/offboard")
+    @ResponseStatus(HttpStatus.CREATED)
+    public TenantOffboardingResponse offboard(
+            @PathVariable UUID tenantId,
+            @Valid @RequestBody OffboardRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return offboardingService.scheduleOffboard(tenantId, request, principal.userId());
+    }
+
+    @GetMapping("/{tenantId}/offboarding")
+    public List<TenantOffboardingResponse> offboarding(@PathVariable UUID tenantId) {
+        return offboardingService.listOffboarding(tenantId);
+    }
+
+    @PostMapping("/{tenantId}/offboarding/archive")
+    public TenantOffboardingResponse archive(@PathVariable UUID tenantId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return offboardingService.archive(tenantId, principal.userId());
+    }
+
+    @PostMapping("/{tenantId}/offboarding/purge")
+    public TenantOffboardingResponse purge(@PathVariable UUID tenantId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return offboardingService.purge(tenantId, principal.userId());
+    }
+
+    @GetMapping("/{tenantId}/export")
+    public ResponseEntity<byte[]> exportTenant(
+            @PathVariable UUID tenantId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        byte[] body = offboardingService.exportTenant(tenantId, principal.userId());
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_JSON)
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment()
+                                .filename("tenant-" + tenantId + "-export.json",
+                                        StandardCharsets.UTF_8)
+                                .build()
+                                .toString())
+                .body(body);
     }
 }

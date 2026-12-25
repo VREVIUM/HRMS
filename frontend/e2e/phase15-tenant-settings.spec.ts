@@ -1,7 +1,7 @@
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test'
 import { navigateSidebar } from './support/sidebar'
 
-const API_BASE = 'http://localhost:8080/api/v1'
+import { API_BASE } from './support/env'
 const PASSWORD = 'StrongPass#2026'
 
 type TenantSession = {

@@ -8,6 +8,10 @@
 # Usage:
 #   scripts/check-openapi-contract.sh
 #   OPENAPI_BASE_REF=origin/main scripts/check-openapi-contract.sh
+#
+# README §16 API path deviations are accounted for in docs/API_DESIGN.md
+# ("README §16 Deviations"). Update that table when adding or changing an
+# endpoint that maps a README §16 proposal path.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

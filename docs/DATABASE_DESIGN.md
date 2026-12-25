@@ -1195,9 +1195,23 @@ INSERT, UPDATE` because the row transitions once, plus execute on the trigger.
 48` with `ck_att_policies_auto_absent_window` (1-168). `vrmhr_lev.lev_leave_policies`
 gains `last_accrual_run_at TIMESTAMPTZ`, the idempotency marker used by the
 monthly/quarterly/yearly accrual job. V26 seeds `SCHEDULER_JOB_RUN`
-(TENANT_ADMIN, HR_ADMIN).
+(TENANT_ADMIN, HR_ADMIN); V98 adds `AUDIT_RETENTION_RUN` (TENANT_ADMIN only)
+for the destructive manual audit-retention trigger (GAP-M10-08).
 
 ### V27 - Platform audit RLS hardening
+
+### V99 - MFA credentials and recovery codes (GAP-M1-01)
+
+`vrmhr_auth.auth_mfa_credentials` stores one active TOTP credential per owner
+(`owner_type` `TENANT_USER` or `PLATFORM_USER`, `owner_id`), with the secret
+encrypted as text, `confirmed_at`, and `last_used_step` for replay prevention.
+`vrmhr_auth.auth_mfa_recovery_codes` stores SHA-256 hashes with `used_at`.
+Both tables enable and force RLS: tenant rows require `app.tenant_id`; platform
+rows (`tenant_id IS NULL`) require the transaction-local
+`app.is_platform_admin = 'true'` flag (V27 pattern). V99 also seeds
+`MFA_MANAGE` for `TENANT_ADMIN` and `HR_ADMIN`, and appends
+`AUTH_MFA_ENROLLED`, `AUTH_MFA_VERIFIED`, `AUTH_MFA_DISABLED` and
+`AUTH_MFA_RESET` to the audit action whitelist.
 
 V24's platform policy made `tenant_id IS NULL` rows visible to any session;
 PostgreSQL ORs permissive policies, so a tenant session could read platform
@@ -1712,3 +1726,309 @@ confirms the existing path remains idempotent.
 - **V83:** adds `LEAVE_REQUEST_OVERRIDE` to `iam_permissions` and grants it to
   the global `TENANT_ADMIN` and `HR_ADMIN` roles; no new tenant table or RLS
   policy (PA-09).
+
+### V100 - Privacy notices and consent records (GAP-M10-01)
+
+`vrmhr_priv.priv_privacy_notices` stores versioned notices with nullable
+`tenant_id` (NULL = platform default) and unique version per scope. RLS allows
+reading the platform default or own-tenant rows; tenant writes require
+`app.tenant_id`, platform writes require the `app.is_platform_admin = 'true'`
+flag. `vrmhr_priv.priv_consent_records` stores tenant-scoped append-only consent
+evidence (user, optional employee link, notice version, purpose, action, IP,
+user agent); a trigger rejects UPDATE and DELETE and runtime has only SELECT and
+INSERT grants. V100 seeds the `2026-01` placeholder notice and appends
+`PRIVACY_NOTICE_ACCEPTED`, `PRIVACY_NOTICE_WITHDRAWN` and
+`PRIVACY_NOTICE_PUBLISHED` to the audit action whitelist.
+
+### V101 - Personal-data export artefacts (GAP-M10-02)
+
+`vrmhr_priv.priv_data_exports` stores generated export packages as JSON text
+with `employee_id`, `requested_by`, `requested_for_self`, `format` (`JSON` or
+`CSV`), `status`, `row_cap`, `expires_at`, `downloaded_at` and
+`download_count`. Tenant-scoped RLS uses `app.tenant_id`; runtime has `SELECT`,
+`INSERT` and `UPDATE` grants (download counters only). V101 appends
+`PERSONAL_DATA_EXPORT_REQUESTED`, `PERSONAL_DATA_EXPORT_COMPLETED` and
+`PERSONAL_DATA_EXPORT_DOWNLOADED` to the audit action whitelist.
+
+### V102 - Privacy erasure requests and decisions (GAP-M10-03)
+
+`vrmhr_priv.priv_erasure_requests` stores tenant-scoped erasure requests
+(employee, requester, self flag, reason, status `REQUESTED`/`APPROVED`/
+`REJECTED`/`COMPLETED`, legal hold fields, reviewer, executor and completion
+report) with a partial unique index preventing duplicate open requests per
+employee. `vrmhr_priv.priv_erasure_decisions` records every approve/reject
+decision. Both tables enable and force tenant-scoped RLS; requests allow
+`SELECT, INSERT, UPDATE` and decisions are append-only with `SELECT, INSERT`
+grants. V102 seeds `PRIVACY_ERASURE_MANAGE` for `TENANT_ADMIN` and `HR_ADMIN`
+and appends `ERASURE_REQUESTED`, `ERASURE_APPROVED`, `ERASURE_REJECTED` and
+`ERASURE_COMPLETED` to the audit action whitelist.
+
+### V103 - Retention policies per data category (GAP-M10-04)
+
+`vrmhr_priv.priv_retention_policies` stores platform rows (`tenant_id IS NULL`)
+as defaults/floors and tenant override rows, one per category
+(`EMPLOYEES`, `ATTENDANCE`, `LEAVE_REQUESTS`, `EMPLOYEE_DOCUMENTS`,
+`NOTIFICATIONS`, `DATA_EXPORTS`). Columns: `category`, `retention_days`,
+`action` (`DELETE`/`ANONYMIZE`), `legal_hold`, common lifecycle columns; a
+partial unique index enforces one active row per scope/category. RLS allows
+reading platform and own-tenant rows; tenant writes require `app.tenant_id`,
+platform writes require `app.is_platform_admin = 'true'`. V103 seeds the
+platform defaults (365 days for employees/attendance/leave/documents, 90 for
+notifications, 30 for exports), grants runtime `DELETE` on
+`vrmhr_priv.priv_data_exports`, extends the `sys_job_runs` job-name constraint
+with `DATA_RETENTION`, and appends `RETENTION_CONFIG_UPDATED` and
+`RETENTION_PURGE_COMPLETED` to the audit action whitelist.
+
+### V104 - Personal-data breach incidents (GAP-M10-05)
+
+`vrmhr_priv.priv_breach_incidents` stores tenant incidents (`tenant_id` set)
+and platform incidents (`tenant_id` null). Columns cover reference number,
+title, description, category (`CONFIDENTIALITY`/`INTEGRITY`/`AVAILABILITY`),
+severity (`LOW`/`MEDIUM`/`HIGH`/`CRITICAL`), status
+(`DETECTED`/`ASSESSED`/`CONTAINED`/`NOTIFIED`/`CLOSED`), detection and
+notification timestamps, `board_notification_deadline`,
+`detailed_report_deadline`, `last_reminder_sent_at`, root cause, remediation
+and common lifecycle columns. A unique constraint covers `reference_number`.
+RLS allows a tenant to read/write its own rows; the platform-admin setting
+allows platform-scope rows and platform oversight reads. V104 seeds
+`BREACH_REGISTER_MANAGE` for `TENANT_ADMIN` and `HR_ADMIN`, grants runtime
+`SELECT/INSERT/UPDATE`, extends the `sys_job_runs` job-name constraint with
+`BREACH_DEADLINE_REMINDER`, and appends `BREACH_INCIDENT_RECORDED`,
+`BREACH_INCIDENT_UPDATED`, `BREACH_INCIDENT_NOTIFIED`,
+`BREACH_INCIDENT_CLOSED` and `BREACH_DEADLINE_REMINDER_SENT` to the audit
+action whitelist.
+
+### V105 - Labour-code configuration and policy scope (GAP-M6-10, GAP-M6-01)
+
+`vrmhr_org.org_employee_categories` and
+`vrmhr_org.org_establishment_types` are tenant-owned masters with RLS,
+unique active codes per tenant and common lifecycle columns. V105 seeds
+`PERMANENT`/`PROBATION`/`CONTRACT` categories and
+`FACTORY`/`SHOP`/`OFFICE` establishment types for existing tenants; new tenants
+receive the same defaults from `TenantMasterSeedService`. `org_branches` adds
+nullable `establishment_type_id` (composite FK), `working_conditions` and
+`exemption_flags`; `emp_employees` adds nullable `employee_category_id`;
+`lev_leave_policies` adds nullable `applicable_employee_category_id`,
+`applicable_establishment_type_id` and `applicable_state`. The old unique
+index on `(tenant_id, leave_type_id, applicable_work_location_id)` is replaced
+by `uq_lev_leave_policies_scope_active` covering location, category,
+establishment type, state and effective-from (NULLS NOT DISTINCT). V105
+appends `EMPLOYEE_CATEGORY_CREATED/UPDATED` and
+`ESTABLISHMENT_TYPE_CREATED/UPDATED` to the audit whitelist.
+
+
+### V106 - Holiday calendar scope (GAP-M3-04)
+
+`vrmhr_att.att_holidays` adds nullable `applicable_branch_id` (composite FK
+to `org_branches`), `applicable_state_id`, `applicable_state` and
+`applicable_establishment_type_id` (composite FK to
+`org_establishment_types`). The old unique index
+`uq_att_holidays_tenant_date_location` is replaced by
+`uq_att_holidays_tenant_date_scope` covering date and all four scope columns
+plus work location with `NULLS NOT DISTINCT`, so exact-scope duplicates are
+still rejected while distinct scopes may share a date. Branch/state date
+indexes are added; existing rows remain tenant-wide because the new columns
+are NULL.
+
+
+### V107 - Restore MFA audit actions (GAP-M1-01 follow-up)
+
+V105 rebuilt `ck_audit_events_action` from a pre-MFA list and omitted
+`AUTH_MFA_ENROLLED`, `AUTH_MFA_VERIFIED`, `AUTH_MFA_DISABLED` and
+`AUTH_MFA_RESET`. V107 rebuilds the constraint with every V105 action plus
+those four MFA actions; no table data changes.
+
+### V108 - Employee bulk import (GAP-M4-01)
+
+`vrmhr_emp.emp_import_jobs` stores each import run with file name, format
+(`CSV`/`XLSX`), mode (`VALIDATE_ONLY`/`COMMIT`), job status
+(`PENDING`/`RUNNING`/`COMPLETED`/`FAILED`), row counts (`total_rows`,
+`valid_rows`, `invalid_rows`, `imported_rows`), start/completion timestamps and
+common lifecycle columns. `vrmhr_emp.emp_import_row_errors` stores one row per
+validation or commit failure with `row_number`, optional `column_name` and
+`message`; a composite foreign key links errors to the job within the same
+tenant. Both tables enable and force tenant-scoped RLS using `app.tenant_id`;
+runtime grants are `SELECT, INSERT, UPDATE` on jobs and `SELECT, INSERT` on
+row errors. V108 seeds the `EMPLOYEE_IMPORT_COMPLETED` in-app and email
+notification templates and adds `EMPLOYEE_IMPORT_STARTED`,
+`EMPLOYEE_IMPORT_COMPLETED` and `EMPLOYEE_BULK_UPDATED` to the audit action
+whitelist.
+
+### V109 - Workflow notification coverage (GAP-M8-01)
+
+No tables, columns or constraints change. V109 seeds platform notification
+templates (`locale = 'en'`, `IN_APP` and `EMAIL`) for overtime
+(`OVERTIME_APPROVAL_PENDING`, `OVERTIME_APPROVED`, `OVERTIME_REJECTED`),
+missing punch (`MISSING_PUNCH_DETECTED`, `MISSING_PUNCH_RESOLVED`), shift
+assignments (`SHIFT_ASSIGNED` EMAIL counterpart, `SHIFT_ASSIGNMENT_ENDED`),
+shift rotations (`SHIFT_ROTATION_ASSIGNED`, `SHIFT_ROTATION_ENDED`) and leave
+encashment (`LEAVE_ENCASHMENT_REQUESTED`, `LEAVE_ENCASHMENT_APPROVED`,
+`LEAVE_ENCASHMENT_REJECTED`). Existing platform rows are preserved; tenants
+override through `vrmhr_sys.tenant_notification_templates`.
+
+### V110 - Reports, muster roll and export audit actions (GAP-M5-02 / M9-02 / M9-01)
+
+Adds `ix_att_records_tenant_employee_date` on
+`vrmhr_att.att_records (tenant_id, employee_id, attendance_date)` for report
+reads. Extends the audit action allowlist with `ATTENDANCE_MUSTER_EXPORTED`,
+`REPORT_VIEWED`, `REPORT_EXPORTED` and `AUDIT_EXPORTED`. No tables, columns or
+RLS policies change.
+
+### V111 - Employee document files and expiry alerts (GAP-M4-02)
+
+Creates `vrmhr_sys.sys_files` for tenant-scoped files (`owner_type`
+`EMPLOYEE_DOCUMENT` or `TENANT_EXPORT`, original file name, content type,
+size, SHA-256, generated storage key, lifecycle columns) with forced
+`app.tenant_id` RLS and runtime grants. Adds an expiry index on
+`emp_employee_documents (tenant_id, expiry_date)`, the
+`DOCUMENT_EXPIRY_ALERTS` job name, `DOCUMENT_EXPIRING`/`DOCUMENT_EXPIRED`
+IN_APP/EMAIL templates and the `EMPLOYEE_DOCUMENT_FILE_UPLOADED` and
+`EMPLOYEE_DOCUMENT_FILE_DELETED` audit actions.
+
+### V112 - Subscription plan change history (GAP-M2-02)
+
+Creates `vrmhr_tenant.tenant_subscription_history` with from/to plan and status,
+change type, reason, effective date, changed-by and forced tenant RLS; adds the
+`SUBSCRIPTION_PLAN_CHANGED` audit action.
+
+### V113 - Retired plan features (GAP-M2-03)
+
+Deactivates `API_ACCESS`, `API_CALLS_PER_MONTH` and `ADVANCED_REPORTS` in
+`sys_features` and deletes their `sys_plan_features` mappings so plans and
+subscription responses stop advertising them.
+
+### V114 - Tenant offboarding (GAP-M2-04)
+
+Creates `vrmhr_tenant.tenant_offboarding_requests` (grace days, close date,
+scheduled archive time, status `SCHEDULED`/`ARCHIVED`/`PURGED`, archive file
+reference, audit columns) with forced tenant RLS and one open request per
+tenant; adds `TENANT_OFFBOARD_SCHEDULED`, `TENANT_OFFBOARD_ARCHIVED`,
+`TENANT_OFFBOARD_PURGED`, `TENANT_EXPORT_REQUESTED` and
+`TENANT_EXPORT_COMPLETED` audit actions.
+
+### V115 - Leave sandwich rule, delegation, approved cancellation and escalation (GAP-M6-02, M6-04, M6-05, M6-06)
+
+Adds `sandwich_rule_enabled` to `vrmhr_lev.lev_leave_policies`; creates
+`vrmhr_lev.lev_approval_delegations` with forced tenant RLS, no-self and
+start<=end checks, and active-window indexes. Extends approval actions with
+`ESCALATED`, job names with `LEAVE_ESCALATION_SCAN`, and the audit allowlist
+with `LEAVE_APPROVED_CANCELLED`, `LEAVE_ESCALATED`, `DELEGATION_CREATED` and
+`DELEGATION_REVOKED`; seeds IN_APP+EMAIL templates for those events. Drops the
+approval/reviewed-by/changed-by tenant-user foreign keys so the zero system
+actor can record scheduled escalation approvals and attendance history.
+
+### V116 - Change password, custom fields, shift roster and approval inbox (GAP-M1-03, M3-03, M7-01, M8-02)
+
+Extends the audit action allowlist with `AUTH_PASSWORD_CHANGED`,
+`CUSTOM_FIELD_CREATED`, `CUSTOM_FIELD_UPDATED` and
+`CUSTOM_FIELD_DEACTIVATED`. Creates `vrmhr_org.org_custom_field_definitions`
+(tenant-unique active key, type, required/active flags, select options, display
+order) and `vrmhr_emp.emp_employee_custom_values` (unique employee+definition,
+text value, auditing columns), both with forced tenant RLS and runtime grants.
+Adds global permission `SHIFT_ROSTER_TEAM_READ` and grants it to `MANAGER` for
+reporting-chain and led-team roster reads; no scheduler job or template is
+added.
+
+### V117 - Employee onboarding checklist (GAP-M4-04)
+
+Creates `vrmhr_emp.emp_onboarding_template_items` (tenant-scoped ordered
+template tasks with category, optional owner/default role, due-day offset and
+active flag) and `vrmhr_emp.emp_onboarding_tasks` (per-employee checklist tasks
+with status `PENDING`/`COMPLETED`/`WAIVED`, due date, owner user/name,
+completion actor/time and remarks), both with forced tenant RLS and runtime
+grants. Extends the audit allowlist with `ONBOARDING_TEMPLATE_ITEM_CREATED`,
+`ONBOARDING_TEMPLATE_ITEM_UPDATED`, `ONBOARDING_TEMPLATE_ITEM_DELETED`,
+`ONBOARDING_TASK_CREATED`, `ONBOARDING_TASK_COMPLETED` and
+`ONBOARDING_TASK_REOPENED`, and seeds IN_APP+EMAIL notification templates
+`ONBOARDING_TASKS_ASSIGNED` and `ONBOARDING_TASK_COMPLETED`. No scheduler job is
+added.
+
+### V118 - Employee profile change requests (GAP-M4-05)
+
+Creates `vrmhr_emp.emp_employee_change_requests` with forced tenant RLS and
+runtime grants: request id, employee, requester, whitelisted field name,
+old/new values, reason, optional supporting document, request status
+(`PENDING`/`APPROVED`/`REJECTED`/`CANCELLED`), reviewer, review time and
+remarks, with an index on `(tenant_id, request_status, created_at DESC)`.
+Adds the global permission `EMPLOYEE_CHANGE_REQUEST_REVIEW` and grants it to
+`TENANT_ADMIN`, `HR_ADMIN` and `MANAGER`. Seeds notification templates
+`EMPLOYEE_CHANGE_REQUEST_SUBMITTED`, `EMPLOYEE_CHANGE_REQUEST_APPROVED` and
+`EMPLOYEE_CHANGE_REQUEST_REJECTED`, adds lifecycle event type `PERSONAL_DETAILS`
+and extends the audit allowlist with `EMPLOYEE_CHANGE_REQUEST_CREATED`,
+`EMPLOYEE_CHANGE_REQUEST_APPROVED`, `EMPLOYEE_CHANGE_REQUEST_REJECTED` and
+`EMPLOYEE_CHANGE_REQUEST_CANCELLED`.
+
+### V119 - Letter templates and acknowledgement (GAP-M4-06)
+
+Creates `vrmhr_emp.emp_letter_templates` (tenant-unique active name, letter
+type, subject, body template, active flag) and `vrmhr_emp.emp_employee_letters`
+(employee, optional template, title, letter type, rendered body, status
+`GENERATED`/`SENT`/`ACKNOWLEDGED`, generated/sent/acknowledged actors and
+times, linked `employee_document_id` and `file_id`), both with forced tenant RLS
+and runtime grants. Extends the audit allowlist with `LETTER_TEMPLATE_CREATED`,
+`LETTER_TEMPLATE_UPDATED`, `LETTER_TEMPLATE_DELETED`, `LETTER_GENERATED`,
+`LETTER_SENT` and `LETTER_ACKNOWLEDGED`, and seeds IN_APP+EMAIL notification
+templates `LETTER_SENT` and `LETTER_ACKNOWLEDGED`. No scheduler job is added.
+
+### V120 - Notification preferences and audit actions (GAP-M8-03)
+
+Creates `vrmhr_notif.notif_preferences` with forced tenant RLS and runtime
+grants: tenant id, nullable user id (null = tenant default), category
+(`LEAVE`, `OVERTIME`, `ATTENDANCE`, `SHIFT`, `EMPLOYEE`, `ONBOARDING`,
+`WORKFLOW`), channel (`IN_APP`, `EMAIL`), enabled flag and audit columns, with a
+unique key for tenant/user/category/channel. Extends the audit allowlist with
+`NOTIFICATION_PREFERENCES_UPDATED` and future role/session/logo actions
+(`AUTH_SESSION_REVOKED`, `ROLE_CREATED`, `ROLE_UPDATED`,
+`ROLE_PERMISSIONS_UPDATED`, `USER_ROLE_CHANGED`, `ORG_PROFILE_LOGO_UPDATED`).
+
+### V121 - Custom tenant role codes (GAP-M1-05)
+
+Adds a unique index `uq_iam_roles_tenant_code` on `vrmhr_iam.iam_roles`
+(`tenant_id`, upper(`role_code`)) for active roles so custom roles are unique
+within a tenant; built-in roles remain global/system-owned.
+
+### V122 - Organization logo file owner type (GAP-M3-01)
+
+Extends the `ck_sys_files_owner_type` check constraint on `vrmhr_sys.sys_files`
+to allow `ORG_LOGO` alongside `EMPLOYEE_DOCUMENT` and `TENANT_EXPORT`. No new
+table or scheduler job is added.
+
+### V123 - Employee photo file owner type (GAP-M4-03)
+
+Extends `ck_sys_files_owner_type` on `vrmhr_sys.sys_files` with
+`EMPLOYEE_PHOTO` and adds `EMPLOYEE_PHOTO_UPDATED` to
+`ck_audit_events_action`. No new table or scheduler job is added.
+
+### V124 - Work-location IP allow-list (GAP-M5-01)
+
+Adds nullable `vrmhr_org.org_work_locations.ip_allowlist VARCHAR(1000)`.
+NULL allows self check-in/out from any network; otherwise it stores comma-
+separated IP addresses or CIDR ranges. No new table or scheduler job is added.
+
+### V125 - Optional and restricted holidays (GAP-M6-03)
+
+Adds `vrmhr_att.att_holidays.holiday_type VARCHAR(20)` (default `PUBLIC`,
+check `PUBLIC`/`OPTIONAL`/`RESTRICTED`) and creates forced-RLS
+`vrmhr_att.att_optional_holiday_selections` with tenant, employee and holiday
+columns, a unique key on `(tenant_id, employee_id, holiday_id)`,
+`row_version >= 1`, tenant and holiday foreign keys, runtime grants, and the
+tenant policy. Extends `ck_audit_events_action` with
+`OPTIONAL_HOLIDAY_SELECTED` and `OPTIONAL_HOLIDAY_DESELECTED`. No scheduler job
+is added.
+
+### V126 - Manual comp-off adjustment (GAP-M6-08)
+
+Seeds IN_APP and EMAIL notification templates for `COMP_OFF_ADJUSTED` and
+extends `ck_audit_events_action` with `COMP_OFF_ADJUSTED`. No new table or
+scheduler job is added.
+
+### V127 - Scheduled reports (GAP-M9-03)
+
+Creates forced-RLS `vrmhr_sys.sys_report_schedules` (schedule id, tenant id,
+report code, format `CSV`/`XLSX`, frequency `DAILY`/`WEEKLY`/`MONTHLY`,
+recipients, filters, next/last run times, last status, active flag, audit
+columns and row version) with a due-schedule index, the tenant policy and
+runtime grants. Extends `ck_sys_job_runs_job_name` with `REPORT_SCHEDULE_RUN`,
+seeds the `REPORT_SCHEDULE_DELIVERED` email template, and extends
+`ck_audit_events_action` with `REPORT_SCHEDULE_CREATED`,
+`REPORT_SCHEDULE_UPDATED`, `REPORT_SCHEDULE_DELETED` and `REPORT_SCHEDULE_RUN`.

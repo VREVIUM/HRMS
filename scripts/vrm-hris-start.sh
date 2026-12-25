@@ -512,6 +512,14 @@ jar_has_migrator() {
     jar tf "$jar" 2>/dev/null | grep -q 'FlywayMigrator.class'
 }
 
+jar_has_launcher() {
+    local jar="$1" entries
+    [[ -n "$jar" && -f "$jar" ]] || return 1
+    entries="$(jar tf "$jar" 2>/dev/null)" || return 1
+    grep -q 'org/springframework/boot/loader/launch/JarLauncher.class' <<< "$entries" &&
+        grep -q 'org/springframework/boot/loader/launch/PropertiesLauncher.class' <<< "$entries"
+}
+
 build_backend() {
     assert_java21
     require_cmd mvn
@@ -533,6 +541,11 @@ resolve_backend_jar() {
     local require_migrator="${1:-0}"
     BACKEND_JAR="$(find_backend_jar)"
     [[ -n "$BACKEND_JAR" ]] || build_backend
+    if ! jar_has_launcher "$BACKEND_JAR"; then
+        log "api" "The backend JAR does not contain the Spring Boot launcher; rebuilding..." "WARN"
+        build_backend
+        jar_has_launcher "$BACKEND_JAR" || fail "Rebuilt JAR still does not contain the Spring Boot launcher. Check backend/pom.xml and rebuild." 1
+    fi
     if [[ "$require_migrator" -eq 1 ]] && ! jar_has_migrator "$BACKEND_JAR"; then
         log "api" "The JAR does not contain the standalone migration runner; rebuilding..." "WARN"
         build_backend
@@ -568,6 +581,33 @@ run_database_migrations() {
     ensure_runtime_role
     MIGRATIONS_RAN=1
     log "migrate" "Database migrations completed successfully."
+}
+
+run_database_repair() {
+    assert_docker
+    ensure_database
+    require_env DB_URL DB_USERNAME DB_PASSWORD APP_DB_RUNTIME_PASSWORD
+    assert_java21
+    resolve_backend_jar 1
+
+    local logf errf
+    logf="$(log_file flyway)"
+    errf="$(log_file flyway-error)"
+    log "repair" "Running Flyway schema-history repair (standalone, no web server)..."
+    if ! java -Duser.timezone=Asia/Kolkata \
+        -Dloader.main=com.vrevium.hris.platform.tools.FlywayMigrator \
+        -cp "$BACKEND_JAR" \
+        org.springframework.boot.loader.launch.PropertiesLauncher repair >"$logf" 2>"$errf"; then
+        tail -40 "$logf" 2>/dev/null || true
+        tail -40 "$errf" 2>/dev/null || true
+        fail "Flyway schema-history repair failed." 1
+    fi
+
+    grep '^\[flyway\]' "$logf" 2>/dev/null | while IFS= read -r line; do
+        log "repair" "$line"
+    done || true
+    grep -q '^\[flyway\]' "$logf" 2>/dev/null || log "repair" "Flyway schema-history repair completed successfully."
+    log "repair" "Flyway schema-history repair completed. Run --action migrate-db next."
 }
 
 # -----------------------------------------------------------------------------
@@ -1133,6 +1173,7 @@ run_named_action() {
         list-backups)    list_backups ;;
         restore-db)      restore_database ;;
         migrate-db)      run_database_migrations ;;
+        repair-db)       run_database_repair ;;
         *)               fail "Unknown action '$1'. Use --help for the action list." 2 ;;
     esac
 }
@@ -1149,7 +1190,7 @@ Actions:
   start-db, stop-db, remove-db, db-status
   start-backend, stop-backend, backend-status
   start-frontend, stop-frontend, frontend-status
-  backup-db, list-backups, restore-db, migrate-db
+  backup-db, list-backups, restore-db, migrate-db, repair-db
 
 Options:
   --backup-file <path>   Backup used by restore-db (default: newest)
@@ -1159,6 +1200,8 @@ Notes:
   start-backend and start-all run pending Flyway migrations, create/repair
   the vrevium_runtime role, and re-apply runtime grants before the JVM starts.
   restore-db stops the backend during the restore and restarts it afterwards.
+  repair-db explicitly realigns Flyway checksums/history; take a verified
+  backup and verify the schema before running it, then run migrate-db.
 EOF
 }
 

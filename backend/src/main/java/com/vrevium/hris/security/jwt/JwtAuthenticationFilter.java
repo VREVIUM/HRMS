@@ -1,5 +1,8 @@
 package com.vrevium.hris.security.jwt;
 
+import tools.jackson.databind.json.JsonMapper;
+import com.vrevium.hris.exception.ErrorResponse;
+import com.vrevium.hris.observability.CorrelationIdFilter;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantContext;
 import io.jsonwebtoken.Claims;
@@ -9,6 +12,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -28,9 +32,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final String BEARER_PREFIX = "Bearer ";
 
     private final JwtService jwtService;
+    private final TenantSessionValidator tenantSessionValidator;
+    private final JsonMapper objectMapper;
 
-    public JwtAuthenticationFilter(JwtService jwtService) {
+    public JwtAuthenticationFilter(
+            JwtService jwtService,
+            TenantSessionValidator tenantSessionValidator,
+            JsonMapper objectMapper) {
         this.jwtService = jwtService;
+        this.tenantSessionValidator = tenantSessionValidator;
+        this.objectMapper = objectMapper;
     }
 
     @Override
@@ -53,6 +64,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         AuthenticatedUser user;
         try {
             Claims claims = jwtService.parseAndValidate(token);
+            if (!tenantSessionIsActive(claims)) {
+                rejectRevokedToken(response);
+                return;
+            }
             user = toAuthenticatedUser(claims);
         } catch (JwtValidationException | IllegalArgumentException ex) {
             // Do not log the token. The request continues unauthenticated.
@@ -77,6 +92,30 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 TenantContext.close();
             }
         }
+    }
+
+    private boolean tenantSessionIsActive(Claims claims) {
+        Object rawTenantId = claims.get("tenant_id");
+        if (rawTenantId == null) {
+            return true;
+        }
+        UUID tenantId = UUID.fromString(rawTenantId.toString());
+        Object rawEpoch = claims.get("session_epoch");
+        if (!(rawEpoch instanceof Number epoch)) {
+            return false;
+        }
+        return tenantSessionValidator.isSessionActive(tenantId, epoch.longValue());
+    }
+
+    private void rejectRevokedToken(HttpServletResponse response) throws IOException {
+        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding(java.nio.charset.StandardCharsets.UTF_8.name());
+        objectMapper.writeValue(response.getWriter(),
+                ErrorResponse.of(
+                        "TOKEN_REVOKED",
+                        "Access token is no longer valid",
+                        CorrelationIdFilter.currentRequestId()));
     }
 
     private AuthenticatedUser toAuthenticatedUser(Claims claims) {

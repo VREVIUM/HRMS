@@ -9,6 +9,7 @@ import com.vrevium.hris.emp.entity.EmployeeBankAccount;
 import com.vrevium.hris.emp.repository.EmployeeBankAccountRepository;
 import com.vrevium.hris.emp.repository.EmployeeRepository;
 import com.vrevium.hris.org.validation.OrgValidation;
+import com.vrevium.hris.privacy.service.PrivacyService;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.security.AuthorityChecker;
 import com.vrevium.hris.security.encryption.EncryptionService;
@@ -34,6 +35,7 @@ public class EmployeeBankAccountService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final AuditService auditService;
+    private final PrivacyService privacyService;
 
     public EmployeeBankAccountService(EmployeeBankAccountRepository bankAccountRepository,
                                       EmployeeRepository employeeRepository,
@@ -42,7 +44,8 @@ public class EmployeeBankAccountService {
                                       AuthorityChecker authorityChecker,
                                       TenantAwareTransactionCallback transactionCallback,
                                       AuditActor auditActor,
-                                      AuditService auditService) {
+                                      AuditService auditService,
+                                      PrivacyService privacyService) {
         this.bankAccountRepository = bankAccountRepository;
         this.employeeRepository = employeeRepository;
         this.accessGuard = accessGuard;
@@ -51,13 +54,14 @@ public class EmployeeBankAccountService {
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
         this.auditService = auditService;
+        this.privacyService = privacyService;
     }
 
     public List<BankAccountResponse> list(UUID employeeId, AuthenticatedUser principal) {
         UUID tenantId = auditActor.requireTenantId(principal);
         boolean canReveal = authorityChecker.has("EMPLOYEE_BANK_READ");
         return transactionCallback.executeInTenant(tenantId, () -> {
-            loadReadable(employeeId, principal);
+            requireOptionalConsent(tenantId, loadReadable(employeeId, principal));
             List<EmployeeBankAccount> accounts =
                     bankAccountRepository.findActiveByEmployee(employeeId);
             if (canReveal) {
@@ -80,7 +84,7 @@ public class EmployeeBankAccountService {
         String ifsc = normalizeIfsc(request.ifsc());
         String accountNumber = requireText(request.accountNumber(), "Account number");
         return transactionCallback.executeInTenant(tenantId, () -> {
-            loadReadable(employeeId, principal);
+            requireOptionalConsent(tenantId, loadReadable(employeeId, principal));
             if (request.primary()) {
                 bankAccountRepository.clearPrimary(employeeId, UUID.randomUUID());
             }
@@ -110,7 +114,7 @@ public class EmployeeBankAccountService {
         // field blank keeps the existing ciphertext and mask untouched.
         String newAccountNumber = optional(request.accountNumber());
         return transactionCallback.executeInTenant(tenantId, () -> {
-            loadReadable(employeeId, principal);
+            requireOptionalConsent(tenantId, loadReadable(employeeId, principal));
             EmployeeBankAccount account = bankAccountRepository
                     .findActiveById(bankAccountId, employeeId)
                     .orElseThrow(() -> OrgValidation.notFound("Bank account"));
@@ -140,7 +144,7 @@ public class EmployeeBankAccountService {
         UUID tenantId = auditActor.requireTenantId(principal);
         UUID actorId = auditActor.requireActorId();
         return transactionCallback.executeInTenant(tenantId, () -> {
-            loadReadable(employeeId, principal);
+            requireOptionalConsent(tenantId, loadReadable(employeeId, principal));
             EmployeeBankAccount account = bankAccountRepository
                     .findActiveById(bankAccountId, employeeId)
                     .orElseThrow(() -> OrgValidation.notFound("Bank account"));
@@ -157,7 +161,7 @@ public class EmployeeBankAccountService {
         UUID tenantId = auditActor.requireTenantId(principal);
         UUID actorId = auditActor.requireActorId();
         transactionCallback.executeInTenant(tenantId, () -> {
-            loadReadable(employeeId, principal);
+            requireOptionalConsent(tenantId, loadReadable(employeeId, principal));
             EmployeeBankAccount account = bankAccountRepository
                     .findActiveById(bankAccountId, employeeId)
                     .orElseThrow(() -> OrgValidation.notFound("Bank account"));
@@ -175,6 +179,10 @@ public class EmployeeBankAccountService {
                 .orElseThrow(() -> OrgValidation.notFound("Employee"));
         accessGuard.requireReadable(employee, principal);
         return employee;
+    }
+
+    private void requireOptionalConsent(UUID tenantId, Employee employee) {
+        privacyService.requireOptionalProcessingAllowed(tenantId, employee.getTenantUserId());
     }
 
     private BankAccountResponse toResponse(EmployeeBankAccount account) {

@@ -355,7 +355,7 @@ constraint rules.
   the restore-drill requirement are in `OPERATIONS.md` (DB-002). If a local
   database reports a checksum mismatch or history that no longer matches the
   migration files, reset the local volume with `docker compose down -v` in
-  `database/` and reapply V1–V83; never edit an applied migration.
+  `database/` and reapply V1–V127; never edit an applied migration.
 
 ## Row-Level Security Approach
 
@@ -620,15 +620,17 @@ The `scheduler` module runs tenant-scoped background jobs (D-56/D-57/D-58).
   `COMPLETED`, `FAILED`, or `SKIPPED`. A trigger permits exactly that one
   transition, rejects `DELETE`, and rejects changes to identity columns.
 - **Manual trigger.** `POST /api/v1/scheduler/jobs/{jobName}/run` requires
-  `SCHEDULER_JOB_RUN`, accepts `AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL` or
-  `AUDIT_RETENTION`, runs only for the caller's tenant, and writes
-  `SCHEDULER_JOB_TRIGGERED` to the audit log.
+  `SCHEDULER_JOB_RUN` for non-destructive jobs and `AUDIT_RETENTION_RUN`
+  (`TENANT_ADMIN` only, V98) for `AUDIT_RETENTION` (GAP-M10-08), accepts
+  `AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL` or `AUDIT_RETENTION`, runs only for the
+  caller's tenant, and writes `SCHEDULER_JOB_TRIGGERED` to the audit log.
 - **Audit retention (GAP-012).** `AUDIT_RETENTION` deletes the tenant's audit
   events older than `app.audit.retention-days` (default 365) in 5,000-row
   batches. It is the only delete path: the append-only trigger permits `DELETE`
   only inside the job's transaction-local `app.audit_purge` flag, and the run is
   audited as `AUDIT_RETENTION_PURGE`. Platform events are not purged by a tenant
-  job.
+  job, and security/workflow actions (`AuditRetentionJob.EXEMPT_ACTIONS`) are
+  excluded from the short purge (GAP-M10-07).
 
 ## Employee Provisioning
 
@@ -724,9 +726,12 @@ the production CSP would break the dev server.
 
 ### Rate limiting
 
-`RateLimitFilter` applies per-IP fixed windows to the three public auth
-endpoints: login 10 requests per 60 seconds, forgot-password 5 per 300 seconds,
-and registration 3 per 3600 seconds. A blocked request returns `429` with a
+`RateLimitFilter` applies per-IP fixed windows to every authentication POST
+endpoint: login 10 requests per 60 seconds, forgot-password 5 per 300 seconds,
+register 3 per 3600 seconds, reset-password 5 per 900 seconds, verify-email 10
+per 60 seconds, resend-verification 2 per 300 seconds, unlock 10 per 60 seconds,
+refresh 60 per 60 seconds, onboarding 10 per 60 seconds, change-password 5 per
+900 seconds, and logout 30 per 60 seconds (GAP-M1-06). A blocked request returns `429` with a
 `Retry-After` header and a `RATE_LIMITED` error body. The client key is the
 socket peer address. `X-Forwarded-For` is parsed only when the peer is listed in
 `RATE_LIMIT_TRUSTED_PROXIES`, and then the right-most untrusted hop is used
@@ -1123,7 +1128,7 @@ The dev profile is the default when `SPRING_PROFILES_ACTIVE` is unset. Set
     `DELETE` unless the transaction-local `app.audit_purge` flag is `on`; only
     `AuditRetentionJob` sets that flag. Each run is audited as
     `AUDIT_RETENTION_PURGE`. Platform-level events (`tenant_id IS NULL`) are not
-    purged by a tenant job.
+    purged by a tenant job, and security/workflow actions are exempt (GAP-M10-07).
 64. **The 1.0.0 release ships with the scheduler disabled (D-64).**
     `SCHEDULER_ENABLED` defaults to `false` even after the executed backup →
     restore drill. Enabling it is an operator action with five preconditions

@@ -10,6 +10,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Outlet, NavLink, Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   Activity,
+  ShieldAlert,
   ArrowLeftRight,
   Bell,
   Briefcase,
@@ -58,7 +59,7 @@ import { Tooltip } from '../components/ui/Tooltip'
 import { fetchAdminDashboard } from '../modules/dashboard/api'
 import { HeaderNotifications } from '../modules/notifications/HeaderNotifications'
 import { dashboardKindForRoles } from '../modules/dashboard/dashboardRoles'
-import { fetchEmployees } from '../modules/employees/api'
+import { fetchGlobalSearch } from '../modules/search/api'
 
 interface DashboardLayoutProps {
   children?: ReactNode
@@ -151,6 +152,28 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         permission: 'ATTENDANCE_REGULARIZATION_SELF_CREATE',
         icon: FileClock,
       },
+      {
+        name: 'Privacy Notice',
+        iconClassName: 'text-teal-400',
+        href: '/dashboard/privacy',
+        end: false,
+        icon: ShieldCheck,
+      },
+      {
+        name: 'Erasure Requests',
+        iconClassName: 'text-rose-400',
+        href: '/dashboard/privacy/erasure',
+        end: false,
+        icon: ShieldCheck,
+      },
+      {
+        name: 'Breach Register',
+        iconClassName: 'text-amber-400',
+        href: '/dashboard/privacy/breach-incidents',
+        end: false,
+        permission: 'BREACH_REGISTER_MANAGE',
+        icon: ShieldCheck,
+      },
     ],
   },
   {
@@ -191,6 +214,14 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         permission: 'SHIFT_READ',
         icon: Layers,
       },
+      {
+        name: 'Shift Roster',
+        iconClassName: 'text-teal-400',
+        href: '/dashboard/shifts/roster',
+        end: false,
+        anyPermissions: ['SHIFT_ASSIGNMENT_READ', 'SHIFT_ROSTER_TEAM_READ'],
+        icon: CalendarDays,
+      },
     ],
   },
   {
@@ -199,6 +230,19 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
     icon: CheckSquare,
     iconClassName: 'text-amber-400',
     items: [
+      {
+        name: 'Pending Approvals',
+        iconClassName: 'text-amber-400',
+        href: '/dashboard/approvals',
+        end: false,
+        anyPermissions: [
+          'LEAVE_REQUEST_APPROVE',
+          'ATTENDANCE_REGULARIZATION_REVIEW',
+          'ATTENDANCE_WRITE',
+          'SHIFT_SWAP_REVIEW',
+        ],
+        icon: CheckSquare,
+      },
       {
         name: 'Leave Approvals',
         iconClassName: 'text-green-400',
@@ -214,6 +258,14 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         end: false,
         anyPermissions: ['ATTENDANCE_READ', 'ATTENDANCE_TEAM_READ'],
         icon: ClipboardList,
+      },
+      {
+        name: 'Muster Roll',
+        iconClassName: 'text-emerald-400',
+        href: '/dashboard/attendance/muster',
+        end: false,
+        anyPermissions: ['ATTENDANCE_READ', 'ATTENDANCE_TEAM_READ'],
+        icon: CalendarCheck,
       },
       {
         name: 'Regularization Review',
@@ -396,6 +448,14 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         icon: FileText,
       },
       {
+        name: 'Security',
+        iconClassName: 'text-emerald-400',
+        href: '/dashboard/settings/security',
+        end: false,
+        permission: 'MFA_MANAGE',
+        icon: ShieldCheck,
+      },
+      {
         name: 'Notification Overrides',
         iconClassName: 'text-sky-400',
         href: '/dashboard/settings/notifications',
@@ -419,6 +479,54 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         permission: 'TENANT_SETTINGS_MANAGE',
         icon: Wallet,
       },
+      {
+        name: 'Data Retention',
+        iconClassName: 'text-cyan-400',
+        href: '/dashboard/settings/retention',
+        end: false,
+        permission: 'TENANT_SETTINGS_MANAGE',
+        icon: ShieldCheck,
+      },
+      {
+        name: 'Labour Code Config',
+        iconClassName: 'text-indigo-400',
+        href: '/dashboard/settings/labour-code',
+        end: false,
+        permission: 'TENANT_SETTINGS_MANAGE',
+        icon: ShieldCheck,
+      },
+      {
+        name: 'Custom Fields',
+        iconClassName: 'text-purple-400',
+        href: '/dashboard/settings/custom-fields',
+        end: false,
+        anyPermissions: ['TENANT_SETTINGS_MANAGE', 'ORG_PROFILE_WRITE'],
+        icon: Settings2,
+      },
+      {
+        name: 'Onboarding Template',
+        iconClassName: 'text-purple-400',
+        href: '/dashboard/settings/onboarding',
+        end: false,
+        anyPermissions: ['TENANT_SETTINGS_MANAGE', 'ORG_PROFILE_WRITE'],
+        icon: Settings2,
+      },
+      {
+        name: 'Letter Templates',
+        iconClassName: 'text-purple-400',
+        href: '/dashboard/settings/letter-templates',
+        end: false,
+        anyPermissions: ['TENANT_SETTINGS_MANAGE', 'ORG_PROFILE_WRITE'],
+        icon: Settings2,
+      },
+      {
+        name: 'Profile Change Requests',
+        iconClassName: 'text-purple-400',
+        href: '/dashboard/employee-change-requests',
+        end: false,
+        permission: 'EMPLOYEE_CHANGE_REQUEST_REVIEW',
+        icon: Settings2,
+      },
     ],
   },
   {
@@ -434,6 +542,23 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         end: false,
         permission: 'SCHEDULER_JOB_RUN',
         icon: Activity,
+      },
+      {
+        name: 'Reports',
+        iconClassName: 'text-emerald-400',
+        href: '/dashboard/reports',
+        end: false,
+        anyPermissions: [
+          'EMPLOYEE_READ',
+          'EMPLOYEE_READ_TEAM',
+          'ATTENDANCE_READ',
+          'ATTENDANCE_TEAM_READ',
+          'LEAVE_BALANCE_READ',
+          'LEAVE_BALANCE_READ_TEAM',
+          'SHIFT_ASSIGNMENT_READ',
+          'AUDIT_LOG_READ',
+        ],
+        icon: FileText,
       },
       {
         name: 'Audit Log',
@@ -492,6 +617,14 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         icon: GitBranch,
       },
       {
+        name: 'Breach Register',
+        iconClassName: 'text-amber-400',
+        href: '/dashboard/platform/breach-incidents',
+        end: false,
+        roles: ['PLATFORM_ADMIN'],
+        icon: ShieldAlert,
+      },
+      {
         name: 'Platform Audit',
         iconClassName: 'text-amber-400',
         href: '/dashboard/platform/audit',
@@ -503,6 +636,14 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         name: 'System Health',
         iconClassName: 'text-green-400',
         href: '/dashboard/health',
+        end: false,
+        roles: ['PLATFORM_ADMIN'],
+        icon: ShieldCheck,
+      },
+      {
+        name: 'Security',
+        iconClassName: 'text-emerald-400',
+        href: '/dashboard/settings/security',
         end: false,
         roles: ['PLATFORM_ADMIN'],
         icon: ShieldCheck,
@@ -730,11 +871,9 @@ interface SearchResult {
 function HeaderSearch({
   entries,
   onNavigate,
-  canSearchEmployees,
 }: {
   entries: SearchEntry[]
   onNavigate: (href: string) => void
-  canSearchEmployees: boolean
 }) {
   const [query, setQuery] = useState('')
   const [debounced, setDebounced] = useState('')
@@ -762,29 +901,28 @@ function HeaderSearch({
         }))
     : []
 
-  const employeesQuery = useQuery({
-    queryKey: ['header-employee-search', debounced],
-    queryFn: () => fetchEmployees({ page: 0, size: 5, q: debounced }),
-    enabled: canSearchEmployees && debounced.length >= 2,
+  const globalSearchQuery = useQuery({
+    queryKey: ['header-global-search', debounced],
+    queryFn: () => fetchGlobalSearch(debounced),
+    enabled: debounced.length >= 2,
     staleTime: 30_000,
     retry: false,
   })
 
-  const employeeResults: SearchResult[] =
-    canSearchEmployees && trimmed.length >= 2
-      ? (employeesQuery.data?.content ?? []).map((employee) => ({
-          id: `employee-${employee.employeeId}`,
-          name: `${employee.firstName} ${employee.lastName}`.trim(),
-          subtitle:
-            [employee.employeeCode, employee.departmentName].filter(Boolean).join(' · ') ||
-            'Employee',
-          href: `/dashboard/employees/${employee.employeeId}`,
-          icon: User,
-          iconClassName: 'text-violet-500',
+  const remoteResults: SearchResult[] =
+    trimmed.length >= 2
+      ? (globalSearchQuery.data?.results ?? []).map((item) => ({
+          id: `${item.type.toLowerCase()}-${item.id}`,
+          name: item.title,
+          subtitle: item.subtitle,
+          href: item.deepLink,
+          icon: item.type === 'EMPLOYEE' ? User : Search,
+          iconClassName:
+            item.type === 'EMPLOYEE' ? 'text-violet-500' : 'text-brand-blue',
         }))
       : []
 
-  const results = [...pageResults, ...employeeResults].slice(0, 10)
+  const results = [...pageResults, ...remoteResults].slice(0, 10)
   const showResults = open && trimmed !== ''
 
   useEffect(() => {
@@ -882,8 +1020,8 @@ function HeaderSearch({
         <div className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-border-default bg-white p-1 shadow-lg">
           {results.length === 0 ? (
             <p className="px-3 py-2 text-sm text-text-muted">
-              {employeesQuery.isFetching && canSearchEmployees && trimmed.length >= 2
-                ? 'Searching employees…'
+              {globalSearchQuery.isFetching && trimmed.length >= 2
+                ? 'Searching…'
                 : `No results match “${query.trim()}”.`}
             </p>
           ) : (
@@ -1578,7 +1716,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             <span>Sign Out</span>
           </button>
           <p
-            className={`mt-2 text-center text-[10px] tracking-wide text-slate-500 ${
+            className={`mt-2 text-center text-[10px] tracking-wide text-slate-300 ${
               isCollapsed ? 'lg:hidden' : ''
             }`}
           >
@@ -1645,7 +1783,6 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
             <HeaderSearch
               entries={searchEntries}
-              canSearchEmployees={can('EMPLOYEE_READ')}
               onNavigate={(href) => {
                 setSidebarOpen(false)
                 navigate(href)

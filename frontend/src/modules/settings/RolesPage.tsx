@@ -14,6 +14,7 @@ import {
   type TenantRole,
   type TenantRolePermission,
 } from './rolesApi'
+import { CustomRolePanel } from './CustomRolePanel'
 
 /** Permission prefix → the module the permission belongs to. */
 const PERMISSION_GROUPS: { prefix: string; label: string }[] = [
@@ -254,7 +255,7 @@ export function RolesPage() {
     <div className="space-y-4">
       <PageHeader
         title="Roles & Permissions"
-        description="Built-in roles that control access to your organization's HR modules. Built-in roles cannot be edited or deleted."
+        description="Built-in roles and custom tenant roles that control access to your organization's HR modules. Built-in roles cannot be edited or deleted."
       />
 
       <DataTable
@@ -271,6 +272,8 @@ export function RolesPage() {
           description: 'The built-in tenant roles could not be found for this organization.',
         }}
       />
+
+      <CustomRolePanel />
 
       <RolePermissionsDrawer role={selectedRole} onClose={() => setSelectedRole(null)} />
     </div>

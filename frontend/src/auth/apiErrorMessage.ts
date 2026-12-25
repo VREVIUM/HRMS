@@ -7,6 +7,13 @@ interface ApiErrorBody {
 
 export function apiErrorMessage(error: unknown, fallback: string): string {
   if (isAxiosError(error)) {
+    if (error.response?.status === 429) {
+      const retryAfter = Number(error.response.headers?.['retry-after'])
+      if (Number.isFinite(retryAfter) && retryAfter > 0) {
+        return `Too many requests. Try again in ${Math.ceil(retryAfter)} seconds.`
+      }
+      return 'Too many requests. Wait a moment and try again.'
+    }
     const body = error.response?.data as ApiErrorBody | undefined
     if (body?.message) {
       return body.message

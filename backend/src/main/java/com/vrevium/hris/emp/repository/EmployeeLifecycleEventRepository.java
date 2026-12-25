@@ -27,4 +27,15 @@ public interface EmployeeLifecycleEventRepository
     boolean existsForEmployeeOn(@Param("employeeId") UUID employeeId,
                                 @Param("eventType") String eventType,
                                 @Param("effectiveDate") java.time.LocalDate effectiveDate);
+
+    @Query("""
+            select e from EmployeeLifecycleEvent e
+            where e.eventType = :eventType
+              and e.effectiveDate between :from and :to
+            order by e.effectiveDate desc, e.createdAt desc
+            """)
+    List<EmployeeLifecycleEvent> findByEventTypeAndEffectiveDateBetween(
+            @Param("eventType") String eventType,
+            @Param("from") java.time.LocalDate from,
+            @Param("to") java.time.LocalDate to);
 }

@@ -1,10 +1,17 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Card } from '../../components/ui/Card'
 import { Badge, type BadgeTone } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
+import { useToast } from '../../components/ui/toastContext'
+import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { useAuth } from '../../auth/AuthContext'
-import { fetchTenantSubscription, type TenantSubscription, type UsageMeter } from '../platform/api'
+import {
+  exportTenantData,
+  fetchTenantSubscription,
+  type TenantSubscription,
+  type UsageMeter,
+} from '../platform/api'
 
 function statusTone(status: TenantSubscription['status']): BadgeTone {
   switch (status) {
@@ -68,7 +75,30 @@ function UsageBar({ meter }: { meter: UsageMeter }) {
 
 export function SubscriptionPage() {
   const { user } = useAuth()
+  const { push } = useToast()
   const canManage = user?.permissions.includes('TENANT_SETTINGS_MANAGE') ?? false
+
+  const exportMutation = useMutation({
+    mutationFn: exportTenantData,
+    onSuccess: (blob) => {
+      const objectUrl = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = objectUrl
+      anchor.download = 'tenant-export.json'
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      URL.revokeObjectURL(objectUrl)
+      push({ tone: 'success', title: 'Tenant data export downloaded.' })
+    },
+    onError: (error) => {
+      push({
+        tone: 'error',
+        title: 'Unable to export tenant data',
+        description: apiErrorMessage(error, 'Unable to build the tenant data export.'),
+      })
+    },
+  })
 
   const subscriptionQuery = useQuery({
     queryKey: ['tenant-subscription'],
@@ -161,11 +191,22 @@ export function SubscriptionPage() {
                   Live counts against the limits of your current plan.
                 </p>
               </div>
-              <Button variant="secondary" size="sm" disabled title="Contact your platform administrator to change plans">
-                Upgrade plan
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  loading={exportMutation.isPending}
+                  onClick={() => exportMutation.mutate()}
+                >
+                  Download tenant data
+                </Button>
+              </div>
             </div>
             <div className="space-y-5 px-5 pb-5">
+              <p className="text-xs text-text-muted">
+                Plan changes are managed by the platform administrator. Contact support to upgrade
+                or downgrade.
+              </p>
               {subscription.usage.length === 0 && (
                 <p className="text-sm text-text-secondary">No usage meters are configured for this plan.</p>
               )}

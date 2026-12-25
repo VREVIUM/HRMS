@@ -8,6 +8,7 @@ import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.emp.entity.Employee;
 import com.vrevium.hris.emp.repository.EmployeeRepository;
+import com.vrevium.hris.notif.service.WorkflowNotifier;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.shift.dto.ResolvedShiftResponse;
 import com.vrevium.hris.shift.dto.RotationAssignmentRequest;
@@ -50,6 +51,7 @@ public class ShiftRotationService {
     private final AuditActor auditActor;
     private final AuditService auditService;
     private final JsonMapper objectMapper;
+    private final WorkflowNotifier workflowNotifier;
 
     public ShiftRotationService(
             ShiftRotationPatternRepository patternRepository,
@@ -60,7 +62,8 @@ public class ShiftRotationService {
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
             AuditService auditService,
-            JsonMapper objectMapper) {
+            JsonMapper objectMapper,
+            WorkflowNotifier workflowNotifier) {
         this.patternRepository = patternRepository;
         this.assignmentRepository = assignmentRepository;
         this.shiftAssignmentRepository = shiftAssignmentRepository;
@@ -70,6 +73,7 @@ public class ShiftRotationService {
         this.auditActor = auditActor;
         this.auditService = auditService;
         this.objectMapper = objectMapper;
+        this.workflowNotifier = workflowNotifier;
     }
 
     public List<RotationPatternResponse> listPatterns(AuthenticatedUser principal) {
@@ -214,6 +218,17 @@ public class ShiftRotationService {
                     Map.of(
                             "employeeId", employee.getEmployeeId(),
                             "rotationPatternId", pattern.getRotationPatternId()));
+            workflowNotifier.notifyEmployee(
+                    tenantId,
+                    employee.getEmployeeId(),
+                    "SHIFT_ROTATION_ASSIGNED",
+                    "SHIFT_ROTATION_ASSIGNMENT",
+                    saved.getRotationAssignmentId(),
+                    "/my-shift",
+                    Map.of(
+                            "employeeName", safe(employeeName(employee)),
+                            "patternName", safe(pattern.getPatternName()),
+                            "date", saved.getEffectiveFrom().toString()));
             return toResponse(saved, employee, pattern);
         });
     }
@@ -242,8 +257,77 @@ public class ShiftRotationService {
                     .orElse(null);
             ShiftRotationPattern pattern = patternRepository
                     .findActiveById(saved.getRotationPatternId()).orElse(null);
+            workflowNotifier.notifyEmployee(
+                    tenantId,
+                    saved.getEmployeeId(),
+                    "SHIFT_ROTATION_ENDED",
+                    "SHIFT_ROTATION_ASSIGNMENT",
+                    saved.getRotationAssignmentId(),
+                    "/my-shift",
+                    Map.of(
+                            "employeeName", safe(employeeName(employee)),
+                            "patternName", safe(pattern == null ? null : pattern.getPatternName()),
+                            "date", saved.getEffectiveTo().toString()));
             return toResponse(saved, employee, pattern);
         });
+    }
+
+    /**
+     * GAP-M7-03: ends active and future rotation assignments when an employee
+     * becomes INACTIVE or TERMINATED. Must be called inside the caller's tenant
+     * transaction. Idempotent. Future assignments that never became effective
+     * are soft-deleted; past history is preserved.
+     */
+    public int endAllForEmployee(
+            UUID employeeId, LocalDate effectiveDate, String reason, UUID actorId) {
+        Employee employee = employeeRepository.findById(employeeId).orElse(null);
+        LocalDate endDate = effectiveDate.minusDays(1);
+        Map<UUID, ShiftRotationPattern> patterns = new HashMap<>();
+        int ended = 0;
+        for (ShiftRotationAssignment assignment : assignmentRepository.findHistory(employeeId)) {
+            if (assignment.getEffectiveFrom().isAfter(endDate)) {
+                assignment.softDelete(actorId);
+                assignmentRepository.saveAndFlush(assignment);
+                Map<String, Object> metadata = new java.util.LinkedHashMap<>();
+                metadata.put("employeeId", employeeId);
+                metadata.put("reason", reason);
+                metadata.put("effectiveFrom", assignment.getEffectiveFrom());
+                metadata.put("autoEnded", true);
+                auditService.record("SHIFT_ROTATION_ENDED", "SHIFT_ROTATION_ASSIGNMENT",
+                        assignment.getRotationAssignmentId(), metadata);
+                ended++;
+                continue;
+            }
+            if (assignment.getEffectiveTo() != null
+                    && !assignment.getEffectiveTo().isAfter(endDate)) {
+                continue;
+            }
+            assignment.autoEndOn(endDate, reason, actorId);
+            assignmentRepository.saveAndFlush(assignment);
+            Map<String, Object> metadata = new java.util.LinkedHashMap<>();
+            metadata.put("employeeId", employeeId);
+            metadata.put("reason", reason);
+            metadata.put("effectiveTo", endDate);
+            metadata.put("autoEnded", true);
+            auditService.record("SHIFT_ROTATION_ENDED", "SHIFT_ROTATION_ASSIGNMENT",
+                    assignment.getRotationAssignmentId(), metadata);
+            ShiftRotationPattern pattern = patterns.computeIfAbsent(
+                    assignment.getRotationPatternId(),
+                    key -> patternRepository.findActiveById(key).orElse(null));
+            workflowNotifier.notifyEmployee(
+                    assignment.getTenantId(),
+                    employeeId,
+                    "SHIFT_ROTATION_ENDED",
+                    "SHIFT_ROTATION_ASSIGNMENT",
+                    assignment.getRotationAssignmentId(),
+                    "/my-shift",
+                    Map.of(
+                            "employeeName", safe(employeeName(employee)),
+                            "patternName", safe(pattern == null ? null : pattern.getPatternName()),
+                            "date", endDate.toString()));
+            ended++;
+        }
+        return ended;
     }
 
     public List<RotationAssignmentResponse> listAssignments(
@@ -430,6 +514,10 @@ public class ShiftRotationService {
             return null;
         }
         return (employee.getFirstName() + " " + employee.getLastName()).trim();
+    }
+
+    private String safe(String value) {
+        return value == null ? "" : value;
     }
 
     private String trimToNull(String value) {

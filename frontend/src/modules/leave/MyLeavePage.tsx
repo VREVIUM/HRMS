@@ -12,6 +12,7 @@ import { useConfirm } from '../../components/ui/useConfirm'
 import { SelectField, TextAreaField, TextField } from '../../components/FormFields'
 import {
   applyLeave,
+  cancelApprovedLeave,
   cancelLeave,
   fetchLeaveRequest,
   fetchLeaveRequests,
@@ -95,6 +96,8 @@ export function MyLeavePage() {
   const [formError, setFormError] = useState<string | null>(null)
   const [, setSuccessMessage] = useState<string | null>(null)
   const [historyRequest, setHistoryRequest] = useState<LeaveRequest | null>(null)
+  const [cancelApprovedTarget, setCancelApprovedTarget] = useState<LeaveRequest | null>(null)
+  const [cancelApprovedReason, setCancelApprovedReason] = useState('')
 
   const canCreate = user?.permissions.includes('LEAVE_REQUEST_SELF_CREATE') ?? false
 
@@ -207,6 +210,28 @@ export function MyLeavePage() {
     },
   })
 
+  const cancelApprovedMutation = useMutation({
+    mutationFn: ({
+      requestId,
+      reason,
+    }: {
+      requestId: string
+      reason: string
+    }) => cancelApprovedLeave(requestId, { cancellationReason: reason.trim() }),
+    onSuccess: () => {
+      setFormError(null)
+      setCancelApprovedTarget(null)
+      setCancelApprovedReason('')
+      notifySuccess('Approved leave cancelled.')
+      queryClient.invalidateQueries({ queryKey: ['leave-requests'] })
+      queryClient.invalidateQueries({ queryKey: ['leave-balances'] })
+    },
+    onError: (error) => {
+      setSuccessMessage(null)
+      notifyFailure(error, 'Unable to cancel the approved leave.', setFormError)
+    },
+  })
+
   const typeOptions =
     typesQuery.data?.map((type) => ({
       value: type.leaveTypeId,
@@ -314,6 +339,19 @@ export function MyLeavePage() {
               className="text-red-700 hover:underline"
             >
               Cancel
+            </button>
+          ) : null}
+          {request.status === 'APPROVED' && canCreate ? (
+            <button
+              type="button"
+              onClick={() => {
+                setCancelApprovedTarget(request)
+                setCancelApprovedReason('')
+                setFormError(null)
+              }}
+              className="text-red-700 hover:underline"
+            >
+              Cancel approved
             </button>
           ) : null}
         </div>
@@ -505,6 +543,57 @@ export function MyLeavePage() {
                 {formError}
               </div>
             )}
+          </Card>
+        )}
+
+        {cancelApprovedTarget && (
+          <Card className="p-4 space-y-3" padded={false}>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-semibold text-text-primary">
+                  Cancel approved leave
+                </h2>
+                <p className="text-sm text-text-secondary">
+                  The deducted days are refunded to your balance and the attendance
+                  marked as on leave is reversed. Approved leave that has already
+                  started can only be cancelled before it begins; locked attendance
+                  periods cannot be changed, and HR can cancel with an override.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setCancelApprovedTarget(null)
+                  setCancelApprovedReason('')
+                }}
+                className="text-sm text-text-secondary hover:underline"
+              >
+                Close
+              </button>
+            </div>
+            <TextAreaField
+              label="Cancellation reason"
+              name="cancelApprovedReason"
+              rows={2}
+              maxLength={500}
+              value={cancelApprovedReason}
+              onChange={setCancelApprovedReason}
+            />
+            <button
+              type="button"
+              disabled={
+                cancelApprovedMutation.isPending || cancelApprovedReason.trim().length < 3
+              }
+              onClick={() =>
+                cancelApprovedMutation.mutate({
+                  requestId: cancelApprovedTarget.leaveRequestId,
+                  reason: cancelApprovedReason,
+                })
+              }
+              className="px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-60"
+            >
+              Confirm cancellation
+            </button>
           </Card>
         )}
 

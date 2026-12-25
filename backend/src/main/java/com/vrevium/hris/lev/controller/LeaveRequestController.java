@@ -145,4 +145,13 @@ public class LeaveRequestController {
             @AuthenticationPrincipal AuthenticatedUser principal) {
         return requestService.cancel(requestId, cancelRequest, principal);
     }
+
+    @PostMapping("/{requestId}/cancel-approved")
+    @PreAuthorize("hasAnyAuthority('LEAVE_REQUEST_SELF_CREATE', 'LEAVE_REQUEST_OVERRIDE')")
+    public LeaveRequestDetailResponse cancelApproved(
+            @PathVariable UUID requestId,
+            @RequestBody(required = false) LeaveCancelRequest cancelRequest,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return requestService.cancelApproved(requestId, cancelRequest, principal);
+    }
 }

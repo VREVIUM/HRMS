@@ -731,7 +731,10 @@ in every other environment. It is never enabled in production.
   rejects `DELETE` unless the transaction-local `app.audit_purge` flag is `on`.
   The only setter is the per-tenant `AUDIT_RETENTION` job (V30,
   `AUDIT_RETENTION_DAYS`, default 365), which deletes that tenant's expired rows
-  in batches and audits the purge as `AUDIT_RETENTION_PURGE`. Platform-level
+  in batches and audits the purge as `AUDIT_RETENTION_PURGE`. Security and
+  workflow actions (`AuditRetentionJob.EXEMPT_ACTIONS`) are excluded from the
+  short purge and are recorded in the run metadata as `exemptActions`
+  (GAP-M10-07). Platform-level
   events (`tenant_id IS NULL`) are not purged by a tenant job. No tenant
   interface exposes update or delete.
 - Each row records `actor_type` as `USER` (tenant user), `SYSTEM` (scheduled

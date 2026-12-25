@@ -1,28 +1,29 @@
 # Release Checklist — Vrevium HRIS 1.0.0
 
-Pre-flight for pushing `feat/frontend-design-overhaul` and deploying the release.
+Pre-flight for pushing the release branch and deploying the release.
 Every item is a check an operator or reviewer can perform; tick it only with the
 evidence in hand. Procedure details live in [DEPLOYMENT.md](docs/DEPLOYMENT.md)
 and [OPERATIONS.md](docs/OPERATIONS.md).
 
 ## 1. Repository and build gate
 
-- [ ] Working tree is clean; the release commit is on
-  `feat/frontend-design-overhaul` and nothing is pushed yet.
+- [ ] Working tree is clean; the release commit is on the release branch
+  (current remediation branch: `fix/gap-remediation`) and nothing is pushed yet.
 - [ ] `cd backend && mvn test` — BUILD SUCCESS, 0 failures, 0 errors, 0 skipped.
-- [ ] `cd frontend && npx tsc --noEmit` (or `npm run build`, which runs `tsc -b`)
+- [ ] `cd frontend && npx tsc -b` (or `npm run build`, which runs `tsc -b`)
   — exit 0.
 - [ ] `cd frontend && npm run lint` — 0 warnings, 0 errors.
 - [ ] `cd frontend && npm test` — all files and tests pass.
 - [ ] `cd frontend && npm run build` — success; initial chunk **< 300 kB gzip**
-  (recorded 188.67 kB gzip / 613.60 kB raw).
+  (record the measured size in the release evidence).
 - [ ] `bash scripts/check-openapi-contract.sh` — "OpenAPI snapshot matches the
   committed contract". Any API change ships with a `docs/API_DESIGN.md`
   edit in the same commit.
-- [ ] `README.md` is byte-identical to the pre-Phase-10 baseline (`096ec07`);
-  historical phase reports were consolidated into
-  `docs/MASTER_DEVELOPMENT.md` "Historical phase record (consolidated)" and the
-  archive was removed.
+- [ ] `README.md` differs from the pre-Phase-10 baseline (`096ec07`) only for
+  owner decision 2 and documentation links; historical phase reports were
+  consolidated into `docs/MASTER_DEVELOPMENT.md` "Historical phase record
+  (consolidated)" and the archive was removed. Current gaps and closure status
+  are tracked in `docs/audit/GAP_AUDIT_AND_FIX_PLAN.md`.
 - [ ] No secrets, `.env` files, dumps or build output are staged.
 
 ## 2. Environment variables
@@ -58,13 +59,36 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
 ## 3. Database and migrations
 
 - [ ] A baseline backup exists if the target database is not empty.
-- [ ] Flyway applies V1–V30 in order on an empty PostgreSQL 17 database;
-  `flyway_schema_history` shows **V30** as the latest successful version.
+- [ ] Flyway applies all migrations V1–V127 in order on an empty PostgreSQL 17
+  database; `flyway_schema_history` shows **V127** as the latest successful
+  version. Verify with `SELECT version FROM flyway_schema_history WHERE success
+  ORDER BY installed_rank DESC LIMIT 1;` (do not cast versions with `.1`
+  suffixes to integer).
 - [ ] `vrevium_runtime` exists, is `NOBYPASSRLS`, and the application connects
   with it (not as the owner).
-- [ ] V30 applied: `ck_sys_job_runs_job_name` includes `AUDIT_RETENTION`,
-  `ck_audit_events_action` includes `AUDIT_RETENTION_PURGE`, and the
-  append-only trigger is present.
+- [ ] V30 baseline checks still pass: `ck_sys_job_runs_job_name` includes
+  `AUDIT_RETENTION`, `ck_audit_events_action` includes `AUDIT_RETENTION_PURGE`,
+  and the append-only audit trigger is present.
+- [ ] Latest schema checks pass: `ck_sys_job_runs_job_name` includes all twelve
+  job types (`AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL`, `AUDIT_RETENTION`,
+  `DATA_RETENTION`, `BREACH_DEADLINE_REMINDER`, `LEAVE_CARRY_FORWARD`,
+  `OVERTIME_CALCULATION`, `MISSING_PUNCH_DETECTION`, `NOTIFICATION_RETRY`,
+  `DOCUMENT_EXPIRY_ALERTS`, `LEAVE_ESCALATION_SCAN`, `REPORT_SCHEDULE_RUN`); V103 retention-policy tables, V104 breach-register
+  tables, V105 employee category/establishment-type master tables, V106
+  holiday-scope columns, the V107 MFA audit-action constraint, the V108
+  employee-import tables, the V109 workflow-notification templates, the V110
+  report/muster audit actions, V111 `sys_files` and document-file actions, V112
+  subscription history, V113 retired plan features, V114 tenant offboarding and
+  V115 leave sandwich rule, approval delegations and escalation-job support,
+  V116 change-password audit/custom fields/roster permission, V117 onboarding
+  checklist tables, V118 profile change requests, V119 letter templates and
+  acknowledgement tables, V120 notification preferences, V121 custom tenant role
+  unique index, V122 `ORG_LOGO` file owner type, V123 `EMPLOYEE_PHOTO` file
+  owner type and `EMPLOYEE_PHOTO_UPDATED` action, V124
+  `org_work_locations.ip_allowlist`, V125 holiday types and
+  `att_optional_holiday_selections`, V126 `COMP_OFF_ADJUSTED` action and
+  notification templates, V127 `sys_report_schedules`, `REPORT_SCHEDULE_RUN`
+  job and `REPORT_SCHEDULE_*` audit actions exist with RLS/constraints.
 - [ ] No applied migration was edited; reversal is forward-fix only
   (expand → backfill → switch → contract).
 
@@ -75,10 +99,11 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
 - [ ] The proxy sets `X-Forwarded-For`, `X-Forwarded-Proto` and does not forward
   `X-Tenant-ID` / `X-Test-Tenant-Id`.
 - [ ] **Single instance, or** an edge/shared per-IP limiter is configured and
-  recorded for `/api/v1/auth/login` (10/min),
-  `/api/v1/auth/forgot-password` (5/5 min) and
-  `/api/v1/auth/register` (3/hour) before a second instance receives
-  traffic.
+  recorded before a second instance receives traffic. The application limits
+  every authentication POST path (see `OPERATIONS.md` "Rate limits"): login,
+  MFA challenge, forgot-password, register, reset-password, verify-email,
+  resend-verification, unlock, refresh, onboarding, change-password and logout.
+  Confirm the proxy preserves the real client IP and trusted-proxy settings.
 - [ ] `/actuator/health` is reachable; `/actuator/prometheus` is not reachable
   from another host.
 
@@ -90,10 +115,10 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
 - [ ] The backup → restore → verify drill has been executed in this
   environment, with row-count, schema and functional checks recorded
   (`OPERATIONS.md` "Executed drill").
-- [ ] If enabling: all five enablement preconditions in
-  `OPERATIONS.md` are satisfied, each job has been run manually for a pilot
-  tenant, and monitoring alerts on `FAILED` runs and a `DOWN` health
-  component.
+- [ ] If enabling: all enablement preconditions in `OPERATIONS.md`
+  "Enabling the scheduler" are satisfied, all twelve job types in the
+  "Scheduled jobs" table have been run manually for a pilot tenant, and
+  monitoring alerts on `FAILED` runs and a `DOWN` health component.
 
 ## 6. Backup, restore and rollback
 

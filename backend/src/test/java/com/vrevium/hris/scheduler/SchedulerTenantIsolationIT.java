@@ -15,6 +15,8 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
+import java.util.UUID;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -48,7 +50,7 @@ class SchedulerTenantIsolationIT extends Phase9ITSupport {
                 HttpMethod.GET, "/api/v1/scheduler/jobs", null, admin.token());
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode jobs = response.getBody();
-        assertThat(jobs.size()).isEqualTo(7);
+        assertThat(jobs.size()).isEqualTo(12);
 
         JsonNode autoAbsent = null;
         JsonNode accrual = null;
@@ -164,6 +166,65 @@ class SchedulerTenantIsolationIT extends Phase9ITSupport {
                 "/api/v1/scheduler/jobs/AUTO_ABSENT_MARKER/run", null, other.token());
         assertThat(otherRun.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(otherRun.getBody().get("status").asString()).isEqualTo("COMPLETED");
+    }
+
+    @Test
+    void destructiveRetentionJobRequiresDedicatedPermission() {
+        Session admin = registerAndLogin("job-retention-admin");
+        JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
+        String roleCode = "OPS_RUNNER_" + admin.slug().toUpperCase();
+        UUID roleId = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO vrmhr_iam.iam_roles
+                    (role_id, tenant_id, code, name, created_by, updated_by)
+                VALUES (?, NULL, ?, 'Ops Runner', ?, ?)
+                """, roleId, roleCode, SYSTEM_ACTOR, SYSTEM_ACTOR);
+        owner.update("""
+                INSERT INTO vrmhr_iam.iam_role_permissions
+                    (role_permission_id, role_id, permission_id, created_by, updated_by)
+                SELECT gen_random_uuid(), ?, permission_id, ?, ?
+                FROM vrmhr_iam.iam_permissions
+                WHERE code = 'SCHEDULER_JOB_RUN'
+                """, roleId, SYSTEM_ACTOR, SYSTEM_ACTOR);
+        Session ops = createTenantUserWithRole(
+                POSTGRES,
+                admin,
+                "ops-runner-" + admin.slug() + "@example.com",
+                roleCode,
+                "Oli",
+                "Ops");
+
+        ResponseEntity<JsonNode> denied = exchange(
+                HttpMethod.POST,
+                "/api/v1/scheduler/jobs/AUDIT_RETENTION/run",
+                null,
+                ops.token());
+        assertThat(denied.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(denied.getBody().get("code").asString()).isEqualTo("FORBIDDEN");
+
+        Long retentionRuns = owner.queryForObject("""
+                SELECT count(*) FROM vrmhr_sys.sys_job_runs
+                WHERE tenant_id = ?::uuid AND job_name = 'AUDIT_RETENTION'
+                """, Long.class, admin.tenantId());
+        assertThat(retentionRuns).isZero();
+
+        // Non-destructive jobs are unaffected for the same operator.
+        ResponseEntity<JsonNode> absentRun = exchange(
+                HttpMethod.POST,
+                "/api/v1/scheduler/jobs/AUTO_ABSENT_MARKER/run",
+                null,
+                ops.token());
+        assertThat(absentRun.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(absentRun.getBody().get("status").asString()).isEqualTo("COMPLETED");
+
+        // TENANT_ADMIN receives AUDIT_RETENTION_RUN from V98 and can run it.
+        ResponseEntity<JsonNode> adminRun = exchange(
+                HttpMethod.POST,
+                "/api/v1/scheduler/jobs/AUDIT_RETENTION/run",
+                null,
+                admin.token());
+        assertThat(adminRun.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(adminRun.getBody().get("status").asString()).isEqualTo("COMPLETED");
     }
 
     private record JobRunCounts(long running, long total) {

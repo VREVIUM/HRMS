@@ -88,6 +88,23 @@ public class SmtpEmailService implements EmailService {
     }
 
     @Override
+    public void sendMfaChangedEmail(String toEmail, String event) {
+        send(toEmail,
+                "Security settings changed for your Vrevium HRIS account",
+                "Multi-factor authentication was changed (" + event + "). "
+                        + "If you did not make this change, contact your administrator immediately.");
+    }
+
+    @Override
+    public void sendPasswordChangedEmail(TenantUser user) {
+        send(user.getEmail(),
+                "Your Vrevium HRIS password was changed",
+                "Hello " + user.getDisplayName() + ",\n\n"
+                        + "Your password was changed from your signed-in session. "
+                        + "All other sessions were signed out. If you did not make this change, contact your administrator immediately.");
+    }
+
+    @Override
     public void sendWorkflowEmail(
             java.util.UUID tenantId,
             String toEmail,

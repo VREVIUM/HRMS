@@ -8,13 +8,16 @@ import com.vrevium.hris.emp.repository.EmployeeRepository;
 import com.vrevium.hris.org.entity.Branch;
 import com.vrevium.hris.org.entity.Department;
 import com.vrevium.hris.org.entity.Designation;
+import com.vrevium.hris.org.entity.EmployeeCategory;
 import com.vrevium.hris.org.entity.EmploymentType;
 import com.vrevium.hris.org.entity.WorkLocation;
 import com.vrevium.hris.org.repository.BranchRepository;
 import com.vrevium.hris.org.repository.DepartmentRepository;
 import com.vrevium.hris.org.repository.DesignationRepository;
+import com.vrevium.hris.org.repository.EmployeeCategoryRepository;
 import com.vrevium.hris.org.repository.EmploymentTypeRepository;
 import com.vrevium.hris.org.repository.WorkLocationRepository;
+import com.vrevium.hris.org.service.CustomFieldService;
 import com.vrevium.hris.platform.entity.SysGender;
 import com.vrevium.hris.platform.entity.SysMaritalStatus;
 import com.vrevium.hris.platform.repository.SysGenderRepository;
@@ -42,28 +45,34 @@ public class EmployeeViewAssembler {
     private final DepartmentRepository departmentRepository;
     private final DesignationRepository designationRepository;
     private final EmploymentTypeRepository employmentTypeRepository;
+    private final EmployeeCategoryRepository employeeCategoryRepository;
     private final WorkLocationRepository workLocationRepository;
     private final BranchRepository branchRepository;
     private final SysGenderRepository genderRepository;
     private final SysMaritalStatusRepository maritalStatusRepository;
+    private final CustomFieldService customFieldService;
 
     public EmployeeViewAssembler(
             EmployeeRepository employeeRepository,
             DepartmentRepository departmentRepository,
             DesignationRepository designationRepository,
             EmploymentTypeRepository employmentTypeRepository,
+            EmployeeCategoryRepository employeeCategoryRepository,
             WorkLocationRepository workLocationRepository,
             BranchRepository branchRepository,
             SysGenderRepository genderRepository,
-            SysMaritalStatusRepository maritalStatusRepository) {
+            SysMaritalStatusRepository maritalStatusRepository,
+            CustomFieldService customFieldService) {
         this.employeeRepository = employeeRepository;
         this.departmentRepository = departmentRepository;
         this.designationRepository = designationRepository;
         this.employmentTypeRepository = employmentTypeRepository;
+        this.employeeCategoryRepository = employeeCategoryRepository;
         this.workLocationRepository = workLocationRepository;
         this.branchRepository = branchRepository;
         this.genderRepository = genderRepository;
         this.maritalStatusRepository = maritalStatusRepository;
+        this.customFieldService = customFieldService;
     }
 
     public EmployeeSummaryResponse toSummary(Employee employee) {
@@ -78,7 +87,10 @@ public class EmployeeViewAssembler {
     }
 
     public EmployeeDetailResponse toDetail(Employee employee) {
-        return EmpMapper.toDetail(employee, lookup(employee, contextFor(Set.of(employee))));
+        return EmpMapper.toDetail(
+                employee,
+                lookup(employee, contextFor(Set.of(employee))),
+                customFieldService.valuesForEmployee(employee.getEmployeeId()));
     }
 
     private EmpMapper.LookupNames lookup(Employee employee, LookupContext context) {
@@ -89,6 +101,8 @@ public class EmployeeViewAssembler {
         SysGender gender = context.genders().get(employee.getGenderId());
         SysMaritalStatus maritalStatus =
                 context.maritalStatuses().get(employee.getMaritalStatusId());
+        EmployeeCategory category =
+                context.employeeCategories().get(employee.getEmployeeCategoryId());
 
         return new EmpMapper.LookupNames(
                 employee.getDepartmentId(),
@@ -106,7 +120,10 @@ public class EmployeeViewAssembler {
                 gender == null ? null : gender.getCode(),
                 gender == null ? null : gender.getName(),
                 maritalStatus == null ? null : maritalStatus.getCode(),
-                maritalStatus == null ? null : maritalStatus.getName());
+                maritalStatus == null ? null : maritalStatus.getName(),
+                employee.getEmployeeCategoryId(),
+                category == null ? null : category.getCategoryCode(),
+                category == null ? null : category.getCategoryName());
     }
 
     private LookupContext contextFor(Collection<Employee> employees) {
@@ -120,6 +137,7 @@ public class EmployeeViewAssembler {
         Set<UUID> managerIds = ids(employees, Employee::getReportingManagerId);
         Set<UUID> genderIds = ids(employees, Employee::getGenderId);
         Set<UUID> maritalStatusIds = ids(employees, Employee::getMaritalStatusId);
+        Set<UUID> categoryIds = ids(employees, Employee::getEmployeeCategoryId);
 
         Map<UUID, Department> departments = departmentRepository.findAllById(departmentIds).stream()
                 .filter(department -> !department.isDeleted())
@@ -148,6 +166,11 @@ public class EmployeeViewAssembler {
                         .filter(status -> !status.isDeleted())
                         .collect(Collectors.toMap(
                                 SysMaritalStatus::getMaritalStatusId, Function.identity()));
+        Map<UUID, EmployeeCategory> employeeCategories =
+                employeeCategoryRepository.findAllById(categoryIds).stream()
+                        .filter(category -> !category.isDeleted())
+                        .collect(Collectors.toMap(
+                                EmployeeCategory::getEmployeeCategoryId, Function.identity()));
 
         Set<UUID> missingManagerIds = new LinkedHashSet<>(managerIds);
         missingManagerIds.removeAll(employeeIds);
@@ -163,7 +186,7 @@ public class EmployeeViewAssembler {
 
         return new LookupContext(
                 departments, designations, employmentTypes, locations, branches,
-                genders, maritalStatuses, employeeMap);
+                genders, maritalStatuses, employeeCategories, employeeMap);
     }
 
     private static Set<UUID> ids(Collection<Employee> employees, Function<Employee, UUID> extractor) {
@@ -185,6 +208,7 @@ public class EmployeeViewAssembler {
             Map<UUID, Branch> branches,
             Map<UUID, SysGender> genders,
             Map<UUID, SysMaritalStatus> maritalStatuses,
+            Map<UUID, EmployeeCategory> employeeCategories,
             Map<UUID, Employee> employees) {
     }
 }

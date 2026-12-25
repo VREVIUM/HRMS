@@ -44,6 +44,18 @@ public class ScheduledJobTrigger {
         runner.runForAllTenants(JobRun.AUDIT_RETENTION);
     }
 
+    @Scheduled(cron = "${app.scheduler.breach-reminder-cron:0 0 8 * * *}")
+    public void breachDeadlineReminder() {
+        log.info("Triggering scheduled job {}", JobRun.BREACH_DEADLINE_REMINDER);
+        runner.runForAllTenants(JobRun.BREACH_DEADLINE_REMINDER);
+    }
+
+    @Scheduled(cron = "${app.scheduler.data-retention-cron:0 30 3 * * *}")
+    public void dataRetention() {
+        log.info("Triggering scheduled job {}", JobRun.DATA_RETENTION);
+        runner.runForAllTenants(JobRun.DATA_RETENTION);
+    }
+
     @Scheduled(cron = "${app.scheduler.leave-carry-forward-cron:0 45 2 1 1 *}")
     public void leaveCarryForward() {
         log.info("Triggering scheduled job {}", JobRun.LEAVE_CARRY_FORWARD);
@@ -66,5 +78,23 @@ public class ScheduledJobTrigger {
     public void notificationRetry() {
         log.info("Triggering scheduled job {}", JobRun.NOTIFICATION_RETRY);
         runner.runForAllTenants(JobRun.NOTIFICATION_RETRY);
+    }
+
+    @Scheduled(cron = "${app.scheduler.document-expiry-cron:0 0 7 * * *}")
+    public void documentExpiryAlerts() {
+        log.info("Triggering scheduled job {}", JobRun.DOCUMENT_EXPIRY_ALERTS);
+        runner.runForAllTenants(JobRun.DOCUMENT_EXPIRY_ALERTS);
+    }
+
+    @Scheduled(cron = "${app.scheduler.leave-escalation-cron:0 */30 * * * *}")
+    public void leaveEscalationScan() {
+        log.info("Triggering scheduled job {}", JobRun.LEAVE_ESCALATION_SCAN);
+        runner.runForAllTenants(JobRun.LEAVE_ESCALATION_SCAN);
+    }
+
+    @Scheduled(cron = "${app.scheduler.report-schedule-cron:0 0 * * * *}")
+    public void reportScheduleRun() {
+        log.info("Triggering scheduled job {}", JobRun.REPORT_SCHEDULE_RUN);
+        runner.runForAllTenants(JobRun.REPORT_SCHEDULE_RUN);
     }
 }

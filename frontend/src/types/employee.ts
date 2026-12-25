@@ -42,6 +42,9 @@ export interface EmployeeSummary {
   active: boolean
   createdAt: string
   updatedAt: string
+  employeeCategoryId?: string | null
+  employeeCategoryCode?: string | null
+  employeeCategoryName?: string | null
 }
 
 export interface EmployeeDetail extends EmployeeSummary {
@@ -63,6 +66,7 @@ export interface EmployeeDetail extends EmployeeSummary {
   workExperienceYears: number | null
   probationEndDate?: string | null
   confirmationDate?: string | null
+  customFields?: Record<string, string>
 }
 
 export interface EmployeeRequest {
@@ -86,6 +90,8 @@ export interface EmployeeRequest {
   qualification?: string
   workExperienceYears?: number
   profilePhotoUrl?: string
+  employeeCategoryId?: string
+  customFields?: Record<string, string>
 }
 
 export interface Address {
@@ -130,6 +136,16 @@ export interface ContactRequest {
   relationship?: string
 }
 
+export interface EmployeeDocumentFile {
+  fileId: string
+  fileName: string
+  contentType: string
+  sizeBytes: number
+  sha256: string
+  uploadedAt: string
+  downloadUrl: string
+}
+
 export interface EmployeeDocument {
   employeeDocumentId: string
   employeeId: string
@@ -143,6 +159,7 @@ export interface EmployeeDocument {
   expiryDate: string | null
   createdAt: string
   updatedAt: string
+  file?: EmployeeDocumentFile | null
 }
 
 export interface EmployeeDocumentRequest {
@@ -335,4 +352,44 @@ export interface ExitRequest {
   noticePeriodDays?: number
   exitInterviewNotes?: string
   clearanceItems?: string[]
+}
+
+export interface EmployeeImportRowError {
+  rowNumber: number
+  column: string | null
+  message: string
+}
+
+export interface EmployeeImportJob {
+  importJobId: string
+  fileName: string
+  fileFormat: 'CSV' | 'XLSX'
+  mode: 'VALIDATE_ONLY' | 'COMMIT'
+  status: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED'
+  totalRows: number
+  validRows: number
+  invalidRows: number
+  importedRows: number
+  errorMessage: string | null
+  startedAt: string | null
+  completedAt: string | null
+  errors: EmployeeImportRowError[]
+}
+
+export interface EmployeeBulkUpdateRequest {
+  employeeIds: string[]
+  departmentId?: string
+  reportingManagerId?: string
+  workLocationId?: string
+  employeeCategoryId?: string
+  shiftId?: string
+  effectiveFrom?: string
+  changeReason?: string
+}
+
+export interface EmployeeBulkUpdateResponse {
+  requested: number
+  updated: number
+  failed: number
+  failures: Array<{ employeeId: string; message: string }>
 }

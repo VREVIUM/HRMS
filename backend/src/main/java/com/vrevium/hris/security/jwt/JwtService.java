@@ -48,7 +48,8 @@ public class JwtService {
             UUID tenantId,
             String email,
             List<String> roles,
-            List<String> permissions) {
+            List<String> permissions,
+            long sessionEpoch) {
         Instant now = Instant.now();
         var builder = Jwts.builder()
                 .issuer(issuer)
@@ -60,6 +61,7 @@ public class JwtService {
                 .claim("permissions", permissions);
         if (tenantId != null) {
             builder.claim("tenant_id", tenantId.toString());
+            builder.claim("session_epoch", sessionEpoch);
         }
         return builder.signWith(signingKey).compact();
     }
@@ -72,6 +74,51 @@ public class JwtService {
         byte[] bytes = new byte[REFRESH_TOKEN_BYTES];
         secureRandom.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    public String issueMfaChallengeToken(
+            UUID userId,
+            UUID tenantId,
+            String email,
+            String ownerType) {
+        Instant now = Instant.now();
+        var builder = Jwts.builder()
+                .issuer(issuer)
+                .subject(userId.toString())
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plus(5, ChronoUnit.MINUTES)))
+                .claim("purpose", "mfa_challenge")
+                .claim("owner_type", ownerType)
+                .claim("email", email);
+        if (tenantId != null) {
+            builder.claim("tenant_id", tenantId.toString());
+        }
+        return builder.signWith(signingKey).compact();
+    }
+
+    public MfaChallengeClaims parseMfaChallenge(String token) {
+        Claims claims = parseAndValidate(token);
+        if (!"mfa_challenge".equals(claims.get("purpose", String.class))) {
+            throw new JwtValidationException("Token is not an MFA challenge", null);
+        }
+        UUID tenantId = claims.get("tenant_id") == null
+                ? null
+                : UUID.fromString(claims.get("tenant_id", String.class));
+        String ownerType = claims.get("owner_type", String.class);
+        String email = claims.get("email", String.class);
+        if (ownerType == null || email == null
+                || (("TENANT_USER".equals(ownerType)) != (tenantId != null))) {
+            throw new JwtValidationException("Invalid MFA challenge claims", null);
+        }
+        return new MfaChallengeClaims(
+                UUID.fromString(claims.getSubject()), tenantId, email, ownerType);
+    }
+
+    public record MfaChallengeClaims(
+            UUID userId,
+            UUID tenantId,
+            String email,
+            String ownerType) {
     }
 
     public Claims parseAndValidate(String token) {

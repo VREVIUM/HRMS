@@ -14,6 +14,7 @@ import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.emp.entity.Employee;
 import com.vrevium.hris.emp.repository.EmployeeRepository;
 import com.vrevium.hris.exception.BusinessException;
+import com.vrevium.hris.notif.service.WorkflowNotifier;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.http.HttpStatus;
@@ -37,6 +38,7 @@ public class OvertimeService {
     private final AuditActor auditActor;
     private final AuditService auditService;
     private final AttendanceAccessGuard accessGuard;
+    private final WorkflowNotifier workflowNotifier;
 
     public OvertimeService(
             OvertimePolicyRepository policyRepository,
@@ -45,7 +47,8 @@ public class OvertimeService {
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
             AuditService auditService,
-            AttendanceAccessGuard accessGuard) {
+            AttendanceAccessGuard accessGuard,
+            WorkflowNotifier workflowNotifier) {
         this.policyRepository = policyRepository;
         this.entryRepository = entryRepository;
         this.employeeRepository = employeeRepository;
@@ -53,6 +56,7 @@ public class OvertimeService {
         this.auditActor = auditActor;
         this.auditService = auditService;
         this.accessGuard = accessGuard;
+        this.workflowNotifier = workflowNotifier;
     }
 
     public OvertimePolicyResponse currentPolicy(AuthenticatedUser principal) {
@@ -163,6 +167,19 @@ public class OvertimeService {
                             "otMinutes", saved.getOtMinutes()));
             Employee employee = employeeRepository.findActiveById(saved.getEmployeeId())
                     .orElse(null);
+            String employeeName = employeeName(employee);
+            workflowNotifier.notifyEmployee(
+                    tenantId,
+                    saved.getEmployeeId(),
+                    approve ? "OVERTIME_APPROVED" : "OVERTIME_REJECTED",
+                    "OVERTIME_ENTRY",
+                    saved.getOvertimeEntryId(),
+                    "/attendance/overtime",
+                    Map.of(
+                            "employeeName", employeeName == null ? "" : employeeName,
+                            "date", saved.getAttendanceDate().toString(),
+                            "otMinutes", String.valueOf(saved.getOtMinutes()),
+                            "reason", remarks == null ? "" : remarks));
             return toResponse(saved, employee);
         });
     }

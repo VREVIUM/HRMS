@@ -2,7 +2,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { isAxiosError } from 'axios'
 import { Building2, LogIn, Lock, Mail } from 'lucide-react'
 import { useAuth } from '../../auth/AuthContext'
@@ -43,7 +43,7 @@ function persistRememberedEmail(email: string | null) {
 }
 
 export function LoginPage() {
-  const { login, status } = useAuth()
+  const { login, verifyMfaLogin, status } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [submitError, setSubmitError] = useState<string | null>(null)
@@ -55,6 +55,10 @@ export function LoginPage() {
   const from = (location.state as { from?: string } | null)?.from ?? '/dashboard'
 
   const [resending, setResending] = useState(false)
+  const [mfaChallenge, setMfaChallenge] = useState<string | null>(null)
+  const [mfaCode, setMfaCode] = useState('')
+  const [mfaError, setMfaError] = useState<string | null>(null)
+  const [mfaSubmitting, setMfaSubmitting] = useState(false)
 
   const handleResend = async () => {
     setResending(true)
@@ -91,7 +95,13 @@ export function LoginPage() {
     setVerificationNeeded(false)
     setResendNotice(null)
     try {
-      await login(data.email.trim(), data.password)
+      const result = await login(data.email.trim(), data.password)
+      if ('mfaRequired' in result && result.mfaRequired) {
+        setMfaChallenge(result.challengeToken)
+        setMfaCode('')
+        setMfaError(null)
+        return
+      }
       persistRememberedEmail(rememberMe ? data.email.trim() : null)
       navigate(from, { replace: true })
     } catch (error) {
@@ -102,6 +112,88 @@ export function LoginPage() {
       }
     }
   })
+
+  const onVerifyMfa = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!mfaChallenge) {
+      return
+    }
+    setMfaError(null)
+    if (!mfaCode.trim()) {
+      setMfaError('Enter your authenticator or recovery code')
+      return
+    }
+    setMfaSubmitting(true)
+    try {
+      await verifyMfaLogin(mfaChallenge, mfaCode.trim())
+      persistRememberedEmail(rememberMe ? getValues('email').trim() : null)
+      navigate(from, { replace: true })
+    } catch (error) {
+      setMfaError(apiErrorMessage(error, 'Unable to verify the code. Please try again.'))
+    } finally {
+      setMfaSubmitting(false)
+    }
+  }
+
+  if (mfaChallenge) {
+    return (
+      <div>
+        <div className="mb-6">
+          <h1 className="text-2xl font-bold leading-tight tracking-tight text-text-primary sm:text-3xl">
+            Two-factor authentication
+          </h1>
+          <p className="mt-2 text-sm text-text-secondary">
+            Enter the 6-digit code from your authenticator app or one of your recovery codes.
+          </p>
+        </div>
+        <div className="rounded-xl border border-border-default bg-surface-white p-5 shadow-sm sm:p-6">
+          <form onSubmit={onVerifyMfa} className="space-y-4" noValidate>
+            <div>
+              <label
+                htmlFor="mfaCode"
+                className="mb-1.5 block text-sm font-medium text-text-primary"
+              >
+                Authenticator or recovery code
+              </label>
+              <input
+                id="mfaCode"
+                name="mfaCode"
+                type="text"
+                inputMode="text"
+                autoComplete="one-time-code"
+                value={mfaCode}
+                onChange={(event) => setMfaCode(event.target.value)}
+                className={`${fieldClasses(Boolean(mfaError))} h-10`}
+                placeholder="123456 or XXXXX-XXXXX"
+                aria-invalid={mfaError ? true : undefined}
+                disabled={mfaSubmitting}
+              />
+            </div>
+            {mfaError && (
+              <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3">
+                <p className="text-sm text-red-800">{mfaError}</p>
+              </div>
+            )}
+            <Button type="submit" className="w-full" loading={mfaSubmitting}>
+              Verify
+            </Button>
+            <button
+              type="button"
+              onClick={() => {
+                setMfaChallenge(null)
+                setMfaCode('')
+                setMfaError(null)
+              }}
+              disabled={mfaSubmitting}
+              className="w-full text-sm font-medium text-brand-blue hover:underline disabled:opacity-60"
+            >
+              Use a different account
+            </button>
+          </form>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div>

@@ -25,12 +25,15 @@ import {
   deleteAddress,
   deleteContact,
   deleteDocument,
+  deleteDocumentFile,
+  downloadDocumentFile,
   fetchAddresses,
   fetchContacts,
   fetchDocuments,
   updateAddress,
   updateContact,
   updateDocument,
+  uploadDocumentFile,
 } from './api'
 
 const cardClasses = `${cardClassName} p-6 space-y-4`
@@ -657,6 +660,49 @@ export function EmployeeDocumentsSection({
     },
   })
 
+  const uploadFileMutation = useMutation({
+    mutationFn: ({ documentId, file }: { documentId: string; file: File }) =>
+      uploadDocumentFile(employeeId, documentId, file),
+    onSuccess: async () => {
+      setActionError(null)
+      await queryClient.invalidateQueries({ queryKey: ['employee-documents', employeeId] })
+    },
+    onError: (error) => {
+      setActionError(apiErrorMessage(error, 'Unable to upload the document file.'))
+    },
+  })
+
+  const deleteFileMutation = useMutation({
+    mutationFn: (documentId: string) => deleteDocumentFile(employeeId, documentId),
+    onSuccess: async () => {
+      setActionError(null)
+      await queryClient.invalidateQueries({ queryKey: ['employee-documents', employeeId] })
+    },
+    onError: (error) => {
+      setActionError(apiErrorMessage(error, 'Unable to remove the document file.'))
+    },
+  })
+
+  const downloadFileMutation = useMutation({
+    mutationFn: async (document: EmployeeDocument) => {
+      const blob = await downloadDocumentFile(employeeId, document.employeeDocumentId)
+      return { blob, filename: document.file?.fileName ?? 'document' }
+    },
+    onSuccess: ({ blob, filename }) => {
+      const objectUrl = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = objectUrl
+      anchor.download = filename
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      URL.revokeObjectURL(objectUrl)
+    },
+    onError: (error) => {
+      setActionError(apiErrorMessage(error, 'Unable to download the document file.'))
+    },
+  })
+
   const openCreate = () => {
     setEditingId(null)
     setValues({ ...emptyDocument })
@@ -710,7 +756,7 @@ export function EmployeeDocumentsSection({
       {dialog}
       <SectionHeader
         title="Documents"
-        description="Metadata and links for employee documents. Files are stored externally."
+        description="Employee document metadata with optional tenant-scoped file upload (PDF, PNG or JPEG up to 5 MB)."
         canWrite={canWrite}
         onAdd={openCreate}
       />
@@ -826,9 +872,58 @@ export function EmployeeDocumentsSection({
                     {document.expiryDate ? `Expires ${document.expiryDate}` : 'No expiry'}
                   </p>
                 )}
+                {document.file && (
+                  <p className="text-text-muted">
+                    File: {document.file.fileName} ({Math.max(1, Math.ceil(document.file.sizeBytes / 1024))} KB)
+                  </p>
+                )}
               </div>
-              {canWrite && (
-                <div className="flex items-start gap-1 whitespace-nowrap">
+              <div className="flex flex-wrap items-start gap-1 whitespace-nowrap">
+                {document.file && (
+                  <>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      loading={downloadFileMutation.isPending}
+                      onClick={() => downloadFileMutation.mutate(document)}
+                    >
+                      Download file
+                    </Button>
+                    {canWrite && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        loading={deleteFileMutation.isPending}
+                        onClick={() => deleteFileMutation.mutate(document.employeeDocumentId)}
+                      >
+                        Remove file
+                      </Button>
+                    )}
+                  </>
+                )}
+                {canWrite && (
+                  <label className="inline-flex cursor-pointer items-center rounded-md border border-border-default px-2 py-1 text-xs font-medium text-text-primary hover:bg-surface-muted">
+                    {document.file ? 'Replace file' : 'Upload file'}
+                    <input
+                      type="file"
+                      accept=".pdf,.png,.jpg,.jpeg"
+                      className="sr-only"
+                      aria-label={`Upload file for ${document.documentName}`}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0]
+                        if (file) {
+                          uploadFileMutation.mutate({
+                            documentId: document.employeeDocumentId,
+                            file,
+                          })
+                        }
+                        event.target.value = ''
+                      }}
+                    />
+                  </label>
+                )}
+                {canWrite && (
+                <>
                   <Button variant="ghost" size="sm" onClick={() => openEdit(document)}>
                     Edit
                   </Button>
@@ -849,8 +944,9 @@ export function EmployeeDocumentsSection({
                   >
                     Delete
                   </Button>
-                </div>
+                </>
               )}
+              </div>
             </li>
           ))}
         </ul>

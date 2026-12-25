@@ -66,6 +66,28 @@ public class TeamLeadLookup {
         return toUuidSet(rows);
     }
 
+    /** Active members of one team on the tenant-local day. */
+    public Set<UUID> memberIds(UUID tenantId, UUID teamId) {
+        if (tenantId == null || teamId == null) {
+            return Set.of();
+        }
+        LocalDate today = tenantToday(tenantId);
+        List<?> rows = entityManager.createNativeQuery("""
+                SELECT DISTINCT m.employee_id
+                  FROM vrmhr_org.org_team_members m
+                 WHERE m.tenant_id = ?1
+                   AND m.team_id = ?2
+                   AND m.is_deleted = FALSE
+                   AND m.effective_from <= ?3
+                   AND (m.effective_to IS NULL OR m.effective_to >= ?3)
+                """)
+                .setParameter(1, tenantId)
+                .setParameter(2, teamId)
+                .setParameter(3, today)
+                .getResultList();
+        return toUuidSet(rows);
+    }
+
     /** True when the lead employee leads an active team that has the member. */
     public boolean isLeadOf(UUID tenantId, UUID leadEmployeeId, UUID memberEmployeeId) {
         if (tenantId == null || leadEmployeeId == null || memberEmployeeId == null

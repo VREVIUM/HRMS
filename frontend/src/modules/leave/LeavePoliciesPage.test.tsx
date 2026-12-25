@@ -69,6 +69,7 @@ const policy: LeavePolicy = {
   allowsNegativeBalance: false,
   requiresManagerApproval: true,
   requiresHrFinalApproval: false,
+  sandwichRuleEnabled: false,
   applicableWorkLocationId: null,
   effectiveFrom: '2026-01-01',
   effectiveTo: null,
@@ -149,13 +150,36 @@ describe('LeavePoliciesPage', () => {
         allowsNegativeBalance: false,
         requiresManagerApproval: true,
         requiresHrFinalApproval: false,
+        sandwichRuleEnabled: false,
         applicableWorkLocationId: null,
+        applicableEmployeeCategoryId: null,
+        applicableEstablishmentTypeId: null,
+        applicableState: null,
         effectiveFrom: '2026-01-01',
         effectiveTo: null,
         active: true,
       })
     )
     expect(await screen.findByText('Leave policy created.')).toBeInTheDocument()
+  })
+
+  it('submits the sandwich rule flag when enabled', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    await screen.findByText('Casual Leave')
+    await user.selectOptions(screen.getByLabelText('Leave type'), 'type-1')
+    await user.type(screen.getByLabelText('Annual entitlement (days)'), '12')
+    await user.type(screen.getByLabelText('Effective from'), '2026-01-01')
+    await user.click(screen.getByLabelText(/Apply sandwich rule/))
+    await user.click(screen.getByRole('button', { name: 'Create leave policy' }))
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        '/leave/policies',
+        expect.objectContaining({ sandwichRuleEnabled: true })
+      )
+    )
   })
 
   it('requires a maximum carry-forward when carry-forward is enabled', async () => {

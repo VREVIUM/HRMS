@@ -122,6 +122,70 @@ export interface CompanyAttendanceSummary {
   late: number
 }
 
+export interface MusterDay {
+  date: string
+  status: AttendanceStatus
+  locked: boolean
+  marked: boolean
+  checkInAt: string | null
+  checkOutAt: string | null
+  workedMinutes: number | null
+  lateMinutes: number
+  earlyDepartureMinutes: number
+}
+
+export interface MusterTotals {
+  totalDays: number
+  expectedWorkingDays: number
+  presentDays: number
+  workFromHomeDays: number
+  halfDays: number
+  absentDays: number
+  onLeaveDays: number
+  holidayDays: number
+  weeklyOffDays: number
+  notMarkedDays: number
+  lateCount: number
+  totalWorkedMinutes: number
+}
+
+export interface MusterEmployeeRow {
+  employeeId: string
+  employeeCode: string | null
+  employeeName: string | null
+  departmentId: string | null
+  departmentName: string | null
+  workLocationId: string | null
+  workLocationName: string | null
+  days: MusterDay[]
+  totals: MusterTotals
+}
+
+export interface AttendanceMusterResponse {
+  from: string
+  to: string
+  dates: string[]
+  periodLocked: boolean
+  content: MusterEmployeeRow[]
+  page: number
+  size: number
+  totalElements: number
+  totalPages: number
+}
+
+export interface MusterParams {
+  from?: string
+  to?: string
+  branchId?: string
+  departmentId?: string
+  workLocationId?: string
+  shiftId?: string
+  status?: string
+  q?: string
+  page?: number
+  size?: number
+}
+
 export interface AttendanceListParams {
   page: number
   size: number
@@ -201,22 +265,49 @@ export interface AttendancePolicyRequest {
   description?: string | null
 }
 
+export type AttendanceHolidayType = 'PUBLIC' | 'OPTIONAL' | 'RESTRICTED'
+
+export interface OptionalHolidayItem {
+  holidayId: string
+  holidayDate: string
+  holidayName: string
+  holidayType: AttendanceHolidayType
+  selected: boolean
+}
+
+export interface OptionalHolidayListResponse {
+  limit: number
+  used: number
+  holidays: OptionalHolidayItem[]
+}
+
 export interface AttendanceHoliday {
   holidayId: string
   holidayDate: string
   holidayName: string
   applicableWorkLocationId: string | null
   applicableWorkLocationName: string | null
-  description: string | null
+  applicableBranchId: string | null
+  applicableBranchName: string | null
+  applicableStateId: string | null
+  applicableState: string | null
+  applicableEstablishmentTypeId: string | null
+  applicableEstablishmentTypeName: string | null
+    description: string | null
+  holidayType: AttendanceHolidayType
   createdAt: string
   updatedAt: string
 }
-
 export interface AttendanceHolidayRequest {
   holidayDate: string
   holidayName: string
   applicableWorkLocationId?: string | null
+  applicableBranchId?: string | null
+  applicableStateId?: string | null
+  applicableState?: string | null
+  applicableEstablishmentTypeId?: string | null
   description?: string | null
+  holidayType?: AttendanceHolidayType
 }
 
 export type RegularizationStatus =

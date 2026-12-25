@@ -57,6 +57,18 @@ public class LoggingEmailService implements EmailService {
     }
 
     @Override
+    public void sendMfaChangedEmail(String toEmail, String event) {
+        emailLinkLog.info("[MFA_CHANGED] event={} notice queued", event);
+        captureService.record(toEmail, "MFA_" + event, null, null);
+    }
+
+    @Override
+    public void sendPasswordChangedEmail(TenantUser user) {
+        emailLinkLog.info("[PASSWORD_CHANGED] notice queued");
+        captureService.record(user.getEmail(), "PASSWORD_CHANGED", null, null);
+    }
+
+    @Override
     public void sendWorkflowEmail(
             java.util.UUID tenantId,
             String toEmail,

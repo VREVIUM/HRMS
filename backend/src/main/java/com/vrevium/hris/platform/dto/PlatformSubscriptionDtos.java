@@ -109,6 +109,25 @@ public final class PlatformSubscriptionDtos {
             List<UsageResponse> usage) {
     }
 
+    public record PlanChangeRequest(
+            @NotBlank @Size(max = 40) String planCode,
+            @Size(max = 500) String reason) {
+    }
+
+    public record SubscriptionHistoryResponse(
+            UUID historyId,
+            UUID tenantId,
+            UUID subscriptionId,
+            String fromPlanCode,
+            String fromStatus,
+            String toPlanCode,
+            String toStatus,
+            String reason,
+            LocalDate effectiveDate,
+            UUID changedBy,
+            Instant createdAt) {
+    }
+
     public record AssignSubscriptionRequest(
             @NotBlank @Size(max = 40) String planCode,
             @Pattern(regexp = "^(TRIAL|ACTIVE|PAST_DUE|CANCELLED)$", message = "Unsupported subscription status")

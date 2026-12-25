@@ -10,6 +10,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -76,6 +78,7 @@ public class StartupConfigValidator {
 
             assertProfileMatchesHardening(environment);
             assertEmailVerificationPolicy(environment);
+            assertStorageRoot(environment);
         };
     }
 
@@ -104,6 +107,41 @@ public class StartupConfigValidator {
             log.info("Email verification required: {} (non-prod profile; set EMAIL_VERIFICATION_REQUIRED to override)",
                     verificationRequired);
         }
+    }
+
+    /**
+     * Production must use a durable storage root. The default storage folder
+     * lives under the system temp directory, which is lost on reboot or host
+     * replacement; fail startup instead of silently accepting that risk.
+     */
+    static void assertStorageRoot(Environment environment) {
+        boolean prodProfile = Arrays.asList(environment.getActiveProfiles())
+                .contains(PROD_PROFILE);
+        if (!prodProfile) {
+            return;
+        }
+        String configured = environment.getProperty("APP_STORAGE_ROOT");
+        if (!StringUtils.hasText(configured)) {
+            configured = environment.getProperty("app.storage.root");
+        }
+        if (!StringUtils.hasText(configured)) {
+            throw new IllegalStateException(
+                    "APP_STORAGE_ROOT must be set to a persistent directory in the 'prod' profile; "
+                            + "the default temporary storage folder is not allowed in production.");
+        }
+        String trimmed = configured.trim();
+        Path root = Paths.get(trimmed).toAbsolutePath().normalize();
+        Path tempRoot = Paths.get(System.getProperty("java.io.tmpdir"))
+                .toAbsolutePath().normalize();
+        String portable = trimmed.replace('\\', '/');
+        if (root.startsWith(tempRoot)
+                || portable.equals("/tmp")
+                || portable.startsWith("/tmp/")) {
+            throw new IllegalStateException(
+                    "APP_STORAGE_ROOT must not be inside the system temporary directory "
+                            + "('" + tempRoot + "') in the 'prod' profile; set a persistent path.");
+        }
+        log.info("Stored-file root: {} (prod profile)", root);
     }
 
     /**

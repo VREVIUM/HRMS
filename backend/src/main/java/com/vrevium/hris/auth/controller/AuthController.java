@@ -1,9 +1,18 @@
 package com.vrevium.hris.auth.controller;
 
+import com.vrevium.hris.auth.dto.AdminMfaResetRequest;
+import com.vrevium.hris.auth.dto.AuthSessionResponse;
+import com.vrevium.hris.auth.dto.ChangePasswordRequest;
 import com.vrevium.hris.auth.dto.ForgotPasswordRequest;
 import com.vrevium.hris.auth.dto.LoginRequest;
 import com.vrevium.hris.auth.dto.LoginResponse;
 import com.vrevium.hris.auth.dto.MeResponse;
+import com.vrevium.hris.auth.dto.MfaChallengeRequest;
+import com.vrevium.hris.auth.dto.MfaDisableRequest;
+import com.vrevium.hris.auth.dto.MfaEnrollResponse;
+import com.vrevium.hris.auth.dto.MfaStatusResponse;
+import com.vrevium.hris.auth.dto.MfaVerifyRequest;
+import com.vrevium.hris.auth.dto.MfaVerifyResponse;
 import com.vrevium.hris.auth.dto.OnboardingRequest;
 import com.vrevium.hris.auth.dto.RefreshResponse;
 import com.vrevium.hris.auth.dto.ResendVerificationRequest;
@@ -12,6 +21,7 @@ import com.vrevium.hris.auth.dto.UnlockAccountRequest;
 import com.vrevium.hris.auth.dto.VerifyEmailRequest;
 import com.vrevium.hris.auth.exception.InvalidRefreshTokenException;
 import com.vrevium.hris.auth.service.AuthService;
+import com.vrevium.hris.auth.service.MfaService;
 import com.vrevium.hris.config.JwtProperties;
 import com.vrevium.hris.security.AuthenticatedUser;
 import jakarta.servlet.http.HttpServletRequest;
@@ -24,7 +34,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -32,6 +44,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Duration;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -41,14 +54,17 @@ public class AuthController {
     private static final String REFRESH_COOKIE_PATH = "/api/v1/auth";
 
     private final AuthService authService;
+    private final MfaService mfaService;
     private final JwtProperties jwtProperties;
     private final boolean secureCookie;
 
     public AuthController(
             AuthService authService,
+            MfaService mfaService,
             JwtProperties jwtProperties,
             @Value("${app.auth.refresh-cookie-secure:false}") boolean secureCookie) {
         this.authService = authService;
+        this.mfaService = mfaService;
         this.jwtProperties = jwtProperties;
         this.secureCookie = secureCookie;
     }
@@ -63,6 +79,56 @@ public class AuthController {
             builder.header(HttpHeaders.SET_COOKIE, refreshCookie(result.rawRefreshToken()).toString());
         }
         return builder.body(result.response());
+    }
+
+    @PostMapping("/mfa/challenge")
+    public ResponseEntity<LoginResponse> mfaChallenge(
+            @Valid @RequestBody MfaChallengeRequest request,
+            HttpServletRequest httpRequest) {
+        AuthService.LoginResult result = authService.completeMfaLogin(request, httpRequest);
+        ResponseEntity.BodyBuilder builder = ResponseEntity.ok();
+        if (result.rawRefreshToken() != null) {
+            builder.header(HttpHeaders.SET_COOKIE, refreshCookie(result.rawRefreshToken()).toString());
+        }
+        return builder.body(result.response());
+    }
+
+    @PostMapping("/mfa/enroll")
+    @PreAuthorize("hasAuthority('MFA_MANAGE') or hasRole('PLATFORM_ADMIN')")
+    public MfaEnrollResponse mfaEnroll(@AuthenticationPrincipal AuthenticatedUser principal) {
+        return mfaService.enroll(principal);
+    }
+
+    @PostMapping("/mfa/verify")
+    @PreAuthorize("hasAuthority('MFA_MANAGE') or hasRole('PLATFORM_ADMIN')")
+    public MfaVerifyResponse mfaVerify(
+            @Valid @RequestBody MfaVerifyRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return mfaService.verifyEnrollment(principal, request.code());
+    }
+
+    @GetMapping("/mfa/status")
+    @PreAuthorize("hasAuthority('MFA_MANAGE') or hasRole('PLATFORM_ADMIN')")
+    public MfaStatusResponse mfaStatus(@AuthenticationPrincipal AuthenticatedUser principal) {
+        return mfaService.status(principal);
+    }
+
+    @PostMapping("/mfa/disable")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAuthority('MFA_MANAGE') or hasRole('PLATFORM_ADMIN')")
+    public void mfaDisable(
+            @Valid @RequestBody MfaDisableRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        mfaService.disable(principal, request.code());
+    }
+
+    @PostMapping("/mfa/admin-reset")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAuthority('TENANT_USER_MANAGE')")
+    public void mfaAdminReset(
+            @Valid @RequestBody AdminMfaResetRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        mfaService.resetByAdmin(request.email(), principal);
     }
 
     @PostMapping("/refresh")
@@ -86,9 +152,50 @@ public class AuthController {
                 .build();
     }
 
+    @PostMapping("/change-password")
+    public ResponseEntity<Void> changePassword(
+            @Valid @RequestBody ChangePasswordRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            HttpServletRequest httpRequest) {
+        AuthService.ChangePasswordResult result =
+                authService.changeOwnPassword(request, principal, httpRequest);
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE,
+                        refreshCookie(result.rawRefreshToken()).toString())
+                .build();
+    }
+
     @GetMapping("/me")
     public MeResponse me(@AuthenticationPrincipal AuthenticatedUser principal) {
         return authService.me(principal);
+    }
+
+    @GetMapping("/sessions")
+    @PreAuthorize("isAuthenticated()")
+    public List<AuthSessionResponse> sessions(
+            @CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return authService.listSessions(principal, refreshToken);
+    }
+
+    @DeleteMapping("/sessions/{sessionId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("isAuthenticated()")
+    public void revokeSession(
+            @PathVariable java.util.UUID sessionId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        authService.revokeSession(sessionId, principal);
+    }
+
+    @PostMapping("/sessions/revoke-all")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<Void> revokeAllSessions(
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            HttpServletRequest httpRequest) {
+        String rawRefreshToken = authService.revokeAllSessions(principal, httpRequest);
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, refreshCookie(rawRefreshToken).toString())
+                .build();
     }
 
     @PostMapping("/verify-email")

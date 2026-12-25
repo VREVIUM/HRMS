@@ -24,9 +24,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /**
- * Small per-IP, in-memory fixed-window limiter for the three public auth
- * endpoints (D-61). Single-node only; a distributed limiter is a post-1.0
- * item.
+ * Small per-IP, in-memory fixed-window limiter for all authentication POST
+ * endpoints (D-61, GAP-M1-06). Single-node only; a distributed limiter is a
+ * post-1.0 item.
  *
  * <p>The client address is always the socket peer address
  * ({@link HttpServletRequest#getRemoteAddr()}). {@code X-Forwarded-For} is
@@ -38,10 +38,19 @@ import java.util.stream.Collectors;
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)
 public class RateLimitFilter extends OncePerRequestFilter {
 
-    private static final Map<String, Limit> LIMITS = Map.of(
-            "/api/v1/auth/login", new Limit(10, Duration.ofSeconds(60)),
-            "/api/v1/auth/forgot-password", new Limit(5, Duration.ofSeconds(300)),
-            "/api/v1/auth/register", new Limit(3, Duration.ofSeconds(3600)));
+    private static final Map<String, Limit> LIMITS = Map.ofEntries(
+            Map.entry("/api/v1/auth/login", new Limit(10, Duration.ofSeconds(60))),
+            Map.entry("/api/v1/auth/mfa/challenge", new Limit(10, Duration.ofSeconds(60))),
+            Map.entry("/api/v1/auth/forgot-password", new Limit(5, Duration.ofSeconds(300))),
+            Map.entry("/api/v1/auth/register", new Limit(3, Duration.ofSeconds(3600))),
+            Map.entry("/api/v1/auth/reset-password", new Limit(5, Duration.ofSeconds(900))),
+            Map.entry("/api/v1/auth/verify-email", new Limit(10, Duration.ofSeconds(60))),
+            Map.entry("/api/v1/auth/resend-verification", new Limit(2, Duration.ofSeconds(300))),
+            Map.entry("/api/v1/auth/unlock", new Limit(10, Duration.ofSeconds(60))),
+            Map.entry("/api/v1/auth/refresh", new Limit(60, Duration.ofSeconds(60))),
+            Map.entry("/api/v1/auth/onboarding", new Limit(10, Duration.ofSeconds(60))),
+            Map.entry("/api/v1/auth/change-password", new Limit(5, Duration.ofSeconds(900))),
+            Map.entry("/api/v1/auth/logout", new Limit(30, Duration.ofSeconds(60))));
 
     private final boolean enabled;
     private final Set<String> trustedProxies;

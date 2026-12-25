@@ -196,7 +196,8 @@ class AuthFlowIT extends AbstractPostgresIT {
                 UUID.randomUUID(),
                 "expired@example.com",
                 List.of("TENANT_ADMIN"),
-                List.of("AUTH_LOGIN"));
+                List.of("AUTH_LOGIN"),
+                0L);
 
         ResponseEntity<Map<String, Object>> expired = getMe(expiredToken, null);
         assertThat(expired.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
@@ -603,6 +604,73 @@ class AuthFlowIT extends AbstractPostgresIT {
                     return null;
                 }))
                 .satisfies(this::assertRlsViolation);
+    }
+
+    @Test
+    void changeOwnPasswordRevokesOtherSessionsAndAudits() {
+        Registered tenant = register("change-password");
+        ResponseEntity<LoginResponse> login = login(tenant.email(), PASSWORD);
+        assertThat(login.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String token = login.getBody().accessToken();
+        String oldRefreshCookie = refreshCookie(login);
+
+        ResponseEntity<Map<String, Object>> wrong = exchangeMapWithToken(
+                "/api/v1/auth/change-password",
+                HttpMethod.POST,
+                Map.of("currentPassword", "WrongPass#2026",
+                        "newPassword", NEW_PASSWORD),
+                token);
+        assertThat(wrong.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(wrong.getBody()).containsEntry("code", "INVALID_CURRENT_PASSWORD");
+
+        ResponseEntity<Map<String, Object>> weak = exchangeMapWithToken(
+                "/api/v1/auth/change-password",
+                HttpMethod.POST,
+                Map.of("currentPassword", PASSWORD,
+                        "newPassword", "weakpassword"),
+                token);
+        assertThat(weak.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(weak.getBody()).containsEntry("code", "WEAK_PASSWORD");
+
+        ResponseEntity<Void> changed = restTemplate.exchange(
+                "/api/v1/auth/change-password",
+                HttpMethod.POST,
+                new HttpEntity<>(
+                        Map.of("currentPassword", PASSWORD,
+                                "newPassword", NEW_PASSWORD),
+                        headers(token, null)),
+                Void.class);
+        assertThat(changed.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        String newRefreshCookie = refreshCookie(changed);
+        assertThat(newRefreshCookie).isNotBlank().isNotEqualTo(oldRefreshCookie);
+
+        assertThat(refresh(newRefreshCookie).getStatusCode()).isEqualTo(HttpStatus.OK);
+        // Reusing the revoked pre-change token now fails and revokes all
+        // tokens for the account, as for any rotated token reuse.
+        assertThat(refresh(oldRefreshCookie).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(login(tenant.email(), PASSWORD).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(login(tenant.email(), NEW_PASSWORD).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
+        assertThat(owner.queryForObject(
+                "SELECT COUNT(*) FROM vrmhr_audit.audit_events "
+                        + "WHERE tenant_id = ? AND action = 'AUTH_PASSWORD_CHANGED'",
+                Integer.class, tenant.tenantId())).isEqualTo(1);
+        assertThat(emailCaptureService.find(tenant.email()).stream()
+                .anyMatch(captured -> "PASSWORD_CHANGED".equals(captured.type()))).isTrue();
+    }
+
+    private ResponseEntity<Map<String, Object>> exchangeMapWithToken(
+            String path, HttpMethod method, Object body, String token) {
+        return restTemplate.exchange(
+                path,
+                method,
+                new HttpEntity<>(body, headers(token, null)),
+                new ParameterizedTypeReference<>() {
+                });
     }
 
     private Registered register(String prefix) {

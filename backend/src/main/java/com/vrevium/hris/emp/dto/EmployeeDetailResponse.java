@@ -3,6 +3,7 @@ package com.vrevium.hris.emp.dto;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -50,6 +51,10 @@ public record EmployeeDetailResponse(
         LocalDate confirmationDate,
         boolean active,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        UUID employeeCategoryId,
+        String employeeCategoryCode,
+        String employeeCategoryName,
+        Map<String, String> customFields
 ) {
 }

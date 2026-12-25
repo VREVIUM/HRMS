@@ -88,6 +88,15 @@ public class LeaveBalanceController {
         return balanceService.initialize(request.year(), principal);
     }
 
+    @PostMapping("/{employeeId}/comp-off")
+    @PreAuthorize("hasAuthority('LEAVE_BALANCE_ADJUST')")
+    public LeaveBalanceResponse adjustCompOff(
+            @PathVariable UUID employeeId,
+            @Valid @RequestBody com.vrevium.hris.lev.dto.CompOffAdjustRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return balanceService.adjustCompOff(employeeId, request, principal);
+    }
+
     @PostMapping("/{leaveBalanceId}/adjust")
     @PreAuthorize("hasAuthority('LEAVE_BALANCE_ADJUST')")
     public LeaveBalanceResponse adjust(

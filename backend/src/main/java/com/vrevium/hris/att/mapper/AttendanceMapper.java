@@ -88,14 +88,24 @@ public final class AttendanceMapper {
     }
 
     public static AttendanceHolidayResponse toResponse(
-            AttendanceHoliday holiday, String workLocationName) {
+            AttendanceHoliday holiday,
+            String workLocationName,
+            String branchName,
+            String establishmentTypeName) {
         return new AttendanceHolidayResponse(
                 holiday.getHolidayId(),
                 holiday.getHolidayDate(),
                 holiday.getHolidayName(),
                 holiday.getApplicableWorkLocationId(),
                 workLocationName,
+                holiday.getApplicableBranchId(),
+                branchName,
+                holiday.getApplicableStateId(),
+                holiday.getApplicableState(),
+                holiday.getApplicableEstablishmentTypeId(),
+                establishmentTypeName,
                 holiday.getDescription(),
+                holiday.getHolidayType(),
                 holiday.getCreatedAt(),
                 holiday.getUpdatedAt());
     }

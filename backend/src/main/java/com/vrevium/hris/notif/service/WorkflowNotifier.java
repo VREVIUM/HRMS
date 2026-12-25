@@ -41,14 +41,17 @@ public class WorkflowNotifier {
     private final EntityManager entityManager;
     private final NotificationTemplateResolver templateResolver;
     private final EmailService emailService;
+    private final NotificationPreferencesService preferencesService;
 
     public WorkflowNotifier(
             EntityManager entityManager,
             NotificationTemplateResolver templateResolver,
-            EmailService emailService) {
+            EmailService emailService,
+            NotificationPreferencesService preferencesService) {
         this.entityManager = entityManager;
         this.templateResolver = templateResolver;
         this.emailService = emailService;
+        this.preferencesService = preferencesService;
     }
 
     /** Notify a single employee (by employee id) if the employee has a login. */
@@ -165,15 +168,19 @@ public class WorkflowNotifier {
             values.putIfAbsent("recipientName", user.displayName());
             values.putIfAbsent("employeeName", user.displayName());
 
-            templateResolver.resolve(tenantId, templateCode, "IN_APP", "en", values)
-                    .ifPresent(rendered -> insertInbox(
-                            tenantId, userId, templateCode, rendered.subject(), rendered.body(),
-                            entityType, entityId, actionUrl));
+            if (preferencesService.isEnabled(tenantId, userId, templateCode, "IN_APP")) {
+                templateResolver.resolve(tenantId, templateCode, "IN_APP", "en", values)
+                        .ifPresent(rendered -> insertInbox(
+                                tenantId, userId, templateCode, rendered.subject(), rendered.body(),
+                                entityType, entityId, actionUrl));
+            }
 
-            templateResolver.resolve(tenantId, templateCode, "EMAIL", "en", values)
-                    .ifPresent(rendered -> insertAndSendEmail(
-                            tenantId, userId, user.email(), templateCode, rendered.subject(),
-                            rendered.body(), entityType, entityId));
+            if (preferencesService.isEnabled(tenantId, userId, templateCode, "EMAIL")) {
+                templateResolver.resolve(tenantId, templateCode, "EMAIL", "en", values)
+                        .ifPresent(rendered -> insertAndSendEmail(
+                                tenantId, userId, user.email(), templateCode, rendered.subject(),
+                                rendered.body(), entityType, entityId));
+            }
         }
     }
 

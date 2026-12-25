@@ -89,7 +89,7 @@ export function WelcomeBanner({
               {formatTenantClock(now, timezone)}
             </span>
           </div>
-          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-muted">
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-secondary">
             <span className="inline-flex items-center gap-1.5 font-medium text-text-secondary">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
               Tenant: {tenantLabel}

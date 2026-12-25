@@ -77,6 +77,26 @@ class AuditAccessGuardIT extends Phase9ITSupport {
     }
 
     @Test
+    void platformAdminExportsPlatformAuditCsvAndTenantAdminIsDenied() {
+        Session platform = platformSession();
+        org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+        headers.setBearerAuth(platform.token());
+        ResponseEntity<String> csv = restTemplate.exchange(
+                "/api/v1/platform/audit/events/export", HttpMethod.GET,
+                new org.springframework.http.HttpEntity<>(headers), String.class);
+        assertThat(csv.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(csv.getHeaders().getContentType().toString()).contains("text/csv");
+        assertThat(csv.getBody()).contains("auditId,occurredAt");
+        assertThat(csv.getBody()).doesNotContain("EMPLOYEE_CREATED");
+        assertThat(platformAuditEvents(platform).get("content").valueStream().anyMatch(event ->
+                "AUDIT_EXPORTED".equals(event.get("action").asString()))).isTrue();
+
+        Session admin = registerAndLogin("audit-platform-export-denied");
+        assertThat(exchange(HttpMethod.GET, "/api/v1/platform/audit/events/export",
+                null, admin.token()).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
     void unauthenticatedRequestIsRejected() {
         ResponseEntity<JsonNode> response = exchange(
                 HttpMethod.GET, "/api/v1/audit/events", null, null);

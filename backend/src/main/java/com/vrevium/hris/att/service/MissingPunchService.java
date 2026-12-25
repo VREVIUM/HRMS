@@ -12,6 +12,7 @@ import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.emp.entity.Employee;
 import com.vrevium.hris.emp.repository.EmployeeRepository;
 import com.vrevium.hris.exception.BusinessException;
+import com.vrevium.hris.notif.service.WorkflowNotifier;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.http.HttpStatus;
@@ -34,6 +35,7 @@ public class MissingPunchService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final AuditService auditService;
+    private final WorkflowNotifier workflowNotifier;
 
     public MissingPunchService(
             MissingPunchRepository missingPunchRepository,
@@ -41,13 +43,15 @@ public class MissingPunchService {
             EmployeeRepository employeeRepository,
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
-            AuditService auditService) {
+            AuditService auditService,
+            WorkflowNotifier workflowNotifier) {
         this.missingPunchRepository = missingPunchRepository;
         this.regularizationRepository = regularizationRepository;
         this.employeeRepository = employeeRepository;
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
         this.auditService = auditService;
+        this.workflowNotifier = workflowNotifier;
     }
 
     public List<MissingPunchResponse> list(
@@ -120,6 +124,17 @@ public class MissingPunchService {
                             regularization.getRegularizationRequestId()));
             Employee employee = employeeRepository.findActiveById(saved.getEmployeeId())
                     .orElse(null);
+            String employeeName = employeeName(employee);
+            workflowNotifier.notifyEmployeeManagerHr(
+                    tenantId,
+                    saved.getEmployeeId(),
+                    "MISSING_PUNCH_RESOLVED",
+                    "MISSING_PUNCH",
+                    saved.getMissingPunchId(),
+                    "/attendance/missing-punches",
+                    Map.of(
+                            "employeeName", employeeName == null ? "" : employeeName,
+                            "date", saved.getAttendanceDate().toString()));
             return toResponse(saved, employee);
         });
     }

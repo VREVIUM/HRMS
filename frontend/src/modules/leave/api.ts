@@ -10,11 +10,14 @@ import type {
   LeaveWorkflowStageRequest,
   MaternityPaternityPolicy,
   MaternityPaternityPolicyRequest,
+  CompOffAdjustRequest,
   LeaveBalance,
   LeaveBalanceAdjustRequest,
   LeaveBalanceInitializeResponse,
   LeaveBalanceListParams,
   LeaveCancelRequest,
+  LeaveDelegation,
+  LeaveDelegationRequest,
   LeaveLedgerEntry,
   LeaveListParams,
   LeavePolicy,
@@ -146,6 +149,36 @@ export async function cancelLeave(
   return response.data
 }
 
+export async function cancelApprovedLeave(
+  requestId: string,
+  payload: LeaveCancelRequest
+): Promise<LeaveRequestDetail> {
+  const response = await api.post<LeaveRequestDetail>(
+    `/leave/requests/${requestId}/cancel-approved`,
+    payload
+  )
+  return response.data
+}
+
+export async function fetchLeaveDelegations(): Promise<LeaveDelegation[]> {
+  const response = await api.get<LeaveDelegation[]>('/leave/delegations')
+  return response.data
+}
+
+export async function createLeaveDelegation(
+  payload: LeaveDelegationRequest
+): Promise<LeaveDelegation> {
+  const response = await api.post<LeaveDelegation>('/leave/delegations', payload)
+  return response.data
+}
+
+export async function revokeLeaveDelegation(
+  delegationId: string
+): Promise<LeaveDelegation> {
+  const response = await api.delete<LeaveDelegation>(`/leave/delegations/${delegationId}`)
+  return response.data
+}
+
 export async function fetchMyLeaveBalances(year: number): Promise<LeaveBalance[]> {
   const response = await api.get<LeaveBalance[]>('/leave/balances/me', {
     params: { year },
@@ -192,6 +225,17 @@ export async function adjustLeaveBalance(
 ): Promise<LeaveBalance> {
   const response = await api.post<LeaveBalance>(
     `/leave/balances/${leaveBalanceId}/adjust`,
+    payload
+  )
+  return response.data
+}
+
+export async function adjustCompOff(
+  employeeId: string,
+  payload: CompOffAdjustRequest
+): Promise<LeaveBalance> {
+  const response = await api.post<LeaveBalance>(
+    `/leave/balances/${employeeId}/comp-off`,
     payload
   )
   return response.data

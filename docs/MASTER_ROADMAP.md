@@ -11,10 +11,10 @@ closure status and the ordered fix plan live in
 
 | Field | Value |
 |---|---|
-| Branch | `stabilize/2026-12-17` |
+| Branch | `fix/gap-remediation` |
 | Latest product phase | Phase 16 — Tenant admin auto-provisioning and RBAC UI |
-| Stabilization | S0–S4 delivered locally; PA-13 and PA-15 deferred for owner decision |
-| Migrations | V1–V83 |
+| Stabilization | S0–S4 delivered locally; PA-13 closed by Spring Boot 4.2.1 upgrade; PA-15 owner secret actions deferred (GAP-M12-03) |
+| Migrations | V1–V127 |
 | Standard gate | `mvn test`, `tsc -b`, `lint`, `npm test`, `npm run build`, OpenAPI contract, Playwright clean volume |
 | Scheduler | `SCHEDULER_ENABLED=false` by default (D-64); staging scheduler run not yet verified |
 
@@ -40,7 +40,8 @@ closure status and the ordered fix plan live in
 | 15 | Finalization & CI Hardening | V75–V77 | Delivered | Notification overrides, branch/location geography, code-set labels, statutory provisioning check, Playwright CI workflow |
 | 16 | Admin Auto-Provisioning & RBAC UI | V78 | Verified | Admin employee provisioned at registration, read-only roles/permissions API and page, tenant admin permission parity |
 | After 16 | Demo tenant and gap fixes | V79–V81 | See audit | 25-employee demo tenant, global unique login email, audited leave-approval override |
-| Stabilization | S0–S4 | V82–V83 | Complete locally; PA-13/PA-15 deferred | Credential removal/bootstrap, demo seeding opt-in, trusted-proxy rate limiting, leave stage/override enforcement, attendance/demo correctness, persona journeys, docs/chunks/date picker |
+| Stabilization | S0–S4 | V82–V83 | Complete locally; PA-15 deferred | Credential removal/bootstrap, demo seeding opt-in, trusted-proxy rate limiting, leave stage/override enforcement, attendance/demo correctness, persona journeys, docs/chunks/date picker |
+| Gap remediation | P0/P1 complete; M12-03/M12-04 blocked; approved P2 scope complete | V84–V127 | Complete except deferred/blocked | Truthful 1.0 surfaces, MFA, audit retention permission, tenant session epoch, privacy notice/export/erasure/retention/breach register, labour-code config, holiday scope, MFA audit-action restore, bulk employee import, workflow notification coverage, shift auto-end on termination, muster roll, safe CSV/XLSX export helper and standard reports hub, document file storage/expiry alerts, audit-retention exemptions, platform plan changes, feature retirement, tenant offboarding, leave sandwich rule/delegation/approved cancellation/escalation job and storage/backup/export hardening, change own password, custom fields, shift roster with bulk assignment and unified pending approvals inbox, onboarding checklist, profile change requests, letter templates/PDF acknowledgement, PWA shell and axe accessibility gate; see `audit/GAP_AUDIT_AND_FIX_PLAN.md` §9 |
 
 ## Decisions
 
@@ -53,20 +54,20 @@ in [`MASTER_DEVELOPMENT.md`](MASTER_DEVELOPMENT.md).
 
 ## Deferred / Owner Actions
 
-- **PA-13 — Spring Boot line:** current line is 3.4.2 (OSS support ended
-  2025-12-31). Owner must choose target line (4.1 or 4.2) and timing; the
-  upgrade must run on its own branch with the full standard gate.
-- **PA-15 — owner secret/data actions:** rotate credentials previously present
-  in `.env`, move database dumps (`backups/`) outside the project folder, delete
-  `tmp/`, and share code with `git archive` or git. The tracked tree contains no
-  `.env`, dumps, or `tmp/`.
-- **Staging scheduler run:** start a staging backend with
-  `SCHEDULER_ENABLED=true` and confirm each of the six jobs runs and records
-  health; local integration tests pass.
+- **PA-13 — Spring Boot line:** closed by GAP-M12-01; backend is on Spring Boot
+  4.2.1 (see `MASTER_DEVELOPMENT.md` and `CHANGELOG.md`).
+- **PA-15 — owner secret/data actions (GAP-M12-03, BLOCKED):** rotate
+  credentials previously present in `.env`, move database dumps (`backups/`)
+  outside the project folder, delete `tmp/`, and share code with `git archive`
+  or git. The tracked tree contains no `.env`, dumps, or `tmp/`.
+- **Staging scheduler run (GAP-M12-04, BLOCKED):** start a staging backend with
+  `SCHEDULER_ENABLED=true` and confirm each of the twelve job types runs and
+  records health; local integration tests pass.
 - **Mobile visual review:** Phase 14 screenshots exist in history; new
   stabilization screenshots were not manually reviewed.
-- **PA-13/PA-15 excluded from stabilization:** no code, migration, or cleanup
-  action was taken on them without owner approval.
+- **Remaining gap/owner decisions:** tracked per row in
+  `audit/GAP_AUDIT_AND_FIX_PLAN.md` §9 (deferred owner decisions, excluded
+  class C items and blocked environment actions).
 
 ## Documentation Index
 

@@ -5,7 +5,10 @@ import type {
   AddressRequest,
   Contact,
   ContactRequest,
+  EmployeeBulkUpdateRequest,
+  EmployeeBulkUpdateResponse,
   EmployeeDetail,
+  EmployeeImportJob,
   EmployeeDocument,
   EmployeeDocumentRequest,
   EmployeeHistoryEntry,
@@ -194,6 +197,38 @@ export async function deleteDocument(
   documentId: string
 ): Promise<void> {
   await api.delete(`/employees/${employeeId}/documents/${documentId}`)
+}
+
+export async function uploadDocumentFile(
+  employeeId: string,
+  documentId: string,
+  file: File
+): Promise<import('../../types/employee').EmployeeDocumentFile> {
+  const formData = new FormData()
+  formData.append('file', file)
+  const response = await api.post<import('../../types/employee').EmployeeDocumentFile>(
+    `/employees/${employeeId}/documents/${documentId}/file`,
+    formData
+  )
+  return response.data
+}
+
+export async function downloadDocumentFile(
+  employeeId: string,
+  documentId: string
+): Promise<Blob> {
+  const response = await api.get<Blob>(
+    `/employees/${employeeId}/documents/${documentId}/file`,
+    { responseType: 'blob' }
+  )
+  return response.data
+}
+
+export async function deleteDocumentFile(
+  employeeId: string,
+  documentId: string
+): Promise<void> {
+  await api.delete(`/employees/${employeeId}/documents/${documentId}/file`)
 }
 
 export async function fetchEducation(employeeId: string): Promise<Education[]> {
@@ -411,5 +446,63 @@ export async function updateClearanceItem(
     `/employees/${employeeId}/exit/clearance/${clearanceItemId}`,
     payload
   )
+  return response.data
+}
+
+export async function runEmployeeImport(
+  file: File,
+  mode: 'VALIDATE_ONLY' | 'COMMIT'
+): Promise<EmployeeImportJob> {
+  const formData = new FormData()
+  formData.append('file', file)
+  const response = await api.post<EmployeeImportJob>(
+    `/employees/import?mode=${mode}`,
+    formData,
+    { headers: { 'Content-Type': 'multipart/form-data' } }
+  )
+  return response.data
+}
+
+export async function downloadEmployeeImportTemplate(
+  format: 'csv' | 'xlsx'
+): Promise<Blob> {
+  const response = await api.get<Blob>('/employees/import/template', {
+    params: { format },
+    responseType: 'blob',
+  })
+  return response.data
+}
+
+export async function downloadEmployeeImportErrors(jobId: string): Promise<Blob> {
+  const response = await api.get<Blob>(`/employees/import/${jobId}/errors`, {
+    responseType: 'blob',
+  })
+  return response.data
+}
+
+export async function bulkUpdateEmployees(
+  payload: EmployeeBulkUpdateRequest
+): Promise<EmployeeBulkUpdateResponse> {
+  const response = await api.post<EmployeeBulkUpdateResponse>(
+    '/employees/bulk-update',
+    payload
+  )
+  return response.data
+}
+
+export async function uploadEmployeePhoto(
+  employeeId: string,
+  file: File
+): Promise<{ fileId: string; profilePhotoUrl: string; contentType: string; sizeBytes: number }> {
+  const formData = new FormData()
+  formData.append('file', file)
+  const response = await api.post<{
+    fileId: string
+    profilePhotoUrl: string
+    contentType: string
+    sizeBytes: number
+  }>(`/employees/${employeeId}/photo`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
   return response.data
 }

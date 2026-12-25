@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { useAuth } from '../../auth/AuthContext'
 import { Pagination } from '../../components/Pagination'
 import { DataTable, type Column } from '../../components/ui/DataTable'
 import { PageHeader } from '../../components/ui/PageHeader'
-import { fetchAuditEvents, fetchPlatformAuditEvents } from './api'
+import { downloadAuditEvents, downloadPlatformAuditEvents, fetchAuditEvents, fetchPlatformAuditEvents } from './api'
 import type { AuditEvent, AuditEventPage } from './types'
 
 const PAGE_SIZE = 20
@@ -94,6 +94,15 @@ interface AuditPageProps {
     page: number
     size: number
   }) => Promise<AuditEventPage>
+  exportEvents?: (filters: {
+    action?: string
+    entityType?: string
+    entityId?: string
+    from?: string
+    to?: string
+    page: number
+    size: number
+  }) => Promise<Blob>
   extra?: ReactNode
 }
 
@@ -103,6 +112,7 @@ export function AuditEventsView({
   permissionDenied,
   deniedMessage,
   load,
+  exportEvents,
   extra,
 }: AuditPageProps) {
   const [action, setAction] = useState('')
@@ -117,19 +127,42 @@ export function AuditEventsView({
     to: '',
   })
 
+  const filters = {
+    action: applied.action,
+    entityType: applied.entityType,
+    from: toInstant(applied.from, false),
+    to: toInstant(applied.to, true),
+    page,
+    size: PAGE_SIZE,
+  }
+
   const query = useQuery({
     queryKey: ['audit-events', title, applied, page],
-    queryFn: () =>
-      load({
+    queryFn: () => load(filters),
+    enabled: !permissionDenied,
+    retry: false,
+  })
+
+  const exportMutation = useMutation({
+    mutationFn: () =>
+      exportEvents!({
         action: applied.action,
         entityType: applied.entityType,
         from: toInstant(applied.from, false),
         to: toInstant(applied.to, true),
-        page,
+        page: 0,
         size: PAGE_SIZE,
       }),
-    enabled: !permissionDenied,
-    retry: false,
+    onSuccess: (blob) => {
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = 'audit-events.csv'
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      URL.revokeObjectURL(url)
+    },
   })
 
   if (permissionDenied) {
@@ -195,7 +228,22 @@ export function AuditEventsView({
         >
           Apply filters
         </button>
+        {exportEvents && (
+          <button
+            type="button"
+            disabled={exportMutation.isPending}
+            onClick={() => exportMutation.mutate()}
+            className="rounded-lg border border-border-default px-3 py-2 text-sm font-medium text-text-secondary hover:bg-surface-muted"
+          >
+            {exportMutation.isPending ? 'Exporting...' : 'Export CSV'}
+          </button>
+        )}
       </form>
+      {exportMutation.isError && (
+        <div role="alert" className="rounded-lg bg-red-50 p-4">
+          <p className="text-sm text-red-800">Unable to export the audit log.</p>
+        </div>
+      )}
 
       {query.isLoading && (
         <div className="rounded-lg border border-border-default bg-white p-6 text-text-secondary">
@@ -240,6 +288,7 @@ export function AuditLogPage() {
       permissionDenied={!canRead}
       deniedMessage="You do not have permission to view the audit log."
       load={fetchAuditEvents}
+      exportEvents={downloadAuditEvents}
     />
   )
 }
@@ -257,6 +306,7 @@ export function PlatformAuditPage() {
       permissionDenied={!isPlatformAdmin(user)}
       deniedMessage="Only platform administrators can view platform audit events."
       load={fetchPlatformAuditEvents}
+      exportEvents={downloadPlatformAuditEvents}
     />
   )
 }

@@ -163,9 +163,14 @@ export function LeaveDatePicker({
             : isWeeklyOff
               ? 'Weekly off'
               : ''
+          const visiblePrefix = holidayName
+            ? `${day} Holiday`
+            : isWeeklyOff
+              ? `${day} Weekly off`
+              : `${day}`
           const label = marker
-            ? `${formatLeaveDate(date)} — ${marker}`
-            : formatLeaveDate(date)
+            ? `${visiblePrefix} — ${formatLeaveDate(date)} ${marker}`
+            : `${visiblePrefix} — ${formatLeaveDate(date)}`
           return (
             <button
               key={date}
@@ -184,7 +189,7 @@ export function LeaveDatePicker({
                 isSelected ? 'ring-2 ring-brand-blue' : ''
               } ${date === today ? 'font-bold' : ''}`}
             >
-              <span>{day}</span>
+              <span>{day}</span>{' '}
               {holidayName && <span className="w-full truncate text-[9px]">Holiday</span>}
               {!holidayName && isWeeklyOff && (
                 <span className="w-full truncate text-[9px]">Weekly off</span>

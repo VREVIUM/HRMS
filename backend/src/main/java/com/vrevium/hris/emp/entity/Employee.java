@@ -78,6 +78,9 @@ public class Employee extends BaseTenantEntity {
     @Column(name = "work_location_id")
     private UUID workLocationId;
 
+    @Column(name = "employee_category_id")
+    private UUID employeeCategoryId;
+
     @Column(name = "employment_status", nullable = false, length = 20)
     private String employmentStatus;
 
@@ -193,6 +196,15 @@ public class Employee extends BaseTenantEntity {
         touch(actorId);
     }
 
+    public void assignEmployeeCategory(UUID employeeCategoryId, UUID actorId) {
+        this.employeeCategoryId = employeeCategoryId;
+        touch(actorId);
+    }
+
+    public UUID getEmployeeCategoryId() {
+        return employeeCategoryId;
+    }
+
     public void changeEmploymentStatus(String employmentStatus, UUID actorId) {
         this.employmentStatus = employmentStatus;
         touch(actorId);
@@ -214,6 +226,11 @@ public class Employee extends BaseTenantEntity {
 
     public LocalDate getConfirmationDate() {
         return confirmationDate;
+    }
+
+    public void updateProfilePhotoUrl(String profilePhotoUrl, UUID actorId) {
+        this.profilePhotoUrl = profilePhotoUrl;
+        touch(actorId);
     }
 
     public void linkTenantUser(UUID tenantUserId, UUID actorId) {

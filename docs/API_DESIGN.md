@@ -176,11 +176,25 @@ administration. Access tokens are bearer JWTs. Refresh tokens are opaque
 random values sent only in an httpOnly cookie and are never returned in a JSON
 body.
 
+Tenant access tokens carry a `session_epoch` claim from
+`vrmhr_tenant.tenant_tenants.session_epoch`. `JwtAuthenticationFilter` rejects
+a tenant token with `401 TOKEN_REVOKED` when the tenant is not active or the
+claim no longer matches the current epoch (GAP-M2-01). Suspending or
+reactivating a tenant bumps the epoch, so tokens issued before the change fail
+on their next request. Platform administrator tokens have no `tenant_id` claim
+and are not epoch-checked.
+
 ### Authentication Endpoints
 
 | Method | Path | Authentication | Success |
 |--------|------|----------------|---------|
 | POST | `/api/v1/auth/login` | Public | `200 OK` |
+| POST | `/api/v1/auth/mfa/challenge` | Public (challenge token + code) | `200 OK` |
+| POST | `/api/v1/auth/mfa/enroll` | Bearer token (`MFA_MANAGE`) or `PLATFORM_ADMIN` | `200 OK` |
+| POST | `/api/v1/auth/mfa/verify` | Bearer token (`MFA_MANAGE`) or `PLATFORM_ADMIN` | `200 OK` |
+| GET | `/api/v1/auth/mfa/status` | Bearer token (`MFA_MANAGE`) or `PLATFORM_ADMIN` | `200 OK` |
+| POST | `/api/v1/auth/mfa/disable` | Bearer token (`MFA_MANAGE`) or `PLATFORM_ADMIN` | `204 No Content` |
+| POST | `/api/v1/auth/mfa/admin-reset` | Bearer token (`TENANT_USER_MANAGE`) | `204 No Content` |
 | POST | `/api/v1/auth/refresh` | Refresh cookie | `200 OK` |
 | POST | `/api/v1/auth/logout` | Refresh cookie (optional) | `204 No Content` |
 | GET | `/api/v1/auth/me` | Bearer token | `200 OK` |
@@ -190,8 +204,17 @@ body.
 | POST | `/api/v1/auth/forgot-password` | Public | `202 Accepted` |
 | POST | `/api/v1/auth/reset-password` | Public (token in body) | `204 No Content` |
 
-Public paths are limited to registration, login, refresh, forgot-password,
-reset-password, verify-email, resend-verification, `/api/v1/health`,
+Authentication rate limits (GAP-M1-06) apply per client IP to every auth POST
+path. A blocked request returns `429` with the `RATE_LIMITED` error envelope and
+a `Retry-After` header in seconds: login 10/60 s, forgot-password 5/300 s,
+register 3/3600 s, reset-password 5/900 s, verify-email 10/60 s,
+resend-verification 2/300 s, unlock 10/60 s, refresh 60/60 s, onboarding
+10/60 s, logout 30/60 s, MFA challenge 10/60 s. The existing per-address resend
+cooldown still runs in `AuthService`. Clients show the retry hint from
+`Retry-After`.
+
+Public paths are limited to registration, login, refresh, MFA challenge,
+forgot-password, reset-password, verify-email, resend-verification, `/api/v1/health`,
 `/actuator/health`, and (dev
 only) Actuator info, OpenAPI, Swagger UI, and the email-capture endpoint. All
 other `/api/v1/**` paths require a valid access token.
@@ -217,9 +240,16 @@ Response `200 OK`:
   "email": "admin@acme.example",
   "emailVerified": false,
   "tenantId": "uuid",
-  "roles": ["TENANT_ADMIN"]
+  "roles": ["TENANT_ADMIN"],
+  "mfaRequired": false,
+  "mfaChallengeToken": null
 }
 ```
+
+When the account has a confirmed second factor, login returns `200 OK` with
+`mfaRequired: true`, `accessToken: null`, empty `roles`, no `Set-Cookie` header,
+and a short-lived `mfaChallengeToken` (5 minutes). Complete sign-in with
+`POST /api/v1/auth/mfa/challenge` (see Multi-factor authentication below).
 
 The response also sets the refresh cookie:
 
@@ -241,8 +271,9 @@ only. A successful login resets the failure window.
 
 Auth events are written to the audit log (V90): `AUTH_LOGIN_SUCCESS`,
 `AUTH_LOGIN_FAILED`, `AUTH_LOCKED`, `AUTH_LOGOUT`, `AUTH_PASSWORD_RESET_REQUESTED`,
-`AUTH_PASSWORD_RESET`, `AUTH_EMAIL_VERIFIED`, and
-`AUTH_EMAIL_VERIFICATION_RESENT`. Tenant-user events are tenant-scoped and
+`AUTH_PASSWORD_RESET`, `AUTH_EMAIL_VERIFIED`,
+`AUTH_EMAIL_VERIFICATION_RESENT`, and the MFA events `AUTH_MFA_ENROLLED`,
+`AUTH_MFA_VERIFIED`, `AUTH_MFA_DISABLED`, `AUTH_MFA_RESET` (V99). Tenant-user events are tenant-scoped and
 appear in `GET /audit/events`; events for unknown accounts and platform admins
 are platform-scoped and appear in `GET /platform/audit/events`. Metadata holds
 the reason and a keyed identifier hash, never the readable email address.
@@ -252,6 +283,42 @@ the reason and a keyed identifier hash, never the readable email address.
 | 400 | `VALIDATION_ERROR` | Missing or malformed email/password |
 | 401 | `INVALID_CREDENTIALS` | Unknown account, bad password, inactive user, or suspended tenant |
 | 423 | `ACCOUNT_LOCKED` | Too many failed attempts; retry after the lock expires |
+
+#### Multi-factor authentication (GAP-M1-01)
+
+Optional TOTP (RFC 6238, SHA-1, 6 digits, 30-second period, ±1 step window)
+for tenant administrators, HR administrators (`MFA_MANAGE`, V99) and platform
+administrators (`PLATFORM_ADMIN` role). Secrets are stored encrypted (tenant
+DEK for tenant users, master key for platform users) and recovery codes are
+stored as SHA-256 hashes only. A TOTP time step cannot be replayed.
+
+| Method | Path | Permission | Result |
+|--------|------|------------|--------|
+| POST | `/api/v1/auth/mfa/enroll` | `MFA_MANAGE` or `PLATFORM_ADMIN` | `200` `{secret, otpauthUri, issuer, account}`; `409 MFA_ALREADY_ENABLED` when already confirmed |
+| POST | `/api/v1/auth/mfa/verify` | `MFA_MANAGE` or `PLATFORM_ADMIN` | `200` `{enabled: true, recoveryCodes: [8 single-use codes]}`; confirms enrolment and audits `AUTH_MFA_VERIFIED` |
+| GET | `/api/v1/auth/mfa/status` | `MFA_MANAGE` or `PLATFORM_ADMIN` | `200` `{enabled, pendingEnrollment}` for the caller only |
+| POST | `/api/v1/auth/mfa/disable` | `MFA_MANAGE` or `PLATFORM_ADMIN` | `204`; body `{code}` (TOTP or recovery code) proves possession; revokes credential and recovery codes |
+| POST | `/api/v1/auth/mfa/challenge` | Public | Body `{challengeToken, code}`; returns the normal login response with tokens and sets the refresh cookie; wrong codes return `401 MFA_INVALID_CODE` and count toward lockout |
+| POST | `/api/v1/auth/mfa/admin-reset` | `TENANT_USER_MANAGE` | `204`; body `{email}`; clears the target user's MFA inside the caller's tenant; unknown or cross-tenant users return `404 USER_NOT_FOUND` |
+
+All credentials are scoped to the caller (`userId` from the token); there is no
+target-user parameter on enrol/verify/disable/status. Enrol, verification,
+disable and admin reset audit `AUTH_MFA_ENROLLED`, `AUTH_MFA_VERIFIED`,
+`AUTH_MFA_DISABLED` and `AUTH_MFA_RESET`; a best-effort security email notice
+is sent after enable, disable and reset. Admin reset is also covered by the
+`TENANT_USER_MANAGE` permission and never crosses tenants.
+
+| Status | Error Code | Meaning |
+|--------|------------|---------|
+| 400 | `INVALID_MFA_CODE` | Wrong TOTP or recovery code (enrolment/disable) |
+| 400 | `MFA_ENROLLMENT_NOT_STARTED` | Verify called without a pending enrolment |
+| 400 | `MFA_NOT_ENABLED` | Disable called when MFA is not enabled |
+| 401 | `MFA_INVALID_CODE` | Wrong code on login challenge; counts toward lockout |
+| 401 | `INVALID_MFA_CHALLENGE` | Challenge token invalid, tampered, or expired |
+| 401 | `MFA_NOT_ENROLLED` | Challenge refers to an account whose MFA was disabled |
+| 404 | `USER_NOT_FOUND` / `MFA_NOT_ENROLLED` | Admin reset target missing, other tenant, or no credential |
+| 409 | `MFA_ALREADY_ENABLED` | Enrol / verify called when MFA is already confirmed |
+| 423 | `ACCOUNT_LOCKED` | Five wrong second-factor codes trigger the shared login lockout |
 
 #### Refresh
 
@@ -572,7 +639,12 @@ in use when an active employee references a work location under the branch.
 | `POST /api/v1/employees` | `EMPLOYEE_WRITE` | `201 Created` |
 | `PUT /api/v1/employees/{id}` | `EMPLOYEE_WRITE` | Full update |
 | `PATCH /api/v1/employees/{id}/status` | `EMPLOYEE_STATUS_WRITE` | Employment status |
-| `DELETE /api/v1/employees/{id}` | `EMPLOYEE_WRITE` | Soft delete, `204` |
+| `DELETE /api/v1/employees/{id}` | `EMPLOYEE_WRITE` | Soft delete, `204`; only INACTIVE or TERMINATED employees. ACTIVE/ON_NOTICE return `409 EMPLOYEE_STATUS_TRANSITION_INVALID` (GAP-M4-08) |
+| `GET /api/v1/employees/import/template?format=csv\|xlsx` | `EMPLOYEE_WRITE` | Download CSV or XLSX import template |
+| `POST /api/v1/employees/import?mode=VALIDATE_ONLY\|COMMIT` | `EMPLOYEE_WRITE` | Multipart `file`; returns import job with row errors; `201 Created` |
+| `GET /api/v1/employees/import/{jobId}` | `EMPLOYEE_WRITE` | Import job status, counts and row errors |
+| `GET /api/v1/employees/import/{jobId}/errors` | `EMPLOYEE_WRITE` | CSV error report with `rowNumber,column,message` |
+| `POST /api/v1/employees/bulk-update` | `EMPLOYEE_WRITE` (plus `SHIFT_ASSIGNMENT_WRITE` when `shiftId` is set) | Bulk update department, reporting manager, work location, employee category or shift for up to 200 employees; returns per-employee failures |
 
 List query parameters: `page`, `size`, `q` (name, code, or email),
 `departmentId`, `designationId`, `branchId`, `employmentStatus`, and
@@ -627,6 +699,62 @@ Status transitions:
 - `TERMINATED` → none
 
 Any other transition returns `400 INVALID_STATUS_TRANSITION`.
+
+### Employee Bulk Import and Bulk Update (V108, GAP-M4-01)
+
+The import template columns are `employeeCode`, `firstName`, `middleName`,
+`lastName`, `dateOfBirth`, `gender`, `personalEmail`, `officialEmail`,
+`contactNumber`, `dateOfJoining`, `departmentId`, `designationId`,
+`reportingManagerId`, `employmentTypeId`, `workLocationId`, `qualification`,
+`workExperienceYears` and `employeeCategoryId`. Required columns are
+`firstName`, `lastName`, `officialEmail` and `dateOfJoining`; other columns
+may be omitted. Files must be `.csv` or `.xlsx`, at most 5 MB and 2,000 data
+rows.
+
+`mode=VALIDATE_ONLY` validates every row and writes nothing to `emp_employees`.
+`mode=COMMIT` imports valid rows and skips invalid rows. Each row is validated
+for required fields, email shape, Indian mobile format, dates, UUID references,
+duplicate official email or employee code inside the file and in the tenant,
+and tenant-scoped master references. Invalid rows never create a partial
+employee. Before any commit row is created, the tenant `MAX_EMPLOYEES` plan
+limit is checked for the whole valid batch; when it would be exceeded, the
+request returns `409 PLAN_LIMIT_REACHED`, the job is stored as `FAILED` and no
+employee or row error is written. The job records `totalRows`, `validRows`,
+`invalidRows`, `importedRows`, `status` and row errors. Fatal file/template
+errors return `400 VALIDATION_ERROR`.
+
+The import parser rejects files over 5 MB, XLSX archives with more than 64
+entries, single entries over 6 MB or total uncompressed content over 10 MB,
+more than 100 columns, more than 2,000 data rows, and malformed XML or ZIP
+content. The multipart server limit is 6 MB so the parser returns the normal
+`400 VALIDATION_ERROR` envelope; a larger upload is also rejected with `400
+VALIDATION_ERROR`. The CSV error report prefixes cells that start with a
+formula character (`=`, `+`, `-`, `@`) with an apostrophe to prevent CSV
+formula injection when opened in spreadsheet software. Import operations write
+`EMPLOYEE_IMPORT_STARTED` and `EMPLOYEE_IMPORT_COMPLETED` audit events and send
+the HR/admin `EMPLOYEE_IMPORT_COMPLETED` notification.
+
+Bulk update payload:
+
+```json
+{
+  "employeeIds": ["uuid"],
+  "departmentId": "uuid",
+  "reportingManagerId": "uuid",
+  "workLocationId": "uuid",
+  "employeeCategoryId": "uuid",
+  "shiftId": "uuid",
+  "effectiveFrom": "2026-12-23",
+  "changeReason": "Team transfer"
+}
+```
+
+All fields except `employeeIds` are optional, but at least one update field is
+required. Each employee update uses the normal employee validation, history and
+audit rules; shift updates use the shift-assignment service and require
+`SHIFT_ASSIGNMENT_WRITE`. Tenant isolation hides other tenants' employees, which
+are returned as failed items. The batch writes `EMPLOYEE_BULK_UPDATED` with
+requested/updated/failed counts.
 
 ### Employee History
 
@@ -1428,6 +1556,7 @@ Policy payload:
   "allowsNegativeBalance": false,
   "requiresManagerApproval": true,
   "requiresHrFinalApproval": false,
+  "sandwichRuleEnabled": false,
   "applicableWorkLocationId": null,
   "effectiveFrom": "2026-01-01",
   "effectiveTo": null,
@@ -1442,7 +1571,9 @@ cleared when disabled. `maxConsecutiveDays` is positive when present.
 `applicableWorkLocationId` is optional; `null` means every work location. Only
 one active policy may cover the same type, location scope, and effective range
 (`409 LEAVE_POLICY_OVERLAP`), and a policy cannot be moved to another leave
-type. Accrual and carry-forward fields are configuration only; Phase 7 does not
+type. `sandwichRuleEnabled` (default `false`) includes off-days and holidays
+between the first and last working date in the leave duration and the dates
+marked `ON_LEAVE` at approval. Accrual and carry-forward fields are configuration only; Phase 7 does not
 run accrual, carry-forward, expiry, encashment, or loss-of-pay calculations.
 
 ### Leave Requests
@@ -1456,6 +1587,10 @@ run accrual, carry-forward, expiry, encashment, or loss-of-pay calculations.
 | `POST /api/v1/leave/requests/{requestId}/approve` | `LEAVE_REQUEST_APPROVE` | `200 OK` |
 | `POST /api/v1/leave/requests/{requestId}/reject` | `LEAVE_REQUEST_APPROVE` | `200 OK` |
 | `POST /api/v1/leave/requests/{requestId}/cancel` | `LEAVE_REQUEST_SELF_CREATE` | Cancel own pending request |
+| `POST /api/v1/leave/requests/{requestId}/cancel-approved` | `LEAVE_REQUEST_SELF_CREATE` or `LEAVE_REQUEST_OVERRIDE` | Cancel approved leave, refund balance, revert attendance |
+| `GET /api/v1/leave/delegations` | `LEAVE_REQUEST_APPROVE` | List own/received delegations |
+| `POST /api/v1/leave/delegations` | `LEAVE_REQUEST_APPROVE` | Create a date-bounded delegation, `201 Created` |
+| `DELETE /api/v1/leave/delegations/{delegationId}` | `LEAVE_REQUEST_APPROVE` | Revoke own delegation |
 
 Apply payload:
 
@@ -1507,7 +1642,9 @@ Preview response:
 Request list scoping: a self-only reader sees own requests, `LEAVE_REQUEST_READ`
 sees the whole tenant, and `LEAVE_REQUEST_READ_TEAM` sees direct and indirect
 reports plus the members of the teams the caller leads (`org_teams`,
-`org_team_members`; WF-ORG-002, WF-LEAVE-003). When `employeeId` is supplied,
+`org_team_members`; WF-ORG-002, WF-LEAVE-003). An active delegate also sees
+requests in the delegator's reporting chain and led teams, and can review only
+the stages where the delegator is the natural approver. When `employeeId` is supplied,
 the caller must hold object access to that employee. The `status` filter accepts `PENDING`, `APPROVED`, `REJECTED`, or
 `CANCELLED`. List sorting is `appliedAt DESC, createdAt DESC`. Request detail
 wraps the request and its approval trail:
@@ -1562,7 +1699,10 @@ reporting chain (or tenant-wide request read for HR), and `LEAVE_REQUEST_APPROVE
 open workflow stage; `canReview` tells the caller whether they may act now.
 Both approve and reject require the caller to be actionable for the current
 workflow stage; an assigned manager acting on a later stage receives `403
-LEAVE_STAGE_NOT_ASSIGNED` (PA-08). Only holders of the explicit
+LEAVE_STAGE_NOT_ASSIGNED` (PA-08). If a request has no `workflowId` and the
+leave type no longer resolves an active policy, reject fails closed with `403
+LEAVE_STAGE_NOT_ASSIGNED` instead of skipping the stage check (GAP-M6-09). Only
+holders of the explicit
 `LEAVE_REQUEST_OVERRIDE` permission (granted to `TENANT_ADMIN` and `HR_ADMIN`)
 may override any open stage (PA-09); read + approve alone is not enough. The
 history row then stores `action=OVERRIDE`, and the override still counts as an
@@ -1583,12 +1723,30 @@ Cancellation payload:
 }
 ```
 
-Cancellation is limited to the employee's own `PENDING` request; another
-employee receives `403 FORBIDDEN`, and an approved or rejected request returns
-`409 LEAVE_REQUEST_NOT_PENDING`. Cancellation writes an append-only approval row
-but does not touch balances or attendance. Rejection records the reviewer,
-timestamp, remarks, and an approval row without touching balances or attendance.
-Approved cancellation (refund and attendance reversal) is deferred.
+Cancellation on `/cancel` is limited to the employee's own `PENDING` request;
+another employee receives `403 FORBIDDEN`, and an approved or rejected request
+returns `409 LEAVE_REQUEST_NOT_PENDING`. Cancellation writes an append-only
+approval row but does not touch balances or attendance. Rejection records the
+reviewer, timestamp, remarks, and an approval row without touching balances or
+attendance.
+
+`POST /api/v1/leave/requests/{requestId}/cancel-approved` requires an `APPROVED`
+request and a `cancellationReason`. It atomically refunds the deducted days
+(`REFUND` ledger entry), reverts `ON_LEAVE` attendance for the request to
+`NOT_MARKED` with `LEAVE_CANCELLED` history, marks the request `CANCELLED`, and
+audits `LEAVE_APPROVED_CANCELLED`. Employees can only cancel before the leave
+starts; HR override can cancel past dates only when the attendance period is
+open. A locked period returns `409 ATTENDANCE_PERIOD_LOCKED`, and cancelling an
+already-cancelled request returns `409 LEAVE_REQUEST_NOT_APPROVED`.
+
+Approval delegation: `POST /api/v1/leave/delegations` accepts
+`{delegateEmployeeId, startDate, endDate, reason?}`. The delegate must be an
+active employee with an active login holding `LEAVE_REQUEST_APPROVE`; self and
+overlapping delegations are rejected. While the delegation covers the tenant
+date, the delegate can act on stages the delegator would normally approve, and
+the stage/final audit metadata records `delegatorEmployeeId` and
+`delegateEmployeeId`. Revoking sets the delegation inactive; actions by the
+previous delegate then return `403 FORBIDDEN`.
 
 ### Leave Balances and Ledger
 
@@ -1727,7 +1885,7 @@ remain in the catalog but are not used by Phase 7 endpoints.
 | `LEAVE_MAX_CONSECUTIVE_DAYS` | 400 | The policy maximum consecutive days was exceeded |
 | `LEAVE_BALANCE_ADJUSTMENT_INVALID` | 400 | The adjustment amount is zero |
 | `LEAVE_SELF_APPROVAL_FORBIDDEN` | 403 | The reviewer owns the request and self-approval is disabled |
-| `LEAVE_STAGE_NOT_ASSIGNED` | 403 | The reviewer is not actionable for the current workflow stage |
+| `LEAVE_STAGE_NOT_ASSIGNED` | 403 | The reviewer is not actionable for the current workflow stage, or no workflow stage can be resolved (fail closed, GAP-M6-09) |
 | `FORBIDDEN` | 403 | Caller lacks the permission or object-level self/team/tenant access |
 | `LEAVE_TYPE_CODE_DUPLICATE` | 409 | An active leave type already uses the code |
 | `LEAVE_TYPE_IN_USE` | 409 | The type has active policies and cannot be deleted |
@@ -1961,21 +2119,59 @@ Phase 8 adds no permission seeds. It reuses `EMPLOYEE_READ`,
 ## README §16 Deviations (DOC-004)
 
 `README.md` §16 is the original API contract proposal and is not edited (it is
-the PRD). `API_DESIGN.md` is the implemented contract. Where the two differ,
-the implemented path below is authoritative:
+the PRD). `API_DESIGN.md` and `docs/audit/openapi.json` are the implemented
+contract. The tables below account for every path proposed in README §16. Where
+a path differs, the implemented path is authoritative.
+
+### Paths implemented as proposed
+
+| README §16 path | Implemented |
+|---|---|
+| `POST /api/v1/auth/register` | `POST /api/v1/auth/register` |
+| `POST /api/v1/auth/login` | `POST /api/v1/auth/login` |
+| `POST /api/v1/auth/refresh` | `POST /api/v1/auth/refresh` |
+| `POST /api/v1/auth/logout` | `POST /api/v1/auth/logout` |
+| `POST /api/v1/auth/verify-email` | `POST /api/v1/auth/verify-email` |
+| `POST /api/v1/auth/forgot-password` | `POST /api/v1/auth/forgot-password` |
+| `POST /api/v1/auth/reset-password` | `POST /api/v1/auth/reset-password` |
+| `GET /api/v1/employees` | `GET /api/v1/employees` |
+| `POST /api/v1/employees` | `POST /api/v1/employees` |
+| `POST /api/v1/attendance/check-in` | `POST /api/v1/attendance/check-in` |
+| `POST /api/v1/attendance/check-out` | `POST /api/v1/attendance/check-out` |
+| `GET /api/v1/attendance/me` | `GET /api/v1/attendance/me` |
+| `GET /api/v1/attendance` | `GET /api/v1/attendance` |
+| `POST /api/v1/attendance/regularization` | `POST /api/v1/attendance/regularization` |
+| `GET /api/v1/attendance/summary` | `GET /api/v1/attendance/summary` |
+| `GET /api/v1/leave/types` | `GET /api/v1/leave/types` |
+| `POST /api/v1/leave/requests` | `POST /api/v1/leave/requests` |
+| `GET /api/v1/leave/requests` | `GET /api/v1/leave/requests` |
+| `GET /api/v1/leave/balances` | `GET /api/v1/leave/balances` |
+| `GET /api/v1/shifts` | `GET /api/v1/shifts` |
+| `POST /api/v1/shifts` | `POST /api/v1/shifts` |
+
+### Deviating paths
 
 | README §16 proposal | Implemented | Reason |
 |---|---|---|
 | `GET/PUT /api/v1/tenant/profile` | `GET/PUT /api/v1/org/profile` | Organisation data moved to its own module in Phase 4; `tenant` is the platform registry, not the tenant's own profile. |
+| `GET/PUT /api/v1/tenant/settings` | Not implemented; represented by `GET/PUT /api/v1/org/profile` plus module settings endpoints (for example `/api/v1/attendance/policies/current`, `/api/v1/leave/policies`, retention and breach-register settings) | There is no single generic tenant-settings document; each setting is owned and validated by its module. |
 | `GET/POST /api/v1/departments` | `GET/POST /api/v1/org/departments` | All organisation master data is namespaced under `/org`. |
-| `GET/POST /api/v1/designations` | `/api/v1/org/designations` | Same namespacing rule. |
-| `GET/POST /api/v1/branches` | `/api/v1/org/branches` | Same namespacing rule. |
-| `POST /api/v1/employees/{id}/status` | `PATCH /api/v1/employees/{employeeId}/status` | Status is a partial update; the parameter is named for the resource. |
+| `GET/POST /api/v1/designations` | `GET/POST /api/v1/org/designations` | Same namespacing rule. |
+| `GET/POST /api/v1/branches` | `GET/POST /api/v1/org/branches` | Same namespacing rule. |
 | `GET /api/v1/employees/{id}` | `GET /api/v1/employees/{employeeId}` | Consistent path-variable naming. |
+| `PUT /api/v1/employees/{id}` | `PUT /api/v1/employees/{employeeId}` | Consistent path-variable naming. |
+| `PATCH /api/v1/employees/{id}/status` | `PATCH /api/v1/employees/{employeeId}/status` | Status is a partial update; the parameter is named for the resource. |
+| `POST /api/v1/leave/requests/{id}/approve` | `POST /api/v1/leave/requests/{requestId}/approve` | Consistent path-variable naming. |
+| `POST /api/v1/leave/requests/{id}/reject` | `POST /api/v1/leave/requests/{requestId}/reject` | Consistent path-variable naming. |
+| `POST /api/v1/leave/requests/{id}/cancel` | `POST /api/v1/leave/requests/{requestId}/cancel` | Consistent path-variable naming. |
+| `PUT /api/v1/shifts/{id}` | `PUT /api/v1/shifts/{shiftId}` | Consistent path-variable naming. |
+| `POST /api/v1/shifts/assignments` | `POST /api/v1/employees/{employeeId}/shift-assignments` | Shift assignment is an employee-owned resource; list via `GET /api/v1/employees/{employeeId}/shift-assignments` or `GET /api/v1/employees/{employeeId}/shift-assignments/current`. Per-shift reads use `GET /api/v1/shifts/{shiftId}/assignments`. |
+| `GET /api/v1/shifts/assignments` | `GET /api/v1/employees/{employeeId}/shift-assignments` (employee-scoped) or `GET /api/v1/shifts/{shiftId}/assignments` (shift-scoped) | Same resource moved under its owning resource; no tenant-wide assignment collection exists. |
 
 No other README §16 path is used by the frontend or implemented by a
 controller. Permissions, DTO fields, and error codes follow the tables in this
-document.
+document. `scripts/check-openapi-contract.sh` regenerates the OpenAPI snapshot;
+review this table whenever a README §16 path or controller mapping changes.
 
 ## Error Response
 
@@ -2177,8 +2373,11 @@ to the manual trigger below.
 
 **POST** `/api/v1/scheduler/jobs/{jobName}/run`
 
-Requires `SCHEDULER_JOB_RUN` (`TENANT_ADMIN`, `HR_ADMIN`). Supported names are
-`AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL`, `AUDIT_RETENTION`,
+Requires `SCHEDULER_JOB_RUN` (`TENANT_ADMIN`, `HR_ADMIN`) for non-destructive
+jobs. The destructive `AUDIT_RETENTION` job requires the separate
+`AUDIT_RETENTION_RUN` permission (V98, granted to `TENANT_ADMIN` only); a caller
+with only `SCHEDULER_JOB_RUN` receives `403 FORBIDDEN` (GAP-M10-08). Supported
+names are `AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL`, `AUDIT_RETENTION`,
 `LEAVE_CARRY_FORWARD`, `OVERTIME_CALCULATION` and `MISSING_PUNCH_DETECTION`.
 Runs only for the caller's tenant. `AUDIT_RETENTION` deletes that tenant's audit events older
 than `AUDIT_RETENTION_DAYS` (GAP-012) and audits the purge as
@@ -2643,6 +2842,10 @@ actually resolves (`STANDARD_SINGLE_STAGE`, `MULTI_STAGE_MANAGER_HR`).
 | POST | `/leave/encashment/{id}/approve` | `LEAVE_BALANCE_ADJUST` | Posts an `ENCASHMENT` ledger entry |
 | POST | `/leave/encashment/{id}/reject` | `LEAVE_BALANCE_ADJUST` | Reason required |
 
+Encashment stays admin-only (GAP-M6-07 decision). All encashment endpoints require
+`LEAVE_BALANCE_ADJUST`; employees cannot self-request. The UI states this rule and
+hides the create action from users without the permission.
+
 Encashment approval records the leave value only. Payroll payout and salary
 calculations remain out of scope.
 
@@ -2919,17 +3122,27 @@ leave submit/stage/final/reject/cancel (`LEAVE_SUBMITTED`,
 `LEAVE_APPROVAL_PENDING`, `LEAVE_APPROVED`, `LEAVE_REJECTED`,
 `LEAVE_CANCELLED`), attendance regularization submit/approve/reject/cancel
 (`ATTENDANCE_REGULARIZATION_PENDING`, `_APPROVED`, `_REJECTED`, `_CANCELLED`),
-shift assignment/swap, employee provision/deprovision, lifecycle events, exit
-initiated/completed, and tenant suspend/activate (`TENANT_SUSPENDED`,
-`TENANT_ACTIVATED` to tenant administrators). Recipients are the applicant or
-owner, the reporting manager, and active `HR_ADMIN`/`TENANT_ADMIN` users.
+overtime submit/approve/reject (`OVERTIME_APPROVAL_PENDING`,
+`OVERTIME_APPROVED`, `OVERTIME_REJECTED`), missing-punch detected/resolved
+(`MISSING_PUNCH_DETECTED`, `MISSING_PUNCH_RESOLVED`), shift
+assignment/auto-close/end and rotation start/end (`SHIFT_ASSIGNED`,
+`SHIFT_ASSIGNMENT_ENDED`, `SHIFT_ROTATION_ASSIGNED`, `SHIFT_ROTATION_ENDED`),
+leave encashment create/approve/reject (`LEAVE_ENCASHMENT_REQUESTED`,
+`LEAVE_ENCASHMENT_APPROVED`, `LEAVE_ENCASHMENT_REJECTED`), shift swap,
+employee provision/deprovision, lifecycle events, exit initiated/completed,
+and tenant suspend/activate (`TENANT_SUSPENDED`, `TENANT_ACTIVATED` to tenant
+administrators). Recipients are the applicant or owner, the reporting
+manager, and active `HR_ADMIN`/`TENANT_ADMIN` users; action URLs point to the
+module page (`/attendance/overtime`, `/attendance/missing-punches`, `/my-shift`,
+`/leave/encashment`, `/attendance/regularization`).
 
 Idempotency: `vrmhr_notif.notif_notifications` is unique on
 `(tenant_id, user_id, template_code, entity_type, entity_id)` and
 `vrmhr_notif.notif_outbox` is unique on the same key, so emitting the same
 event again inserts nothing and does not re-send email. `IN_APP` and `EMAIL`
 copy is rendered through `NotificationTemplateResolver`, so tenant overrides
-(`/tenant/notifications/templates`) apply. V85 seeds the templates. The email
+(`/tenant/notifications/templates`) apply. V85, V108 and V109 seed the
+templates. The email
 outbox row stores `status` (`PENDING`, `SENT`, `FAILED`), `attempts` and
 `lastError`; delivery uses the existing `EmailService` abstraction and the dev
 email capture (`/api/v1/auth/dev/email-links`) records workflow email types.
@@ -3033,3 +3246,461 @@ Each entry is `{ statusChangeId, tenantId, fromStatus, toStatus, changedReason, 
 
 `ATTENDANCE_REGULARIZATION_SUBMITTED`, `ATTENDANCE_REGULARIZATION_CANCELLED`,
 `EMPLOYEE_EXIT_COMPLETED`, `EMPLOYEE_DELETED`, `SHIFT_ROTATION_ENDED`.
+
+### Employee document audit actions (V97, GAP-M4-07)
+
+Creating, updating or deleting employee document metadata writes one
+`EMPLOYEE_DOCUMENT_CREATED`, `EMPLOYEE_DOCUMENT_UPDATED` or
+`EMPLOYEE_DOCUMENT_DELETED` audit event in the same transaction. The entity
+type is `EMPLOYEE_DOCUMENT`, the entity id is the document id, and safe
+metadata holds `employeeId`, `documentType` and (when set)
+`documentCategoryId`; document names and URLs are not stored.
+
+### Privacy notice and consent (V100, GAP-M10-01)
+
+A platform-default placeholder notice (`2026-01`) is seeded by V100; each tenant
+may publish override versions. The notice is non-blocking per owner decision 4:
+acceptance is recorded as evidence and does not gate other APIs.
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/privacy/notice` | Authenticated tenant user | Returns the effective notice (tenant latest, else platform latest), `accepted`, `tenantSpecific`, `current` and `optionalSensitiveWithdrawn`. |
+| `POST` | `/api/v1/privacy/notice/accept` | Authenticated tenant user | Appends `ACCEPTED` records for `CORE_HR` and `OPTIONAL_SENSITIVE_DATA` with IP and user agent; writes `PRIVACY_NOTICE_ACCEPTED`. |
+| `POST` | `/api/v1/privacy/consent/withdraw` | Authenticated tenant user | Body `{ purpose }`. Only `OPTIONAL_SENSITIVE_DATA` can be withdrawn (`CORE_HR` returns `400 CORE_PURPOSE_REQUIRED`). Appends `WITHDRAWN`; writes `PRIVACY_NOTICE_WITHDRAWN`. |
+| `GET` | `/api/v1/privacy/consent/history` | Authenticated tenant user | Own append-only consent records, newest first. |
+| `GET` | `/api/v1/privacy/notices` | `TENANT_SETTINGS_MANAGE` | Catalog of platform-default and own-tenant notice versions with effective version and override flag. |
+| `POST` | `/api/v1/privacy/notices` | `TENANT_SETTINGS_MANAGE` | Publishes a tenant notice version (`201 Created`; duplicate version returns `409 PRIVACY_NOTICE_VERSION_EXISTS`), audits `PRIVACY_NOTICE_PUBLISHED` and inserts an in-app notification per active tenant user. |
+| `GET` | `/api/v1/platform/privacy/notices` | `PLATFORM_ADMIN` | Platform-default notice catalog. |
+| `POST` | `/api/v1/platform/privacy/notices` | `PLATFORM_ADMIN` | Publishes a platform-default notice version (`201 Created`). |
+
+`vrmhr_priv.priv_privacy_notices` holds platform (`tenant_id IS NULL`) and
+tenant rows with RLS read access to the platform default plus own-tenant rows;
+`vrmhr_priv.priv_consent_records` is tenant-scoped, append-only (trigger rejects
+`UPDATE`/`DELETE`) and stores `purpose`, `action`, `notice_version`, `ip_address`
+and `user_agent`. Withdrawing optional consent returns `403
+OPTIONAL_CONSENT_WITHDRAWN` for bank-account and statutory-id reads/writes.
+
+### Personal-data access export (V101, GAP-M10-02)
+
+A personal-data package snapshots the employee profile, addresses, contacts,
+education, family, document metadata, attendance, leave requests, shifts,
+masked bank/statutory identifiers, consent records and audit references in one
+tenant-scoped read transaction. Sections are capped at 500 rows (audit
+references at 200). Bank/statutory sections require `EMPLOYEE_BANK_READ` /
+`EMPLOYEE_STATUTORY_READ` for HR callers and carry masked values only; the
+employee (self) always receives their own masked sections. Packages expire after
+24 hours (`410 EXPORT_EXPIRED`).
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/me/data-export?format=JSON|CSV` | Authenticated tenant user | Creates a self export for the linked employee (`201 Created`; `404 EMPLOYEE_NOT_FOUND` when unlinked). |
+| `GET` | `/api/v1/me/data-export` | Authenticated tenant user | Lists own self exports, newest first. |
+| `GET` | `/api/v1/me/data-export/{requestId}` | Authenticated tenant user | Self export metadata and `downloadUrl`; other users get `404 EXPORT_NOT_FOUND`. |
+| `GET` | `/api/v1/me/data-export/{requestId}/download?format=JSON|CSV` | Authenticated tenant user | Downloads the package as JSON or CSV; audited; expired returns `410 EXPORT_EXPIRED`. |
+| `POST` | `/api/v1/employees/{id}/data-export?format=JSON|CSV` | `EMPLOYEE_READ` | Creates an HR export for the tenant-scoped employee. |
+| `GET` | `/api/v1/employees/{id}/data-export` | `EMPLOYEE_READ` | Lists exports for that employee. |
+| `GET` | `/api/v1/employees/{id}/data-export/{requestId}` | `EMPLOYEE_READ` | Employee export metadata and `downloadUrl`. |
+| `GET` | `/api/v1/employees/{id}/data-export/{requestId}/download?format=JSON|CSV` | `EMPLOYEE_READ` | Downloads the package; audited; expired returns `410 EXPORT_EXPIRED`. |
+
+Creating an export writes `PERSONAL_DATA_EXPORT_REQUESTED` and
+`PERSONAL_DATA_EXPORT_COMPLETED`, downloads write
+`PERSONAL_DATA_EXPORT_DOWNLOADED`, and the requester receives a
+`PERSONAL_DATA_EXPORT_READY` in-app notification. Artefacts live in
+`vrmhr_priv.priv_data_exports` with tenant-scoped RLS and 24-hour expiry.
+
+### Privacy erasure workflow (V102, GAP-M10-03)
+
+Controlled erasure/anonymisation workflow with approval separated from the
+requester, legal-hold blocking and execution disabled by default
+(`app.privacy.erasure.execution-enabled=false`, owner decision 4).
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/privacy/erasure-requests` | Authenticated tenant user (self) or `PRIVACY_ERASURE_MANAGE` with `employeeId` | Body `{ reason, employeeId? }`. Self requests resolve the linked employee; HR requests need `employeeId`. Creates a `REQUESTED` request (`201 Created`), audits `ERASURE_REQUESTED` and notifies approvers. Duplicate open requests return `409 ERASURE_REQUEST_ALREADY_OPEN`. |
+| `GET` | `/api/v1/privacy/erasure-requests` | Authenticated tenant user | Privacy officers see all tenant requests; others see only their own submissions. |
+| `GET` | `/api/v1/privacy/erasure-requests/{id}` | Requester or `PRIVACY_ERASURE_MANAGE` | Request detail with decision timeline and completion report. |
+| `POST` | `/api/v1/privacy/erasure-requests/{id}/approve` | `PRIVACY_ERASURE_MANAGE` | Body `{ remarks?, legalHold?, legalHoldReason? }`. Requester cannot review their own request (`403 SELF_APPROVAL_FORBIDDEN`); audits `ERASURE_APPROVED`. |
+| `POST` | `/api/v1/privacy/erasure-requests/{id}/reject` | `PRIVACY_ERASURE_MANAGE` | Body `{ remarks? }`. Audits `ERASURE_REJECTED`. |
+| `POST` | `/api/v1/privacy/erasure-requests/{id}/execute` | `PRIVACY_ERASURE_MANAGE` | Requires `APPROVED`, no legal hold and execution enabled. Anonymises personal fields, preserves ids/aggregates, masked bank/statutory rows, consent evidence and audit references, writes the completion report and audits `ERASURE_COMPLETED`. Returns `409 ERASURE_EXECUTION_DISABLED` by default, `409 ERASURE_NOT_APPROVED` or `409 LEGAL_HOLD_ACTIVE` when blocked. |
+| `GET` | `/api/v1/privacy/erasure-requests/{id}/dry-run` | `PRIVACY_ERASURE_MANAGE` | Preview counts per anonymisation section and retained exceptions without changing data. |
+
+V102 adds the `PRIVACY_ERASURE_MANAGE` permission (seeded for `TENANT_ADMIN`
+and `HR_ADMIN`), tenant-scoped RLS tables `vrmhr_priv.priv_erasure_requests` and
+`vrmhr_priv.priv_erasure_decisions`, and audit actions `ERASURE_REQUESTED`,
+`ERASURE_APPROVED`, `ERASURE_REJECTED` and `ERASURE_COMPLETED`.
+
+### Data retention configuration and job (V103, GAP-M10-04)
+
+Per-category retention is configured in `vrmhr_priv.priv_retention_policies`:
+platform rows (`tenant_id IS NULL`) are both the default period and the
+statutory floor; tenant rows override the period but cannot be shorter than the
+platform floor (`400 RETENTION_BELOW_MINIMUM`). Categories are `EMPLOYEES`,
+`ATTENDANCE`, `LEAVE_REQUESTS`, `EMPLOYEE_DOCUMENTS`, `NOTIFICATIONS` and
+`DATA_EXPORTS`. The `DATA_RETENTION` scheduled job is dry-run by default
+(`app.privacy.retention.dry-run=true`, owner decision 4); set
+`DATA_RETENTION_DRY_RUN=false` to enable destructive purge.
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/tenant/settings/retention` | `TENANT_SETTINGS_MANAGE` | Categories with platform minimum, tenant override, effective days, action, legal hold, dry-run flag and last `DATA_RETENTION` run. |
+| `PUT` | `/api/v1/tenant/settings/retention` | `TENANT_SETTINGS_MANAGE` | Body `{ categories: { CATEGORY: { retentionDays, action?, legalHold? } } }`. Rejects periods below the platform floor with `400 RETENTION_BELOW_MINIMUM`; audits `RETENTION_CONFIG_UPDATED`. |
+| `POST` | `/api/v1/tenant/settings/retention/dry-run` | `TENANT_SETTINGS_MANAGE` | Returns candidate counts per category without changing rows. |
+| `GET` | `/api/v1/platform/privacy/retention` | `PLATFORM_ADMIN` | Platform defaults/floors. |
+| `PUT` | `/api/v1/platform/privacy/retention` | `PLATFORM_ADMIN` | Updates platform defaults/floors; audits platform `RETENTION_CONFIG_UPDATED`. |
+
+`POST /api/v1/scheduler/jobs/DATA_RETENTION/run` requires `AUDIT_RETENTION_RUN`
+(like destructive audit retention), writes a `JobRun` row, and audits
+`RETENTION_PURGE_COMPLETED`. Legal-hold categories are skipped. Attendance,
+leave, documents, notifications and exports are deleted past the cutoff;
+inactive/terminated employees are anonymised while ids, aggregates and
+statutory rows remain. V103 also registers `DATA_RETENTION` in the job-run
+constraint and the `scheduledJobs` health indicator.
+
+### Personal-data breach register (V104, GAP-M10-05)
+
+Breach incidents are stored in `vrmhr_priv.priv_breach_incidents` with tenant
+or platform scope. Tenant endpoints require `BREACH_REGISTER_MANAGE` (seeded
+for `TENANT_ADMIN` and `HR_ADMIN`); platform endpoints require
+`PLATFORM_ADMIN`. Fields include `referenceNumber`, title, description,
+`category` (`CONFIDENTIALITY`/`INTEGRITY`/`AVAILABILITY`), `severity`
+(`LOW`/`MEDIUM`/`HIGH`/`CRITICAL`), `status`
+(`DETECTED`/`ASSESSED`/`CONTAINED`/`NOTIFIED`/`CLOSED`), timestamps and
+computed `boardNotificationDeadline` / `detailedReportDeadline`. Deadlines are
+configurable with `BREACH_BOARD_NOTIFICATION_HOURS` (default 72) and
+`BREACH_DETAILED_REPORT_DAYS` (default 30).
+
+| Method | Path | Permission | Notes |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/privacy/breach-incidents` | `BREACH_REGISTER_MANAGE` | Record a tenant incident (status `DETECTED`). Audited `BREACH_INCIDENT_RECORDED`; notifies tenant security contacts. |
+| `GET` | `/api/v1/privacy/breach-incidents` | `BREACH_REGISTER_MANAGE` | List own tenant incidents, newest first. |
+| `GET` | `/api/v1/privacy/breach-incidents/{id}` | `BREACH_REGISTER_MANAGE` | Own tenant incident; another tenant's id returns `404 BREACH_INCIDENT_NOT_FOUND`. |
+| `PATCH` | `/api/v1/privacy/breach-incidents/{id}` | `BREACH_REGISTER_MANAGE` | Update details and/or `status`. Valid transitions: `DETECTED -> ASSESSED|CONTAINED`, `ASSESSED -> CONTAINED|NOTIFIED`, `CONTAINED -> NOTIFIED|CLOSED`, `NOTIFIED -> CLOSED`. Invalid transitions return `409 INVALID_BREACH_STATUS_TRANSITION`. `NOTIFIED` requires `boardNotified` or `affectedNotified` true; sets notification timestamps. Audits `BREACH_INCIDENT_UPDATED`, `BREACH_INCIDENT_NOTIFIED` or `BREACH_INCIDENT_CLOSED`. |
+| `POST` | `/api/v1/platform/privacy/breach-incidents` | `PLATFORM_ADMIN` | Record a platform-scope incident (`tenantId` null). |
+| `GET` | `/api/v1/platform/privacy/breach-incidents` | `PLATFORM_ADMIN` | List all incidents for platform oversight. |
+| `GET` | `/api/v1/platform/privacy/breach-incidents/{id}` | `PLATFORM_ADMIN` | Platform incident only; tenant incidents return `404` on platform route. |
+| `PATCH` | `/api/v1/platform/privacy/breach-incidents/{id}` | `PLATFORM_ADMIN` | Update a platform incident; same transitions. Audited as platform events. |
+
+`POST /api/v1/scheduler/jobs/BREACH_DEADLINE_REMINDER/run` (daily 08:00)
+sends one `BREACH_DEADLINE_REMINDER` notification to tenant security contacts
+for open incidents whose board notification deadline falls within 24 hours
+(at most once per 20 hours per incident) and audits
+`BREACH_DEADLINE_REMINDER_SENT`. UI routes are
+`/dashboard/privacy/breach-incidents` (tenant) and
+`/dashboard/platform/breach-incidents` (platform).
+
+### Labour-code configuration and leave-policy criteria (V105, GAP-M6-10 / GAP-M6-01)
+
+Tenant master tables `org_employee_categories` and `org_establishment_types`
+are seeded with defaults (`PERMANENT`/`PROBATION`/`CONTRACT` and
+`FACTORY`/`SHOP`/`OFFICE`) for existing and new tenants. Read requires
+`ORG_PROFILE_READ`, `ORG_BRANCH_READ`, `EMPLOYEE_READ` or
+`TENANT_SETTINGS_MANAGE`; writes require `ORG_PROFILE_WRITE` or
+`TENANT_SETTINGS_MANAGE`. Changes audit `EMPLOYEE_CATEGORY_CREATED/UPDATED`
+and `ESTABLISHMENT_TYPE_CREATED/UPDATED`.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| `GET` | `/api/v1/org/employee-categories` | List active/deactivated categories with default flag. |
+| `POST` | `/api/v1/org/employee-categories` | Create `{ code, name, description?, defaultCategory?, active? }`; duplicate active code returns `409 DUPLICATE_EMPLOYEE_CATEGORY`. |
+| `PUT` | `/api/v1/org/employee-categories/{id}` | Update/deactivate a category. |
+| `GET` | `/api/v1/org/establishment-types` | List establishment types. |
+| `POST` | `/api/v1/org/establishment-types` | Create `{ code, name, description?, active? }`; duplicate code returns `409 DUPLICATE_ESTABLISHMENT_TYPE`. |
+| `PUT` | `/api/v1/org/establishment-types/{id}` | Update/deactivate an establishment type. |
+
+Branch requests/responses add nullable `establishmentTypeId`,
+`workingConditions` and `exemptionFlags`. Employee requests accept nullable
+`employeeCategoryId`; employee summary/detail responses return
+`employeeCategoryId`, `employeeCategoryCode` and `employeeCategoryName`.
+Leave policy requests/responses add nullable `applicableEmployeeCategoryId`,
+`applicableEstablishmentTypeId` and `applicableState`. Resolution matches
+active effective-dated policies whose nullable criteria match the employee's
+category, work-location branch state/establishment type and work location;
+the most specific match wins (location+category > category > location >
+default), with effective-from and creation order as tie-breakers. A policy
+for each category can coexist for the same leave type. UI settings route:
+`/dashboard/settings/labour-code`.
+
+
+
+
+
+### Holiday calendar scope (V106, GAP-M3-04)
+
+`GET /api/v1/attendance/holidays` accepts optional `from`, `to`,
+`workLocationId`, `branchId`, `stateId`, `state` and `establishmentTypeId`
+filters. Holiday create/update requests and responses add nullable
+`applicableBranchId`, `applicableStateId`, `applicableState`,
+`applicableEstablishmentTypeId` (plus `applicableBranchName` and
+`applicableEstablishmentTypeName` in responses). A null scope criterion
+matches every employee; non-null criteria must all match the employee's work
+location, branch state/establishment type. Resolution precedence is location
+> branch > state/establishment > tenant-wide. Duplicate active rows with the
+same date and exact scope are rejected with `409 ATTENDANCE_HOLIDAY_DUPLICATE`;
+different scopes may share a date. Holiday audit metadata includes scope ids
+and state.
+
+### Reports hub, muster roll and safe exports (V110, GAP-M9-01 / M9-02 / M5-02)
+
+`GET /api/v1/reports` returns the report catalogue filtered by the caller's
+permissions. `GET /api/v1/reports/{code}` returns a paged `ReportResponse`
+(`code`, `title`, `description`, `from`, `to`, `columns`, `content`, `page`,
+`size`, `totalElements`, `totalPages`) and `GET /api/v1/reports/{code}/export`
+returns CSV (`format=csv`, default) or XLSX (`format=xlsx`). Codes:
+`HEADCOUNT`, `JOINING_LEAVING`, `ATTENDANCE_REGISTER`, `LEAVE_UTILISATION`,
+`OVERTIME`, `REGULARIZATION`, `SHIFT_ROSTER`, `DOCUMENT_EXPIRY`, `AUDIT`.
+Filters: `from`, `to`, `branchId`, `departmentId`, `workLocationId`,
+`shiftId`, `status`, `q`, `page`, `size` (max 100). Date ranges are capped at
+366 days; exports are capped at 5000 rows. Tenant-wide permissions read the
+whole tenant; team permissions (`EMPLOYEE_READ_TEAM`,
+`ATTENDANCE_TEAM_READ`, `LEAVE_BALANCE_READ_TEAM`) read only the caller's
+reporting chain; `AUDIT` requires `AUDIT_LOG_READ`. Every view audits
+`REPORT_VIEWED` and every export audits `REPORT_EXPORTED`; exports also
+neutralise spreadsheet formulas and sanitise filenames. Exported row values follow
+the report column order; formula-prefixed text cells are written with a leading
+apostrophe so spreadsheets treat them as text.
+
+`GET /api/v1/attendance/muster` returns the monthly attendance grid (filters
+`from`/`to` limited to one calendar month, `status`, `q`, `branchId`,
+`departmentId`, `workLocationId`, `page`, `size`).
+`GET /api/v1/attendance/muster/export` returns CSV/XLSX and audits
+`ATTENDANCE_MUSTER_EXPORTED`. `GET /api/v1/audit/events/export` reuses the
+shared export helper and audits `AUDIT_EXPORTED`. UI routes:
+`/dashboard/reports` and `/dashboard/attendance/muster`.
+
+### Employee document files (V111, GAP-M4-02)
+
+- `POST /api/v1/employees/{employeeId}/documents/{documentId}/file` — multipart
+  `file` upload (PDF/PNG/JPEG by declared type and magic bytes, max 5 MB).
+  Replaces an existing file, validates the same employee read/manage scope as
+  document metadata, stores a tenant-scoped generated key and audits
+  `EMPLOYEE_DOCUMENT_FILE_UPLOADED` with IDs, content type and size only.
+- `GET /api/v1/employees/{employeeId}/documents/{documentId}/file` — downloads
+  the file with `Content-Disposition` and the original content type; tenant
+  scoped.
+- `DELETE /api/v1/employees/{employeeId}/documents/{documentId}/file` — removes
+  the file row and blob and audits `EMPLOYEE_DOCUMENT_FILE_DELETED`.
+- Document responses embed `file` metadata (`fileId`, `fileName`, `contentType`,
+  `sizeBytes`, `uploadedAt`).
+- `DocumentExpiryAlerts` scheduled job (`DOCUMENT_EXPIRY_ALERTS`) emits
+  `DOCUMENT_EXPIRING`/`DOCUMENT_EXPIRED` notifications.
+
+### Platform subscription changes and offboarding (V112–V114, GAP-M2-02 / M2-03 / M2-04)
+
+- `POST /api/v1/platform/tenants/{tenantId}/subscription/change` — platform
+  administrator changes a tenant's plan immediately (`planCode`, `reason`).
+  Returns `409 PLAN_DOWNGRADE_BLOCKED` when live usage exceeds the target plan;
+  writes a subscription history row, tenant and platform audit events
+  (`SUBSCRIPTION_PLAN_CHANGED`) and a tenant admin notification.
+- `GET /api/v1/platform/tenants/{tenantId}/subscription/history` — platform
+  administrator lists subscription plan changes (newest first).
+- Retired features: `API_ACCESS`, `API_CALLS_PER_MONTH` and `ADVANCED_REPORTS`
+  are inactive and unpublished from plans; subscription responses list only
+  active features and usage sync soft-deletes stale meters.
+- `POST /api/v1/platform/tenants/{tenantId}/offboard` — schedules offboarding,
+  suspends the tenant, records `TENANT_OFFBOARD_SCHEDULED` and bumps session
+  epoch. `GET .../offboarding` lists the tenant's requests.
+- `POST /api/v1/platform/tenants/{tenantId}/offboarding/archive` — after the
+  grace period, writes a row-capped `TENANT_EXPORT` archive file and marks the
+  request `ARCHIVED` (`TENANT_OFFBOARD_ARCHIVED`).
+- `POST /api/v1/platform/tenants/{tenantId}/offboarding/purge` — permanent
+  purge; returns `409 PURGE_DISABLED` unless `OFFBOARDING_PURGE_ENABLED=true`.
+- `GET /api/v1/platform/tenants/{tenantId}/export` — platform administrator
+  exports a tenant's data as a CSV archive document.
+- `POST /api/v1/tenant/export` — tenant administrator exports the caller's own
+  tenant data as a CSV archive document; audits `TENANT_EXPORT_REQUESTED` and
+  `TENANT_EXPORT_COMPLETED`.
+
+### Change password, custom fields, roster and approval inbox (V116, GAP-M1-03 / M3-03 / M7-01 / M8-02)
+
+- `POST /api/v1/auth/change-password` — signed-in tenant user changes their own
+  password (`currentPassword`, `newPassword`). Wrong current password returns
+  `400 INVALID_CURRENT_PASSWORD`; the shared password policy returns
+  `400 WEAK_PASSWORD`. Every refresh token is revoked, a fresh refresh cookie is
+  issued, `AUTH_PASSWORD_CHANGED` is audited and a security notice email is sent
+  as best effort. Platform administrators receive `403 FORBIDDEN`. The UI dialog
+  is on `/dashboard/my-profile`.
+- `GET /api/v1/org/custom-fields` — lists tenant custom field definitions.
+  `POST /api/v1/org/custom-fields`, `PUT /api/v1/org/custom-fields/{customFieldId}`
+  and `DELETE /api/v1/org/custom-fields/{customFieldId}` create, update and
+  deactivate definitions (`ORG_PROFILE_WRITE` or `TENANT_SETTINGS_MANAGE`).
+  Types are `TEXT`, `NUMBER`, `DATE`, `SELECT` (options list) and `BOOLEAN`;
+  keys are unique uppercase identifiers. Audit actions:
+  `CUSTOM_FIELD_CREATED`, `CUSTOM_FIELD_UPDATED`, `CUSTOM_FIELD_DEACTIVATED`.
+  Deactivation keeps stored employee values. Employee create/update accept
+  `customFields` keyed by `fieldKey`; employee detail responses return
+  `customFields`. Validation errors: `CUSTOM_FIELD_REQUIRED`,
+  `CUSTOM_FIELD_INVALID`, `CUSTOM_FIELD_UNKNOWN`. `HEADCOUNT` report columns and
+  exports add active custom fields as `cf_<FIELD_KEY>`. UI lives at
+  `/dashboard/settings/custom-fields` and the employee form/profile.
+- `POST /api/v1/shifts/assignments/bulk` — assigns one shift to selected
+  employees (`employeeIds`) or a department/work-location/team filter for a date
+  range. All-or-nothing: conflicts return `applied: 0` with per-row `errors`
+  (`employeeId`, `employeeCode`, `errorCode`, `message`) and reuse overlap,
+  work-location/department restriction and auto-close rules.
+  `GET /api/v1/shifts/roster` returns `entries` per employee and date for a
+  range of up to 62 days (`ROSTER_RANGE_TOO_LONG` above that), resolving approved
+  swaps, rotations and plain assignments with approved leave and holiday
+  overlays. `SHIFT_ASSIGNMENT_READ` reads the whole tenant;
+  `SHIFT_ROSTER_TEAM_READ` (added for `MANAGER` in V116) limits the roster to the
+  manager's reporting chain and led-team members. UI:
+  `/dashboard/shifts/roster`.
+- `GET /api/v1/approvals/pending` — unified pending approvals inbox across
+  `LEAVE`, `REGULARIZATION`, `OVERTIME` and `SHIFT_SWAP`. Supports `type`, `page`,
+  `size`, `sort` (`submittedAt`, `type`, `employeeName`, `date`) and `direction`.
+  Returns `items`, paging and `counts` per type. Each source uses its existing
+  review permission (`LEAVE_REQUEST_APPROVE`,
+  `ATTENDANCE_REGULARIZATION_REVIEW`, `ATTENDANCE_WRITE`/regularization review,
+  `SHIFT_SWAP_REVIEW`); a caller with none receives `403 FORBIDDEN`. Team-scoped
+  reviewers only see their team, self-review items are excluded, and each item
+  carries a deep link to its review page. UI: `/dashboard/approvals`.
+
+### Onboarding, profile change requests, letters and PWA/a11y (V117–V119, GAP-M4-04 / M4-05 / M4-06 / M11-01 / M11-02)
+
+- `GET /api/v1/org/onboarding-template` lists active onboarding template items
+  ordered by `sortOrder`. `POST /api/v1/org/onboarding-template/items`,
+  `PUT /api/v1/org/onboarding-template/items/{itemId}` and
+  `DELETE /api/v1/org/onboarding-template/items/{itemId}` manage items
+  (`EMPLOYEE_WRITE` or `TENANT_SETTINGS_MANAGE`; list also readable with
+  employee/org-profile read permissions). Each item has `title`, `category`
+  (`DOCUMENT`, `IT`, `INDUCTION`, `PROBATION`, `HR`, `GENERAL`), optional
+  `description`, `ownerName`, `defaultOwnerRole`, `dueDaysOffset` and
+  `sortOrder`. `GET /api/v1/employees/{employeeId}/onboarding` returns total,
+  pending, completed and waived counts plus `tasks` for the employee (self,
+  team and read/write scopes enforced). `POST .../onboarding/tasks` adds an
+  ad-hoc task and `PUT .../onboarding/tasks/{taskId}` sets status
+  `PENDING`/`COMPLETED`/`WAIVED`; ad-hoc task creation, completion and
+  reopening are audited (`ONBOARDING_TASK_CREATED`,
+  `ONBOARDING_TASK_COMPLETED`, `ONBOARDING_TASK_REOPENED`) and create/completion
+  notifies the employee, manager and HR. Template item audit actions:
+  `ONBOARDING_TEMPLATE_ITEM_CREATED`, `ONBOARDING_TEMPLATE_ITEM_UPDATED`,
+  `ONBOARDING_TEMPLATE_ITEM_DELETED`. When no template items exist, employee
+  create instantiates the default four-task checklist; automatic instantiation
+  emits no per-task audit or notification (it is covered by the
+  `EMPLOYEE_CREATED` event). UI: `/dashboard/settings/onboarding` and the
+  employee Onboarding tab / My Profile panel.
+- `GET /api/v1/employees/{employeeId}/change-requests` lists an employee's
+  profile change requests. `POST /api/v1/employees/{employeeId}/change-requests`
+  submits one with a whitelisted `fieldName` (`personalEmail`, `contactNumber`,
+  `qualification`, `dateOfBirth`, `profilePhotoUrl`), `newValue`, optional
+  `reason` and `supportingDocumentId` (must belong to the employee). Self or
+  HR/manager scoped callers may submit. `GET /api/v1/employee-change-requests`
+  lists the review queue with optional `status` filter
+  (`EMPLOYEE_WRITE` or `EMPLOYEE_CHANGE_REQUEST_REVIEW`; managers see team
+  scope). `POST /api/v1/employee-change-requests/{requestId}/approve` applies
+  the validated new value, updates the employee, writes lifecycle history
+  event `PERSONAL_DETAILS`, audits `EMPLOYEE_CHANGE_REQUEST_APPROVED` and
+  notifies; `.../reject` audits and notifies without changing the profile;
+  `.../cancel` cancels a pending request. A requester cannot review their own
+  request (`403 SELF_APPROVAL_FORBIDDEN`). Other errors:
+  `CHANGE_REQUEST_INVALID_STATE`. UI: `/dashboard/employee-change-requests` and
+  the My Profile "Request a profile change" dialog.
+- `GET /api/v1/org/letter-templates`, `POST /api/v1/org/letter-templates`,
+  `PUT /api/v1/org/letter-templates/{templateId}` and
+  `DELETE /api/v1/org/letter-templates/{templateId}` manage letter templates
+  (`TENANT_SETTINGS_MANAGE` for writes; reads also allow employee read/write).
+  `letterType` is `OFFER`, `EXPERIENCE`, `RELIEVING` or `GENERAL`; merge fields
+  are `{{employeeName}}`, `{{employeeCode}}`, `{{officialEmail}}`,
+  `{{designation}}`, `{{department}}`, `{{dateOfJoining}}`, `{{companyName}}`
+  and `{{issueDate}}`; unknown fields return `400 LETTER_MERGE_FIELD_UNKNOWN`.
+  `POST /api/v1/employees/{employeeId}/letters` generates a letter PDF from a
+  template, stores it in `sys_files` as an `EMPLOYEE_DOCUMENT`, creates an
+  `emp_employee_documents` row and audits `LETTER_GENERATED`. `GET
+  /api/v1/employees/{employeeId}/letters` lists letters; `GET
+  .../letters/{letterId}/file` downloads the PDF (`application/pdf`); `POST
+  .../letters/{letterId}/send` moves `GENERATED` to `SENT`, audits
+  `LETTER_SENT` and notifies the employee; `POST .../acknowledge` lets the
+  employee self-acknowledge a `SENT` letter (`ACKNOWLEDGED`, audited
+  `LETTER_ACKNOWLEDGED`, notifies HR/admins). Invalid transitions return
+  `409 LETTER_INVALID_STATE`. Template audit actions:
+  `LETTER_TEMPLATE_CREATED`, `LETTER_TEMPLATE_UPDATED`,
+  `LETTER_TEMPLATE_DELETED`. UI: `/dashboard/settings/letter-templates` and the
+  employee Letters tab / My Profile panel.
+- PWA (GAP-M11-01): `frontend/public/manifest.webmanifest`, install icons
+  `/brand/pwa-icon-192.png` and `/brand/pwa-icon-512.png`, and
+  `frontend/public/sw.js`. The service worker precaches only static shell
+  assets, never intercepts `/api/` requests, caches only same-origin static
+  assets at runtime, and falls back to `/index.html` for offline navigations.
+  The offline status banner and install prompt are in
+  `frontend/src/pwa/PwaStatus.tsx`; the service worker is registered in
+  production builds only.
+- Accessibility (GAP-M11-02): `frontend/e2e/accessibility.spec.ts` runs axe-core
+  WCAG 2.0/2.1 A and AA rules on key public and authenticated routes and fails
+  on serious or critical violations; the dedicated CI step is in
+  `.github/workflows/e2e.yml`. Target and exceptions are documented in
+  `docs/ACCESSIBILITY.md` (WCAG 2.1 AA, no current exceptions).
+- Notification preferences (GAP-M8-03): `GET/PUT /api/v1/notifications/preferences`
+  reads and updates the caller's per-category channel choices for `LEAVE`,
+  `OVERTIME`, `ATTENDANCE`, `SHIFT`, `EMPLOYEE`, `ONBOARDING` and `WORKFLOW`
+  (channels `IN_APP`, `EMAIL`). `GET/PUT /api/v1/notifications/preferences/defaults`
+  reads and updates tenant defaults (`TENANT_SETTINGS_MANAGE`). Rows are stored
+  per user or as tenant-default in `notif_preferences`; updates audit
+  `NOTIFICATION_PREFERENCES_UPDATED`.
+- Global search (GAP-M8-05): `GET /api/v1/search?q=` searches permitted
+  employees, leave requests, attendance regularizations, overtime requests and
+  shift swaps. The query is capped at 100 characters (`400
+  SEARCH_QUERY_TOO_LONG`) and results at 30 items. Scope is tenant-wide, team or
+  self based on the caller's permissions; each item carries a `deepLink`. The
+  header search box uses this endpoint.
+- Sessions (GAP-M1-04): `GET /api/v1/auth/sessions` lists active refresh-token
+  sessions for the caller with `sessionId`, timestamps and current-session flag;
+  `DELETE /api/v1/auth/sessions/{sessionId}` revokes one other session and
+  `POST /api/v1/auth/sessions/revoke-all` revokes all sessions, issuing a fresh
+  refresh cookie. Revoking a session audits `AUTH_SESSION_REVOKED`.
+- Custom tenant roles (GAP-M1-05): `POST /api/v1/tenant/roles`, `PUT
+  /api/v1/tenant/roles/{roleCode}`, `PUT /api/v1/tenant/roles/{roleCode}/permissions`,
+  `DELETE /api/v1/tenant/roles/{roleCode}`, `GET
+  /api/v1/tenant/roles/permission-catalog` and `PUT
+  /api/v1/tenant/users/{userId}/role` manage custom roles and assignment
+  (`TENANT_SETTINGS_MANAGE`). Built-in roles return `403 SYSTEM_ROLE_IMMUTABLE`;
+  granting a permission the caller lacks returns `403
+  PERMISSION_CEILING_EXCEEDED`; custom role codes are tenant-unique (V121).
+  Audit actions: `ROLE_CREATED`, `ROLE_UPDATED`, `ROLE_PERMISSIONS_UPDATED`,
+  `USER_ROLE_CHANGED`.
+- Platform audit export (GAP-M10-06): `GET /api/v1/platform/audit/events/export`
+  returns platform-only audit rows as CSV (`PLATFORM_ADMIN`), capped at 5,000
+  rows, and records `AUDIT_EXPORTED`. The tenant export remains `GET
+  /api/v1/audit/events/export`; both audit pages expose an Export CSV button.
+- Organization logo (GAP-M3-01): `POST /api/v1/org/profile/logo` (multipart
+  `file`, `ORG_PROFILE_WRITE`) accepts PNG, JPEG or WebP up to 2 MB, checks magic
+  bytes (`400 INVALID_LOGO_TYPE`, `400 LOGO_TOO_LARGE`), stores it in `sys_files`
+  as `ORG_LOGO`, replaces and soft-deletes the previous logo, audits
+  `ORG_PROFILE_LOGO_UPDATED` and returns the profile with `logoUrl`. `GET
+  /api/v1/org/profile/logo/{fileId}` (`ORG_PROFILE_READ`) serves the bytes
+  tenant-scoped (cross-tenant returns `404`). The organization profile page has
+  an upload control and preview.
+- Employee photo (GAP-M4-03): `POST /api/v1/employees/{id}/photo` (multipart
+  `file`, `EMPLOYEE_WRITE`) accepts PNG, JPEG or WebP up to 2 MB, checks magic
+  bytes, replaces and cleans up the previous photo, audits
+  `EMPLOYEE_PHOTO_UPDATED`; `GET /api/v1/employees/{id}/photo/{fileId}`
+  (`EMPLOYEE_READ` plus access guard) serves bytes tenant-scoped with
+  `nosniff`.
+- Work location IP allow-list (GAP-M5-01): `org_work_locations.ip_allowlist`
+  stores comma-separated IP/CIDR entries. Self check-in/out resolves the client
+  IP and returns `403 ATTENDANCE_NETWORK_NOT_ALLOWED` when the location has a
+  list and the IP is not allowed; HR manual entry is unaffected.
+- Optional holidays (GAP-M6-03): holidays have `holidayType`
+  (`PUBLIC`, `OPTIONAL`, `RESTRICTED`). `GET /attendance/holidays/optional`,
+  `POST /attendance/holidays/{id}/select` and
+  `DELETE /attendance/holidays/{id}/select` manage employee selections; holiday
+  resolution for leave working days, calculation summary, muster, auto-absent
+  and overtime honours selections.
+- Manual comp-off (GAP-M6-08): `POST /api/v1/leave/balances/{employeeId}/comp-off`
+  (`LEAVE_BALANCE_ADJUST`) accepts `{days, reason, effectiveDate, expiryDate}`.
+  Positive days only, expiry not before effective date, same-date duplicate
+  returns `409 COMP_OFF_ALREADY_GRANTED`; posts a manual `ACCRUAL` ledger row,
+  reconciles the balance, audits `COMP_OFF_ADJUSTED` and notifies the employee.
+- Scheduled reports (GAP-M9-03): `GET/POST /api/v1/reports/schedules`,
+  `PUT/DELETE /api/v1/reports/schedules/{scheduleId}` and
+  `POST /api/v1/reports/schedules/{scheduleId}/run-now` require
+  `SCHEDULER_JOB_RUN`. Report code must exist in the catalogue, format is CSV
+  or XLSX, frequency DAILY/WEEKLY/MONTHLY, and each recipient must be an active
+  user of the same tenant. Runs render the report, enqueue `notif_outbox` rows
+  and audit `REPORT_SCHEDULE_RUN`; the hourly `REPORT_SCHEDULE_RUN` job runs
+  due schedules.
+- Migration head V127: V120 adds notification preferences and future audit
+  actions; V121 adds `uq_iam_roles_tenant_code`; V122 extends `sys_files`
+  `owner_type` with `ORG_LOGO`; V123 adds `EMPLOYEE_PHOTO`; V124 adds
+  `org_work_locations.ip_allowlist`; V125 adds optional holidays; V126 adds
+  `COMP_OFF_ADJUSTED`; V127 adds `sys_report_schedules`, `REPORT_SCHEDULE_RUN`
+  and report schedule audit actions.
+

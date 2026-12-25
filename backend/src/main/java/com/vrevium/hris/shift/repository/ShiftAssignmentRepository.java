@@ -78,4 +78,15 @@ public interface ShiftAssignmentRepository extends JpaRepository<ShiftAssignment
             where a.shiftId = :shiftId and a.isDeleted = false
             """)
     boolean existsForShift(@Param("shiftId") UUID shiftId);
+
+    @Query("""
+            select distinct a.employeeId from ShiftAssignment a
+            where a.shiftId = :shiftId and a.isDeleted = false
+              and a.effectiveFrom <= :to
+              and (a.effectiveTo is null or a.effectiveTo >= :from)
+            """)
+    List<UUID> findEmployeeIdsForShift(
+            @Param("shiftId") UUID shiftId,
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to);
 }

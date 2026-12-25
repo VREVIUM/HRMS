@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { PlayCircle } from 'lucide-react'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
+import { useAuth } from '../../auth/AuthContext'
 import { RequirePermission } from '../../components/RequirePermission'
 import { Badge, type BadgeTone } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
@@ -32,6 +33,8 @@ const JOB_LABELS: Record<string, string> = {
   AUTO_ABSENT_MARKER: 'Auto absent marker',
   LEAVE_ACCRUAL: 'Leave accrual',
   AUDIT_RETENTION: 'Audit retention',
+  DATA_RETENTION: 'Data retention',
+  BREACH_DEADLINE_REMINDER: 'Breach deadline reminder',
   LEAVE_CARRY_FORWARD: 'Leave carry-forward',
   OVERTIME_CALCULATION: 'Overtime calculation',
   MISSING_PUNCH_DETECTION: 'Missing punch detection',
@@ -43,6 +46,10 @@ const JOB_DESCRIPTIONS: Record<string, string> = {
     'Marks the previous working day absent for employees with no attendance record.',
   LEAVE_ACCRUAL: 'Adds this month’s leave entitlement to each active employee’s ledger.',
   AUDIT_RETENTION: 'Deletes this tenant’s audit events older than the retention window.',
+  DATA_RETENTION:
+    'Applies configured per-category data retention (dry-run by default).',
+  BREACH_DEADLINE_REMINDER:
+    'Reminds security contacts of breach notification deadlines within 24 hours.',
   LEAVE_CARRY_FORWARD:
     'Carries forward or lapses unused leave at the start of the leave year.',
   OVERTIME_CALCULATION:
@@ -72,9 +79,17 @@ function formatRunTime(value: string | null): string {
   })
 }
 
+const REQUIRED_PERMISSION: Record<string, string> = {
+  AUDIT_RETENTION: 'AUDIT_RETENTION_RUN',
+  DATA_RETENTION: 'AUDIT_RETENTION_RUN',
+}
+
 export function OperationsPage() {
   const queryClient = useQueryClient()
   const { push } = useToast()
+  const { user } = useAuth()
+  const canRunJob = (jobName: string) =>
+    user?.permissions.includes(REQUIRED_PERMISSION[jobName] ?? 'SCHEDULER_JOB_RUN') ?? false
 
   const jobsQuery = useQuery({
     queryKey: ['scheduler-jobs'],
@@ -134,6 +149,8 @@ export function OperationsPage() {
         <div className="grid gap-4 lg:grid-cols-2">
           {jobsQuery.data?.map((job) => {
             const running = runMutation.isPending && runMutation.variables === job.jobName
+            const permitted = canRunJob(job.jobName)
+            const requiredPermission = REQUIRED_PERMISSION[job.jobName] ?? 'SCHEDULER_JOB_RUN'
             return (
               <Card key={job.jobName}>
                 <CardHeader
@@ -143,7 +160,12 @@ export function OperationsPage() {
                     <Button
                       type="button"
                       onClick={() => runMutation.mutate(job.jobName)}
-                      disabled={runMutation.isPending}
+                      disabled={runMutation.isPending || !permitted}
+                      title={
+                        permitted
+                          ? undefined
+                          : `Requires ${requiredPermission} permission`
+                      }
                       aria-label={`Run ${JOB_LABELS[job.jobName] ?? job.jobName}`}
                     >
                       <PlayCircle className="h-4 w-4" aria-hidden="true" />

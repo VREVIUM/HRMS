@@ -3,6 +3,7 @@ package com.vrevium.hris.platform.tools;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationInfo;
 import org.flywaydb.core.api.output.MigrateResult;
+import org.flywaydb.core.api.output.RepairResult;
 
 /**
  * Standalone Flyway entry point used by the developer launcher (menu option
@@ -10,11 +11,12 @@ import org.flywaydb.core.api.output.MigrateResult;
  * schema owner credentials and placeholders as the Spring Boot application,
  * then exits without starting the web server.
  *
- * <p>Run through the executable JAR:</p>
+ * <p>Pass {@code repair} after the launcher class to align the schema history
+ * with edited migration files instead of migrating:</p>
  * <pre>
  * java -Dloader.main=com.vrevium.hris.platform.tools.FlywayMigrator \
  *      -cp target/vrevium-hris-*.jar \
- *      org.springframework.boot.loader.launch.PropertiesLauncher
+ *      org.springframework.boot.loader.launch.PropertiesLauncher repair
  * </pre>
  */
 public final class FlywayMigrator {
@@ -23,6 +25,17 @@ public final class FlywayMigrator {
     }
 
     public static void main(String[] args) {
+        boolean repair = false;
+        if (args.length > 0) {
+            if (args.length != 1
+                    || !("repair".equalsIgnoreCase(args[0])
+                            || "--repair".equalsIgnoreCase(args[0]))) {
+                System.err.println("[flyway] Usage: FlywayMigrator [repair]");
+                System.exit(2);
+            }
+            repair = true;
+        }
+
         String url = setting("DB_URL");
         String user = setting("DB_USERNAME");
         String password = setting("DB_PASSWORD");
@@ -47,6 +60,19 @@ public final class FlywayMigrator {
                     .validateOnMigrate(true)
                     .load();
 
+            if (repair) {
+                RepairResult result = flyway.repair();
+                System.out.println("[flyway] Repair actions: "
+                        + (result.repairActions == null ? 0 : result.repairActions.size()));
+                if (result.repairActions != null) {
+                    for (String action : result.repairActions) {
+                        System.out.println("[flyway] Repair: " + action);
+                    }
+                }
+                System.out.println("[flyway] Schema history repaired; run migrations next.");
+                return;
+            }
+
             MigrateResult result = flyway.migrate();
 
             MigrationInfo current = flyway.info().current();
@@ -62,7 +88,8 @@ public final class FlywayMigrator {
                 System.exit(1);
             }
         } catch (Exception ex) {
-            System.err.println("[flyway] Migration failed: " + ex.getMessage());
+            System.err.println("[flyway] "
+                    + (repair ? "Repair" : "Migration") + " failed: " + ex.getMessage());
             ex.printStackTrace(System.err);
             System.exit(1);
         }

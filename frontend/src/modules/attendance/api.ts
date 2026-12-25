@@ -1,11 +1,14 @@
 import { api } from '../../services/api'
 import type { PageResponse } from '../../types/auth'
 import type {
+  AttendanceMusterResponse,
+  MusterParams,
   AttendanceCheckInRequest,
   AttendanceCheckOutRequest,
   AttendanceCorrectionRequest,
   AttendanceHoliday,
   AttendanceHolidayRequest,
+  OptionalHolidayListResponse,
   AttendanceHistoryEntry,
   AttendanceListParams,
   AttendanceManualEntryRequest,
@@ -105,6 +108,9 @@ export async function fetchHolidays(params: {
   from?: string
   to?: string
   workLocationId?: string
+  branchId?: string
+  state?: string
+  establishmentTypeId?: string
 }): Promise<AttendanceHoliday[]> {
   const response = await api.get<AttendanceHoliday[]>('/attendance/holidays', { params })
   return response.data
@@ -130,6 +136,50 @@ export async function updateHoliday(
 
 export async function deleteHoliday(holidayId: string): Promise<void> {
   await api.delete(`/attendance/holidays/${holidayId}`)
+}
+
+export async function fetchOptionalHolidays(
+  year: number
+): Promise<OptionalHolidayListResponse> {
+  const response = await api.get<OptionalHolidayListResponse>('/attendance/holidays/optional', {
+    params: { year },
+  })
+  return response.data
+}
+
+export async function selectOptionalHoliday(
+  holidayId: string
+): Promise<OptionalHolidayListResponse> {
+  const response = await api.post<OptionalHolidayListResponse>(
+    `/attendance/holidays/${holidayId}/select`
+  )
+  return response.data
+}
+
+export async function deselectOptionalHoliday(
+  holidayId: string
+): Promise<OptionalHolidayListResponse> {
+  const response = await api.delete<OptionalHolidayListResponse>(
+    `/attendance/holidays/${holidayId}/select`
+  )
+  return response.data
+}
+
+export async function fetchMuster(
+  params: MusterParams
+): Promise<AttendanceMusterResponse> {
+  const response = await api.get<AttendanceMusterResponse>('/attendance/muster', { params })
+  return response.data
+}
+
+export async function downloadMusterExport(
+  params: MusterParams & { format: 'csv' | 'xlsx' }
+): Promise<Blob> {
+  const response = await api.get<Blob>('/attendance/muster/export', {
+    params,
+    responseType: 'blob',
+  })
+  return response.data
 }
 
 export async function fetchMyRegularizations(): Promise<RegularizationRequest[]> {

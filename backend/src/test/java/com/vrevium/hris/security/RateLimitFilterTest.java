@@ -5,6 +5,8 @@ import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import java.util.Map;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class RateLimitFilterTest {
@@ -42,6 +44,36 @@ class RateLimitFilterTest {
         }
         assertThat(attempt(filter, "/api/v1/auth/register").getStatus())
                 .isEqualTo(429);
+    }
+
+    @Test
+    void everyAuthPostPathHasALimitAndReturns429AfterThreshold() throws Exception {
+        Map<String, Integer> limits = Map.ofEntries(
+                Map.entry("/api/v1/auth/login", 10),
+                Map.entry("/api/v1/auth/forgot-password", 5),
+                Map.entry("/api/v1/auth/register", 3),
+                Map.entry("/api/v1/auth/reset-password", 5),
+                Map.entry("/api/v1/auth/verify-email", 10),
+                Map.entry("/api/v1/auth/resend-verification", 2),
+                Map.entry("/api/v1/auth/unlock", 10),
+                Map.entry("/api/v1/auth/refresh", 60),
+                Map.entry("/api/v1/auth/onboarding", 10),
+                Map.entry("/api/v1/auth/change-password", 5),
+                Map.entry("/api/v1/auth/logout", 30));
+
+        for (Map.Entry<String, Integer> entry : limits.entrySet()) {
+            RateLimitFilter filter = new RateLimitFilter(true);
+            for (int attempt = 0; attempt < entry.getValue(); attempt++) {
+                assertThat(attempt(filter, entry.getKey()).getStatus())
+                        .as("allowed request %s on %s", attempt + 1, entry.getKey())
+                        .isEqualTo(200);
+            }
+            MockHttpServletResponse blocked = attempt(filter, entry.getKey());
+            assertThat(blocked.getStatus()).as("blocked request on %s", entry.getKey())
+                    .isEqualTo(429);
+            assertThat(blocked.getHeader("Retry-After")).isNotNull();
+            assertThat(blocked.getContentAsString()).contains("RATE_LIMITED");
+        }
     }
 
     @Test

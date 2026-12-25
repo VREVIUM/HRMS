@@ -10,6 +10,7 @@ import com.vrevium.hris.emp.repository.EmployeeRepository;
 import com.vrevium.hris.emp.repository.EmployeeStatutoryIdRepository;
 import com.vrevium.hris.exception.BusinessException;
 import com.vrevium.hris.org.validation.OrgValidation;
+import com.vrevium.hris.privacy.service.PrivacyService;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.security.AuthorityChecker;
 import com.vrevium.hris.security.encryption.EncryptionService;
@@ -46,6 +47,7 @@ public class EmployeeStatutoryIdService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final AuditService auditService;
+    private final PrivacyService privacyService;
 
     public EmployeeStatutoryIdService(EmployeeStatutoryIdRepository statutoryIdRepository,
                                       EmployeeRepository employeeRepository,
@@ -54,7 +56,8 @@ public class EmployeeStatutoryIdService {
                                       AuthorityChecker authorityChecker,
                                       TenantAwareTransactionCallback transactionCallback,
                                       AuditActor auditActor,
-                                      AuditService auditService) {
+                                      AuditService auditService,
+                                      PrivacyService privacyService) {
         this.statutoryIdRepository = statutoryIdRepository;
         this.employeeRepository = employeeRepository;
         this.accessGuard = accessGuard;
@@ -63,13 +66,14 @@ public class EmployeeStatutoryIdService {
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
         this.auditService = auditService;
+        this.privacyService = privacyService;
     }
 
     public List<StatutoryIdResponse> list(UUID employeeId, AuthenticatedUser principal) {
         UUID tenantId = auditActor.requireTenantId(principal);
         boolean canReveal = authorityChecker.has("EMPLOYEE_STATUTORY_READ");
         return transactionCallback.executeInTenant(tenantId, () -> {
-            loadReadable(employeeId, principal);
+            requireOptionalConsent(tenantId, loadReadable(employeeId, principal));
             List<EmployeeStatutoryId> records =
                     statutoryIdRepository.findActiveByEmployee(employeeId);
             if (canReveal) {
@@ -92,7 +96,7 @@ public class EmployeeStatutoryIdService {
         String idType = normalizeIdType(request.idType());
         String value = validateValue(idType, request.idValue());
         return transactionCallback.executeInTenant(tenantId, () -> {
-            loadReadable(employeeId, principal);
+            requireOptionalConsent(tenantId, loadReadable(employeeId, principal));
             statutoryIdRepository.findActiveByType(employeeId, idType)
                     .ifPresent(existing -> {
                         throw new BusinessException(HttpStatus.CONFLICT,
@@ -118,7 +122,7 @@ public class EmployeeStatutoryIdService {
         UUID tenantId = auditActor.requireTenantId(principal);
         UUID actorId = auditActor.requireActorId();
         return transactionCallback.executeInTenant(tenantId, () -> {
-            loadReadable(employeeId, principal);
+            requireOptionalConsent(tenantId, loadReadable(employeeId, principal));
             EmployeeStatutoryId record = statutoryIdRepository
                     .findActiveById(statutoryIdId, employeeId)
                     .orElseThrow(() -> OrgValidation.notFound("Statutory identifier"));
@@ -144,7 +148,7 @@ public class EmployeeStatutoryIdService {
         UUID tenantId = auditActor.requireTenantId(principal);
         UUID actorId = auditActor.requireActorId();
         return transactionCallback.executeInTenant(tenantId, () -> {
-            loadReadable(employeeId, principal);
+            requireOptionalConsent(tenantId, loadReadable(employeeId, principal));
             EmployeeStatutoryId record = statutoryIdRepository
                     .findActiveById(statutoryIdId, employeeId)
                     .orElseThrow(() -> OrgValidation.notFound("Statutory identifier"));
@@ -162,7 +166,7 @@ public class EmployeeStatutoryIdService {
         UUID tenantId = auditActor.requireTenantId(principal);
         UUID actorId = auditActor.requireActorId();
         transactionCallback.executeInTenant(tenantId, () -> {
-            loadReadable(employeeId, principal);
+            requireOptionalConsent(tenantId, loadReadable(employeeId, principal));
             EmployeeStatutoryId record = statutoryIdRepository
                     .findActiveById(statutoryIdId, employeeId)
                     .orElseThrow(() -> OrgValidation.notFound("Statutory identifier"));
@@ -181,6 +185,10 @@ public class EmployeeStatutoryIdService {
                 .orElseThrow(() -> OrgValidation.notFound("Employee"));
         accessGuard.requireReadable(employee, principal);
         return employee;
+    }
+
+    private void requireOptionalConsent(UUID tenantId, Employee employee) {
+        privacyService.requireOptionalProcessingAllowed(tenantId, employee.getTenantUserId());
     }
 
     private StatutoryIdResponse toResponse(EmployeeStatutoryId record) {

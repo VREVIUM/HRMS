@@ -14,3 +14,13 @@ export interface NotificationItem {
 export interface UnreadCount {
   unreadCount: number
 }
+
+export interface NotificationPreference {
+  category: string
+  inApp: boolean
+  email: boolean
+}
+
+export interface NotificationPreferences {
+  preferences: NotificationPreference[]
+}

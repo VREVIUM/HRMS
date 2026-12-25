@@ -384,7 +384,16 @@ class OrgCoreHrIT extends AbstractPostgresIT {
         assertThat(childDelete.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(childDelete.getBody().get("code").asString()).isEqualTo("IN_USE_BY_EMPLOYEES");
 
-        exchange(HttpMethod.DELETE, "/api/v1/employees/" + employeeId, null, session.token());
+        assertThat(exchange(
+                HttpMethod.PATCH,
+                "/api/v1/employees/" + employeeId + "/status",
+                Map.of("employmentStatus", "INACTIVE"),
+                session.token()).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(exchange(
+                HttpMethod.DELETE,
+                "/api/v1/employees/" + employeeId,
+                null,
+                session.token()).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
         ResponseEntity<JsonNode> childDeleteAfterEmployeeRemoval = exchange(
                 HttpMethod.DELETE,
                 "/api/v1/org/departments/" + childId,

@@ -12,6 +12,7 @@ import com.vrevium.hris.emp.entity.EmployeeContact;
 import com.vrevium.hris.emp.entity.EmployeeDocument;
 import com.vrevium.hris.emp.entity.EmployeeHistory;
 
+import java.util.Map;
 import java.util.UUID;
 
 public final class EmpMapper {
@@ -35,12 +36,15 @@ public final class EmpMapper {
             String genderCode,
             String genderName,
             String maritalStatusCode,
-            String maritalStatusName
+            String maritalStatusName,
+            UUID employeeCategoryId,
+            String employeeCategoryCode,
+            String employeeCategoryName
     ) {
         public static LookupNames empty() {
             return new LookupNames(
                     null, null, null, null, null, null, null, null, null, null, null, null,
-                    null, null, null, null);
+                    null, null, null, null, null, null, null);
         }
     }
 
@@ -67,10 +71,18 @@ public final class EmpMapper {
                 employee.getProfilePhotoUrl(),
                 employee.isActive(),
                 employee.getCreatedAt(),
-                employee.getUpdatedAt());
+                employee.getUpdatedAt(),
+                names.employeeCategoryId(),
+                names.employeeCategoryCode(),
+                names.employeeCategoryName());
     }
 
     public static EmployeeDetailResponse toDetail(Employee employee, LookupNames names) {
+        return toDetail(employee, names, Map.of());
+    }
+
+    public static EmployeeDetailResponse toDetail(
+            Employee employee, LookupNames names, Map<String, String> customFields) {
         return new EmployeeDetailResponse(
                 employee.getEmployeeId(),
                 employee.getEmployeeCode(),
@@ -111,7 +123,11 @@ public final class EmpMapper {
                 employee.getConfirmationDate(),
                 employee.isActive(),
                 employee.getCreatedAt(),
-                employee.getUpdatedAt());
+                employee.getUpdatedAt(),
+                names.employeeCategoryId(),
+                names.employeeCategoryCode(),
+                names.employeeCategoryName(),
+                customFields == null ? Map.of() : customFields);
     }
 
     public static EmployeeAddressResponse toResponse(EmployeeAddress address) {
@@ -142,11 +158,19 @@ public final class EmpMapper {
     }
 
     public static EmployeeDocumentResponse toResponse(EmployeeDocument document) {
-        return toResponse(document, null, null);
+        return toResponse(document, null, null, null);
     }
 
     public static EmployeeDocumentResponse toResponse(
             EmployeeDocument document, String categoryCode, String categoryName) {
+        return toResponse(document, categoryCode, categoryName, null);
+    }
+
+    public static EmployeeDocumentResponse toResponse(
+            EmployeeDocument document,
+            String categoryCode,
+            String categoryName,
+            com.vrevium.hris.emp.dto.EmployeeDocumentFileResponse file) {
         return new EmployeeDocumentResponse(
                 document.getEmployeeDocumentId(),
                 document.getEmployeeId(),
@@ -159,7 +183,8 @@ public final class EmpMapper {
                 document.getIssuedDate(),
                 document.getExpiryDate(),
                 document.getCreatedAt(),
-                document.getUpdatedAt());
+                document.getUpdatedAt(),
+                file);
     }
 
     public static EmployeeHistoryResponse toResponse(EmployeeHistory history) {

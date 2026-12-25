@@ -20,7 +20,7 @@ function setup() {
 describe('Menu', () => {
   it('starts closed with aria-expanded false', () => {
     setup()
-    expect(screen.getByRole('button', { name: 'Account menu' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: /Account menu/ })).toHaveAttribute(
       'aria-expanded',
       'false'
     )
@@ -29,7 +29,7 @@ describe('Menu', () => {
 
   it('opens, focuses the first item and selects it', () => {
     const { onSelect } = setup()
-    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }))
+    fireEvent.click(screen.getByRole('button', { name: /Account menu/ }))
 
     const items = screen.getAllByRole('menuitem')
     expect(items).toHaveLength(2)
@@ -37,12 +37,12 @@ describe('Menu', () => {
 
     fireEvent.click(items[0]!)
     expect(onSelect).toHaveBeenCalledTimes(1)
-    expect(screen.getByRole('button', { name: 'Account menu' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: /Account menu/ })).toHaveFocus()
   })
 
   it('closes on Escape', () => {
     setup()
-    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }))
+    fireEvent.click(screen.getByRole('button', { name: /Account menu/ }))
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })

@@ -19,5 +19,9 @@ public record LeavePolicyRequest(
         UUID applicableWorkLocationId,
         LocalDate effectiveFrom,
         LocalDate effectiveTo,
-        Boolean active) {
+        Boolean active,
+        UUID applicableEmployeeCategoryId,
+        UUID applicableEstablishmentTypeId,
+        String applicableState,
+        Boolean sandwichRuleEnabled) {
 }

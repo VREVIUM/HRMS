@@ -90,13 +90,13 @@ export function Menu({
       <button
         ref={triggerRef}
         type="button"
-        aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
         className={triggerClasses}
       >
         {trigger}
+        <span className="sr-only">{label}</span>
       </button>
       {open && (
         <div

@@ -49,6 +49,9 @@ public class WorkLocation extends BaseTenantEntity {
     @Column(name = "city_id")
     private UUID cityId;
 
+    @Column(name = "ip_allowlist", length = 1000)
+    private String ipAllowlist;
+
     protected WorkLocation() {
     }
 
@@ -65,6 +68,7 @@ public class WorkLocation extends BaseTenantEntity {
             UUID countryId,
             UUID stateId,
             UUID cityId,
+            String ipAllowlist,
             UUID actorId) {
         this.workLocationId = UUID.randomUUID();
         initializeCommon(tenantId, actorId);
@@ -79,6 +83,7 @@ public class WorkLocation extends BaseTenantEntity {
         this.countryId = countryId;
         this.stateId = stateId;
         this.cityId = cityId;
+        this.ipAllowlist = ipAllowlist;
     }
 
     public void update(
@@ -93,6 +98,7 @@ public class WorkLocation extends BaseTenantEntity {
             UUID countryId,
             UUID stateId,
             UUID cityId,
+            String ipAllowlist,
             UUID actorId) {
         this.branchId = branchId;
         this.workLocationCode = workLocationCode;
@@ -105,6 +111,7 @@ public class WorkLocation extends BaseTenantEntity {
         this.countryId = countryId;
         this.stateId = stateId;
         this.cityId = cityId;
+        this.ipAllowlist = ipAllowlist;
         touch(actorId);
     }
 
@@ -154,5 +161,9 @@ public class WorkLocation extends BaseTenantEntity {
 
     public UUID getCityId() {
         return cityId;
+    }
+
+    public String getIpAllowlist() {
+        return ipAllowlist;
     }
 }

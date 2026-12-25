@@ -6,17 +6,24 @@ import com.vrevium.hris.att.dto.AttendanceCompanySummaryResponse;
 import com.vrevium.hris.att.dto.AttendanceCorrectionRequest;
 import com.vrevium.hris.att.dto.AttendanceHistoryResponse;
 import com.vrevium.hris.att.dto.AttendanceManualEntryRequest;
+import com.vrevium.hris.att.dto.AttendanceMusterResponse;
 import com.vrevium.hris.att.dto.AttendanceRecordResponse;
 import com.vrevium.hris.att.dto.AttendanceSummaryResponse;
 import com.vrevium.hris.att.dto.MyAttendanceResponse;
+import com.vrevium.hris.att.service.AttendanceMusterService;
 import com.vrevium.hris.att.service.AttendanceRecordService;
 import com.vrevium.hris.common.dto.PageResponse;
 import com.vrevium.hris.common.sort.AllowedSort;
 import com.vrevium.hris.security.AuthenticatedUser;
+import com.vrevium.hris.security.ClientIpResolver;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -47,9 +54,16 @@ public class AttendanceController {
             "employee", "employeeId");
 
     private final AttendanceRecordService recordService;
+    private final AttendanceMusterService musterService;
+    private final ClientIpResolver clientIpResolver;
 
-    public AttendanceController(AttendanceRecordService recordService) {
+    public AttendanceController(
+            AttendanceRecordService recordService,
+            AttendanceMusterService musterService,
+            ClientIpResolver clientIpResolver) {
         this.recordService = recordService;
+        this.musterService = musterService;
+        this.clientIpResolver = clientIpResolver;
     }
 
     @PostMapping("/check-in")
@@ -57,16 +71,20 @@ public class AttendanceController {
     @PreAuthorize("hasAuthority('ATTENDANCE_CHECK_IN')")
     public AttendanceRecordResponse checkIn(
             @Valid @RequestBody AttendanceCheckInRequest request,
+            HttpServletRequest httpRequest,
             @AuthenticationPrincipal AuthenticatedUser principal) {
-        return recordService.checkIn(request, principal);
+        return recordService.checkIn(
+                request, principal, clientIpResolver.resolve(httpRequest));
     }
 
     @PostMapping("/check-out")
     @PreAuthorize("hasAuthority('ATTENDANCE_CHECK_OUT')")
     public AttendanceRecordResponse checkOut(
             @Valid @RequestBody AttendanceCheckOutRequest request,
+            HttpServletRequest httpRequest,
             @AuthenticationPrincipal AuthenticatedUser principal) {
-        return recordService.checkOut(request, principal);
+        return recordService.checkOut(
+                request, principal, clientIpResolver.resolve(httpRequest));
     }
 
     @GetMapping("/me")
@@ -128,6 +146,46 @@ public class AttendanceController {
                                 SORTABLE_FIELDS,
                                 Sort.by(Sort.Direction.DESC, "attendanceDate"))),
                 principal);
+    }
+
+    @GetMapping("/muster")
+    @PreAuthorize("hasAnyAuthority('ATTENDANCE_READ', 'ATTENDANCE_TEAM_READ')")
+    public AttendanceMusterResponse muster(
+            @RequestParam(required = false) LocalDate from,
+            @RequestParam(required = false) LocalDate to,
+            @RequestParam(required = false) UUID branchId,
+            @RequestParam(required = false) UUID departmentId,
+            @RequestParam(required = false) UUID workLocationId,
+            @RequestParam(required = false) UUID shiftId,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String q,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return musterService.muster(from, to, branchId, departmentId, workLocationId,
+                shiftId, status, q, page, size, principal);
+    }
+
+    @GetMapping("/muster/export")
+    @PreAuthorize("hasAnyAuthority('ATTENDANCE_READ', 'ATTENDANCE_TEAM_READ')")
+    public ResponseEntity<byte[]> exportMuster(
+            @RequestParam(required = false) LocalDate from,
+            @RequestParam(required = false) LocalDate to,
+            @RequestParam(required = false) UUID branchId,
+            @RequestParam(required = false) UUID departmentId,
+            @RequestParam(required = false) UUID workLocationId,
+            @RequestParam(required = false) UUID shiftId,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String q,
+            @RequestParam(defaultValue = "csv") String format,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        var file = musterService.export(from, to, branchId, departmentId,
+                workLocationId, shiftId, status, q, format, principal);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(file.contentType()))
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"" + file.filename() + "\"")
+                .body(file.body());
     }
 
     @GetMapping("/{attendanceId}")

@@ -8,9 +8,10 @@ import { useConfirm } from '../../components/ui/useConfirm'
 import { Tabs } from '../../components/ui/Tabs'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Button } from '../../components/ui/Button'
+import { Avatar } from '../../components/ui/Avatar'
 import { useToast } from '../../components/ui/toastContext'
 import type { EmploymentStatus } from '../../types/employee'
-import { deleteEmployee, fetchEmployee, updateEmployeeStatus } from './api'
+import { deleteEmployee, fetchEmployee, updateEmployeeStatus, uploadEmployeePhoto } from './api'
 import { EmployeeHistoryTimeline } from './EmployeeHistoryTimeline'
 import { EmployeeProfileCard } from './EmployeeProfileCard'
 import { EmployeeSubresources } from './EmployeeSubresources'
@@ -34,6 +35,9 @@ import { Card } from '../../components/ui/Card'
 import { ErrorState } from '../../components/ui/ErrorState'
 import { SkeletonText } from '../../components/ui/Skeleton'
 import { SelectField } from '../../components/FormFields'
+import { EmployeeOnboardingPanel } from '../onboarding/EmployeeOnboardingPanel'
+import { EmployeeLettersPanel } from '../letters/EmployeeLettersPanel'
+import { PersonalDataExportPanel } from '../privacy/PersonalDataExportPanel'
 
 function allowedTransitions(current: EmploymentStatus): EmploymentStatus[] {
   switch (current) {
@@ -56,6 +60,8 @@ export function EmployeeDetailPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { user } = useAuth()
   const canWrite = user?.permissions.includes('EMPLOYEE_WRITE') ?? false
+const isDeletableStatus = (status: string) =>
+  status === 'INACTIVE' || status === 'TERMINATED'
   const canChangeStatus = user?.permissions.includes('EMPLOYEE_STATUS_WRITE') ?? false
   const canReadShift =
     (user?.permissions.includes('SHIFT_ASSIGNMENT_READ') ?? false) ||
@@ -78,6 +84,8 @@ export function EmployeeDetailPage() {
     'statutory',
     'lifecycle',
     'exit',
+    'onboarding',
+    'letters',
   ] as const
   type RecordTab = (typeof recordTabs)[number]
   const isRecordTab = (value: string | null): value is RecordTab =>
@@ -131,6 +139,21 @@ export function EmployeeDetailPage() {
         tone: 'error',
         title: 'Unable to update status',
         description: apiErrorMessage(error, 'Unable to update the employment status.'),
+      })
+    },
+  })
+
+  const photoMutation = useMutation({
+    mutationFn: (file: File) => uploadEmployeePhoto(employeeId, file),
+    onSuccess: async () => {
+      push({ tone: 'success', title: 'Profile photo updated.' })
+      await queryClient.invalidateQueries({ queryKey: ['employee', employeeId] })
+    },
+    onError: (error) => {
+      push({
+        tone: 'error',
+        title: 'Unable to upload photo',
+        description: apiErrorMessage(error, 'Use a PNG, JPEG or WebP image up to 2 MB.'),
       })
     },
   })
@@ -208,29 +231,57 @@ export function EmployeeDetailPage() {
                     >
                       Edit employee
                     </Button>
-                    <Button
-                      variant="destructive"
-                      onClick={async () => {
-                        const confirmed = await confirm({
-                          title: 'Delete employee?',
-                          description:
-                            'The record will be soft-deleted and hidden from the directory. Historical data is retained.',
-                          confirmLabel: 'Delete employee',
-                          tone: 'destructive',
-                        })
-                        if (confirmed) {
-                          deleteMutation.mutate()
-                        }
-                      }}
-                      loading={deleteMutation.isPending}
-                    >
-                      Delete employee
-                    </Button>
+                    {isDeletableStatus(employeeQuery.data.employmentStatus) && (
+                      <Button
+                        variant="destructive"
+                        onClick={async () => {
+                          const confirmed = await confirm({
+                            title: 'Delete employee?',
+                            description:
+                              'Only inactive or terminated employees can be deleted. The record will be soft-deleted and hidden from the directory. Historical data is retained.',
+                            confirmLabel: 'Delete employee',
+                            tone: 'destructive',
+                          })
+                          if (confirmed) {
+                            deleteMutation.mutate()
+                          }
+                        }}
+                        loading={deleteMutation.isPending}
+                      >
+                        Delete employee
+                      </Button>
+                    )}
                     {dialog}
                   </>
                 ) : undefined
               }
             />
+
+            <Card className="flex flex-wrap items-center gap-4 p-4" padded={false}>
+              <Avatar
+                name={`${employeeQuery.data.firstName} ${employeeQuery.data.lastName}`}
+                src={employeeQuery.data.profilePhotoUrl}
+                size="xl"
+                variant="colorful"
+              />
+              {canWrite && (
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-sm font-medium text-text-primary hover:bg-surface-muted">
+                  <span>{employeeQuery.data.profilePhotoUrl ? 'Replace photo' : 'Upload photo'}</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="sr-only"
+                    aria-label="Upload profile photo"
+                    disabled={photoMutation.isPending}
+                    onChange={(event) => {
+                      const file = event.target.files?.[0]
+                      if (file) photoMutation.mutate(file)
+                      event.target.value = ''
+                    }}
+                  />
+                </label>
+              )}
+            </Card>
 
             {canChangeStatus && allowedTransitions(employeeQuery.data.employmentStatus).length > 0 && (
               <Card className="p-4 flex flex-col gap-2 sm:flex-row sm:items-end" padded={false}>
@@ -274,6 +325,8 @@ export function EmployeeDetailPage() {
                       { id: 'bank', label: 'Bank' },
                       { id: 'statutory', label: 'Statutory' },
                       { id: 'lifecycle', label: 'Lifecycle' },
+                      { id: 'onboarding', label: 'Onboarding' },
+                      { id: 'letters', label: 'Letters' },
                     ]
                   : []),
                 ...(canReadRecords && canWrite ? [{ id: 'exit', label: 'Exit' }] : []),
@@ -288,6 +341,9 @@ export function EmployeeDetailPage() {
                 className="space-y-4"
               >
                 <EmployeeProfileCard employee={employeeQuery.data} />
+                {user?.permissions.includes('EMPLOYEE_READ') && (
+                  <PersonalDataExportPanel employeeId={employeeQuery.data.employeeId} />
+                )}
                 <EmployeeUserAccountPanel employee={employeeQuery.data} />
                 <EmployeeSubresources
                   employeeId={employeeQuery.data.employeeId}
@@ -348,6 +404,18 @@ export function EmployeeDetailPage() {
                   employeeId={employeeQuery.data.employeeId}
                   canWrite={canWrite}
                 />
+              </div>
+            )}
+
+            {activeTab === 'onboarding' && canReadRecords && (
+              <div role="tabpanel" id="panel-onboarding" aria-labelledby="tab-onboarding">
+                <EmployeeOnboardingPanel employeeId={employeeQuery.data.employeeId} />
+              </div>
+            )}
+
+            {activeTab === 'letters' && canReadRecords && (
+              <div role="tabpanel" id="panel-letters" aria-labelledby="tab-letters">
+                <EmployeeLettersPanel employeeId={employeeQuery.data.employeeId} />
               </div>
             )}
 

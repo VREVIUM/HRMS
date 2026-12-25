@@ -19,6 +19,9 @@ public record BranchRequest(
         @Size(max = 50) String timezone,
         UUID countryId,
         UUID stateId,
-        UUID cityId
+        UUID cityId,
+        UUID establishmentTypeId,
+        @Size(max = 500) String workingConditions,
+        @Size(max = 500) String exemptionFlags
 ) {
 }

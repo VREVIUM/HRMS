@@ -4,6 +4,7 @@ import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.emp.entity.Employee;
 import com.vrevium.hris.emp.repository.EmployeeRepository;
+import com.vrevium.hris.notif.service.WorkflowNotifier;
 import com.vrevium.hris.org.repository.OrganizationProfileRepository;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.shift.dto.CurrentShiftResponse;
@@ -52,6 +53,7 @@ public class ShiftAssignmentService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final AuditService auditService;
+    private final WorkflowNotifier workflowNotifier;
     private final boolean autoClosePreviousOnReassign;
 
     public ShiftAssignmentService(
@@ -66,6 +68,7 @@ public class ShiftAssignmentService {
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
             AuditService auditService,
+            WorkflowNotifier workflowNotifier,
             @Value("${app.shift.auto-close-previous-on-reassign:true}")
             boolean autoClosePreviousOnReassign) {
         this.assignmentRepository = assignmentRepository;
@@ -79,6 +82,7 @@ public class ShiftAssignmentService {
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
         this.auditService = auditService;
+        this.workflowNotifier = workflowNotifier;
         this.autoClosePreviousOnReassign = autoClosePreviousOnReassign;
     }
 
@@ -161,7 +165,7 @@ public class ShiftAssignmentService {
             }
             if (assignmentRepository.existsOverlapping(
                     employeeId, request.effectiveFrom(), upperBound)) {
-                closePreviousOpenAssignment(employeeId, request, actorId);
+                closePreviousOpenAssignment(employee, request, actorId);
                 if (assignmentRepository.existsOverlapping(
                         employeeId, request.effectiveFrom(), upperBound)) {
                     throw ShiftValidation.overlap();
@@ -190,6 +194,17 @@ public class ShiftAssignmentService {
                             "employeeId", employee.getEmployeeId(),
                             "shiftId", assignment.getShiftId(),
                             "effectiveFrom", assignment.getEffectiveFrom()));
+            workflowNotifier.notifyEmployee(
+                    tenantId,
+                    employee.getEmployeeId(),
+                    "SHIFT_ASSIGNED",
+                    "SHIFT_ASSIGNMENT",
+                    assignment.getShiftAssignmentId(),
+                    "/my-shift",
+                    Map.of(
+                            "employeeName", employeeName(employee),
+                            "date", assignment.getEffectiveFrom().toString(),
+                            "shiftName", shift.getShiftName()));
             return assembler.toAssignmentResponse(assignment);
         });
     }
@@ -215,8 +230,78 @@ public class ShiftAssignmentService {
                     Map.of(
                             "employeeId", employeeId,
                             "effectiveTo", assignment.getEffectiveTo()));
+            Employee employee = employeeRepository.findActiveById(employeeId).orElse(null);
+            workflowNotifier.notifyEmployee(
+                    tenantId,
+                    employeeId,
+                    "SHIFT_ASSIGNMENT_ENDED",
+                    "SHIFT_ASSIGNMENT",
+                    assignment.getShiftAssignmentId(),
+                    "/my-shift",
+                    Map.of(
+                            "employeeName", employeeName(employee),
+                            "date", assignment.getEffectiveTo().toString()));
             return assembler.toAssignmentResponse(assignment);
         });
+    }
+
+    /**
+     * GAP-M7-03: ends active and future plain shift assignments when an employee
+     * becomes INACTIVE or TERMINATED. Must be called inside the caller's tenant
+     * transaction. Idempotent: assignments already ended on or before the date
+     * are untouched. Future assignments that never became effective are
+     * soft-deleted so no shift resolves after the status date; past history is
+     * preserved.
+     */
+    public int endAllForEmployee(
+            UUID employeeId, LocalDate effectiveDate, String reason, UUID actorId) {
+        Employee employee = employeeRepository.findById(employeeId).orElse(null);
+        LocalDate endDate = effectiveDate.minusDays(1);
+        int ended = 0;
+        for (ShiftAssignment assignment : assignmentRepository.findHistory(employeeId)) {
+            if (assignment.getEffectiveFrom().isAfter(endDate)) {
+                assignment.softDelete(actorId);
+                assignmentRepository.saveAndFlush(assignment);
+                Map<String, Object> metadata = new java.util.LinkedHashMap<>();
+                metadata.put("employeeId", employeeId);
+                metadata.put("reason", reason);
+                metadata.put("effectiveFrom", assignment.getEffectiveFrom());
+                metadata.put("autoEnded", true);
+                auditService.record("SHIFT_ASSIGNMENT_ENDED", "SHIFT_ASSIGNMENT",
+                        assignment.getShiftAssignmentId(), metadata);
+                ended++;
+                continue;
+            }
+            if (assignment.getEffectiveTo() != null
+                    && !assignment.getEffectiveTo().isAfter(endDate)) {
+                continue;
+            }
+            assignment.autoEndOn(endDate, reason, actorId);
+            assignmentRepository.saveAndFlush(assignment);
+            Map<String, Object> metadata = new java.util.LinkedHashMap<>();
+            metadata.put("employeeId", employeeId);
+            metadata.put("reason", reason);
+            metadata.put("effectiveTo", endDate);
+            metadata.put("autoEnded", true);
+            auditService.record("SHIFT_ASSIGNMENT_ENDED", "SHIFT_ASSIGNMENT",
+                    assignment.getShiftAssignmentId(), metadata);
+            workflowNotifier.notifyEmployee(
+                    tenantIdOf(assignment),
+                    employeeId,
+                    "SHIFT_ASSIGNMENT_ENDED",
+                    "SHIFT_ASSIGNMENT",
+                    assignment.getShiftAssignmentId(),
+                    "/my-shift",
+                    Map.of(
+                            "employeeName", employeeName(employee),
+                            "date", endDate.toString()));
+            ended++;
+        }
+        return ended;
+    }
+
+    private UUID tenantIdOf(ShiftAssignment assignment) {
+        return assignment.getTenantId();
     }
 
     /**
@@ -248,7 +333,8 @@ public class ShiftAssignmentService {
      * a 409 overlap. The database exclusion constraint remains authoritative.
      */
     private void closePreviousOpenAssignment(
-            UUID employeeId, ShiftAssignmentRequest request, UUID actorId) {
+            Employee employee, ShiftAssignmentRequest request, UUID actorId) {
+        UUID employeeId = employee.getEmployeeId();
         if (!autoClosePreviousOnReassign) {
             throw ShiftValidation.overlap();
         }
@@ -263,6 +349,16 @@ public class ShiftAssignmentService {
         }
         previous.endOn(request.effectiveFrom().minusDays(1), actorId);
         assignmentRepository.saveAndFlush(previous);
+        workflowNotifier.notifyEmployee(
+                previous.getTenantId(),
+                employeeId,
+                "SHIFT_ASSIGNMENT_ENDED",
+                "SHIFT_ASSIGNMENT",
+                previous.getShiftAssignmentId(),
+                "/my-shift",
+                Map.of(
+                        "employeeName", employeeName(employee),
+                        "date", previous.getEffectiveTo().toString()));
     }
 
     /**
@@ -304,6 +400,15 @@ public class ShiftAssignmentService {
      * organization profile is the only timezone source; a shift never carries
      * its own zone.
      */
+    private String employeeName(Employee employee) {
+        if (employee == null) {
+            return "";
+        }
+        String first = employee.getFirstName() == null ? "" : employee.getFirstName();
+        String last = employee.getLastName() == null ? "" : employee.getLastName();
+        return (first + " " + last).trim();
+    }
+
     private LocalDate tenantToday(UUID tenantId) {
         return organizationProfileRepository.findActiveByTenantId(tenantId)
                 .map(profile -> profile.getTimezone())

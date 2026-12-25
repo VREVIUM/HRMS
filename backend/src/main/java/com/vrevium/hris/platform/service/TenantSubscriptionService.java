@@ -134,6 +134,14 @@ public class TenantSubscriptionService {
      * tables that `GET /tenant/usage` reports.
      */
     public void requireCapacity(UUID tenantId, String featureCode) {
+        requireCapacityFor(tenantId, featureCode, 1);
+    }
+
+    /**
+     * Checks that the tenant can add {@code additional} records of the metered
+     * feature before a bulk operation writes any row.
+     */
+    public void requireCapacityFor(UUID tenantId, String featureCode, int additional) {
         TenantSubscription subscription = subscriptionRepository
                 .findFirstByTenantIdAndSubscriptionStatusInAndIsDeletedFalseOrderByCreatedAtDesc(
                         tenantId, LIVE_STATUSES)
@@ -150,7 +158,7 @@ public class TenantSubscriptionService {
             case "MAX_BRANCHES" -> countRows("vrmhr_org.org_branches");
             default -> 0;
         };
-        if (currentValue >= feature.limit()) {
+        if (currentValue + Math.max(additional, 1) > feature.limit()) {
             throw new BusinessException(
                     HttpStatus.CONFLICT,
                     "PLAN_LIMIT_REACHED",
@@ -224,6 +232,8 @@ public class TenantSubscriptionService {
                         FROM vrmhr_sys.sys_plan_features pf
                         JOIN vrmhr_sys.sys_features f ON f.feature_id = pf.feature_id
                         WHERE pf.plan_id = ?1
+                          AND f.is_active = TRUE
+                          AND f.is_deleted = FALSE
                         ORDER BY f.sort_order, f.feature_code
                         """)
                 .setParameter(1, planId)
@@ -264,6 +274,17 @@ public class TenantSubscriptionService {
             } else {
                 usage.updateUsage(usage.getCurrentValue(), entry.getValue().limit(), actorId);
                 usageRepository.save(usage);
+            }
+        }
+        // GAP-M2-03: remove meters for features no longer on this plan (for
+        // example retired features or features dropped by a plan change) so
+        // the stored usage matches the plan's advertised entitlements.
+        for (TenantFeatureUsage stored : usageRepository
+                .findAllByTenantIdAndPeriodStartAndIsDeletedFalseOrderByFeatureCodeAsc(
+                        tenantId, periodStart)) {
+            if (!features.containsKey(stored.getFeatureCode())) {
+                stored.softDelete(actorId);
+                usageRepository.save(stored);
             }
         }
         usageRepository.flush();

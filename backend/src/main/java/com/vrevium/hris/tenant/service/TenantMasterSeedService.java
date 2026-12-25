@@ -79,6 +79,8 @@ public class TenantMasterSeedService {
                 "SELECT count(*) FROM vrmhr_lev.lev_leave_types WHERE tenant_id = ?1", tenantId) > 0;
         boolean skipped = onlyWhenEmpty && (hadEmploymentTypes || hadLeaveTypes);
 
+        insertEmployeeCategoriesAndTypes(tenantId, actorId);
+
         int employmentTypes = 0;
         if (kinds.contains(MasterKind.EMPLOYMENT_TYPES)
                 && !(onlyWhenEmpty && hadEmploymentTypes)) {
@@ -196,5 +198,45 @@ public class TenantMasterSeedService {
         return sysLeaveCategoryRepository.findAllByIsDeletedFalseOrderBySortOrderAsc().stream()
                 .filter(category -> category.isActive())
                 .count();
+    }
+
+    private void insertEmployeeCategoriesAndTypes(UUID tenantId, UUID actorId) {
+        entityManager.createNativeQuery("""
+                        INSERT INTO vrmhr_org.org_employee_categories
+                            (employee_category_id, tenant_id, category_code, category_name,
+                             description, is_default, created_by, updated_by)
+                        SELECT gen_random_uuid(), ?1, d.code, d.name, d.description, d.is_default,
+                               ?2, ?2
+                        FROM (VALUES
+                            ('PERMANENT', 'Permanent', 'Regular permanent employee', TRUE),
+                            ('PROBATION', 'Probation', 'Employee on probation', FALSE),
+                            ('CONTRACT', 'Contract', 'Fixed-term or contract employee', FALSE)
+                        ) AS d(code, name, description, is_default)
+                        WHERE NOT EXISTS (
+                            SELECT 1 FROM vrmhr_org.org_employee_categories c
+                            WHERE c.tenant_id = ?1 AND c.category_code = d.code
+                        )
+                        """)
+                .setParameter(1, tenantId)
+                .setParameter(2, actorId)
+                .executeUpdate();
+        entityManager.createNativeQuery("""
+                        INSERT INTO vrmhr_org.org_establishment_types
+                            (establishment_type_id, tenant_id, type_code, type_name,
+                             description, created_by, updated_by)
+                        SELECT gen_random_uuid(), ?1, d.code, d.name, d.description, ?2, ?2
+                        FROM (VALUES
+                            ('FACTORY', 'Factory', 'Factory / manufacturing establishment'),
+                            ('SHOP', 'Shop', 'Shop or commercial establishment'),
+                            ('OFFICE', 'Office', 'Office establishment')
+                        ) AS d(code, name, description)
+                        WHERE NOT EXISTS (
+                            SELECT 1 FROM vrmhr_org.org_establishment_types e
+                            WHERE e.tenant_id = ?1 AND e.type_code = d.code
+                        )
+                        """)
+                .setParameter(1, tenantId)
+                .setParameter(2, actorId)
+                .executeUpdate();
     }
 }

@@ -127,6 +127,7 @@ The backend validates these **six required variables** at startup (fail-fast):
 | `list-backups` | List available backups |
 | `restore-db` | Restore from a backup (latest by default; use `-BackupFile`/`--backup-file` to choose) |
 | `migrate-db` | Run pending Flyway migrations without starting the web server |
+| `repair-db` | Explicitly run Flyway repair to realign schema-history checksums (backup and verify first; then run `migrate-db`) |
 
 ### Database backups
 
@@ -162,6 +163,13 @@ through the standalone `FlywayMigrator` class in the backend JAR. It does not
 start Tomcat, so it is safe to run while the backend is stopped and useful after
 a restore or when the database is at an unknown schema version. `start-backend`
 and `start-all` also run pending migrations automatically.
+
+`repair-db` (non-interactive only) runs Flyway `repair` through the same
+standalone JAR to realign the schema history after an intentionally corrected
+migration checksum or a rolled-back failed migration. It is not a substitute
+for fixing a broken migration: take a verified backup, confirm the live schema
+matches the corrected migration, run `repair-db`, and then run `migrate-db`.
+See the checksum-mismatch procedure in `docs/OPERATIONS.md`.
 
 ---
 
