@@ -303,6 +303,7 @@ public class PlatformOffboardingService {
                 Map.of("section", "documents", "source", "vrmhr_emp.emp_employee_documents"),
                 Map.of("section", "documentFiles", "source", "vrmhr_sys.sys_files",
                         "content", "base64"),
+                Map.of("section", "reportSchedules", "source", "vrmhr_sys.sys_report_schedules"),
                 Map.of("section", "subscriptions", "source", "vrmhr_tenant.tenant_subscriptions")));
 
         Map<String, Object> sections = new LinkedHashMap<>();
@@ -403,6 +404,13 @@ public class PlatformOffboardingService {
             truncatedSections.add("documentFiles");
         }
         sections.put("documentFiles", documentFiles);
+        sections.put("reportSchedules", cappedRows("reportSchedules", truncatedSections, """
+                SELECT schedule_id AS "scheduleId", report_code AS "reportCode",
+                       format, frequency, recipients, active,
+                       next_run_at AS "nextRunAt", created_at AS "createdAt"
+                FROM vrmhr_sys.sys_report_schedules
+                WHERE tenant_id = ? ORDER BY created_at DESC LIMIT %d
+                """.formatted(ROW_CAP + 1), tenantId));
         sections.put("subscriptions", cappedRows("subscriptions", truncatedSections, """
                 SELECT subscription_id AS "subscriptionId", plan_id AS "planId",
                        subscription_status AS "status",

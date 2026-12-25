@@ -234,6 +234,12 @@ public class PersonalDataExportService {
                 Map.of("section", "shifts", "source", "vrmhr_shift.shift_assignments", "purpose", "CORE_HR"),
                 Map.of("section", "bankAccounts", "source", "vrmhr_emp.emp_employee_bank_accounts", "purpose", "OPTIONAL_SENSITIVE_DATA"),
                 Map.of("section", "statutoryIds", "source", "vrmhr_emp.emp_employee_statutory_ids", "purpose", "OPTIONAL_SENSITIVE_DATA"),
+                Map.of("section", "leaveLedger", "source", "vrmhr_lev.lev_leave_ledger", "purpose", "CORE_HR"),
+                Map.of("section", "optionalHolidaySelections", "source", "vrmhr_att.att_optional_holiday_selections", "purpose", "CORE_HR"),
+                Map.of("section", "photoFiles", "source", "vrmhr_sys.sys_files", "purpose", "CORE_HR"),
+                Map.of("section", "notificationPreferences", "source", "vrmhr_notif.notif_preferences", "purpose", "PREFERENCES"),
+                Map.of("section", "sessions", "source", "vrmhr_auth.auth_refresh_tokens", "purpose", "SECURITY"),
+                Map.of("section", "reportSchedules", "source", "vrmhr_sys.sys_report_schedules", "purpose", "CORE_HR"),
                 Map.of("section", "consentRecords", "source", "vrmhr_priv.priv_consent_records", "purpose", "CONSENT_EVIDENCE"),
                 Map.of("section", "auditTrailReferences", "source", "vrmhr_audit.audit_events", "purpose", "AUDIT")));
 
@@ -380,6 +386,35 @@ public class PersonalDataExportService {
                 WHERE a.tenant_id = ? AND a.employee_id = ? AND a.is_deleted = FALSE
                 ORDER BY a.effective_from DESC LIMIT %d
                 """.formatted(ROW_CAP), tenantId, employeeId));
+        sections.put("leaveLedger", queryRows("""
+                SELECT leave_ledger_id AS "leaveLedgerId", leave_type_id AS "leaveTypeId",
+                       balance_year AS "balanceYear", entry_type AS "entryType",
+                       amount_days AS "amountDays", reference_type AS "referenceType",
+                       reference_id AS "referenceId", effective_date AS "effectiveDate",
+                       notes, remarks, created_at AS "createdAt"
+                FROM vrmhr_lev.lev_leave_ledger
+                WHERE tenant_id = ? AND employee_id = ?
+                ORDER BY effective_date DESC LIMIT %d
+                """.formatted(ROW_CAP), tenantId, employeeId));
+        sections.put("optionalHolidaySelections", queryRows("""
+                SELECT s.selection_id AS "selectionId", s.holiday_id AS "holidayId",
+                       h.holiday_name AS "holidayName", h.holiday_date AS "holidayDate",
+                       h.holiday_type AS "holidayType", s.created_at AS "selectedAt"
+                FROM vrmhr_att.att_optional_holiday_selections s
+                JOIN vrmhr_att.att_holidays h
+                  ON h.tenant_id = s.tenant_id AND h.holiday_id = s.holiday_id
+                WHERE s.tenant_id = ? AND s.employee_id = ?
+                ORDER BY h.holiday_date DESC LIMIT %d
+                """.formatted(ROW_CAP), tenantId, employeeId));
+        sections.put("photoFiles", queryRows("""
+                SELECT file_id AS "fileId", original_filename AS "fileName",
+                       content_type AS "fileContentType", size_bytes AS "fileSizeBytes",
+                       sha256 AS "fileSha256", created_at AS "fileUploadedAt"
+                FROM vrmhr_sys.sys_files
+                WHERE tenant_id = ? AND owner_type = 'EMPLOYEE_PHOTO'
+                  AND owner_id = ? AND is_deleted = FALSE
+                ORDER BY created_at DESC LIMIT %d
+                """.formatted(ROW_CAP), tenantId, employeeId));
 
         if (includeBank) {
             sections.put("bankAccounts", queryRows("""
@@ -426,8 +461,37 @@ public class PersonalDataExportService {
                     WHERE tenant_id = ? AND (entity_id = ? OR actor_user_id = ?)
                     ORDER BY occurred_at DESC LIMIT %d
                     """.formatted(AUDIT_ROW_CAP), tenantId, employeeId, targetUserId));
+            sections.put("notificationPreferences", queryRows("""
+                    SELECT category, channel, enabled, updated_at AS "updatedAt"
+                    FROM vrmhr_notif.notif_preferences
+                    WHERE tenant_id = ? AND user_id = ?
+                    ORDER BY category, channel LIMIT %d
+                    """.formatted(ROW_CAP), tenantId, targetUserId));
+            sections.put("sessions", queryRows("""
+                    SELECT refresh_token_id AS "sessionId", issued_at AS "issuedAt",
+                           expires_at AS "expiresAt", revoked_at AS "revokedAt",
+                           ip_address AS "ipAddress", user_agent AS "userAgent"
+                    FROM vrmhr_auth.auth_refresh_tokens
+                    WHERE tenant_id = ? AND tenant_user_id = ?
+                    ORDER BY issued_at DESC LIMIT %d
+                    """.formatted(ROW_CAP), tenantId, targetUserId));
+            sections.put("reportSchedules", queryRows("""
+                    SELECT schedule_id AS "scheduleId", report_code AS "reportCode",
+                           format, frequency, active, next_run_at AS "nextRunAt",
+                           created_at AS "createdAt"
+                    FROM vrmhr_sys.sys_report_schedules
+                    WHERE tenant_id = ?
+                      AND (created_by = ?
+                           OR (COALESCE(?, '') <> ''
+                               AND STRPOS(lower(recipients), lower(?)) > 0))
+                    ORDER BY created_at DESC LIMIT %d
+                    """.formatted(ROW_CAP), tenantId, targetUserId,
+                    employee.getOfficialEmail(), employee.getOfficialEmail()));
         } else {
             sections.put("consentRecords", List.of());
+            sections.put("notificationPreferences", List.of());
+            sections.put("sessions", List.of());
+            sections.put("reportSchedules", List.of());
             sections.put("auditTrailReferences", queryRows("""
                     SELECT audit_id AS "auditId", action, entity_type AS "entityType",
                            entity_id AS "entityId", occurred_at AS "occurredAt"

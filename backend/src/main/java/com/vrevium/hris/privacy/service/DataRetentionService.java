@@ -16,6 +16,7 @@ import com.vrevium.hris.scheduler.config.DataRetentionProperties;
 import com.vrevium.hris.scheduler.entity.JobRun;
 import com.vrevium.hris.scheduler.repository.JobRunRepository;
 import com.vrevium.hris.security.AuthenticatedUser;
+import com.vrevium.hris.storage.FileStorageService;
 import com.vrevium.hris.tenant.PlatformAdminTransactionCallback;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.http.HttpStatus;
@@ -52,6 +53,7 @@ public class DataRetentionService {
     private final AuditService auditService;
     private final DataRetentionProperties properties;
     private final JdbcTemplate jdbcTemplate;
+    private final FileStorageService fileStorageService;
 
     public DataRetentionService(
             RetentionPolicyRepository policyRepository,
@@ -61,7 +63,8 @@ public class DataRetentionService {
             AuditActor auditActor,
             AuditService auditService,
             DataRetentionProperties properties,
-            JdbcTemplate jdbcTemplate) {
+            JdbcTemplate jdbcTemplate,
+            FileStorageService fileStorageService) {
         this.policyRepository = policyRepository;
         this.jobRunRepository = jobRunRepository;
         this.transactionCallback = transactionCallback;
@@ -70,6 +73,7 @@ public class DataRetentionService {
         this.auditService = auditService;
         this.properties = properties;
         this.jdbcTemplate = jdbcTemplate;
+        this.fileStorageService = fileStorageService;
     }
 
     public RetentionSettingsResponse getTenantSettings(AuthenticatedUser principal) {
@@ -239,40 +243,95 @@ public class DataRetentionService {
         LocalDate cutoffDate = LocalDate.ofInstant(cutoff, ZoneOffset.UTC);
         UUID system = JobRun.SYSTEM_ACTOR;
         return switch (category) {
-            case "EMPLOYEES" -> jdbcTemplate.update("""
-                    UPDATE vrmhr_emp.emp_employees
-                    SET first_name = 'Erased',
-                        middle_name = NULL,
-                        last_name = 'Employee',
-                        date_of_birth = NULL,
-                        gender = NULL,
-                        personal_email = NULL,
-                        official_email = 'erased-' || employee_id || '@erased.invalid',
-                        contact_number = NULL,
-                        qualification = NULL,
-                        work_experience_years = NULL,
-                        profile_photo_url = NULL,
-                        remarks = 'Anonymised by retention policy',
-                        updated_by = ?,
-                        updated_at = CURRENT_TIMESTAMP,
-                        row_version = row_version + 1
-                    WHERE tenant_id = ?
-                      AND is_deleted = FALSE
-                      AND employment_status IN ('INACTIVE', 'TERMINATED')
-                      AND updated_at < ?
-                    """, system, tenantId, cutoffTimestamp);
-            case "ATTENDANCE" -> jdbcTemplate.update("""
-                    DELETE FROM vrmhr_att.att_records
-                    WHERE tenant_id = ? AND attendance_date < ?
-                    """, tenantId, java.sql.Date.valueOf(cutoffDate));
+            case "EMPLOYEES" -> {
+                List<String> photoKeys = jdbcTemplate.queryForList("""
+                        SELECT sf.storage_key
+                        FROM vrmhr_sys.sys_files sf
+                        JOIN vrmhr_emp.emp_employees e
+                          ON e.tenant_id = sf.tenant_id AND e.employee_id = sf.owner_id
+                        WHERE sf.tenant_id = ? AND sf.owner_type = 'EMPLOYEE_PHOTO'
+                          AND sf.is_deleted = FALSE AND e.is_deleted = FALSE
+                          AND e.employment_status IN ('INACTIVE', 'TERMINATED')
+                          AND e.updated_at < ?
+                        """, String.class, tenantId, cutoffTimestamp);
+                jdbcTemplate.update("""
+                        UPDATE vrmhr_sys.sys_files sf
+                        SET original_filename = '[REDACTED]', is_deleted = TRUE,
+                            deleted_by = ?, deleted_at = CURRENT_TIMESTAMP,
+                            updated_by = ?, updated_at = CURRENT_TIMESTAMP,
+                            row_version = sf.row_version + 1
+                        FROM vrmhr_emp.emp_employees e
+                        WHERE sf.tenant_id = ? AND sf.owner_type = 'EMPLOYEE_PHOTO'
+                          AND sf.is_deleted = FALSE
+                          AND e.tenant_id = sf.tenant_id AND e.employee_id = sf.owner_id
+                          AND e.is_deleted = FALSE
+                          AND e.employment_status IN ('INACTIVE', 'TERMINATED')
+                          AND e.updated_at < ?
+                        """, system, system, tenantId, cutoffTimestamp);
+                photoKeys.forEach(fileStorageService::deleteQuietly);
+                yield jdbcTemplate.update("""
+                        UPDATE vrmhr_emp.emp_employees
+                        SET first_name = 'Erased',
+                            middle_name = NULL,
+                            last_name = 'Employee',
+                            date_of_birth = NULL,
+                            gender = NULL,
+                            personal_email = NULL,
+                            official_email = 'erased-' || employee_id || '@erased.invalid',
+                            contact_number = NULL,
+                            qualification = NULL,
+                            work_experience_years = NULL,
+                            profile_photo_url = NULL,
+                            remarks = 'Anonymised by retention policy',
+                            updated_by = ?,
+                            updated_at = CURRENT_TIMESTAMP,
+                            row_version = row_version + 1
+                        WHERE tenant_id = ?
+                          AND is_deleted = FALSE
+                          AND employment_status IN ('INACTIVE', 'TERMINATED')
+                          AND updated_at < ?
+                        """, system, tenantId, cutoffTimestamp);
+            }
+            case "ATTENDANCE" -> {
+                int deleted = jdbcTemplate.update("""
+                        DELETE FROM vrmhr_att.att_records
+                        WHERE tenant_id = ? AND attendance_date < ?
+                        """, tenantId, java.sql.Date.valueOf(cutoffDate));
+                jdbcTemplate.update("""
+                        DELETE FROM vrmhr_att.att_optional_holiday_selections s
+                        USING vrmhr_att.att_holidays h
+                        WHERE s.tenant_id = ? AND h.tenant_id = s.tenant_id
+                          AND s.holiday_id = h.holiday_id AND h.holiday_date < ?
+                        """, tenantId, java.sql.Date.valueOf(cutoffDate));
+                yield deleted;
+            }
             case "LEAVE_REQUESTS" -> jdbcTemplate.update("""
                     DELETE FROM vrmhr_lev.lev_leave_requests
                     WHERE tenant_id = ? AND applied_at < ?
                     """, tenantId, cutoffTimestamp);
-            case "EMPLOYEE_DOCUMENTS" -> jdbcTemplate.update("""
-                    DELETE FROM vrmhr_emp.emp_employee_documents
-                    WHERE tenant_id = ? AND created_at < ?
-                    """, tenantId, cutoffTimestamp);
+            case "EMPLOYEE_DOCUMENTS" -> {
+                List<String> fileKeys = jdbcTemplate.queryForList("""
+                        SELECT storage_key FROM vrmhr_sys.sys_files
+                        WHERE tenant_id = ? AND owner_type = 'EMPLOYEE_DOCUMENT'
+                          AND is_deleted = FALSE
+                          AND owner_id IN (
+                              SELECT employee_document_id FROM vrmhr_emp.emp_employee_documents
+                              WHERE tenant_id = ? AND created_at < ?)
+                        """, String.class, tenantId, tenantId, cutoffTimestamp);
+                jdbcTemplate.update("""
+                        DELETE FROM vrmhr_sys.sys_files
+                        WHERE tenant_id = ? AND owner_type = 'EMPLOYEE_DOCUMENT'
+                          AND owner_id IN (
+                              SELECT employee_document_id FROM vrmhr_emp.emp_employee_documents
+                              WHERE tenant_id = ? AND created_at < ?)
+                        """, tenantId, tenantId, cutoffTimestamp);
+                int deleted = jdbcTemplate.update("""
+                        DELETE FROM vrmhr_emp.emp_employee_documents
+                        WHERE tenant_id = ? AND created_at < ?
+                        """, tenantId, cutoffTimestamp);
+                fileKeys.forEach(fileStorageService::deleteQuietly);
+                yield deleted;
+            }
             case "NOTIFICATIONS" -> jdbcTemplate.update("""
                     DELETE FROM vrmhr_notif.notif_notifications
                     WHERE tenant_id = ? AND created_at < ?

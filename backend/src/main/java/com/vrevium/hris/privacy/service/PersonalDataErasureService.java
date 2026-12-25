@@ -358,6 +358,14 @@ public class PersonalDataErasureService {
         java.sql.Timestamp updatedAt = java.sql.Timestamp.from(now);
         Map<String, Integer> counts = new LinkedHashMap<>();
         String token = "erased-" + employeeId + "@erased.invalid";
+        Map<String, Object> identity = jdbcTemplate.queryForMap("""
+                SELECT official_email, tenant_user_id
+                FROM vrmhr_emp.emp_employees
+                WHERE tenant_id = ? AND employee_id = ?
+                """, tenantId, employeeId);
+        String originalEmail = identity.get("official_email") == null
+                ? null : identity.get("official_email").toString();
+        UUID tenantUserId = (UUID) identity.get("tenant_user_id");
         counts.put("employeeProfiles", jdbcTemplate.update("""
                 UPDATE vrmhr_emp.emp_employees
                 SET first_name = 'Erased',
@@ -484,6 +492,76 @@ public class PersonalDataErasureService {
                     updated_by = ?, updated_at = ?
                 WHERE tenant_id = ? AND employee_id = ? AND is_deleted = FALSE
                 """, actorId, updatedAt, tenantId, employeeId));
+        List<String> photoKeys = jdbcTemplate.queryForList("""
+                SELECT storage_key FROM vrmhr_sys.sys_files
+                WHERE tenant_id = ? AND owner_type = 'EMPLOYEE_PHOTO'
+                  AND owner_id = ? AND is_deleted = FALSE
+                """, String.class, tenantId, employeeId);
+        counts.put("photoFiles", jdbcTemplate.update("""
+                UPDATE vrmhr_sys.sys_files
+                SET original_filename = '[REDACTED]', is_deleted = TRUE,
+                    deleted_by = ?, deleted_at = ?, updated_by = ?, updated_at = ?,
+                    row_version = row_version + 1
+                WHERE tenant_id = ? AND owner_type = 'EMPLOYEE_PHOTO'
+                  AND owner_id = ? AND is_deleted = FALSE
+                """, actorId, updatedAt, actorId, updatedAt, tenantId, employeeId));
+        photoKeys.forEach(fileStorageService::deleteQuietly);
+        counts.put("optionalHolidaySelections", jdbcTemplate.update("""
+                DELETE FROM vrmhr_att.att_optional_holiday_selections
+                WHERE tenant_id = ? AND employee_id = ?
+                """, tenantId, employeeId));
+        int schedulesUpdated = 0;
+        if (originalEmail != null && !originalEmail.isBlank()) {
+            List<Map<String, Object>> schedules = jdbcTemplate.queryForList("""
+                    SELECT schedule_id, recipients FROM vrmhr_sys.sys_report_schedules
+                    WHERE tenant_id = ? AND lower(recipients) LIKE '%' || lower(?) || '%'
+                    """, tenantId, originalEmail);
+            for (Map<String, Object> schedule : schedules) {
+                String raw = schedule.get("recipients") == null
+                        ? "" : schedule.get("recipients").toString();
+                List<String> kept = new ArrayList<>();
+                for (String part : raw.split(",")) {
+                    String entry = part.trim();
+                    if (!entry.isEmpty()
+                            && !entry.equalsIgnoreCase(originalEmail.trim())) {
+                        kept.add(entry);
+                    }
+                }
+                String updated = String.join(",", kept);
+                if (!updated.equals(raw)) {
+                    jdbcTemplate.update("""
+                            UPDATE vrmhr_sys.sys_report_schedules
+                            SET recipients = ?, updated_by = ?, updated_at = ?,
+                                row_version = row_version + 1
+                            WHERE tenant_id = ? AND schedule_id = ?
+                            """, updated, actorId, updatedAt, tenantId,
+                            schedule.get("schedule_id"));
+                    schedulesUpdated++;
+                }
+            }
+        }
+        counts.put("reportScheduleRecipients", schedulesUpdated);
+        counts.put("leaveLedgerNotes", jdbcTemplate.update("""
+                UPDATE vrmhr_lev.lev_leave_ledger
+                SET notes = '[REDACTED]', remarks = NULL,
+                    row_version = row_version + 1
+                WHERE tenant_id = ? AND employee_id = ?
+                """, tenantId, employeeId));
+        if (tenantUserId != null) {
+            counts.put("notificationPreferences", jdbcTemplate.update("""
+                    DELETE FROM vrmhr_notif.notif_preferences
+                    WHERE tenant_id = ? AND user_id = ?
+                    """, tenantId, tenantUserId));
+            counts.put("sessionsRevoked", jdbcTemplate.update("""
+                    UPDATE vrmhr_auth.auth_refresh_tokens
+                    SET revoked_at = COALESCE(revoked_at, CURRENT_TIMESTAMP),
+                        updated_by = ?, updated_at = ?, row_version = row_version + 1
+                    WHERE tenant_id = ? AND tenant_user_id = ? AND revoked_at IS NULL
+                    """, actorId, updatedAt, tenantId, tenantUserId));
+        } else {
+            counts.put("notificationPreferences", 0);
+            counts.put("sessionsRevoked", 0);
+        }
         return counts;
     }
 
@@ -553,6 +631,44 @@ public class PersonalDataErasureService {
                 WHERE sf.tenant_id = ? AND sf.owner_type = 'EMPLOYEE_DOCUMENT'
                   AND sf.is_deleted = FALSE
                   AND d.employee_id = ? AND d.is_deleted = FALSE
+                """, tenantId, employeeId));
+        plan.put("photoFiles", countRows("""
+                SELECT count(*) FROM vrmhr_sys.sys_files
+                WHERE tenant_id = ? AND owner_type = 'EMPLOYEE_PHOTO'
+                  AND owner_id = ? AND is_deleted = FALSE
+                """, tenantId, employeeId));
+        plan.put("optionalHolidaySelections", countRows("""
+                SELECT count(*) FROM vrmhr_att.att_optional_holiday_selections
+                WHERE tenant_id = ? AND employee_id = ?
+                """, tenantId, employeeId));
+        plan.put("reportScheduleRecipients", countRows("""
+                SELECT count(*)
+                FROM vrmhr_sys.sys_report_schedules s
+                JOIN vrmhr_emp.emp_employees e
+                  ON e.tenant_id = s.tenant_id AND e.employee_id = ?
+                WHERE s.tenant_id = ?
+                  AND (s.created_by = e.tenant_user_id
+                       OR (e.official_email IS NOT NULL
+                           AND lower(s.recipients) LIKE '%' || lower(e.official_email) || '%'))
+                """, employeeId, tenantId));
+        plan.put("leaveLedgerNotes", countRows("""
+                SELECT count(*) FROM vrmhr_lev.lev_leave_ledger
+                WHERE tenant_id = ? AND employee_id = ?
+                  AND (notes IS NOT NULL OR remarks IS NOT NULL)
+                """, tenantId, employeeId));
+        plan.put("notificationPreferences", countRows("""
+                SELECT count(*)
+                FROM vrmhr_notif.notif_preferences p
+                JOIN vrmhr_emp.emp_employees e
+                  ON e.tenant_id = p.tenant_id AND e.tenant_user_id = p.user_id
+                WHERE p.tenant_id = ? AND e.employee_id = ?
+                """, tenantId, employeeId));
+        plan.put("sessionsRevoked", countRows("""
+                SELECT count(*)
+                FROM vrmhr_auth.auth_refresh_tokens rt
+                JOIN vrmhr_emp.emp_employees e
+                  ON e.tenant_id = rt.tenant_id AND e.tenant_user_id = rt.tenant_user_id
+                WHERE rt.tenant_id = ? AND e.employee_id = ? AND rt.revoked_at IS NULL
                 """, tenantId, employeeId));
         return plan;
     }

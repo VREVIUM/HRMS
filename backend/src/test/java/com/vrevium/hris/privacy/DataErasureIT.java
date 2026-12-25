@@ -52,6 +52,7 @@ class DataErasureIT extends LeaveITSupport {
         Session employee = createTenantUserWithRole(
                 POSTGRES, admin, email, "EMPLOYEE", "Tara", "Target");
         String employeeId = findEmployeeId(admin, email);
+        linkTenantUser(admin.tenantId(), email, employeeId);
         Session reviewer = createTenantUserWithRole(
                 POSTGRES, admin, "reviewer-" + admin.slug() + "@example.com",
                 "TENANT_ADMIN", "Rita", "Reviewer");
@@ -66,6 +67,39 @@ class DataErasureIT extends LeaveITSupport {
                 employee.token());
         assertThat(changeRequest.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         createGeneratedLetter(admin, employeeId, "Private letter body Tara");
+
+        // Re-verification coverage: photo file, optional holiday selection,
+        // notification preference and an active session attached to the employee.
+        JdbcTemplate seed = ownerJdbcTemplate(POSTGRES);
+        seed.update("""
+                INSERT INTO vrmhr_sys.sys_files
+                    (file_id, tenant_id, owner_type, owner_id, original_filename,
+                     content_type, size_bytes, sha256, storage_key,
+                     created_by, created_at, updated_by, updated_at)
+                VALUES (gen_random_uuid(), ?, 'EMPLOYEE_PHOTO', ?, 'me.png', 'image/png',
+                        4, repeat('a', 64), ?, ?, CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP)
+                """, admin.tenantId(), UUID.fromString(employeeId),
+                admin.tenantId() + "/erasure-photo", SYSTEM_ACTOR, SYSTEM_ACTOR);
+        UUID employeeUserId = seed.queryForObject("""
+                SELECT tenant_user_id FROM vrmhr_tenant.tenant_users
+                WHERE tenant_id = ? AND lower(email) = lower(?)
+                """, UUID.class, admin.tenantId(), email);
+        seed.update("""
+                INSERT INTO vrmhr_notif.notif_preferences
+                    (tenant_id, user_id, category, channel, enabled, created_by, updated_by)
+                VALUES (?, ?, 'LEAVE', 'EMAIL', FALSE, ?, ?)
+                """, admin.tenantId(), employeeUserId, SYSTEM_ACTOR, SYSTEM_ACTOR);
+        ResponseEntity<JsonNode> holiday = exchange(HttpMethod.POST,
+                "/api/v1/attendance/holidays", Map.of(
+                        "holidayDate", java.time.LocalDate.now().plusDays(30).toString(),
+                        "holidayName", "Erasure Optional",
+                        "holidayType", "OPTIONAL"), admin.token());
+        assertThat(holiday.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<JsonNode> selected = exchange(HttpMethod.POST,
+                "/api/v1/attendance/holidays/"
+                        + holiday.getBody().get("holidayId").asString() + "/select",
+                null, employee.token());
+        assertThat(selected.getStatusCode()).isEqualTo(HttpStatus.OK);
 
         ResponseEntity<JsonNode> created = createErasureRequest(
                 admin, Map.of("reason", "Data principal erasure request", "employeeId", employeeId));
@@ -119,6 +153,14 @@ class DataErasureIT extends LeaveITSupport {
                 .isEqualTo(1);
         assertThat(dryRun.getBody().get("anonymisationPlan").get("employeeLetters").asInt())
                 .isEqualTo(1);
+        assertThat(dryRun.getBody().get("anonymisationPlan").get("photoFiles").asInt())
+                .isEqualTo(1);
+        assertThat(dryRun.getBody().get("anonymisationPlan")
+                .get("optionalHolidaySelections").asInt()).isEqualTo(1);
+        assertThat(dryRun.getBody().get("anonymisationPlan")
+                .get("notificationPreferences").asInt()).isEqualTo(1);
+        assertThat(dryRun.getBody().get("anonymisationPlan").get("sessionsRevoked").asInt())
+                .isGreaterThanOrEqualTo(1);
         assertThat(dryRun.getBody().get("retainedExceptions").size()).isGreaterThanOrEqualTo(4);
 
         JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
@@ -150,8 +192,34 @@ class DataErasureIT extends LeaveITSupport {
                 .get("employeeChangeRequests").asInt()).isEqualTo(1);
         assertThat(result.get("completionReport").get("anonymised")
                 .get("employeeLetters").asInt()).isEqualTo(1);
+        assertThat(result.get("completionReport").get("anonymised")
+                .get("photoFiles").asInt()).isEqualTo(1);
+        assertThat(result.get("completionReport").get("anonymised")
+                .get("optionalHolidaySelections").asInt()).isEqualTo(1);
+        assertThat(result.get("completionReport").get("anonymised")
+                .get("notificationPreferences").asInt()).isEqualTo(1);
+        assertThat(result.get("completionReport").get("anonymised")
+                .get("sessionsRevoked").asInt()).isGreaterThanOrEqualTo(1);
         assertThat(result.get("completionReport").get("retainedExceptions")
                 .get("statutoryIds").asInt()).isEqualTo(1);
+        assertThat(owner.queryForObject("""
+                SELECT count(*) FROM vrmhr_sys.sys_files
+                WHERE tenant_id = ? AND owner_type = 'EMPLOYEE_PHOTO'
+                  AND owner_id = ? AND is_deleted = TRUE
+                  AND original_filename = '[REDACTED]'
+                """, Integer.class, admin.tenantId(), UUID.fromString(employeeId))).isEqualTo(1);
+        assertThat(owner.queryForObject("""
+                SELECT count(*) FROM vrmhr_att.att_optional_holiday_selections
+                WHERE tenant_id = ? AND employee_id = ?
+                """, Integer.class, admin.tenantId(), UUID.fromString(employeeId))).isZero();
+        assertThat(owner.queryForObject("""
+                SELECT count(*) FROM vrmhr_notif.notif_preferences
+                WHERE tenant_id = ? AND user_id = ?
+                """, Integer.class, admin.tenantId(), employeeUserId)).isZero();
+        assertThat(owner.queryForObject("""
+                SELECT count(*) FROM vrmhr_auth.auth_refresh_tokens
+                WHERE tenant_id = ? AND tenant_user_id = ? AND revoked_at IS NULL
+                """, Integer.class, admin.tenantId(), employeeUserId)).isZero();
 
         Map<String, Object> profile = owner.queryForMap("""
                 SELECT first_name, middle_name, last_name, official_email, personal_email,

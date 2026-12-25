@@ -65,6 +65,39 @@ class PersonalDataExportIT extends AttendanceITSupport {
         createGeneratedLetter(admin, employeeId, "Private letter body Riya");
         createEmployee(admin, "other-" + admin.slug() + "@example.com", "Other", "Person");
 
+        // Re-verification coverage: photo metadata, optional holiday selection
+        // and notification preference are part of the self export.
+        JdbcTemplate seed = ownerJdbcTemplate(POSTGRES);
+        seed.update("""
+                INSERT INTO vrmhr_sys.sys_files
+                    (file_id, tenant_id, owner_type, owner_id, original_filename,
+                     content_type, size_bytes, sha256, storage_key,
+                     created_by, created_at, updated_by, updated_at)
+                VALUES (gen_random_uuid(), ?, 'EMPLOYEE_PHOTO', ?, 'me.png', 'image/png',
+                        4, repeat('a', 64), ?, ?, CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP)
+                """, admin.tenantId(), UUID.fromString(employeeId),
+                admin.tenantId() + "/export-photo", SYSTEM_ACTOR, SYSTEM_ACTOR);
+        UUID employeeUserId = seed.queryForObject("""
+                SELECT tenant_user_id FROM vrmhr_tenant.tenant_users
+                WHERE tenant_id = ? AND lower(email) = lower(?)
+                """, UUID.class, admin.tenantId(), email);
+        seed.update("""
+                INSERT INTO vrmhr_notif.notif_preferences
+                    (tenant_id, user_id, category, channel, enabled, created_by, updated_by)
+                VALUES (?, ?, 'LEAVE', 'EMAIL', FALSE, ?, ?)
+                """, admin.tenantId(), employeeUserId, SYSTEM_ACTOR, SYSTEM_ACTOR);
+        ResponseEntity<JsonNode> holiday = exchange(HttpMethod.POST,
+                "/api/v1/attendance/holidays", Map.of(
+                        "holidayDate", java.time.LocalDate.now().plusDays(30).toString(),
+                        "holidayName", "Export Optional",
+                        "holidayType", "OPTIONAL"), admin.token());
+        assertThat(holiday.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<JsonNode> selected = exchange(HttpMethod.POST,
+                "/api/v1/attendance/holidays/"
+                        + holiday.getBody().get("holidayId").asString() + "/select",
+                null, employee.token());
+        assertThat(selected.getStatusCode()).isEqualTo(HttpStatus.OK);
+
         ResponseEntity<JsonNode> created = exchange(
                 HttpMethod.POST, "/api/v1/me/data-export?format=JSON", null, employee.token());
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
@@ -113,6 +146,18 @@ class PersonalDataExportIT extends AttendanceITSupport {
                 .isNotBlank();
         assertThat(sections.get("consentRecords").size()).isGreaterThanOrEqualTo(2);
         assertThat(sections.get("auditTrailReferences").isArray()).isTrue();
+        assertThat(sections.get("photoFiles").size()).isEqualTo(1);
+        assertThat(sections.get("photoFiles").get(0).get("fileName").asString())
+                .isEqualTo("me.png");
+        assertThat(sections.get("optionalHolidaySelections").size()).isEqualTo(1);
+        assertThat(sections.get("optionalHolidaySelections").get(0)
+                .get("holidayName").asString()).isEqualTo("Export Optional");
+        assertThat(sections.get("notificationPreferences").size()).isEqualTo(1);
+        assertThat(sections.get("notificationPreferences").get(0)
+                .get("category").asString()).isEqualTo("LEAVE");
+        assertThat(sections.get("sessions").size()).isGreaterThanOrEqualTo(1);
+        assertThat(sections.get("leaveLedger").isArray()).isTrue();
+        assertThat(sections.get("reportSchedules").isArray()).isTrue();
         String payload = sections.toString();
         assertThat(payload).doesNotContain("123456789012");
         assertThat(payload).doesNotContain("other-" + admin.slug());
