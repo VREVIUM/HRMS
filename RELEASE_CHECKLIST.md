@@ -59,8 +59,8 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
 ## 3. Database and migrations
 
 - [ ] A baseline backup exists if the target database is not empty.
-- [ ] Flyway applies all migrations V1–V122 in order on an empty PostgreSQL 17
-  database; `flyway_schema_history` shows **V122** as the latest successful
+- [ ] Flyway applies all migrations V1–V127 in order on an empty PostgreSQL 17
+  database; `flyway_schema_history` shows **V127** as the latest successful
   version. Verify with `SELECT version FROM flyway_schema_history WHERE success
   ORDER BY installed_rank DESC LIMIT 1;` (do not cast versions with `.1`
   suffixes to integer).
@@ -69,11 +69,11 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
 - [ ] V30 baseline checks still pass: `ck_sys_job_runs_job_name` includes
   `AUDIT_RETENTION`, `ck_audit_events_action` includes `AUDIT_RETENTION_PURGE`,
   and the append-only audit trigger is present.
-- [ ] Latest schema checks pass: `ck_sys_job_runs_job_name` includes all ten
+- [ ] Latest schema checks pass: `ck_sys_job_runs_job_name` includes all twelve
   job types (`AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL`, `AUDIT_RETENTION`,
   `DATA_RETENTION`, `BREACH_DEADLINE_REMINDER`, `LEAVE_CARRY_FORWARD`,
   `OVERTIME_CALCULATION`, `MISSING_PUNCH_DETECTION`, `NOTIFICATION_RETRY`,
-  `DOCUMENT_EXPIRY_ALERTS`, `LEAVE_ESCALATION_SCAN`); V103 retention-policy tables, V104 breach-register
+  `DOCUMENT_EXPIRY_ALERTS`, `LEAVE_ESCALATION_SCAN`, `REPORT_SCHEDULE_RUN`); V103 retention-policy tables, V104 breach-register
   tables, V105 employee category/establishment-type master tables, V106
   holiday-scope columns, the V107 MFA audit-action constraint, the V108
   employee-import tables, the V109 workflow-notification templates, the V110
@@ -83,7 +83,12 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
   V116 change-password audit/custom fields/roster permission, V117 onboarding
   checklist tables, V118 profile change requests, V119 letter templates and
   acknowledgement tables, V120 notification preferences, V121 custom tenant role
-  unique index, V122 `ORG_LOGO` file owner type exist with RLS/constraints.
+  unique index, V122 `ORG_LOGO` file owner type, V123 `EMPLOYEE_PHOTO` file
+  owner type and `EMPLOYEE_PHOTO_UPDATED` action, V124
+  `org_work_locations.ip_allowlist`, V125 holiday types and
+  `att_optional_holiday_selections`, V126 `COMP_OFF_ADJUSTED` action and
+  notification templates, V127 `sys_report_schedules`, `REPORT_SCHEDULE_RUN`
+  job and `REPORT_SCHEDULE_*` audit actions exist with RLS/constraints.
 - [ ] No applied migration was edited; reversal is forward-fix only
   (expand → backfill → switch → contract).
 
@@ -111,7 +116,7 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
   environment, with row-count, schema and functional checks recorded
   (`OPERATIONS.md` "Executed drill").
 - [ ] If enabling: all enablement preconditions in `OPERATIONS.md`
-  "Enabling the scheduler" are satisfied, all ten job types in the
+  "Enabling the scheduler" are satisfied, all twelve job types in the
   "Scheduled jobs" table have been run manually for a pilot tenant, and
   monitoring alerts on `FAILED` runs and a `DOWN` health component.
 

@@ -45,8 +45,8 @@ and common incidents.
 
 ## Scheduled jobs
 
-Eleven tenant job types exist (constraint `ck_sys_job_runs_job_name`, latest
-updated by V115; V116–V122 add no job):
+Twelve tenant job types exist (constraint `ck_sys_job_runs_job_name`, latest
+updated by V127; V116–V126 add no job):
 
 | Job | Default cron (tenant-local) | Purpose |
 |-----|-----------------------------|---------|
@@ -61,6 +61,7 @@ updated by V115; V116–V122 add no job):
 | `NOTIFICATION_RETRY` | `0 */15 * * * *` | Retry due email/notification outbox deliveries |
 | `DOCUMENT_EXPIRY_ALERTS` | `0 0 7 * * *` | Notify employees and HR admins about expiring/expired document files |
 | `LEAVE_ESCALATION_SCAN` | `0 */30 * * * *` | Escalate overdue leave approval stages and auto-approve configured stages |
+| `REPORT_SCHEDULE_RUN` | `0 0 * * * *` | Render due scheduled reports and enqueue email delivery |
 
 Dispatch is disabled by default (`SCHEDULER_ENABLED=false`). Enable it only
 after a verified backup and restore drill. Each run writes a `sys_job_runs` row
@@ -221,7 +222,7 @@ only after a drill passes.
 This transcript was produced locally against PostgreSQL 17.12 in Docker
 (`postgres:17`, host port `55432`). The application ran with its normal
 default profile, so Flyway applied the then-current 30 migrations before any
-data was written (the current head is V122; rerun this drill on the current
+data was written (the current head is V127; rerun this drill on the current
 schema before enabling the scheduler).
 
 | Step | Command / check | Result |
@@ -264,7 +265,7 @@ environment, not from this transcript alone:
    scratch database with the verification above.
 2. The restore included the production `flyway_schema_history` at the release's
    version, and the application booted against the restored copy.
-3. The operator has run each of the ten job types manually for one pilot
+3. The operator has run each of the twelve job types manually for one pilot
    tenant (`/dashboard/operations` or the curl above) and reviewed the
    `sys_job_runs` row plus the audit event.
 4. Attendance, leave and audit data look correct for that pilot tenant after
@@ -298,7 +299,7 @@ needed.
 ## Migration reversal
 
 Flyway Community is forward-only: there are no `U*` undo scripts, and an
-applied migration is never edited (current chain V1–V122). The policy is **expand/contract**
+applied migration is never edited (current chain V1–V127). The policy is **expand/contract**
 with a compensating migration, not a rollback.
 
 1. **Expand** — ship additive DDL only: new tables, new nullable columns, new

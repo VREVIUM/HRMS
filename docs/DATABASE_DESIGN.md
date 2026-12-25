@@ -1992,3 +1992,43 @@ within a tenant; built-in roles remain global/system-owned.
 Extends the `ck_sys_files_owner_type` check constraint on `vrmhr_sys.sys_files`
 to allow `ORG_LOGO` alongside `EMPLOYEE_DOCUMENT` and `TENANT_EXPORT`. No new
 table or scheduler job is added.
+
+### V123 - Employee photo file owner type (GAP-M4-03)
+
+Extends `ck_sys_files_owner_type` on `vrmhr_sys.sys_files` with
+`EMPLOYEE_PHOTO` and adds `EMPLOYEE_PHOTO_UPDATED` to
+`ck_audit_events_action`. No new table or scheduler job is added.
+
+### V124 - Work-location IP allow-list (GAP-M5-01)
+
+Adds nullable `vrmhr_org.org_work_locations.ip_allowlist VARCHAR(1000)`.
+NULL allows self check-in/out from any network; otherwise it stores comma-
+separated IP addresses or CIDR ranges. No new table or scheduler job is added.
+
+### V125 - Optional and restricted holidays (GAP-M6-03)
+
+Adds `vrmhr_att.att_holidays.holiday_type VARCHAR(20)` (default `PUBLIC`,
+check `PUBLIC`/`OPTIONAL`/`RESTRICTED`) and creates forced-RLS
+`vrmhr_att.att_optional_holiday_selections` with tenant, employee and holiday
+columns, a unique key on `(tenant_id, employee_id, holiday_id)`,
+`row_version >= 1`, tenant and holiday foreign keys, runtime grants, and the
+tenant policy. Extends `ck_audit_events_action` with
+`OPTIONAL_HOLIDAY_SELECTED` and `OPTIONAL_HOLIDAY_DESELECTED`. No scheduler job
+is added.
+
+### V126 - Manual comp-off adjustment (GAP-M6-08)
+
+Seeds IN_APP and EMAIL notification templates for `COMP_OFF_ADJUSTED` and
+extends `ck_audit_events_action` with `COMP_OFF_ADJUSTED`. No new table or
+scheduler job is added.
+
+### V127 - Scheduled reports (GAP-M9-03)
+
+Creates forced-RLS `vrmhr_sys.sys_report_schedules` (schedule id, tenant id,
+report code, format `CSV`/`XLSX`, frequency `DAILY`/`WEEKLY`/`MONTHLY`,
+recipients, filters, next/last run times, last status, active flag, audit
+columns and row version) with a due-schedule index, the tenant policy and
+runtime grants. Extends `ck_sys_job_runs_job_name` with `REPORT_SCHEDULE_RUN`,
+seeds the `REPORT_SCHEDULE_DELIVERED` email template, and extends
+`ck_audit_events_action` with `REPORT_SCHEDULE_CREATED`,
+`REPORT_SCHEDULE_UPDATED`, `REPORT_SCHEDULE_DELETED` and `REPORT_SCHEDULE_RUN`.

@@ -17,13 +17,13 @@ One place for what has been built, in which phase, and what comes next.
 
 Rules: behaviour changes update the README in the same PR. Do not create new per-phase report files; add an entry here. If code and docs disagree, record it in the audit and resolve it.
 
-**Current state (2026-12-24).** Branch `fix/gap-remediation`; latest migration
-**V122**. The remediation prompt and ordered backlog are in
-`audit/GAP_AUDIT_AND_FIX_PLAN.md` §9. The latest job catalog has eleven types
+**Current state (2026-12-25).** Branch `fix/gap-remediation`; latest migration
+**V127**. The remediation prompt and ordered backlog are in
+`audit/GAP_AUDIT_AND_FIX_PLAN.md` §9. The latest job catalog has twelve types
 (`AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL`, `AUDIT_RETENTION`, `DATA_RETENTION`,
 `BREACH_DEADLINE_REMINDER`, `LEAVE_CARRY_FORWARD`, `OVERTIME_CALCULATION`,
 `MISSING_PUNCH_DETECTION`, `NOTIFICATION_RETRY`, `DOCUMENT_EXPIRY_ALERTS`,
-`LEAVE_ESCALATION_SCAN`). Role-to-permission counts
+`LEAVE_ESCALATION_SCAN`, `REPORT_SCHEDULE_RUN`). Role-to-permission counts
 changed after Phase 16 with later permission seeds; query
 `GET /api/v1/tenant/roles/{roleCode}/permissions` or the Flyway migrations for
 the current grants rather than relying on the Phase 16 totals below.
@@ -65,6 +65,7 @@ Statuses and test counts are as reported at the time by each phase report. The r
 | Gap remediation P2 | Leave sandwich rule, approval delegation, approved cancellation, escalation job and storage/backup/export hardening (GAP-M6-02, M6-04, M6-05, M6-06) | V115 | Done; see §3 and audit §9 |
 | Gap remediation P2 | Change own password, custom fields, shift roster with bulk assignment and unified pending approvals inbox (GAP-M1-03, M3-03, M7-01, M8-02) | V116 | Done; see §3 and audit §9 |
 | Gap remediation P2 | Onboarding checklist, profile change requests, letter templates/acknowledgement, PWA shell, axe accessibility gate, notification preferences, global search, sessions, custom roles, audit export UI, organization logo upload (GAP-M4-04, M4-05, M4-06, M8-03, M8-05, M10-06, M11-01, M11-02, M1-04, M1-05, M3-01) | V117–V122 | Done; see §3 and audit §9 |
+| Gap remediation | Employee photo, work-location IP allow-list, optional/restricted holidays, manual comp-off adjustment, scheduled reports (GAP-M4-03, M5-01, M6-03, M6-08, M9-03) | V123–V127 | Done; see §3 and audit §9 |
 
 ## 3. Phase detail
 
