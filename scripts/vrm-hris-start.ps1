@@ -855,6 +855,12 @@ function Test-JarContains {
     }
 }
 
+function Test-SpringBootLauncher {
+    param([string]$JarPath)
+    return ((Test-JarContains $JarPath 'org/springframework/boot/loader/launch/JarLauncher.class') -and
+            (Test-JarContains $JarPath 'org/springframework/boot/loader/launch/PropertiesLauncher.class'))
+}
+
 function Build-Backend {
     Assert-Java21
     $mvn = Get-Command 'mvn.cmd' -ErrorAction SilentlyContinue
@@ -900,6 +906,17 @@ function Get-BackendJar {
     }
 
     if (-not $jar) { $jar = Build-Backend }
+
+    if (-not (Test-SpringBootLauncher $jar.FullName)) {
+        if (Test-JavaListenerOnPort 8080) {
+            Fail-Action 'The backend JAR does not contain the Spring Boot launcher, so rebuilding is required but the JAR is locked by the running backend. Stop the backend (menu option 6) and retry.' 1
+        }
+        Log 'api' 'The backend JAR does not contain the Spring Boot launcher; rebuilding...' 'WARN'
+        $jar = Build-Backend
+        if (-not (Test-SpringBootLauncher $jar.FullName)) {
+            Fail-Action 'Rebuilt JAR still does not contain the Spring Boot launcher. Check backend/pom.xml and rebuild.' 1
+        }
+    }
 
     if ($RequireMigrator -and -not (Test-JarContains $jar.FullName 'FlywayMigrator.class')) {
         Log 'api' 'The JAR does not contain the standalone migration runner; rebuilding...' 'WARN'

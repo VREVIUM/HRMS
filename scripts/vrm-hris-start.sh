@@ -512,6 +512,14 @@ jar_has_migrator() {
     jar tf "$jar" 2>/dev/null | grep -q 'FlywayMigrator.class'
 }
 
+jar_has_launcher() {
+    local jar="$1" entries
+    [[ -n "$jar" && -f "$jar" ]] || return 1
+    entries="$(jar tf "$jar" 2>/dev/null)" || return 1
+    grep -q 'org/springframework/boot/loader/launch/JarLauncher.class' <<< "$entries" &&
+        grep -q 'org/springframework/boot/loader/launch/PropertiesLauncher.class' <<< "$entries"
+}
+
 build_backend() {
     assert_java21
     require_cmd mvn
@@ -533,6 +541,11 @@ resolve_backend_jar() {
     local require_migrator="${1:-0}"
     BACKEND_JAR="$(find_backend_jar)"
     [[ -n "$BACKEND_JAR" ]] || build_backend
+    if ! jar_has_launcher "$BACKEND_JAR"; then
+        log "api" "The backend JAR does not contain the Spring Boot launcher; rebuilding..." "WARN"
+        build_backend
+        jar_has_launcher "$BACKEND_JAR" || fail "Rebuilt JAR still does not contain the Spring Boot launcher. Check backend/pom.xml and rebuild." 1
+    fi
     if [[ "$require_migrator" -eq 1 ]] && ! jar_has_migrator "$BACKEND_JAR"; then
         log "api" "The JAR does not contain the standalone migration runner; rebuilding..." "WARN"
         build_backend
