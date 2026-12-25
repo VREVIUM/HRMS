@@ -10,6 +10,7 @@ import type {
   LeaveWorkflowStageRequest,
   MaternityPaternityPolicy,
   MaternityPaternityPolicyRequest,
+  CompOffAdjustRequest,
   LeaveBalance,
   LeaveBalanceAdjustRequest,
   LeaveBalanceInitializeResponse,
@@ -224,6 +225,17 @@ export async function adjustLeaveBalance(
 ): Promise<LeaveBalance> {
   const response = await api.post<LeaveBalance>(
     `/leave/balances/${leaveBalanceId}/adjust`,
+    payload
+  )
+  return response.data
+}
+
+export async function adjustCompOff(
+  employeeId: string,
+  payload: CompOffAdjustRequest
+): Promise<LeaveBalance> {
+  const response = await api.post<LeaveBalance>(
+    `/leave/balances/${employeeId}/comp-off`,
     payload
   )
   return response.data

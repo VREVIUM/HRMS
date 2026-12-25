@@ -232,6 +232,13 @@ export interface LeaveBalanceAdjustRequest {
   effectiveDate?: string | null
 }
 
+export interface CompOffAdjustRequest {
+  days: number
+  reason: string
+  effectiveDate?: string | null
+  expiryDate?: string | null
+}
+
 export interface LeaveListParams {
   page?: number
   size?: number

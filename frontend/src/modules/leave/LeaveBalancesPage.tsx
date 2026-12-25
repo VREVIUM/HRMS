@@ -9,11 +9,13 @@ import { useAuth } from '../../auth/AuthContext'
 import { RequireAnyPermission } from '../../components/RequirePermission'
 import { TextAreaField, TextField } from '../../components/FormFields'
 import {
+  adjustCompOff,
   adjustLeaveBalance,
   fetchLeaveBalances,
   fetchLeaveLedger,
   initializeLeaveBalances,
 } from './api'
+import { fetchEmployees } from '../employees/api'
 import {
   currentYear,
   formatDays,
@@ -52,6 +54,10 @@ export function LeaveBalancesPage() {
   const [ledgerBalance, setLedgerBalance] = useState<LeaveBalance | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [compOffEmployeeId, setCompOffEmployeeId] = useState('')
+  const [compOffDays, setCompOffDays] = useState('1')
+  const [compOffReason, setCompOffReason] = useState('')
+  const [compOffExpiry, setCompOffExpiry] = useState('')
 
   const canAdjust = user?.permissions.includes('LEAVE_BALANCE_ADJUST') ?? false
   const canInitialize =
@@ -61,6 +67,36 @@ export function LeaveBalancesPage() {
     queryKey: ['leave-balances', 'tenant', year],
     queryFn: () => fetchLeaveBalances({ year }),
     retry: false,
+  })
+
+  const employeesQuery = useQuery({
+    queryKey: ['employees', 'comp-off-adjust'],
+    queryFn: () => fetchEmployees({ page: 0, size: 200, employmentStatus: 'ACTIVE' }),
+    enabled: canAdjust,
+    retry: false,
+  })
+
+  const compOffMutation = useMutation({
+    mutationFn: () =>
+      adjustCompOff(compOffEmployeeId, {
+        days: Number(compOffDays),
+        reason: compOffReason.trim(),
+        effectiveDate: todayIsoDate(),
+        expiryDate: compOffExpiry || null,
+      }),
+    onSuccess: (updated) => {
+      setActionError(null)
+      setMessage(
+        `Comp-off added. New balance: ${formatDays(updated.balanceDays)} day(s).`
+      )
+      setCompOffReason('')
+      setCompOffExpiry('')
+      queryClient.invalidateQueries({ queryKey: ['leave-balances'] })
+    },
+    onError: (error) => {
+      setMessage(null)
+      setActionError(apiErrorMessage(error, 'Unable to grant comp-off.'))
+    },
   })
 
   const ledgerQuery = useQuery({
@@ -271,6 +307,81 @@ export function LeaveBalancesPage() {
                 Initialize {year}
               </button>
             </div>
+          </Card>
+        )}
+
+        {canAdjust && (
+          <Card className="p-4 space-y-3" padded={false}>
+            <div>
+              <h2 className="text-lg font-semibold text-text-primary">Grant comp-off</h2>
+              <p className="text-sm text-text-secondary">
+                Adds comp-off days to the employee's ledger with a reason and optional expiry date.
+              </p>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block text-sm font-medium text-text-secondary">
+                Employee
+                <select
+                  aria-label="Comp-off employee"
+                  value={compOffEmployeeId}
+                  onChange={(event) => setCompOffEmployeeId(event.target.value)}
+                  className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
+                >
+                  <option value="">Select employee</option>
+                  {employeesQuery.data?.content.map((employee) => (
+                    <option key={employee.employeeId} value={employee.employeeId}>
+                      {employee.firstName} {employee.lastName} ({employee.employeeCode})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-sm font-medium text-text-secondary">
+                Days
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0.5"
+                  aria-label="Comp-off days"
+                  value={compOffDays}
+                  onChange={(event) => setCompOffDays(event.target.value)}
+                  className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
+                />
+              </label>
+              <label className="block text-sm font-medium text-text-secondary sm:col-span-2">
+                Reason
+                <input
+                  type="text"
+                  aria-label="Comp-off reason"
+                  maxLength={500}
+                  value={compOffReason}
+                  onChange={(event) => setCompOffReason(event.target.value)}
+                  className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
+                />
+              </label>
+              <label className="block text-sm font-medium text-text-secondary">
+                Expiry date (optional)
+                <input
+                  type="date"
+                  aria-label="Comp-off expiry date"
+                  value={compOffExpiry}
+                  onChange={(event) => setCompOffExpiry(event.target.value)}
+                  className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
+                />
+              </label>
+            </div>
+            <button
+              type="button"
+              disabled={
+                compOffMutation.isPending ||
+                !compOffEmployeeId ||
+                !compOffDays ||
+                compOffReason.trim().length < 3
+              }
+              onClick={() => compOffMutation.mutate()}
+              className="px-4 py-2 text-sm font-medium text-white bg-brand-blue rounded-lg hover:bg-brand-blue/90 disabled:opacity-60"
+            >
+              Grant comp-off
+            </button>
           </Card>
         )}
 
