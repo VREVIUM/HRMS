@@ -75,7 +75,7 @@ class AdminDashboardIT extends DashboardITSupport {
         insertAttendanceStatus(POSTGRES, admin.tenantId(), holiday, today, "HOLIDAY");
         insertAttendanceStatus(POSTGRES, admin.tenantId(), absent, today, "ABSENT");
 
-        createHoliday(admin, today.plusDays(3), "Dashboard Day");
+        createHoliday(admin, today.plusDays(10), "Dashboard Day");
 
         JsonNode type = createLeaveType(admin, "CL", "Casual Leave", true);
         String leaveTypeId = type.get("leaveTypeId").asString();
