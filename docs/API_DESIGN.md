@@ -2842,6 +2842,10 @@ actually resolves (`STANDARD_SINGLE_STAGE`, `MULTI_STAGE_MANAGER_HR`).
 | POST | `/leave/encashment/{id}/approve` | `LEAVE_BALANCE_ADJUST` | Posts an `ENCASHMENT` ledger entry |
 | POST | `/leave/encashment/{id}/reject` | `LEAVE_BALANCE_ADJUST` | Reason required |
 
+Encashment stays admin-only (GAP-M6-07 decision). All encashment endpoints require
+`LEAVE_BALANCE_ADJUST`; employees cannot self-request. The UI states this rule and
+hides the create action from users without the permission.
+
 Encashment approval records the leave value only. Payroll payout and salary
 calculations remain out of scope.
 
