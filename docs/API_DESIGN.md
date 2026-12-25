@@ -3668,7 +3668,39 @@ shared export helper and audits `AUDIT_EXPORTED`. UI routes:
   /api/v1/org/profile/logo/{fileId}` (`ORG_PROFILE_READ`) serves the bytes
   tenant-scoped (cross-tenant returns `404`). The organization profile page has
   an upload control and preview.
-- Migration head V122: V120 adds notification preferences and future audit
+- Employee photo (GAP-M4-03): `POST /api/v1/employees/{id}/photo` (multipart
+  `file`, `EMPLOYEE_WRITE`) accepts PNG, JPEG or WebP up to 2 MB, checks magic
+  bytes, replaces and cleans up the previous photo, audits
+  `EMPLOYEE_PHOTO_UPDATED`; `GET /api/v1/employees/{id}/photo/{fileId}`
+  (`EMPLOYEE_READ` plus access guard) serves bytes tenant-scoped with
+  `nosniff`.
+- Work location IP allow-list (GAP-M5-01): `org_work_locations.ip_allowlist`
+  stores comma-separated IP/CIDR entries. Self check-in/out resolves the client
+  IP and returns `403 ATTENDANCE_NETWORK_NOT_ALLOWED` when the location has a
+  list and the IP is not allowed; HR manual entry is unaffected.
+- Optional holidays (GAP-M6-03): holidays have `holidayType`
+  (`PUBLIC`, `OPTIONAL`, `RESTRICTED`). `GET /attendance/holidays/optional`,
+  `POST /attendance/holidays/{id}/select` and
+  `DELETE /attendance/holidays/{id}/select` manage employee selections; holiday
+  resolution for leave working days, calculation summary, muster, auto-absent
+  and overtime honours selections.
+- Manual comp-off (GAP-M6-08): `POST /api/v1/leave/balances/{employeeId}/comp-off`
+  (`LEAVE_BALANCE_ADJUST`) accepts `{days, reason, effectiveDate, expiryDate}`.
+  Positive days only, expiry not before effective date, same-date duplicate
+  returns `409 COMP_OFF_ALREADY_GRANTED`; posts a manual `ACCRUAL` ledger row,
+  reconciles the balance, audits `COMP_OFF_ADJUSTED` and notifies the employee.
+- Scheduled reports (GAP-M9-03): `GET/POST /api/v1/reports/schedules`,
+  `PUT/DELETE /api/v1/reports/schedules/{scheduleId}` and
+  `POST /api/v1/reports/schedules/{scheduleId}/run-now` require
+  `SCHEDULER_JOB_RUN`. Report code must exist in the catalogue, format is CSV
+  or XLSX, frequency DAILY/WEEKLY/MONTHLY, and each recipient must be an active
+  user of the same tenant. Runs render the report, enqueue `notif_outbox` rows
+  and audit `REPORT_SCHEDULE_RUN`; the hourly `REPORT_SCHEDULE_RUN` job runs
+  due schedules.
+- Migration head V127: V120 adds notification preferences and future audit
   actions; V121 adds `uq_iam_roles_tenant_code`; V122 extends `sys_files`
-  `owner_type` with `ORG_LOGO`.
+  `owner_type` with `ORG_LOGO`; V123 adds `EMPLOYEE_PHOTO`; V124 adds
+  `org_work_locations.ip_allowlist`; V125 adds optional holidays; V126 adds
+  `COMP_OFF_ADJUSTED`; V127 adds `sys_report_schedules`, `REPORT_SCHEDULE_RUN`
+  and report schedule audit actions.
 

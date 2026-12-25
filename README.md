@@ -469,6 +469,11 @@ Collect only information necessary for the product's stated HR purposes.
 
 Aadhaar, PAN, bank information and other highly sensitive identifiers are outside the initial scope.
 
+### Scope Amendments (owner decisions, 2026-12-25)
+
+- Bank and statutory identifier fields (for example Aadhaar/PAN) are optional, encrypted at rest, masked in API responses and readable only by authorised HR roles (GAP-M4-10).
+- Job grades, cost centres and positions are optional organisation reference data beyond the 1.0 scope. They are not linked to employees or payroll (GAP-M3-05).
+
 ## 7.3 Employee Status
 
 - ACTIVE

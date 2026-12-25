@@ -183,3 +183,5 @@ QA sign-off (Phase 10-G, 2026-12-08) verified all 78 in-scope Phase 10 findings 
 | Gap remediation | Close audit gaps in P0→P1→… order | In progress: P0 and P1 complete; P2 started with GAP-M4-01; see `audit/GAP_AUDIT_AND_FIX_PLAN.md` §9 |
 
 Detail and acceptance criteria: [`audit/GAP_AUDIT_AND_FIX_PLAN.md`](audit/GAP_AUDIT_AND_FIX_PLAN.md).
+
+**Owner decisions (2026-12-25).** GAP-M3-05: job grades, cost centres and positions are kept as optional organisation reference data beyond README §6.2 and are not linked to employees or payroll. GAP-M4-10: bank and statutory identifier fields are kept as optional, encrypted, masked and HR-admin-only data; README §7.2 records the amendment.
