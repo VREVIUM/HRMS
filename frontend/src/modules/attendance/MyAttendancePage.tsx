@@ -27,6 +27,8 @@ import {
   statusLabel,
 } from './format'
 
+const FALLBACK_OPTIONAL_HOLIDAY_YEAR = new Date().getFullYear()
+
 export function MyAttendancePage() {
   const resolveStatusLabel = useCodeSetLabel('ATTENDANCE_STATUS')
   const displayStatusLabel = (status: string) =>
@@ -72,7 +74,7 @@ export function MyAttendancePage() {
     },
   })
 
-  const optionalYear = Number(month.slice(0, 4)) || new Date().getFullYear()
+  const optionalYear = Number(month.slice(0, 4)) || FALLBACK_OPTIONAL_HOLIDAY_YEAR
   const optionalQuery = useQuery({
     queryKey: ['optional-holidays', optionalYear],
     queryFn: () => fetchOptionalHolidays(optionalYear),

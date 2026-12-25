@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { fetchNotificationPreferences, updateNotificationPreferences } from './api'
 import type { NotificationPreference } from './types'
@@ -15,7 +15,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 
 export function NotificationPreferences() {
   const queryClient = useQueryClient()
-  const [items, setItems] = useState<NotificationPreference[]>([])
+  const [editedItems, setEditedItems] = useState<NotificationPreference[] | null>(null)
 
   const query = useQuery({
     queryKey: ['notification-preferences'],
@@ -23,23 +23,20 @@ export function NotificationPreferences() {
     retry: false,
   })
 
-  useEffect(() => {
-    if (query.data) {
-      setItems(query.data.preferences)
-    }
-  }, [query.data])
+  const savedItems = query.data?.preferences ?? []
+  const items = editedItems ?? savedItems
 
   const save = useMutation({
     mutationFn: () => updateNotificationPreferences(items),
     onSuccess: (data) => {
-      setItems(data.preferences)
+      setEditedItems(null)
       queryClient.setQueryData(['notification-preferences'], data)
     },
   })
 
   const update = (category: string, channel: 'inApp' | 'email', value: boolean) => {
-    setItems((current) =>
-      current.map((item) =>
+    setEditedItems((current) =>
+      (current ?? savedItems).map((item) =>
         item.category === category ? { ...item, [channel]: value } : item
       )
     )

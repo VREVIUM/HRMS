@@ -175,13 +175,21 @@ export function EmployeeFormPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [submitError, setSubmitError] = useState<string | null>(null)
-  const [customFieldValues, setCustomFieldValues] = useState<Record<string, string>>({})
+  const [customFieldDrafts, setCustomFieldDrafts] = useState<{
+    employeeId: string
+    values: Record<string, string>
+  } | null>(null)
 
   const employeeQuery = useQuery({
     queryKey: ['employee', employeeId],
     queryFn: () => fetchEmployee(employeeId as string),
     enabled: isEdit,
   })
+  const employeeKey = employeeQuery.data?.employeeId ?? employeeId ?? 'new'
+  const customFieldValues =
+    customFieldDrafts?.employeeId === employeeKey
+      ? customFieldDrafts.values
+      : (employeeQuery.data?.customFields ?? {})
 
   const departments =
     useLookupOptions<Department>(
@@ -301,7 +309,6 @@ export function EmployeeFormPage() {
       (row) => row.code === employee.gender
     )?.id
     reset(toFormValues(employee, legacyGenderId ?? ''))
-    setCustomFieldValues(employee.customFields ?? {})
     initializedEmployeeId.current = employee.employeeId
   }, [employeeQuery.data, genderRows, reset])
 
@@ -553,10 +560,13 @@ export function EmployeeFormPage() {
                 {activeCustomFields.map((definition) => {
                   const value = customFieldValues[definition.fieldKey] ?? ''
                   const setValueForKey = (next: string) =>
-                    setCustomFieldValues((current) => ({
-                      ...current,
-                      [definition.fieldKey]: next,
-                    }))
+                    setCustomFieldDrafts({
+                      employeeId: employeeKey,
+                      values: {
+                        ...customFieldValues,
+                        [definition.fieldKey]: next,
+                      },
+                    })
                   const label = `${definition.label}${definition.required ? ' *' : ''}`
                   if (definition.fieldType === 'SELECT') {
                     return (
