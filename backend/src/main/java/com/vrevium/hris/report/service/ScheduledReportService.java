@@ -17,10 +17,13 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -49,18 +52,21 @@ public class ScheduledReportService {
     private final AuditService auditService;
     private final TenantAwareTransactionCallback transactionCallback;
     private final EmailService emailService;
+    private final JsonMapper objectMapper;
 
     public ScheduledReportService(
             ReportService reportService,
             AuditActor auditActor,
             AuditService auditService,
             TenantAwareTransactionCallback transactionCallback,
-            EmailService emailService) {
+            EmailService emailService,
+            JsonMapper objectMapper) {
         this.reportService = reportService;
         this.auditActor = auditActor;
         this.auditService = auditService;
         this.transactionCallback = transactionCallback;
         this.emailService = emailService;
+        this.objectMapper = objectMapper;
     }
 
     public List<ReportScheduleResponse> list(AuthenticatedUser principal) {
@@ -219,24 +225,12 @@ public class ScheduledReportService {
             int processed = 0;
             for (Object[] row : rows) {
                 ExistingSchedule schedule = toExisting(row);
-                AuthenticatedUser system = reportService.schedulerPrincipal(
-                        tenantId, schedule.createdBy());
                 try {
-                    runWithPrincipal(tenantId, schedule, system, "SCHEDULED");
+                    runWithPrincipal(tenantId, schedule, null, "SCHEDULED");
                 } catch (RuntimeException exception) {
                     log.warn("Scheduled report run failed: tenant={} schedule={}",
                             tenantId, schedule.scheduleId(), exception);
-                    entityManager.createNativeQuery("""
-                            UPDATE vrmhr_sys.sys_report_schedules
-                               SET last_run_at = CURRENT_TIMESTAMP, last_status = 'FAILED',
-                                   next_run_at = ?1, updated_at = CURRENT_TIMESTAMP,
-                                   row_version = row_version + 1
-                             WHERE tenant_id = ?2 AND schedule_id = ?3
-                            """)
-                            .setParameter(1, Timestamp.from(nextRun(schedule.frequency(), Instant.now())))
-                            .setParameter(2, tenantId)
-                            .setParameter(3, schedule.scheduleId())
-                            .executeUpdate();
+                    markFailed(tenantId, schedule);
                 }
                 processed++;
             }
@@ -250,40 +244,81 @@ public class ScheduledReportService {
         runWithPrincipal(tenantId, schedule, principal, trigger);
     }
 
+    private void markFailed(UUID tenantId, ExistingSchedule schedule) {
+        entityManager.createNativeQuery("""
+                UPDATE vrmhr_sys.sys_report_schedules
+                   SET last_run_at = CURRENT_TIMESTAMP, last_status = 'FAILED',
+                       next_run_at = ?1, updated_at = CURRENT_TIMESTAMP,
+                       row_version = row_version + 1
+                 WHERE tenant_id = ?2 AND schedule_id = ?3
+                """)
+                .setParameter(1, Timestamp.from(nextRun(schedule.frequency(), Instant.now())))
+                .setParameter(2, tenantId)
+                .setParameter(3, schedule.scheduleId())
+                .executeUpdate();
+    }
+
     private void runWithPrincipal(
             UUID tenantId, ExistingSchedule schedule,
-            AuthenticatedUser principal, String trigger) {
+            AuthenticatedUser contextPrincipal, String trigger) {
+        // At send time the creator must still be an active, permitted user.
+        AuthenticatedUser creator = activePrincipal(tenantId, schedule.createdBy());
+        if (creator == null || !reportService.canView(schedule.reportCode(), creator)) {
+            markFailed(tenantId, schedule);
+            Map<String, Object> metadata = new LinkedHashMap<>();
+            metadata.put("reportCode", schedule.reportCode());
+            metadata.put("trigger", trigger);
+            metadata.put("outcome", "CREATOR_UNAVAILABLE");
+            metadata.put("enqueued", 0);
+            auditService.record("REPORT_SCHEDULE_RUN", "REPORT_SCHEDULE",
+                    schedule.scheduleId(), metadata);
+            return;
+        }
+        AuthenticatedUser auditPrincipal = contextPrincipal != null
+                ? contextPrincipal : creator;
         SecurityContext previousContext = SecurityContextHolder.getContext();
         boolean switched = false;
         if (SecurityContextHolder.getContext().getAuthentication() == null) {
             SecurityContext context = SecurityContextHolder.createEmptyContext();
             context.setAuthentication(new UsernamePasswordAuthenticationToken(
-                    principal, null, List.of()));
+                    auditPrincipal, null, List.of()));
             SecurityContextHolder.setContext(context);
             switched = true;
         }
         try {
-            var file = reportService.export(
-                    schedule.reportCode(), null, null, null, null, null, null,
-                    null, null, schedule.format().toLowerCase(Locale.ROOT), principal);
-            String rendered = "XLSX".equals(schedule.format())
-                    ? "base64:" + Base64.getEncoder().encodeToString(file.body())
-                    : new String(file.body(), StandardCharsets.UTF_8);
-            if (rendered.length() > MAX_BODY) {
-                rendered = rendered.substring(0, MAX_BODY);
-            }
-            int rowCount = rendered.isEmpty() ? 0
-                    : rendered.split("\\r?\\n", -1).length - 1;
+            ParsedFilters filters = parseFilters(schedule.filters());
             String title = reportService.reportTitle(schedule.reportCode());
             String subject = "Scheduled report: " + title;
             UUID runId = UUID.randomUUID();
-            List<UUID> recipients = resolveRecipientIds(
-                    tenantId, schedule.recipients());
             int enqueued = 0;
-            for (UUID userId : recipients) {
-                String email = findEmail(tenantId, userId);
+            int skipped = 0;
+            int totalRows = 0;
+            for (UUID userId : activeRecipientIds(tenantId, schedule.recipients())) {
+                AuthenticatedUser recipient = activePrincipal(tenantId, userId);
+                if (recipient == null
+                        || !reportService.canView(schedule.reportCode(), recipient)) {
+                    skipped++;
+                    continue;
+                }
+                String email = recipient.email();
+                // Each recipient receives only the rows their own scope permits.
+                var file = reportService.export(
+                        schedule.reportCode(), filters.from(), filters.to(),
+                        filters.branchId(), filters.departmentId(),
+                        filters.workLocationId(), filters.shiftId(),
+                        filters.status(), filters.q(),
+                        schedule.format().toLowerCase(Locale.ROOT), recipient);
+                String rendered = "XLSX".equals(schedule.format())
+                        ? "base64:" + Base64.getEncoder().encodeToString(file.body())
+                        : new String(file.body(), StandardCharsets.UTF_8);
+                if (rendered.length() > MAX_BODY) {
+                    rendered = rendered.substring(0, MAX_BODY);
+                }
+                int rowCount = rendered.isEmpty() ? 0
+                        : Math.max(rendered.split("\\r?\\n", -1).length - 1, 0);
+                totalRows += rowCount;
                 String body = "Report: " + title + " (" + schedule.format() + ")\n"
-                        + "Rows: " + Math.max(rowCount, 0) + "\n\n" + rendered;
+                        + "Rows: " + rowCount + "\n\n" + rendered;
                 UUID outboxId = UUID.randomUUID();
                 entityManager.createNativeQuery("""
                         INSERT INTO vrmhr_notif.notif_outbox
@@ -336,8 +371,9 @@ public class ScheduledReportService {
             Map<String, Object> metadata = new LinkedHashMap<>();
             metadata.put("reportCode", schedule.reportCode());
             metadata.put("format", schedule.format());
-            metadata.put("rowCount", Math.max(rowCount, 0));
+            metadata.put("rowCount", totalRows);
             metadata.put("enqueued", enqueued);
+            metadata.put("skippedRecipients", skipped);
             metadata.put("trigger", trigger);
             auditService.record("REPORT_SCHEDULE_RUN", "REPORT_SCHEDULE",
                     schedule.scheduleId(), metadata);
@@ -346,6 +382,158 @@ public class ScheduledReportService {
                 SecurityContextHolder.setContext(previousContext);
             }
         }
+    }
+
+    /**
+     * Builds a principal from the user's current roles and permissions, or
+     * returns null when the user or tenant is no longer active.
+     */
+    private AuthenticatedUser activePrincipal(UUID tenantId, UUID userId) {
+        if (tenantId == null || userId == null) {
+            return null;
+        }
+        @SuppressWarnings("unchecked")
+        List<Object> users = entityManager.createNativeQuery("""
+                SELECT u.email
+                  FROM vrmhr_tenant.tenant_users u
+                  JOIN vrmhr_tenant.tenant_tenants t ON t.tenant_id = u.tenant_id
+                 WHERE u.tenant_id = ?1 AND u.tenant_user_id = ?2
+                   AND u.is_active = TRUE AND u.is_deleted = FALSE AND u.status = 1
+                   AND t.is_active = TRUE AND t.is_deleted = FALSE AND t.status = 1
+                """)
+                .setParameter(1, tenantId)
+                .setParameter(2, userId)
+                .getResultList();
+        if (users.isEmpty()) {
+            return null;
+        }
+        String email = users.get(0).toString();
+        @SuppressWarnings("unchecked")
+        List<Object> roles = entityManager.createNativeQuery("""
+                SELECT DISTINCT r.code
+                  FROM vrmhr_iam.iam_user_role_assignments a
+                  JOIN vrmhr_iam.iam_roles r ON r.role_id = a.role_id
+                 WHERE a.tenant_id = ?1 AND a.tenant_user_id = ?2
+                   AND a.is_deleted = FALSE AND a.is_active = TRUE AND a.status = 1
+                   AND r.is_deleted = FALSE AND r.is_active = TRUE AND r.status = 1
+                 ORDER BY r.code
+                """)
+                .setParameter(1, tenantId)
+                .setParameter(2, userId)
+                .getResultList();
+        @SuppressWarnings("unchecked")
+        List<Object> permissions = entityManager.createNativeQuery("""
+                SELECT DISTINCT p.code
+                  FROM vrmhr_iam.iam_user_role_assignments a
+                  JOIN vrmhr_iam.iam_role_permissions rp
+                    ON rp.role_id = a.role_id AND rp.is_deleted = FALSE
+                   AND rp.is_active = TRUE AND rp.status = 1
+                  JOIN vrmhr_iam.iam_permissions p
+                    ON p.permission_id = rp.permission_id AND p.is_deleted = FALSE
+                   AND p.is_active = TRUE AND p.status = 1
+                 WHERE a.tenant_id = ?1 AND a.tenant_user_id = ?2
+                   AND a.is_deleted = FALSE AND a.is_active = TRUE AND a.status = 1
+                 ORDER BY p.code
+                """)
+                .setParameter(1, tenantId)
+                .setParameter(2, userId)
+                .getResultList();
+        return new AuthenticatedUser(userId, tenantId, email,
+                roles.stream().map(Object::toString).toList(),
+                permissions.stream().map(Object::toString).toList());
+    }
+
+    /** Active tenant-user ids for the stored recipient emails; unresolved users are skipped. */
+    private List<UUID> activeRecipientIds(UUID tenantId, List<String> emails) {
+        List<UUID> ids = new ArrayList<>();
+        for (String email : emails) {
+            @SuppressWarnings("unchecked")
+            List<UUID> found = entityManager.createNativeQuery("""
+                    SELECT u.tenant_user_id
+                      FROM vrmhr_tenant.tenant_users u
+                      JOIN vrmhr_tenant.tenant_tenants t ON t.tenant_id = u.tenant_id
+                     WHERE u.tenant_id = ?1 AND lower(u.email) = ?2
+                       AND u.is_active = TRUE AND u.is_deleted = FALSE AND u.status = 1
+                       AND t.is_active = TRUE AND t.is_deleted = FALSE AND t.status = 1
+                    """)
+                    .setParameter(1, tenantId)
+                    .setParameter(2, email.toLowerCase(Locale.ROOT))
+                    .getResultList();
+            if (!found.isEmpty() && !ids.contains(found.get(0))) {
+                ids.add(found.get(0));
+            }
+        }
+        return ids;
+    }
+
+    private ParsedFilters parseFilters(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return ParsedFilters.EMPTY;
+        }
+        try {
+            JsonNode node = objectMapper.readTree(raw);
+            if (node == null || !node.isObject()) {
+                return ParsedFilters.EMPTY;
+            }
+            return new ParsedFilters(
+                    date(node, "from"),
+                    date(node, "to"),
+                    uuid(node, "branchId"),
+                    uuid(node, "departmentId"),
+                    uuid(node, "workLocationId"),
+                    uuid(node, "shiftId"),
+                    text(node, "status"),
+                    text(node, "q"));
+        } catch (RuntimeException exception) {
+            log.warn("Scheduled report filters could not be parsed; running unfiltered");
+            return ParsedFilters.EMPTY;
+        }
+    }
+
+    private static String text(JsonNode node, String key) {
+        JsonNode value = node.get(key);
+        if (value == null || value.isNull()) {
+            return null;
+        }
+        String text = value.asString();
+        return text == null || text.isBlank() ? null : text;
+    }
+
+    private static LocalDate date(JsonNode node, String key) {
+        String text = text(node, key);
+        if (text == null) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(text);
+        } catch (RuntimeException exception) {
+            return null;
+        }
+    }
+
+    private static UUID uuid(JsonNode node, String key) {
+        String text = text(node, key);
+        if (text == null) {
+            return null;
+        }
+        try {
+            return UUID.fromString(text);
+        } catch (RuntimeException exception) {
+            return null;
+        }
+    }
+
+    private record ParsedFilters(
+            LocalDate from,
+            LocalDate to,
+            UUID branchId,
+            UUID departmentId,
+            UUID workLocationId,
+            UUID shiftId,
+            String status,
+            String q) {
+        private static final ParsedFilters EMPTY = new ParsedFilters(
+                null, null, null, null, null, null, null, null);
     }
 
     private String serializeFilters(Map<String, Object> filters) {

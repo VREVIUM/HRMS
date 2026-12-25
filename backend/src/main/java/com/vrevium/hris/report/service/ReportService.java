@@ -705,20 +705,11 @@ public class ReportService {
         return row;
     }
 
-    /**
-     * GAP-M9-03: synthetic principal used by the scheduler to render a report
-     * with tenant-wide scope. It carries every report permission and the id of
-     * the user who owns the schedule, so audit rows remain attributable.
-     */
-    public AuthenticatedUser schedulerPrincipal(UUID tenantId, UUID userId) {
-        List<String> permissions = REPORTS.stream()
-                .flatMap(def -> java.util.stream.Stream.of(
-                        def.tenantPermission(), def.teamPermission()))
-                .filter(java.util.Objects::nonNull)
-                .distinct()
-                .toList();
-        return new AuthenticatedUser(userId, tenantId, "scheduler@system.local",
-                List.of("SYSTEM"), permissions);
+    /** True when the principal may view or export the given report code. */
+    public boolean canView(String code, AuthenticatedUser principal) {
+        String normalized = normalize(code);
+        return catalogue(principal).stream()
+                .anyMatch(item -> item.code().equals(normalized));
     }
 
     public String reportTitle(String code) {
