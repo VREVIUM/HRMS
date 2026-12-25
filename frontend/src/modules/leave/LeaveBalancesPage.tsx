@@ -328,7 +328,7 @@ export function LeaveBalancesPage() {
                   className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
                 >
                   <option value="">Select employee</option>
-                  {employeesQuery.data?.content.map((employee) => (
+                  {employeesQuery.data?.content?.map((employee) => (
                     <option key={employee.employeeId} value={employee.employeeId}>
                       {employee.firstName} {employee.lastName} ({employee.employeeCode})
                     </option>
@@ -336,22 +336,22 @@ export function LeaveBalancesPage() {
                 </select>
               </label>
               <label className="block text-sm font-medium text-text-secondary">
-                Days
+                Amount
                 <input
                   type="number"
                   step="0.5"
                   min="0.5"
-                  aria-label="Comp-off days"
+                  aria-label="Comp-off amount"
                   value={compOffDays}
                   onChange={(event) => setCompOffDays(event.target.value)}
                   className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm"
                 />
               </label>
               <label className="block text-sm font-medium text-text-secondary sm:col-span-2">
-                Reason
+                Note
                 <input
                   type="text"
-                  aria-label="Comp-off reason"
+                  aria-label="Comp-off note"
                   maxLength={500}
                   value={compOffReason}
                   onChange={(event) => setCompOffReason(event.target.value)}
