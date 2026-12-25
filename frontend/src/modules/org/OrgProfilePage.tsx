@@ -370,7 +370,7 @@ export function OrgProfilePage() {
                   error={errors.logoUrl?.message}
                   {...register('logoUrl')}
                 />
-                <div className="space-y-2">
+                <div className="min-w-0 space-y-2">
                   <label htmlFor="org-logo-upload" className="block text-sm font-medium text-text-primary">
                     Upload logo
                   </label>
@@ -381,7 +381,7 @@ export function OrgProfilePage() {
                     disabled={!canWrite || logoUploading}
                     aria-describedby="org-logo-help"
                     onChange={(event) => void onLogoSelected(event.target.files?.[0])}
-                    className="block text-sm text-text-secondary"
+                    className="block w-full min-w-0 max-w-full text-sm text-text-secondary"
                   />
                   <p id="org-logo-help" className="text-xs text-text-secondary">
                     PNG, JPEG or WebP, up to 2 MB.
