@@ -33,6 +33,7 @@ public class JobRun {
     public static final String NOTIFICATION_RETRY = "NOTIFICATION_RETRY";
     public static final String DOCUMENT_EXPIRY_ALERTS = "DOCUMENT_EXPIRY_ALERTS";
     public static final String LEAVE_ESCALATION_SCAN = "LEAVE_ESCALATION_SCAN";
+    public static final String REPORT_SCHEDULE_RUN = "REPORT_SCHEDULE_RUN";
 
     /** Actor recorded for job runs started without a human caller. */
     public static final UUID SYSTEM_ACTOR =

@@ -43,7 +43,8 @@ public class SchedulerController {
             JobRun.MISSING_PUNCH_DETECTION,
             JobRun.NOTIFICATION_RETRY,
             JobRun.DOCUMENT_EXPIRY_ALERTS,
-            JobRun.LEAVE_ESCALATION_SCAN);
+            JobRun.LEAVE_ESCALATION_SCAN,
+            JobRun.REPORT_SCHEDULE_RUN);
 
     private static final Map<String, String> JOB_DESCRIPTIONS = Map.ofEntries(
             Map.entry(JobRun.AUTO_ABSENT_MARKER,
@@ -67,7 +68,9 @@ public class SchedulerController {
             Map.entry(JobRun.DOCUMENT_EXPIRY_ALERTS,
                     "Sends alerts for employee documents that are expiring or expired."),
             Map.entry(JobRun.LEAVE_ESCALATION_SCAN,
-                    "Escalates overdue leave approval stages and auto-approves configured stages."));
+                    "Escalates overdue leave approval stages and auto-approves configured stages."),
+            Map.entry(JobRun.REPORT_SCHEDULE_RUN,
+                    "Renders and emails due scheduled reports."));
 
     private final TenantJobRunner runner;
     private final JobRunRepository jobRunRepository;
@@ -122,6 +125,7 @@ public class SchedulerController {
             case JobRun.NOTIFICATION_RETRY -> schedulerProperties.getNotificationRetryCron();
             case JobRun.DOCUMENT_EXPIRY_ALERTS -> schedulerProperties.getDocumentExpiryCron();
             case JobRun.LEAVE_ESCALATION_SCAN -> schedulerProperties.getLeaveEscalationCron();
+            case JobRun.REPORT_SCHEDULE_RUN -> schedulerProperties.getReportScheduleCron();
             default -> "";
         };
     }

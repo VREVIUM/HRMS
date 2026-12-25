@@ -25,6 +25,27 @@ export interface ReportResponse {
   totalPages: number
 }
 
+export interface ReportSchedule {
+  scheduleId: string
+  reportCode: string
+  format: string
+  frequency: string
+  recipients: string[]
+  nextRunAt: string
+  lastRunAt?: string | null
+  lastStatus?: string | null
+  active: boolean
+  createdAt: string
+}
+
+export interface ReportScheduleRequest {
+  reportCode: string
+  format: string
+  frequency: string
+  recipients: string[]
+  nextRunAt?: string | null
+}
+
 export interface ReportQuery {
   from?: string
   to?: string

@@ -37,7 +37,8 @@ public class ScheduledJobsHealthIndicator implements HealthIndicator {
             Map.entry(JobRun.MISSING_PUNCH_DETECTION, Duration.ofHours(48)),
             Map.entry(JobRun.NOTIFICATION_RETRY, Duration.ofHours(24)),
             Map.entry(JobRun.DOCUMENT_EXPIRY_ALERTS, Duration.ofHours(48)),
-            Map.entry(JobRun.LEAVE_ESCALATION_SCAN, Duration.ofHours(48)));
+            Map.entry(JobRun.LEAVE_ESCALATION_SCAN, Duration.ofHours(48)),
+            Map.entry(JobRun.REPORT_SCHEDULE_RUN, Duration.ofHours(48)));
 
     private final ScheduledJobsProperties properties;
     private final TenantRepository tenantRepository;

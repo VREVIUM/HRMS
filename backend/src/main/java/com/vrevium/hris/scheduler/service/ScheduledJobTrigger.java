@@ -91,4 +91,10 @@ public class ScheduledJobTrigger {
         log.info("Triggering scheduled job {}", JobRun.LEAVE_ESCALATION_SCAN);
         runner.runForAllTenants(JobRun.LEAVE_ESCALATION_SCAN);
     }
+
+    @Scheduled(cron = "${app.scheduler.report-schedule-cron:0 0 * * * *}")
+    public void reportScheduleRun() {
+        log.info("Triggering scheduled job {}", JobRun.REPORT_SCHEDULE_RUN);
+        runner.runForAllTenants(JobRun.REPORT_SCHEDULE_RUN);
+    }
 }

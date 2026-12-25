@@ -3,6 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useAuth } from '../../auth/AuthContext'
 import { Button } from '../../components/ui/Button'
 import { PageHeader } from '../../components/ui/PageHeader'
+import { ReportSchedulesPanel } from './ReportSchedulesPanel'
 import { useToast } from '../../components/ui/toastContext'
 import { downloadReportExport, fetchReport, fetchReportCatalogue } from './api'
 import type { ReportQuery } from './types'
@@ -322,6 +323,8 @@ export function ReportsPage() {
           </div>
         </>
       )}
+
+      <ReportSchedulesPanel />
     </div>
   )
 }

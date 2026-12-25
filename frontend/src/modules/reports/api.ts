@@ -1,5 +1,11 @@
 import { api } from '../../services/api'
-import type { ReportCatalogueItem, ReportQuery, ReportResponse } from './types'
+import type {
+  ReportCatalogueItem,
+  ReportQuery,
+  ReportResponse,
+  ReportSchedule,
+  ReportScheduleRequest,
+} from './types'
 
 export async function fetchReportCatalogue(): Promise<ReportCatalogueItem[]> {
   const response = await api.get<ReportCatalogueItem[]>('/reports')
@@ -22,5 +28,30 @@ export async function downloadReportExport(
     params,
     responseType: 'blob',
   })
+  return response.data
+}
+
+export async function fetchReportSchedules(): Promise<ReportSchedule[]> {
+  const response = await api.get<ReportSchedule[]>('/reports/schedules')
+  return response.data
+}
+
+export async function createReportSchedule(
+  payload: ReportScheduleRequest
+): Promise<ReportSchedule> {
+  const response = await api.post<ReportSchedule>('/reports/schedules', payload)
+  return response.data
+}
+
+export async function deleteReportSchedule(scheduleId: string): Promise<void> {
+  await api.delete(`/reports/schedules/${scheduleId}`)
+}
+
+export async function runReportScheduleNow(
+  scheduleId: string
+): Promise<ReportSchedule> {
+  const response = await api.post<ReportSchedule>(
+    `/reports/schedules/${scheduleId}/run-now`
+  )
   return response.data
 }

@@ -705,6 +705,35 @@ public class ReportService {
         return row;
     }
 
+    /**
+     * GAP-M9-03: synthetic principal used by the scheduler to render a report
+     * with tenant-wide scope. It carries every report permission and the id of
+     * the user who owns the schedule, so audit rows remain attributable.
+     */
+    public AuthenticatedUser schedulerPrincipal(UUID tenantId, UUID userId) {
+        List<String> permissions = REPORTS.stream()
+                .flatMap(def -> java.util.stream.Stream.of(
+                        def.tenantPermission(), def.teamPermission()))
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        return new AuthenticatedUser(userId, tenantId, "scheduler@system.local",
+                List.of("SYSTEM"), permissions);
+    }
+
+    public String reportTitle(String code) {
+        return requireDef(code).title();
+    }
+
+    public String reportFormat(String format) {
+        String normalized = normalize(format);
+        if (!"CSV".equals(normalized) && !"XLSX".equals(normalized)) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                    "Report format must be CSV or XLSX");
+        }
+        return normalized;
+    }
+
     private Scope resolveScope(ReportDef def, AuthenticatedUser principal) {
         if (has(principal, def.tenantPermission())) {
             return new Scope(null);

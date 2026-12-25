@@ -69,6 +69,17 @@ public class ScheduledJobsProperties {
     /** Every 30 minutes; escalates overdue leave approval stages. */
     private String leaveEscalationCron = "0 */30 * * * *";
 
+    /** Every hour; runs due scheduled reports. */
+    private String reportScheduleCron = "0 0 * * * *";
+
+    public String getReportScheduleCron() {
+        return reportScheduleCron;
+    }
+
+    public void setReportScheduleCron(String reportScheduleCron) {
+        this.reportScheduleCron = reportScheduleCron;
+    }
+
     public String getLeaveEscalationCron() {
         return leaveEscalationCron;
     }
