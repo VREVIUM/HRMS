@@ -8,6 +8,7 @@ import { StatusBadge } from '../../components/StatusBadge'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { DataTable, type Column, type DataTableSort } from '../../components/ui/DataTable'
+import { Avatar } from '../../components/ui/Avatar'
 import { PageHeader } from '../../components/ui/PageHeader'
 import type { PageResponse } from '../../types/auth'
 import type { Department } from '../../types/org'
@@ -182,14 +183,23 @@ export function EmployeesPage() {
       header: 'Employee',
       sortable: true,
       render: (employee) => (
-        <div>
-          <div className="font-medium text-text-primary">
-            {[employee.firstName, employee.middleName, employee.lastName]
+        <div className="flex items-center gap-3">
+          <Avatar
+            name={[employee.firstName, employee.middleName, employee.lastName]
               .filter(Boolean)
               .join(' ')}
-          </div>
-          <div className="font-mono text-xs text-text-muted">
-            {employee.employeeCode} · {employee.officialEmail}
+            src={employee.profilePhotoUrl}
+            variant="colorful"
+          />
+          <div>
+            <div className="font-medium text-text-primary">
+              {[employee.firstName, employee.middleName, employee.lastName]
+                .filter(Boolean)
+                .join(' ')}
+            </div>
+            <div className="font-mono text-xs text-text-muted">
+              {employee.employeeCode} · {employee.officialEmail}
+            </div>
           </div>
         </div>
       ),

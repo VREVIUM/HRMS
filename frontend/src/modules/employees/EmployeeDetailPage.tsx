@@ -8,9 +8,10 @@ import { useConfirm } from '../../components/ui/useConfirm'
 import { Tabs } from '../../components/ui/Tabs'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Button } from '../../components/ui/Button'
+import { Avatar } from '../../components/ui/Avatar'
 import { useToast } from '../../components/ui/toastContext'
 import type { EmploymentStatus } from '../../types/employee'
-import { deleteEmployee, fetchEmployee, updateEmployeeStatus } from './api'
+import { deleteEmployee, fetchEmployee, updateEmployeeStatus, uploadEmployeePhoto } from './api'
 import { EmployeeHistoryTimeline } from './EmployeeHistoryTimeline'
 import { EmployeeProfileCard } from './EmployeeProfileCard'
 import { EmployeeSubresources } from './EmployeeSubresources'
@@ -142,6 +143,21 @@ const isDeletableStatus = (status: string) =>
     },
   })
 
+  const photoMutation = useMutation({
+    mutationFn: (file: File) => uploadEmployeePhoto(employeeId, file),
+    onSuccess: async () => {
+      push({ tone: 'success', title: 'Profile photo updated.' })
+      await queryClient.invalidateQueries({ queryKey: ['employee', employeeId] })
+    },
+    onError: (error) => {
+      push({
+        tone: 'error',
+        title: 'Unable to upload photo',
+        description: apiErrorMessage(error, 'Use a PNG, JPEG or WebP image up to 2 MB.'),
+      })
+    },
+  })
+
   const deleteMutation = useMutation({
     mutationFn: () => deleteEmployee(employeeId),
     onSuccess: async () => {
@@ -240,6 +256,32 @@ const isDeletableStatus = (status: string) =>
                 ) : undefined
               }
             />
+
+            <Card className="flex flex-wrap items-center gap-4 p-4" padded={false}>
+              <Avatar
+                name={`${employeeQuery.data.firstName} ${employeeQuery.data.lastName}`}
+                src={employeeQuery.data.profilePhotoUrl}
+                size="xl"
+                variant="colorful"
+              />
+              {canWrite && (
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-sm font-medium text-text-primary hover:bg-surface-muted">
+                  <span>{employeeQuery.data.profilePhotoUrl ? 'Replace photo' : 'Upload photo'}</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="sr-only"
+                    aria-label="Upload profile photo"
+                    disabled={photoMutation.isPending}
+                    onChange={(event) => {
+                      const file = event.target.files?.[0]
+                      if (file) photoMutation.mutate(file)
+                      event.target.value = ''
+                    }}
+                  />
+                </label>
+              )}
+            </Card>
 
             {canChangeStatus && allowedTransitions(employeeQuery.data.employmentStatus).length > 0 && (
               <Card className="p-4 flex flex-col gap-2 sm:flex-row sm:items-end" padded={false}>

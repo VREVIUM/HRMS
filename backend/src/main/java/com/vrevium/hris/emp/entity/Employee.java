@@ -228,6 +228,11 @@ public class Employee extends BaseTenantEntity {
         return confirmationDate;
     }
 
+    public void updateProfilePhotoUrl(String profilePhotoUrl, UUID actorId) {
+        this.profilePhotoUrl = profilePhotoUrl;
+        touch(actorId);
+    }
+
     public void linkTenantUser(UUID tenantUserId, UUID actorId) {
         this.tenantUserId = tenantUserId;
         touch(actorId);

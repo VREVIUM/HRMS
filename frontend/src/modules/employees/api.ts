@@ -489,3 +489,20 @@ export async function bulkUpdateEmployees(
   )
   return response.data
 }
+
+export async function uploadEmployeePhoto(
+  employeeId: string,
+  file: File
+): Promise<{ fileId: string; profilePhotoUrl: string; contentType: string; sizeBytes: number }> {
+  const formData = new FormData()
+  formData.append('file', file)
+  const response = await api.post<{
+    fileId: string
+    profilePhotoUrl: string
+    contentType: string
+    sizeBytes: number
+  }>(`/employees/${employeeId}/photo`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+  return response.data
+}
