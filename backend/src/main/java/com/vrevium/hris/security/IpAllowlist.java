@@ -8,8 +8,11 @@ import java.util.List;
 /**
  * GAP-M5-01: parses and evaluates comma-separated IP/CIDR allow-list entries.
  * No DNS lookup is performed; only numeric IPv4/IPv6 literals are accepted.
+ * IPv4-mapped IPv6 peers (::ffff:a.b.c.d) are matched against IPv4 ranges.
  */
 public final class IpAllowlist {
+
+    private static final String NUMERIC_LITERAL = "[0-9a-fA-F:.]+";
 
     private IpAllowlist() {
     }
@@ -38,9 +41,13 @@ public final class IpAllowlist {
         if (clientIp == null || clientIp.isBlank()) {
             return false;
         }
-        InetAddress client;
+        String trimmed = clientIp.trim();
+        if (!trimmed.matches(NUMERIC_LITERAL)) {
+            return false;
+        }
+        byte[] clientBytes;
         try {
-            client = InetAddress.getByName(clientIp.trim());
+            clientBytes = addressBytes(InetAddress.getByName(trimmed));
         } catch (UnknownHostException exception) {
             return false;
         }
@@ -50,7 +57,6 @@ public final class IpAllowlist {
                 continue;
             }
             Cidr range = parse(entry);
-            byte[] clientBytes = client.getAddress();
             if (clientBytes.length != range.address().length) {
                 continue;
             }
@@ -88,7 +94,7 @@ public final class IpAllowlist {
                 throw new IllegalArgumentException("Invalid CIDR prefix: " + entry);
             }
         }
-        if (!addressPart.matches("[0-9a-fA-F:.]+")) {
+        if (addressPart.isEmpty() || !addressPart.matches(NUMERIC_LITERAL)) {
             throw new IllegalArgumentException("Invalid IP address: " + entry);
         }
         InetAddress address;
@@ -97,14 +103,32 @@ public final class IpAllowlist {
         } catch (UnknownHostException exception) {
             throw new IllegalArgumentException("Invalid IP address: " + entry);
         }
-        int maxBits = address.getAddress().length * 8;
+        byte[] bytes = addressBytes(address);
+        int maxBits = bytes.length * 8;
         if (prefix == null) {
             prefix = maxBits;
         }
         if (prefix < 0 || prefix > maxBits) {
             throw new IllegalArgumentException("Invalid CIDR prefix: " + entry);
         }
-        return new Cidr(address.getAddress(), prefix);
+        return new Cidr(bytes, prefix);
+    }
+
+    private static byte[] addressBytes(InetAddress address) {
+        byte[] bytes = address.getAddress();
+        if (bytes.length == 16 && isIpv4Mapped(bytes)) {
+            return new byte[] {bytes[12], bytes[13], bytes[14], bytes[15]};
+        }
+        return bytes;
+    }
+
+    private static boolean isIpv4Mapped(byte[] bytes) {
+        for (int index = 0; index < 10; index++) {
+            if (bytes[index] != 0) {
+                return false;
+            }
+        }
+        return bytes[10] == (byte) 0xFF && bytes[11] == (byte) 0xFF;
     }
 
     private record Cidr(byte[] address, int prefix) {
