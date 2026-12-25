@@ -75,6 +75,29 @@ export default async function globalSetup(): Promise<void> {
         `Refusing to run Playwright tests: app is not reachable at ${APP_BASE}.`
       )
     }
+    // When EMAIL_VERIFICATION_REQUIRED=true, the seeded demo administrator
+    // starts unverified. Complete its dev verification link so demo logins work.
+    const demoAdminEmail =
+      process.env.PLAYWRIGHT_DEMO_ADMIN_EMAIL?.trim() ||
+      'asha.rao@vrevium.org'
+    const linksResponse = await client.get(
+      `${API_BASE}/auth/dev/email-links?email=${encodeURIComponent(demoAdminEmail)}`,
+      { timeout: 10_000 }
+    )
+    if (linksResponse.ok()) {
+      const links = (await linksResponse.json()) as Array<{
+        type?: string
+        token?: string
+      }>
+      const verification = links.find(
+        (link) => link.type === 'EMAIL_VERIFICATION' && link.token
+      )
+      if (verification?.token) {
+        await client.post(`${API_BASE}/auth/verify-email`, {
+          data: { token: verification.token },
+        })
+      }
+    }
   } finally {
     await client.dispose()
   }
