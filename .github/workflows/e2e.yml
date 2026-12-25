@@ -19,7 +19,10 @@ env:
   APP_DB_RUNTIME_USERNAME: vrevium_runtime
   APP_DB_RUNTIME_PASSWORD: change-me
   JWT_SECRET: ci-only-e2e-jwt-secret-0123456789abcdef
+  APP_PLATFORM_ADMIN_EMAIL: platform.admin@vrevium.local
   APP_PLATFORM_ADMIN_PASSWORD: CiOnlyPlatformAdmin#2026
+  APP_STORAGE_ROOT: ${{ github.workspace }}/storage
+  EMAIL_VERIFICATION_REQUIRED: "true"
   DEMO_SEED_ENABLED: "true"
   DEMO_ADMIN_PASSWORD: CiOnlyDemoPassword#2026
   RATE_LIMIT_ENABLED: "false"
@@ -79,6 +82,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p "$APP_STORAGE_ROOT"
           nohup java -jar target/vrevium-hris-1.0.0-SNAPSHOT.jar > /tmp/backend.log 2>&1 &
           echo $! > /tmp/backend.pid
           for attempt in $(seq 1 60); do
