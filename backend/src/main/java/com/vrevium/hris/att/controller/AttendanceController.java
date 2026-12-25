@@ -15,6 +15,8 @@ import com.vrevium.hris.att.service.AttendanceRecordService;
 import com.vrevium.hris.common.dto.PageResponse;
 import com.vrevium.hris.common.sort.AllowedSort;
 import com.vrevium.hris.security.AuthenticatedUser;
+import com.vrevium.hris.security.ClientIpResolver;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -53,12 +55,15 @@ public class AttendanceController {
 
     private final AttendanceRecordService recordService;
     private final AttendanceMusterService musterService;
+    private final ClientIpResolver clientIpResolver;
 
     public AttendanceController(
             AttendanceRecordService recordService,
-            AttendanceMusterService musterService) {
+            AttendanceMusterService musterService,
+            ClientIpResolver clientIpResolver) {
         this.recordService = recordService;
         this.musterService = musterService;
+        this.clientIpResolver = clientIpResolver;
     }
 
     @PostMapping("/check-in")
@@ -66,16 +71,20 @@ public class AttendanceController {
     @PreAuthorize("hasAuthority('ATTENDANCE_CHECK_IN')")
     public AttendanceRecordResponse checkIn(
             @Valid @RequestBody AttendanceCheckInRequest request,
+            HttpServletRequest httpRequest,
             @AuthenticationPrincipal AuthenticatedUser principal) {
-        return recordService.checkIn(request, principal);
+        return recordService.checkIn(
+                request, principal, clientIpResolver.resolve(httpRequest));
     }
 
     @PostMapping("/check-out")
     @PreAuthorize("hasAuthority('ATTENDANCE_CHECK_OUT')")
     public AttendanceRecordResponse checkOut(
             @Valid @RequestBody AttendanceCheckOutRequest request,
+            HttpServletRequest httpRequest,
             @AuthenticationPrincipal AuthenticatedUser principal) {
-        return recordService.checkOut(request, principal);
+        return recordService.checkOut(
+                request, principal, clientIpResolver.resolve(httpRequest));
     }
 
     @GetMapping("/me")

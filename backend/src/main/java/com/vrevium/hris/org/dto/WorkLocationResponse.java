@@ -17,6 +17,7 @@ public record WorkLocationResponse(
         UUID countryId,
         UUID stateId,
         UUID cityId,
+        String ipAllowlist,
         boolean active,
         Instant createdAt,
         Instant updatedAt

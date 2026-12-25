@@ -98,6 +98,12 @@ export function WorkLocationsPage() {
         { name: 'countryId', label: 'Country id', hidden: true },
         { name: 'stateId', label: 'State id', hidden: true },
         { name: 'cityId', label: 'City id', hidden: true },
+        {
+          name: 'ipAllowlist',
+          label: 'Punch IP allow-list',
+          maxLength: 1000,
+          placeholder: '10.0.0.0/8, 192.168.1.20 (leave empty to allow all)',
+        },
       ]}
       fieldRenderers={{
         countryId: ({ values, setValue, disabled }) => (
@@ -116,6 +122,7 @@ export function WorkLocationsPage() {
         countryId: '',
         stateId: '',
         cityId: '',
+        ipAllowlist: '',
       }}
       toFormValues={(location) => ({
         branchId: location.branchId,
@@ -129,6 +136,7 @@ export function WorkLocationsPage() {
         countryId: location.countryId ?? '',
         stateId: location.stateId ?? '',
         cityId: location.cityId ?? '',
+        ipAllowlist: location.ipAllowlist ?? '',
       })}
       buildPayload={(values) => ({
         branchId: values.branchId,
@@ -142,6 +150,7 @@ export function WorkLocationsPage() {
         countryId: values.countryId || null,
         stateId: values.stateId || null,
         cityId: values.cityId || null,
+        ipAllowlist: values.ipAllowlist?.trim() || null,
       })}
     />
   )

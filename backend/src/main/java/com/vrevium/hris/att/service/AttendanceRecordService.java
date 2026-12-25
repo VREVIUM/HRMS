@@ -30,7 +30,10 @@ import com.vrevium.hris.exception.BusinessException;
 import com.vrevium.hris.observability.HrisMetrics;
 import com.vrevium.hris.platform.entity.SysPunchType;
 import com.vrevium.hris.platform.repository.SysPunchTypeRepository;
+import com.vrevium.hris.org.entity.WorkLocation;
+import com.vrevium.hris.org.repository.WorkLocationRepository;
 import com.vrevium.hris.security.AuthenticatedUser;
+import com.vrevium.hris.security.IpAllowlist;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -67,6 +70,7 @@ public class AttendanceRecordService {
     private final JsonMapper objectMapper;
     private final SysPunchTypeRepository punchTypeRepository;
     private final EmployeeExitProcessRepository exitProcessRepository;
+    private final WorkLocationRepository workLocationRepository;
 
     public AttendanceRecordService(
             AttendanceRecordRepository recordRepository,
@@ -82,7 +86,8 @@ public class AttendanceRecordService {
             HrisMetrics metrics,
             JsonMapper objectMapper,
             SysPunchTypeRepository punchTypeRepository,
-            EmployeeExitProcessRepository exitProcessRepository) {
+            EmployeeExitProcessRepository exitProcessRepository,
+            WorkLocationRepository workLocationRepository) {
         this.recordRepository = recordRepository;
         this.historyRepository = historyRepository;
         this.policyRepository = policyRepository;
@@ -97,10 +102,11 @@ public class AttendanceRecordService {
         this.objectMapper = objectMapper;
         this.punchTypeRepository = punchTypeRepository;
         this.exitProcessRepository = exitProcessRepository;
+        this.workLocationRepository = workLocationRepository;
     }
 
     public AttendanceRecordResponse checkIn(
-            AttendanceCheckInRequest request, AuthenticatedUser principal) {
+            AttendanceCheckInRequest request, AuthenticatedUser principal, String clientIp) {
         UUID tenantId = auditActor.requireTenantId(principal);
         UUID actorId = auditActor.requireActorId();
         boolean workFromHome = Boolean.TRUE.equals(request.workFromHome());
@@ -109,6 +115,7 @@ public class AttendanceRecordService {
 
         return transactionCallback.executeInTenant(tenantId, () -> {
             Employee self = accessGuard.requireSelf(principal);
+            enforceNetworkAllowed(self, clientIp);
             LocalDate attendanceDate = calculation.deriveAttendanceDate(tenantId, self, now);
             ensureUnlocked(attendanceDate);
 
@@ -169,7 +176,7 @@ public class AttendanceRecordService {
     }
 
     public AttendanceRecordResponse checkOut(
-            AttendanceCheckOutRequest request, AuthenticatedUser principal) {
+            AttendanceCheckOutRequest request, AuthenticatedUser principal, String clientIp) {
         UUID tenantId = auditActor.requireTenantId(principal);
         UUID actorId = auditActor.requireActorId();
         String remarks = AttendanceValidation.normalizeOptional(request.remarks());
@@ -177,6 +184,7 @@ public class AttendanceRecordService {
 
         return transactionCallback.executeInTenant(tenantId, () -> {
             Employee self = accessGuard.requireSelf(principal);
+            enforceNetworkAllowed(self, clientIp);
             List<AttendanceRecord> open = recordRepository
                     .findOpenCheckIns(self.getEmployeeId());
             if (open.isEmpty()) {
@@ -226,6 +234,28 @@ public class AttendanceRecordService {
             metrics.checkOut();
             return AttendanceMapper.toResponse(saved, self);
         });
+    }
+
+    /**
+     * GAP-M5-01: when the employee's work location has an IP allow-list, self
+     * check-in/out must come from an allowed network. HR manual entry and
+     * regularization are not affected.
+     */
+    private void enforceNetworkAllowed(Employee employee, String clientIp) {
+        if (employee.getWorkLocationId() == null) {
+            return;
+        }
+        WorkLocation location = workLocationRepository
+                .findActiveById(employee.getWorkLocationId()).orElse(null);
+        if (location == null || location.getIpAllowlist() == null
+                || location.getIpAllowlist().isBlank()) {
+            return;
+        }
+        if (!IpAllowlist.matches(location.getIpAllowlist(), clientIp)) {
+            throw new BusinessException(HttpStatus.FORBIDDEN,
+                    "ATTENDANCE_NETWORK_NOT_ALLOWED",
+                    "Attendance punches are not allowed from this network");
+        }
     }
 
     public MyAttendanceResponse my(

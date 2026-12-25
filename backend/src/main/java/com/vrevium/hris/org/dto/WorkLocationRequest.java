@@ -19,6 +19,7 @@ public record WorkLocationRequest(
         String pinCode,
         UUID countryId,
         UUID stateId,
-        UUID cityId
+        UUID cityId,
+        @Size(max = 1000) String ipAllowlist
 ) {
 }

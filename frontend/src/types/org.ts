@@ -151,6 +151,7 @@ export interface WorkLocation extends OrgMasterBase {
   countryId?: string | null
   stateId?: string | null
   cityId?: string | null
+  ipAllowlist?: string | null
 }
 
 export interface WorkLocationRequest {
@@ -165,6 +166,7 @@ export interface WorkLocationRequest {
   countryId: string | null
   stateId: string | null
   cityId: string | null
+  ipAllowlist?: string | null
 }
 
 export interface EmploymentType extends OrgMasterBase {

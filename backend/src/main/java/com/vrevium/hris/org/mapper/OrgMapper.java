@@ -109,6 +109,7 @@ public final class OrgMapper {
                 workLocation.getCountryId(),
                 workLocation.getStateId(),
                 workLocation.getCityId(),
+                workLocation.getIpAllowlist(),
                 workLocation.isActive(),
                 workLocation.getCreatedAt(),
                 workLocation.getUpdatedAt());
