@@ -17,6 +17,7 @@ public record AttendanceHolidayResponse(
         UUID applicableEstablishmentTypeId,
         String applicableEstablishmentTypeName,
         String description,
+        String holidayType,
         Instant createdAt,
         Instant updatedAt) {
 }

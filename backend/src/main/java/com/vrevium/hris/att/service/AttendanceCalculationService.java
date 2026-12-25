@@ -273,7 +273,8 @@ public class AttendanceCalculationService {
                                         Collectors.toSet())));
 
         Set<LocalDate> calendarHolidays = new HashSet<>(holidayResolver
-                .resolvedHolidays(employee.getWorkLocationId(), from, effectiveTo));
+                .resolvedHolidaysForEmployee(employee.getEmployeeId(),
+                        employee.getWorkLocationId(), from, effectiveTo));
 
         Map<LocalDate, AttendanceRecord> byDate = records.stream()
                 .filter(record -> !record.getAttendanceDate().isAfter(today))

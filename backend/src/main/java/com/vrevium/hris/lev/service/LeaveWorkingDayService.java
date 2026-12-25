@@ -76,8 +76,8 @@ public class LeaveWorkingDayService {
 
     public Set<LocalDate> holidays(
             UUID tenantId, Employee employee, LocalDate from, LocalDate to) {
-        return holidayProvider.holidaysFor(
-                tenantId, employee.getWorkLocationId(), from, to);
+        return holidayProvider.holidaysForEmployee(
+                tenantId, employee.getEmployeeId(), employee.getWorkLocationId(), from, to);
     }
 
     public List<LocalDate> workingDates(

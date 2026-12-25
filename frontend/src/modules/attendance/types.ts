@@ -265,6 +265,22 @@ export interface AttendancePolicyRequest {
   description?: string | null
 }
 
+export type AttendanceHolidayType = 'PUBLIC' | 'OPTIONAL' | 'RESTRICTED'
+
+export interface OptionalHolidayItem {
+  holidayId: string
+  holidayDate: string
+  holidayName: string
+  holidayType: AttendanceHolidayType
+  selected: boolean
+}
+
+export interface OptionalHolidayListResponse {
+  limit: number
+  used: number
+  holidays: OptionalHolidayItem[]
+}
+
 export interface AttendanceHoliday {
   holidayId: string
   holidayDate: string
@@ -277,11 +293,11 @@ export interface AttendanceHoliday {
   applicableState: string | null
   applicableEstablishmentTypeId: string | null
   applicableEstablishmentTypeName: string | null
-  description: string | null
+    description: string | null
+  holidayType: AttendanceHolidayType
   createdAt: string
   updatedAt: string
 }
-
 export interface AttendanceHolidayRequest {
   holidayDate: string
   holidayName: string
@@ -291,6 +307,7 @@ export interface AttendanceHolidayRequest {
   applicableState?: string | null
   applicableEstablishmentTypeId?: string | null
   description?: string | null
+  holidayType?: AttendanceHolidayType
 }
 
 export type RegularizationStatus =

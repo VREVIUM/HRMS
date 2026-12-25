@@ -47,6 +47,9 @@ public class AttendanceHoliday extends BaseTenantEntity {
     @Column(name = "description")
     private String description;
 
+    @Column(name = "holiday_type", nullable = false, length = 20)
+    private String holidayType;
+
     protected AttendanceHoliday() {
     }
 
@@ -60,6 +63,7 @@ public class AttendanceHoliday extends BaseTenantEntity {
             String applicableState,
             UUID applicableEstablishmentTypeId,
             String description,
+            String holidayType,
             UUID actorId) {
         this.holidayId = UUID.randomUUID();
         initializeCommon(tenantId, actorId);
@@ -71,6 +75,7 @@ public class AttendanceHoliday extends BaseTenantEntity {
         this.applicableState = applicableState;
         this.applicableEstablishmentTypeId = applicableEstablishmentTypeId;
         this.description = description;
+        this.holidayType = holidayType;
     }
 
     public void update(
@@ -82,6 +87,7 @@ public class AttendanceHoliday extends BaseTenantEntity {
             String applicableState,
             UUID applicableEstablishmentTypeId,
             String description,
+            String holidayType,
             UUID actorId) {
         this.holidayDate = holidayDate;
         this.holidayName = holidayName;
@@ -91,6 +97,7 @@ public class AttendanceHoliday extends BaseTenantEntity {
         this.applicableState = applicableState;
         this.applicableEstablishmentTypeId = applicableEstablishmentTypeId;
         this.description = description;
+        this.holidayType = holidayType;
         touch(actorId);
     }
 
@@ -128,5 +135,9 @@ public class AttendanceHoliday extends BaseTenantEntity {
 
     public String getDescription() {
         return description;
+    }
+
+    public String getHolidayType() {
+        return holidayType;
     }
 }

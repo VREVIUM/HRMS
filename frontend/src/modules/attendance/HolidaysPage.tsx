@@ -34,6 +34,7 @@ const holidaySchema = z.object({
     .max(100, 'State supports up to 100 characters'),
   applicableEstablishmentTypeId: z.string(),
   description: z.string().max(1000, 'Description supports up to 1000 characters'),
+  holidayType: z.enum(['PUBLIC', 'OPTIONAL', 'RESTRICTED']),
 })
 
 type HolidayFormValues = z.infer<typeof holidaySchema>
@@ -46,6 +47,7 @@ const emptyHoliday: HolidayFormValues = {
   applicableState: '',
   applicableEstablishmentTypeId: '',
   description: '',
+  holidayType: 'PUBLIC',
 }
 
 export function HolidaysPage() {
@@ -148,6 +150,10 @@ export function HolidaysPage() {
     control,
     name: 'applicableEstablishmentTypeId',
   })
+  const holidayType = useWatch({
+    control,
+    name: 'holidayType',
+  })
 
   useEffect(() => {
     if (editing) {
@@ -159,6 +165,7 @@ export function HolidaysPage() {
         applicableState: editing.applicableState ?? '',
         applicableEstablishmentTypeId: editing.applicableEstablishmentTypeId ?? '',
         description: editing.description ?? '',
+        holidayType: editing.holidayType ?? 'PUBLIC',
       })
     } else {
       reset({ ...emptyHoliday, holidayDate: `${year}-01-01` })
@@ -175,6 +182,7 @@ export function HolidaysPage() {
         applicableState: values.applicableState.trim() || null,
         applicableEstablishmentTypeId: values.applicableEstablishmentTypeId || null,
         description: values.description.trim() || null,
+        holidayType: values.holidayType,
       }
       return editing ? updateHoliday(editing.holidayId, payload) : createHoliday(payload)
     },
@@ -239,6 +247,11 @@ export function HolidaysPage() {
       render: (holiday) => (
         <span className="font-medium text-text-primary">{holiday.holidayName}</span>
       ),
+    },
+    {
+      key: 'type',
+      header: 'Type',
+      render: (holiday) => holiday.holidayType ?? 'PUBLIC',
     },
     {
       key: 'location',
@@ -354,6 +367,19 @@ export function HolidaysPage() {
                 maxLength={150}
                 error={errors.holidayName?.message}
                 {...register('holidayName')}
+              />
+              <SelectField
+                label="Holiday type"
+                name="holidayType"
+                value={holidayType}
+                options={[
+                  { value: 'PUBLIC', label: 'Public (applies to all)' },
+                  { value: 'OPTIONAL', label: 'Optional (employee selects)' },
+                  { value: 'RESTRICTED', label: 'Restricted (employee selects)' },
+                ]}
+                onChange={(value) =>
+                  setValue('holidayType', value as 'PUBLIC' | 'OPTIONAL' | 'RESTRICTED')
+                }
               />
               <SelectField
                 label="Applies to work location"

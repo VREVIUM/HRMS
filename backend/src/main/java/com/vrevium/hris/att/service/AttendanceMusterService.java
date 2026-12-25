@@ -394,8 +394,9 @@ public class AttendanceMusterService {
                                 Collectors.mapping(
                                         day -> (int) day.getDayOfWeek(),
                                         Collectors.toSet())));
-        Set<LocalDate> holidays = new HashSet<>(holidayResolver.resolvedHolidays(
-                employee.getWorkLocationId(), from, to));
+        Set<LocalDate> holidays = new HashSet<>(holidayResolver
+                .resolvedHolidaysForEmployee(employee.getEmployeeId(),
+                        employee.getWorkLocationId(), from, to));
         List<MusterDay> days = new ArrayList<>();
         int presentDays = 0;
         int workFromHomeDays = 0;

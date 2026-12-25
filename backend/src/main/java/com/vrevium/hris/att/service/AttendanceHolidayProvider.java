@@ -29,4 +29,15 @@ public class AttendanceHolidayProvider implements HolidayProvider {
             LocalDate to) {
         return holidayResolver.resolvedHolidays(workLocationId, from, to);
     }
+
+    @Override
+    public Set<LocalDate> holidaysForEmployee(
+            UUID tenantId,
+            UUID employeeId,
+            UUID workLocationId,
+            LocalDate from,
+            LocalDate to) {
+        return holidayResolver.resolvedHolidaysForEmployee(
+                employeeId, workLocationId, from, to);
+    }
 }

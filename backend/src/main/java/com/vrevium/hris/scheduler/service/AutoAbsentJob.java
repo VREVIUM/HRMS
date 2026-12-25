@@ -101,7 +101,8 @@ public class AutoAbsentJob implements TenantJob {
                         employee.getEmployeeId(), date).isPresent()) {
                     continue;
                 }
-                if (holidayResolver.isHoliday(date, employee.getWorkLocationId())) {
+                if (holidayResolver.isHolidayForEmployee(
+                        employee.getEmployeeId(), date, employee.getWorkLocationId())) {
                     continue;
                 }
                 if (!isWorkingDay(

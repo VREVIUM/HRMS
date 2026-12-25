@@ -128,8 +128,8 @@ public class OvertimeCalculationJob implements TenantJob {
                             .contains(employee.getEmploymentTypeId())) {
                 continue;
             }
-            boolean holiday = holidayResolver.isHoliday(
-                    date, employee.getWorkLocationId());
+            boolean holiday = holidayResolver.isHolidayForEmployee(
+                    employee.getEmployeeId(), date, employee.getWorkLocationId());
             boolean weeklyOff = isWeeklyOff(record, attendancePolicy, date);
             String type = holiday
                     ? OvertimeEntry.TYPE_HOLIDAY

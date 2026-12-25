@@ -105,6 +105,7 @@ public final class AttendanceMapper {
                 holiday.getApplicableEstablishmentTypeId(),
                 establishmentTypeName,
                 holiday.getDescription(),
+                holiday.getHolidayType(),
                 holiday.getCreatedAt(),
                 holiday.getUpdatedAt());
     }

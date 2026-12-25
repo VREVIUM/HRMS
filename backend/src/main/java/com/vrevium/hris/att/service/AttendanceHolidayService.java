@@ -14,8 +14,15 @@ import com.vrevium.hris.org.entity.WorkLocation;
 import com.vrevium.hris.org.repository.BranchRepository;
 import com.vrevium.hris.org.repository.EstablishmentTypeRepository;
 import com.vrevium.hris.org.repository.WorkLocationRepository;
+import com.vrevium.hris.att.dto.OptionalHolidayDtos.OptionalHolidayItem;
+import com.vrevium.hris.att.dto.OptionalHolidayDtos.OptionalHolidayListResponse;
+import com.vrevium.hris.emp.entity.Employee;
+import com.vrevium.hris.exception.BusinessException;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -37,6 +44,9 @@ public class AttendanceHolidayService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final AuditService auditService;
+    private final AttendanceAccessGuard accessGuard;
+    private final JdbcTemplate jdbcTemplate;
+    private final int optionalHolidayLimit;
 
     public AttendanceHolidayService(
             AttendanceHolidayRepository holidayRepository,
@@ -45,7 +55,10 @@ public class AttendanceHolidayService {
             EstablishmentTypeRepository establishmentTypeRepository,
             TenantAwareTransactionCallback transactionCallback,
             AuditActor auditActor,
-            AuditService auditService) {
+            AuditService auditService,
+            AttendanceAccessGuard accessGuard,
+            JdbcTemplate jdbcTemplate,
+            @Value("${app.attendance.optional-holiday-limit:2}") int optionalHolidayLimit) {
         this.holidayRepository = holidayRepository;
         this.workLocationRepository = workLocationRepository;
         this.branchRepository = branchRepository;
@@ -53,6 +66,9 @@ public class AttendanceHolidayService {
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
         this.auditService = auditService;
+        this.accessGuard = accessGuard;
+        this.jdbcTemplate = jdbcTemplate;
+        this.optionalHolidayLimit = Math.max(optionalHolidayLimit, 1);
     }
 
     public List<AttendanceHolidayResponse> list(
@@ -124,6 +140,7 @@ public class AttendanceHolidayService {
                     state,
                     request.applicableEstablishmentTypeId(),
                     AttendanceValidation.normalizeOptional(request.description()),
+                    normalizeHolidayType(request.holidayType()),
                     actorId);
             AttendanceHoliday saved = holidayRepository.saveAndFlush(holiday);
             auditService.record("HOLIDAY_CREATED", "HOLIDAY", saved.getHolidayId(),
@@ -152,6 +169,7 @@ public class AttendanceHolidayService {
                     state,
                     request.applicableEstablishmentTypeId(),
                     AttendanceValidation.normalizeOptional(request.description()),
+                    normalizeHolidayType(request.holidayType()),
                     actorId);
             AttendanceHoliday saved = holidayRepository.saveAndFlush(holiday);
             auditService.record("HOLIDAY_UPDATED", "HOLIDAY", saved.getHolidayId(),
@@ -172,6 +190,114 @@ public class AttendanceHolidayService {
                     auditMetadata(holiday));
             return null;
         });
+    }
+
+    public OptionalHolidayListResponse listOptional(
+            Integer year, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        int targetYear = year == null ? LocalDate.now().getYear() : year;
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Employee self = accessGuard.requireSelf(principal);
+            return optionalList(self, targetYear);
+        });
+    }
+
+    public OptionalHolidayListResponse selectOptional(
+            UUID holidayId, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Employee self = accessGuard.requireSelf(principal);
+            AttendanceHoliday holiday = holidayRepository.findActiveById(holidayId)
+                    .orElseThrow(() -> AttendanceValidation.notFound("Holiday"));
+            if ("PUBLIC".equals(holiday.getHolidayType())) {
+                throw AttendanceValidation.validationError(
+                        "Only optional or restricted holidays can be selected");
+            }
+            if (!isSelected(self.getEmployeeId(), holidayId)) {
+                Integer used = jdbcTemplate.queryForObject("""
+                        SELECT count(*) FROM vrmhr_att.att_optional_holiday_selections s
+                        JOIN vrmhr_att.att_holidays h ON h.holiday_id = s.holiday_id
+                        WHERE s.employee_id = ? AND h.holiday_date >= ? AND h.holiday_date <= ?
+                        """, Integer.class, self.getEmployeeId(),
+                        LocalDate.of(holiday.getHolidayDate().getYear(), 1, 1),
+                        LocalDate.of(holiday.getHolidayDate().getYear(), 12, 31));
+                if (used != null && used >= optionalHolidayLimit) {
+                    throw new BusinessException(HttpStatus.CONFLICT,
+                            "OPTIONAL_HOLIDAY_LIMIT_REACHED",
+                            "Optional holiday selection limit reached (" + optionalHolidayLimit + ")");
+                }
+                jdbcTemplate.update("""
+                        INSERT INTO vrmhr_att.att_optional_holiday_selections
+                            (tenant_id, employee_id, holiday_id, created_by, updated_by)
+                        VALUES (?, ?, ?, ?, ?)
+                        ON CONFLICT (tenant_id, employee_id, holiday_id) DO NOTHING
+                        """, tenantId, self.getEmployeeId(), holidayId, actorId, actorId);
+                auditService.record("OPTIONAL_HOLIDAY_SELECTED", "HOLIDAY", holidayId,
+                        Map.of("employeeId", self.getEmployeeId().toString()));
+            }
+            return optionalList(self, holiday.getHolidayDate().getYear());
+        });
+    }
+
+    public OptionalHolidayListResponse deselectOptional(
+            UUID holidayId, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            Employee self = accessGuard.requireSelf(principal);
+            AttendanceHoliday holiday = holidayRepository.findActiveById(holidayId)
+                    .orElseThrow(() -> AttendanceValidation.notFound("Holiday"));
+            int removed = jdbcTemplate.update("""
+                    DELETE FROM vrmhr_att.att_optional_holiday_selections
+                    WHERE tenant_id = ? AND employee_id = ? AND holiday_id = ?
+                    """, tenantId, self.getEmployeeId(), holidayId);
+            if (removed > 0) {
+                auditService.record("OPTIONAL_HOLIDAY_DESELECTED", "HOLIDAY", holidayId,
+                        Map.of("employeeId", self.getEmployeeId().toString()));
+            }
+            return optionalList(self, holiday.getHolidayDate().getYear());
+        });
+    }
+
+    private OptionalHolidayListResponse optionalList(Employee self, int year) {
+        LocalDate from = LocalDate.of(year, 1, 1);
+        LocalDate to = LocalDate.of(year, 12, 31);
+        Set<UUID> selected = new HashSet<>(jdbcTemplate.queryForList("""
+                SELECT holiday_id FROM vrmhr_att.att_optional_holiday_selections
+                WHERE employee_id = ?
+                """, UUID.class, self.getEmployeeId()));
+        List<OptionalHolidayItem> items = holidayRepository.findForRange(from, to).stream()
+                .filter(holiday -> !"PUBLIC".equals(holiday.getHolidayType()))
+                .filter(holiday -> matchesFilter(holiday, self.getWorkLocationId(), null,
+                        null, null, null))
+                .map(holiday -> new OptionalHolidayItem(
+                        holiday.getHolidayId(), holiday.getHolidayDate(),
+                        holiday.getHolidayName(), holiday.getHolidayType(),
+                        selected.contains(holiday.getHolidayId())))
+                .toList();
+        int used = (int) selected.size();
+        return new OptionalHolidayListResponse(optionalHolidayLimit, used, items);
+    }
+
+    private boolean isSelected(UUID employeeId, UUID holidayId) {
+        Integer count = jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM vrmhr_att.att_optional_holiday_selections
+                WHERE employee_id = ? AND holiday_id = ?
+                """, Integer.class, employeeId, holidayId);
+        return count != null && count > 0;
+    }
+
+    private String normalizeHolidayType(String value) {
+        if (value == null || value.isBlank()) {
+            return "PUBLIC";
+        }
+        String normalized = value.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!Set.of("PUBLIC", "OPTIONAL", "RESTRICTED").contains(normalized)) {
+            throw AttendanceValidation.validationError(
+                    "Holiday type must be PUBLIC, OPTIONAL or RESTRICTED");
+        }
+        return normalized;
     }
 
     private boolean duplicateExists(
@@ -241,6 +367,7 @@ public class AttendanceHolidayService {
     private Map<String, Object> auditMetadata(AttendanceHoliday holiday) {
         Map<String, Object> metadata = new LinkedHashMap<>();
         metadata.put("holidayDate", holiday.getHolidayDate().toString());
+        metadata.put("holidayType", holiday.getHolidayType());
         if (holiday.getApplicableWorkLocationId() != null) {
             metadata.put("applicableWorkLocationId",
                     holiday.getApplicableWorkLocationId().toString());

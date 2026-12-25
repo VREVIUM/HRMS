@@ -8,6 +8,7 @@ import type {
   AttendanceCorrectionRequest,
   AttendanceHoliday,
   AttendanceHolidayRequest,
+  OptionalHolidayListResponse,
   AttendanceHistoryEntry,
   AttendanceListParams,
   AttendanceManualEntryRequest,
@@ -135,6 +136,33 @@ export async function updateHoliday(
 
 export async function deleteHoliday(holidayId: string): Promise<void> {
   await api.delete(`/attendance/holidays/${holidayId}`)
+}
+
+export async function fetchOptionalHolidays(
+  year: number
+): Promise<OptionalHolidayListResponse> {
+  const response = await api.get<OptionalHolidayListResponse>('/attendance/holidays/optional', {
+    params: { year },
+  })
+  return response.data
+}
+
+export async function selectOptionalHoliday(
+  holidayId: string
+): Promise<OptionalHolidayListResponse> {
+  const response = await api.post<OptionalHolidayListResponse>(
+    `/attendance/holidays/${holidayId}/select`
+  )
+  return response.data
+}
+
+export async function deselectOptionalHoliday(
+  holidayId: string
+): Promise<OptionalHolidayListResponse> {
+  const response = await api.delete<OptionalHolidayListResponse>(
+    `/attendance/holidays/${holidayId}/select`
+  )
+  return response.data
 }
 
 export async function fetchMuster(

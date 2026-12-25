@@ -6,6 +6,7 @@ import com.vrevium.hris.org.entity.Branch;
 import com.vrevium.hris.org.entity.WorkLocation;
 import com.vrevium.hris.org.repository.BranchRepository;
 import com.vrevium.hris.org.repository.WorkLocationRepository;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
@@ -32,14 +33,72 @@ public class AttendanceHolidayResolver {
     private final AttendanceHolidayRepository holidayRepository;
     private final WorkLocationRepository workLocationRepository;
     private final BranchRepository branchRepository;
+    private final JdbcTemplate jdbcTemplate;
 
     public AttendanceHolidayResolver(
             AttendanceHolidayRepository holidayRepository,
             WorkLocationRepository workLocationRepository,
-            BranchRepository branchRepository) {
+            BranchRepository branchRepository,
+            JdbcTemplate jdbcTemplate) {
         this.holidayRepository = holidayRepository;
         this.workLocationRepository = workLocationRepository;
         this.branchRepository = branchRepository;
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
+    /** Public holidays plus optional/restricted holidays selected by this employee. */
+    public Set<LocalDate> resolvedHolidaysForEmployee(
+            UUID employeeId, UUID workLocationId, LocalDate from, LocalDate to) {
+        List<AttendanceHoliday> holidays = holidayRepository.findForRange(from, to);
+        if (holidays.isEmpty()) {
+            return Set.of();
+        }
+        Scope scope = resolveScope(workLocationId);
+        Set<UUID> selected = selectedHolidayIds(employeeId, from, to);
+        Set<LocalDate> dates = new LinkedHashSet<>();
+        for (AttendanceHoliday holiday : holidays) {
+            if (matches(holiday, scope) && appliesToEmployee(holiday, selected)) {
+                dates.add(holiday.getHolidayDate());
+            }
+        }
+        return dates;
+    }
+
+    public boolean isHolidayForEmployee(
+            UUID employeeId, LocalDate date, UUID workLocationId) {
+        return resolvedHolidayForEmployee(employeeId, date, workLocationId).isPresent();
+    }
+
+    public Optional<AttendanceHoliday> resolvedHolidayForEmployee(
+            UUID employeeId, LocalDate date, UUID workLocationId) {
+        List<AttendanceHoliday> candidates = new ArrayList<>();
+        Scope scope = resolveScope(workLocationId);
+        Set<UUID> selected = selectedHolidayIds(employeeId, date, date);
+        for (AttendanceHoliday holiday : holidayRepository.findForRange(date, date)) {
+            if (matches(holiday, scope) && appliesToEmployee(holiday, selected)) {
+                candidates.add(holiday);
+            }
+        }
+        return candidates.stream().max(Comparator.comparingInt(this::specificity));
+    }
+
+    private Set<UUID> selectedHolidayIds(UUID employeeId, LocalDate from, LocalDate to) {
+        if (employeeId == null) {
+            return Set.of();
+        }
+        return new LinkedHashSet<>(jdbcTemplate.queryForList("""
+                SELECT s.holiday_id
+                FROM vrmhr_att.att_optional_holiday_selections s
+                JOIN vrmhr_att.att_holidays h ON h.holiday_id = s.holiday_id
+                WHERE s.employee_id = ?
+                  AND h.holiday_date BETWEEN ? AND ?
+                """, UUID.class, employeeId, from, to));
+    }
+
+    private boolean appliesToEmployee(AttendanceHoliday holiday, Set<UUID> selected) {
+        return "PUBLIC".equals(holiday.getHolidayType())
+                || holiday.getHolidayType() == null
+                || selected.contains(holiday.getHolidayId());
     }
 
     public Set<LocalDate> resolvedHolidays(

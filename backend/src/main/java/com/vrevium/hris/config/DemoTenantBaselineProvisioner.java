@@ -1233,6 +1233,7 @@ public class DemoTenantBaselineProvisioner {
                         null,
                         null,
                         spec.description(),
+                        "PUBLIC",
                         principal.userId()));
                 inserted++;
             }

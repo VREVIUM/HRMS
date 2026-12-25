@@ -15,5 +15,6 @@ public record AttendanceHolidayRequest(
         UUID applicableStateId,
         @Size(max = 100) String applicableState,
         UUID applicableEstablishmentTypeId,
-        @Size(max = 1000) String description) {
+        @Size(max = 1000) String description,
+        String holidayType) {
 }

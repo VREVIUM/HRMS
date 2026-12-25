@@ -2,6 +2,7 @@ package com.vrevium.hris.att.controller;
 
 import com.vrevium.hris.att.dto.AttendanceHolidayRequest;
 import com.vrevium.hris.att.dto.AttendanceHolidayResponse;
+import com.vrevium.hris.att.dto.OptionalHolidayDtos.OptionalHolidayListResponse;
 import com.vrevium.hris.att.service.AttendanceHolidayService;
 import com.vrevium.hris.security.AuthenticatedUser;
 import jakarta.validation.Valid;
@@ -80,5 +81,29 @@ public class AttendanceHolidayController {
             @PathVariable UUID holidayId,
             @AuthenticationPrincipal AuthenticatedUser principal) {
         holidayService.delete(holidayId, principal);
+    }
+
+    @GetMapping("/optional")
+    @PreAuthorize("hasAuthority('ATTENDANCE_SELF_READ')")
+    public OptionalHolidayListResponse optionalHolidays(
+            @RequestParam(required = false) Integer year,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return holidayService.listOptional(year, principal);
+    }
+
+    @PostMapping("/{holidayId}/select")
+    @PreAuthorize("hasAuthority('ATTENDANCE_SELF_READ')")
+    public OptionalHolidayListResponse selectOptional(
+            @PathVariable UUID holidayId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return holidayService.selectOptional(holidayId, principal);
+    }
+
+    @DeleteMapping("/{holidayId}/select")
+    @PreAuthorize("hasAuthority('ATTENDANCE_SELF_READ')")
+    public OptionalHolidayListResponse deselectOptional(
+            @PathVariable UUID holidayId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return holidayService.deselectOptional(holidayId, principal);
     }
 }
