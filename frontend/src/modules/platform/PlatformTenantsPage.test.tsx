@@ -45,8 +45,19 @@ const tenant = {
   slug: 'acme',
   displayName: 'Acme Pvt Ltd',
   businessEmail: 'hello@acme.example',
-  status: 2,
+  status: 1,
   createdAt: '2026-11-01T00:00:00Z',
+}
+
+function mockTenantsList() {
+  vi.mocked(api.get).mockImplementation((url: string) => {
+    if (url === '/platform/tenants') {
+      return Promise.resolve({
+        data: { content: [tenant], page: 0, size: 10, totalElements: 1, totalPages: 1 },
+      } as AxiosResponse)
+    }
+    return Promise.reject(new Error(`unexpected GET ${url}`))
+  })
 }
 
 function renderPage() {
@@ -103,26 +114,70 @@ describe('PlatformTenantsPage status history', () => {
     expect(screen.getByText('Non-payment')).toBeInTheDocument()
   })
 
-  it('has no employee-data export action and offers offboarding', async () => {
-    vi.mocked(api.get).mockImplementation((url: string) => {
-      if (url === '/platform/tenants') {
-        return Promise.resolve({
-          data: { content: [tenant], page: 0, size: 10, totalElements: 1, totalPages: 1 },
-        } as AxiosResponse)
-      }
-      return Promise.reject(new Error(`unexpected GET ${url}`))
-    })
+  it('has no employee-data export action and confirms offboarding with reason and typed name', async () => {
+    mockTenantsList()
     vi.mocked(api.post).mockResolvedValue({ data: {} } as AxiosResponse)
     const actor = userEvent.setup()
     renderPage()
 
     expect(await screen.findByText('Acme Pvt Ltd')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /export/i })).not.toBeInTheDocument()
+
     await actor.click(screen.getByRole('button', { name: 'Offboard' }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    await actor.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(api.post).not.toHaveBeenCalled()
+
+    await actor.click(screen.getByRole('button', { name: 'Offboard' }))
+    await actor.click(screen.getByRole('button', { name: 'Confirm offboarding' }))
+    expect(
+      await screen.findByText(/Enter a reason/i)
+    ).toBeInTheDocument()
+    expect(api.post).not.toHaveBeenCalled()
+
+    await actor.type(screen.getByLabelText(/^Reason/), 'Contract ended')
+    await actor.clear(screen.getByLabelText(/Grace days/))
+    await actor.type(screen.getByLabelText(/Grace days/), '45')
+    await actor.type(screen.getByLabelText(/Type Acme Pvt Ltd to confirm/i), 'Acme Pvt Ltd')
+    await actor.click(screen.getByRole('button', { name: 'Confirm offboarding' }))
+
     await waitFor(() => {
       expect(api.post).toHaveBeenCalledWith('/platform/tenants/tenant-1/offboard', {
-        reason: 'Offboarding requested by platform administrator',
-        graceDays: 30,
+        reason: 'Contract ended',
+        graceDays: 45,
+      })
+    })
+  })
+
+  it('requires a reason and typed tenant name before suspending', async () => {
+    mockTenantsList()
+    vi.mocked(api.patch).mockResolvedValue({ data: {} } as AxiosResponse)
+    const actor = userEvent.setup()
+    renderPage()
+
+    expect(await screen.findByText('Acme Pvt Ltd')).toBeInTheDocument()
+    await actor.click(screen.getByRole('button', { name: 'Suspend' }))
+
+    await actor.type(screen.getByLabelText(/Type Acme Pvt Ltd to confirm/i), 'wrong name')
+    await actor.click(screen.getByRole('button', { name: 'Confirm suspend' }))
+    expect(await screen.findByText(/Enter a reason/i)).toBeInTheDocument()
+    expect(api.patch).not.toHaveBeenCalled()
+
+    await actor.type(screen.getByLabelText(/^Reason/), 'Non-payment')
+    await actor.click(screen.getByRole('button', { name: 'Confirm suspend' }))
+    expect(
+      await screen.findByText(/Type "Acme Pvt Ltd" exactly/i)
+    ).toBeInTheDocument()
+    expect(api.patch).not.toHaveBeenCalled()
+
+    await actor.clear(screen.getByLabelText(/Type Acme Pvt Ltd to confirm/i))
+    await actor.type(screen.getByLabelText(/Type Acme Pvt Ltd to confirm/i), 'Acme Pvt Ltd')
+    await actor.click(screen.getByRole('button', { name: 'Confirm suspend' }))
+
+    await waitFor(() => {
+      expect(api.patch).toHaveBeenCalledWith('/platform/tenants/tenant-1/status', {
+        status: 'SUSPENDED',
+        reason: 'Non-payment',
       })
     })
   })

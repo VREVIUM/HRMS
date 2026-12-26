@@ -91,6 +91,46 @@ class TenantSuspendIT extends AbstractPostgresIT {
         assertThat(getMe(freshTokenA).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
+    @Test
+    void statusChangeRequiresReasonAndSameStatusIsIdempotent() {
+        Registered tenant = register("status-idem");
+        String platformToken = login("platform.admin@vrevium.local", platformAdminPassword)
+                .getBody().accessToken();
+
+        ResponseEntity<Map<String, Object>> missingReason = restTemplate.exchange(
+                "/api/v1/platform/tenants/" + tenant.tenantId() + "/status",
+                HttpMethod.PATCH,
+                new HttpEntity<>(Map.of("status", "SUSPENDED"), headers(platformToken)),
+                new ParameterizedTypeReference<>() {
+                });
+        assertThat(missingReason.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+
+        assertThat(updateTenantStatus(tenant.tenantId(), "SUSPENDED", platformToken).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(updateTenantStatus(tenant.tenantId(), "SUSPENDED", platformToken).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        ResponseEntity<List<Map<String, Object>>> history = restTemplate.exchange(
+                "/api/v1/platform/tenants/" + tenant.tenantId() + "/status-history",
+                HttpMethod.GET,
+                new HttpEntity<>(headers(platformToken)),
+                new ParameterizedTypeReference<>() {
+                });
+        assertThat(history.getStatusCode()).isEqualTo(HttpStatus.OK);
+        // Registration writes the first row; the repeated suspend adds none.
+        assertThat(history.getBody()).hasSize(2);
+        assertThat(history.getBody().get(1)).containsEntry("changedReason", "Lifecycle test reason");
+
+        ResponseEntity<Map<String, Object>> audit = restTemplate.exchange(
+                "/api/v1/platform/audit/events?action=TENANT_SUSPENDED&size=50",
+                HttpMethod.GET,
+                new HttpEntity<>(headers(platformToken)),
+                new ParameterizedTypeReference<>() {
+                });
+        assertThat(audit.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(audit.getBody().toString()).contains(tenant.tenantId().toString());
+    }
+
     private long sessionEpochClaim(String token) {
         try {
             String payload = token.split("\\.")[1];
@@ -154,7 +194,8 @@ class TenantSuspendIT extends AbstractPostgresIT {
         return restTemplate.exchange(
                 "/api/v1/platform/tenants/" + tenantId + "/status",
                 HttpMethod.PATCH,
-                new HttpEntity<>(Map.of("status", status), headers(accessToken)),
+                new HttpEntity<>(Map.of("status", status,
+                        "reason", "Lifecycle test reason"), headers(accessToken)),
                 new ParameterizedTypeReference<>() {
                 });
     }

@@ -7,10 +7,12 @@ import { Badge, type BadgeTone } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { DataTable, type Column } from '../../components/ui/DataTable'
+import { Modal } from '../../components/ui/Modal'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { useToast } from '../../components/ui/toastContext'
 import { offboardTenant } from './api'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
+import { formatPlatformDate, formatPlatformDateTime } from './format'
 import type { PageResponse, PlatformTenantSummary } from '../../types/auth'
 
 const PAGE_SIZE = 10
@@ -23,6 +25,13 @@ interface TenantStatusHistoryEntry {
   changedReason: string | null
   changedBy: string | null
   createdAt: string
+}
+
+type PendingActionType = 'suspend' | 'activate' | 'offboard'
+
+interface PendingAction {
+  type: PendingActionType
+  tenant: PlatformTenantSummary
 }
 
 function statusLabel(status: number): string {
@@ -45,6 +54,28 @@ function statusTone(status: number): BadgeTone {
   return 'neutral'
 }
 
+const ACTION_TITLES: Record<PendingActionType, string> = {
+  suspend: 'Suspend tenant',
+  activate: 'Activate tenant',
+  offboard: 'Schedule offboarding',
+}
+
+const ACTION_CONFIRM_LABELS: Record<PendingActionType, string> = {
+  suspend: 'Confirm suspend',
+  activate: 'Confirm activate',
+  offboard: 'Confirm offboarding',
+}
+
+function consequenceFor(action: PendingActionType, tenantName: string): string {
+  if (action === 'suspend') {
+    return `${tenantName} will be signed out immediately and cannot sign in until it is activated again.`
+  }
+  if (action === 'activate') {
+    return `${tenantName} will be able to sign in again.`
+  }
+  return `${tenantName} keeps access during the grace period so it can export its own data. After the grace period ends, the tenant is suspended.`
+}
+
 export function PlatformTenantsPage() {
   const { user } = useAuth()
   const { push } = useToast()
@@ -52,6 +83,11 @@ export function PlatformTenantsPage() {
   const [page, setPage] = useState(0)
   const [actionError, setActionError] = useState<string | null>(null)
   const [historyTenant, setHistoryTenant] = useState<PlatformTenantSummary | null>(null)
+  const [pending, setPending] = useState<PendingAction | null>(null)
+  const [reason, setReason] = useState('')
+  const [graceDays, setGraceDays] = useState('30')
+  const [confirmName, setConfirmName] = useState('')
+  const [dialogError, setDialogError] = useState<string | null>(null)
   // DASH-009 drill-down: the dashboard links a tenant row here with
   // ?tenant=<slug>. The registry loads one wide page and shows that row.
   const [searchParams, setSearchParams] = useSearchParams()
@@ -85,9 +121,24 @@ export function PlatformTenantsPage() {
     retry: false,
   })
 
+  const closeDialog = () => {
+    setPending(null)
+    setReason('')
+    setGraceDays('30')
+    setConfirmName('')
+    setDialogError(null)
+  }
+
   const offboardMutation = useMutation({
-    mutationFn: async (tenantId: string) =>
-      offboardTenant(tenantId, 'Offboarding requested by platform administrator', 30),
+    mutationFn: async ({
+      tenantId,
+      actionReason,
+      days,
+    }: {
+      tenantId: string
+      actionReason: string
+      days: number
+    }) => offboardTenant(tenantId, actionReason, days),
     onSuccess: async () => {
       push({
         tone: 'success',
@@ -95,9 +146,11 @@ export function PlatformTenantsPage() {
         description:
           'The tenant keeps access during the grace period so it can export its own data.',
       })
+      closeDialog()
       await queryClient.invalidateQueries({ queryKey: ['platform-tenants'] })
     },
     onError: (error) => {
+      setDialogError(apiErrorMessage(error, 'Unable to schedule tenant offboarding.'))
       push({
         tone: 'error',
         title: 'Unable to schedule offboarding',
@@ -107,22 +160,77 @@ export function PlatformTenantsPage() {
   })
 
   const statusMutation = useMutation({
-    mutationFn: async ({ tenantId, status }: { tenantId: string; status: 'ACTIVE' | 'SUSPENDED' }) => {
-      await api.patch(`/platform/tenants/${tenantId}/status`, { status })
+    mutationFn: async ({
+      tenantId,
+      status,
+      actionReason,
+    }: {
+      tenantId: string
+      status: 'ACTIVE' | 'SUSPENDED'
+      actionReason: string
+    }) => {
+      await api.patch(`/platform/tenants/${tenantId}/status`, {
+        status,
+        reason: actionReason,
+      })
     },
     onSuccess: async () => {
       push({ tone: 'success', title: 'Tenant status updated.' })
       setActionError(null)
+      closeDialog()
       await queryClient.invalidateQueries({ queryKey: ['platform-tenants'] })
     },
-    onError: () => {
+    onError: (error) => {
+      setDialogError(apiErrorMessage(error, 'Unable to update the tenant status.'))
       push({
         tone: 'error',
         title: 'Unable to update tenant status',
-        description: 'Please try again.',
+        description: apiErrorMessage(error, 'Unable to update the tenant status.'),
       })
     },
   })
+
+  const openAction = (type: PendingActionType, tenant: PlatformTenantSummary) => {
+    setPending({ type, tenant })
+    setReason('')
+    setGraceDays('30')
+    setConfirmName('')
+    setDialogError(null)
+  }
+
+  const submitAction = () => {
+    if (!pending) {
+      return
+    }
+    const trimmedReason = reason.trim()
+    if (!trimmedReason) {
+      setDialogError('Enter a reason. The reason is required and is stored in the audit log.')
+      return
+    }
+    const needsTypedName = pending.type === 'suspend' || pending.type === 'offboard'
+    if (needsTypedName && confirmName.trim() !== pending.tenant.displayName) {
+      setDialogError(`Type "${pending.tenant.displayName}" exactly to confirm this action.`)
+      return
+    }
+    if (pending.type === 'offboard') {
+      const days = Number(graceDays)
+      if (!Number.isInteger(days) || days < 1 || days > 365) {
+        setDialogError('Grace days must be a whole number between 1 and 365.')
+        return
+      }
+      offboardMutation.mutate({
+        tenantId: pending.tenant.tenantId,
+        actionReason: trimmedReason,
+        days,
+      })
+      return
+    }
+    statusMutation.mutate({
+      tenantId: pending.tenant.tenantId,
+      status: pending.type === 'suspend' ? 'SUSPENDED' : 'ACTIVE',
+      actionReason: trimmedReason,
+    })
+  }
 
   if (!isPlatformAdmin) {
     return (
@@ -167,7 +275,7 @@ export function PlatformTenantsPage() {
     {
       key: 'created',
       header: 'Created',
-      render: (tenant) => new Date(tenant.createdAt).toLocaleDateString(),
+      render: (tenant) => formatPlatformDate(tenant.createdAt),
     },
     {
       key: 'actions',
@@ -178,21 +286,14 @@ export function PlatformTenantsPage() {
           <Button variant="ghost" size="sm" onClick={() => setHistoryTenant(tenant)}>
             History
           </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            loading={offboardMutation.isPending}
-            onClick={() => offboardMutation.mutate(tenant.tenantId)}
-          >
+          <Button variant="ghost" size="sm" onClick={() => openAction('offboard', tenant)}>
             Offboard
           </Button>
           {tenant.status === 1 ? (
             <Button
               variant="destructive"
               size="sm"
-              onClick={() =>
-                statusMutation.mutate({ tenantId: tenant.tenantId, status: 'SUSPENDED' })
-              }
+              onClick={() => openAction('suspend', tenant)}
               disabled={statusMutation.isPending}
             >
               Suspend
@@ -201,9 +302,7 @@ export function PlatformTenantsPage() {
             <Button
               variant="secondary"
               size="sm"
-              onClick={() =>
-                statusMutation.mutate({ tenantId: tenant.tenantId, status: 'ACTIVE' })
-              }
+              onClick={() => openAction('activate', tenant)}
               disabled={statusMutation.isPending}
             >
               Activate
@@ -213,6 +312,8 @@ export function PlatformTenantsPage() {
       ),
     },
   ]
+
+  const actionPending = statusMutation.isPending || offboardMutation.isPending
 
   return (
     <div className="space-y-4">
@@ -307,7 +408,7 @@ export function PlatformTenantsPage() {
               <tbody>
                 {historyQuery.data?.map((entry) => (
                   <tr key={entry.statusChangeId} className="border-t border-border-subtle">
-                    <td className="py-1.5">{new Date(entry.createdAt).toLocaleString()}</td>
+                    <td className="py-1.5">{formatPlatformDateTime(entry.createdAt)}</td>
                     <td className="py-1.5">
                       {entry.fromStatus === null
                         ? statusLabel(entry.toStatus)
@@ -321,6 +422,82 @@ export function PlatformTenantsPage() {
           )}
         </Card>
       )}
+
+      <Modal
+        open={pending !== null}
+        title={pending ? ACTION_TITLES[pending.type] : ''}
+        description={
+          pending
+            ? consequenceFor(pending.type, pending.tenant.displayName)
+            : undefined
+        }
+        size="md"
+        onClose={() => {
+          if (!actionPending) {
+            closeDialog()
+          }
+        }}
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeDialog} disabled={actionPending}>
+              Cancel
+            </Button>
+            <Button
+              variant={pending?.type === 'activate' ? 'primary' : 'destructive'}
+              onClick={submitAction}
+              loading={actionPending}
+            >
+              {pending ? ACTION_CONFIRM_LABELS[pending.type] : 'Confirm'}
+            </Button>
+          </>
+        }
+      >
+        {pending && (
+          <div className="space-y-4">
+            {dialogError && (
+              <p
+                role="alert"
+                className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+              >
+                {dialogError}
+              </p>
+            )}
+            <label className="block text-sm font-medium text-text-secondary">
+              Reason
+              <textarea
+                rows={3}
+                value={reason}
+                maxLength={1000}
+                onChange={(event) => setReason(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary"
+              />
+            </label>
+            {pending.type === 'offboard' && (
+              <label className="block text-sm font-medium text-text-secondary">
+                Grace days (1–365)
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={graceDays}
+                  onChange={(event) => setGraceDays(event.target.value)}
+                  className="mt-1 w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary"
+                />
+              </label>
+            )}
+            {(pending.type === 'suspend' || pending.type === 'offboard') && (
+              <label className="block text-sm font-medium text-text-secondary">
+                Type {pending.tenant.displayName} to confirm
+                <input
+                  value={confirmName}
+                  onChange={(event) => setConfirmName(event.target.value)}
+                  className="mt-1 w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary"
+                />
+              </label>
+            )}
+          </div>
+        )}
+      </Modal>
     </div>
   )
 }

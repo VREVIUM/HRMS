@@ -108,6 +108,13 @@ public class PlatformTenantService {
                             "Tenant was not found"));
 
             short previousStatus = tenant.getStatus();
+            // PADM-011: same-status call is an idempotent no-op. It writes no
+            // duplicate history row and emits no duplicate audit event.
+            if (previousStatus == newStatus) {
+                return toSummary(tenant);
+            }
+            String safeReason = reason == null || reason.isBlank()
+                    ? defaultReason(newStatus) : reason.trim();
             tenant.changeStatus(newStatus, resolvedActorId);
             tenantRepository.saveAndFlush(tenant);
 
@@ -115,8 +122,13 @@ public class PlatformTenantService {
                     tenantId,
                     previousStatus,
                     newStatus,
-                    reason == null || reason.isBlank() ? defaultReason(newStatus) : reason.trim(),
+                    safeReason,
                     resolvedActorId));
+            Map<String, Object> auditMetadata = Map.of(
+                    "tenantId", tenantId.toString(),
+                    "status", newStatus,
+                    "fromStatus", previousStatus,
+                    "reason", safeReason);
             auditService.recordPlatformTenantEvent(
                     tenantId,
                     resolvedActorId,
@@ -125,17 +137,15 @@ public class PlatformTenantService {
                             : "TENANT_ACTIVATED",
                     "TENANT",
                     tenantId,
-                    Map.of("status", newStatus));
+                    auditMetadata);
 
             String action = newStatus == Tenant.STATUS_SUSPENDED
                     ? "TENANT_SUSPENDED"
                     : "TENANT_ACTIVATED";
-            String safeReason = reason == null || reason.isBlank()
-                    ? defaultReason(newStatus) : reason.trim();
             // WF-TENANT-002: platform-scoped audit row so the platform audit
             // view shows platform administrator actions.
             auditService.recordPlatformEvent(resolvedActorId, action, "TENANT", tenantId,
-                    Map.of("tenantId", tenantId.toString(), "status", newStatus));
+                    auditMetadata);
             // WF-TENANT-001: suspending a tenant revokes every live refresh
             // token immediately; new logins are already blocked by status.
             if (newStatus == Tenant.STATUS_SUSPENDED) {

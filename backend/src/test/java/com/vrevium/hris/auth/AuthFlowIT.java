@@ -745,7 +745,8 @@ class AuthFlowIT extends AbstractPostgresIT {
         return restTemplate.exchange(
                 "/api/v1/platform/tenants/" + tenantId + "/status",
                 HttpMethod.PATCH,
-                new HttpEntity<>(Map.of("status", status), headers(accessToken, null)),
+                new HttpEntity<>(Map.of("status", status,
+                        "reason", "Auth flow lifecycle reason"), headers(accessToken, null)),
                 new ParameterizedTypeReference<>() {
                 });
     }
