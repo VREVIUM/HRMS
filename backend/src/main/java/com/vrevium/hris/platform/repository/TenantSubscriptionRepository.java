@@ -1,7 +1,11 @@
 package com.vrevium.hris.platform.repository;
 
 import com.vrevium.hris.platform.entity.TenantSubscription;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
 import java.util.List;
@@ -12,6 +16,15 @@ public interface TenantSubscriptionRepository extends JpaRepository<TenantSubscr
 
     Optional<TenantSubscription> findFirstByTenantIdAndSubscriptionStatusInAndIsDeletedFalseOrderByCreatedAtDesc(
             UUID tenantId, Collection<String> statuses);
+
+    /** PADM-006: serializes live subscription writes per tenant. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from TenantSubscription s where s.tenantId = :tenantId "
+            + "and s.subscriptionStatus in :statuses and s.isDeleted = false "
+            + "order by s.createdAt desc")
+    List<TenantSubscription> findLiveForUpdate(
+            @Param("tenantId") UUID tenantId,
+            @Param("statuses") Collection<String> statuses);
 
     List<TenantSubscription> findAllByTenantIdAndIsDeletedFalseOrderByCreatedAtDesc(UUID tenantId);
 }

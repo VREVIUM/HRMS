@@ -236,40 +236,75 @@ public class PlatformSubscriptionService {
     // Tenant subscriptions
     // ------------------------------------------------------------------
 
+    /**
+     * PADM-006 / D5: initial subscription assignment is create-only. It shares
+     * the plan validation and downgrade guard with changeTenantPlan and rejects
+     * when the tenant already has a live subscription.
+     */
     public TenantSubscriptionResponse assignSubscription(
             UUID tenantId, AssignSubscriptionRequest request, UUID actorId) {
         SysSubscriptionPlan plan = planRepository
                 .findByCodeAndIsDeletedFalse(normalizeCode(request.planCode()))
                 .orElseThrow(() -> new BusinessException(
                         HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Unknown plan code"));
+        if (!plan.isActive()) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST, "PLAN_INACTIVE", "The target plan is inactive");
+        }
 
         String status = request.status() == null
                 ? TenantSubscription.STATUS_ACTIVE
                 : request.status().trim().toUpperCase(Locale.ROOT);
+        if (!LIVE_STATUSES.contains(status)) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Unsupported subscription status");
+        }
         LocalDate periodStart = request.periodStart() == null ? LocalDate.now() : request.periodStart();
         int periodDays = request.periodDays() == null ? 30 : request.periodDays();
         LocalDate periodEnd = periodStart.plusDays(periodDays);
+        String reason = request.reason() == null || request.reason().isBlank()
+                ? null
+                : request.reason().trim();
 
         if (tenantRepository.findById(tenantId).isEmpty()) {
             throw notFound("Tenant");
         }
 
         return transactionCallback.executeInTenant(tenantId, () -> {
-            TenantSubscription subscription = subscriptionRepository
-                    .findFirstByTenantIdAndSubscriptionStatusInAndIsDeletedFalseOrderByCreatedAtDesc(
-                            tenantId, LIVE_STATUSES)
-                    .orElse(null);
-            if (subscription == null) {
-                subscription = new TenantSubscription(
-                        tenantId, plan.getPlanId(), status, periodStart, periodEnd, null, actorId);
-            } else {
-                subscription.changePlan(plan.getPlanId(), periodStart, periodEnd, status, null, actorId);
+            List<TenantSubscription> live = subscriptionRepository
+                    .findLiveForUpdate(tenantId, LIVE_STATUSES);
+            if (!live.isEmpty()) {
+                throw new BusinessException(
+                        HttpStatus.CONFLICT,
+                        "SUBSCRIPTION_ALREADY_EXISTS",
+                        "This tenant already has a live subscription; use the plan change endpoint");
             }
+            requireDowngradeFits(tenantId, plan);
+            TenantSubscription subscription = new TenantSubscription(
+                    tenantId, plan.getPlanId(), status, periodStart, periodEnd, null, actorId);
             subscriptionRepository.saveAndFlush(subscription);
             tenantSubscriptionService.syncUsage(tenantId, plan.getPlanId(), actorId);
+            jdbcTemplate.update("""
+                    INSERT INTO vrmhr_tenant.tenant_subscription_history
+                        (history_id, tenant_id, subscription_id, from_plan_id, from_plan_code,
+                         from_status, to_plan_id, to_plan_code, to_status, change_type,
+                         reason, effective_date, changed_by)
+                    VALUES (gen_random_uuid(), ?, ?, NULL, NULL, NULL, ?, ?, ?,
+                            'PLAN_ASSIGNED', ?, ?, ?)
+                    """, tenantId, subscription.getSubscriptionId(), plan.getPlanId(),
+                    plan.getCode(), status, reason, periodStart, actorId);
+            Map<String, Object> metadata = new LinkedHashMap<>();
+            metadata.put("tenantId", tenantId.toString());
+            metadata.put("planCode", plan.getCode());
+            metadata.put("status", status);
+            if (reason != null) {
+                metadata.put("reason", reason);
+            }
+            auditService.recordSystem(tenantId, "PLATFORM_SUBSCRIPTION_ASSIGNED", "TENANT",
+                    tenantId, metadata);
             auditService.recordPlatformEvent(actorId,
-                    "PLATFORM_SUBSCRIPTION_ASSIGNED", "TENANT", tenantId,
-                    Map.of("planCode", plan.getCode(), "status", status));
+                    "PLATFORM_SUBSCRIPTION_ASSIGNED", "TENANT", tenantId, metadata);
+            notifyPlanChange(tenantId, plan);
             return tenantSubscriptionService.getSubscription(tenantId);
         });
     }
@@ -296,13 +331,15 @@ public class PlatformSubscriptionService {
             throw notFound("Tenant");
         }
         return transactionCallback.executeInTenant(tenantId, () -> {
-            TenantSubscription subscription = subscriptionRepository
-                    .findFirstByTenantIdAndSubscriptionStatusInAndIsDeletedFalseOrderByCreatedAtDesc(
-                            tenantId, LIVE_STATUSES)
-                    .orElseThrow(() -> new BusinessException(
-                            HttpStatus.CONFLICT,
-                            "SUBSCRIPTION_NOT_FOUND",
-                            "This tenant has no active subscription to change"));
+            List<TenantSubscription> live = subscriptionRepository
+                    .findLiveForUpdate(tenantId, LIVE_STATUSES);
+            if (live.isEmpty()) {
+                throw new BusinessException(
+                        HttpStatus.CONFLICT,
+                        "SUBSCRIPTION_NOT_FOUND",
+                        "This tenant has no active subscription to change");
+            }
+            TenantSubscription subscription = live.get(0);
             if (subscription.getPlanId().equals(targetPlan.getPlanId())) {
                 throw new BusinessException(
                         HttpStatus.CONFLICT,

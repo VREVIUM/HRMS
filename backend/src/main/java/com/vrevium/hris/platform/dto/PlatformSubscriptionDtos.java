@@ -130,10 +130,11 @@ public final class PlatformSubscriptionDtos {
 
     public record AssignSubscriptionRequest(
             @NotBlank @Size(max = 40) String planCode,
-            @Pattern(regexp = "^(TRIAL|ACTIVE|PAST_DUE|CANCELLED)$", message = "Unsupported subscription status")
+            @Pattern(regexp = "^(TRIAL|ACTIVE|PAST_DUE)$", message = "Unsupported subscription status")
             String status,
             LocalDate periodStart,
-            @Min(1) Integer periodDays,
+            @Min(1) @jakarta.validation.constraints.Max(3660) Integer periodDays,
+            @Size(max = 500) String reason,
             Boolean resetUsage) {
     }
 }

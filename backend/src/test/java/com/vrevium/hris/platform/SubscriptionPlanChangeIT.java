@@ -170,6 +170,167 @@ class SubscriptionPlanChangeIT extends Phase9ITSupport {
         assertThat(branch.getBody().get("code").asString()).isEqualTo("PLAN_LIMIT_REACHED");
     }
 
+    @Test
+    void subscriptionAssignmentIsCreateOnlyAndRecordsHistoryAndAudit() {
+        String platformToken = platformAdminToken();
+        Session tenant = registerAndLogin("assign-only");
+
+        ResponseEntity<JsonNode> duplicate = exchange(
+                HttpMethod.POST,
+                "/api/v1/platform/tenants/" + tenant.tenantId() + "/subscription",
+                Map.of("planCode", "FREE", "reason", "Second assignment"),
+                platformToken);
+        assertThat(duplicate.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(duplicate.getBody().get("code").asString())
+                .isEqualTo("SUBSCRIPTION_ALREADY_EXISTS");
+
+        ResponseEntity<JsonNode> unknownPlan = exchange(
+                HttpMethod.POST,
+                "/api/v1/platform/tenants/" + tenant.tenantId() + "/subscription",
+                Map.of("planCode", "NO_SUCH_PLAN"),
+                platformToken);
+        assertThat(unknownPlan.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+
+        ResponseEntity<JsonNode> cancelledStatus = exchange(
+                HttpMethod.POST,
+                "/api/v1/platform/tenants/" + tenant.tenantId() + "/subscription",
+                Map.of("planCode", "FREE", "status", "CANCELLED"),
+                platformToken);
+        assertThat(cancelledStatus.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+
+        // Simulate a tenant without a live subscription (cancelled by billing).
+        cancelLiveSubscription(tenant.tenantId());
+
+        String code = "ASN_" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+        createPlan(platformToken, code, Map.of("MAX_EMPLOYEES", 40L, "MAX_BRANCHES", 3L));
+        ResponseEntity<JsonNode> assigned = exchange(
+                HttpMethod.POST,
+                "/api/v1/platform/tenants/" + tenant.tenantId() + "/subscription",
+                Map.of("planCode", code, "periodDays", 30, "reason", "New contract"),
+                platformToken);
+        assertThat(assigned.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(assigned.getBody().get("planCode").asString()).isEqualTo(code);
+
+        ResponseEntity<JsonNode> assignedHistory = exchange(
+                HttpMethod.GET,
+                "/api/v1/platform/tenants/" + tenant.tenantId() + "/subscription/history",
+                null,
+                platformToken);
+        assertThat(assignedHistory.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(assignedHistory.getBody().size()).isEqualTo(1);
+        assertThat(assignedHistory.getBody().toString())
+                .contains("New contract")
+                .contains(code);
+        assertThat(exchange(HttpMethod.GET, "/api/v1/platform/audit/events?size=100", null,
+                platformToken).getBody().toString())
+                .contains("PLATFORM_SUBSCRIPTION_ASSIGNED");
+
+        ResponseEntity<JsonNode> secondAssignment = exchange(
+                HttpMethod.POST,
+                "/api/v1/platform/tenants/" + tenant.tenantId() + "/subscription",
+                Map.of("planCode", "FREE"),
+                platformToken);
+        assertThat(secondAssignment.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(secondAssignment.getBody().get("code").asString())
+                .isEqualTo("SUBSCRIPTION_ALREADY_EXISTS");
+    }
+
+    @Test
+    void planChangeBlocksBranchLimitDowngradeAndSerializesConcurrentChanges() throws Exception {
+        String platformToken = platformAdminToken();
+        Session tenant = registerAndLogin("plan-branch");
+        ResponseEntity<JsonNode> branch = exchange(
+                HttpMethod.POST,
+                "/api/v1/org/branches",
+                Map.of("branchCode", "BR" + UUID.randomUUID().toString().substring(0, 4),
+                        "branchName", "Main Branch"),
+                tenant.token());
+        assertThat(branch.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
+        String zeroBranch = "ZBR_" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+        createPlan(platformToken, zeroBranch, Map.of("MAX_BRANCHES", 0L, "MAX_EMPLOYEES", 50L));
+        ResponseEntity<JsonNode> blockedBranch = exchange(
+                HttpMethod.POST,
+                "/api/v1/platform/tenants/" + tenant.tenantId() + "/subscription/change",
+                Map.of("planCode", zeroBranch, "reason", "Branch downgrade"),
+                platformToken);
+        assertThat(blockedBranch.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(blockedBranch.getBody().get("code").asString())
+                .isEqualTo("PLAN_DOWNGRADE_BLOCKED");
+
+        String first = "CNA_" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+        String second = "CNB_" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+        createPlan(platformToken, first, Map.of("MAX_EMPLOYEES", 60L, "MAX_BRANCHES", 5L));
+        createPlan(platformToken, second, Map.of("MAX_EMPLOYEES", 70L, "MAX_BRANCHES", 6L));
+
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Callable<HttpStatus> callFirst = () -> {
+                start.await();
+                return HttpStatus.valueOf(exchange(
+                        HttpMethod.POST,
+                        "/api/v1/platform/tenants/" + tenant.tenantId() + "/subscription/change",
+                        Map.of("planCode", first, "reason", "Concurrent A"),
+                        platformToken).getStatusCode().value());
+            };
+            java.util.concurrent.Callable<HttpStatus> callSecond = () -> {
+                start.await();
+                return HttpStatus.valueOf(exchange(
+                        HttpMethod.POST,
+                        "/api/v1/platform/tenants/" + tenant.tenantId() + "/subscription/change",
+                        Map.of("planCode", second, "reason", "Concurrent B"),
+                        platformToken).getStatusCode().value());
+            };
+            var futureA = pool.submit(callFirst);
+            var futureB = pool.submit(callSecond);
+            start.countDown();
+            HttpStatus statusA = futureA.get(60, java.util.concurrent.TimeUnit.SECONDS);
+            HttpStatus statusB = futureB.get(60, java.util.concurrent.TimeUnit.SECONDS);
+            // Serialized: both may succeed in either order, or the loser conflicts.
+            assertThat(java.util.List.of(statusA, statusB))
+                    .contains(HttpStatus.OK);
+            assertThat(java.util.List.of(statusA, statusB))
+                    .allMatch(status -> status == HttpStatus.OK || status == HttpStatus.CONFLICT);
+        } finally {
+            pool.shutdownNow();
+        }
+
+        ResponseEntity<JsonNode> history = exchange(
+                HttpMethod.GET,
+                "/api/v1/platform/tenants/" + tenant.tenantId() + "/subscription/history",
+                null,
+                platformToken);
+        assertThat(history.getStatusCode()).isEqualTo(HttpStatus.OK);
+        int targetChanges = 0;
+        for (JsonNode entry : history.getBody()) {
+            String toPlan = entry.path("toPlanCode").asString();
+            if (first.equals(toPlan) || second.equals(toPlan)) {
+                targetChanges++;
+            }
+        }
+        assertThat(targetChanges).isBetween(1, 2);
+    }
+
+    private void cancelLiveSubscription(UUID tenantId) {
+        try (java.sql.Connection connection = java.sql.DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())) {
+            connection.setAutoCommit(false);
+            try (var statement = connection.createStatement()) {
+                statement.execute("SELECT set_config('app.tenant_id', '" + tenantId + "', true)");
+            }
+            try (var update = connection.prepareStatement(
+                    "UPDATE vrmhr_tenant.tenant_subscriptions SET subscription_status = 'CANCELLED' "
+                            + "WHERE tenant_id = ? AND is_deleted = FALSE")) {
+                update.setObject(1, tenantId);
+                assertThat(update.executeUpdate()).isGreaterThanOrEqualTo(1);
+            }
+            connection.commit();
+        } catch (java.sql.SQLException exception) {
+            throw new IllegalStateException("Unable to cancel subscription in test", exception);
+        }
+    }
+
     private void createPlan(String platformToken, String code, Map<String, Long> limits) {
         ResponseEntity<JsonNode> created = exchange(
                 HttpMethod.POST,
