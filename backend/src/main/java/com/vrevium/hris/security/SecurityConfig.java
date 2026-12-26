@@ -132,6 +132,9 @@ public class SecurityConfig {
         http.addFilterBefore(
                 new JwtAuthenticationFilter(jwtService, tenantSessionValidator, objectMapper),
                 UsernamePasswordAuthenticationFilter.class);
+        http.addFilterAfter(
+                new PlatformAuthorizationFilter(objectMapper),
+                JwtAuthenticationFilter.class);
         if (!prodProfile) {
             http.addFilterAfter(
                     new TenantContextFilter(testHeaderEnabled, false),
