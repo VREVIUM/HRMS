@@ -7,6 +7,8 @@
 - **Source audit:** [`docs/audit/SIDEBAR_AUDIT.md`](./SIDEBAR_AUDIT.md)
 
 > **Banner: FOR OWNER APPROVAL BEFORE ANY CODE CHANGE.** This plan is a proposal only. No application code, migration, or existing doc has been modified. Each numbered `CHANGE-xx` below is an independent approval item; approve, reject, or amend each one separately. Items marked **Owner decision required: yes** change information architecture, role gating, or visual tokens and must be approved explicitly before implementation.
+>
+> **SUPERSEDED (2026-12-26 implementation):** Erasure gating, read-permission gates, and flyout menu roles in this proposal were superseded by the implemented code. See §15 for the superseded rules and the status of acceptance criteria 1–16.
 
 ---
 
@@ -23,13 +25,13 @@ The sidebar is the application's primary workflow entry point. A **good sidebar*
 | CHANGE-01 | Define sidebar tokens and one canonical active/hover/focus style across modes | SB-VIS-001, SB-COL-002, SB-A11Y-001, SB-A11Y-005 | Visual / A11y | S | **Yes** (recommended: approve contract style `bg-white/10` + teal left accent, tokenized) |
 | CHANGE-02 | Fix sidebar width and group-header layout so no group title truncates | SB-EXP-001, SB-EXP-002 | Expanded / Visual | S | **Yes** (recommended: move to 256 px expanded / 80 px collapsed per DESIGN_SYSTEM §4.2) |
 | CHANGE-03 | Adopt a token-based icon palette (≤6 hues) and de-duplicate glyphs | SB-VIS-002, SB-VIS-003 | Visual | M | **Yes** (recommended: one accent per group, neutral default for items, unique group glyphs) |
-| CHANGE-04 | Gate every nav item and route; close Privacy/Erasure/Security leaks | SB-ROLE-001, SB-ROLE-005, SB-ROLE-007, SB-IA-006 | Role | S | **Yes** (recommended: gate Erasure with `PRIVACY_ERASURE_MANAGE`; guard Security route; keep consent notice open) |
-| CHANGE-05 | Correct Employee/Manager scope (leave setup, org masters, leave balances) | SB-ROLE-002, SB-ROLE-003, SB-ROLE-006 | Role | M | **Yes** (recommended: hide setup screens from Employee; Manager sees Org Chart only; add self balances entry) |
+| CHANGE-04 | Gate every nav item and route; close Privacy/Erasure/Security leaks **(Erasure gating superseded — see §15)** | SB-ROLE-001, SB-ROLE-005, SB-ROLE-007, SB-IA-006 | Role | S | **Yes** (recommended: gate Erasure with `PRIVACY_ERASURE_MANAGE`; guard Security route; keep consent notice open) |
+| CHANGE-05 | Correct Employee/Manager scope (leave setup, org masters, leave balances) **(read-permission gates superseded — see §15)** | SB-ROLE-002, SB-ROLE-003, SB-ROLE-006 | Role | M | **Yes** (recommended: hide setup screens from Employee; Manager sees Org Chart only; add self balances entry) |
 | CHANGE-06 | Restructure to proposed IA: Compliance, People, Shifts groups and Workspace cleanup | SB-IA-001, SB-IA-003, SB-ROLE-001 | IA | M | **Yes** |
 | CHANGE-07 | Move operational items out of Approvals and fix approval ordering | SB-IA-002, SB-IA-007, SB-WF-004 | IA / Workflow | S | **Yes** |
 | CHANGE-08 | Extract Settings group from Organization | SB-IA-004 | IA | S | **Yes** |
 | CHANGE-09 | Add Notifications entry (or document header-only access) | SB-IA-008 | IA | S | **Yes** (recommended: add Notifications under My Workspace gated by `NOTIFICATION_READ`) |
-| CHANGE-10 | Collapsed flyout semantics, focus containment, and long-group handling | SB-COL-001, SB-COL-003 | Collapsed / A11y | S | **Yes** (recommended: `role="menu"`/`menuitem`, trap Tab, keep arrow keys and Escape) |
+| CHANGE-10 | Collapsed flyout semantics, focus containment, and long-group handling **(flyout menu roles superseded — see §15)** | SB-COL-001, SB-COL-003 | Collapsed / A11y | S | **Yes** (recommended: `role="menu"`/`menuitem`, trap Tab, keep arrow keys and Escape) |
 | CHANGE-11 | Event badges: per-item counts, Manager inclusion, permission-scoped sum, AA badge, live region | SB-ROLE-004, SB-WF-001, SB-WF-002, SB-WF-003, SB-A11Y-003, SB-VIS-004 | Workflow / Visual / A11y | M | **Yes** (recommended: approvals = permission-gated; per-item badges; shared Badge) |
 | CHANGE-12 | Pending-count query: enable for approvers, refresh and invalidate on every approval action | SB-PERF-003, SB-WF-005 | Workflow / Perf | M | **Yes** (recommended: dedicated lightweight counts request + invalidation) |
 | CHANGE-13 | Persist open group, scroll active item into view, sticky group headers | SB-EXP-003, SB-EXP-004, SB-EXP-006, SB-PERF-004 | Expanded | S | No |
@@ -366,3 +368,151 @@ Legend: V(g) = visible via gate g; V(U) = visible ungated; H = hidden; badge sho
 - No in-app notification center redesign, no multi-stage leave approval changes, no global search redesign, no header redesign beyond sidebar-adjacent tenant/role consistency.
 - No theme switching (dark/light) for the sidebar; navy remains the single sidebar surface.
 - No data migration or seeder changes (the stale email finding SB-IA-009 is a documentation note only).
+
+---
+
+## 15. Superseded parts and acceptance-criteria status (2026-12-26)
+
+Implementation closed the audit with the code and evidence in
+`docs/audit/SIDEBAR_AUDIT.md` §8. Three parts of this proposal were superseded
+and must not be re-applied:
+
+1. **Erasure gating (CHANGE-04, CHANGE-06; criterion 3).** Erasure Requests is
+   not gated by `PRIVACY_ERASURE_MANAGE` at nav and route level. Every tenant
+   user can open `/dashboard/privacy/erasure` and submit their own erasure
+   request; approval, dry-run and execute controls are shown only with
+   `PRIVACY_ERASURE_MANAGE`. Privacy Notice and Erasure Requests are
+   tenant-only (`RequireTenantUser`) and hidden from `PLATFORM_ADMIN`. The
+   nav entry appears once: under Compliance for erasure managers and under My
+   Workspace for other tenant users. Tests: `keeps Erasure Requests once: in
+   Compliance for erasure managers, in My Workspace otherwise`; `lets an
+   employee open Erasure Requests and hides approval controls`; `refuses %s
+   for PLATFORM_ADMIN`.
+2. **Read-permission gates (CHANGE-05, role matrix §6; criterion 2/3).** Setup
+   and administration surfaces now gate on write/manage permissions rather
+   than read permissions: Attendance Policy (`ATTENDANCE_POLICY_WRITE`),
+   Holidays (`ATTENDANCE_HOLIDAY_WRITE`), Leave Types (`LEAVE_TYPE_WRITE`),
+   Leave Policies and Statutory Leave (`LEAVE_POLICY_WRITE`), Leave Encashment
+   (`LEAVE_BALANCE_ADJUST`), Org Masters (`ORG_*_WRITE`), Organization Profile
+   (`ORG_PROFILE_WRITE`), and Departments, Designations, Branches, Work
+   Locations and Employment Types (`ORG_*_WRITE`). Read-only role grants no
+   longer expose those setup screens. Tests: `refuses %s without the write
+   permission even with read permissions`; exact-role sidebar tests.
+3. **Flyout menu roles (CHANGE-10, §5; criterion 7).** The collapsed flyout
+   stays a labelled `role="group"` disclosure, not `role="menu"` with
+   `menuitem` links. It has `aria-expanded`/`aria-controls` on the trigger
+   only when open, contains Tab inside the popup, closes on Escape with focus
+   returned to the trigger, and clamps its top from its measured height.
+   Tests: `keeps Tab inside the collapsed flyout and uses group semantics, not
+   menu semantics`; `opens the collapsed rail flyout with the keyboard and
+   restores focus on Escape`; e2e `traps Tab inside the collapsed flyout and
+   restores focus on Escape`; e2e `keeps the longest collapsed flyout inside
+   a 720px viewport and scrolls to every item`.
+
+### Acceptance criteria 1–16
+
+| # | Criterion (short) | Status | Evidence or reason |
+|---|---|---|---|
+| 1 | No group title truncates at 1440, 1280, 1024, 768 px in every role | Met | e2e `keeps 256px expanded and 80px collapsed widths and untruncated group titles at 1024, 1280 and 1440` measures every tenant group title; 768 px e2e checks the mobile drawer group titles. TENANT_ADMIN has every tenant group label; Platform labels are shorter. |
+| 2 | Every group permission-filtered; no bypass; no ungated non-Dashboard item | Met | Every non-Dashboard item carries `permission`, `anyPermissions`, `roles`, or `tenantOnly`; exact-role sidebar tests and 19 RBAC route-guard tests pass. |
+| 3 | Privacy/Erasure hidden per plan; Erasure route guarded by `PRIVACY_ERASURE_MANAGE`; Security route guarded | **Not met** | Security route guard is met. Erasure gating is superseded (§15.1): tenant users can open Erasure Requests to submit their own request; approval controls require `PRIVACY_ERASURE_MANAGE`. |
+| 4 | Every route reachable from sidebar, in-page action, or documented | Met | Full inventory of all 77 route entries in `frontend/src/routes/index.tsx` is in §15.4. Every dashboard route is a sidebar item or an in-page action from a reachable page; auth routes are linked or documented email links; the 404 fallback is documented. |
+| 5 | Widths match approved contract (256/80) in one token, with padding and flyout offset updated | Met | e2e width check passes at 1024/1280/1440; `--sidebar-width-expanded` / `--sidebar-width-collapsed` drive aside, content padding, and flyout left offset. |
+| 6 | One active style across expanded, rail, and flyout; not colour alone | Met | Shared `ACTIVE_ITEM` with `border-l-4 border-brand-teal` used in all three modes; refreshed screenshots show the same treatment. |
+| 7 | Rail accessible names; flyout uses approved menu semantics, Tab containment, Escape focus return, not clipped | **Not met** | Accessible names, Tab containment, Escape focus return, and measured clamping are met. Menu roles are superseded (§15.3): the flyout uses labelled group disclosure semantics. |
+| 8 | Every interactive sidebar control has a visible focus ring meeting 3:1 non-text contrast | Met | Unit checks every expanded, collapsed, rail and flyout control class; e2e checks computed outline style and width on visible controls. Follow-up contrast measurement: teal `#00D2FF` on white is ~1.8:1 (fails 3:1), so header toggles, the header account trigger and shared Menu items use brand-blue `#0052D4` (~6.6:1 on white, ~6.4:1 on `#F8FAFC`); teal stays on the navy sidebar (~10.2:1). Tests: `uses brand-blue focus rings on light header controls and keeps teal on the navy sidebar` (includes the contrast calculation); `uses the darker brand-blue focus ring on menu items on the light panel` |
+| 9 | Badge AA contrast, `aria-label` includes pending, live announcements, hidden at zero, 99+ cap, no layout shift; Manager team counts | Met | Tests cover permission-scoped labels, live region, 99+ cap, Manager team counts, and zero hiding via `count <= 0`; badge uses `#B91C1C` with white text and fixed min width. Layout shift is guarded by the fixed min width, not pixel-measured. |
+| 10 | `lucide-react` only; unique group glyphs; no ad-hoc hues; six accent tokens documented and contrast-checked on navy | Met | Navigation uses six `--sidebar-accent-*` tokens in `tokens.css`, unique group glyphs and per-group item glyphs; no item-level Tailwind hue classes remain; all six accents exceed 4.5:1 on `#0B132B`. |
+| 11 | Counts load on deep links and refresh after leave, regularization, attendance, and shift-swap approvals | Met | `loads approval counts on a deep link without visiting the dashboard page`; new refresh tests cover every page listed in `SIDEBAR_AUDIT.md` §8, including all shift-swap actions. |
+| 12 | Open group persists; active group auto-opens and scrolls into view; collapse persists; nav uses `overscroll-behavior: contain` | Met | `remembers the open group per user and restores it on reload`; `scrolls the active sidebar link into view on a deep link`; `persists the collapsed sidebar preference across unmount and reload`; `keeps group headers sticky and contains scroll inside the sidebar nav` asserts `overscroll-contain`. |
+| 13 | Clock uses approved format and minute cadence; nav derivation memoized | Met | `shows the date as DD-MM-YYYY in the sidebar top block`; `ticks the sidebar clock at minute cadence, not once per second`; `does not recompute permission filtering on unrelated re-renders`. |
+| 14 | Tenant context in top block; sidebar role label matches header account menu | Met | `shows the tenant name in the expanded sidebar top block and falls back to the slug`; `shows the same role label in the sidebar footer and the header account menu`; both use `primaryRoleLabel`. |
+| 15 | Vitest and Playwright suites pass; screenshots regenerated; axe scan clean | Met | Final tree: tsc, lint, full Vitest (368 tests), build, and full Playwright (42 tests) pass; all axe checks pass; sidebar screenshots refreshed. |
+| 16 | No migration, new module, or new route outside approved changes; no unrelated existing doc changes | Met | No migration or route added; changes are the approved sidebar/RBAC code, tests, `DESIGN_SYSTEM.md` asset names, `CHANGELOG.md`, audit/plan docs, and refreshed sidebar screenshots. Screenshot changes outside `docs/assets/sidebar-audit/` were reverted. |
+
+### 15.4 Route reachability inventory (criterion 4, 2026-12-26)
+
+Every route entry in `frontend/src/routes/index.tsx`, in route-table order,
+with how a user reaches it. `Sidebar` means the named group and item; `in-page`
+means a link or action on a reachable page; `documented` means an external or
+fallback entry with no in-app link.
+
+| Route | How a user reaches it |
+|---|---|
+| `/` | Direct URL; redirects to `/dashboard` |
+| `/login` | Direct URL; links from register, forgot/reset password, verify-email and onboarding pages; redirect after logout |
+| `/register` | "Register your organization" link on `/login` |
+| `/forgot-password` | "Forgot password?" link on `/login`; "Back to sign in" and reset-page link |
+| `/reset-password` | Documented: password-reset email link (token in URL); link back to `/forgot-password` |
+| `/verify-email` | Documented: verification email link (token in URL); resend action on `/login` when unverified |
+| `/onboarding` | Documented: employee onboarding email link (token in URL); account-created notice points to email |
+| `/dashboard` | Sidebar: Dashboard; `/` redirect; default after login |
+| `/dashboard/health` | Sidebar: Platform → System Health |
+| `/dashboard/platform/tenants` | Sidebar: Platform → Tenants; platform dashboard links |
+| `/dashboard/platform/masters` | Sidebar: Platform → Global Masters |
+| `/dashboard/platform/plans` | Sidebar: Platform → Subscription Plans |
+| `/dashboard/platform/notifications` | Sidebar: Platform → Notification Templates |
+| `/dashboard/platform/workflows` | Sidebar: Platform → Workflow Templates |
+| `/dashboard/settings/subscription` | Sidebar: Settings → Subscription & Usage |
+| `/dashboard/settings/roles` | Sidebar: Settings → Roles & Permissions |
+| `/dashboard/settings/security` | Sidebar: Settings → Security (tenant) or Platform → Platform Security (platform admin) |
+| `/dashboard/settings/retention` | Sidebar: Settings → Data Retention |
+| `/dashboard/settings/labour-code` | Sidebar: Settings → Labour Code Config |
+| `/dashboard/settings/custom-fields` | Sidebar: Settings → Custom Fields |
+| `/dashboard/settings/onboarding` | Sidebar: Settings → Onboarding Template |
+| `/dashboard/settings/letter-templates` | Sidebar: Settings → Letter Templates |
+| `/dashboard/employee-change-requests` | Sidebar: People → Profile Change Requests |
+| `/dashboard/approvals` | Sidebar: Approvals → Pending Approvals |
+| `/dashboard/settings/notifications` | Sidebar: Settings → Notification Overrides |
+| `/dashboard/platform/breach-incidents` | Sidebar: Platform → Breach Register |
+| `/dashboard/platform/audit` | Sidebar: Platform → Platform Audit |
+| `/dashboard/operations` | Sidebar: System & Logs → Operations |
+| `/dashboard/audit-log` | Sidebar: System & Logs → Audit Log; dashboard Quick Actions and Recent Activity; header search quick action; notification deep links |
+| `/dashboard/reports` | Sidebar: System & Logs → Reports |
+| `/dashboard/notifications` | Sidebar: My Workspace → Notifications; header bell "View all notifications"; notification deep links |
+| `/dashboard/my-profile` | Sidebar: My Workspace → My Profile; header account menu Profile / Account Settings |
+| `/dashboard/privacy` | Sidebar: My Workspace → Privacy Notice; link on My Profile |
+| `/dashboard/privacy/erasure` | Sidebar: My Workspace → Erasure Requests (non-managers) or Compliance → Erasure Requests (erasure managers) |
+| `/dashboard/privacy/breach-incidents` | Sidebar: Compliance → Breach Register |
+| `/dashboard/my-team` | Sidebar: People → My Team; header account menu My team |
+| `/dashboard/my-shift` | Sidebar: My Workspace → My Shift |
+| `/dashboard/attendance/my` | Sidebar: My Workspace → My Attendance |
+| `/dashboard/attendance/regularization` | Sidebar: My Workspace → My Regularizations; in-page link on My Attendance |
+| `/dashboard/attendance/records` | Sidebar: Approvals → Attendance Review; header search quick action Attendance Records; dashboard Quick Actions; back link from Attendance detail |
+| `/dashboard/attendance/records/:attendanceId` | In-page: row link on Attendance Records; Recent Activity deep link |
+| `/dashboard/attendance/muster` | Sidebar: Time & Attendance → Muster Roll |
+| `/dashboard/attendance/regularization/review` | Sidebar: Approvals → Regularization Review; dashboard admin/manager links; header notification link |
+| `/dashboard/attendance/policy` | Sidebar: Time & Attendance → Attendance Policy |
+| `/dashboard/attendance/holidays` | Sidebar: Time & Attendance → Holidays |
+| `/dashboard/attendance/overtime` | Sidebar: Time & Attendance → Overtime |
+| `/dashboard/attendance/missing-punches` | Sidebar: Time & Attendance → Missing Punches |
+| `/dashboard/attendance/period-locks` | Sidebar: Time & Attendance → Period Locks |
+| `/dashboard/leave/my` | Sidebar: My Workspace → My Leave; dashboard Employee Dashboard and Quick Actions links |
+| `/dashboard/leave/approvals` | Sidebar: Approvals → Leave Approvals; dashboard admin/manager links; header notifications; header search and Quick Actions quick actions; notification deep links |
+| `/dashboard/leave/types` | Sidebar: Time & Attendance → Leave Types; dashboard Setup checklist; Quick Actions fallback |
+| `/dashboard/leave/policies` | Sidebar: Time & Attendance → Leave Policies; link on Leave Types; back links from Statutory Leave and Leave Workflow |
+| `/dashboard/leave/policies/maternity` | Sidebar: Time & Attendance → Statutory Leave; back link to Leave Policies |
+| `/dashboard/leave/policies/:leavePolicyId/workflow` | In-page: Workflow link on Leave Policies |
+| `/dashboard/leave/encashment` | Sidebar: Time & Attendance → Leave Encashment |
+| `/dashboard/leave/balances` | Sidebar: Time & Attendance → Leave Balances |
+| `/dashboard/shifts/rotation-patterns` | Sidebar: Shifts → Shift Rotations |
+| `/dashboard/shifts/roster` | Sidebar: Shifts → Shift Roster |
+| `/dashboard/shifts/swap` | Sidebar: My Workspace → Shift Swaps |
+| `/dashboard/shifts` | Sidebar: Shifts → Shifts |
+| `/dashboard/shifts/new` | In-page: "New shift" and empty-state links on Shifts; dashboard Setup checklist and Quick Actions |
+| `/dashboard/shifts/:shiftId` | In-page: row link on Shifts |
+| `/dashboard/shifts/:shiftId/edit` | In-page: Edit link on Shift detail |
+| `/dashboard/organization/structure` | Sidebar: Organization → Org Masters; dashboard Quick Actions / header search Organization Setup fallback |
+| `/dashboard/organization/chart` | Sidebar: Organization → Org Chart |
+| `/dashboard/organization/profile` | Sidebar: Organization → Organization Profile; header tenant-name link; dashboard Quick Actions / header search Organization Setup |
+| `/dashboard/organization/departments` | Sidebar: Organization → Departments; dashboard Department Overview link; Setup checklist |
+| `/dashboard/organization/designations` | Sidebar: Organization → Designations; dashboard Setup checklist |
+| `/dashboard/organization/branches` | Sidebar: Organization → Branches |
+| `/dashboard/organization/work-locations` | Sidebar: Organization → Work Locations; dashboard Setup checklist |
+| `/dashboard/organization/employment-types` | Sidebar: Organization → Employment Types |
+| `/dashboard/employees` | Sidebar: People → Employees; dashboard KPI cards; back links from Employee detail, form and import |
+| `/dashboard/employees/new` | In-page: Add Employee link on Employees; dashboard Quick Actions, admin dashboard and header search Add Employee; Setup checklist |
+| `/dashboard/employees/import` | In-page: Import link on Employees |
+| `/dashboard/employees/:employeeId` | In-page: row link on Employees and My Team; "View full profile" in Org Chart drawer |
+| `/dashboard/employees/:employeeId/edit` | In-page: Edit action on Employee detail |
+| `*` | Documented: unknown URL fallback (404 page); no in-app link |

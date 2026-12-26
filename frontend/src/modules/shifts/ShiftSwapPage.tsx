@@ -25,6 +25,7 @@ import {
   reviewShiftSwap,
 } from './api'
 import type { ShiftSwap } from './types'
+import { invalidateDashboardCounts } from '../dashboard/dashboardCache'
 
 const TODAY = new Date().toISOString().slice(0, 10)
 
@@ -104,6 +105,7 @@ export function ShiftSwapPage() {
     onSuccess: () => {
       push({ tone: 'success', title: 'Swap request updated.' })
       queryClient.invalidateQueries({ queryKey: ['shift-swaps'] })
+      invalidateDashboardCounts(queryClient)
     },
     onError: (error) =>
       push({

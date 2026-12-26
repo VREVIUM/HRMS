@@ -31,6 +31,16 @@
   --radius-card: 12px;
   --radius-modal: 12px;
 
+  /* Sidebar layout and accent tokens (at most six group colours). */
+  --sidebar-width-expanded: 256px;
+  --sidebar-width-collapsed: 80px;
+  --sidebar-accent-teal: #00d2ff;
+  --sidebar-accent-blue: #60a5fa;
+  --sidebar-accent-green: #00e676;
+  --sidebar-accent-amber: #fbbf24;
+  --sidebar-accent-violet: #a78bfa;
+  --sidebar-accent-rose: #fb7185;
+
   /* Shadows */
   --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.05);
   --shadow-dropdown: 0 10px 15px -3px rgb(15 23 42 / 0.08), 0 4px 6px -4px rgb(15 23 42 / 0.08);

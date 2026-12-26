@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import type { AxiosResponse } from 'axios'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DashboardLayout } from './DashboardLayout'
 import { api } from '../services/api'
+import { canAccessItem } from './sidebarAccess'
 
 vi.mock('../services/api', () => ({
   api: {
@@ -52,14 +53,23 @@ vi.mock('../auth/AuthContext', () => ({
   useAuth: () => ({ user: authState.user, logout: authState.logout }),
 }))
 
-function renderLayout(seed?: unknown) {
+vi.mock('./sidebarAccess', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./sidebarAccess')>()
+  return { ...actual, canAccessItem: vi.fn(actual.canAccessItem) }
+})
+
+function renderLayout(
+  seed?: unknown,
+  seedQueryKey: string[] = ['dashboard', 'admin'],
+  initialPath = '/dashboard',
+) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   if (seed) {
-    queryClient.setQueryData(['dashboard', 'admin'], seed)
+    queryClient.setQueryData(seedQueryKey, seed)
   }
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/dashboard']}>
+      <MemoryRouter initialEntries={[initialPath]}>
         <DashboardLayout>
           <p>Page content</p>
         </DashboardLayout>
@@ -82,6 +92,125 @@ function user(overrides: Record<string, unknown>) {
     ...overrides,
   }
 }
+
+function visibleSidebarItems(): string[] {
+  const sidebar = screen.getByRole('complementary', { name: 'Primary sidebar' })
+  const nav = within(sidebar).getByRole('navigation', { name: 'Main navigation' })
+  return within(nav)
+    .getAllByRole('link')
+    .map((link) => link.textContent?.trim() ?? '')
+}
+
+function visibleSidebarGroups(): string[] {
+  const sidebar = screen.getByRole('complementary', { name: 'Primary sidebar' })
+  const nav = within(sidebar).getByRole('navigation', { name: 'Main navigation' })
+  return within(nav)
+    .getAllByRole('heading', { level: 3 })
+    .map((heading) => heading.getAttribute('aria-label') ?? heading.textContent?.trim() ?? '')
+}
+
+const SELF_SERVICE_PERMISSIONS = [
+  'EMPLOYEE_READ_SELF',
+  'ATTENDANCE_SELF_READ',
+  'LEAVE_REQUEST_SELF_READ',
+  'LEAVE_REQUEST_SELF_CREATE',
+  'SHIFT_SELF_READ',
+  'SHIFT_SWAP_CREATE',
+  'ATTENDANCE_REGULARIZATION_SELF_CREATE',
+  'NOTIFICATION_READ',
+]
+
+const MANAGER_PERMISSIONS = [
+  ...SELF_SERVICE_PERMISSIONS,
+  'EMPLOYEE_READ_TEAM',
+  'ATTENDANCE_TEAM_READ',
+  'ATTENDANCE_REGULARIZATION_READ',
+  'ATTENDANCE_REGULARIZATION_REVIEW',
+  'ATTENDANCE_POLICY_READ',
+  'LEAVE_TYPE_READ',
+  'LEAVE_POLICY_READ',
+  'LEAVE_REQUEST_READ_TEAM',
+  'LEAVE_REQUEST_APPROVE',
+  'LEAVE_BALANCE_READ_TEAM',
+  'SHIFT_READ',
+  'SHIFT_SWAP_REVIEW',
+  'SHIFT_ROSTER_TEAM_READ',
+  'ORG_CHART_READ',
+  'ORG_DEPARTMENT_READ',
+  'ORG_DIVISION_READ',
+  'ORG_TEAM_READ',
+  'ORG_JOB_GRADE_READ',
+  'ORG_COST_CENTER_READ',
+  'ORG_POSITION_READ',
+  'EMPLOYEE_CHANGE_REQUEST_REVIEW',
+]
+
+const HR_ADMIN_PERMISSIONS = [
+  ...SELF_SERVICE_PERMISSIONS,
+  'EMPLOYEE_READ',
+  'EMPLOYEE_WRITE',
+  'EMPLOYEE_READ_TEAM',
+  'EMPLOYEE_CHANGE_REQUEST_REVIEW',
+  'ORG_DEPARTMENT_READ',
+  'ORG_DEPARTMENT_WRITE',
+  'ORG_DIVISION_READ',
+  'ORG_DIVISION_WRITE',
+  'ORG_TEAM_READ',
+  'ORG_TEAM_WRITE',
+  'ORG_JOB_GRADE_READ',
+  'ORG_JOB_GRADE_WRITE',
+  'ORG_COST_CENTER_READ',
+  'ORG_COST_CENTER_WRITE',
+  'ORG_POSITION_READ',
+  'ORG_POSITION_WRITE',
+  'ORG_CHART_READ',
+  'ORG_PROFILE_READ',
+  'ORG_PROFILE_WRITE',
+  'ORG_DESIGNATION_READ',
+  'ORG_DESIGNATION_WRITE',
+  'ORG_BRANCH_READ',
+  'ORG_BRANCH_WRITE',
+  'ORG_WORK_LOCATION_READ',
+  'ORG_WORK_LOCATION_WRITE',
+  'ORG_EMPLOYMENT_TYPE_READ',
+  'ORG_EMPLOYMENT_TYPE_WRITE',
+  'ATTENDANCE_READ',
+  'ATTENDANCE_WRITE',
+  'ATTENDANCE_TEAM_READ',
+  'ATTENDANCE_REGULARIZATION_READ',
+  'ATTENDANCE_REGULARIZATION_REVIEW',
+  'ATTENDANCE_POLICY_READ',
+  'ATTENDANCE_POLICY_WRITE',
+  'ATTENDANCE_HOLIDAY_WRITE',
+  'ATTENDANCE_PERIOD_LOCK_WRITE',
+  'LEAVE_TYPE_READ',
+  'LEAVE_TYPE_WRITE',
+  'LEAVE_POLICY_READ',
+  'LEAVE_POLICY_WRITE',
+  'LEAVE_REQUEST_READ',
+  'LEAVE_REQUEST_READ_TEAM',
+  'LEAVE_REQUEST_APPROVE',
+  'LEAVE_BALANCE_READ',
+  'LEAVE_BALANCE_READ_TEAM',
+  'LEAVE_BALANCE_ADJUST',
+  'LEAVE_BALANCE_INITIALIZE',
+  'SHIFT_READ',
+  'SHIFT_WRITE',
+  'SHIFT_ASSIGNMENT_READ',
+  'SHIFT_ASSIGNMENT_WRITE',
+  'SHIFT_SWAP_REVIEW',
+  'MFA_MANAGE',
+  'PRIVACY_ERASURE_MANAGE',
+  'BREACH_REGISTER_MANAGE',
+  'AUDIT_LOG_READ',
+  'SCHEDULER_JOB_RUN',
+]
+
+const TENANT_ADMIN_PERMISSIONS = [
+  ...HR_ADMIN_PERMISSIONS,
+  'TENANT_SETTINGS_MANAGE',
+  'TENANT_NOTIFICATION_READ',
+]
 
 describe('DashboardLayout navigation', () => {
   beforeEach(() => {
@@ -151,6 +280,7 @@ describe('DashboardLayout navigation', () => {
         'EMPLOYEE_READ_SELF',
         'AUDIT_LOG_READ',
         'ORG_DEPARTMENT_READ',
+        'ORG_DEPARTMENT_WRITE',
       ],
     })
     renderLayout()
@@ -239,7 +369,7 @@ describe('DashboardLayout navigation', () => {
       pendingRegularizations: 2,
     })
 
-    expect(screen.getByRole('button', { name: /Approvals & Reviews/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Approvals/ })).toBeInTheDocument()
     expect(screen.getAllByText('5').length).toBeGreaterThan(0)
     const actor = userEvent.setup()
     const bell = screen.getByRole('button', { name: 'Notifications' })
@@ -373,5 +503,623 @@ describe('DashboardLayout navigation', () => {
     expect(screen.getByRole('option', { name: /Add Employee/ })).toBeInTheDocument()
     await actor.keyboard('{Enter}')
     expect(screen.queryByRole('listbox', { name: 'Search results' })).not.toBeInTheDocument()
+  })
+})
+
+describe('DashboardLayout exact role sidebars', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    authState.logout.mockReset()
+    window.localStorage.clear()
+    mockNotifications()
+  })
+
+  it('shows the exact EMPLOYEE sidebar', () => {
+    authState.user = user({ roles: ['EMPLOYEE'], permissions: SELF_SERVICE_PERMISSIONS })
+    renderLayout()
+
+    expect(visibleSidebarGroups()).toEqual(['My Workspace'])
+    expect(visibleSidebarItems()).toEqual([
+      'Dashboard',
+      'My Profile',
+      'My Attendance',
+      'My Leave',
+      'My Shift',
+      'Shift Swaps',
+      'My Regularizations',
+      'Notifications',
+      'Privacy Notice',
+      'Erasure Requests',
+    ])
+  })
+
+  it('shows the exact MANAGER sidebar', () => {
+    authState.user = user({ roles: ['MANAGER'], permissions: MANAGER_PERMISSIONS })
+    renderLayout()
+
+    expect(visibleSidebarGroups()).toEqual([
+      'My Workspace',
+      'People',
+      'Shifts',
+      'Approvals',
+      'Time & Attendance',
+      'Organization',
+      'System & Logs',
+    ])
+    expect(visibleSidebarItems()).toEqual([
+      'Dashboard',
+      'My Profile',
+      'My Attendance',
+      'My Leave',
+      'My Shift',
+      'Shift Swaps',
+      'My Regularizations',
+      'Notifications',
+      'Privacy Notice',
+      'Erasure Requests',
+      'My Team',
+      'Profile Change Requests',
+      'Shifts',
+      'Shift Rotations',
+      'Shift Roster',
+      'Pending Approvals',
+      'Leave Approvals',
+      'Regularization Review',
+      'Attendance Review',
+      'Leave Balances',
+      'Muster Roll',
+      'Org Chart',
+      'Reports',
+    ])
+  })
+
+  it('shows the exact HR_ADMIN sidebar', () => {
+    authState.user = user({ roles: ['HR_ADMIN'], permissions: HR_ADMIN_PERMISSIONS })
+    renderLayout()
+
+    expect(visibleSidebarGroups()).toEqual([
+      'My Workspace',
+      'People',
+      'Shifts',
+      'Approvals',
+      'Time & Attendance',
+      'Organization',
+      'Compliance',
+      'Settings',
+      'System & Logs',
+    ])
+    expect(visibleSidebarItems()).toEqual([
+      'Dashboard',
+      'My Profile',
+      'My Attendance',
+      'My Leave',
+      'My Shift',
+      'Shift Swaps',
+      'My Regularizations',
+      'Notifications',
+      'Privacy Notice',
+      'My Team',
+      'Employees',
+      'Profile Change Requests',
+      'Shifts',
+      'Shift Rotations',
+      'Shift Roster',
+      'Pending Approvals',
+      'Leave Approvals',
+      'Regularization Review',
+      'Attendance Review',
+      'Attendance Policy',
+      'Holidays',
+      'Period Locks',
+      'Leave Types',
+      'Leave Policies',
+      'Statutory Leave',
+      'Leave Encashment',
+      'Leave Balances',
+      'Muster Roll',
+      'Overtime',
+      'Missing Punches',
+      'Org Masters',
+      'Org Chart',
+      'Organization Profile',
+      'Departments',
+      'Designations',
+      'Branches',
+      'Work Locations',
+      'Employment Types',
+      'Breach Register',
+      'Erasure Requests',
+      'Security',
+      'Custom Fields',
+      'Onboarding Template',
+      'Letter Templates',
+      'Operations',
+      'Reports',
+      'Audit Log',
+    ])
+  })
+
+  it('shows the exact TENANT_ADMIN sidebar', () => {
+    authState.user = user({ roles: ['TENANT_ADMIN'], permissions: TENANT_ADMIN_PERMISSIONS })
+    renderLayout()
+
+    expect(visibleSidebarGroups()).toEqual([
+      'My Workspace',
+      'People',
+      'Shifts',
+      'Approvals',
+      'Time & Attendance',
+      'Organization',
+      'Compliance',
+      'Settings',
+      'System & Logs',
+    ])
+    expect(visibleSidebarItems()).toEqual([
+      'Dashboard',
+      'My Profile',
+      'My Attendance',
+      'My Leave',
+      'My Shift',
+      'Shift Swaps',
+      'My Regularizations',
+      'Notifications',
+      'Privacy Notice',
+      'My Team',
+      'Employees',
+      'Profile Change Requests',
+      'Shifts',
+      'Shift Rotations',
+      'Shift Roster',
+      'Pending Approvals',
+      'Leave Approvals',
+      'Regularization Review',
+      'Attendance Review',
+      'Attendance Policy',
+      'Holidays',
+      'Period Locks',
+      'Leave Types',
+      'Leave Policies',
+      'Statutory Leave',
+      'Leave Encashment',
+      'Leave Balances',
+      'Muster Roll',
+      'Overtime',
+      'Missing Punches',
+      'Org Masters',
+      'Org Chart',
+      'Organization Profile',
+      'Departments',
+      'Designations',
+      'Branches',
+      'Work Locations',
+      'Employment Types',
+      'Breach Register',
+      'Erasure Requests',
+      'Security',
+      'Roles & Permissions',
+      'Notification Overrides',
+      'Subscription & Usage',
+      'Data Retention',
+      'Labour Code Config',
+      'Custom Fields',
+      'Onboarding Template',
+      'Letter Templates',
+      'Operations',
+      'Reports',
+      'Audit Log',
+    ])
+  })
+
+  it('shows the exact PLATFORM_ADMIN sidebar', () => {
+    authState.user = user({
+      roles: ['PLATFORM_ADMIN'],
+      permissions: [],
+      tenantId: null,
+      tenantSlug: null,
+      tenantDisplayName: null,
+    })
+    renderLayout()
+
+    expect(visibleSidebarGroups()).toEqual(['Platform'])
+    expect(visibleSidebarItems()).toEqual([
+      'Dashboard',
+      'Tenants',
+      'Global Masters',
+      'Subscription Plans',
+      'Notification Templates',
+      'Workflow Templates',
+      'Breach Register',
+      'Platform Audit',
+      'System Health',
+      'Platform Security',
+    ])
+  })
+
+  it('shows a manager badge from team-scoped manager dashboard counts', () => {
+    authState.user = user({
+      roles: ['MANAGER'],
+      permissions: ['LEAVE_REQUEST_APPROVE', 'ATTENDANCE_REGULARIZATION_REVIEW'],
+    })
+    renderLayout(
+      {
+        today: '2026-12-26',
+        team: null,
+        teamAttendanceToday: null,
+        pendingTeamApprovals: { leaveRequests: 2, regularizations: 1 },
+        teamLeaveCalendar: null,
+      },
+      ['dashboard', 'manager']
+    )
+
+    const groupButton = screen.getByRole('button', { name: /Approvals/ })
+    expect(groupButton).toHaveAccessibleName('Approvals 2 leave, 1 regularization pending')
+    expect(screen.getAllByText('3').length).toBeGreaterThan(0)
+  })
+
+  it('shows per-item counts on Leave Approvals and Regularization Review', () => {
+    authState.user = user({
+      roles: ['HR_ADMIN'],
+      permissions: ['LEAVE_REQUEST_APPROVE', 'ATTENDANCE_REGULARIZATION_REVIEW'],
+    })
+    renderLayout({
+      leave: { pendingApprovals: 3, approvedThisMonth: 0, employeesOnLeaveToday: 0 },
+      pendingRegularizations: 2,
+    })
+
+    const leaveLink = screen.getAllByRole('link', { name: /Leave Approvals/ })[0]
+    expect(leaveLink).toHaveTextContent('3 leave pending')
+    const regularizationLink = screen.getAllByRole('link', {
+      name: /Regularization Review/,
+    })[0]
+    expect(regularizationLink).toHaveTextContent('2 regularization pending')
+  })
+
+  it('sums only permitted queues and labels each queue in the group count', () => {
+    authState.user = user({
+      roles: ['MANAGER'],
+      permissions: ['ATTENDANCE_REGULARIZATION_REVIEW'],
+    })
+    renderLayout(
+      {
+        today: '2026-12-26',
+        team: null,
+        teamAttendanceToday: null,
+        pendingTeamApprovals: { leaveRequests: 5, regularizations: 2 },
+        teamLeaveCalendar: null,
+      },
+      ['dashboard', 'manager']
+    )
+
+    const groupButton = screen.getByRole('button', { name: /Approvals/ })
+    expect(groupButton).toHaveAccessibleName('Approvals 2 regularization pending')
+    expect(screen.queryByText('7')).not.toBeInTheDocument()
+  })
+
+  it('caps a large badge at 99+', () => {
+    authState.user = user({
+      roles: ['HR_ADMIN'],
+      permissions: ['LEAVE_REQUEST_APPROVE', 'ATTENDANCE_REGULARIZATION_REVIEW'],
+    })
+    renderLayout({
+      leave: { pendingApprovals: 120, approvedThisMonth: 0, employeesOnLeaveToday: 0 },
+      pendingRegularizations: 3,
+    })
+
+    expect(screen.getAllByText('99+').length).toBeGreaterThan(0)
+  })
+
+  it('loads approval counts on a deep link without visiting the dashboard page', async () => {
+    authState.user = user({
+      roles: ['HR_ADMIN'],
+      permissions: ['LEAVE_REQUEST_APPROVE', 'ATTENDANCE_REGULARIZATION_REVIEW'],
+    })
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === '/notifications/unread-count') {
+        return Promise.resolve({ data: { unreadCount: 0 } } as AxiosResponse)
+      }
+      if (url === '/dashboard/admin') {
+        return Promise.resolve({
+          data: {
+            leave: { pendingApprovals: 3, approvedThisMonth: 0, employeesOnLeaveToday: 0 },
+            pendingRegularizations: 1,
+          },
+        } as AxiosResponse)
+      }
+      return Promise.reject(new Error(`unexpected GET ${url}`))
+    })
+
+    renderLayout(undefined, ['dashboard', 'admin'], '/dashboard/audit-log')
+
+    await waitFor(() => {
+      expect(vi.mocked(api.get)).toHaveBeenCalledWith('/dashboard/admin')
+    })
+    expect(await screen.findByRole('button', { name: /Approvals 3 leave, 1 regularization pending/ })).toBeInTheDocument()
+  })
+
+  it('keeps Erasure Requests once: in Compliance for erasure managers, in My Workspace otherwise', () => {
+    authState.user = user({ roles: ['HR_ADMIN'], permissions: HR_ADMIN_PERMISSIONS })
+    const hr = renderLayout()
+    expect(visibleSidebarItems().filter((item) => item === 'Erasure Requests')).toHaveLength(1)
+    expect(visibleSidebarItems().indexOf('Erasure Requests')).toBeGreaterThan(
+      visibleSidebarItems().indexOf('Breach Register'),
+    )
+    hr.unmount()
+
+    authState.user = user({ roles: ['EMPLOYEE'], permissions: SELF_SERVICE_PERMISSIONS })
+    renderLayout()
+    expect(visibleSidebarItems().filter((item) => item === 'Erasure Requests')).toHaveLength(1)
+    expect(visibleSidebarGroups()).not.toContain('Compliance')
+  })
+
+  it('remembers the open group per user and restores it on reload', async () => {
+    authState.user = user({ roles: ['EMPLOYEE'], permissions: SELF_SERVICE_PERMISSIONS })
+    const actor = userEvent.setup()
+    const first = renderLayout()
+
+    const groupToggle = screen.getByRole('button', { name: 'My Workspace' })
+    await actor.click(groupToggle)
+    expect(groupToggle).toHaveAttribute('aria-expanded', 'true')
+    expect(window.localStorage.getItem('vrevium.sidebar.openGroup.u1')).toBe('workspace')
+    first.unmount()
+
+    renderLayout()
+    expect(screen.getByRole('button', { name: 'My Workspace' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
+  })
+
+  it('keeps Tab inside the collapsed flyout and uses group semantics, not menu semantics', async () => {
+    authState.user = user({ roles: ['EMPLOYEE'], permissions: SELF_SERVICE_PERMISSIONS })
+    window.localStorage.setItem('vrevium.sidebar.collapsed', 'true')
+    const actor = userEvent.setup()
+    renderLayout()
+
+    const trigger = screen.getByRole('button', { name: 'My Workspace' })
+    expect(trigger).not.toHaveAttribute('aria-haspopup')
+    trigger.focus()
+    await actor.keyboard('{ArrowDown}')
+
+    const flyout = screen.getByRole('group', { name: 'My Workspace' })
+    expect(screen.queryByRole('menu', { name: 'My Workspace' })).not.toBeInTheDocument()
+    const links = within(flyout).getAllByRole('link')
+    const firstLink = links[0]!
+    const lastLink = links[links.length - 1]!
+    lastLink.focus()
+    await actor.keyboard('{Tab}')
+    expect(firstLink).toHaveFocus()
+    await actor.keyboard('{Shift>}{Tab}{/Shift}')
+    expect(lastLink).toHaveFocus()
+    await actor.keyboard('{Escape}')
+    expect(screen.queryByRole('group', { name: 'My Workspace' })).not.toBeInTheDocument()
+    expect(trigger).toHaveFocus()
+  })
+
+  it('names the sidebar landmark Primary sidebar and the nav Main navigation', () => {
+    authState.user = user({ roles: ['EMPLOYEE'], permissions: SELF_SERVICE_PERMISSIONS })
+    renderLayout()
+
+    const aside = screen.getByRole('complementary', { name: 'Primary sidebar' })
+    expect(within(aside).getByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument()
+  })
+
+  it('shows the date as DD-MM-YYYY in the sidebar top block', () => {
+    authState.user = user({ roles: ['EMPLOYEE'], permissions: SELF_SERVICE_PERMISSIONS })
+    renderLayout()
+
+    const sidebar = screen.getByRole('complementary', { name: 'Primary sidebar' })
+    expect(within(sidebar).getByText(/\d{2}-\d{2}-\d{4}/)).toBeInTheDocument()
+    expect(within(sidebar).getByText('Acme Pvt Ltd')).toBeInTheDocument()
+  })
+
+  it('uses brand-blue focus rings on light header controls and keeps teal on the navy sidebar', () => {
+    authState.user = user({ roles: ['TENANT_ADMIN'], permissions: TENANT_ADMIN_PERMISSIONS })
+    renderLayout()
+
+    const openNavigation = screen.getByRole('button', { name: 'Open navigation' })
+    expect(openNavigation.className).toContain('focus-visible:outline-brand-blue')
+    const collapse = screen.getByRole('button', { name: 'Collapse sidebar' })
+    expect(collapse.className).toContain('focus-visible:outline-brand-blue')
+
+    const header = screen.getByRole('banner')
+    const headerAccount = within(header).getByRole('button', { name: /Account menu/ })
+    expect(headerAccount.className).toContain('focus-visible:outline-brand-blue')
+
+    const sidebar = screen.getByRole('complementary', { name: 'Primary sidebar' })
+    const sidebarAccount = within(sidebar).getByRole('button', { name: /Account menu/ })
+    expect(sidebarAccount.className).toContain('focus-visible:outline-brand-teal')
+
+    // Measured non-text contrast: brand-blue on white/surface is above 3:1;
+    // brand-teal on white is below 3:1 and stays only on navy.
+    const luminance = (hex: string) => {
+      const channels = [1, 3, 5].map((index) => parseInt(hex.slice(index, index + 2), 16) / 255)
+      const linear = channels.map((value) =>
+        value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4,
+      )
+      return 0.2126 * linear[0]! + 0.7152 * linear[1]! + 0.0722 * linear[2]!
+    }
+    const contrast = (a: string, b: string) => {
+      const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+      return (high! + 0.05) / (low! + 0.05)
+    }
+    expect(contrast('#0052D4', '#FFFFFF')).toBeGreaterThanOrEqual(3)
+    expect(contrast('#0052D4', '#F8FAFC')).toBeGreaterThanOrEqual(3)
+    expect(contrast('#00D2FF', '#0B132B')).toBeGreaterThanOrEqual(3)
+    expect(contrast('#00D2FF', '#FFFFFF')).toBeLessThan(3)
+  })
+
+  it('gives every expanded sidebar control the shared teal focus ring', () => {
+    authState.user = user({ roles: ['TENANT_ADMIN'], permissions: TENANT_ADMIN_PERMISSIONS })
+    renderLayout()
+
+    const sidebar = screen.getByRole('complementary', { name: 'Primary sidebar' })
+    const controls = Array.from(sidebar.querySelectorAll<HTMLElement>('a[href], button'))
+    expect(controls.length).toBeGreaterThan(10)
+    for (const control of controls) {
+      expect(
+        control.className,
+        control.getAttribute('aria-label') ?? control.textContent ?? 'control',
+      ).toContain('focus-visible:outline-brand-teal')
+    }
+  })
+
+  it('gives every collapsed rail and flyout control the shared teal focus ring', async () => {
+    authState.user = user({ roles: ['TENANT_ADMIN'], permissions: TENANT_ADMIN_PERMISSIONS })
+    window.localStorage.setItem('vrevium.sidebar.collapsed', 'true')
+    const actor = userEvent.setup()
+    renderLayout()
+
+    const sidebar = screen.getByRole('complementary', { name: 'Primary sidebar' })
+    const railControls = Array.from(sidebar.querySelectorAll<HTMLElement>('a[href], button'))
+    expect(railControls.length).toBeGreaterThan(2)
+    for (const control of railControls) {
+      expect(
+        control.className,
+        control.getAttribute('aria-label') ?? control.textContent ?? 'control',
+      ).toContain('focus-visible:outline-brand-teal')
+    }
+
+    const trigger = sidebar.querySelector<HTMLButtonElement>('[data-flyout-trigger]')
+    expect(trigger).not.toBeNull()
+    trigger!.focus()
+    await actor.keyboard('{ArrowDown}')
+    const flyout = document.querySelector<HTMLElement>('[data-sidebar-flyout]')
+    expect(flyout).not.toBeNull()
+    const flyoutLinks = Array.from(flyout!.querySelectorAll<HTMLElement>('a[href]'))
+    expect(flyoutLinks.length).toBeGreaterThan(0)
+    for (const link of flyoutLinks) {
+      expect(link.className).toContain('focus-visible:outline-brand-teal')
+    }
+  })
+
+  it('announces pending approval counts in a polite live region', () => {
+    authState.user = user({
+      roles: ['HR_ADMIN'],
+      permissions: ['LEAVE_REQUEST_APPROVE', 'ATTENDANCE_REGULARIZATION_REVIEW'],
+    })
+    const { container } = renderLayout({
+      leave: { pendingApprovals: 3, approvedThisMonth: 0, employeesOnLeaveToday: 0 },
+      pendingRegularizations: 1,
+    })
+
+    const liveRegion = container.querySelector('aside [aria-live="polite"]')
+    expect(liveRegion).not.toBeNull()
+    expect(liveRegion).toHaveTextContent('3 leave, 1 regularization pending')
+  })
+
+  it('turns off sidebar transitions when reduced motion is preferred', async () => {
+    authState.user = user({ roles: ['EMPLOYEE'], permissions: SELF_SERVICE_PERMISSIONS })
+    const actor = userEvent.setup()
+    const { container } = renderLayout()
+
+    const sidebar = screen.getByRole('complementary', { name: 'Primary sidebar' })
+    expect(sidebar.className).toContain('motion-reduce:transition-none')
+    const contentWrapper = sidebar.nextElementSibling?.nextElementSibling as HTMLElement | null
+    // Transition is gated behind motion-safe so reduced motion leaves it off.
+    expect(contentWrapper?.className).toContain('motion-safe:lg:transition-all')
+
+    await actor.click(screen.getByRole('button', { name: 'My Workspace' }))
+    const groupPanel = container.querySelector('#sidebar-group-workspace')
+    expect(groupPanel?.className).toContain('motion-reduce:transition-none')
+  })
+
+  it('scrolls the active sidebar link into view on a deep link', () => {
+    authState.user = user({ roles: ['TENANT_ADMIN'], permissions: TENANT_ADMIN_PERMISSIONS })
+    const scrollIntoView = vi.fn()
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = scrollIntoView
+    try {
+      renderLayout(undefined, ['dashboard', 'admin'], '/dashboard/audit-log')
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
+  })
+
+  it('keeps group headers sticky and contains scroll inside the sidebar nav', () => {
+    authState.user = user({ roles: ['TENANT_ADMIN'], permissions: TENANT_ADMIN_PERMISSIONS })
+    renderLayout()
+
+    const sidebar = screen.getByRole('complementary', { name: 'Primary sidebar' })
+    const nav = within(sidebar).getByRole('navigation', { name: 'Main navigation' })
+    expect(nav.className).toContain('overscroll-contain')
+    for (const heading of within(nav).getAllByRole('heading', { level: 3 })) {
+      expect(heading.className).toContain('sticky top-0')
+    }
+  })
+
+  it('ticks the sidebar clock at minute cadence, not once per second', () => {
+    authState.user = user({ roles: ['EMPLOYEE'], permissions: SELF_SERVICE_PERMISSIONS })
+    vi.useFakeTimers()
+    const intervalSpy = vi.spyOn(window, 'setInterval')
+    try {
+      renderLayout()
+      act(() => {
+        vi.advanceTimersByTime(60_000)
+      })
+      expect(intervalSpy).toHaveBeenCalledWith(expect.any(Function), 60_000)
+      expect(intervalSpy).not.toHaveBeenCalledWith(expect.any(Function), 1000)
+    } finally {
+      intervalSpy.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it('shows the tenant name in the expanded sidebar top block and falls back to the slug', () => {
+    authState.user = user({ roles: ['EMPLOYEE'], permissions: SELF_SERVICE_PERMISSIONS })
+    const company = renderLayout()
+    const sidebar = screen.getByRole('complementary', { name: 'Primary sidebar' })
+    expect(within(sidebar).getByText('Acme Pvt Ltd')).toHaveAttribute('title', 'Acme Pvt Ltd')
+    company.unmount()
+
+    authState.user = user({
+      roles: ['EMPLOYEE'],
+      permissions: SELF_SERVICE_PERMISSIONS,
+      tenantDisplayName: null,
+    })
+    renderLayout()
+    const fallbackSidebar = screen.getByRole('complementary', { name: 'Primary sidebar' })
+    expect(within(fallbackSidebar).getByText('acme')).toBeInTheDocument()
+  })
+
+  it('does not recompute permission filtering on unrelated re-renders', async () => {
+    authState.user = user({ roles: ['EMPLOYEE'], permissions: SELF_SERVICE_PERMISSIONS })
+    const actor = userEvent.setup()
+    renderLayout()
+    const filterCalls = vi.mocked(canAccessItem)
+    const callsAfterMount = filterCalls.mock.calls.length
+    expect(callsAfterMount).toBeGreaterThan(0)
+
+    await actor.click(screen.getByRole('button', { name: 'My Workspace' }))
+    await actor.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
+
+    expect(filterCalls.mock.calls.length).toBe(callsAfterMount)
+  })
+
+  it('persists the collapsed sidebar preference across unmount and reload', async () => {
+    authState.user = user({ roles: ['EMPLOYEE'], permissions: SELF_SERVICE_PERMISSIONS })
+    const actor = userEvent.setup()
+    const first = renderLayout()
+
+    await actor.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
+    expect(window.localStorage.getItem('vrevium.sidebar.collapsed')).toBe('true')
+    first.unmount()
+
+    renderLayout()
+    expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
+  })
+
+  it('shows the same role label in the sidebar footer and the header account menu', async () => {
+    authState.user = user({ roles: ['HR_ADMIN'], permissions: HR_ADMIN_PERMISSIONS })
+    const actor = userEvent.setup()
+    renderLayout()
+
+    const sidebar = screen.getByRole('complementary', { name: 'Primary sidebar' })
+    expect(within(sidebar).getByText('HR Admin')).toBeInTheDocument()
+    const banner = screen.getByRole('banner')
+    await actor.click(within(banner).getByRole('button', { name: /Account menu/ }))
+    await waitFor(() =>
+      expect(within(banner).getAllByText('HR Admin').length).toBeGreaterThan(0),
+    )
   })
 })

@@ -53,3 +53,23 @@ export function RequireRole({ role, children }: { role: string; children: ReactN
   }
   return <>{children}</>
 }
+
+/** Any signed-in user who is not a platform administrator. */
+export function RequireTenantUser({ children }: { children: ReactNode }) {
+  const { user } = useAuth()
+  if (!user || user.roles.includes('PLATFORM_ADMIN')) {
+    return <AccessDenied />
+  }
+  return <>{children}</>
+}
+
+/** Security settings: tenant MFA managers and platform administrators. */
+export function RequireSecurityAccess({ children }: { children: ReactNode }) {
+  const { user } = useAuth()
+  const allowed =
+    !!user && (user.permissions.includes('MFA_MANAGE') || user.roles.includes('PLATFORM_ADMIN'))
+  if (!allowed) {
+    return <AccessDenied />
+  }
+  return <>{children}</>
+}

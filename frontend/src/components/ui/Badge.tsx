@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-export type BadgeTone = 'success' | 'warning' | 'error' | 'info' | 'neutral'
+export type BadgeTone = 'success' | 'warning' | 'error' | 'info' | 'neutral' | 'errorSolid'
 
 const TONE_CLASSES: Record<BadgeTone, string> = {
   success: 'bg-green-100 text-green-800 border border-green-200',
@@ -8,6 +8,7 @@ const TONE_CLASSES: Record<BadgeTone, string> = {
   error: 'bg-red-100 text-red-800 border border-red-200',
   info: 'bg-blue-100 text-blue-800 border border-blue-200',
   neutral: 'bg-slate-100 text-slate-700 border border-slate-200',
+  errorSolid: 'bg-[#B91C1C] text-white border border-[#B91C1C]',
 }
 
 export function Badge({

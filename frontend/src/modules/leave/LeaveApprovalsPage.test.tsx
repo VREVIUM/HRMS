@@ -165,6 +165,29 @@ describe('LeaveApprovalsPage', () => {
     ).toBeInTheDocument()
   })
 
+  it('refreshes sidebar approval counts after approve and reject', async () => {
+    const invalidateSpy = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    const user = userEvent.setup()
+    renderPage()
+
+    await screen.findByText('Eli Employee')
+    await user.click(screen.getByRole('button', { name: 'Review' }))
+    await user.click(screen.getByRole('button', { name: 'Approve' }))
+    await waitFor(() =>
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboard', 'admin'] })
+    )
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboard', 'manager'] })
+    invalidateSpy.mockClear()
+
+    await user.click(await screen.findByRole('button', { name: 'Review' }))
+    await user.click(screen.getByRole('button', { name: 'Reject' }))
+    await waitFor(() =>
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboard', 'admin'] })
+    )
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboard', 'manager'] })
+    invalidateSpy.mockRestore()
+  })
+
   it('shows the API error when approval fails', async () => {
     const user = userEvent.setup()
     vi.mocked(api.post).mockRejectedValue({

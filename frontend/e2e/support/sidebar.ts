@@ -8,7 +8,7 @@ import { expect, type Page } from '@playwright/test'
  * "element is inert". Expand the owning group first, then click the link.
  */
 export async function navigateSidebar(page: Page, name: string, exact = true) {
-  const sidebar = page.locator('aside[aria-label="Main navigation"]')
+  const sidebar = page.locator('aside[aria-label="Primary sidebar"]')
   const link = sidebar.getByRole('link', { name, exact })
   await expect(link).toHaveCount(1)
 

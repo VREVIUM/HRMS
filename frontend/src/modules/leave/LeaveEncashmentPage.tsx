@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { invalidateDashboardCounts } from '../dashboard/dashboardCache'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -121,6 +122,7 @@ export function LeaveEncashmentPage() {
     onSuccess: () => {
       push({ tone: 'success', title: 'Encashment request updated.' })
       queryClient.invalidateQueries({ queryKey: ['encashment-requests'] })
+      invalidateDashboardCounts(queryClient)
     },
     onError: (error) =>
       push({

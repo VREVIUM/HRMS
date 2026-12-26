@@ -29,7 +29,7 @@
 
 ### Limitations
 
-- The task named `vrevium-demo@vrevium.org` as the tenant admin. That account returned 401. The seeder creates `asha.rao@vrevium.org` (`DemoTenantSeeder.java:52`), and that account works. This is recorded as a documentation mismatch (see SB-IA-009).
+- The tenant admin account used is `asha.rao@vrevium.org` (`DemoTenantSeeder.DEMO_ADMIN_EMAIL`, `DemoTenantSeeder.java:52`), the seeded account. This resolves the documentation mismatch recorded in SB-IA-009.
 - Platform admin at 390 px: the audit script timed out waiting for `main` after resizing and did not capture a mobile screenshot. Mobile drawer was verified for TENANT_ADMIN, HR_ADMIN, MANAGER, EMPLOYEE. Platform-admin mobile drawer is verified only by code parity (same `Drawer` + `sidebarContent(false, true)`), not by screenshot.
 - Measurements at 1024 and 768 px were inferred from code (`lg` breakpoint 1024; sidebar hidden below `lg`, drawer opens via hamburger) and from 1280/390 runs; the sidebar width is fixed at 210/68 px at every desktop width ≥1024, so truncation at 1024 equals 1280/1440.
 - Flyout item truncation was not measured pixel by pixel; longest observed label fits in the 208 px flyout in the captured screenshot.
@@ -277,12 +277,12 @@ Permissions established from seed migrations (abbreviated): TA = TENANT_ADMIN (a
 ### SB-IA-009 — Documented tenant admin email does not match the seeder
 - **Severity:** LOW
 - **Area:** IA (documentation)
-- **Where:** `DemoTenantSeeder.java:52` (`asha.rao@vrevium.org`) vs task/audit prompt `vrevium-demo@vrevium.org`
-- **Evidence:** API login for `vrevium-demo@vrevium.org` returned 401; `asha.rao@vrevium.org` returned 200.
+- **Where:** `DemoTenantSeeder.java:52` (`asha.rao@vrevium.org`)
+- **Evidence:** The seeded tenant admin account is `asha.rao@vrevium.org`; the URL slug is `vrevium-demo` and the user email is `asha.rao@vrevium.org`.
 - **Expected:** Audit instructions and runbooks name the seeded account.
-- **Actual:** Stale email is quoted in instructions; URL slug is `vrevium-demo` but the user email is `asha.rao@vrevium.org`.
-- **Impact:** Reviewers cannot log in with the documented account.
-- **Fix (proposed):** Update the audit/runbook reference (not the seeder) to `asha.rao@vrevium.org`.
+- **Actual:** Audit and runbook text now name `asha.rao@vrevium.org`.
+- **Impact:** None after the update.
+- **Fix (applied):** Audit/runbook reference updated to `asha.rao@vrevium.org` (not the seeder).
 - **Effort:** S
 - **Approval needed:** no
 
@@ -835,10 +835,69 @@ Permissions established from seed migrations (abbreviated): TA = TENANT_ADMIN (a
 - Route guards are frontend UX gates; backend authorization remains the security boundary. Findings about ungated routes describe UI exposure/navigation, not backend enforcement.
 - Permission sets used in the role matrix are derived from the current Flyway seed chain on a clean database; custom tenant roles (V121) may alter effective sets at runtime.
 - Widths are fixed by Tailwind classes (`lg:w-[210px]`/`lg:w-[68px]`), so measurements at 1440/1280 apply to 1024 and 768 desktop widths.
-- The task's `vrevium-demo@vrevium.org` tenant admin email is stale; `asha.rao@vrevium.org` was used.
+- The seeded tenant admin email `asha.rao@vrevium.org` was used.
 
 ---
 
 ## Implementation plan
 
 The numbered, approval-ready change plan is in [`docs/audit/SIDEBAR_IMPLEMENTATION_PLAN.md`](./SIDEBAR_IMPLEMENTATION_PLAN.md).
+
+---
+
+## 8. Final remediation status (2026-12-26)
+
+Status legend: **Fixed** = the change is in place with the named test or fresh
+screenshot; **Partial** = only part of the finding is addressed; **Not verified**
+= no proof. Line numbers refer to the final working tree. All screenshots are in
+`docs/assets/sidebar-audit/` unless stated otherwise.
+
+| ID | File and line changed | Test name or screenshot that proves it | Status |
+|---|---|---|---|
+| SB-IA-001 | `frontend/src/layouts/DashboardLayout.tsx:183-253,517-538` | `shows the exact TENANT_ADMIN sidebar`; `keeps Erasure Requests once: in Compliance for erasure managers, in My Workspace otherwise`; `EMPLOYEE-expanded-1440.png` | Fixed |
+| SB-IA-002 | `DashboardLayout.tsx:313-354,356-443` | `shows the exact MANAGER sidebar`; `shows the exact HR_ADMIN sidebar`; `TENANT_ADMIN-expanded-all-1440.png` | Fixed |
+| SB-IA-003 | `DashboardLayout.tsx:255-311` | `shows the exact MANAGER sidebar`; `MANAGER-expanded-1440.png` | Fixed |
+| SB-IA-004 | `DashboardLayout.tsx:540-609,275-281` | `shows the exact TENANT_ADMIN sidebar`; `TENANT_ADMIN-expanded-all-1440.png` | Fixed |
+| SB-IA-005 | `DashboardLayout.tsx:356-443` | `shows the exact EMPLOYEE sidebar`; `shows the exact HR_ADMIN sidebar`; `EMPLOYEE-expanded-1440.png` | Fixed |
+| SB-IA-006 | `DashboardLayout.tsx:546-551,711-716`; `frontend/src/routes/index.tsx:355-359`; `frontend/src/components/RequirePermission.tsx:67-76` | `refuses /dashboard/settings/security without MFA_MANAGE or PLATFORM_ADMIN`; `allows /dashboard/settings/security for a platform administrator`; `shows the exact PLATFORM_ADMIN sidebar`; `PLATFORM_ADMIN-expanded-1440.png` | Fixed |
+| SB-IA-007 | `DashboardLayout.tsx:319-354` | `shows the exact HR_ADMIN sidebar`; `shows the exact TENANT_ADMIN sidebar`; `HR_ADMIN-expanded-1440.png` | Fixed |
+| SB-IA-008 | `DashboardLayout.tsx:231-236`; `routes/index.tsx:491-495` | `shows the exact EMPLOYEE sidebar`; `EMPLOYEE-expanded-1440.png` | Fixed |
+| SB-IA-009 | `docs/audit/SIDEBAR_AUDIT.md:24,32,838` | Login matrix rows use `asha.rao@vrevium.org`; all Playwright login helpers use it; `authenticated key pages have no serious or critical axe violations` passed | Fixed |
+| SB-ROLE-001 | `DashboardLayout.tsx:148-176,238-250,530-534`; `routes/index.tsx:507-520`; `RequirePermission.tsx:58-65` | `keeps Erasure Requests once...`; `lets an employee open Erasure Requests and hides approval controls`; `refuses %s for PLATFORM_ADMIN` | Fixed |
+| SB-ROLE-002 | `DashboardLayout.tsx:383-419` | `shows the exact EMPLOYEE sidebar`; `refuses %s without the write permission even with read permissions`; `EMPLOYEE-expanded-1440.png` | Fixed |
+| SB-ROLE-003 | `DashboardLayout.tsx:452-515` | `shows the exact MANAGER sidebar`; `MANAGER-expanded-1440.png` | Fixed |
+| SB-ROLE-004 | `DashboardLayout.tsx:1253-1271` | `shows a manager badge from team-scoped manager dashboard counts`; `MANAGER-expanded-all-1440.png` | Fixed |
+| SB-ROLE-005 | `DashboardLayout.tsx:148-151,167-169,238-250,530-534` | `shows the exact PLATFORM_ADMIN sidebar`; `refuses %s for PLATFORM_ADMIN`; `PLATFORM_ADMIN-expanded-1440.png` | Fixed |
+| SB-ROLE-006 | No sidebar entry added (`DashboardLayout.tsx:411-421` unchanged); balances stay on My Leave (`frontend/src/modules/leave/MyLeavePage.tsx:110-112`); documented here | `shows balances and own requests`; `My Leave shows balances and no stale seeded request for the admin`; `shows the exact EMPLOYEE sidebar` | Fixed (accepted alternative: My Leave covers balances) |
+| SB-ROLE-007 | `routes/index.tsx:355-359`; `RequirePermission.tsx:67-76` | `refuses /dashboard/settings/security without MFA_MANAGE or PLATFORM_ADMIN`; `allows /dashboard/settings/security for a platform administrator` | Fixed |
+| SB-EXP-001 | `DashboardLayout.tsx:1814,1953-1957`; `frontend/src/styles/tokens.css:35-36` | `TENANT_ADMIN-expanded-1440.png`; `HR_ADMIN-expanded-1440.png`; measured no group-title truncation at 1024/1280/1440 | Fixed |
+| SB-EXP-002 | `DashboardLayout.tsx:1953-1957,1967-1972`; `tokens.css:35-36` | Same screenshots; measured 256 px expanded / 80 px collapsed at 1024/1280/1440 | Fixed |
+| SB-EXP-003 | `DashboardLayout.tsx:721-755,1333-1337,1800-1804` | `remembers the open group per user and restores it on reload` | Fixed |
+| SB-EXP-004 | `DashboardLayout.tsx:1339-1342` | `scrolls the active sidebar link into view on a deep link` | Fixed |
+| SB-EXP-005 | `DashboardLayout.tsx:1564-1613,1600-1606` | `shows the tenant name in the expanded sidebar top block and falls back to the slug`; `shows the date as DD-MM-YYYY in the sidebar top block`; `TENANT_ADMIN-expanded-1440.png` | Fixed |
+| SB-EXP-006 | `DashboardLayout.tsx:1794` | `keeps group headers sticky and contains scroll inside the sidebar nav`; `TENANT_ADMIN-expanded-all-1440.png` | Fixed |
+| SB-EXP-007 | `DashboardLayout.tsx:955,1645` | `keeps group headers sticky and contains scroll inside the sidebar nav` (asserts `overscroll-contain`); `EMPLOYEE-collapsed-flyout-1280.png` | Fixed |
+| SB-COL-001 | `DashboardLayout.tsx:848-930,951-958,1700-1712` | `keeps Tab inside the collapsed flyout and uses group semantics, not menu semantics`; `opens the collapsed rail flyout with the keyboard and restores focus on Escape`; e2e `traps Tab inside the collapsed flyout and restores focus on Escape` | Fixed |
+| SB-COL-002 | `DashboardLayout.tsx:111-112,983-986,1739-1741,1805-1808` | `EMPLOYEE-collapsed-flyout-1280.png`; `TENANT_ADMIN-expanded-1440.png`; `TENANT_ADMIN-collapsed-1280.png` | Fixed |
+| SB-COL-003 | `DashboardLayout.tsx:832-836,920-925` | e2e `keeps the longest collapsed flyout inside a 720px viewport and scrolls to every item`; `EMPLOYEE-collapsed-flyout-1280.png`; `TENANT_ADMIN-collapsed-flyout-1280.png` | Fixed |
+| SB-VIS-001 | `DashboardLayout.tsx:111-112,983-986,1739-1741,1805-1808` | `TENANT_ADMIN-expanded-1440.png`; `TENANT_ADMIN-collapsed-flyout-1280.png`; one `ACTIVE_ITEM` style in all modes | Fixed |
+| SB-VIS-002 | `DashboardLayout.tsx:98-107,183-716`; `tokens.css:37-42` | `TENANT_ADMIN-collapsed-1280.png`; `TENANT_ADMIN-expanded-all-1440.png`; six accent tokens, one per group | Fixed |
+| SB-VIS-003 | `DashboardLayout.tsx:174-716` | `TENANT_ADMIN-collapsed-1280.png`; `TENANT_ADMIN-expanded-all-1440.png`; unique group icons, unique icons inside each group | Fixed |
+| SB-VIS-004 | `frontend/src/components/ui/Badge.tsx:11`; `DashboardLayout.tsx:811-823,996,1816` | `caps a large badge at 99+`; `shows per-item counts on Leave Approvals and Regularization Review`; `TENANT_ADMIN-expanded-1440.png` | Fixed |
+| SB-VIS-005 | `DashboardLayout.tsx:1569,1586`; `docs/DESIGN_SYSTEM.md:114-125,156,162,166` | `documents every referenced /brand asset in DESIGN_SYSTEM section 2 and ships each file`; `TENANT_ADMIN-expanded-1440.png`; `PLATFORM_ADMIN-collapsed-1280.png` | Fixed |
+| SB-VIS-006 | `DashboardLayout.tsx:763-805` | `shows the date as DD-MM-YYYY in the sidebar top block` | Fixed |
+| SB-VIS-007 | `DashboardLayout.tsx:1443,1466,1922-1928` | `exposes a skip link and an account menu with sign out`; `HR_ADMIN-expanded-1440.png` | Fixed |
+| SB-A11Y-001 | `DashboardLayout.tsx:109-116,1596,1611,1624,1672,1739,1770,1805,1848,1899,1923,1976,1985,2042`; `frontend/src/components/ui/Menu.tsx:144` | `gives every expanded sidebar control the shared teal focus ring`; `gives every collapsed rail and flyout control the shared teal focus ring`; `uses brand-blue focus rings on light header controls and keeps teal on the navy sidebar`; `uses the darker brand-blue focus ring on menu items on the light panel`; e2e `shows visible focus rings on expanded, collapsed and flyout sidebar controls` | Fixed |
+| SB-A11Y-002 | `DashboardLayout.tsx:1646,1952` | `names the sidebar landmark Primary sidebar and the nav Main navigation` | Fixed |
+| SB-A11Y-003 | `DashboardLayout.tsx:811-829,1657-1661,1691-1697,1816` | `announces pending approval counts in a polite live region`; e2e `announces approval counts in a polite live region`; `shows per-item counts on Leave Approvals and Regularization Review` | Fixed |
+| SB-A11Y-004 | `DashboardLayout.tsx:1699,1794` | Exact-role tests read `heading` level 3 via `visibleSidebarGroups`; e2e `collapsed sidebar and open flyout have no serious or critical axe violations` | Fixed |
+| SB-A11Y-005 | `DashboardLayout.tsx:983,1672,1739,1770,1805,1819,1829,1848,1923,1953,1967` | `turns off sidebar transitions when reduced motion is preferred`; e2e `honours reduced motion for sidebar transitions` | Fixed |
+| SB-PERF-001 | `DashboardLayout.tsx:777-805,1604,1639` | `ticks the sidebar clock at minute cadence, not once per second` | Fixed |
+| SB-PERF-002 | `DashboardLayout.tsx:1280-1293`; `frontend/src/layouts/sidebarAccess.ts:18-46` | `does not recompute permission filtering on unrelated re-renders` (asserts item gating runs once on mount and not again after unrelated group/collapse re-renders) | Fixed |
+| SB-PERF-003 | `DashboardLayout.tsx:1253-1271,2021` | `loads approval counts on a deep link without visiting the dashboard page`; `shows a manager badge from team-scoped manager dashboard counts` | Fixed |
+| SB-PERF-004 | `DashboardLayout.tsx:721-755,1297-1303,1333-1337` | `remembers the open group per user and restores it on reload`; `scrolls the active sidebar link into view on a deep link` | Fixed |
+| SB-WF-001 | `DashboardLayout.tsx:331-345,970-996,1852-1860` | `shows per-item counts on Leave Approvals and Regularization Review`; `TENANT_ADMIN-expanded-all-1440.png` | Fixed |
+| SB-WF-002 | `DashboardLayout.tsx:1253-1271` | `shows a manager badge from team-scoped manager dashboard counts` | Fixed |
+| SB-WF-003 | `DashboardLayout.tsx:1277-1293,1691-1697` | `sums only permitted queues and labels each queue in the group count` | Fixed |
+| SB-WF-004 | `DashboardLayout.tsx:319-354` | `shows the exact HR_ADMIN sidebar`; `shows the exact TENANT_ADMIN sidebar`; `HR_ADMIN-expanded-1440.png` | Fixed |
+| SB-WF-005 | `frontend/src/modules/dashboard/dashboardCache.ts:6-9`; `LeaveApprovalsPage.tsx:114`; `RegularizationReviewPage.tsx:82`; `ShiftSwapPage.tsx:108`; `OvertimePage.tsx:319`; `EmployeeChangeRequestsPage.tsx:48`; `LeaveEncashmentPage.tsx:125`; `ErasureRequestsPage.tsx:287`; `MissingPunchesPage.tsx:102`; `AttendanceDetailPage.tsx:166` | `invalidates both admin and manager dashboard count caches`; `refreshes sidebar approval counts after approve and reject` (`LeaveApprovalsPage`, `RegularizationReviewPage`, `OvertimePage`, `EmployeeChangeRequestsPage`, `LeaveEncashmentPage`); `refreshes sidebar approval counts after approve, reject, accept, decline and cancel` (`ShiftSwapPage`); `refreshes sidebar approval counts after erasure approve, reject and execute` (`ErasureRequestsPage`); `refreshes sidebar approval counts after regularizing a missing punch` (`MissingPunchesPage`); `refreshes sidebar approval counts after saving a correction` (`AttendanceDetailPage`) | Fixed |

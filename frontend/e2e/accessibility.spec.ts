@@ -74,4 +74,27 @@ test.describe('@a11y WCAG 2.1 AA accessibility gate', () => {
       await expectAccessible(page, route)
     }
   })
+
+  test('collapsed sidebar and open flyout have no serious or critical axe violations', async ({
+    page,
+  }) => {
+    test.setTimeout(90000)
+    test.skip(!demoPassword(), 'DEMO_ADMIN_PASSWORD is required for the authenticated a11y gate')
+    await loginAsDemoAdmin(page)
+
+    await page.getByRole('button', { name: 'Collapse sidebar' }).click()
+    await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible()
+    const collapsedViolations = await analyze(page)
+    expect(collapsedViolations, 'Serious/critical axe violations on the collapsed sidebar').toEqual(
+      []
+    )
+
+    const trigger = page.locator('aside[aria-label="Primary sidebar"] [data-flyout-trigger]').first()
+    await trigger.focus()
+    await page.keyboard.press('Enter')
+    const flyout = page.locator('[data-sidebar-flyout]')
+    await expect(flyout).toBeVisible()
+    const flyoutViolations = await analyze(page)
+    expect(flyoutViolations, 'Serious/critical axe violations on the open flyout').toEqual([])
+  })
 })

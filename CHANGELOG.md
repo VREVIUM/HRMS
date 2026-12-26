@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Sidebar navigation and RBAC hardening (Sidebar Audit):** the sidebar now
+  groups links into Workspace, People, Shifts, Approvals, Time & Attendance,
+  Organization, Compliance, Settings, System & Logs and Platform; uses the
+  256 px expanded / 80 px collapsed width tokens; shows the tenant name, an
+  approved date format and permission-derived pending approval badges for
+  admins and managers; refreshes badge counts after every approval action;
+  remembers the open group and scrolls the active link into view; and adds
+  visible focus rings, a polite live count announcement, reduced-motion
+  handling, sticky group headers and measured-height collapsed flyouts with
+  Tab containment. Navigation items and routes now require explicit gates:
+  Privacy Notice and Erasure Requests are tenant-only, Erasure Requests lets
+  employees submit their own request while approval controls stay with
+  `PRIVACY_ERASURE_MANAGE`, setup screens require write permissions, and
+  `/dashboard/settings/security` is guarded by `MFA_MANAGE` or
+  `PLATFORM_ADMIN`.
+
 - **Leave sandwich rule, approval delegation, approved-leave cancellation and
   escalation job (GAP-M6-02, GAP-M6-04, GAP-M6-05, GAP-M6-06):** V115 adds
   `sandwich_rule_enabled` to leave policies (off-days and holidays between leave
