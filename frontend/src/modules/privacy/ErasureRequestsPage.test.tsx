@@ -108,6 +108,77 @@ describe('ErasureRequestsPage', () => {
     expect(await screen.findByText('Erasure request submitted')).toBeInTheDocument()
   })
 
+  it('refreshes sidebar approval counts after erasure approve, reject and execute', async () => {
+    const invalidateSpy = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+    const user = userEvent.setup()
+    authState.permissions = ['PRIVACY_ERASURE_MANAGE']
+    authState.roles = ['TENANT_ADMIN']
+    const approved = {
+      ...baseRequest,
+      requestId: 'erasure-3',
+      status: 'APPROVED' as const,
+    }
+    vi.mocked(api.get).mockResolvedValue({
+      data: [
+        { ...baseRequest, requestId: 'erasure-approve' },
+        { ...baseRequest, requestId: 'erasure-reject' },
+        approved,
+      ],
+    } as AxiosResponse)
+    vi.mocked(api.post).mockImplementation((url: string) => {
+      if (url.endsWith('/approve')) {
+        return Promise.resolve({
+          data: { ...baseRequest, status: 'APPROVED' },
+        } as AxiosResponse)
+      }
+      if (url.endsWith('/reject')) {
+        return Promise.resolve({
+          data: { ...baseRequest, status: 'REJECTED' },
+        } as AxiosResponse)
+      }
+      return Promise.resolve({
+        data: { ...baseRequest, status: 'COMPLETED' },
+      } as AxiosResponse)
+    })
+
+    renderPage()
+    await screen.findByText('Dry run')
+
+    const approveButtons = screen.getAllByRole('button', { name: 'Approve' })
+    await user.click(approveButtons[0]!)
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        '/privacy/erasure-requests/erasure-approve/approve',
+        expect.objectContaining({ legalHold: false }),
+      ),
+    )
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboard', 'admin'] })
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboard', 'manager'] })
+    invalidateSpy.mockClear()
+
+    const rejectButtons = screen.getAllByRole('button', { name: 'Reject' })
+    await user.click(rejectButtons[1]!)
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        '/privacy/erasure-requests/erasure-reject/reject',
+        expect.objectContaining({ remarks: undefined }),
+      ),
+    )
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboard', 'admin'] })
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboard', 'manager'] })
+    invalidateSpy.mockClear()
+
+    await user.click(screen.getByRole('button', { name: /Execute erasure/ }))
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        '/privacy/erasure-requests/erasure-3/execute',
+      ),
+    )
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboard', 'admin'] })
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['dashboard', 'manager'] })
+    invalidateSpy.mockRestore()
+  })
+
   it('shows the privacy officer queue with approve, dry-run and execute actions', async () => {
     const user = userEvent.setup()
     authState.permissions = ['PRIVACY_ERASURE_MANAGE']

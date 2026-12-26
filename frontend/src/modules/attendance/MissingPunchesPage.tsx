@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { invalidateDashboardCounts } from '../dashboard/dashboardCache'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Card } from '../../components/ui/Card'
@@ -98,6 +99,7 @@ export function MissingPunchesPage() {
       })
       setResolving(null)
       queryClient.invalidateQueries({ queryKey: ['missing-punches'] })
+      invalidateDashboardCounts(queryClient)
     },
     onError: (error) =>
       push({

@@ -108,7 +108,7 @@ test.describe('@smoke Phase 8 dashboards', () => {
     ).toBeVisible({ timeout: 10000 })
 
     // Sign out and verify the platform dashboard exposes tenant counts only.
-    await page.getByRole('button', { name: 'Sign Out' }).click()
+    await page.getByRole('button', { name: 'Sign out' }).click()
     await expect(page).toHaveURL(/\/login$/, { timeout: 10000 })
     await page.getByLabel('Email').fill(PLATFORM_EMAIL)
     await page.locator('#password').fill(PLATFORM_PASSWORD)

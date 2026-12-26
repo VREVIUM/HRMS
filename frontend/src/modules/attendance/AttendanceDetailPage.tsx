@@ -12,6 +12,7 @@ import { SelectField, TextAreaField, TextField } from '../../components/FormFiel
 import { StatusBadge } from '../../components/StatusBadge'
 import { useCodeSetLabel } from '../platform/codeSetApi'
 import { correctAttendanceRecord, fetchAttendanceHistory, fetchAttendanceRecord } from './api'
+import { invalidateDashboardCounts } from '../dashboard/dashboardCache'
 import { ATTENDANCE_STATUSES, PRESENCE_STATUSES, type AttendanceHistoryEntry } from './types'
 import { Card } from '../../components/ui/Card'
 import { DataTable, type Column } from '../../components/ui/DataTable'
@@ -162,6 +163,7 @@ export function AttendanceDetailPage() {
       queryClient.invalidateQueries({ queryKey: ['attendance-record', attendanceId] })
       queryClient.invalidateQueries({ queryKey: ['attendance-history', attendanceId] })
       queryClient.invalidateQueries({ queryKey: ['attendance-records'] })
+      invalidateDashboardCounts(queryClient)
     },
     onError: (error) => {
       setSuccessMessage(null)

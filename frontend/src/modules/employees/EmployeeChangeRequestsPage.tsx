@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button'
 import { SelectField } from '../../components/FormFields'
 import { useToast } from '../../components/ui/toastContext'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
+import { invalidateDashboardCounts } from '../dashboard/dashboardCache'
 import {
   approveChangeRequest,
   fetchChangeRequestQueue,
@@ -44,6 +45,7 @@ export function EmployeeChangeRequestsPage() {
             : 'Change request rejected.',
       })
       queryClient.invalidateQueries({ queryKey: ['employee-change-requests'] })
+      invalidateDashboardCounts(queryClient)
     },
     onError: (error) =>
       push({

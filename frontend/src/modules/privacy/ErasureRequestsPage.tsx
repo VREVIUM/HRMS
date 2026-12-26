@@ -10,6 +10,7 @@ import { ErrorState } from '../../components/ui/ErrorState'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { SkeletonCards } from '../../components/ui/Skeleton'
 import { useToast } from '../../components/ui/toastContext'
+import { invalidateDashboardCounts } from '../dashboard/dashboardCache'
 import {
   createErasureRequest,
   decideErasureRequest,
@@ -283,6 +284,7 @@ export function ErasureRequestsPage() {
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ['privacy-erasure-requests'] })
+    invalidateDashboardCounts(queryClient)
   }
 
   const createMutation = useMutation({

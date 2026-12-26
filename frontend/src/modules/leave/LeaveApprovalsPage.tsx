@@ -18,6 +18,7 @@ import {
   revokeLeaveDelegation,
 } from './api'
 import { ApprovalTimeline } from './ApprovalTimeline'
+import { invalidateDashboardCounts } from '../dashboard/dashboardCache'
 import { formatDays, formatLeaveDate, formatLeaveDateTime } from './format'
 import type { LeaveRequest } from './types'
 import { Card } from '../../components/ui/Card'
@@ -109,8 +110,8 @@ export function LeaveApprovalsPage() {
     setSelected(null)
     setRemarks('')
     queryClient.invalidateQueries({ queryKey: ['leave-requests'] })
-    // Keep the shared dashboard KPI and header notification counts fresh.
-    queryClient.invalidateQueries({ queryKey: ['dashboard', 'admin'] })
+    // Keep the shared dashboard KPI and sidebar approval counts fresh.
+    invalidateDashboardCounts(queryClient)
   }
 
   const approveMutation = useMutation({

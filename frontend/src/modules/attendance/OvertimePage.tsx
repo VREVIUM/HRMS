@@ -28,6 +28,7 @@ import type {
   OvertimePolicy,
   OvertimePolicyRequest,
 } from './types'
+import { invalidateDashboardCounts } from '../dashboard/dashboardCache'
 
 function isoDate(date: Date): string {
   return date.toISOString().slice(0, 10)
@@ -315,6 +316,7 @@ export function OvertimePage() {
       setRejecting(null)
       setRemarks('')
       queryClient.invalidateQueries({ queryKey: ['overtime-entries'] })
+      invalidateDashboardCounts(queryClient)
     },
     onError: (error) =>
       push({

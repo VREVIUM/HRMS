@@ -19,7 +19,7 @@ test.describe('Demo tenant persona journeys', () => {
     test.setTimeout(90_000)
     await loginAsDemoPersona(page, 'rohan.desai@vrevium.org')
 
-    const sidebar = page.locator('aside[aria-label="Main navigation"]')
+    const sidebar = page.locator('aside[aria-label="Primary sidebar"]')
     await navigateSidebar(page, 'My Team')
     await expect(page.getByRole('heading', { name: 'My Team' })).toBeVisible({
       timeout: 15_000,
@@ -69,7 +69,7 @@ test.describe('Demo tenant persona journeys', () => {
     test.setTimeout(90_000)
     await loginAsDemoPersona(page, 'arjun.mehta@vrevium.org')
 
-    const sidebar = page.locator('aside[aria-label="Main navigation"]')
+    const sidebar = page.locator('aside[aria-label="Primary sidebar"]')
     await navigateSidebar(page, 'My Profile')
     await expect(page.getByRole('heading', { name: 'My Profile' })).toBeVisible({
       timeout: 15_000,

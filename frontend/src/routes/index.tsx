@@ -3,7 +3,13 @@ import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { AuthLayout } from '../layouts/AuthLayout'
 import { DashboardLayout } from '../layouts/DashboardLayout'
 import { ProtectedRoute } from '../auth/ProtectedRoute'
-import { RequireAnyPermission, RequirePermission, RequireRole } from '../components/RequirePermission'
+import {
+  RequireAnyPermission,
+  RequirePermission,
+  RequireRole,
+  RequireSecurityAccess,
+  RequireTenantUser,
+} from '../components/RequirePermission'
 import { ForgotPasswordPage } from '../modules/auth/ForgotPasswordPage'
 import { LoginPage } from '../modules/auth/LoginPage'
 import { OnboardingPage } from '../modules/auth/OnboardingPage'
@@ -235,7 +241,7 @@ const EMPLOYEE_READ_PERMISSIONS = [
   'EMPLOYEE_READ_TEAM',
 ]
 
-export const router = createBrowserRouter([
+export const routes = [
   {
     path: '/',
     element: <AuthLayout />,
@@ -347,7 +353,11 @@ export const router = createBrowserRouter([
           },
           {
             path: 'settings/security',
-            element: <SecuritySettingsPage />,
+            element: (
+              <RequireSecurityAccess>
+                <SecuritySettingsPage />
+              </RequireSecurityAccess>
+            ),
           },
           {
             path: 'settings/retention',
@@ -495,11 +505,19 @@ export const router = createBrowserRouter([
           },
           {
             path: 'privacy',
-            element: <PrivacyNoticePage />,
+            element: (
+              <RequireTenantUser>
+                <PrivacyNoticePage />
+              </RequireTenantUser>
+            ),
           },
           {
             path: 'privacy/erasure',
-            element: <ErasureRequestsPage />,
+            element: (
+              <RequireTenantUser>
+                <ErasureRequestsPage />
+              </RequireTenantUser>
+            ),
           },
           {
             path: 'privacy/breach-incidents',
@@ -586,7 +604,7 @@ export const router = createBrowserRouter([
           {
             path: 'attendance/policy',
             element: (
-              <RequirePermission permission="ATTENDANCE_POLICY_READ">
+              <RequirePermission permission="ATTENDANCE_POLICY_WRITE">
                 <AttendancePolicyPage />
               </RequirePermission>
             ),
@@ -594,7 +612,7 @@ export const router = createBrowserRouter([
           {
             path: 'attendance/holidays',
             element: (
-              <RequirePermission permission="ATTENDANCE_POLICY_READ">
+              <RequirePermission permission="ATTENDANCE_HOLIDAY_WRITE">
                 <HolidaysPage />
               </RequirePermission>
             ),
@@ -644,7 +662,7 @@ export const router = createBrowserRouter([
           {
             path: 'leave/types',
             element: (
-              <RequirePermission permission="LEAVE_TYPE_READ">
+              <RequirePermission permission="LEAVE_TYPE_WRITE">
                 <LeaveTypesPage />
               </RequirePermission>
             ),
@@ -652,7 +670,7 @@ export const router = createBrowserRouter([
           {
             path: 'leave/policies',
             element: (
-              <RequirePermission permission="LEAVE_POLICY_READ">
+              <RequirePermission permission="LEAVE_POLICY_WRITE">
                 <LeavePoliciesPage />
               </RequirePermission>
             ),
@@ -660,7 +678,7 @@ export const router = createBrowserRouter([
           {
             path: 'leave/policies/maternity',
             element: (
-              <RequirePermission permission="LEAVE_POLICY_READ">
+              <RequirePermission permission="LEAVE_POLICY_WRITE">
                 <MaternityPaternityPolicyPage />
               </RequirePermission>
             ),
@@ -668,7 +686,7 @@ export const router = createBrowserRouter([
           {
             path: 'leave/policies/:leavePolicyId/workflow',
             element: (
-              <RequirePermission permission="LEAVE_POLICY_READ">
+              <RequirePermission permission="LEAVE_POLICY_WRITE">
                 <LeaveWorkflowPage />
               </RequirePermission>
             ),
@@ -676,14 +694,9 @@ export const router = createBrowserRouter([
           {
             path: 'leave/encashment',
             element: (
-              <RequireAnyPermission
-                permissions={[
-                  'LEAVE_BALANCE_ADJUST',
-                  'LEAVE_REQUEST_SELF_CREATE',
-                ]}
-              >
+              <RequirePermission permission="LEAVE_BALANCE_ADJUST">
                 <LeaveEncashmentPage />
-              </RequireAnyPermission>
+              </RequirePermission>
             ),
           },
           {
@@ -766,12 +779,12 @@ export const router = createBrowserRouter([
             element: (
               <RequireAnyPermission
                 permissions={[
-                  'ORG_DEPARTMENT_READ',
-                  'ORG_DIVISION_READ',
-                  'ORG_TEAM_READ',
-                  'ORG_JOB_GRADE_READ',
-                  'ORG_COST_CENTER_READ',
-                  'ORG_POSITION_READ',
+                  'ORG_DEPARTMENT_WRITE',
+                  'ORG_DIVISION_WRITE',
+                  'ORG_TEAM_WRITE',
+                  'ORG_JOB_GRADE_WRITE',
+                  'ORG_COST_CENTER_WRITE',
+                  'ORG_POSITION_WRITE',
                 ]}
               >
                 <OrgStructurePage />
@@ -789,7 +802,7 @@ export const router = createBrowserRouter([
           {
             path: 'organization/profile',
             element: (
-              <RequirePermission permission="ORG_PROFILE_READ">
+              <RequirePermission permission="ORG_PROFILE_WRITE">
                 <OrgProfilePage />
               </RequirePermission>
             ),
@@ -797,7 +810,7 @@ export const router = createBrowserRouter([
           {
             path: 'organization/departments',
             element: (
-              <RequirePermission permission="ORG_DEPARTMENT_READ">
+              <RequirePermission permission="ORG_DEPARTMENT_WRITE">
                 <DepartmentsPage />
               </RequirePermission>
             ),
@@ -805,7 +818,7 @@ export const router = createBrowserRouter([
           {
             path: 'organization/designations',
             element: (
-              <RequirePermission permission="ORG_DESIGNATION_READ">
+              <RequirePermission permission="ORG_DESIGNATION_WRITE">
                 <DesignationsPage />
               </RequirePermission>
             ),
@@ -813,7 +826,7 @@ export const router = createBrowserRouter([
           {
             path: 'organization/branches',
             element: (
-              <RequirePermission permission="ORG_BRANCH_READ">
+              <RequirePermission permission="ORG_BRANCH_WRITE">
                 <BranchesPage />
               </RequirePermission>
             ),
@@ -821,7 +834,7 @@ export const router = createBrowserRouter([
           {
             path: 'organization/work-locations',
             element: (
-              <RequirePermission permission="ORG_WORK_LOCATION_READ">
+              <RequirePermission permission="ORG_WORK_LOCATION_WRITE">
                 <WorkLocationsPage />
               </RequirePermission>
             ),
@@ -829,7 +842,7 @@ export const router = createBrowserRouter([
           {
             path: 'organization/employment-types',
             element: (
-              <RequirePermission permission="ORG_EMPLOYMENT_TYPE_READ">
+              <RequirePermission permission="ORG_EMPLOYMENT_TYPE_WRITE">
                 <EmploymentTypesPage />
               </RequirePermission>
             ),
@@ -889,4 +902,6 @@ export const router = createBrowserRouter([
       </div>
     ),
   },
-])
+]
+
+export const router = createBrowserRouter(routes)

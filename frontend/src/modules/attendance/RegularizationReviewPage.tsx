@@ -18,6 +18,7 @@ import { REGULARIZATION_STATUS_CLASSES, formatDate, formatDateTime } from './for
 import type { RegularizationRequest, RegularizationStatus } from './types'
 import { Card } from '../../components/ui/Card'
 import { DataTable, type Column } from '../../components/ui/DataTable'
+import { invalidateDashboardCounts } from '../dashboard/dashboardCache'
 
 const reviewSchema = z.object({
   reviewRemarks: z.string().max(1000, 'Remarks support up to 1000 characters'),
@@ -77,8 +78,8 @@ export function RegularizationReviewPage() {
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['regularizations'] })
-    // Keep the shared dashboard KPI and header notification counts fresh.
-    queryClient.invalidateQueries({ queryKey: ['dashboard', 'admin'] })
+    // Keep the shared dashboard KPI and sidebar approval counts fresh.
+    invalidateDashboardCounts(queryClient)
     setSelected(null)
     reset({ reviewRemarks: '' })
   }

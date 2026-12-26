@@ -111,10 +111,19 @@ Required assets:
 
 | Asset                      | Purpose                    |
 | -------------------------- | -------------------------- |
-| `vrevium-hris-icon.png`  | Standalone V brand symbol  |
-|  `vrevium-hris-logo.png` | Complete VREVIUM HRIS logo (opaque navy plate) |
-| `vrevium-hris-logo-transparent.png` | Complete logo, transparent background, white wordmark (dark surfaces) |
+| `vrevium-hris-icon.png` | Standalone V brand symbol (collapsed sidebar and favicon) |
+| `vrevium-hris-logo.png` | Complete VREVIUM HRIS logo (opaque navy plate) |
+| `vrevium-hris-logo-transparent.png` | Complete logo, transparent background, white wordmark (expanded sidebar and dark surfaces) |
 | `vrevium-hris-logo-on-light.png` | Complete logo, transparent background, navy wordmark (light surfaces) |
+
+Additional brand files referenced by the app (also kept in `frontend/public/brand/`):
+
+| Asset | Purpose |
+| -------------------------- | -------------------------- |
+| `auth-workspace.jpg` | Sign-in and registration workspace image |
+| `vrevium-org-logo.png` | Organization logo on authentication screens |
+| `pwa-icon-192.png` | Apple touch icon and PWA manifest icon |
+| `pwa-icon-512.png` | PWA manifest and service-worker icon |
 
 The flattened logo is opaque by design, so blend utilities cannot remove its
 plate. Use the transparent variants instead, choosing the wordmark colour that
@@ -144,17 +153,17 @@ Use the complete logo:
 
 ### Expanded Sidebar
 
-Use `logo-lockup.png`.
+Use `vrevium-hris-logo-transparent.png` (white wordmark for the navy sidebar).
 
 The logo may use `brightness-0 invert` to provide a monochrome white appearance on the navy sidebar.
 
 ### Collapsed Sidebar
 
-Use `logo-icon.png`.
+Use `vrevium-hris-icon.png`.
 
 ### Browser Favicon
 
-Use `logo-icon.png`.
+Use `vrevium-hris-icon.png`.
 
 Configure the favicon through the frontend HTML document.
 
