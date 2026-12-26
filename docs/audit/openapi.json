@@ -207,6 +207,7 @@
         "properties" : {
           "periodDays" : {
             "format" : "int32",
+            "maximum" : 3660,
             "minimum" : 1,
             "type" : "integer"
           },
@@ -219,11 +220,16 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "reason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
           "resetUsage" : {
             "type" : "boolean"
           },
           "status" : {
-            "pattern" : "^(TRIAL|ACTIVE|PAST_DUE|CANCELLED)$",
+            "pattern" : "^(TRIAL|ACTIVE|PAST_DUE)$",
             "type" : "string"
           }
         },
@@ -2225,6 +2231,15 @@
         },
         "type" : "object"
       },
+      "DeactivateMasterRequest" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "DepartmentOverview" : {
         "properties" : {
           "departmentId" : {
@@ -4015,6 +4030,21 @@
           "results" : {
             "items" : {
               "$ref" : "#/components/schemas/Item"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "ImportMasterRequest" : {
+        "properties" : {
+          "dryRun" : {
+            "type" : "boolean"
+          },
+          "rows" : {
+            "items" : {
+              "additionalProperties" : { },
+              "type" : "object"
             },
             "type" : "array"
           }
@@ -9879,7 +9909,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "status" ],
+        "required" : [ "reason", "status" ],
         "type" : "object"
       },
       "TenantSubscriptionResponse" : {
@@ -10449,7 +10479,7 @@
           },
           "entityType" : {
             "minLength" : 1,
-            "pattern" : "^(LEAVE_REQUEST|ATTENDANCE_REGULARIZATION)$",
+            "pattern" : "^LEAVE_REQUEST$",
             "type" : "string"
           },
           "name" : {
@@ -20687,6 +20717,14 @@
           "schema" : {
             "type" : "string"
           }
+        }, {
+          "in" : "query",
+          "name" : "dryRun",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -20702,6 +20740,80 @@
           }
         },
         "tags" : [ "platform-master-broadcast-controller" ]
+      }
+    },
+    "/api/v1/platform/masters/{master}/deactivate" : {
+      "post" : {
+        "operationId" : "deactivate_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "master",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DeactivateMasterRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : { },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-master-governance-controller" ]
+      }
+    },
+    "/api/v1/platform/masters/{master}/import" : {
+      "post" : {
+        "operationId" : "importRows",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "master",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ImportMasterRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : { },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-master-governance-controller" ]
       }
     },
     "/api/v1/platform/notification-templates" : {
