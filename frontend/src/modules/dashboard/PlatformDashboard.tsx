@@ -8,7 +8,7 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { SkeletonCards } from '../../components/ui/Skeleton'
 import { StatCard } from '../../components/ui/StatCard'
-import { formatLeaveDate } from '../leave/format'
+import { formatPlatformDate, formatPlatformDateTime } from '../platform/format'
 import { fetchPlatformDashboard } from './api'
 
 function statusLabel(status: number): string {
@@ -43,10 +43,7 @@ export function PlatformDashboard() {
   })
 
   const lastUpdated = query.dataUpdatedAt
-    ? new Date(query.dataUpdatedAt).toLocaleTimeString('en-IN', {
-        hour: '2-digit',
-        minute: '2-digit',
-      })
+    ? formatPlatformDateTime(query.dataUpdatedAt)
     : null
 
   const header = (
@@ -151,7 +148,7 @@ export function PlatformDashboard() {
                         {statusLabel(tenant.status)}
                       </Badge>
                       <p className="mt-1 text-xs text-text-muted">
-                        Created {formatLeaveDate(tenant.createdAt)}
+                        Created {formatPlatformDate(tenant.createdAt)}
                       </p>
                     </div>
                   </Link>

@@ -10,6 +10,7 @@ import { PageHeader } from '../../components/ui/PageHeader'
 import { SkeletonCards } from '../../components/ui/Skeleton'
 import { useToast } from '../../components/ui/toastContext'
 import { api } from '../../services/api'
+import { formatPlatformDateTime } from '../platform/format'
 
 type BreachScope = 'tenant' | 'platform'
 
@@ -52,20 +53,7 @@ const SEVERITY_TONES: Record<string, BadgeTone> = {
 }
 
 function formatDateTime(value: string | null) {
-  if (!value) {
-    return '—'
-  }
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) {
-    return value
-  }
-  return date.toLocaleString(undefined, {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
+  return formatPlatformDateTime(value)
 }
 
 function BreachRegister({ scope }: { scope: BreachScope }) {

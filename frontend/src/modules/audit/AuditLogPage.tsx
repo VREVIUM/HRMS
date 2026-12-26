@@ -4,6 +4,7 @@ import { useAuth } from '../../auth/AuthContext'
 import { Pagination } from '../../components/Pagination'
 import { DataTable, type Column } from '../../components/ui/DataTable'
 import { PageHeader } from '../../components/ui/PageHeader'
+import { formatPlatformDateTime } from '../platform/format'
 import { downloadAuditEvents, downloadPlatformAuditEvents, fetchAuditEvents, fetchPlatformAuditEvents } from './api'
 import type { AuditEvent, AuditEventPage } from './types'
 
@@ -23,7 +24,7 @@ function AuditTable({ page }: { page: AuditEventPage }) {
       key: 'occurred',
       header: 'Occurred',
       render: (event) => (
-        <span className="whitespace-nowrap">{new Date(event.occurredAt).toLocaleString()}</span>
+        <span className="whitespace-nowrap">{formatPlatformDateTime(event.occurredAt)}</span>
       ),
     },
     {
