@@ -1,0 +1,800 @@
+# PLATFORM_ADMIN Audit — Vrevium HRIS
+
+Audit date: 2026-12-26. This audit is independent of `docs/audit/GAP_AUDIT_AND_FIX_PLAN.md`; no status or ID from that document is used as proof. Evidence is code, disposable-stack requests/responses, SQL queries, test runs and screenshots. Test artefacts and screenshots stay under git-ignored `tmp/`.
+
+---
+
+## 1. Executive summary
+
+### Branch and commit
+
+| Item | Value |
+| --- | --- |
+| Branch audited | `dev` (checked out; `feat/frontend-design-overhaul` and `fix/gap-remediation` point at the same commit) |
+| Commit | `b1ff162cc6a18310e4e368bbd970111066fc9ba95865cea0874ef949e0e05141` |
+| Branch contents check | Confirmed Breach Register (`V104`, `/dashboard/platform/breach-incidents`) and Platform Security / MFA (`V99`, `/dashboard/settings/security`) exist on `dev` |
+| Working tree at audit start | Clean |
+| Runtime used for tests | Throwaway PostgreSQL 17 container on `127.0.0.1:5439`, backend on `127.0.0.1:8081` with `DISPOSABLE_STACK=true`, frontend on `127.0.0.1:5174` |
+| Secrets | Read from environment/`backend/.env` only; never printed, logged or written here |
+
+### Plain-language verdict
+
+**Not ready to operate as a paying multi-tenant SaaS console.** The platform admin can see tenant counts, suspend and activate tenants, edit global masters, plans, templates and the breach register. Those parts work. But the console is far from a production operator console: one export button lets the platform admin download employee personal data (name, personal email, phone, attendance, leave, documents), which the PRD explicitly forbids; a page reload signs the operator out; MFA is optional and the password cannot be changed in the app; several dangerous actions have no confirmation, no reason and no audit for global-master writes; and many backend APIs (billing summary, subscription/usage/plan change/history, offboarding archive/purge, feature catalog, master broadcast, platform privacy notices and retention floors) are not wired to any screen.
+
+The tenant isolation plane is mostly sound: tenant roles receive `403` on platform endpoints, platform admin receives `403` on tenant endpoints, and the platform export is the main boundary breach.
+
+### Readiness per area
+
+| Area | Readiness | Reason |
+| --- | --- | --- |
+| Operator dashboard | Partial | Counts and two tenant lists only; no growth, trial expiry, past due, near-limit, failed jobs or actions needed (PADM-008) |
+| Tenant lifecycle | Partial | List/suspend/activate/history/offboard/export exist; export breaches PRD boundary (PADM-001); no confirmation or reason (PADM-011); archive/purge API-only (PADM-009); no verify/onboarding progress |
+| Tenant 360 (metadata) | Not ready | No tenant detail screen, contacts, plan/usage summary, onboarding progress or last activity (PADM-012) |
+| Plans and entitlements | Partial | Catalog and limits exist and `MAX_EMPLOYEES`/`MAX_BRANCHES` are enforced on create; duplicate subscription write path bypasses downgrade guard and history (PADM-006); no feature CRUD UI (PADM-010) |
+| Billing | Not ready | Billing summary API only, not in UI (PADM-009); no invoices/GST/payments/dunning; double-key distribution map; outside PRD (PADM-025 decision) |
+| Platform team | Not ready | Exactly one seeded operator account; no invite, disable, roles or least privilege (PADM-004) |
+| Operator security | Not ready | MFA optional and not enforced, no step-up, no IP controls (PADM-005); reload logs operator out (PADM-002); cannot change password in app, env re-sync on every start (PADM-003); no session list |
+| Platform settings | Not ready | PRD §4.4 "manage basic platform configuration" has no API or screen; `sys_app_settings` is read-only (PADM-007) |
+| Global masters | Partial | CRUD screens for coded masters, countries/states/cities exist; writes are not audited (PADM-020); no deactivate/import; broadcast API-only and limited to two master kinds (PADM-010) |
+| Templates | Partial | Notification and workflow template CRUD UI exist; no preview/test send/variables/delivery log/retry (PADM-010, target spec); attendance-regularization template type is inert (PADM-016) |
+| Operations | Not ready | Health page shows only status and service; `/dashboard/operations` is tenant-only; no cross-tenant job runs, mail failures, storage, backup or alerts (PADM-021) |
+| Privacy and compliance | Partial | Breach register works but the form lacks detected time and affected tenant, and lifecycle is limited (PADM-017); platform privacy notice/retention APIs have no UI (PADM-010); CERT-In 6-hour / 180-day duties and DPDP Rule 7 (from 13 May 2027) need product and legal work (PADM-018) |
+| Audit | Partial | Append-only platform audit exists with CSV export; global-master writes are not audited (PADM-020); action/entity filters are ignored by the platform API and rows show raw UUIDs/JSON with no actor/tenant filter (PADM-019) |
+| Support | Not ready | No announcements, tenant contact/support requests log or consented support access (PADM-023) |
+
+### Top 10 gaps
+
+1. **PADM-001 (P0)** — `GET /platform/tenants/{id}/export` returns employee personal data, attendance, leave and document files to PLATFORM_ADMIN (PRD §4.4 boundary).
+2. **PADM-002 (P1)** — No refresh token for platform admins: every reload forces re-login; 15-minute token; unsaved work lost.
+3. **PADM-005 (P1)** — MFA optional for PLATFORM_ADMIN and not enforced; no step-up for suspend/offboard/purge.
+4. **PADM-003 (P1)** — Platform admin gets `403` on change-password and sessions; credential is re-synced from environment on every start; lockout recovery is environment-only.
+5. **PADM-006 (P1)** — Two subscription write APIs diverge: `POST .../subscription` bypasses downgrade guard and history, allows inactive plan/unsupported status.
+6. **PADM-009 (P1)** — Subscription, usage, plan change, history, billing summary and offboarding archive/purge have no UI.
+7. **PADM-007 (P1)** — No Platform Settings screen or API despite PRD §4.4 and DESIGN_SYSTEM listing it.
+8. **PADM-011 (P1)** — Suspend/Activate/Offboard/Export run on one click with no confirmation, no reason and weak idempotency; Offboard hard-codes reason and grace days.
+9. **PADM-020 (P1)** — Platform writes to global masters produce no audit event; no deactivate/import.
+10. **PADM-017 + PADM-018 (P1)** — Breach register misses detected time, affected tenant and partial notification, and does not support CERT-In 6-hour reporting / DPDP Rule 7 evidence (legal review required).
+
+### Finding counts
+
+| Severity | Count |
+| --- | --- |
+| P0 | 1 |
+| P1 | 10 |
+| P2 | 10 |
+| P3 | 4 |
+| **Total** | **25** |
+
+By tier: T1 = 10, T2 = 11, T3 = 4. By confidence: CONFIRMED = 24, SUSPECTED = 0, NOT VERIFIED = 1 (PADM-012 pagination at 100+ tenants; the finding itself is confirmed, that sub-check is not).
+
+### Documentation drift observed
+
+| Claim | Reality |
+| --- | --- |
+| `docs/ARCHITECTURE.md:243` says Phases 11–16 add platform masters/plans/**settings** | No platform settings API or screen exists (PADM-007) |
+| `docs/DESIGN_SYSTEM.md:404` lists "Platform Settings" | Missing (PADM-007) |
+| `README.md` §22 documents `npm run test:e2e` | `frontend/package.json` has no `test:e2e` script |
+| `docs/OPERATIONS.md:134` says the platform administrator can request a tenant data export | This conflicts with README §4.4 / boundary rule that platform admin must not read employee HR records (PADM-001) |
+| `README.md` §18 requires audit for important actions | Platform global-master writes emit no audit event (PADM-020) |
+| `README.md` §12.1 requires `DD-MM-YYYY` | Tenants registry and audit pages render `MM/DD/YYYY` (PADM-013) |
+
+---
+
+## 2. Capability matrix
+
+Legend: **C**=COMPLETE, **P**=PARTIAL, **AO**=API ONLY (no UI), **UO**=UI ONLY, **B**=BROKEN, **M**=MISSING, **NV**=NOT VERIFIED. Every endpoint and every frontend route reachable by PLATFORM_ADMIN is listed.
+
+### 2.1 Tenant lifecycle — `PlatformTenantController` (`@PreAuthorize hasRole('PLATFORM_ADMIN')`)
+
+| # | Capability | Endpoint | UI | Audit | Tests | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | List tenants (page/size, cap 100) | `GET /api/v1/platform/tenants` | Tenants page (10/page) | none | `TenantSuspendIT`, `PlatformTenantsPage.test.tsx` | P (no search/filter/plan/usage) |
+| 2 | Status history | `GET /api/v1/platform/tenants/{id}/status-history` | History panel on Tenants | none | `PlatformGlobalFoundationIT` | C |
+| 3 | Suspend/activate | `PATCH /api/v1/platform/tenants/{id}/status` | One-click Suspend/Activate | `TENANT_SUSPENDED`/`TENANT_ACTIVATED` (tenant + platform rows) | `TenantSuspendIT`, `PlatformTenantsPage.test.tsx` | P (no confirm/reason) |
+| 4 | Schedule offboarding | `POST /api/v1/platform/tenants/{id}/offboard` | One-click Offboard, fixed reason/30 days | `TENANT_OFFBOARD_SCHEDULED` | `TenantOffboardingIT` | P (no confirm/reason/preview) |
+| 5 | List offboarding | `GET /api/v1/platform/tenants/{id}/offboarding` | None | none | `TenantOffboardingIT` | AO (PADM-009) |
+| 6 | Archive offboarding | `POST /api/v1/platform/tenants/{id}/offboarding/archive` | None | `TENANT_OFFBOARD_ARCHIVED` | `TenantOffboardingIT` (only via service/API) | AO |
+| 7 | Purge offboarding | `POST /api/v1/platform/tenants/{id}/offboarding/purge` | None | `TENANT_OFFBOARD_PURGED` | `TenantOffboardingIT` (disabled default) | AO (config-disabled) |
+| 8 | Export tenant | `GET /api/v1/platform/tenants/{id}/export` | One-click Export | `TENANT_EXPORT_REQUESTED`/`COMPLETED` (tenant rows only) | `TenantOffboardingIT.exportIncludesDocumentFileContentsAndCompletionFlags` | **B (PADM-001 boundary breach)** |
+
+### 2.2 Plans, features, subscriptions, billing — `PlatformSubscriptionController` (`hasRole('PLATFORM_ADMIN')`)
+
+| # | Capability | Endpoint | UI | Audit | Tests | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 9 | List plans | `GET /api/v1/platform/subscription-plans` | Subscription Plans page | none | `PlatformGlobalFoundationIT` | C |
+| 10 | Get plan | `GET /api/v1/platform/subscription-plans/{id}` | Used implicitly | none | `PlatformGlobalFoundationIT` | C |
+| 11 | Create plan | `POST /api/v1/platform/subscription-plans` | Create plan modal | `PLATFORM_PLAN_CREATED` | `PlatformGlobalFoundationIT` | C (no frontend test) |
+| 12 | Update plan | `PUT /api/v1/platform/subscription-plans/{id}` | Save limits | `PLATFORM_PLAN_UPDATED` | `PlatformGlobalFoundationIT` | P (limits only; active/public toggle not in UI) |
+| 13 | List features | `GET /api/v1/platform/features` | Read only inside plans page | none | `PlatformGlobalFoundationIT` | P (no feature catalog screen) |
+| 14 | Create feature | `POST /api/v1/platform/features` | None | `PLATFORM_FEATURE_CREATED` | none | AO (PADM-010) |
+| 15 | Update feature | `PUT /api/v1/platform/features/{id}` | None | `PLATFORM_FEATURE_UPDATED` | none | AO |
+| 16 | Tenant subscription | `GET /api/v1/platform/tenants/{id}/subscription` | None | none | `PlatformGlobalFoundationIT` (tenant trial only) | AO |
+| 17 | Assign subscription | `POST /api/v1/platform/tenants/{id}/subscription` | None | `PLATFORM_SUBSCRIPTION_ASSIGNED` | none | **B (PADM-006 duplicate/unguarded path)** |
+| 18 | Change plan | `POST /api/v1/platform/tenants/{id}/subscription/change` | None (`changeTenantPlan` in `api.ts` unused) | `SUBSCRIPTION_PLAN_CHANGED` (tenant + platform) + history + notification | `SubscriptionPlanChangeIT` | AO (backend sound, no UI) |
+| 19 | Subscription history | `GET /api/v1/platform/tenants/{id}/subscription/history` | None | none | `SubscriptionPlanChangeIT` | AO |
+| 20 | Tenant usage | `GET /api/v1/platform/tenants/{id}/usage` | None | none | `PlatformGlobalFoundationIT` | AO |
+| 21 | Billing summary | `GET /api/v1/platform/dashboard/billing` | None | none | `PlatformGlobalFoundationIT.billingSummaryAggregatesEveryTenantAcrossRls` | AO (PADM-009; mixed-key distribution) |
+
+### 2.3 Global masters — `PlatformMasterDataController`
+
+Writes are `hasRole('PLATFORM_ADMIN')`. Reads are shared with tenant permissions (`ORG_PROFILE_READ`, `EMPLOYEE_READ`, `LEAVE_POLICY_READ`, `ATTENDANCE_POLICY_READ`, `ORG_EMPLOYMENT_TYPE_READ`). All share the Global Masters page (tabs/panels). **No write emits an audit event (PADM-020).**
+
+| # | Capability | Endpoint(s) | UI | Audit | Tests | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 22 | Countries read | `GET /api/v1/platform/countries` (q, page, size) | Countries tab | none | `PlatformGlobalFoundationIT` | C |
+| 23 | Country write | `POST /api/v1/platform/countries`, `PUT /api/v1/platform/countries/{id}` | Add/Edit country | none | `PlatformGlobalFoundationIT` | P (no audit, no deactivate) |
+| 24 | States read | `GET /api/v1/platform/states` | States tab | none | `PlatformGlobalFoundationIT` | C |
+| 25 | State write | `POST /api/v1/platform/states`, `PUT /api/v1/platform/states/{id}` | Add/Edit state | none | `PlatformGlobalFoundationIT` | P |
+| 26 | Cities read | `GET /api/v1/platform/cities` | Cities tab | none | `PlatformGlobalFoundationIT` | C |
+| 27 | City write | `POST /api/v1/platform/cities`, `PUT /api/v1/platform/cities/{id}` | Add/Edit city | none | `PlatformGlobalFoundationIT.cityEditIsVisibleToTenantsImmediately` | P |
+| 28 | Read-only reference lists | `GET /api/v1/platform/currencies`, `/timezones`, `/date-formats` | Read by tenant forms | none | `PlatformGlobalFoundationIT` (partial) | C |
+| 29 | Employment types | `GET`, `POST`, `PUT /api/v1/platform/employment-types` (`/{id}`) | Master tab | none | `PlatformGlobalFoundationIT` | P (no audit) |
+| 30 | Document categories | `GET`, `POST`, `PUT /api/v1/platform/document-categories` (`/{id}`) | Master tab | none | none dedicated | P |
+| 31 | Genders | `GET`, `POST`, `PUT /api/v1/platform/genders` (`/{id}`) | Master tab | none | none dedicated | P |
+| 32 | Marital statuses | `GET`, `POST`, `PUT /api/v1/platform/marital-statuses` (`/{id}`) | Master tab | none | none dedicated | P |
+| 33 | Leave categories | `GET`, `POST`, `PUT /api/v1/platform/leave-categories` (`/{id}`) | Master tab | none | none dedicated | P |
+| 34 | Punch types | `GET`, `POST`, `PUT /api/v1/platform/punch-types` (`/{id}`) | Master tab | none | none dedicated | P |
+| 35 | Attendance statuses | `GET /api/v1/platform/attendance-statuses` | Master tab (read only) | none | none dedicated | C (read only by design) |
+| 36 | Master broadcast | `POST /api/v1/platform/masters/{master}/broadcast` (`EMPLOYMENT_TYPES`/`LEAVE_TYPES`) | None | `PLATFORM_MASTER_BROADCAST` + per-tenant `TENANT_MASTERS_SEEDED` | none dedicated | AO (PADM-010) |
+
+### 2.4 Templates — `PlatformWorkflowController` (`hasRole('PLATFORM_ADMIN')`)
+
+| # | Capability | Endpoint(s) | UI | Audit | Tests | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 37 | List workflow templates | `GET /api/v1/platform/workflow-templates` | Workflow Templates page | none | none dedicated | C |
+| 38 | Create workflow template | `POST /api/v1/platform/workflow-templates` | New workflow modal (steps as raw JSON) | `PLATFORM_WORKFLOW_TEMPLATE_CREATED` | none dedicated | P (no preview/test send/variables) |
+| 39 | Update workflow template | `PUT /api/v1/platform/workflow-templates/{id}` | Edit modal | `PLATFORM_WORKFLOW_TEMPLATE_UPDATED` | none dedicated | P |
+| 40 | List notification templates | `GET /api/v1/platform/notification-templates` | Notification Templates page (search/filter/paging) | none | none dedicated | C |
+| 41 | Create notification template | `POST /api/v1/platform/notification-templates` | New template modal | `PLATFORM_NOTIFICATION_TEMPLATE_CREATED` | none dedicated | P |
+| 42 | Update notification template | `PUT /api/v1/platform/notification-templates/{id}` | Edit modal | `PLATFORM_NOTIFICATION_TEMPLATE_UPDATED` | none dedicated | P |
+
+### 2.5 Dashboard, audit, privacy, breach
+
+| # | Capability | Endpoint | UI | Audit | Tests | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 43 | Platform dashboard | `GET /api/v1/dashboard/platform` | `/dashboard` (PlatformDashboard) | none | `PlatformDashboard.test.tsx` | P (counts + 2 lists only) |
+| 44 | Platform audit events | `GET /api/v1/platform/audit/events` (only `from`, `to`, `page`, `size`) | Platform Audit page; Action/Entity inputs are displayed but ignored by API | none | `AuditAccessGuardIT`, `AuditLogPage.test.tsx` | P (PADM-019) |
+| 45 | Platform audit export | `GET /api/v1/platform/audit/events/export` | Export CSV | `AUDIT_EXPORTED` | `AuditAccessGuardIT` | C |
+| 46 | Platform privacy notices read | `GET /api/v1/platform/privacy/notices` | None | none | `PrivacyNoticeConsentIT` (API) | AO (PADM-010) |
+| 47 | Publish platform privacy notice | `POST /api/v1/platform/privacy/notices` | None | privacy audit action (service) | `PrivacyNoticeConsentIT` | AO |
+| 48 | Platform retention floors read | `GET /api/v1/platform/privacy/retention` | None | none | `DataRetentionIT` | AO |
+| 49 | Platform retention floors write | `PUT /api/v1/platform/privacy/retention` | None | `RETENTION_CONFIG_UPDATED` | `DataRetentionIT` | AO |
+| 50 | Platform breach list | `GET /api/v1/platform/privacy/breach-incidents` | Platform Breach Register page | none | `BreachRegisterPage.test.tsx` | P (PADM-017) |
+| 51 | Platform breach create | `POST /api/v1/platform/privacy/breach-incidents` | Breach form (no detected-at field) | `BREACH_INCIDENT_RECORDED` | `BreachRegisterIT` | P |
+| 52 | Platform breach get | `GET /api/v1/platform/privacy/breach-incidents/{id}` | None | none | `BreachRegisterIT` | AO |
+| 53 | Platform breach update | `PATCH /api/v1/platform/privacy/breach-incidents/{id}` | Status buttons | `BREACH_INCIDENT_UPDATED/_NOTIFIED/_CLOSED` | `BreachRegisterIT` | P |
+
+### 2.6 Platform use of auth, MFA, health and scheduler
+
+| # | Capability | Endpoint | UI | Notes | Tests | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| 54 | Platform login | `POST /api/v1/auth/login` | Login page | Returns access token only; no refresh cookie | `MfaLoginIT`, `AuthFlowIT` | P (PADM-002) |
+| 55 | MFA challenge | `POST /api/v1/auth/mfa/challenge` | Login page | Only reached when MFA already enabled | `MfaLoginIT` | C |
+| 56 | MFA enroll / verify / status / disable | `POST /api/v1/auth/mfa/enroll`, `/verify`, `/disable`; `GET /auth/mfa/status` | Platform Security page | Allowed for PLATFORM_ADMIN; optional | `MfaLoginIT`, `SecuritySettingsPage.test.tsx` | P (not enforced; PADM-005) |
+| 57 | MFA admin reset | `POST /api/v1/auth/mfa/admin-reset` | None | Requires tenant `TENANT_USER_MANAGE`; not available to platform admin | `MfaLoginIT` | M (PADM-003/004) |
+| 58 | Refresh | `POST /api/v1/auth/refresh` | API client interceptor | Platform admin has no refresh cookie → `401` | `AuthFlowIT` | B (PADM-002) |
+| 59 | Logout | `POST /api/v1/auth/logout` | Account menu | Clears cookie; platform has none; access token remains valid until expiry | `AuthFlowIT` | P |
+| 60 | Change password | `POST /api/v1/auth/change-password` | None for platform | Platform admin gets `403` | `AuthFlowIT` | B (PADM-003) |
+| 61 | Me | `GET /api/v1/auth/me` | Shell header | Works | `AuthFlowIT` | C |
+| 62 | Sessions list/revoke | `GET /api/v1/auth/sessions`, `DELETE /auth/sessions/{id}`, `POST /auth/sessions/revoke-all` | None | Platform admin gets `403` | `AuthFlowIT` | M (PADM-002/003) |
+| 63 | Health | `GET /api/v1/health` (public) | `/dashboard/health` | Returns status/service/disposable only | `HealthEndpointIT`, `Health.test.tsx` | P (PADM-021) |
+| 64 | Actuator health | `GET /actuator/health` (public, exposed health only) | Not used by platform UI | `show-details: when-authorized` | `HealthEndpointIT` | NV (not exercised) |
+| 65 | Scheduler jobs list/run | `GET /api/v1/scheduler/jobs`, `POST /api/v1/scheduler/jobs/{jobName}/run` | `/dashboard/operations` (tenant only) | Platform admin has no `SCHEDULER_JOB_RUN` and no tenant → `403`; no cross-tenant view | `ScheduledJobsHealthIT` (tenant) | AO for platform / M (PADM-021) |
+| 66 | Tenant-scoped export/subscription/usage | `POST /api/v1/tenant/export`, `GET /api/v1/tenant/subscription`, `GET /api/v1/tenant/usage` | Tenant settings pages | Platform admin `403` (verified) | `PlatformGlobalFoundationIT` | C (tenant plane) |
+
+### 2.7 Frontend routes and navigation reachable by PLATFORM_ADMIN
+
+| Route | Page | Guard | Menu entry | Status |
+| --- | --- | --- | --- | --- |
+| `/dashboard` | `PlatformDashboard` (DashboardRouter) | ProtectedRoute + route logic | Dashboard | P |
+| `/dashboard/platform/tenants` | `PlatformTenantsPage` (`routes/index.tsx:299`) | `RequireRole PLATFORM_ADMIN` | Platform → Tenants | P |
+| `/dashboard/platform/masters` | `GlobalMastersPage` (`:307`) | `RequireRole PLATFORM_ADMIN` | Platform → Global Masters | P |
+| `/dashboard/platform/plans` | `SubscriptionPlansPage` (`:315`) | `RequireRole PLATFORM_ADMIN` | Platform → Subscription Plans | P |
+| `/dashboard/platform/notifications` | `NotificationTemplatesPage` (`:323`) | `RequireRole PLATFORM_ADMIN` | Platform → Notification Templates | P |
+| `/dashboard/platform/workflows` | `WorkflowTemplatesPage` (`:331`) | `RequireRole PLATFORM_ADMIN` | Platform → Workflow Templates | P |
+| `/dashboard/platform/breach-incidents` | `PlatformBreachRegisterPage` (`:440`) | `RequireRole PLATFORM_ADMIN` | Platform → Breach Register | P |
+| `/dashboard/platform/audit` | `PlatformAuditPage` (`:448`) | `RequireRole PLATFORM_ADMIN` | Platform → Platform Audit | P |
+| `/dashboard/health` | `HealthPage` (`:291`) | `RequireRole PLATFORM_ADMIN` | Platform → System Health (outside `/dashboard/platform/`) | P (PADM-022) |
+| `/dashboard/settings/security` | `SecuritySettingsPage` (`:355`) | `RequireSecurityAccess` (MFA_MANAGE or PLATFORM_ADMIN) | Platform → Platform Security (outside `/dashboard/platform/`; duplicates Settings item) | P (PADM-022) |
+
+All other dashboard routes require tenant permissions (`RequirePermission`/`RequireAnyPermission`/`RequireTenantUser`) or a non-platform role; a PLATFORM_ADMIN holds no permissions, so direct URLs render AccessDenied. No `/dashboard/platform` index route exists.
+
+Not present (MISSING): platform settings, tenant detail/360, billing, feature catalog, privacy notices/retention, announcements/support, cross-tenant operations, operator team.
+
+---
+
+## 3. Test results
+
+### 3.1 Environment and seed data
+
+- Disposable PostgreSQL 17 container `vrevium-hris-padm-postgres` on `127.0.0.1:5439` (separate cluster; the persistent dev DB on 5432 was not used for writes).
+- Backend jar from HEAD on `127.0.0.1:8081`; `/api/v1/health` returned `{"status":"UP","service":"vrevium-hris","disposable":"true"}`.
+- Frontend Vite dev server on `127.0.0.1:5174` with `VITE_API_BASE_URL=http://127.0.0.1:8081/api/v1`.
+- Seeded via public API on the disposable stack:
+  - **Padm Alpha** on **FREE** plan (1 employee / 25 limit), later offboard-scheduled (→ SUSPENDED).
+  - **Padm Beta** on **STARTER** plan, suspended via `PATCH .../status`.
+  - **Padm Gamma** on custom plan **AUDITTINY** (`MAX_EMPLOYEES=2`, `MAX_BRANCHES=1`), with 2 employees → **2/2 at plan limit** (`remaining: 0`).
+  - Throwaway plans `AUDITTINY` (limit 2) and `AUDITONE` (limit 1) created through the platform API to test downgrade guard.
+- A fourth disposable tenant (Padm RoleCheck) was used for cross-role write checks.
+- Rate limiter disabled on the disposable stack (`RATE_LIMIT_ENABLED=false`), scheduler disabled, demo seed disabled.
+
+### 3.2 Authorization by endpoint and role
+
+Raw results are in `tmp/padm-probe-console.log` and `tmp/padm-probe2-console.log`.
+
+| Caller | Test | Result |
+| --- | --- | --- |
+| Anonymous | 12 sampled platform endpoints (tenants, status, offboard, export, plans, features) | All `401` |
+| Tenant admin | `GET /platform/tenants`, status-history, offboarding, export, subscription, history, usage, billing, audit list/export, workflow/notification templates, broadcast, privacy notices/retention/breach | `403` |
+| Tenant admin | Valid-body writes: `PATCH .../status`, `POST /platform/features`, `POST /platform/countries`, `POST /platform/subscription-plans` | `403 FORBIDDEN` |
+| Tenant admin | Shared global-master reads: `GET /platform/countries`, `/states`, `/employment-types` | `200` (by design per controller `@PreAuthorize` "PLATFORM_ADMIN or tenant read permission") |
+| Tenant admin | Malformed/empty body on `PATCH .../status`, `POST .../offboard`, `POST /platform/...` writes, `PUT /platform/privacy/retention` | `400`/`400 MALFORMED_REQUEST` instead of `403` (validation runs before method security; no write occurs — PADM-024) |
+| PLATFORM_ADMIN | Tenant endpoints: `GET /dashboard/admin`, `/employees`, `/leave/requests`, `/tenant/subscription`, `/audit/events`, `/search`, `/scheduler/jobs`, `POST /employees`, `POST /attendance/check-in` | `403 FORBIDDEN` (no data returned) |
+| PLATFORM_ADMIN | `POST /leave/requests` (empty body), `GET /attendance/records` (missing required params), `GET /tenant/profile`, `/tenant/settings` | `400 VALIDATION_ERROR` / `400 TYPE_MISMATCH` / `404 NOT_FOUND`; no data returned |
+| PLATFORM_ADMIN | `GET /platform/tenants/{id}/export` | `200 application/json` containing `employees` (firstName, lastName, officialEmail, personalEmail, contactNumber, dateOfJoining, …), attendance, leaveRequests, documents, documentFiles (base64), reportSchedules, subscriptions — **leak confirmed (PADM-001)** |
+| PLATFORM_ADMIN | `GET /platform/audit/events?...&action=NO_SUCH_ACTION&entityType=NO_SUCH_ENTITY` | `totalElements` unchanged (21 vs 21) — filters silently ignored (PADM-019). Tenant `/audit/events?action=NO_SUCH_ACTION` correctly returned 0 vs 4 |
+| Suspended tenant | Login | `401 INVALID_CREDENTIALS`; an access token issued before suspension returned `401` on `/dashboard/admin` |
+| Platform admin | Login response | `roles: ["PLATFORM_ADMIN"]`, 0 `Set-Cookie` headers; `POST /auth/refresh` → `401`; `POST /auth/change-password` → `403`; `GET /auth/sessions` → `403`; `POST /auth/sessions/revoke-all` → `403` |
+| Platform admin | Browser reload after login | Full-page reload to `/dashboard` rendered the login screen (token lost) |
+
+Platform export response size was 2,016 bytes for a 1-employee tenant (Alpha). Tenant-admin own export (`POST /tenant/export`) returned 2,377 bytes.
+
+### 3.3 Data correctness (disposable DB vs SQL)
+
+| Check | API result | SQL result | Verdict |
+| --- | --- | --- | --- |
+| Tenant counts before offboard | total 3, active 1, suspended 2, inactive 0 | `status=1:1`, `status=2:2` | Match |
+| Billing summary (at check time, before Alpha offboard) | `tenantCount:2`, `activeCount:2`, `trialCount:0`, `pastDueCount:0`, `mrr:1`, `distribution:{ACTIVE:2, FREE:1, AUDITONE:1}` | Active tenants: Alpha (FREE, 0) + Gamma (AUDITONE, 1); Beta suspended (STARTER, 1499) excluded | MRR and active count reconcile; `distribution` mixes status and plan-code keys, and suspended tenants are silently excluded from `tenantCount` while the dashboard counts all tenants (design gap, see PADM-008/PADM-021) |
+| Usage for Gamma after 2nd employee | MAX_EMPLOYEES current 2, limit 2, remaining 0 | 2 active employees | Match; `MAX_EMPLOYEES` enforced on `POST /employees` (`EmployeeService.java:237` → `TenantSubscriptionService.requireCapacity`) |
+| Downgrade guard | `/subscription/change` to limit 1 → `409 PLAN_DOWNGRADE_BLOCKED`; `/subscription` to same limit-1 plan → `200`, subscription history count `0` | Tenant now over limit (2 employees on limit 1) | **Divergence confirmed (PADM-006)** |
+| Platform audit rows | 15 rows after seed probe (actions listed in `tmp/padm-probe-console.log`) | `audit_events WHERE tenant_id IS NULL` grouped by action matched the same set | Match |
+| Status history | Suspend+offboard+reactivate+reactivate wrote `null→1`, `1→2`, `2→1`, `1→1` | — | Re-activating an active tenant creates a redundant 1→1 history row (PADM-011) |
+
+### 3.4 Gate results (run on this working tree)
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Frontend unit tests | `cd frontend && npm test` | **PASS** — 89 test files, 368 tests passed, exit 0 (`tmp/padm-fe-test.log`) |
+| Frontend typecheck | `npx tsc -b` | **PASS**, exit 0 (`tmp/padm-tsc.log`) |
+| Frontend lint | `npm run lint` | **PASS**, exit 0 (`tmp/padm-lint.log`) |
+| Frontend build | `npm run build` | **PASS**, exit 0 (`tmp/padm-build.log`) |
+| Backend focused ITs | `mvn -Dtest='PlatformGlobalFoundationIT,SubscriptionPlanChangeIT,TenantSuspendIT,TenantOffboardingIT,BreachRegisterIT,AuditAccessGuardIT,MfaLoginIT,HealthEndpointIT' test` | **PASS** — 31 tests, 0 failures (`tmp/padm-backend-tests.log`, surefire reports) |
+| Full `mvn test` | not run | **NOT VERIFIED** (time; focused suite covered all platform IT classes) |
+| OpenAPI contract | `scripts/check-openapi-contract.sh` not run | **NOT VERIFIED** |
+| Playwright clean-volume suite / axe gate | not run through config | **NOT VERIFIED**; README §22 `npm run test:e2e` script is missing from `frontend/package.json`. A manual Playwright + axe probe was run against the disposable stack (below) |
+| Manual axe (serious/critical) on platform routes at 1440 px | custom probe | No violations on dashboard, tenants, masters, plans, notifications, workflows, breach, platform audit, security. **Health: `color-contrast` (serious) on "System is healthy" text** (`tmp/padm-ui-console.log`, `tmp/padm-shots/clean-health.png`) |
+| Responsive overflow (360/768 px) | custom probe | `scrollWidth == clientWidth` at 360 and 768 on dashboard and tenants; tenants table scrolls horizontally inside its card at 360 px (`tmp/padm-shots/tenants-360.png`) |
+
+The repository's accessibility gate (`frontend/e2e/accessibility.spec.ts`) lists only `/dashboard`, `/dashboard/employees*`, `/dashboard/leave/my`, `/dashboard/audit-log`, `/dashboard/notifications`, `/dashboard/my-profile` — **no `/dashboard/platform/*` route is covered**, and it logs in as the demo tenant admin, not PLATFORM_ADMIN. Confirmed gap.
+
+Platform features without dedicated tests: Global Masters UI (`GlobalMastersPage`), Subscription Plans UI, Notification Templates UI, Workflow Templates UI, feature CRUD API, master broadcast API, platform privacy notice/retention APIs/UI, platform audit filter behaviour, platform reload/refresh behaviour, tenant export boundary.
+
+### 3.5 Seed lead verdicts (from the audit brief)
+
+| Lead | Verdict | Evidence |
+| --- | --- | --- |
+| Billing summary API with no UI | **CONFIRMED** | `PlatformSubscriptionController.java:136`, no frontend caller (`grep` of `frontend/src`), no route |
+| Tenant subscription/usage/plan change/history API with no UI | **CONFIRMED** | Controller endpoints 16–20; `changeTenantPlan` defined in `frontend/src/modules/platform/api.ts:251` but unused |
+| Offboarding status/archive/purge API with no UI | **CONFIRMED** | Controller 5–7; Tenants page only calls `offboard` (schedule), no list/archive/purge controls |
+| Master broadcast API with no UI | **CONFIRMED** | `PlatformMasterBroadcastController`, no frontend reference |
+| Feature catalog create/edit with no UI | **CONFIRMED** | `POST/PUT /platform/features`, plans page only reads features |
+| Two subscription writes duplicate/diverging rules (downgrade guard) | **CONFIRMED** | `PlatformSubscriptionService.assignSubscription` (line 239) vs `changeTenantPlan` (line 282, guard at 315); live probe: change `409`, assign `200`, history 0 |
+| Platform privacy notices and retention floors API only | **CONFIRMED** | `PlatformPrivacyController`, `RetentionController:49-63`, no frontend callers/routes |
+| Dashboard shows tenant counts and two tenant lists only | **CONFIRMED** | Screenshot `tmp/padm-shots/dashboard-after-wait.png`, `PlatformDashboard.tsx` |
+| Tenants list shows History/Export/Offboard/Suspend, no search/filter/detail/plan/usage/onboarding | **CONFIRMED** (pagination exists) | Screenshot `clean-tenants.png`; `PlatformTenantsPage.tsx` has only Tenant/Email/Status/Created/Actions columns; `pagination` prop at line 283; no table search/filter |
+| Pagination with 100+ tenants | **PARTIAL / NOT VERIFIED at 100+** | Code paginates server-side (10/page, cap 100) and `DataTable` renders pagination; seed had 3–4 tenants. `?tenant=slug` drill-down fetches only page 0 size 100 (`PlatformTenantsPage.tsx:53-62`), so a tenant outside the first 100 cannot be found by that path (PADM-012) |
+| Demo tenant shows `25-12-2026` on dashboard and `12/26/2026` in registry | **CONFIRMED** | Dashboard uses `formatLeaveDate` → `26-12-2026`; registry uses `new Date(...).toLocaleDateString()` → `12/26/2026` (screenshots; `PlatformTenantsPage.tsx:191`) |
+| Dates `MM/DD/YYYY` on Tenants and Audit vs PRD `DD-MM-YYYY` | **CONFIRMED** | `tmp/padm-ui-console.log` (Tenants `12/26/2026`; Platform audit `12/26/2026, 8:40:46 PM`) |
+| Header search says "Search employees..." for user who must not see employees | **CONFIRMED** | `DashboardLayout.tsx:1139`; placeholder observed "Search employees, modules, actions..."; `GET /search?q=a` as platform admin → `403` |
+| Search icon misaligned on Notification and Workflow Templates | **CONFIRMED** | Screenshot `clean-notifications.png`; Playwright: input top 194 h 38, icon top 218 (should be ~205) |
+| Workflow page mentions attendance regularization but only leave templates appear; check engine | **CONFIRMED GAP** | DB has only `LEAVE_REQUEST` templates (2); `LeaveWorkflowService` is the only consumer of `sys_workflow_templates`; no attendance-regularization engine reads it — the `ATTENDANCE_REGULARIZATION` option is inert (PADM-016) |
+| Breach form says deadlines use detected time but has no such field; missing affected-tenant field, lifecycle actions, layout | **CONFIRMED** | Screenshot `clean-breach.png`; form labels only Title/Description/Category/Severity; API accepts `detectedAt` but the page never sends it; `BreachDtos` has no affected-tenant field; "Record notification" sets both board and affected flags true; no root-cause/remediation inputs |
+| Audit shows raw UUIDs and truncated JSON, no visible actor or tenant filter | **CONFIRMED** | Screenshot `clean-platform-audit.png`; Entity column shows raw UUID, Metadata clipped; Actor column exists but no actor/tenant filter; API ignores action/entity filters |
+| Health shows only status and service name | **CONFIRMED** | Screenshot `clean-health.png`; `HealthPage.tsx:86-91`; no h1 on page |
+| Health and Security outside `/dashboard/platform/`; on Security the Platform menu collapses and loses active item | **CONFIRMED** | Routes at `routes/index.tsx:291,355`; screenshot `clean-security.png` shows Platform group collapsed (`aria-expanded="false"`) and no active item; root cause `groupKeyForPath` (`DashboardLayout.tsx:743`) picks the hidden Settings group for the shared `/dashboard/settings/security` href |
+| MFA is optional and was not enabled | **CONFIRMED** | Login without MFA succeeded; `AuthService.java:983` only challenges when already enabled; Security page shows "Not enabled" |
+| No refresh token for platform admins: re-login every 15 minutes; check reload and unsaved work | **CONFIRMED** | `AuthService.java:1020-1025`; login 0 cookies; `/auth/refresh` 401; reload returns to login; access TTL `access-ttl-minutes: 15` (`application.yml`) |
+| Platform admins get 403 on change-password; password re-synced from env on startup; check reset/rotation/lockout recovery | **CONFIRMED** | `AuthService.java:489-491`; `PlatformAdminPasswordBootstrap.java:48-72`; unlock endpoint requires tenant `EMPLOYEE_PROVISION_USER` (`AuthController.java:222`) |
+| Only one platform operator account can exist | **CONFIRMED** | `sys_platform_users` has 1 row; `PlatformUserRepository.findFirstByOrderByCreatedAtAsc`; bootstrap updates only that row; no platform-user API/UI |
+| PRD §4.4 "manage basic platform configuration" / DESIGN_SYSTEM "Platform Settings" has no screen | **CONFIRMED** | No UI route; `sys_app_settings` only read by `PlatformDefaultsService`; no write endpoint |
+
+---
+
+## 4. Findings
+
+Every finding is unique and referenced by ID elsewhere. Effort: S ≤ 1 day, M 2–5 days, L > 5 days.
+
+### PADM-001 — Platform tenant export exposes employee, attendance, leave and document personal data
+
+- **Tier / Severity / Confidence:** T1 / **P0** / CONFIRMED
+- **Evidence:** `GET /api/v1/platform/tenants/{id}/export` returned `200 application/json` with sections `organizationProfile, employees, branches, departments, attendance, leaveRequests, documents, documentFiles, reportSchedules, subscriptions`; employee objects contained `firstName, lastName, officialEmail, personalEmail, contactNumber, dateOfJoining, employmentStatus, …` (`tmp/padm-probe-console.log`). Code: `PlatformOffboardingService.java:240-248` (`exportTenant`) calls `buildExportPayload` at `:290`, which reads `vrmhr_emp.emp_employees` (`:327`), `vrmhr_att.att_records` (`:347`), `vrmhr_lev.lev_leave_requests` (`:355`), `vrmhr_emp.emp_employee_documents` (`:363`) and base64 document contents. The same payload is used for archive. The tenancy admin UI exposes it as a one-click **Export** button (`PlatformTenantsPage.tsx:202-208`, no confirmation). `TenantOffboardingIT.exportIncludesDocumentFileContentsAndCompletionFlags` asserts the leak.
+- **Current:** PLATFORM_ADMIN can download customer HR data for any tenant without consent, time limit, scoped purpose or tenant-visible access record. This contradicts README §4.4 ("platform administrators must not automatically receive access to tenant employee records") and the audit's fixed boundary (D-24/D-52). `docs/OPERATIONS.md:134` documents the behaviour, so docs and PRD disagree.
+- **Expected:** Platform admin has no automatic read access to employee/attendance/leave/document records. Offboarding export is either performed by the tenant (self-service `POST /tenant/export`) or is a metadata-only manifest (schema version, row counts, checksums, file list without personal fields). Any support access to content is a separate, owner-approved, tenant-consented, time-limited, least-privilege flow with audit visible to the tenant.
+- **Impact:** Direct personal-data exposure (DPDP purpose limitation / minimisation; breach of stated platform boundary); a compromised or rogue operator can exfiltrate every tenant's HR data. Legal and customer-trust exposure.
+- **Recommendation:** Remove the human-readable HR content from platform export immediately. Replace with a metadata-only offboarding manifest, move data export to tenant-initiated self-service (and, if required, a tenant-approved export job), remove the Export button from Tenants until the replacement exists, update tests (`TenantOffboardingIT`), and update `OPERATIONS.md`.
+- **Acceptance criteria:** (1) `GET /platform/tenants/{id}/export` no longer returns employee names, personal/official emails, phone numbers, attendance rows, leave rows, document files or document URLs; (2) platform archive contains only metadata, counts, checksums and tenant-owned export file reference; (3) `PlatformTenantsPage` has no employee-data export action; (4) automated test asserts the response contains no personal fields and includes counts only; (5) a platform admin calling the new endpoint cannot read any employee content; (6) tenant self-service `POST /tenant/export` still exports the tenant's own data.
+- **Effort:** M
+
+### PADM-002 — Platform admin session is lost on every reload; no refresh or session management
+
+- **Tier / Severity / Confidence:** T1 / **P1** / CONFIRMED
+- **Evidence:** Platform login response carries `accessToken` only (0 `Set-Cookie`; `AuthService.java:1020-1025`); `POST /auth/refresh` → `401`; access TTL 15 min (`application.yml: `access-ttl-minutes: 15`). Playwright: after login to `/dashboard`, a full reload rendered the login form (`tmp/padm-ui-console.log` first run, every route showed "Sign in to your workspace"). `GET /auth/sessions` → `403` (`AuthService.java:551`).
+- **Current:** Any browser refresh, new tab, or 15-minute token expiry signs the operator out; unsaved edits on plans/masters/templates are lost; no session list or remote revoke; logout only clears a cookie that platform admins never receive.
+- **Expected:** Refresh-token rotation with HttpOnly/Secure cookie or equivalent secure session for platform admins; silent refresh on reload; idle/absolute timeouts; "sign out everywhere" and session list; explicit warning before expiry for long forms.
+- **Impact:** Blocks day-to-day operation; encourages insecure workarounds (long copied tokens, shared credentials); worsens after mandatory MFA.
+- **Recommendation:** Add a platform refresh-token family (e.g., `platform_user_id` + nullable tenant on a dedicated table or platform flag in the existing token table with RLS), wire the frontend refresh interceptor, expose session list/revoke for platform users, and audit refresh/logout.
+- **Acceptance criteria:** (1) Login sets an HttpOnly SameSite cookie (Secure in prod) for PLATFORM_ADMIN; (2) `POST /auth/refresh` rotates it and returns a fresh access token; (3) a browser reload keeps the operator signed in until idle/absolute expiry; (4) `GET /auth/sessions` lists platform sessions; revoking ends the session; (5) logout/revoke revokes the refresh family; (6) access token still uses short TTL; (7) automated tests cover login→refresh→reload→logout.
+- **Effort:** M
+
+### PADM-003 — Platform password cannot be changed in-app; credential is environment-controlled and lockout recovery is env-only
+
+- **Tier / Severity / Confidence:** T1 / **P1** / CONFIRMED
+- **Evidence:** `POST /auth/change-password` as platform admin → `403 FORBIDDEN` ("Only tenant users can change their password while signed in", `AuthService.java:489-491`). `PlatformAdminPasswordBootstrap.java:48-72` overwrites email and BCrypt hash from `APP_PLATFORM_ADMIN_EMAIL`/`APP_PLATFORM_ADMIN_PASSWORD` on every startup. `POST /auth/unlock` requires `EMPLOYEE_PROVISION_USER` (`AuthController.java:222`); `POST /auth/mfa/admin-reset` requires tenant `TENANT_USER_MANAGE` (`AuthController.java:125-127`) — neither can be held by a platform admin.
+- **Current:** Rotation requires an infrastructure change + restart; any in-app change would be overwritten on restart; a locked-out or MFA-lost operator needs environment change + restart; no recovery codes workflow at platform level beyond self-service disable (which also needs a code).
+- **Expected:** Platform admin can change own password (current password + policy, revoke all sessions, audit + notice), rotate credentials without relying on restart-only sync; documented break-glass recovery (secondary operator with reset permission, or DB/env procedure with audit); environment bootstrap remains for first start only or only when no credential is set.
+- **Impact:** Weak operational security hygiene; a leaked environment secret persists until deploy; lockout can cause operational outage.
+- **Recommendation:** Implement platform self-service password change and operator-admin reset (with PADM-004 roles), make env bootstrap seed-only (first run / explicit force flag) and log every reset/change event; document break-glass and test it.
+- **Acceptance criteria:** (1) Platform admin changes own password (`204`), old password rejected, all other refresh families revoked, `AUTH_PASSWORD_CHANGED` recorded; (2) restart does not overwrite a changed password unless an explicit force-rotation env flag is set (or documented and audited); (3) a second authorised operator can reset an operator's password/MFA/unlock; (4) lockout recovery steps are documented and exercised in a test.
+- **Effort:** M
+
+### PADM-004 — Only one platform operator account; no invite, disable, roles or least privilege
+
+- **Tier / Severity / Confidence:** T2 / **P2** / CONFIRMED
+- **Evidence:** `sys_platform_users` has 1 row in the disposable DB (`SELECT count(*)` → 1); `PlatformUserRepository.java` has `findFirstByOrderByCreatedAtAsc`, `findByEmailIgnoreCase` only; no controller/UI for platform users; `PlatformAdminPasswordBootstrap` always updates the earliest row. No role claim except `PLATFORM_ADMIN` (`AuthService.java:282,1002`).
+- **Current:** One shared operator identity; every operator gets all powers (plans, export, purge, breach, templates); no invite, deactivate, offboarding, per-person audit attribution beyond the single email row; no read-only or billing-only roles.
+- **Expected:** Multiple named operators with invite/disable/reset, least-privilege roles (e.g. Owner, Billing, Support-read-only, Compliance, Auditor) and per-operator audit. Platform team is expected before selling to paying customers (T2); support-read-only/billing roles reduce PADM-001-type risk.
+- **Impact:** No separation of duties, shared credentials, ineffective offboarding, weak audit attribution; risk of one person having hidden data-access capability.
+- **Recommendation:** Add platform team management (invite email, activation, disable, role assignment, MFA reset, session revoke), role checks on platform endpoints (`hasAnyRole`), four roles minimum, and self-lockout protection (cannot disable last Owner).
+- **Acceptance criteria:** (1) Owner can invite/disable operators and assign roles; (2) disabled operator cannot log in and sessions are revoked; (3) each role is enforced server-side on every platform endpoint; (4) audit shows operator ID/email; (5) last active Owner cannot be removed; (6) invite/disable/reset are audited and tested.
+- **Effort:** L
+
+### PADM-005 — MFA is optional for PLATFORM_ADMIN and there is no step-up or IP control
+
+- **Tier / Severity / Confidence:** T1 / **P1** / CONFIRMED
+- **Evidence:** Login as platform admin succeeded with password only; `AuthService.java:983` challenges only if `mfaService.isMfaEnabled(...)` is already true. Security page shows "Not enabled" (`tmp/padm-shots/clean-security.png`); `SecuritySettingsPage.tsx` allows enroll/disable; no step-up check in `PlatformTenantController`, `PlatformOffboardingService`, `PlatformSubscriptionService` or breach endpoints; no IP allowlist concept in platform security.
+- **Current:** Highest-privilege operator can use single-factor login indefinitely; destructive actions (suspend, plan change, offboard, purge, broadcast) execute on the same session without re-authentication; no IP restriction option.
+- **Expected:** Mandatory MFA enrollment for PLATFORM_ADMIN (enforce at login or first privileged action), recovery-code/break-glass procedure, step-up (re-authenticate/TOTP) for destructive actions (purge, archive, offboard, plan change, broadcast), optional IP allowlist for the platform console, alerts on new operator login.
+- **Impact:** Credential phishing/theft yields full SaaS control; destructive action CSRF/session-hijack risk.
+- **Recommendation:** Make MFA mandatory for platform roles (block privileged API calls with `mfaRequired` guidance), add step-up token for destructive endpoints, add optional IP allowlist config, audit every step-up success/failure.
+- **Acceptance criteria:** (1) A PLATFORM_ADMIN without confirmed MFA cannot obtain a usable session (or is routed to enrollment before any platform API); (2) disabling MFA requires current TOTP/recovery code and step-up; (3) purge/archive/offboard/plan change/broadcast require a valid step-up assertion (< 5 min); (4) IP allowlist config can restrict the console; (5) tests cover blocked first login, enrollment, step-up failure/success, recovery.
+- **Effort:** M
+
+### PADM-006 — Two subscription write paths diverge: assign bypasses downgrade guard, history and inactive-plan check
+
+- **Tier / Severity / Confidence:** T2 / **P1** / CONFIRMED
+- **Evidence:** `PlatformSubscriptionService.assignSubscription` (`:239-280`) vs `changeTenantPlan` (`:282-360`). Live probe: Gamma at 2/2 usage, `/subscription/change` to limit-1 plan → `409 PLAN_DOWNGRADE_BLOCKED`; `/subscription` with the same limit-1 plan → `200` plan `AUDITONE`, and `GET .../subscription/history` remained `0`. `assignSubscription` looks up the plan with `findByCodeAndIsDeletedFalse` (no `isActive` check), accepts any status string, arbitrary period days/start, and writes no `tenant_subscription_history` row. `changeTenantPlan` checks active plan, unchanged plan, downgrade usage, writes history and sends notification.
+- **Current:** Two APIs with different rules; the UI has neither; a scripted/API caller can put a tenant over plan limits, assign an inactive plan, set an arbitrary status/period, and leave no subscription history.
+- **Expected:** One subscription lifecycle service with consistent validation (active plan, downgrade guard including branches and other limited features, status allow-list, period validation, history row, audit, notification) used by both assignment and change; unique/idempotent semantics; deprecate or restrict the legacy path.
+- **Impact:** Entitlement/billing integrity risk and audit/history gaps; two clients can reach contradictory states.
+- **Recommendation:** Consolidate on `changeTenantPlan` semantics; make `POST /subscription` create-only (reject when a live subscription exists) or delegate to the same guarded method; validate status enum and period; always write history.
+- **Acceptance criteria:** (1) Both write endpoints reject downgrade when live usage exceeds any target limit with `409 PLAN_DOWNGRADE_BLOCKED`; (2) inactive/unknown plans are rejected on both; (3) every successful write creates exactly one history row and one platform audit event; (4) status is restricted to documented enum values; (5) tests cover create, guard, history and inactive plan on both paths.
+- **Effort:** S–M
+
+### PADM-007 — No Platform Settings screen or API despite PRD §4.4
+
+- **Tier / Severity / Confidence:** T1 / **P1** / CONFIRMED
+- **Evidence:** No route or component for platform settings (`frontend/src/routes/index.tsx`, `DashboardLayout.tsx:629-694`); `sys_app_settings` is only read by `PlatformDefaultsService.java:65-80`; no controller writes it (code search returned only the reader and migration seeds V4/V40). README §4.4 lists "Manage basic platform configuration"; `docs/DESIGN_SYSTEM.md:404` lists "Platform Settings".
+- **Current:** Defaults for new tenants (country IN, timezone Asia/Kolkata, date format DD-MM-YYYY, currency INR, week start, financial year month, working days, default plan, trial days) come only from DB migration seeds. No UI/API to change them, no branding, sender identity, registration on/off, maintenance mode, or notification sender settings.
+- **Expected:** A Platform Settings screen backed by an audited API for safe global settings: registration open/closed, new-tenant defaults, support/sender identity, branding (platform console), default plan/trial, maintenance banner/mode, with validation and audit before/after. Secrets (SMTP credentials, JWT) stay environment-only and read-only masked status.
+- **Impact:** Every product/default change needs a migration or DB edit; blocks operating the SaaS (PRD requirement); operational risk during maintenance/registration incidents.
+- **Recommendation:** Add platform settings domain (`GET/PUT /api/v1/platform/settings` with allow-listed keys, typed validation, audit of before/after), UI page in Platform group, and tests. Keep secrets env-only.
+- **Acceptance criteria:** (1) Platform admin can view and update allow-listed settings from UI; (2) validation rejects malformed values; (3) changes affect new tenant provisioning and are audited with before/after; (4) secrets are never returned; (5) non-platform roles get `403`; (6) tests cover read, update, validation, audit, role denial.
+- **Effort:** M
+
+### PADM-008 — Operator dashboard lacks operational signals
+
+- **Tier / Severity / Confidence:** T2 / **P2** / CONFIRMED
+- **Evidence:** Screenshot `tmp/padm-shots/dashboard-after-wait.png`: 4 counters (Total/Active/Suspended/Inactive) and lists "Recently created tenants" (limit 5) and "Suspended tenants" (limit 5). `PlatformDashboardService.java:37-66`. Billing summary (`/platform/dashboard/billing`) is not shown; no trials expiring, past due, near-limit, failed jobs, open incidents or action items. `billingSummary` excludes suspended tenants from `tenantCount` (`:475-535`) and its `distribution` map mixes status keys and plan codes (`:510-511`).
+- **Current:** Operator cannot answer "what needs action today?" from the dashboard; counts do not distinguish trials from paid; suspended tenants are excluded from billing summary entirely.
+- **Expected:** Dashboard showing total/active/trial/past-due, trials expiring soon, plan limits near breach (>80%), failed/skipped jobs in last 24 h, open breach incidents, onboarding/incomplete tenants, recent platform errors, and a prioritised "Actions needed" list; counts reconcile with SQL and with billing summary; distribution separated into `byStatus` and `byPlan`.
+- **Impact:** Slow detection of revenue risk, limit breaches and failed operations; operator relies on ad-hoc SQL.
+- **Recommendation:** Extend `/dashboard/platform` (or a summary endpoint) with trials expiring, past-due, near-limit (top N), failed jobs, open incidents; add cards/lists and links to detail; separate billing `byStatus`/`byPlan`; add SQL-backed tests.
+- **Acceptance criteria:** (1) Dashboard shows trial/active/past-due counts, trials expiring within 7 days, near-limit tenants, failed jobs, open incidents; (2) each count has a defined SQL and test; (3) billing summary keys are separated and suspended tenants are explicitly reported; (4) links navigate to pre-filtered lists.
+- **Effort:** M
+
+### PADM-009 — Subscription, usage, billing and offboarding administration APIs have no UI
+
+- **Tier / Severity / Confidence:** T2 / **P1** / CONFIRMED
+- **Evidence:** Endpoints 5–7, 16–21 listed in §2; no frontend caller for `/platform/dashboard/billing`, `/platform/tenants/{id}/usage`, `/platform/tenants/{id}/subscription`, `/history`, `/offboarding` list/archive/purge (`grep` of `frontend/src`); `changeTenantPlan` exists in `platform/api.ts:251` but is unused. Offboard UI sends a fixed reason and 30 days (`PlatformTenantsPage.tsx:112`).
+- **Current:** Operator must use curl/Postman to see a tenant's plan or usage, change plans, view history, see billing summary, or archive/purge an offboarding. Offboard in UI cannot set reason/grace days.
+- **Expected:** Tenant 360 "Commercial" panel (plan, status, trial end, usage bars, plan change with reason and downgrade feedback, history), Offboarding panel (status, schedule with reason/grace days, archive when due, purge when enabled with strong confirmation/step-up), and a Billing overview screen.
+- **Impact:** Core SaaS operation is not deliverable by non-technical operators; errors and missed downgrade checks.
+- **Recommendation:** Wire existing APIs into Tenant detail and Billing screens after PADM-006 and PADM-001 are fixed; add confirmations/reasons (PADM-011); add component tests.
+- **Acceptance criteria:** (1) Billing overview displays summary (counts, MRR, by-status/by-plan) matching API; (2) Tenant detail shows plan, status, trial days, usage with limits and remaining; (3) Plan change dialog requires target plan + reason, shows downgrade errors, refreshes usage and history; (4) Offboarding panel lists requests and offers archive/purge with confirmation/step-up; (5) every action is keyboard accessible and covered by component tests.
+- **Effort:** M
+
+### PADM-010 — Feature catalog, master broadcast, platform privacy notices and retention floors have no UI
+
+- **Tier / Severity / Confidence:** T2 / **P2** / CONFIRMED
+- **Evidence:** Endpoints 14–15 (`/platform/features` writes), 36 (broadcast), 46–49 (`/platform/privacy/notices`, `/platform/privacy/retention`) have no route or control in `frontend/src`; `SubscriptionPlansPage` only reads features. `GlobalMastersPage` has no broadcast button; `api.ts` has no broadcast function.
+- **Current:** Feature catalog can only be changed via API; after editing a master there is no way to push seeds to existing tenants; platform privacy notice version and retention minimum ("floors") can only be set via API; platform admin cannot view platform notice history or retention floors in UI.
+- **Expected:** Configuration → Features page (list/create/edit/disable with limit semantics); Global Masters "Broadcast to tenants" action with preview, confirmation, per-tenant results; Compliance → Privacy Notices (versioned publish, view effective/tenant overrides) and Retention Floors (with dry-run/last run); all actions audited and gated.
+- **Impact:** PRD/data-protection configuration is effectively engineering-only; operators cannot safely change global defaults or publish notices.
+- **Recommendation:** Wire existing endpoints into screens; add broadcast result dialog and confirmation; add tests.
+- **Acceptance criteria:** (1) Feature CRUD available in UI with validation; (2) broadcast shows scanned/updated/inserted/failures and requires confirmation; (3) platform notice publish and retention floor edit available with audit and validation; (4) role guards and 403 handling verified by component/API tests.
+- **Effort:** M
+
+### PADM-011 — Destructive actions lack confirmation, reason and idempotency
+
+- **Tier / Severity / Confidence:** T1 / **P1** / CONFIRMED
+- **Evidence:** `PlatformTenantsPage.tsx:206` Export, `:214` Offboard, `:223` Suspend, `:234` Activate — all call mutations directly from button click, no `ConfirmDialog`, no reason input; offboard body hard-codes `'Offboarding requested by platform administrator'` and `30` (`:112`); suspend/activate body sends only `{ status }` (`:139`). API: `suspendTenant`/`activateTenant` accept optional reason and write an identical 1→1 status history row when re-activating an active tenant (probe: history contained `1->1:Again`). Offboard archive/purge have no UI confirmation. README §15 requires confirmation before destructive actions.
+- **Current:** A mis-click suspends a paying tenant, schedules offboarding (which suspends immediately) or downloads data with no confirmation; reason defaults are not meaningful; repeat actions are not idempotent (duplicate history rows; repeated offboarding guarded by unique index but returns 409).
+- **Expected:** Confirmation dialog with consequence summary; mandatory reason; typed tenant-name confirmation for offboard/suspend/purge; idempotent no-op (or 409) when status already equals target; step-up (PADM-005); audit metadata contains reason.
+- **Impact:** Accidental customer outage and data loss risk; poor audit quality; PRD non-compliance.
+- **Recommendation:** Add confirmation + reason for suspend/activate/offboard/export replacement/archive/purge, enforce non-blank reason server-side, make status change a no-op when unchanged (or reject), return previous state; write tests.
+- **Acceptance criteria:** (1) No destructive mutation executes without explicit confirmation; (2) reason is required and stored in status history, audit and notification where relevant; (3) same-status call creates no duplicate history; (4) offboard dialog collects reason and grace days with consequence text; (5) tests cover cancel, confirm, reason validation, idempotency.
+- **Effort:** M
+
+### PADM-012 — Tenants registry lacks search, filters, tenant 360 and plan/usage/onboarding columns; deep-link lookup breaks past 100 tenants
+
+- **Tier / Severity / Confidence:** T2 / **P2** / CONFIRMED (100+ pagination sub-check NOT VERIFIED)
+- **Evidence:** Screenshot `clean-tenants.png` shows columns Tenant, Business Email, Status, Created, Actions only; no table search/filter control; `PlatformTenantsPage.tsx` has `PAGE_SIZE = 10` and `pagination` (`:283`). When `?tenant=<slug>` is present the page requests `{ page: 0, size: 100 }` and filters in the browser (`:53-62`), so a tenant beyond the first 100 (oldest-first) cannot be shown via the dashboard drill-down. No detail route exists (`routes/index.tsx`).
+- **Current:** Operator cannot find a tenant by name/slug/email/plan/status, cannot filter overdue trials or near-limit tenants, and sees no plan, usage, onboarding, last activity or contacts.
+- **Expected:** Server-side search and filters (status, plan, created date, near-limit, trial expiring), sortable columns (tenant, plan, status, created, last activity), page sizes, and a Tenant 360 detail page (metadata only: profile, contacts, plan, usage, status history, onboarding progress, last activity) with actions.
+- **Impact:** Registry becomes unusable at scale; operator cannot triage onboarding/billing issues; dashboard drill-down fails for older tenants.
+- **Recommendation:** Add server-side query params (`q`, `status`, `planCode`, `createdFrom/To`) to `GET /platform/tenants`, a tenant detail endpoint (metadata), UI search/filter/columns and route `/dashboard/platform/tenants/:tenantId`; fix `?tenant=` fallback to server search.
+- **Acceptance criteria:** (1) Search by name/slug/email returns matching tenants server-side; (2) filters compose and paginate correctly with >100 seeded tenants; (3) tenant detail shows only metadata allowed by boundary; (4) deep-link by id works for any tenant; (5) tests create 100+ tenants and verify pagination/filter results.
+- **Effort:** M–L
+
+### PADM-013 — Date and time formatting is inconsistent and not the PRD format
+
+- **Tier / Severity / Confidence:** T1 / **P2** / CONFIRMED
+- **Evidence:** Dashboard shows `Created 26-12-2026` (`formatLeaveDate`, `PlatformDashboard.tsx:157`); Tenants registry shows `12/26/2026` (`new Date(tenant.createdAt).toLocaleDateString()`, `PlatformTenantsPage.tsx:191`); Platform audit shows `12/26/2026, 8:40:46 PM` (`AuditLogPage.tsx:26`). Playwright log `tmp/padm-ui-console.log`; screenshots `clean-tenants.png`, `clean-platform-audit.png`. README §12.1 requires `DD-MM-YYYY` and Asia/Kolkata defaults. Audit/history use browser local timezone via `toLocaleString()`.
+- **Current:** Three formats in one console; locale-dependent rendering; no explicit `Asia/Kolkata` timezone; operator can misread a US date as DD/MM.
+- **Expected:** One shared formatter: dates `DD-MM-YYYY`, date-times in `Asia/Kolkata` (or platform timezone setting) with explicit timezone label; inputs documented; reused across dashboard, registry, audit, breach, history.
+- **Impact:** Misreading dates (e.g., 12/26 vs 26/12) and PRD non-compliance.
+- **Recommendation:** Introduce shared platform date/time utilities (`formatDateDDMMYYYY`, `formatDateTimeIST`), replace raw `toLocale*` calls on platform screens, add tests with fixed timezone.
+- **Acceptance criteria:** (1) Every platform date is `DD-MM-YYYY`; (2) date-times are shown in a declared timezone (default Asia/Kolkata) and tested; (3) no `toLocaleDateString()` without options remains on platform pages; (4) visual regression covers dashboard, tenants, audit, breach.
+- **Effort:** S
+
+### PADM-014 — Header search promises employee search to a role that cannot search employees
+
+- **Tier / Severity / Confidence:** T2 / **P2** / CONFIRMED
+- **Evidence:** Placeholder `"Search employees, modules, actions..."` rendered for PLATFORM_ADMIN (`DashboardLayout.tsx:1139`, probe log). `GET /api/v1/search?q=a` as platform admin → `403 FORBIDDEN` (`tmp/padm-probe-console.log`); `HeaderSearch` calls `fetchGlobalSearch` for any query ≥ 2 chars.
+- **Current:** UI invites the operator to search employees; backend correctly refuses; users see misleading empty/error behaviour.
+- **Expected:** Role-aware copy ("Search platform pages and tenants") and a platform search that never queries employee/attendance/leave modules; tenant search only if within boundary (tenant metadata).
+- **Impact:** Confusing UX; implies a capability the platform admin must not have.
+- **Recommendation:** Branch placeholder/help text and query enablement on `isPlatformAdmin`; optionally implement metadata search (tenant name/slug/email).
+- **Acceptance criteria:** (1) Platform admin sees platform-scoped placeholder; (2) search does not call tenant/employee endpoints and shows no error; (3) tenant users keep existing behaviour; (4) component test for both roles.
+- **Effort:** S
+
+### PADM-015 — Search icon misaligned on Notification and Workflow Templates
+
+- **Tier / Severity / Confidence:** T3 / **P3** / CONFIRMED
+- **Evidence:** Screenshot `clean-notifications.png` (magnifier sits at lower-left inside the search box); DOM measurement on both pages: input top 194 h 38, icon top 218 (expected ~205). Uses shared `SearchInput` (`frontend/src/components/ui/SearchInput.tsx`) inside a grid with `SelectField`; height mismatch pushes centre off.
+- **Current:** Visual polish defect on two platform screens (and any screen using the same grid).
+- **Expected:** Icon vertically centred in the input at all widths.
+- **Impact:** Perceived quality; minor accessibility/visual alignment.
+- **Recommendation:** Make the input and icon share a fixed height or `relative` wrapper aligned to the input (e.g., wrap input only or `top-1/2` on an input-height container); check other SearchInput uses.
+- **Acceptance criteria:** (1) Icon centre equals input centre within 1 px on Notification and Workflow Templates at 360/768/1440; (2) screenshot/test assertion added.
+- **Effort:** S
+
+### PADM-016 — Attendance-regularization workflow template type is inert
+
+- **Tier / Severity / Confidence:** T2 / **P2** / CONFIRMED
+- **Evidence:** `PlatformWorkflowDtos.java:50` allows `ATTENDANCE_REGULARIZATION`; `WorkflowTemplatesPage.tsx` offers it and lists it; DB has only `LEAVE_REQUEST` templates (2 rows: `SELECT entity_type`). Code search: `SysWorkflowTemplateRepository` is consumed only by `PlatformWorkflowService` (CRUD) and `LeaveWorkflowService` (`:155,:239,:265,:291`). Attendance regularization uses `AttendanceRegularizationService` with no workflow-template lookup.
+- **Current:** Operator can create/edit attendance-regularization workflow templates that change nothing at runtime; only leave templates appear in the seeded list.
+- **Expected:** Either implement the attendance-regularization workflow engine (multi-step approvals per template, escalation) and seed default templates, or remove the unsupported entity type from API/UI until supported. State which is chosen.
+- **Impact:** False configuration capability; operator believes approval chains are configured when they are not.
+- **Recommendation:** Prioritise a single supported type (leave) and hide/validate unsupported types; or wire the engine. Add tests proving a configured template changes approval routing.
+- **Acceptance criteria:** (1) UI only offers entity types that have a runtime consumer; (2) if attendance is kept, an integration test shows a configured template changes regularization approval steps; (3) seeded default templates exist for every offered type.
+- **Effort:** M (if engine) / S (if hidden)
+
+### PADM-017 — Breach register gaps: no detected time, no affected tenant, partial notification and limited lifecycle
+
+- **Tier / Severity / Confidence:** T1 / **P1** / CONFIRMED
+- **Evidence:** Screenshot `clean-breach.png`: form fields only Title, Description, Category, Severity; note says "deadlines are calculated from the detected time" but no detected-at input (`BreachRegisterPage.tsx:169-243`). API accepts `detectedAt` (`BreachDtos.CreateBreachRequest`) defaulting to `Instant.now()` (`BreachRegisterService.java:228-229`). Platform incident has no affected-tenant selector/link (`BreachDtos`, entity `tenant_id` null for platform scope). `advance()` sends `boardNotified: true, affectedNotified: true` together for `NOTIFIED` (`BreachRegisterPage.tsx:124-130`), so partial notification cannot be recorded from UI. No UI inputs for `rootCause`, `remediation`, `assessedAt`/`containedAt` timestamps, or evidence attachments/timeline; only forward transitions `DETECTED→ASSESSED/CONTAINED→NOTIFIED→CLOSED` (`BreachRegisterService.java` TRANSITIONS). Platform list query returns all incidents incl. tenant rows (`findByIsDeletedFalseOrderByDetectedAtDesc`, `:143`) while platform update rejects tenant rows (404, `requirePlatformIncident`).
+- **Current:** Deadlines can only be based on "now"; a platform incident cannot say which tenant was affected; partial board/affected notification cannot be recorded; root cause/remediation must be edited via API (and UI has no edit form); no evidence export; list mixes scopes without a scope filter.
+- **Expected:** Detected-at field (required, no future), affected-tenant multi-select (+ "platform-wide"), separate board/affected notification recording, root cause/remediation fields, timeline of transitions with actor/time, re-open/annotate rules if allowed, evidence/timeline export, scope filter, clear separation of platform vs tenant rows; deadlines shown with timezone and statutory labels.
+- **Impact:** Compliance register gives inaccurate deadlines and incomplete evidence; breach response cannot be demonstrated to auditors/board; affects DPDP/CERT-In duties.
+- **Recommendation:** Extend form/DTO/UI for detectedAt, affected tenant(s), separate notification flags, root cause/remediation, scope filter; validate platform incidents cannot mutate tenant-owned incidents; add audit export (PADM-018); tests for transitions, deadlines, partial notification.
+- **Acceptance criteria:** (1) User can enter detected time and deadlines derive from it; (2) platform incident links one or more affected tenants; (3) board and affected notifications are recorded independently with their own timestamps; (4) root cause/remediation editable in UI; (5) list filterable by scope; (6) transitions/validation tested, invalid transitions rejected.
+- **Effort:** M
+
+### PADM-018 — Breach reporting and log-retention duties are not aligned; legal review required
+
+- **Tier / Severity / Confidence:** T1 / **P1** / CONFIRMED (legal interpretation flagged; current law status verified from official sources below)
+- **Evidence:** Platform breach deadlines are configurable `board-notification-hours: 72` and `detailed-report-days: 30` (`application.yml`; `BreachRegisterService.java:234-237`). No CERT-In 6-hour reporting action/clock, no evidence export for regulatory submission, no 180-day log-retention control or India-jurisdiction note; audit retention defaults to 365 days (`app.audit.retention-days`, purge job `AuditRetentionJob`). `PlatformPrivacyController`/`RetentionController` expose notices/retention, but no cross-tenant data-principal request/erasure visibility or evidence pack for the platform.
+- **Official sources checked:**
+  - **DPDP Act 2023 / DPDP Rules 2025:** Gazette notification dated 13 November 2025 (published 14 November 2025). Rules 1, 2, 17–21 in force from publication; Rule 4 from 13 November 2026; **Rules 3, 5–16, 22, 23 (including Rule 7 breach intimation, security safeguards, notices, retention, rights, SDF) come into force 18 months after publication → 13 May 2027** (Gazette G.S.R. 846(E), Rule 1(4); MeitY/Gazette copies; PIB release 14 Nov 2025). Rule 7 requires intimation to each affected Data Principal **without delay**, initial intimation to the Data Protection Board **without delay**, and a detailed report **within 72 hours** of becoming aware (longer if the Board allows in writing). https://egazette.gov.in/WriteReadData/2025/267650.pdf ; https://www.meity.gov.in/static/uploads/2025/11/53450e6e5dc0bfa85ebd78686cadad39.pdf ; https://www.pib.gov.in/PressReleasePage.aspx?PRID=2190014
+  - **CERT-In Directions (28 April 2022, under IT Act 70B):** report listed cyber incidents to CERT-In **within 6 hours** of noticing or being informed; **maintain logs of all ICT systems securely for a rolling 180 days within Indian jurisdiction** and provide on request. https://www.cert-in.org.in/PDF/CERT-In_Directions_70B_28.04.2022.pdf
+- **Current:** The register models one 72-hour board deadline and one 30-day detailed deadline only; it does not distinguish CERT-In 6-hour clock, DPDP "without delay" notifications, affected-person intimation, or evidence export; platform retention floor is configurable but not linked to CERT-In 180-day log/audit duties; no legal-reviewed wording for deadlines or Data Principal notice; DPDP Rule 7 is not yet in force today (26 Dec 2026) but will be on ~13 May 2027.
+- **Expected:** Configurable, documented regulatory clocks per incident (CERT-In 6 h, DPDP initial without delay + detailed 72 h from 13 May 2027, affected Data Principal without delay), reminders/escalation with named owners and contact channels, immutable timeline/evidence export, legal-reviewed texts and retain windows at least meeting CERT-In 180 days; explicit legal review of when/if each duty applies to Vrevium as Data Fiduciary and to tenant customers.
+- **Impact:** Missed statutory deadlines and inability to evidence timely notification; penalty exposure (DPDP up to ₹200 crore for breach-reporting failure; CERT-In directions).
+- **Recommendation:** Treat as product + legal workstream: confirm applicability with Indian counsel; add incident fields for CERT-In/DPDP clocks and evidence export; keep both 72 h and 6 h timers visible with timezone and escalation; test reminders; document in OPERATIONS and SECURITY.
+- **Acceptance criteria:** (1) Each incident can track CERT-In 6 h due/reported and DPDP initial/72 h/affected-notified timestamps independently; (2) reminders escalate before each due time; (3) evidence export (timeline + notifications + root cause) is available and audited; (4) default audit/log retention and configurable floors meet 180-day minimum with a test; (5) legal review sign-off is recorded in docs; (6) wording/config matches the reviewed legal position, with effective dates noted.
+- **Effort:** L
+
+### PADM-019 — Platform audit view and API: ignored filters, raw UUID/JSON, no actor/tenant filter
+
+- **Tier / Severity / Confidence:** T2 / **P2** / CONFIRMED
+- **Evidence:** `AuditController.java:156-165` accepts only `from`, `to`, `page`, `size`; `action`/`entityType` are ignored. Live probe: `/platform/audit/events?action=NO_SUCH_ACTION&entityType=NO_SUCH_ENTITY` returned the same 21 rows as unfiltered, while tenant `/audit/events?action=NO_SUCH_ACTION` returned 0. UI renders Action/Entity type inputs (`AuditLogPage.tsx:127-150`) and sends them (`audit/api.ts`), so the controls appear functional but do nothing for platform audit. Screenshot `clean-platform-audit.png`: Entity column shows raw UUID, Request column raw UUID, Metadata JSON clipped (`max-w-xs`), dates `MM/DD/YYYY, h:mm:ss PM`. No actor filter or tenant filter; export sends only from/to.
+- **Current:** Operator cannot filter by action, entity, actor or tenant; rows show unreadable IDs and clipped JSON; export has no action filter.
+- **Expected:** Platform audit API accepts action, entityType, entityId, actorUserId, tenantId (platform events may reference a tenantId), free-text/safe metadata search; UI shows human-readable actor (name/email), entity label + link to tenant 360, expandable metadata with before/after, filters, pagination, CSV/JSON export honouring all filters; `DD-MM-YYYY` with timezone.
+- **Impact:** Audit triage is slow/ineffective; control-evidence quality is weak; confusing UI.
+- **Recommendation:** Extend query/audit service filters (with indexes), add actor/tenant lookup in DTO, expandable JSON viewer with copy, format dates, remove or implement the filter inputs, test filters and export parity.
+- **Acceptance criteria:** (1) Platform audit filters by action, entity, actor and tenant return correct subsets; (2) export honours the same filters; (3) UI displays actor name/email, readable entity and expandable metadata, not raw UUIDs; (4) dates use shared format; (5) tests cover filter + export parity and authorization.
+- **Effort:** M
+
+### PADM-020 — Global-master writes are not audited; no deactivate or import; broadcast is limited
+
+- **Tier / Severity / Confidence:** T1 / **P1** / CONFIRMED
+- **Evidence:** `PlatformMasterDataService.java` has no `AuditService` dependency or call (grep `AuditService|auditService|record` → 0 matches) and updates hard-code active `true` (e.g., `createCountry`/`updateCountry`). No delete/deactivate endpoint exists for any master in `PlatformMasterDataController`. `PlatformMasterBroadcastController` accepts only `EMPLOYMENT_TYPES` and `LEAVE_TYPES` (`PlatformMasterBroadcastService.parseMaster`). No import endpoint. README §18 lists important actions to audit; platform master edits are global mutations across all tenants.
+- **Current:** Changing the default country, timezone, state/city, employment type, document category, gender, marital status, leave category or punch type leaves no audit trail; records cannot be deactivated through the API/UI; bulk onboarding of e.g. Indian states/cities needs direct SQL/import scripts outside the product; broadcast only covers two masters.
+- **Expected:** Every master create/update/deactivate emits a platform audit event with before/after; deactivation allowed only when no active tenant uses the row (or clearly documented cascade/fallback), blocked otherwise; search/paging on all lists; CSV import with validation+preview; broadcast for all shared masters with dry-run and per-tenant report; India defaults seeded.
+- **Impact:** Cannot reconstruct who changed shared reference data; deactivation safety untested; operational scaling gaps.
+- **Recommendation:** Inject `AuditService` into `PlatformMasterDataService`, record create/update/deactivate with diff metadata; add deactivate and safe reference checks; add import/broadcast coverage; tests for audit and deactivation rules.
+- **Acceptance criteria:** (1) Every global-master write emits `PLATFORM_MASTER_CREATED/UPDATED/DEACTIVATED` with entity id and changed fields; (2) deactivation is blocked while referenced by active tenant data; (3) import validates and reports row errors without partial writes; (4) broadcast supports all master kinds with dry-run result; (5) tests cover audit, deactivation safety and broadcast idempotency.
+- **Effort:** M
+
+### PADM-021 — Health and Operations are too thin for an operator console
+
+- **Tier / Severity / Confidence:** T2 / **P2** / CONFIRMED
+- **Evidence:** Screenshot `clean-health.png`: page shows only "System is healthy", Status "Up", Service "vrevium-hris", Refresh; no `<h1>`; axe flags serious `color-contrast` on the green status text. `HealthPage.tsx:82-91`; `HealthController.java` returns `status`, `service`, `disposable`. `/dashboard/operations` is gated by tenant permission `SCHEDULER_JOB_RUN` (`routes/index.tsx`), which platform admin lacks; platform admin gets `403` on `/scheduler/jobs`. No cross-tenant job runs, mail failure/outbox status, storage usage, backup/restore evidence, metrics link or alerts in console.
+- **Current:** Operator sees "Up" but not DB connectivity details, scheduler state, last job runs/failures, mail outbox failures, storage usage, backup age/restore evidence or app version; cannot diagnose an incident from the console.
+- **Expected:** Operator health/operations page showing component status (DB, Flyway version, scheduler enabled/last tick, mail provider/outbox failures, storage usage, last backup/verify time + restore-test evidence, app version/build), failed job runs across tenants with tenant links, alert thresholds; accessible heading and contrast; links to metrics/logs (not exposed publicly).
+- **Impact:** Slow/no incident diagnosis; SOX-like operational evidence absent; operator depends on server access.
+- **Recommendation:** Extend health endpoint for authenticated platform admin (details gated) or add `/platform/operations/health`; wire Actuator health details for platform only; add a platform cross-tenant job-run view (metadata only); fix contrast and heading; add ops checks.
+- **Acceptance criteria:** (1) Platform health shows DB, scheduler, mail/outbox, storage, backup/restore last-verified and version; (2) axe passes with no serious/critical issues and page has an h1; (3) platform can view failed job runs across tenants without seeing tenant HR data; (4) endpoint is `403` for tenant roles; (5) tests cover details authz and rendering.
+- **Effort:** M
+
+### PADM-022 — Health and Security sit outside `/dashboard/platform/`; Security collapses the Platform menu and hides the active item
+
+- **Tier / Severity / Confidence:** T2 / **P3** / CONFIRMED
+- **Evidence:** `/dashboard/health` and `/dashboard/settings/security` are not under `/dashboard/platform/` (`routes/index.tsx:291,355`). On Platform Security the Platform group renders collapsed (`aria-expanded="false"`) and the active "Platform Security" item is not visible (`tmp/padm-shots/clean-security.png`). Root cause: both Settings → Security (`DashboardLayout.tsx:520-521`) and Platform → Platform Security (`:685-686`) share the same href; `groupKeyForPath` (`:743`) scans the unfiltered `NAVIGATION_GROUPS` and returns `settings` first, which is empty/hidden for a platform admin, so no visible group is expanded and the active item is not in the visible tree.
+- **Current:** Inconsistent navigation; on Security the operator loses orientation; direct URLs bypass `/dashboard/platform` grouping.
+- **Expected:** All platform routes under `/dashboard/platform/` (e.g., `/dashboard/platform/health`, `/dashboard/platform/security`), redirects for old paths, and `groupKeyForPath` scanning visible groups so the active group stays expanded.
+- **Impact:** UX/wayfinding; future route guards/analytics harder to target platform routes consistently.
+- **Recommendation:** Move routes under `/dashboard/platform/`, add redirects, update nav and tests, compute active group from `visibleGroups`.
+- **Acceptance criteria:** (1) Every platform route lives under `/dashboard/platform/*`; (2) old URLs redirect; (3) on every platform route its Platform group is expanded and active item visible; (4) route/nav tests cover Security, Health and direct URLs.
+- **Effort:** S
+
+### PADM-023 — Support features are absent: announcements, tenant contact log, support requests
+
+- **Tier / Severity / Confidence:** T2 / **P2** / CONFIRMED
+- **Evidence:** No route/controller/table for announcements, support requests or tenant contact notes in `frontend/src` or `backend/src/main/java` (code searches for platform routes/controllers). "Master broadcast" is master-data seeding, not a message to tenants. No consented support-access feature (which is separately T3 and requires an owner decision per boundary rules).
+- **Current:** Operator cannot announce maintenance/changes to tenants, cannot log support contacts or requests, and has no in-product support queue.
+- **Expected:** Announcements (target by plan/status/all, schedule, in-app + email template, delivery log), tenant contact log, support request queue (tenant-created) with status/notes; any support access is a separate consent-based time-limited flow with tenant-visible audit (not silent impersonation).
+- **Impact:** Communications and support happen over email outside the product with no audit; customer experience and traceability suffer.
+- **Recommendation:** Build announcements (reuse notification templates) and a lightweight support inbox/link; decide support-access model via owner decision D7.
+- **Acceptance criteria:** (1) Platform admin can draft, schedule and send an announcement to selected tenants with delivery log; (2) tenant admin sees announcements/notifications; (3) support requests and contact notes are stored and audited; (4) no employee HR content is exposed by support features; (5) tests cover targeting, delivery result and access control.
+- **Effort:** L
+
+### PADM-024 — Validation errors return 400 before authorization for tenant callers
+
+- **Tier / Severity / Confidence:** T3 / **P3** / CONFIRMED
+- **Evidence:** Tenant admin with empty/malformed body on `PATCH /platform/tenants/{id}/status`, `POST .../offboard`, `POST /platform/subscription-plans`, `POST /platform/features`, `POST /platform/countries`, `PUT /platform/privacy/retention` got `400`/`400 MALFORMED_REQUEST`, while valid-body calls got `403 FORBIDDEN` (`tmp/padm-probe2-console.log`). Validation/argument resolution runs before method-security interception; no write occurs.
+- **Current:** Inconsistent authorization contract (`400` instead of `403`) leaks endpoint/schema existence to unauthorised roles.
+- **Expected:** Authorization consistently evaluated before body validation (`403` for wrong role regardless of body), matching the API error contract.
+- **Impact:** Low security impact; contract/automation tests can misclassify; minor information disclosure.
+- **Recommendation:** Enforce role/path authorization in the security filter chain before MVC argument validation (or add a filter for `/api/v1/platform/**` restricting to PLATFORM_ADMIN, except documented shared master reads).
+- **Acceptance criteria:** (1) Tenant/manager/employee/anonymous callers get `401`/`403` for every platform endpoint regardless of body validity; (2) shared master read exceptions still work; (3) contract tests cover wrong-role with malformed body.
+- **Effort:** S
+
+### PADM-025 — Billing depth (invoices, GST, payments, dunning, credits) is absent
+
+- **Tier / Severity / Confidence:** T3 / **P3** / CONFIRMED
+- **Evidence:** No invoice, tax, payment, dunning or credit entities/endpoints/screens (`grep` and schema migrations); only `tenant_subscriptions`, `sys_subscription_plans`, `tenant_subscription_history`, billing summary API. PRD §1.3 excludes payroll/recruitment/etc. and does not include billing; this is outside the recorded PRD scope.
+- **Current:** The platform can represent plan/price/status but cannot invoice, collect GST, reconcile payments or run dunning.
+- **Expected:** Per owner decision: either integrate an external billing/tax provider (recommended, keeps PRD scope) or build invoices/GST/payments/dunning; trial expiry and past-due transitions need a job.
+- **Impact:** Cannot actually collect revenue in-product before selling; revenue operations manual.
+- **Recommendation:** Owner decision D6: use external billing for invoicing/payments; in-app keep plan catalog, entitlements, subscription state and a read-only billing summary linked to the provider; add trial-expiry/past-due job only if in-app state is authoritative.
+- **Acceptance criteria:** (1) Decision recorded; (2) if external, billing summary links to provider and state sync is documented/tested; (3) if in-app, invoices/GST/payments/dunning specified with migration and tests; (4) subscription status transitions are auditable and scheduled.
+- **Effort:** L (if built)
+
+---
+
+## 5. Target console
+
+### 5.1 Proposed navigation (PLATFORM_ADMIN only)
+
+```text
+Overview
+  Dashboard           – KPIs, trials expiring, past due, near limit, failed jobs, open incidents, actions needed
+  Tenants             – searchable/filterable registry, columns: tenant, plan, status, usage, created, last activity
+  Billing             – summary (by status/by plan, MRR), trials, past due, external invoice links
+Commercial
+  Plans & Features    – plan catalog, feature catalog, limit matrix, versioning/effect preview
+  Subscriptions       – (inside Tenant 360) plan, trial, usage, plan change + history
+Compliance & Privacy
+  Breach Register     – platform + per-tenant incidents, statutory clocks, evidence export
+  Privacy Notices     – platform default versions, tenant overrides overview
+  Retention Floors    – platform minimums, last run, dry-run
+  Platform Audit      – filterable (action/entity/actor/tenant), readable, export
+Operations
+  Health & Jobs       – DB, Flyway, scheduler, mail/outbox, storage, backups/restore evidence, failed job runs, version
+  Notification Templates – CRUD + preview/test send/variables/delivery log
+  Workflow Templates  – supported types only, visual step editor
+Configuration
+  Global Masters      – all masters, search/paging/import, deactivate safety, broadcast, audit
+  Platform Settings   – defaults, registration toggle, sender identity, maintenance banner, branding (secrets read-only)
+  Team & Security     – operators, roles, invite/disable, MFA enforcement, sessions, IP allowlist, password policy
+  Announcements & Support – announcements, tenant contact log, support requests (consented support access per D7)
+```
+
+### 5.2 Screen-by-screen specification
+
+| Screen | Required content and controls | Data (metadata only) | Safety |
+| --- | --- | --- | --- |
+| Dashboard | Cards total/active/trial/past-due; trials expiring ≤7d; near-limit tenants (>80%); failed jobs 24h; open incidents; "Actions needed" list | Tenant metadata, subscription/usage, job runs, breach incident headers | No tenant HR content |
+| Tenants | Server search (name/slug/email), filters (status, plan, trial, near limit, created range), sort, pagination with 100+; columns tenant/plan/status/usage/created; actions: view, suspend, activate, offboard | Registry metadata + plan/usage summary | Reason + confirmation + step-up; export removed/changed per PADM-001 |
+| Tenant 360 | Tabs: Overview (profile, contacts, status, onboarding progress, last activity), Commercial (plan, trial, usage meters, plan change with guard feedback, history), Offboarding (requests, archive/purge), Audit (platform events for this tenant), Settings summary | Metadata only; never employees/attendance/leave | Reason required; purge step-up + typed confirmation; archive/purge disabled states explained |
+| Billing | Summary by status and plan, MRR, trial/past-due lists, link to external invoices; no card data | Subscription/plan metadata | Read-only; generated-at timestamp |
+| Plans & Features | Plan cards, limits matrix with validation, active/public flags, feature catalog CRUD, effect warning before edit | Catalog | Confirmation for deactivation; audit |
+| Breach Register | Create/edit with detectedAt, affected tenants, category, severity, root cause, remediation; separate board/affected/CERT-In notification timestamps; statutory deadlines with timezone; timeline; evidence export; scope filter | Incident + affected tenant ids | Role-gated; immutable timeline; audit every transition |
+| Privacy Notices / Retention | Publish versioned platform notice, view tenant overrides; edit floors with min/max validation, last run, dry-run | Notice versions, retention categories | Confirmation for floor change; audit |
+| Platform Audit | Filters action/entity/actor/tenant/date; readable actor/entity; expandable metadata; export matching filters; `DD-MM-YYYY` + IST | Platform audit rows (tenant-linked ids only) | Read-only; export audited |
+| Health & Jobs | Component cards (DB, Flyway version, scheduler enabled/last tick, mail/outbox failures, storage, backup/restore evidence, app version), cross-tenant failed job list with tenant link, re-run controls where permitted | Operational metadata, never HR rows | Platform-only; no secrets |
+| Notification/Workflow Templates | Preview, test send, variable help, locale, version, activation; delivery log/retry (notifications); supported entity types only | Templates, delivery metadata | Confirmation on deactivation; audit |
+| Global Masters | Tabs for all masters, server search/paging, import with preview, deactivate with reference guard, broadcast with dry-run/result | Global reference data | Every write audited; deactivate safety check |
+| Platform Settings | Allow-listed settings forms (registration, defaults, sender identity, maintenance banner, branding); secrets shown as "configured in environment" | `sys_app_settings` | Audit before/after; validation |
+| Team & Security | Operator list, invite, role, disable, reset MFA/unlock, sessions revoke, own password change, MFA enrollment status, IP allowlist, password policy | Operator accounts | Last-Owner guard; step-up for reset/disable; audit |
+| Announcements & Support | Compose announcement (target plan/status), schedule, delivery log; support requests queue; tenant contact notes; consented support access request/approval (if D7 approved) | Announcements, support metadata | Tenant-visible audit; no silent impersonation |
+
+### 5.3 Operator roles and permissions
+
+| Capability | Owner | Billing | Compliance | Support (read-only) | Auditor |
+| --- | --- | --- | --- | --- | --- |
+| View dashboard/tenants/metadata | Yes | Yes | Yes | Yes | Yes |
+| Tenant suspend/activate/offboard | Yes | No | No | No | No |
+| Plan/feature/subscription changes | Yes | Yes (plans/prices) | No | No | No |
+| Billing summary | Yes | Yes | No | Yes (read) | Yes (read) |
+| Platform settings/branding | Yes | No | No | No | No |
+| Global masters write/broadcast | Yes | No | No | No | No |
+| Templates write | Yes | No | No | No | No |
+| Breach register write | Yes | No | Yes | No | No |
+| Privacy notices/retention floors | Yes | No | Yes | No | No |
+| Platform audit read/export | Yes | No | Yes | No | Yes |
+| Operations/health/jobs | Yes | No | No | Yes (read) | Yes (read) |
+| Operator team management | Yes | No | No | No | No |
+| Announcements/support | Yes | No | No | Yes (support queue) | No |
+
+All checks server-side; UI hides only as a convenience. Anonymous/tenant users must get `401`/`403` before body validation (PADM-024).
+
+### 5.4 User journeys
+
+1. **Onboarding a new tenant:** Register → tenant appears in Dashboard "recent" → operator opens Tenant 360 → verifies metadata, plan/trial, contacts → contacts tenant or sends welcome announcement → tracks onboarding progress and first activity.
+2. **Suspend for non-payment:** Dashboard "past due" list → Tenant 360 → Suspend with mandatory reason + step-up → confirmation shows consequence → status history/audit/tenant notification; reactivation reverses with reason.
+3. **Offboarding:** Tenant 360 → Offboarding → schedule with reason/grace days → tenant notified → tenant self-exports data → after grace, operator archives metadata manifest → purge only when enabled, with typed confirmation, step-up and audit.
+4. **Plan change with downgrade:** Tenant 360 → Commercial → select target plan, see usage vs limits; downgrade blocked with exact feature and numbers; enter reason → change succeeds, history row, audit, tenant notification; usage meters refresh.
+5. **Breach response:** Breach Register → record incident with detected time and affected tenants → assess/contain → record board and affected notifications (and CERT-In 6 h report) separately → reminders escalate → close with root cause/remediation → export evidence pack.
+6. **Incident triage:** Dashboard failed jobs/incidents → Health & Jobs → inspect failure, open affected tenant metadata, re-run permitted job, confirm remediation; audit records operator actions.
+7. **Operator security:** First login forces MFA enrollment → owner invites Billing operator with role → operator changes own password → step-up required for destructive actions → owner disables leaver and revokes sessions.
+8. **Global master update:** Global Masters → edit e.g. employment type (audit records diff) → preview broadcast → confirm → result per tenant; deactivation blocked if tenants reference it.
+
+---
+
+## 6. Roadmap
+
+Order: P0 first, then wire existing APIs to UI, then new features. Every migration is forward-only (new Flyway version; never edit applied migrations). Tests listed per phase.
+
+### Phase 0 — Contain the P0 data exposure (immediate; depends on none)
+
+- **PADM-001:** Remove HR content from platform export/archive; metadata-only manifest; hide Export button; update `TenantOffboardingIT` and docs (`OPERATIONS.md`, `API_DESIGN.md`); add negative test for personal fields.
+- API impact: `GET /platform/tenants/{id}/export` response schema change; no DB migration required. If an export record is needed, add a metadata manifest table in a new migration.
+- Tests: integration test asserting no PII fields; UI test asserting Export is gone/replaced; authorization test.
+
+### Phase 1 — Correctness & safety of existing flows (depends on Phase 0)
+
+- **PADM-006:** Single subscription write path (guard, active plan, status enum, period, history, audit, notification) — S/M; tests update `SubscriptionPlanChangeIT`.
+- **PADM-011:** Confirmations, mandatory reason, idempotent status changes, typed confirmation for offboard → M; frontend + backend validation + tests.
+- **PADM-020:** Audit on all global-master writes, deactivation reference guard, import/broadcast scope → M; new audit action rows in a forward migration if needed (check constraint update).
+- **PADM-024:** Platform URL authorization before validation → S; filter-based role gate; contract tests.
+- **PADM-013:** Shared date/time formatter (DD-MM-YYYY, Asia/Kolkata) → S; frontend tests.
+- **PADM-016:** Hide or support `ATTENDANCE_REGULARIZATION` templates → S/M.
+- Migration impact: possibly extend audit action constraint; no destructive DDL.
+- Tests: platform ITs + component tests; axe on touched routes.
+
+### Phase 2 — Wire existing APIs to UI (depends on Phase 1)
+
+- **PADM-009:** Tenant 360 Commercial/Offboarding tabs, Billing overview → M; uses existing endpoints + metadata tenant detail endpoint (new) + `GET /platform/tenants` query filters (PADM-012 backend).
+- **PADM-010:** Feature catalog UI, broadcast action, platform privacy notices/retention UI → M.
+- **PADM-012 (UI part):** search/filter/columns/tenant detail route; fix `?tenant=` fallback; seed 100+ tenants test.
+- **PADM-014, PADM-015, PADM-022:** Role-aware search, SearchInput icon alignment, move Health/Security under `/dashboard/platform/*` with redirects and active-group fix → S each.
+- **PADM-019:** Platform audit filters (API+UI), readable actor/entity, expandable metadata, export parity → M.
+- Migration impact: indexes for tenant search/audit filters (new migration, forward-only); no data loss.
+- Tests: frontend tests for new screens, backend IT for search/filters/100+ pagination, axe on all platform routes (extend accessibility gate).
+
+### Phase 3 — Operator security & session (depends on none for backend; start early in parallel if resources allow)
+
+- **PADM-002:** Platform refresh-token rotation + session list/revoke → M; new table/column + RLS migration, frontend interceptor, tests.
+- **PADM-003:** Own password change, seed-only env bootstrap with audited force rotation, lockout/MFA reset via operator admin → M.
+- **PADM-005:** Mandatory MFA for platform roles, step-up for destructive actions, optional IP allowlist → M.
+- **PADM-004:** Multi-operator team, roles, invite/disable, least privilege → L; role/permission model migration, endpoint `@PreAuthorize` updates, guard last Owner.
+- Migration impact: platform refresh tokens, operator roles/permissions, invite tokens, IP allowlist config; forward-only.
+- Tests: MFA login first-time enforcement, refresh rotation/reuse detection, RBAC matrix per role × endpoint, step-up failure/success, last-Owner guard.
+
+### Phase 4 — Operations, settings, dashboard, compliance & support (depends on Phases 2–3)
+
+- **PADM-008:** Dashboard operational signals + billing summary split → M.
+- **PADM-007:** Platform settings API/UI (allow-listed `sys_app_settings`) → M.
+- **PADM-021:** Health details for platform, cross-tenant job runs, backup/restore evidence view, contrast/heading fix → M.
+- **PADM-017 + PADM-018:** Breach register enhancements (detectedAt, affected tenants, separate notifications, root cause/remediation, scope filter, evidence export) and statutory clocks (CERT-In 6 h, DPDP without-delay/72 h from 13 May 2027) after legal review → L; new columns/tables migration.
+- **PADM-023:** Announcements, support requests, contact log; support access per owner decision D7 → L; new tables migration.
+- **PADM-025:** Billing decision implementation (external provider integration or in-app scope) → L / T3.
+- Tests: compliance clock/reminder tests, export evidence tests, operations detail authz tests, announcement delivery tests.
+
+### Dependency summary
+
+```text
+Phase 0 (PADM-001)
+  └─ Phase 1 (PADM-006,011,020,024,013,016)
+        └─ Phase 2 (PADM-009,010,012,014,015,019,022)
+Phase 3 (PADM-002,003,004,005) can run in parallel; step-up needed by Phase 2 destructive UI
+  └─ Phase 4 (PADM-007,008,017,018,021,023,025)
+```
+
+---
+
+## 7. Owner decisions
+
+1. **Platform export boundary (PADM-001).**
+   - Options: (a) remove all platform export; (b) metadata-only manifest + tenant self-export; (c) separately consented, time-limited support access to specific records.
+   - Trade-offs: (a) simplest and safest, may slow support; (b) keeps operational visibility without PII; (c) highest support capability, highest legal/complexity cost.
+   - **Recommendation:** (b) now; consider (c) only as a separately approved feature with tenant consent, step-up, short TTL, least privilege and tenant-visible audit. Never silent impersonation.
+
+2. **Platform operator model (PADM-004).**
+   - Options: (a) keep single environment-configured operator; (b) multiple named operators with fixed roles (Owner/Billing/Compliance/Support-read-only/Auditor); (c) external SSO only.
+   - Trade-offs: (a) simple but shared credentials and no offboarding; (b) clear accountability, more build; (c) strong security but needs IdP and still needs roles.
+   - **Recommendation:** (b) with email invite, at least Owner/Billing/Compliance/Support-read-only/Auditor; SSO can be added later.
+
+3. **Platform session model (PADM-002).**
+   - Options: (a) longer-lived access token only; (b) rotated refresh-token family (HttpOnly cookie) + idle/absolute timeout; (c) server-side session table.
+   - Trade-offs: (a) weaker, no revoke, larger theft window; (b) fits existing tenant mechanism and frontend interceptor; (c) explicit revocation but more state.
+   - **Recommendation:** (b) for consistency with tenant auth, plus session list/revoke.
+
+4. **Mandatory MFA and recovery (PADM-005).**
+   - Options: (a) keep optional; (b) enforce enrollment at first login with recovery codes and break-glass second Owner; (c) enforce + hardware keys later.
+   - **Recommendation:** (b) now; document break-glass in OPERATIONS; never allow MFA disable without code + step-up.
+
+5. **Subscription write API consolidation (PADM-006).**
+   - Options: (a) deprecate `POST /platform/tenants/{id}/subscription` (create-only), route changes through `/change`; (b) keep both but share one guarded service; (c) delete legacy endpoint.
+   - Trade-offs: (b) least breaking; (a)/(c) cleaner but affects scripts.
+   - **Recommendation:** (b) share one lifecycle service now, make `/subscription` create-only or reject when a live subscription exists; document deprecation in API_DESIGN.
+
+6. **Billing depth (PADM-025).**
+   - Options: (a) external billing/tax provider for invoices, GST, payments, dunning; (b) build in-app invoicing.
+   - Trade-offs: (a) keeps PRD scope, faster, better tax correctness; (b) large build, legal/tax maintenance.
+   - **Recommendation:** (a); in-app keeps catalog/entitlements/subscription state and a billing summary linked to provider.
+
+7. **Support access / impersonation.**
+   - Options: (a) none beyond metadata; (b) tenant-consented, time-limited, least-privilege, fully audited support access visible to tenant.
+   - **Recommendation:** (a) for now; if tenants demand hands-on help, (b) only after owner/legal review, with explicit consent per tenant and expiry.
+
+8. **Compliance timelines and legal review (PADM-018).**
+   - Options: (a) implement CERT-In 6 h + log 180-day now and DPDP Rule 7 (72 h detailed report, no-delay initial/affected notice) ahead of 13 May 2027; (b) wait for DPDP commencement; (c) rely on tenant compliance only.
+   - Trade-offs: (a) ready before duty bites, but needs counsel-confirmed applicability as Data Fiduciary/Processor; (b) risk if onboarding large customers sooner; (c) may breach platform-level duties and customer contract expectations.
+   - **Recommendation:** (a), scoped by legal review of Vrevium's role per tenant contract; keep 72 h/6 h timers and evidence export.
+
+9. **Platform settings scope (PADM-007).**
+   - Options: (a) minimal defaults + registration toggle + maintenance banner; (b) full branding + sender + feature flags.
+   - **Recommendation:** (a) first with allow-list and audit; expand later.
+
+10. **Platform visibility of tenant breach rows (PADM-017).**
+    - Options: (a) platform sees tenant incident headers read-only (current list behaviour) and cannot mutate; (b) platform sees platform-only incidents and tenant rows only via opt-in/escalation.
+    - **Recommendation:** (a) with clear read-only indicator and scope filter, since compliance oversight is legitimate; keep mutation restricted to platform incidents.
+
+---
+
+## 8. Not verified and assumptions
+
+### Not verified (needs follow-up)
+
+- Pagination/filter behaviour with **100+ tenants** (code reviewed; only 3–4 tenants seeded). Sub-check of PADM-012.
+- **Archive after grace expiry** and **purge with `OFFBOARDING_PURGE_ENABLED=true`** on the disposable stack (archive during grace correctly returned `409 OFFBOARDING_GRACE_ACTIVE`; purge returned `409 PURGE_DISABLED`). Integration tests cover the service path but were not re-executed end-to-end in the running stack.
+- **MFA enrollment/verify/disable** performed live as PLATFORM_ADMIN (code inspected and `MfaLoginIT`/`SecuritySettingsPage` tests passed; enrollment was not completed on the disposable admin to keep the admin login usable for other probes).
+- **Full backend `mvn test`**, **OpenAPI contract script**, and **Playwright clean-volume suite** were not run (time/script availability). Focused backend ITs, all frontend gates and a manual Playwright+axe probe were run.
+- **Backup/restore evidence**, **mail delivery failures/outbox**, **storage usage**, **Prometheus metrics**, and **Actuator health details** were not exercised.
+- **Cross-tenant DPDP data-principal rights** (platform view of erasure/export requests across tenants; breach evidence export) not exercised.
+- **Scheduler cross-tenant runs**: scheduler was disabled on the disposable stack (`SCHEDULER_ENABLED=false`).
+- **Legal applicability** of CERT-In Directions and DPDP Rules to Vrevium/tenant contracts: flagged for Indian counsel; official effective dates and rule text were checked (see PADM-018), not legal advice.
+- **Production profile behaviour** (secure cookies, `TenantHeaderRejectionFilter`, prod startup guard) reviewed in code only, not run.
+
+### Assumptions
+
+- `dev` is the intended audit branch; `feat/frontend-design-overhaul` and `fix/gap-remediation` are identical commits, so no cross-branch mixing occurred.
+- PRD = root `README.md`; recorded scope amendments in README §7.2 are considered part of the PRD. Billing/invoicing is outside the PRD and therefore T3.
+- "API ONLY" means the capability has a backend endpoint but no screen, menu entry or control reachable by PLATFORM_ADMIN.
+- An operator screen may show tenant **metadata** (name, slug, plan, usage counts, status) but never employee/attendance/leave/document content.
+- Test tenants, plans and accounts were disposable and created only on the throwaway PostgreSQL container (`127.0.0.1:5439`) and backend (`127.0.0.1:8081`); the persistent dev stack on 8080/5173 was read-only (`/api/v1/health` only).
+- Screenshots referenced in findings are under `tmp/padm-shots/` and are git-ignored; they were captured at 1440×900 unless stated.
