@@ -150,6 +150,17 @@ Existing archive files stored before this change with `owner_type =
 from any platform route; the owner must decide whether to delete or re-store
 them.
 
+### Platform global masters and tenant status
+
+- Global master create, update, deactivate and import actions are audited with
+  the master kind, entity id and changed fields (`PLATFORM_MASTER_*`).
+  Deactivation is refused with `409 MASTER_IN_USE` while tenant records still
+  reference the row. Import validates the whole file before any write. The
+  broadcast endpoint accepts `?dryRun=true` and writes nothing in that mode.
+- Tenant status changes require a reason (stored in status history and audit
+  metadata). Repeating the current status is a no-op. Offboarding keeps the
+  tenant active during the grace period.
+
 Run the job manually once before enabling the scheduler so the first large
 purge happens under observation:
 

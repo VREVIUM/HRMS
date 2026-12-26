@@ -2906,7 +2906,9 @@ Both endpoints are idempotent and write `ORG_EMPLOYMENT_TYPES_IMPORTED` /
 
 | Method | Path | Permission | Notes |
 | --- | --- | --- | --- |
-| POST | `/platform/masters/{master}/broadcast` | `PLATFORM_ADMIN` | `master` = `EMPLOYMENT_TYPES` or `LEAVE_TYPES`; processes live tenants page by page |
+| POST | `/platform/masters/{master}/broadcast` | `PLATFORM_ADMIN` | `master` = `EMPLOYMENT_TYPES` or `LEAVE_TYPES`; processes live tenants page by page. Optional `?dryRun=true` reports counts without writing (PADM-020) |
+| POST | `/platform/masters/{master}/deactivate` | `PLATFORM_ADMIN` | Body `{ "id": uuid }`. Returns `409 MASTER_IN_USE` when tenant records reference the row; audits `PLATFORM_MASTER_DEACTIVATED` |
+| POST | `/platform/masters/{master}/import` | `PLATFORM_ADMIN` | Body `{ "rows": [{ "code", "name", "description" }], "dryRun": false }`. Validates every row first; any error rejects the whole file (`committed: false`, `inserted: 0`, `errors`) |
 
 Response:
 
@@ -2916,7 +2918,10 @@ Response:
   "tenantsScanned": 12,
   "tenantsUpdated": 3,
   "rowsInserted": 9,
-  "failures": []
+  "failures": [],
+  "dryRun": false,
+  "platformMasterRows": 4,
+  "potentialRows": 9
 }
 ```
 
@@ -3486,10 +3491,15 @@ shared export helper and audits `AUDIT_EXPORTED`. UI routes:
 
 ### Platform subscription changes and offboarding (V112–V114, GAP-M2-02 / M2-03 / M2-04)
 
+- `POST /api/v1/platform/tenants/{tenantId}/subscription` — create-only initial
+  assignment (PADM-006 / D5): validates an active plan and status, rejects a
+  live subscription with `409 SUBSCRIPTION_ALREADY_EXISTS`, writes one
+  `PLAN_ASSIGNED` history row and audited events.
 - `POST /api/v1/platform/tenants/{tenantId}/subscription/change` — platform
   administrator changes a tenant's plan immediately (`planCode`, `reason`).
-  Returns `409 PLAN_DOWNGRADE_BLOCKED` when live usage exceeds the target plan;
-  writes a subscription history row, tenant and platform audit events
+  Returns `409 PLAN_DOWNGRADE_BLOCKED` when live usage exceeds the target plan
+  (employee or branch limit); both write paths serialize on a row lock, write a
+  subscription history row, tenant and platform audit events
   (`SUBSCRIPTION_PLAN_CHANGED`) and a tenant admin notification.
 - `GET /api/v1/platform/tenants/{tenantId}/subscription/history` — platform
   administrator lists subscription plan changes (newest first).
@@ -3517,6 +3527,23 @@ shared export helper and audits `AUDIT_EXPORTED`. UI routes:
   `TENANT_EXPORT_REQUESTED` and `TENANT_EXPORT_COMPLETED`.
 - `POST /api/v1/scheduler/jobs/OFFBOARDING_GRACE_EXPIRY/run` — suspends the
   calling tenant when its offboarding grace period has ended.
+
+### Platform admin safety (PADM-011 / 016 / 020 / 024)
+
+- `PATCH /api/v1/platform/tenants/{tenantId}/status` requires a non-blank
+  `reason`. A call that repeats the current status is an idempotent no-op: no
+  history row and no audit event. A real change records the reason in history
+  and in audit metadata. The UI requires a reason and typed tenant name to
+  confirm.
+- Platform workflow templates accept and list only `LEAVE_REQUEST`;
+  `ATTENDANCE_REGULARIZATION` is rejected with `400`.
+- Global master create/update/deactivate/import actions emit
+  `PLATFORM_MASTER_CREATED`, `PLATFORM_MASTER_UPDATED` (with
+  `changedFields`, `before`, `after`), `PLATFORM_MASTER_DEACTIVATED` and
+  `PLATFORM_MASTER_IMPORTED`.
+- `/api/v1/platform/**` requires a platform role before request validation:
+  anonymous callers get `401`, non-platform roles get `403`; shared read-only
+  master list endpoints remain available to tenants.
 
 ### Change password, custom fields, roster and approval inbox (V116, GAP-M1-03 / M3-03 / M7-01 / M8-02)
 

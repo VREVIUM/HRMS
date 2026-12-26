@@ -38,24 +38,37 @@ public class PlatformMasterBroadcastService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final TenantMasterSeedService masterSeedService;
     private final AuditService auditService;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
     public PlatformMasterBroadcastService(
             TenantRepository tenantRepository,
             TenantAwareTransactionCallback transactionCallback,
             TenantMasterSeedService masterSeedService,
-            AuditService auditService) {
+            AuditService auditService,
+            org.springframework.jdbc.core.JdbcTemplate jdbcTemplate) {
         this.tenantRepository = tenantRepository;
         this.transactionCallback = transactionCallback;
         this.masterSeedService = masterSeedService;
         this.auditService = auditService;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     public Map<String, Object> broadcast(String master, UUID platformAdminUserId) {
+        return broadcast(master, platformAdminUserId, false);
+    }
+
+    /**
+     * PADM-020: the dry-run reports how many tenants would be scanned and how
+     * many platform master rows exist, without changing tenant data.
+     */
+    public Map<String, Object> broadcast(
+            String master, UUID platformAdminUserId, boolean dryRun) {
         MasterKind kind = parseMaster(master);
         int tenantsScanned = 0;
         int tenantsUpdated = 0;
         int rowsInserted = 0;
         List<Map<String, Object>> failures = new ArrayList<>();
+        int platformMasterRows = platformMasterRowCount(kind);
 
         int pageNumber = 0;
         Page<Tenant> page;
@@ -67,6 +80,9 @@ public class PlatformMasterBroadcastService {
                     continue;
                 }
                 tenantsScanned++;
+                if (dryRun) {
+                    continue;
+                }
                 try {
                     SeedResult result = transactionCallback.executeInTenant(tenant.getTenantId(), () -> {
                         SeedResult seeded = masterSeedService.seedMissing(
@@ -107,14 +123,32 @@ public class PlatformMasterBroadcastService {
         summary.put("tenantsUpdated", tenantsUpdated);
         summary.put("rowsInserted", rowsInserted);
         summary.put("failures", failures);
-        auditService.record("PLATFORM_MASTER_BROADCAST", "PLATFORM_MASTER", null,
-                Map.of(
-                        "master", kind.name(),
-                        "tenantsScanned", tenantsScanned,
-                        "tenantsUpdated", tenantsUpdated,
-                        "rowsInserted", rowsInserted,
-                        "failureCount", failures.size()));
+        summary.put("dryRun", dryRun);
+        summary.put("platformMasterRows", platformMasterRows);
+        summary.put("potentialRows", dryRun ? platformMasterRows * tenantsScanned : rowsInserted);
+        if (!dryRun) {
+            auditService.record("PLATFORM_MASTER_BROADCAST", "PLATFORM_MASTER", null,
+                    Map.of(
+                            "master", kind.name(),
+                            "tenantsScanned", tenantsScanned,
+                            "tenantsUpdated", tenantsUpdated,
+                            "rowsInserted", rowsInserted,
+                            "failureCount", failures.size()));
+        }
         return summary;
+    }
+
+    private int platformMasterRowCount(MasterKind kind) {
+        if (kind == MasterKind.LEAVE_TYPES) {
+            return jdbcTemplate.queryForObject(
+                    "SELECT count(*) FROM vrmhr_sys.sys_leave_categories "
+                            + "WHERE is_deleted = FALSE AND is_active = TRUE",
+                    Integer.class);
+        }
+        return jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM vrmhr_sys.sys_employment_types "
+                        + "WHERE is_deleted = FALSE AND is_active = TRUE",
+                Integer.class);
     }
 
     private MasterKind parseMaster(String master) {

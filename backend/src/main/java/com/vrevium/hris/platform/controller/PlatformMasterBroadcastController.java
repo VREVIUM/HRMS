@@ -25,7 +25,8 @@ public class PlatformMasterBroadcastController {
     @PostMapping("/{master}/broadcast")
     public Map<String, Object> broadcast(
             @PathVariable String master,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "false") boolean dryRun,
             @AuthenticationPrincipal AuthenticatedUser principal) {
-        return broadcastService.broadcast(master, principal.userId());
+        return broadcastService.broadcast(master, principal.userId(), dryRun);
     }
 }
