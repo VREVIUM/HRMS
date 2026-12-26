@@ -9,7 +9,7 @@ import { Card } from '../../components/ui/Card'
 import { DataTable, type Column } from '../../components/ui/DataTable'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { useToast } from '../../components/ui/toastContext'
-import { exportPlatformTenantData, offboardTenant } from './api'
+import { offboardTenant } from './api'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import type { PageResponse, PlatformTenantSummary } from '../../types/auth'
 
@@ -85,28 +85,6 @@ export function PlatformTenantsPage() {
     retry: false,
   })
 
-  const exportMutation = useMutation({
-    mutationFn: async (tenantId: string) => exportPlatformTenantData(tenantId),
-    onSuccess: (blob) => {
-      const objectUrl = URL.createObjectURL(blob)
-      const anchor = document.createElement('a')
-      anchor.href = objectUrl
-      anchor.download = 'tenant-export.json'
-      document.body.appendChild(anchor)
-      anchor.click()
-      anchor.remove()
-      URL.revokeObjectURL(objectUrl)
-      push({ tone: 'success', title: 'Tenant export downloaded.' })
-    },
-    onError: (error) => {
-      push({
-        tone: 'error',
-        title: 'Unable to export tenant data',
-        description: apiErrorMessage(error, 'Unable to export the tenant data.'),
-      })
-    },
-  })
-
   const offboardMutation = useMutation({
     mutationFn: async (tenantId: string) =>
       offboardTenant(tenantId, 'Offboarding requested by platform administrator', 30),
@@ -114,7 +92,8 @@ export function PlatformTenantsPage() {
       push({
         tone: 'success',
         title: 'Tenant offboarding scheduled',
-        description: 'The tenant is suspended during the 30-day grace period.',
+        description:
+          'The tenant keeps access during the grace period so it can export its own data.',
       })
       await queryClient.invalidateQueries({ queryKey: ['platform-tenants'] })
     },
@@ -198,14 +177,6 @@ export function PlatformTenantsPage() {
         <div className="flex items-center justify-end gap-2">
           <Button variant="ghost" size="sm" onClick={() => setHistoryTenant(tenant)}>
             History
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            loading={exportMutation.isPending}
-            onClick={() => exportMutation.mutate(tenant.tenantId)}
-          >
-            Export
           </Button>
           <Button
             variant="ghost"

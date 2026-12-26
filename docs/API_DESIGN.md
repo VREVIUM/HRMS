@@ -3496,19 +3496,27 @@ shared export helper and audits `AUDIT_EXPORTED`. UI routes:
 - Retired features: `API_ACCESS`, `API_CALLS_PER_MONTH` and `ADVANCED_REPORTS`
   are inactive and unpublished from plans; subscription responses list only
   active features and usage sync soft-deletes stale meters.
-- `POST /api/v1/platform/tenants/{tenantId}/offboard` — schedules offboarding,
-  suspends the tenant, records `TENANT_OFFBOARD_SCHEDULED` and bumps session
-  epoch. `GET .../offboarding` lists the tenant's requests.
+- `POST /api/v1/platform/tenants/{tenantId}/offboard` — schedules offboarding
+  and keeps the tenant ACTIVE during the grace period so it can export its own
+  data (PADM-001 / D11); records `TENANT_OFFBOARD_SCHEDULED`. The
+  `OFFBOARDING_GRACE_EXPIRY` job suspends the tenant when the grace period ends.
+  `GET .../offboarding` lists the tenant's requests.
 - `POST /api/v1/platform/tenants/{tenantId}/offboarding/archive` — after the
-  grace period, writes a row-capped `TENANT_EXPORT` archive file and marks the
-  request `ARCHIVED` (`TENANT_OFFBOARD_ARCHIVED`).
+  grace period, writes a metadata-only `TENANT_OFFBOARD_MANIFEST` archive file
+  (schema version, row counts, checksums, non-personal file metadata and a
+  tenant-owned export reference) and marks the request `ARCHIVED`
+  (`TENANT_OFFBOARD_ARCHIVED`).
 - `POST /api/v1/platform/tenants/{tenantId}/offboarding/purge` — permanent
   purge; returns `409 PURGE_DISABLED` unless `OFFBOARDING_PURGE_ENABLED=true`.
 - `GET /api/v1/platform/tenants/{tenantId}/export` — platform administrator
-  exports a tenant's data as a CSV archive document.
+  downloads a metadata-only manifest (`schemaVersion: platform-manifest/v1`,
+  `purpose: METADATA_ONLY`, `counts`, `checksums`, `files`, `tenantExport`). It
+  never returns employee, attendance, leave or document content.
 - `POST /api/v1/tenant/export` — tenant administrator exports the caller's own
-  tenant data as a CSV archive document; audits `TENANT_EXPORT_REQUESTED` and
-  `TENANT_EXPORT_COMPLETED`.
+  tenant data and stores a `TENANT_SELF_EXPORT` reference file; audits
+  `TENANT_EXPORT_REQUESTED` and `TENANT_EXPORT_COMPLETED`.
+- `POST /api/v1/scheduler/jobs/OFFBOARDING_GRACE_EXPIRY/run` — suspends the
+  calling tenant when its offboarding grace period has ended.
 
 ### Change password, custom fields, roster and approval inbox (V116, GAP-M1-03 / M3-03 / M7-01 / M8-02)
 

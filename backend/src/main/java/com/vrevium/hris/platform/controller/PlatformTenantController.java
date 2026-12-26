@@ -114,7 +114,7 @@ public class PlatformTenantController {
                 .contentType(MediaType.APPLICATION_JSON)
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         ContentDisposition.attachment()
-                                .filename("tenant-" + tenantId + "-export.json",
+                                .filename("tenant-" + tenantId + "-manifest.json",
                                         StandardCharsets.UTF_8)
                                 .build()
                                 .toString())

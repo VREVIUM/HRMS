@@ -265,13 +265,6 @@ export async function exportTenantData(): Promise<Blob> {
   return response.data
 }
 
-export async function exportPlatformTenantData(tenantId: string): Promise<Blob> {
-  const response = await api.get<Blob>(`/platform/tenants/${tenantId}/export`, {
-    responseType: 'blob',
-  })
-  return response.data
-}
-
 export async function offboardTenant(
   tenantId: string,
   reason: string,

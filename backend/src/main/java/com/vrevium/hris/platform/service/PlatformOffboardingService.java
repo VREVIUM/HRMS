@@ -19,6 +19,8 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -26,6 +28,7 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -85,7 +88,10 @@ public class PlatformOffboardingService {
                         "OFFBOARDING_ALREADY_SCHEDULED",
                         "This tenant already has an open offboarding request");
             }
-            suspendTenant(tenantId, reason, actorId);
+            // D11 / PADM-001: scheduling offboarding keeps the tenant ACTIVE
+            // during the grace period so the tenant can self-export its data.
+            // The scheduled OFFBOARDING_GRACE_EXPIRY job suspends the tenant
+            // once the grace period ends.
             UUID offboardingId = UUID.randomUUID();
             LocalDate today = LocalDate.now();
             LocalDate closeDate = today.plusDays(graceDays);
@@ -109,7 +115,7 @@ public class PlatformOffboardingService {
             notifyAdmins(tenantId, "TENANT_OFFBOARD_SCHEDULED",
                     "Tenant offboarding scheduled",
                     "Your tenant is scheduled for closure on " + closeDate
-                            + ". Export your data before then.",
+                            + ". Access continues during the grace period; export your data before then.",
                     "/dashboard/settings/subscription");
             return toResponse(loadOffboarding(tenantId, offboardingId));
         });
@@ -152,19 +158,22 @@ public class PlatformOffboardingService {
                         "The grace period ends on " + scheduled);
             }
             UUID offboardingId = (UUID) row.get("offboarding_id");
-            byte[] archive = buildExportPayload(tenantId).getBytes(StandardCharsets.UTF_8);
+            // PADM-001: the archive is a metadata-only manifest (schema
+            // version, counts, checksums, non-personal file metadata and a
+            // reference to any tenant-owned self-export file). It never stores
+            // employee, attendance, leave or document content.
+            byte[] archive = buildManifestJson(tenantId).getBytes(StandardCharsets.UTF_8);
             String storageKey = fileStorageService.store(tenantId, archive);
             UUID fileId = UUID.randomUUID();
-            UUID system = ActorIds.system();
             jdbcTemplate.update("""
                     INSERT INTO vrmhr_sys.sys_files
                         (file_id, tenant_id, owner_type, owner_id, original_filename,
                          content_type, size_bytes, sha256, storage_key,
                          created_by, created_at, updated_by, updated_at)
-                    VALUES (?, ?, 'TENANT_EXPORT', ?, ?, 'application/json', ?, ?, ?,
+                    VALUES (?, ?, 'TENANT_OFFBOARD_MANIFEST', ?, ?, 'application/json', ?, ?, ?,
                             ?, CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP)
                     """, fileId, tenantId, offboardingId,
-                    "tenant-archive-" + tenantId + ".json", (long) archive.length,
+                    "tenant-" + tenantId + "-manifest.json", (long) archive.length,
                     FileStorageService.sha256(archive), storageKey, actorId, actorId);
             jdbcTemplate.update("""
                     UPDATE vrmhr_tenant.tenant_offboarding_requests
@@ -236,7 +245,12 @@ public class PlatformOffboardingService {
         });
     }
 
-    /** Platform admin export of one tenant's core data (own tenant only, row-capped). */
+    /**
+     * PADM-001: platform admin export is a metadata-only manifest. It contains
+     * schema version, row counts, ID-based checksums, non-personal file metadata
+     * and a reference to the latest tenant-owned self-export file. It never
+     * returns employee, attendance, leave or document content.
+     */
     public byte[] exportTenant(UUID tenantId, UUID actorId) {
         if (tenantRepository.findById(tenantId).isEmpty()) {
             throw notFound();
@@ -244,17 +258,21 @@ public class PlatformOffboardingService {
         return transactionCallback.executeInTenant(tenantId, () -> {
             auditService.recordPlatformTenantEvent(tenantId, actorId,
                     "TENANT_EXPORT_REQUESTED", "TENANT", tenantId,
-                    Map.of("tenantId", tenantId.toString(), "scope", "PLATFORM"));
-            byte[] payload = buildExportPayload(tenantId).getBytes(StandardCharsets.UTF_8);
+                    Map.of("tenantId", tenantId.toString(), "scope", "PLATFORM_MANIFEST"));
+            byte[] payload = buildManifestJson(tenantId).getBytes(StandardCharsets.UTF_8);
             auditService.recordPlatformTenantEvent(tenantId, actorId,
                     "TENANT_EXPORT_COMPLETED", "TENANT", tenantId,
-                    Map.of("tenantId", tenantId.toString(), "bytes",
-                            String.valueOf(payload.length)));
+                    Map.of("tenantId", tenantId.toString(), "scope", "PLATFORM_MANIFEST",
+                            "bytes", String.valueOf(payload.length)));
             return payload;
         });
     }
 
-    /** Tenant administrator export of the caller's own tenant. */
+    /**
+     * Tenant administrator export of the caller's own tenant. The payload is
+     * returned to the tenant and stored as a tenant-owned reference file so the
+     * offboarding manifest can point at it without exposing its content.
+     */
     public byte[] exportOwnTenant(AuthenticatedUser principal) {
         UUID tenantId = auditActor.requireTenantId(principal);
         UUID actorId = auditActor.requireActorId();
@@ -262,29 +280,176 @@ public class PlatformOffboardingService {
             auditService.record("TENANT_EXPORT_REQUESTED", "TENANT", tenantId,
                     Map.of("tenantId", tenantId.toString(), "scope", "TENANT"));
             byte[] payload = buildExportPayload(tenantId).getBytes(StandardCharsets.UTF_8);
-            auditService.record("TENANT_EXPORT_COMPLETED", "TENANT", tenantId,
-                    Map.of("tenantId", tenantId.toString(), "bytes",
-                            String.valueOf(payload.length)));
+            String storageKey = fileStorageService.store(tenantId, payload);
+            UUID fileId = UUID.randomUUID();
+            jdbcTemplate.update("""
+                    INSERT INTO vrmhr_sys.sys_files
+                        (file_id, tenant_id, owner_type, owner_id, original_filename,
+                         content_type, size_bytes, sha256, storage_key,
+                         created_by, created_at, updated_by, updated_at)
+                    VALUES (?, ?, 'TENANT_SELF_EXPORT', ?, ?, 'application/json', ?, ?, ?,
+                            ?, CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP)
+                    """, fileId, tenantId, tenantId,
+                    "tenant-export-" + tenantId + ".json", (long) payload.length,
+                    FileStorageService.sha256(payload), storageKey, actorId, actorId);
+            Map<String, Object> completed = new LinkedHashMap<>();
+            completed.put("tenantId", tenantId.toString());
+            completed.put("scope", "TENANT");
+            completed.put("bytes", String.valueOf(payload.length));
+            completed.put("fileId", fileId.toString());
+            auditService.record("TENANT_EXPORT_COMPLETED", "TENANT", tenantId, completed);
             return payload;
         });
     }
 
-    private void suspendTenant(UUID tenantId, String reason, UUID actorId) {
-        Tenant tenant = tenantRepository.findById(tenantId)
-                .orElseThrow(this::notFound);
-        short previousStatus = tenant.getStatus();
-        if (previousStatus != Tenant.STATUS_SUSPENDED) {
-            tenant.changeStatus(Tenant.STATUS_SUSPENDED, actorId);
+    /**
+     * D11: suspends a tenant when its offboarding grace period has ended. Runs
+     * inside the scheduler's tenant transaction. Returns 1 when the tenant was
+     * suspended, otherwise 0.
+     */
+    public int expireGraceIfDue(UUID tenantId) {
+        if (tenantRepository.findById(tenantId).isEmpty()) {
+            return 0;
+        }
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            List<Map<String, Object>> due = jdbcTemplate.queryForList("""
+                    SELECT offboarding_id
+                    FROM vrmhr_tenant.tenant_offboarding_requests
+                    WHERE tenant_id = ? AND is_deleted = FALSE
+                      AND status = 'SCHEDULED'
+                      AND scheduled_archive_at <= CURRENT_TIMESTAMP
+                    """, tenantId);
+            if (due.isEmpty()) {
+                return 0;
+            }
+            Tenant tenant = tenantRepository.findById(tenantId).orElse(null);
+            if (tenant == null || tenant.getStatus() == Tenant.STATUS_SUSPENDED) {
+                return 0;
+            }
+            UUID system = ActorIds.system();
+            short previousStatus = tenant.getStatus();
+            String reason = "Offboarding grace period ended";
+            tenant.changeStatus(Tenant.STATUS_SUSPENDED, system);
             tenantRepository.saveAndFlush(tenant);
             statusHistoryRepository.saveAndFlush(new TenantStatusHistory(
-                    tenantId, previousStatus, Tenant.STATUS_SUSPENDED,
-                    "Offboarding scheduled: " + reason, actorId));
+                    tenantId, previousStatus, Tenant.STATUS_SUSPENDED, reason, system));
             jdbcTemplate.update("""
                     UPDATE vrmhr_auth.auth_refresh_tokens
                     SET revoked_at = CURRENT_TIMESTAMP
                     WHERE tenant_id = ? AND revoked_at IS NULL
                     """, tenantId);
+            Map<String, Object> metadata = new LinkedHashMap<>();
+            metadata.put("tenantId", tenantId.toString());
+            metadata.put("reason", "OFFBOARDING_GRACE_EXPIRED");
+            metadata.put("offboardingId", ((UUID) due.get(0).get("offboarding_id")).toString());
+            auditService.recordSystem(tenantId, "TENANT_SUSPENDED", "TENANT", tenantId, metadata);
+            auditService.recordPlatformSystemEvent("TENANT_SUSPENDED", "TENANT", tenantId, metadata);
+            notifyAdmins(tenantId, "TENANT_SUSPENDED",
+                    "Tenant suspended",
+                    "The offboarding grace period for your tenant has ended. Access has been suspended.",
+                    "/dashboard/settings/subscription");
+            return 1;
+        });
+    }
+
+    private String buildManifestJson(UUID tenantId) {
+        Map<String, Object> manifest = new LinkedHashMap<>();
+        manifest.put("schemaVersion", "platform-manifest/v1");
+        manifest.put("generatedAt", Instant.now().toString());
+        manifest.put("tenantId", tenantId.toString());
+        manifest.put("purpose", "METADATA_ONLY");
+
+        Map<String, Object> counts = new LinkedHashMap<>();
+        Map<String, Object> checksums = new LinkedHashMap<>();
+        addSectionMetadata(counts, checksums, tenantId, "organizationProfile",
+                "vrmhr_org.org_organization_profiles", "organization_profile_id", "is_deleted = FALSE");
+        addSectionMetadata(counts, checksums, tenantId, "employees",
+                "vrmhr_emp.emp_employees", "employee_id", "TRUE");
+        addSectionMetadata(counts, checksums, tenantId, "branches",
+                "vrmhr_org.org_branches", "branch_id", "is_deleted = FALSE");
+        addSectionMetadata(counts, checksums, tenantId, "departments",
+                "vrmhr_org.org_departments", "department_id", "is_deleted = FALSE");
+        addSectionMetadata(counts, checksums, tenantId, "attendance",
+                "vrmhr_att.att_records", "attendance_id", "is_deleted = FALSE");
+        addSectionMetadata(counts, checksums, tenantId, "leaveRequests",
+                "vrmhr_lev.lev_leave_requests", "leave_request_id", "is_deleted = FALSE");
+        addSectionMetadata(counts, checksums, tenantId, "documents",
+                "vrmhr_emp.emp_employee_documents", "employee_document_id", "is_deleted = FALSE");
+        addSectionMetadata(counts, checksums, tenantId, "documentFiles",
+                "vrmhr_sys.sys_files", "file_id",
+                "owner_type = 'EMPLOYEE_DOCUMENT' AND is_deleted = FALSE");
+        addSectionMetadata(counts, checksums, tenantId, "reportSchedules",
+                "vrmhr_sys.sys_report_schedules", "schedule_id", "TRUE");
+        addSectionMetadata(counts, checksums, tenantId, "subscriptions",
+                "vrmhr_tenant.tenant_subscriptions", "subscription_id", "is_deleted = FALSE");
+
+        // Non-personal file metadata only: no file name and no employee id.
+        List<Map<String, Object>> files = queryRows("""
+                SELECT file_id AS "fileId", owner_type AS "ownerType",
+                       content_type AS "contentType", size_bytes AS "sizeBytes", sha256
+                FROM vrmhr_sys.sys_files
+                WHERE tenant_id = ?
+                  AND owner_type IN ('EMPLOYEE_DOCUMENT', 'EMPLOYEE_PHOTO', 'ORG_LOGO')
+                  AND is_deleted = FALSE
+                ORDER BY created_at, file_id
+                LIMIT %d
+                """.formatted(ROW_CAP), tenantId);
+
+        manifest.put("counts", counts);
+        manifest.put("checksums", checksums);
+        manifest.put("files", files);
+        manifest.put("tenantExport", tenantExportReference(tenantId));
+        try {
+            return objectMapper.writeValueAsString(manifest);
+        } catch (RuntimeException exception) {
+            throw new BusinessException(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "TENANT_EXPORT_FAILED", "Unable to build the tenant manifest");
         }
+    }
+
+    private void addSectionMetadata(
+            Map<String, Object> counts,
+            Map<String, Object> checksums,
+            UUID tenantId,
+            String section,
+            String table,
+            String idColumn,
+            String whereClause) {
+        Long count = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM " + table + " WHERE tenant_id = ? AND " + whereClause,
+                Long.class, tenantId);
+        List<UUID> ids = jdbcTemplate.queryForList(
+                "SELECT " + idColumn + " FROM " + table + " WHERE tenant_id = ? AND "
+                        + whereClause + " ORDER BY " + idColumn,
+                UUID.class, tenantId);
+        counts.put(section, count == null ? 0L : count);
+        checksums.put(section, "sha256:" + sha256OfIds(ids));
+    }
+
+    private String sha256OfIds(List<UUID> ids) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            for (UUID id : ids) {
+                digest.update(id.toString().getBytes(StandardCharsets.UTF_8));
+                digest.update((byte) '\n');
+            }
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 is not available", exception);
+        }
+    }
+
+    private Map<String, Object> tenantExportReference(UUID tenantId) {
+        List<Map<String, Object>> rows = queryRows("""
+                SELECT file_id AS "fileId", content_type AS "contentType",
+                       size_bytes AS "sizeBytes", sha256, created_at AS "createdAt"
+                FROM vrmhr_sys.sys_files
+                WHERE tenant_id = ? AND owner_type = 'TENANT_SELF_EXPORT'
+                  AND is_deleted = FALSE
+                ORDER BY created_at DESC, file_id DESC
+                LIMIT 1
+                """, tenantId);
+        return rows.isEmpty() ? null : rows.get(0);
     }
 
     private String buildExportPayload(UUID tenantId) {
@@ -572,4 +737,5 @@ public class PlatformOffboardingService {
             return UUID.fromString("00000000-0000-0000-0000-000000000000");
         }
     }
+
 }

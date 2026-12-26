@@ -130,15 +130,25 @@ and redacts the file row.
 
 ### Tenant offboarding (GAP-M2-04)
 
-Offboarding suspends the tenant immediately and schedules a close date with a
-grace period. The platform administrator can request a tenant data export and,
-after the grace period, archive the export as a `TENANT_EXPORT` file. The export
-includes employee document file contents as Base64 and marks metadata
-`complete=false`, `truncated=true` and `truncatedSections` whenever a section
-hits the 5,000-row cap or a stored file is missing, so a partial export is never
-silently presented as complete. Permanent purge is disabled by default and
+Offboarding schedules a close date with a grace period and keeps the tenant
+ACTIVE during that period, so the tenant administrator can self-export its own
+data with `POST /api/v1/tenant/export`. That self-export includes employee
+document file contents as Base64 and marks metadata `complete=false`,
+`truncated=true` and `truncatedSections` whenever a section hits the 5,000-row
+cap or a stored file is missing. The `OFFBOARDING_GRACE_EXPIRY` scheduled job
+suspends the tenant when the grace period ends. The platform administrator
+never receives employee, attendance, leave or document content: the platform
+export (`GET /api/v1/platform/tenants/{id}/export`) and the offboarding archive
+are metadata-only manifests with a schema version, row counts, ID-based
+checksums, non-personal file metadata and a reference to the latest
+tenant-owned self-export file. Permanent purge is disabled by default and
 returns `409 PURGE_DISABLED`; enabling `OFFBOARDING_PURGE_ENABLED=true` is an
 explicit operator and legal decision after verified backups.
+
+Existing archive files stored before this change with `owner_type =
+'TENANT_EXPORT'` may contain HR content. They are kept and are not reachable
+from any platform route; the owner must decide whether to delete or re-store
+them.
 
 Run the job manually once before enabling the scheduler so the first large
 purge happens under observation:

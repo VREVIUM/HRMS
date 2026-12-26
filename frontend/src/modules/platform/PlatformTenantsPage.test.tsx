@@ -103,33 +103,21 @@ describe('PlatformTenantsPage status history', () => {
     expect(screen.getByText('Non-payment')).toBeInTheDocument()
   })
 
-  it('offers tenant export and offboarding actions', async () => {
+  it('has no employee-data export action and offers offboarding', async () => {
     vi.mocked(api.get).mockImplementation((url: string) => {
       if (url === '/platform/tenants') {
         return Promise.resolve({
           data: { content: [tenant], page: 0, size: 10, totalElements: 1, totalPages: 1 },
         } as AxiosResponse)
       }
-      if (url === '/platform/tenants/tenant-1/export') {
-        return Promise.resolve({ data: new Blob(['{}']) } as AxiosResponse)
-      }
       return Promise.reject(new Error(`unexpected GET ${url}`))
     })
     vi.mocked(api.post).mockResolvedValue({ data: {} } as AxiosResponse)
-    Object.assign(URL, {
-      createObjectURL: vi.fn().mockReturnValue('blob:tenant'),
-      revokeObjectURL: vi.fn(),
-    })
     const actor = userEvent.setup()
     renderPage()
 
     expect(await screen.findByText('Acme Pvt Ltd')).toBeInTheDocument()
-    await actor.click(screen.getByRole('button', { name: 'Export' }))
-    await waitFor(() => {
-      expect(api.get).toHaveBeenCalledWith('/platform/tenants/tenant-1/export', {
-        responseType: 'blob',
-      })
-    })
+    expect(screen.queryByRole('button', { name: /export/i })).not.toBeInTheDocument()
     await actor.click(screen.getByRole('button', { name: 'Offboard' }))
     await waitFor(() => {
       expect(api.post).toHaveBeenCalledWith('/platform/tenants/tenant-1/offboard', {

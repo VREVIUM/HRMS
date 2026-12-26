@@ -97,4 +97,10 @@ public class ScheduledJobTrigger {
         log.info("Triggering scheduled job {}", JobRun.REPORT_SCHEDULE_RUN);
         runner.runForAllTenants(JobRun.REPORT_SCHEDULE_RUN);
     }
+
+    @Scheduled(cron = "${app.scheduler.offboarding-grace-expiry-cron:0 5 0 * * *}")
+    public void offboardingGraceExpiry() {
+        log.info("Triggering scheduled job {}", JobRun.OFFBOARDING_GRACE_EXPIRY);
+        runner.runForAllTenants(JobRun.OFFBOARDING_GRACE_EXPIRY);
+    }
 }

@@ -198,6 +198,22 @@ public class AuditService {
         });
     }
 
+    /**
+     * Records a platform-scoped event caused by a scheduled system job rather
+     * than a human platform administrator. The row is visible in the platform
+     * audit view with the System actor label.
+     */
+    public void recordPlatformSystemEvent(
+            String action,
+            String entityType,
+            UUID entityId,
+            Map<String, Object> metadata) {
+        platformAdminCallback.execute(() -> {
+            save(null, null, AuditEvent.ACTOR_SYSTEM, action, entityType, entityId, metadata);
+            return null;
+        });
+    }
+
     /** Tenant viewer: explicit tenant filter is part of the query, not only RLS. */
     public PageResponse<AuditEventResponse> tenantEvents(
             UUID tenantId,
