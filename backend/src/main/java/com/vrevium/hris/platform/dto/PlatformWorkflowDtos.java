@@ -47,7 +47,7 @@ public final class PlatformWorkflowDtos {
             @Size(max = 80) String templateCode,
             @NotBlank @Size(max = 150) String name,
             @NotBlank @Pattern(
-                    regexp = "^(LEAVE_REQUEST|ATTENDANCE_REGULARIZATION)$",
+                    regexp = "^LEAVE_REQUEST$",
                     message = "Unsupported workflow entity type")
             String entityType,
             @Min(1) Integer version,

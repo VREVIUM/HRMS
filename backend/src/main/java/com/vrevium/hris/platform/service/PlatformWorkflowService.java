@@ -23,6 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -32,6 +33,8 @@ import java.util.UUID;
  */
 @Service
 public class PlatformWorkflowService {
+
+    private static final Set<String> SUPPORTED_ENTITY_TYPES = Set.of("LEAVE_REQUEST");
 
     private final SysWorkflowTemplateRepository workflowTemplateRepository;
     private final SysWorkflowStepRepository workflowStepRepository;
@@ -58,7 +61,10 @@ public class PlatformWorkflowService {
 
     @Transactional(readOnly = true)
     public List<WorkflowTemplateResponse> listWorkflowTemplates() {
+        // PADM-016: only entity types with a runtime consumer (leave requests)
+        // are offered; inert attendance-regularization rows are hidden.
         return workflowTemplateRepository.findAllByIsDeletedFalseOrderByTemplateCodeAsc().stream()
+                .filter(template -> SUPPORTED_ENTITY_TYPES.contains(template.getEntityType()))
                 .map(this::toWorkflowTemplate)
                 .toList();
     }
@@ -66,6 +72,11 @@ public class PlatformWorkflowService {
     @Transactional
     public WorkflowTemplateResponse createWorkflowTemplate(
             WorkflowTemplateRequest request, UUID actorId) {
+        String entityType = request.entityType().trim().toUpperCase(Locale.ROOT);
+        if (!SUPPORTED_ENTITY_TYPES.contains(entityType)) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "UNSUPPORTED_WORKFLOW_ENTITY_TYPE",
+                    "Attendance regularization workflow templates are not supported");
+        }
         String code = normalizeCode(request.templateCode());
         if (workflowTemplateRepository.existsByTemplateCodeIgnoreCaseAndIsDeletedFalse(code)) {
             throw conflict("WORKFLOW_TEMPLATE_ALREADY_EXISTS",
@@ -74,7 +85,7 @@ public class PlatformWorkflowService {
         SysWorkflowTemplate template = new SysWorkflowTemplate(
                 code,
                 request.name().trim(),
-                request.entityType().trim().toUpperCase(Locale.ROOT),
+                entityType,
                 request.version() == null ? 1 : request.version(),
                 request.description(),
                 Boolean.TRUE.equals(request.defaultTemplate()),

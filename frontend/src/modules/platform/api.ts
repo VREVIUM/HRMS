@@ -152,7 +152,7 @@ export interface WorkflowTemplate {
   templateId: string
   templateCode: string
   name: string
-  entityType: 'LEAVE_REQUEST' | 'ATTENDANCE_REGULARIZATION'
+  entityType: 'LEAVE_REQUEST'
   version: number
   description: string | null
   defaultTemplate: boolean
