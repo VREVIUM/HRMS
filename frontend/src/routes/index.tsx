@@ -104,6 +104,10 @@ const NotificationsPage = lazyPage(
   () => import('../modules/notifications/NotificationsPage'),
   'NotificationsPage',
 )
+const TenantAnnouncementsPage = lazyPage(
+  () => import('../modules/announcements/TenantAnnouncementsPage'),
+  'TenantAnnouncementsPage',
+)
 const PlatformAuditPage = lazyPage(() => import('../modules/audit/AuditLogPage'), 'PlatformAuditPage')
 const OperationsPage = lazyPage(() => import('../modules/operations/OperationsPage'), 'OperationsPage')
 const OrgProfilePage = lazyPage(() => import('../modules/org/OrgProfilePage'), 'OrgProfilePage')
@@ -594,6 +598,14 @@ export const routes = [
               <RequirePermission permission="NOTIFICATION_READ">
                 <NotificationsPage />
               </RequirePermission>
+            ),
+          },
+          {
+            path: 'announcements',
+            element: (
+              <RequireTenantUser>
+                <TenantAnnouncementsPage />
+              </RequireTenantUser>
             ),
           },
           {

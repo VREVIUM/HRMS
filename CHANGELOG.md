@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Tenant announcements screen (PADM-023):** adds `/dashboard/announcements`
+  with a My Workspace sidebar link. Tenant users see only platform
+  announcements sent to their organization, in DD-MM-YYYY HH:mm IST format,
+  with loading, empty and error states.
 - **Subscription trial enforcement and plan requests (Task 2, V137):** trial
   expiry is enforced on every request in `Asia/Kolkata`, with a central
   `403 SUBSCRIPTION_REQUIRED` filter that keeps only login, logout, account

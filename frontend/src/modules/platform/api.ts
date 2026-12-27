@@ -131,6 +131,31 @@ export interface SubscriptionStatus {
   trialExpired: boolean
 }
 
+export interface TenantAnnouncement {
+  announcementId: string
+  title: string
+  body: string
+  targetPlanCode: string | null
+  targetStatus: number | null
+  scheduledAt: string | null
+  status: string
+  sentAt: string | null
+  createdAt: string
+  deliveries?: Array<{
+    deliveryId: string
+    tenantId: string
+    status: string
+    errorMessage: string | null
+    deliveredAt?: string | null
+  }>
+  personalDataWarning: string
+}
+
+export async function fetchTenantAnnouncements(): Promise<TenantAnnouncement[]> {
+  const response = await api.get<TenantAnnouncement[]>('/tenant/announcements')
+  return response.data
+}
+
 export interface SubscriptionRequest {
   requestId: string
   tenantId: string

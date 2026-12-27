@@ -45,6 +45,7 @@ import {
   LogOut,
   Map,
   MapPin,
+  Megaphone,
   Menu as MenuIcon,
   Network,
   Scale,
@@ -226,6 +227,13 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         end: false,
         permission: 'NOTIFICATION_READ',
         icon: Bell,
+      },
+      {
+        name: 'Announcements',
+        href: '/dashboard/announcements',
+        end: false,
+        tenantOnly: true,
+        icon: Megaphone,
       },
       {
         name: 'Privacy Notice',
