@@ -1541,6 +1541,27 @@
         },
         "type" : "object"
       },
+      "BreachEvidenceResponse" : {
+        "properties" : {
+          "exportedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "incident" : {
+            "$ref" : "#/components/schemas/BreachIncidentResponse"
+          },
+          "legalNotice" : {
+            "type" : "string"
+          },
+          "timeline" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BreachTimelineEvent"
+            },
+            "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
       "BreachIncidentResponse" : {
         "properties" : {
           "affectedTenantId" : {
@@ -1559,6 +1580,17 @@
             "type" : "boolean"
           },
           "category" : {
+            "type" : "string"
+          },
+          "certInDueAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "certInOverdue" : {
+            "type" : "boolean"
+          },
+          "certInReportedAt" : {
+            "format" : "date-time",
             "type" : "string"
           },
           "closedAt" : {
@@ -1581,6 +1613,21 @@
             "type" : "string"
           },
           "detectedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "dpdpDetailedDueAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "dpdpDetailedOverdue" : {
+            "type" : "boolean"
+          },
+          "dpdpDetailedReportedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "dpdpInitialNotifiedAt" : {
             "format" : "date-time",
             "type" : "string"
           },
@@ -1622,6 +1669,21 @@
             "type" : "string"
           },
           "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "BreachTimelineEvent" : {
+        "properties" : {
+          "event" : {
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "occurredAt" : {
             "format" : "date-time",
             "type" : "string"
           }
@@ -10586,10 +10648,19 @@
           "category" : {
             "type" : "string"
           },
+          "certInReported" : {
+            "type" : "boolean"
+          },
           "description" : {
             "maxLength" : 4000,
             "minLength" : 0,
             "type" : "string"
+          },
+          "dpdpDetailedReported" : {
+            "type" : "boolean"
+          },
+          "dpdpInitialNotified" : {
+            "type" : "boolean"
           },
           "remediation" : {
             "maxLength" : 4000,
@@ -21966,6 +22037,33 @@
         "tags" : [ "breach-register-controller" ]
       }
     },
+    "/api/v1/platform/privacy/breach-incidents/{incidentId}/evidence" : {
+      "get" : {
+        "operationId" : "exportPlatformEvidence",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "incidentId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BreachEvidenceResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "breach-register-controller" ]
+      }
+    },
     "/api/v1/platform/privacy/notices" : {
       "get" : {
         "operationId" : "catalog_1",
@@ -23188,6 +23286,33 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/BreachIncidentResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "breach-register-controller" ]
+      }
+    },
+    "/api/v1/privacy/breach-incidents/{incidentId}/evidence" : {
+      "get" : {
+        "operationId" : "exportTenantEvidence",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "incidentId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BreachEvidenceResponse"
                 }
               }
             },

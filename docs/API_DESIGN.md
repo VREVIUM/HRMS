@@ -3387,6 +3387,8 @@ configurable with `BREACH_BOARD_NOTIFICATION_HOURS` (default 72) and
 | `GET` | `/api/v1/platform/privacy/breach-incidents` | `PLATFORM_ADMIN` | List all incidents for platform oversight. |
 | `GET` | `/api/v1/platform/privacy/breach-incidents/{id}` | `PLATFORM_ADMIN` | Platform incident only; tenant incidents return `404` on platform route. |
 | `PATCH` | `/api/v1/platform/privacy/breach-incidents/{id}` | `PLATFORM_ADMIN` | Update a platform incident; same transitions. Audited as platform events. |
+| `GET` | `/api/v1/privacy/breach-incidents/{id}/evidence` | `BREACH_REGISTER_MANAGE` | Own-tenant audited evidence export (`BreachEvidenceResponse`: incident, timeline, legal notice, export timestamp). Audits `BREACH_EVIDENCE_EXPORTED`. |
+| `GET` | `/api/v1/platform/privacy/breach-incidents/{id}/evidence` | `PLATFORM_ADMIN` | Platform incident audited evidence export; tenant incidents return `404` on the platform route. Audits `BREACH_EVIDENCE_EXPORTED`. |
 
 `POST /api/v1/scheduler/jobs/BREACH_DEADLINE_REMINDER/run` (daily 08:00)
 sends one `BREACH_DEADLINE_REMINDER` notification to tenant security contacts
