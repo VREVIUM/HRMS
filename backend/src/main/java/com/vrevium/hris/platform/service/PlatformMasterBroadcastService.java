@@ -34,6 +34,34 @@ public class PlatformMasterBroadcastService {
 
     private static final int TENANT_PAGE_SIZE = 100;
 
+    /** One global master kind and whether tenant broadcast can copy it. */
+    public record BroadcastCapability(
+            String master,
+            String label,
+            boolean supported,
+            String reason) {
+    }
+
+    private static final List<BroadcastCapability> CAPABILITIES = List.of(
+            new BroadcastCapability("EMPLOYMENT_TYPES", "Employment types", true, null),
+            new BroadcastCapability("LEAVE_TYPES", "Leave categories", true, null),
+            new BroadcastCapability("COUNTRIES", "Countries", false,
+                    "Tenants reference the platform country list live; there is no per-tenant copy to seed."),
+            new BroadcastCapability("STATES", "States", false,
+                    "Tenants reference the platform state list live; there is no per-tenant copy to seed."),
+            new BroadcastCapability("CITIES", "Cities", false,
+                    "Tenants reference the platform city list live; there is no per-tenant copy to seed."),
+            new BroadcastCapability("GENDERS", "Genders", false,
+                    "Tenant employee rows reference platform genders live; there is no per-tenant copy to seed."),
+            new BroadcastCapability("MARITAL_STATUSES", "Marital statuses", false,
+                    "Tenant employee rows reference platform marital statuses live; there is no per-tenant copy to seed."),
+            new BroadcastCapability("DOCUMENT_CATEGORIES", "Document categories", false,
+                    "Tenant documents reference platform document categories live; there is no per-tenant copy to seed."),
+            new BroadcastCapability("PUNCH_TYPES", "Punch types", false,
+                    "Tenant attendance rows reference platform punch types live; there is no per-tenant copy to seed."),
+            new BroadcastCapability("ATTENDANCE_STATUSES", "Attendance statuses", false,
+                    "Attendance status is derived by the attendance engine; no per-tenant copy exists to seed."));
+
     private final TenantRepository tenantRepository;
     private final TenantAwareTransactionCallback transactionCallback;
     private final TenantMasterSeedService masterSeedService;
@@ -51,6 +79,10 @@ public class PlatformMasterBroadcastService {
         this.masterSeedService = masterSeedService;
         this.auditService = auditService;
         this.jdbcTemplate = jdbcTemplate;
+    }
+
+    public List<BroadcastCapability> capabilities() {
+        return CAPABILITIES;
     }
 
     public Map<String, Object> broadcast(String master, UUID platformAdminUserId) {
@@ -153,13 +185,23 @@ public class PlatformMasterBroadcastService {
 
     private MasterKind parseMaster(String master) {
         String normalized = master == null ? "" : master.trim().toUpperCase(Locale.ROOT);
-        try {
-            return MasterKind.valueOf(normalized);
-        } catch (IllegalArgumentException exception) {
-            throw new BusinessException(
-                    HttpStatus.BAD_REQUEST,
-                    "VALIDATION_ERROR",
-                    "Unsupported master. Use EMPLOYMENT_TYPES or LEAVE_TYPES");
+        if ("LEAVE_CATEGORIES".equals(normalized)) {
+            return MasterKind.LEAVE_TYPES;
         }
+        for (BroadcastCapability capability : CAPABILITIES) {
+            if (capability.master().equals(normalized)) {
+                if (capability.supported()) {
+                    return MasterKind.valueOf(capability.master());
+                }
+                throw new BusinessException(
+                        HttpStatus.BAD_REQUEST,
+                        "VALIDATION_ERROR",
+                        "Broadcast is not supported for " + normalized + ": " + capability.reason());
+            }
+        }
+        throw new BusinessException(
+                HttpStatus.BAD_REQUEST,
+                "VALIDATION_ERROR",
+                "Unsupported master. Query /api/v1/platform/masters/broadcast-capabilities for supported kinds");
     }
 }

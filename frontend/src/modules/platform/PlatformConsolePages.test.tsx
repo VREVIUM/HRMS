@@ -10,6 +10,7 @@ import { PlatformTenantDetailPage } from './PlatformTenantDetailPage'
 import { PlatformSupportPage } from './PlatformSupportPage'
 import { PlatformFeaturesPage } from './PlatformFeaturesPage'
 import { PlatformCompliancePage } from './PlatformCompliancePage'
+import { GlobalMastersPage } from './GlobalMastersPage'
 import { api } from '../../services/api'
 
 const authState = vi.hoisted(() => ({
@@ -356,6 +357,34 @@ describe('Platform console pages', () => {
         featureCode: 'NEW_FEATURE', name: 'New Feature',
       }))
     })
+  })
+
+  it('global masters lists broadcast coverage and states why unsupported kinds cannot be broadcast', async () => {
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === '/platform/masters/broadcast-capabilities') {
+        return Promise.resolve({
+          data: [
+            { master: 'EMPLOYMENT_TYPES', label: 'Employment types', supported: true, reason: null },
+            { master: 'COUNTRIES', label: 'Countries', supported: false,
+              reason: 'Tenants reference the platform country list live; there is no per-tenant copy to seed.' },
+          ],
+        } as AxiosResponse)
+      }
+      if (url === '/platform/countries') {
+        return Promise.resolve({
+          data: { content: [], page: 0, size: 300, totalElements: 0, totalPages: 0 },
+        } as AxiosResponse)
+      }
+      return Promise.reject(new Error(`unexpected GET ${url}`))
+    })
+    renderPage(<GlobalMastersPage />)
+
+    expect(await screen.findByRole('heading', { name: 'Broadcast coverage' })).toBeInTheDocument()
+    expect(await screen.findByText('Not supported')).toBeInTheDocument()
+    expect(
+      screen.getByText(/Tenants reference the platform country list live/),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Employment types')).toBeInTheDocument()
   })
 
   it('compliance page labels legal review as pending and guards publish controls', async () => {

@@ -1690,6 +1690,23 @@
         },
         "type" : "object"
       },
+      "BroadcastCapability" : {
+        "properties" : {
+          "label" : {
+            "type" : "string"
+          },
+          "master" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "supported" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
       "BulkAssignError" : {
         "properties" : {
           "employeeCode" : {
@@ -21656,6 +21673,27 @@
           }
         },
         "tags" : [ "platform-master-data-controller" ]
+      }
+    },
+    "/api/v1/platform/masters/broadcast-capabilities" : {
+      "get" : {
+        "operationId" : "capabilities",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/BroadcastCapability"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-master-broadcast-controller" ]
       }
     },
     "/api/v1/platform/masters/{master}/broadcast" : {

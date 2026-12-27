@@ -193,6 +193,54 @@ class PlatformMasterDataIT extends Phase9ITSupport {
         assertThat(real.getBody().get("tenantsScanned").asLong()).isGreaterThanOrEqualTo(1);
     }
 
+    @Test
+    void broadcastCapabilitiesCoverEveryGlobalMasterKindAndRejectUnsupportedWithReason() {
+        String token = platformAdminToken();
+        ResponseEntity<JsonNode> capabilities = exchange(
+                HttpMethod.GET, "/api/v1/platform/masters/broadcast-capabilities",
+                null, token);
+        assertThat(capabilities.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode rows = capabilities.getBody();
+        assertThat(rows.isArray()).isTrue();
+        assertThat(rows.size()).isEqualTo(10);
+        for (String supported : List.of("EMPLOYMENT_TYPES", "LEAVE_TYPES")) {
+            JsonNode row = findMaster(rows, supported);
+            assertThat(row.get("supported").asBoolean()).isTrue();
+            assertThat(row.get("label").asString()).isNotBlank();
+        }
+        for (String unsupported : List.of(
+                "COUNTRIES", "STATES", "CITIES", "GENDERS", "MARITAL_STATUSES",
+                "DOCUMENT_CATEGORIES", "PUNCH_TYPES", "ATTENDANCE_STATUSES")) {
+            JsonNode row = findMaster(rows, unsupported);
+            assertThat(row.get("supported").asBoolean()).isFalse();
+            assertThat(row.get("reason").asString()).isNotBlank();
+        }
+
+        ResponseEntity<JsonNode> rejected = platformExchange(
+                HttpMethod.POST, "/api/v1/platform/masters/COUNTRIES/broadcast?dryRun=true",
+                null, token);
+        assertThat(rejected.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(rejected.getBody().get("code").asString()).isEqualTo("VALIDATION_ERROR");
+        assertThat(rejected.getBody().get("message").asString())
+                .contains("COUNTRIES").contains("live");
+
+        ResponseEntity<JsonNode> alias = platformExchange(
+                HttpMethod.POST, "/api/v1/platform/masters/LEAVE_CATEGORIES/broadcast?dryRun=true",
+                null, token);
+        assertThat(alias.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(alias.getBody().get("master").asString()).isEqualTo("LEAVE_TYPES");
+        assertThat(alias.getBody().get("dryRun").asBoolean()).isTrue();
+    }
+
+    private JsonNode findMaster(JsonNode rows, String master) {
+        for (JsonNode row : rows) {
+            if (master.equals(row.get("master").asString())) {
+                return row;
+            }
+        }
+        throw new AssertionError("Missing broadcast capability for " + master);
+    }
+
     private void insertTenantEmploymentType(UUID tenantId, String sysTypeId, String code) {
         try (java.sql.Connection connection = java.sql.DriverManager.getConnection(
                 POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())) {

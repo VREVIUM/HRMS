@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Global master broadcast coverage (PADM-020):** adds
+  `GET /api/v1/platform/masters/broadcast-capabilities` listing all global
+  master kinds, the supported flags and the reason live-reference masters have
+  no per-tenant copy. Unsupported broadcast calls return `400 VALIDATION_ERROR`
+  with that reason; the Global Masters page shows the same coverage list.
 - **Tenant announcements screen (PADM-023):** adds `/dashboard/announcements`
   with a My Workspace sidebar link. Tenant users see only platform
   announcements sent to their organization, in DD-MM-YYYY HH:mm IST format,

@@ -17,6 +17,7 @@ import { Tabs } from '../../components/ui/Tabs'
 import { SelectField, TextAreaField, TextField } from '../../components/FormFields'
 import {
   fetchAllCountries,
+  fetchBroadcastCapabilities,
   fetchCities,
   fetchMasterRows,
   fetchStates,
@@ -1050,6 +1051,44 @@ function CodedMasterPanel({ tabId }: { tabId: string }) {
   )
 }
 
+function BroadcastCapabilities() {
+  const capabilities = useQuery({
+    queryKey: ['platform-broadcast-capabilities'],
+    queryFn: fetchBroadcastCapabilities,
+    retry: false,
+  })
+  if (!capabilities.data || capabilities.data.length === 0) {
+    return null
+  }
+  return (
+    <Card>
+      <h2 className="text-sm font-semibold text-text-primary">Broadcast coverage</h2>
+      <p className="mt-1 text-xs text-text-secondary">
+        Broadcast copies missing rows into existing tenants. Masters that tenants reference live
+        have no per-tenant copy, so they cannot be broadcast.
+      </p>
+      <ul className="mt-3 space-y-2 text-sm">
+        {capabilities.data.map((capability) => (
+          <li
+            key={capability.master}
+            className="flex flex-col gap-1 border-b border-border-subtle pb-2 last:border-b-0 last:pb-0 sm:flex-row sm:items-start sm:justify-between"
+          >
+            <span className="font-medium text-text-primary">{capability.label}</span>
+            <div className="sm:text-right">
+              <Badge tone={capability.supported ? 'success' : 'neutral'}>
+                {capability.supported ? 'Supported' : 'Not supported'}
+              </Badge>
+              {capability.reason && (
+                <p className="mt-1 max-w-xl text-xs text-text-secondary">{capability.reason}</p>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
 function BroadcastPanel({ master }: { master: 'EMPLOYMENT_TYPES' | 'LEAVE_TYPES' }) {
   const { user } = useAuth()
   const [preview, setPreview] = useState<Record<string, unknown> | null>(null)
@@ -1177,6 +1216,7 @@ export function GlobalMastersPage() {
         title="Global Masters"
         description="Platform-owned reference data shared by every tenant. Writes here affect the whole platform."
       />
+      <BroadcastCapabilities />
       {broadcastMaster && <BroadcastPanel master={broadcastMaster} />}
       <Tabs
         tabs={TABS}

@@ -2909,7 +2909,8 @@ Both endpoints are idempotent and write `ORG_EMPLOYMENT_TYPES_IMPORTED` /
 
 | Method | Path | Permission | Notes |
 | --- | --- | --- | --- |
-| POST | `/platform/masters/{master}/broadcast` | `PLATFORM_ADMIN` | `master` = `EMPLOYMENT_TYPES` or `LEAVE_TYPES`; processes live tenants page by page. Optional `?dryRun=true` reports counts without writing (PADM-020) |
+| GET | `/platform/masters/broadcast-capabilities` | any platform role | Lists every global master kind with `master`, `label`, `supported` and a `reason` when broadcast is not supported (PADM-020) |
+| POST | `/platform/masters/{master}/broadcast` | `PLATFORM_ADMIN` (step-up) | `master` = `EMPLOYMENT_TYPES` or `LEAVE_TYPES` (`LEAVE_CATEGORIES` is accepted as an alias). Other kinds return `400 VALIDATION_ERROR` with the capability reason. Processes live tenants page by page; optional `?dryRun=true` reports counts without writing (PADM-020) |
 | POST | `/platform/masters/{master}/deactivate` | `PLATFORM_ADMIN` | Body `{ "id": uuid }`. Returns `409 MASTER_IN_USE` when tenant records reference the row; audits `PLATFORM_MASTER_DEACTIVATED` |
 | POST | `/platform/masters/{master}/import` | `PLATFORM_ADMIN` | Body `{ "rows": [{ "code", "name", "description" }], "dryRun": false }`. Validates every row first; any error rejects the whole file (`committed: false`, `inserted: 0`, `errors`) |
 
@@ -3815,9 +3816,12 @@ shared export helper and audits `AUDIT_EXPORTED`. UI routes:
   component, scheduler, mail outbox, failed-job and incident health.
 - `PUT /api/v1/platform/privacy/retention` remains the retention-floor API;
   `GET/POST /api/v1/platform/features` and `/features/{id}` remain the
-  feature catalog API; `POST /api/v1/platform/masters/{master}/broadcast`
-  supports `dryRun=true` preview and returns scanned/updated/inserted/failure
-  results.
+  feature catalog API; `GET /api/v1/platform/masters/broadcast-capabilities`
+  lists all global master kinds with supported flags and reasons; `POST
+  /api/v1/platform/masters/{master}/broadcast` supports the two Pattern A
+  masters (`EMPLOYMENT_TYPES`, `LEAVE_TYPES`/`LEAVE_CATEGORIES`), returns a
+  reason for unsupported live-reference masters, supports `dryRun=true`
+  preview and returns scanned/updated/inserted/failure results.
 
 ### Subscription trial enforcement and plan requests (Task 2, V137)
 

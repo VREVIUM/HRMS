@@ -181,6 +181,18 @@ export interface PageResponse<T> {
   totalPages: number
 }
 
+export interface BroadcastCapability {
+  master: string
+  label: string
+  supported: boolean
+  reason: string | null
+}
+
+export async function fetchBroadcastCapabilities(): Promise<BroadcastCapability[]> {
+  const response = await api.get<BroadcastCapability[]>('/platform/masters/broadcast-capabilities')
+  return response.data
+}
+
 export interface NotificationTemplate {
   templateId: string
   templateCode: string
