@@ -134,6 +134,66 @@ class PlatformConsoleIT extends Phase9ITSupport {
     }
 
     @Test
+    void tenantRegistrySearchFiltersAndPaginatesPast100Tenants() {
+        String token = PlatformAuthTestHelper.platformAdminToken(restTemplate, platformAdminPassword);
+        org.springframework.jdbc.core.JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
+        UUID system = java.util.UUID.fromString("00000000-0000-0000-0000-000000000000");
+        owner.update("""
+                INSERT INTO vrmhr_tenant.tenant_tenants
+                    (tenant_id, slug, legal_name, display_name, business_email,
+                     contact_person, contact_number, status, is_active, is_deleted,
+                     created_by, updated_by)
+                SELECT gen_random_uuid(), 'scale-' || lpad(i::text, 3, '0'),
+                       'Scale Legal ' || i, 'Scale Tenant ' || i,
+                       'scale-' || lpad(i::text, 3, '0') || '@example.com',
+                       'Scale Owner', '9999999999', 1, TRUE, FALSE, ?, ?
+                  FROM generate_series(0, 104) AS i
+                """, system, system);
+        owner.update("""
+                INSERT INTO vrmhr_tenant.tenant_subscriptions
+                    (subscription_id, tenant_id, plan_id, subscription_status,
+                     current_period_start, current_period_end, status, is_active,
+                     is_deleted, created_by, updated_by)
+                SELECT gen_random_uuid(), t.tenant_id, p.plan_id, 'ACTIVE',
+                       CURRENT_DATE, CURRENT_DATE + 30, 1, TRUE, FALSE, ?, ?
+                  FROM vrmhr_tenant.tenant_tenants t
+                  JOIN (SELECT plan_id, code FROM vrmhr_sys.sys_subscription_plans
+                         WHERE is_deleted = FALSE AND code = 'FREE' LIMIT 1) p ON TRUE
+                 WHERE t.slug LIKE 'scale-%'
+                """, system, system);
+
+        ResponseEntity<JsonNode> firstPage = exchange(HttpMethod.GET,
+                "/api/v1/platform/tenants?q=scale-&page=0&size=10", null, token);
+        assertThat(firstPage.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(firstPage.getBody().get("totalElements").asLong()).isEqualTo(105);
+        assertThat(firstPage.getBody().get("content").size()).isEqualTo(10);
+
+        ResponseEntity<JsonNode> lastPage = exchange(HttpMethod.GET,
+                "/api/v1/platform/tenants?q=scale-&page=10&size=10", null, token);
+        assertThat(lastPage.getBody().get("content").size()).isEqualTo(5);
+        assertThat(lastPage.getBody().get("totalElements").asLong()).isEqualTo(105);
+
+        ResponseEntity<JsonNode> emailSearch = exchange(HttpMethod.GET,
+                "/api/v1/platform/tenants?q=scale-074@example.com", null, token);
+        assertThat(emailSearch.getBody().get("totalElements").asLong()).isEqualTo(1);
+        assertThat(emailSearch.getBody().get("content").get(0).get("slug").asString())
+                .isEqualTo("scale-074");
+
+        ResponseEntity<JsonNode> suspended = exchange(HttpMethod.GET,
+                "/api/v1/platform/tenants?q=scale-&status=2", null, token);
+        assertThat(suspended.getBody().get("totalElements").asLong()).isZero();
+
+        ResponseEntity<JsonNode> byPlan = exchange(HttpMethod.GET,
+                "/api/v1/platform/tenants?q=scale-&planCode=FREE", null, token);
+        assertThat(byPlan.getBody().get("totalElements").asLong()).isEqualTo(105);
+
+        String deepLinkId = emailSearch.getBody().get("content").get(0).get("tenantId").asString();
+        ResponseEntity<JsonNode> deepLink = exchange(HttpMethod.GET,
+                "/api/v1/platform/tenants/" + deepLinkId, null, token);
+        assertThat(deepLink.getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
     void tenants360SupportAndDeliveryLogWork() {
         String token = PlatformAuthTestHelper.platformAdminToken(restTemplate, platformAdminPassword);
         String slug = "console" + UUID.randomUUID().toString().substring(0, 8);
