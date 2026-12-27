@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Platform visual regression baselines (PADM-013):** adds deterministic
+  Playwright screenshot baselines for the platform dashboard, tenants, audit and
+  breach register at 1440 px. Platform API responses are fixed fixtures; the
+  sidebar clock and dashboard "As of" timestamp are masked/fixed so runs do not
+  depend on live data or time.
 - **Breach register affected tenants (PADM-017, V138):** breach incidents now
   link one or more affected tenants through
   `priv_breach_incident_affected_tenants` with RLS, replacing the single
