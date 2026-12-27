@@ -11,6 +11,7 @@ import {
   RequireTenantUser,
 } from '../components/RequirePermission'
 import { PLATFORM_ROLES } from '../auth/platformRoles'
+import { useAuth } from '../auth/AuthContext'
 import { ForgotPasswordPage } from '../modules/auth/ForgotPasswordPage'
 import { LoginPage } from '../modules/auth/LoginPage'
 import { OnboardingPage } from '../modules/auth/OnboardingPage'
@@ -67,6 +68,16 @@ const PlatformSupportPage = lazyPage(
   () => import('../modules/platform/PlatformSupportPage'),
   'PlatformSupportPage',
 )
+
+/** PADM-022: legacy platform security URL redirects to the platform route. */
+function LegacySecurityRoute() {
+  const { user } = useAuth()
+  const isPlatformUser = user?.roles.some((role) => role.startsWith('PLATFORM_')) ?? false
+  if (isPlatformUser) {
+    return <Navigate to="/dashboard/platform/security" replace />
+  }
+  return <SecuritySettingsPage />
+}
 const SubscriptionPlansPage = lazyPage(
   () => import('../modules/platform/SubscriptionPlansPage'),
   'SubscriptionPlansPage',
@@ -440,7 +451,7 @@ export const routes = [
             path: 'settings/security',
             element: (
               <RequireSecurityAccess>
-                <SecuritySettingsPage />
+                <LegacySecurityRoute />
               </RequireSecurityAccess>
             ),
           },
