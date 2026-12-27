@@ -1,11 +1,41 @@
 import { createHmac } from 'node:crypto'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, type APIRequestContext, type Page } from '@playwright/test'
 import { API_BASE } from './env'
 
 const PLATFORM_EMAIL =
   process.env.APP_PLATFORM_ADMIN_EMAIL?.trim() || 'platform.admin@vrevium.local'
 const PLATFORM_PASSWORD = process.env.APP_PLATFORM_ADMIN_PASSWORD ?? ''
-let cachedSecret = process.env.APP_PLATFORM_ADMIN_MFA_SECRET ?? ''
+let cachedSecret = ''
+let lastTotpStep = -1
+const TOTP_CACHE_FILE = join(
+  tmpdir(),
+  `vrevium-platform-mfa-${new URL(API_BASE).port || '80'}.secret`,
+)
+
+function loadSecret(): string {
+  const fromEnv = process.env.APP_PLATFORM_ADMIN_MFA_SECRET ?? ''
+  if (fromEnv) return fromEnv
+  if (cachedSecret) return cachedSecret
+  try {
+    const stored = readFileSync(TOTP_CACHE_FILE, 'utf8').trim()
+    if (stored) cachedSecret = stored
+  } catch {
+    // No cached enrolment secret yet; the first helper call enrols the admin.
+  }
+  return cachedSecret
+}
+
+function storeSecret(secret: string): void {
+  cachedSecret = secret
+  try {
+    writeFileSync(TOTP_CACHE_FILE, secret, { encoding: 'utf8', mode: 0o600 })
+  } catch {
+    // The in-memory secret still covers the current worker.
+  }
+}
 
 function base32Decode(secret: string): Buffer {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
@@ -26,10 +56,8 @@ function base32Decode(secret: string): Buffer {
   return Buffer.from(bytes)
 }
 
-/** RFC 6238 TOTP (SHA-1, 30 s, 6 digits) for the platform admin test login. */
-export function totpCode(secret: string): string {
+function totpCodeAt(secret: string, counter: number): string {
   const key = base32Decode(secret)
-  const counter = Math.floor(Date.now() / 30000)
   const buffer = Buffer.alloc(8)
   buffer.writeUInt32BE(Math.floor(counter / 0x100000000), 0)
   buffer.writeUInt32BE(counter >>> 0, 4)
@@ -45,6 +73,23 @@ export function totpCode(secret: string): string {
 }
 
 /**
+ * RFC 6238 TOTP (SHA-1, 30 s, 6 digits). The server rejects a replayed TOTP
+ * step, so each call waits for the next 30-second window when needed.
+ */
+async function freshTotpCode(secret: string): Promise<string> {
+  let step = Math.floor(Date.now() / 30000)
+  if (step <= lastTotpStep) {
+    const waitMs = (step + 1) * 30000 - Date.now() + 350
+    if (waitMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, waitMs))
+    }
+    step = Math.floor(Date.now() / 30000)
+  }
+  lastTotpStep = step
+  return totpCodeAt(secret, step)
+}
+
+/**
  * Ensures the disposable platform administrator has MFA enrolled (the first
  * login is a pending token that may only enroll/verify), then signs the browser
  * in through the normal login + MFA challenge UI. The secret stays in memory
@@ -56,7 +101,7 @@ export async function loginAsPlatformAdmin(
   expectedHeading = 'Platform dashboard',
 ): Promise<string> {
   expect(PLATFORM_PASSWORD, 'APP_PLATFORM_ADMIN_PASSWORD is required').not.toBe('')
-  let secret = cachedSecret
+  let secret = loadSecret()
   const probe = await request.post(`${API_BASE}/auth/login`, {
     data: { email: PLATFORM_EMAIL, password: PLATFORM_PASSWORD },
   })
@@ -74,10 +119,10 @@ export async function loginAsPlatformAdmin(
     expect(enroll.status(), await enroll.text()).toBe(200)
     const enrolled = (await enroll.json()) as { secret: string }
     secret = enrolled.secret
-    cachedSecret = secret
+    storeSecret(secret)
     const verify = await request.post(`${API_BASE}/auth/mfa/verify`, {
       headers: { Authorization: `Bearer ${probeBody.accessToken}` },
-      data: { code: totpCode(secret) },
+      data: { code: await freshTotpCode(secret) },
     })
     expect(verify.status(), await verify.text()).toBe(200)
   } else if (probeBody.mfaRequired && !secret) {
@@ -99,7 +144,7 @@ export async function loginAsPlatformAdmin(
   ]).catch(() => undefined)
   if (await mfaField.isVisible().catch(() => false)) {
     expect(secret, 'MFA secret is required for the platform challenge').not.toBe('')
-    await mfaField.fill(totpCode(secret))
+    await mfaField.fill(await freshTotpCode(secret))
     await page.getByRole('button', { name: 'Verify' }).click()
   }
   await expect(page).toHaveURL(/\/dashboard(\/|$)/, { timeout: 30000 })
@@ -110,7 +155,7 @@ export async function loginAsPlatformAdmin(
 /** Returns a platform access token for API setup calls in the disposable stack. */
 export async function getPlatformAccessToken(request: APIRequestContext): Promise<string> {
   expect(PLATFORM_PASSWORD, 'APP_PLATFORM_ADMIN_PASSWORD is required').not.toBe('')
-  let secret = cachedSecret
+  let secret = loadSecret()
   let login = await request.post(`${API_BASE}/auth/login`, {
     data: { email: PLATFORM_EMAIL, password: PLATFORM_PASSWORD },
   })
@@ -127,10 +172,10 @@ export async function getPlatformAccessToken(request: APIRequestContext): Promis
     })
     expect(enroll.status(), await enroll.text()).toBe(200)
     secret = ((await enroll.json()) as { secret: string }).secret
-    cachedSecret = secret
+    storeSecret(secret)
     const verify = await request.post(`${API_BASE}/auth/mfa/verify`, {
       headers: { Authorization: `Bearer ${body.accessToken}` },
-      data: { code: totpCode(secret) },
+      data: { code: await freshTotpCode(secret) },
     })
     expect(verify.status(), await verify.text()).toBe(200)
     login = await request.post(`${API_BASE}/auth/login`, {
@@ -141,7 +186,7 @@ export async function getPlatformAccessToken(request: APIRequestContext): Promis
   if (body.mfaRequired && body.mfaChallengeToken) {
     expect(secret, 'MFA secret is required for the platform challenge').not.toBe('')
     const challenge = await request.post(`${API_BASE}/auth/mfa/challenge`, {
-      data: { challengeToken: body.mfaChallengeToken, code: totpCode(secret) },
+      data: { challengeToken: body.mfaChallengeToken, code: await freshTotpCode(secret) },
     })
     expect(challenge.status(), await challenge.text()).toBe(200)
     return ((await challenge.json()) as { accessToken: string }).accessToken

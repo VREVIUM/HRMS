@@ -303,7 +303,7 @@ test.describe('@evidence Phase 14 visual verification', () => {
     await expectNoPageOverflow(page)
   })
 
-  test('platform document categories tab', async ({ page }) => {
+  test('platform document categories tab', async ({ page, request }) => {
     test.setTimeout(120_000)
     await resize(page, 1440, 900)
     await loginAsPlatformAdmin(page, request)
