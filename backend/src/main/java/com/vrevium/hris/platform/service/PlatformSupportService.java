@@ -11,6 +11,8 @@ import com.vrevium.hris.platform.dto.PlatformSupportDtos.SupportRequestCreate;
 import com.vrevium.hris.platform.dto.PlatformSupportDtos.SupportRequestNote;
 import com.vrevium.hris.platform.dto.PlatformSupportDtos.SupportRequestResponse;
 import com.vrevium.hris.platform.dto.PlatformSupportDtos.SupportRequestUpdate;
+import com.vrevium.hris.tenant.PlatformAdminTransactionCallback;
+import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -26,6 +28,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * PADM-023: announcements, tenant contact log and support requests.
@@ -49,10 +52,24 @@ public class PlatformSupportService {
 
     private final JdbcTemplate jdbc;
     private final AuditService auditService;
+    private final PlatformAdminTransactionCallback platformAdminCallback;
+    private final TenantAwareTransactionCallback tenantTransactionCallback;
 
-    public PlatformSupportService(JdbcTemplate jdbc, AuditService auditService) {
+    public PlatformSupportService(JdbcTemplate jdbc, AuditService auditService,
+                                  PlatformAdminTransactionCallback platformAdminCallback,
+                                  TenantAwareTransactionCallback tenantTransactionCallback) {
         this.jdbc = jdbc;
         this.auditService = auditService;
+        this.platformAdminCallback = platformAdminCallback;
+        this.tenantTransactionCallback = tenantTransactionCallback;
+    }
+
+    private <T> T platform(Supplier<T> action) {
+        return platformAdminCallback.execute(action);
+    }
+
+    private <T> T tenant(UUID tenantId, Supplier<T> action) {
+        return tenantTransactionCallback.executeInTenant(tenantId, action);
     }
 
     // ------------------------------------------------------------------
@@ -60,24 +77,30 @@ public class PlatformSupportService {
     // ------------------------------------------------------------------
 
     public List<AnnouncementResponse> listAnnouncements() {
-        return jdbc.query("""
+        return platform(() -> jdbc.query("""
                 SELECT * FROM vrmhr_sys.platform_announcements
                  WHERE is_deleted = FALSE ORDER BY created_at DESC
-                """, (rs, i) -> mapAnnouncement(rs, false));
+                """, (rs, i) -> mapAnnouncement(rs, false)));
     }
 
     public AnnouncementResponse getAnnouncement(UUID id) {
-        List<AnnouncementResponse> rows = jdbc.query("""
-                SELECT * FROM vrmhr_sys.platform_announcements
-                 WHERE announcement_id = ? AND is_deleted = FALSE
-                """, (rs, i) -> mapAnnouncement(rs, true), id);
-        if (rows.isEmpty()) {
-            throw notFound("Announcement was not found");
-        }
-        return rows.get(0);
+        return platform(() -> {
+            List<AnnouncementResponse> rows = jdbc.query("""
+                    SELECT * FROM vrmhr_sys.platform_announcements
+                     WHERE announcement_id = ? AND is_deleted = FALSE
+                    """, (rs, i) -> mapAnnouncement(rs, true), id);
+            if (rows.isEmpty()) {
+                throw notFound("Announcement was not found");
+            }
+            return rows.get(0);
+        });
     }
 
     public AnnouncementResponse createAnnouncement(AnnouncementRequest request, UUID actorId) {
+        return platform(() -> createAnnouncementInternal(request, actorId));
+    }
+
+    private AnnouncementResponse createAnnouncementInternal(AnnouncementRequest request, UUID actorId) {
         String title = request.title().trim();
         String body = request.body().trim();
         Instant scheduledAt = request.scheduledAt();
@@ -109,6 +132,10 @@ public class PlatformSupportService {
     }
 
     public AnnouncementResponse sendAnnouncement(UUID id, UUID actorId) {
+        return platform(() -> sendAnnouncementInternal(id, actorId));
+    }
+
+    private AnnouncementResponse sendAnnouncementInternal(UUID id, UUID actorId) {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT * FROM vrmhr_sys.platform_announcements WHERE announcement_id = ? AND is_deleted = FALSE", id);
         if (rows.isEmpty()) {
@@ -177,7 +204,7 @@ public class PlatformSupportService {
     }
 
     public List<AnnouncementResponse> announcementsForTenant(UUID tenantId) {
-        return jdbc.query("""
+        return tenant(tenantId, () -> jdbc.query("""
                 SELECT a.*, d.tenant_id AS delivered_tenant_id, d.delivery_id,
                        d.status AS delivery_status, d.error_message, d.delivered_at
                   FROM vrmhr_sys.platform_announcements a
@@ -192,7 +219,7 @@ public class PlatformSupportService {
                             rs.getString("delivery_status"), rs.getString("error_message"),
                             instant(rs.getTimestamp("delivered_at"))));
                     return mapAnnouncement(rs, false, delivery);
-                }, tenantId);
+                }, tenantId));
     }
 
     // ------------------------------------------------------------------
@@ -200,6 +227,10 @@ public class PlatformSupportService {
     // ------------------------------------------------------------------
 
     public List<ContactLogResponse> listContactLog(UUID tenantId) {
+        return platform(() -> listContactLogInternal(tenantId));
+    }
+
+    private List<ContactLogResponse> listContactLogInternal(UUID tenantId) {
         String sql = """
                 SELECT * FROM vrmhr_sys.platform_tenant_contact_log
                  WHERE is_deleted = FALSE
@@ -215,6 +246,10 @@ public class PlatformSupportService {
     }
 
     public ContactLogResponse addContactLog(ContactLogRequest request, UUID actorId) {
+        return platform(() -> addContactLogInternal(request, actorId));
+    }
+
+    private ContactLogResponse addContactLogInternal(ContactLogRequest request, UUID actorId) {
         if (request.tenantId() == null) {
             throw bad("Tenant is required");
         }
@@ -252,6 +287,14 @@ public class PlatformSupportService {
     // ------------------------------------------------------------------
 
     public List<SupportRequestResponse> listSupportRequests(String status, UUID tenantId) {
+        return platform(() -> listSupportRequestsInternal(status, tenantId));
+    }
+
+    public List<SupportRequestResponse> listTenantSupportRequests(UUID tenantId) {
+        return tenant(tenantId, () -> listSupportRequestsInternal(null, tenantId));
+    }
+
+    private List<SupportRequestResponse> listSupportRequestsInternal(String status, UUID tenantId) {
         StringBuilder sql = new StringBuilder(
                 "SELECT * FROM vrmhr_sys.platform_support_requests WHERE is_deleted = FALSE");
         List<Object> args = new ArrayList<>();
@@ -268,6 +311,14 @@ public class PlatformSupportService {
     }
 
     public SupportRequestResponse createSupportRequest(
+            SupportRequestCreate request, UUID actorId, UUID tenantIdFromActor) {
+        if (tenantIdFromActor != null) {
+            return tenant(tenantIdFromActor, () -> createSupportRequestInternal(request, actorId, tenantIdFromActor));
+        }
+        return platform(() -> createSupportRequestInternal(request, actorId, null));
+    }
+
+    private SupportRequestResponse createSupportRequestInternal(
             SupportRequestCreate request, UUID actorId, UUID tenantIdFromActor) {
         UUID tenantId = tenantIdFromActor != null ? tenantIdFromActor : request.tenantId();
         String priority = request.priority() == null ? "MEDIUM"
@@ -300,6 +351,11 @@ public class PlatformSupportService {
     }
 
     public SupportRequestResponse updateSupportRequest(
+            UUID id, SupportRequestUpdate update, UUID actorId) {
+        return platform(() -> updateSupportRequestInternal(id, update, actorId));
+    }
+
+    private SupportRequestResponse updateSupportRequestInternal(
             UUID id, SupportRequestUpdate update, UUID actorId) {
         Map<String, Object> current = jdbc.queryForMap(
                 "SELECT * FROM vrmhr_sys.platform_support_requests WHERE request_id = ? AND is_deleted = FALSE", id);
@@ -336,6 +392,10 @@ public class PlatformSupportService {
     }
 
     public SupportRequestResponse addNote(UUID id, String note, boolean internal, UUID actorId) {
+        return platform(() -> addNoteInternal(id, note, internal, actorId));
+    }
+
+    private SupportRequestResponse addNoteInternal(UUID id, String note, boolean internal, UUID actorId) {
         if (note == null || note.isBlank()) {
             throw bad("Note is required");
         }

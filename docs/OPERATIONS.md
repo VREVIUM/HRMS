@@ -46,7 +46,7 @@ and common incidents.
 ## Scheduled jobs
 
 Twelve tenant job types exist (constraint `ck_sys_job_runs_job_name`, latest
-updated by V134; V116–V126 add no job):
+updated by V135; V116–V126 add no job):
 
 | Job | Default cron (tenant-local) | Purpose |
 |-----|-----------------------------|---------|
@@ -243,7 +243,7 @@ only after a drill passes.
 This transcript was produced locally against PostgreSQL 17.12 in Docker
 (`postgres:17`, host port `55432`). The application ran with its normal
 default profile, so Flyway applied the then-current 30 migrations before any
-data was written (the current head is V134; rerun this drill on the current
+data was written (the current head is V135; rerun this drill on the current
 schema before enabling the scheduler).
 
 | Step | Command / check | Result |
@@ -320,7 +320,7 @@ needed.
 ## Migration reversal
 
 Flyway Community is forward-only: there are no `U*` undo scripts, and an
-applied migration is never edited (current chain V1–V134). The policy is **expand/contract**
+applied migration is never edited (current chain V1–V135). The policy is **expand/contract**
 with a compensating migration, not a rollback.
 
 1. **Expand** — ship additive DDL only: new tables, new nullable columns, new

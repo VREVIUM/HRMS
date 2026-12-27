@@ -78,11 +78,15 @@ class PersonalDataClassificationTest {
             "vrmhr_priv.priv_data_exports",
             "vrmhr_priv.priv_erasure_decisions",
             "vrmhr_priv.priv_erasure_requests",
+            "vrmhr_sys.platform_support_request_notes",
+            "vrmhr_sys.platform_support_requests",
+            "vrmhr_sys.platform_tenant_contact_log",
             "vrmhr_shift.shift_assignments",
             "vrmhr_shift.shift_rotation_assignments",
             "vrmhr_shift.shift_swap_consent_history",
             "vrmhr_shift.shift_swap_requests",
             "vrmhr_sys.sys_files",
+            "vrmhr_sys.sys_platform_refresh_tokens",
             "vrmhr_sys.sys_platform_users",
             "vrmhr_sys.sys_report_schedules",
             "vrmhr_tenant.tenant_tenants",
@@ -150,6 +154,8 @@ class PersonalDataClassificationTest {
             "vrmhr_sys.sys_timezones",
             "vrmhr_sys.sys_workflow_steps",
             "vrmhr_sys.sys_workflow_templates",
+            "vrmhr_sys.platform_announcement_deliveries",
+            "vrmhr_sys.platform_announcements",
             "vrmhr_sys.tenant_notification_templates",
             "vrmhr_tenant.tenant_feature_usage",
             "vrmhr_tenant.tenant_offboarding_requests",
@@ -213,11 +219,15 @@ class PersonalDataClassificationTest {
         add(map, "vrmhr_priv.priv_data_exports", "NO", "YES", "YES", "NO");
         add(map, "vrmhr_priv.priv_erasure_decisions", "NO", "NO", "NO", "NO");
         add(map, "vrmhr_priv.priv_erasure_requests", "NO", "NO", "NO", "NO");
+        add(map, "vrmhr_sys.platform_support_request_notes", "NO", "NO", "NO", "NO");
+        add(map, "vrmhr_sys.platform_support_requests", "NO", "NO", "NO", "NO");
+        add(map, "vrmhr_sys.platform_tenant_contact_log", "NO", "NO", "NO", "NO");
         add(map, "vrmhr_shift.shift_assignments", "YES", "YES", "NO", "NO");
         add(map, "vrmhr_shift.shift_rotation_assignments", "NO", "NO", "NO", "NO");
         add(map, "vrmhr_shift.shift_swap_consent_history", "NO", "NO", "NO", "NO");
         add(map, "vrmhr_shift.shift_swap_requests", "NO", "NO", "NO", "NO");
         add(map, "vrmhr_sys.sys_files", "YES", "YES", "YES", "YES");
+        add(map, "vrmhr_sys.sys_platform_refresh_tokens", "NO", "NO", "NO", "NO");
         add(map, "vrmhr_sys.sys_platform_users", "NO", "NO", "NO", "NO");
         add(map, "vrmhr_sys.sys_report_schedules", "YES", "YES", "NO", "YES");
         add(map, "vrmhr_tenant.tenant_tenants", "NO", "NO", "NO", "NO");

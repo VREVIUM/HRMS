@@ -2064,3 +2064,12 @@ Seeds `security.ip_allowlist_enabled` (`false`) and `security.ip_allowlist`
 (`""`) in `vrmhr_sys.sys_app_settings`. Both are allow-listed in the platform
 settings API; the platform authorization filter enforces the optional list
 with lockout protection.
+
+### V135 platform support RLS
+
+Enables and forces row-level security on `platform_announcement_deliveries`,
+`platform_tenant_contact_log`, `platform_support_requests` and
+`platform_support_request_notes`. Platform operators access rows through the
+transaction-local `app.is_platform_admin` flag; tenants can read only their
+own delivery, request and note rows and can insert their own request rows.
+The migration is forward-only.

@@ -50,11 +50,12 @@ class SchedulerTenantIsolationIT extends Phase9ITSupport {
                 HttpMethod.GET, "/api/v1/scheduler/jobs", null, admin.token());
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode jobs = response.getBody();
-        assertThat(jobs.size()).isEqualTo(12);
+        assertThat(jobs.size()).isEqualTo(13);
 
         JsonNode autoAbsent = null;
         JsonNode accrual = null;
         JsonNode retention = null;
+        JsonNode breachReminder = null;
         for (JsonNode job : jobs) {
             if ("AUTO_ABSENT_MARKER".equals(job.get("jobName").asString())) {
                 autoAbsent = job;
@@ -62,11 +63,14 @@ class SchedulerTenantIsolationIT extends Phase9ITSupport {
                 accrual = job;
             } else if ("AUDIT_RETENTION".equals(job.get("jobName").asString())) {
                 retention = job;
+            } else if ("BREACH_DEADLINE_REMINDER".equals(job.get("jobName").asString())) {
+                breachReminder = job;
             }
         }
         assertThat(autoAbsent).isNotNull();
         assertThat(accrual).isNotNull();
         assertThat(retention).isNotNull();
+        assertThat(breachReminder).isNotNull();
         assertThat(autoAbsent.get("lastRun").get("status").asString()).isEqualTo("COMPLETED");
         assertThat(autoAbsent.get("lastRun").get("processedCount").asInt()).isGreaterThan(0);
         assertThat(accrual.get("lastRun").isNull()).isTrue();

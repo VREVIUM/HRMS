@@ -40,7 +40,7 @@ public class TenantSupportController {
     @GetMapping("/support-requests")
     @PreAuthorize("isAuthenticated()")
     public List<SupportRequestResponse> supportRequests(@AuthenticationPrincipal AuthenticatedUser principal) {
-        return service.listSupportRequests(null, principal.tenantId());
+        return service.listTenantSupportRequests(principal.tenantId());
     }
 
     @PostMapping("/support-requests")
