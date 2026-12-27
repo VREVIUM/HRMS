@@ -809,26 +809,26 @@ listed; DEFERRED = owner decision D6; BLOCKED = external/legal sign-off needed.
 | PADM-001 | DONE | `06a2ce2` | `TenantOffboardingIT`, `TenantExportIT` | Metadata-only export manifest; grace-period offboarding and old archive report | Phase 0 |
 | PADM-002 | DONE | `a8655ef` | `PlatformSecurityIT`, `AuthFlowIT` | Rotating platform refresh cookie (`HttpOnly`, `SameSite=Strict`, auth path), reuse detection revokes all, session list/revoke API/UI | V131 `sys_platform_refresh_tokens` |
 | PADM-003 | DONE | `a8655ef` | `PlatformBootstrapIT`, `PlatformSecurityIT` | In-app platform password change revokes sessions, issues one fresh session, audits and notifies; bootstrap ignores env password after first change unless `APP_PLATFORM_ADMIN_FORCE_SYNC=true` | Documented in `docs/OPERATIONS.md`; break-glass through second Owner or explicit force-sync flag |
-| PADM-004 | DONE | `a8655ef` | `PlatformRolesMatrixTest`, `PlatformSecurityIT`, updated platform ITs | Named roles OWNER/BILLING/COMPLIANCE/SUPPORT/AUDITOR, server-side §5.3 matrix, Owner operator-user API with last-Owner and self guards | UI hides actions by role; server enforces |
-| PADM-005 | DONE | `a8655ef` | `PlatformSecurityIT`, `MfaLoginIT`, `PlatformRolesMatrixTest` | Mandatory MFA pending token blocks platform APIs until enrolment; step-up tokens for destructive actions; MFA disable/reset require step-up; optional IP allowlist not added (report marks it optional) | 5-minute step-up token in `JwtService` |
+| PADM-004 | DONE | `a8655ef`, `74cc0a1` | `PlatformRolesMatrixTest`, `PlatformSecurityIT` (incl. concurrent last-Owner), updated platform ITs | Named roles OWNER/BILLING/COMPLIANCE/SUPPORT/AUDITOR, server-side §5.3 matrix, Owner operator-user API with last-Owner and self guards; last-Owner check serialized with a pessimistic lock | UI hides actions by role; server enforces; concurrent last-Owner removal test passes |
+| PADM-005 | DONE | `a8655ef`, `6559537` | `PlatformSecurityIT`, `MfaLoginIT`, `PlatformRolesMatrixTest`, `PlatformConsoleIT` | Mandatory MFA pending token blocks platform APIs until enrolment; step-up tokens for destructive actions; MFA disable/reset require step-up; optional IP allowlist added (V134, off by default, lockout-protected, `403 IP_NOT_ALLOWED`) | 5-minute step-up token in `JwtService`; IP allowlist settings UI and filter |
 | PADM-006 | DONE | `d4f1437` | `SubscriptionPlanChangeIT` | Create-only assignment, locked concurrent plan changes, downgrade guard, history and inactive-plan checks | Phase 1 |
 | PADM-007 | DONE | `a8655ef` | `PlatformConsoleIT` | `GET/PUT /api/v1/platform/settings`, allow-listed typed validation, audit before/after, masked secret status, registration toggle affects provisioning; settings UI | V132 seeds; Owner + step-up |
 | PADM-008 | DONE | `a8655ef` | `PlatformDashboardIT` (existing) plus new fields; frontend build | Dashboard adds trial/past-due counts, trials expiring 7 days, near-limit, failed jobs, open incidents, onboarding incomplete, actions needed; billing split `byStatus`/`byPlan` and suspended count | Frontend shows cards/lists and links |
 | PADM-009 | DONE | `a8655ef` | Frontend typecheck/build; `PlatformConsoleIT` tenant 360 | Billing overview page; tenant detail route `/dashboard/platform/tenants/:tenantId` with commercial usage bars, plan change dialog, history, offboarding archive/purge confirmation and step-up | Metadata only |
 | PADM-010 | DONE | `a8655ef` | Frontend typecheck/build | Feature catalog CRUD page, Global Masters broadcast preview/confirm/result, Privacy Notices & Retention Floors page | Uses existing audited APIs |
 | PADM-011 | DONE | `66b0e8f` | `TenantSuspendIT`, `PlatformTenantsPage.test.tsx` | Confirmation dialogs, required reason, typed tenant name, consequence text, grace days, idempotent no-op, audit metadata | Phase 1 plus Phase 2 step-up |
-| PADM-012 | DONE | `a8655ef` | `PlatformConsoleIT`, `PlatformTenantsPage.test.tsx` | Server-side `q`, `status`, `planCode`, pagination; plan/onboarding columns; tenant 360; deep link uses server search | Sortable columns/near-limit/trial-expiring filters beyond status/plan remain future refinement |
-| PADM-013 | DONE | `45af9e0` | `format.test.ts`, existing platform tests | Shared `DD-MM-YYYY` and IST date-time formatting on platform screens | Phase 1 |
+| PADM-012 | DONE | `a8655ef`, `003ad39` | `PlatformConsoleIT` (105 tenants), `PlatformTenantsPage.test.tsx` | Server-side `q`, `status`, `planCode`, pagination; plan/onboarding columns; tenant 360; deep link uses server search; 100+ tenant pagination/search test | Sortable columns/near-limit/trial-expiring filters beyond status/plan remain future refinement |
+| PADM-013 | NOT MET (visual regression) | `45af9e0` | `format.test.ts`, existing platform tests, `platform-layout.spec.ts` | Shared `DD-MM-YYYY` and IST date-time formatting on platform screens; responsive layout gate on every platform route | Format and layout are tested; a dedicated screenshot visual-regression baseline for dashboard, tenants, audit and breach is NOT MET |
 | PADM-014 | DONE | `a8655ef` | `DashboardLayout.test.tsx` | Header search only calls employee search and uses employee placeholder when caller has `EMPLOYEE_READ`; platform operators see module/action search only | |
 | PADM-015 | DONE | `a8655ef` | `SearchInput.test.tsx` | Search icon is vertically centred in the shared `SearchInput` used by Notification and Workflow templates | |
 | PADM-016 | DONE | `2b5bc43` | Workflow template ITs | Attendance regularization workflow type hidden and rejected | Phase 1 |
-| PADM-017 | DONE | `a8655ef` | `BreachRegisterIT` (existing) and frontend build | Detected-at input, affected tenant field/column, independent board/affected notification recording, root cause/remediation editing, scope filter, separate notifications | Evidence/timeline export remains through audit API; full evidence pack not built |
-| PADM-018 | BLOCKED | `a8655ef` | `PlatformConsoleIT` settings/legal notice | Configurable compliance clock settings with source `INTERNAL_DEFAULT_PENDING_LEGAL_REVIEW`; audit retention default changed to 180 days; legal wording and sign-off recorded as pending in OPERATIONS/API docs | BLOCKED: legal sign-off required. CERT-In 6 h/DPDP per-duty independent incident timestamps and escalation reminders are not complete; settings provide the clocks and docs note the effective dates |
+| PADM-017 | NOT MET (multi-tenant link) | `a8655ef`, `53ca046` | `BreachRegisterIT`, `BreachRegisterPage.test.tsx` | Detected-at input, single affected-tenant field/column, independent board/affected notification recording, root cause/remediation editing, scope filter, separate notifications, full evidence pack export | Criterion for one-or-more affected tenants is only partially met: the schema/DTO/UI store one `affectedTenantId`, not a set |
+| PADM-018 | BLOCKED (legal sign-off only) | `2780f2f`, `53ca046` | `AuditRetentionPropertiesTest`, `BreachRegisterIT`, `PlatformConsoleIT` | Audit retention default restored to 365 days with 180-day floor; V133 adds independent CERT-In 6 h/DPDP initial+72 h timestamps, escalation reminder levels and audited evidence export (`BREACH_EVIDENCE_EXPORTED`) | Code and tests complete; owner/legal sign-off remains BLOCKED |
 | PADM-019 | DONE | `a8655ef` | `PlatformConsoleIT`, `AuditLogPage.test.tsx` | Platform audit native filters (`action`, `entityType`, `entityId`, `actorUserId`, `tenantId`, `q` metadata search, from/to), readable actor names, key/value metadata chips, export carries same filters | |
-| PADM-020 | DONE | `534d698`, `e7315c6` | `PlatformMasterDataIT` | Audited master writes, guarded deactivation, validated imports, dry-run broadcast; OpenAPI snapshot refreshed | Phase 1 |
-| PADM-021 | DONE | `a8655ef` | `Health.test.tsx`; frontend build | `/api/v1/platform/health` and `/operations`: DB, Flyway head, scheduler, mail/outbox, storage, backup evidence, version, failed/skipped jobs, open incidents, alerts; Health UI uses it with an h1 | Playwright axe gate not run in this session |
-| PADM-022 | DONE | `a8655ef`, `428a50d` | `DashboardLayout.test.tsx`, `routes/index.test.tsx` | Platform routes under `/dashboard/platform/*`; `/dashboard/health` and platform `/dashboard/settings/security` redirect to platform paths; active group resolved from visible groups | `routes/index.test.tsx` re-run green |
-| PADM-023 | DONE | `a8655ef` | `PlatformConsoleIT` | Announcements (draft/schedule/send, targeting, delivery log), tenant announcement view, tenant contact log, support requests/notes, tenant-created support requests, personal-data warning on API and UI | No impersonation/support access (D7) |
+| PADM-020 | NOT MET (broadcast coverage) | `534d698`, `e7315c6` | `PlatformMasterDataIT` | Audited master writes, guarded deactivation, validated imports, dry-run broadcast; OpenAPI snapshot refreshed | Broadcast still supports only `EMPLOYMENT_TYPES` and `LEAVE_TYPES`: acceptance criterion 4 (all master kinds) is NOT MET |
+| PADM-021 | DONE | `a8655ef`, `4e48512`, `27067b5` | `Health.test.tsx`, `PlatformConsoleIT`, `accessibility.spec.ts` | `/api/v1/platform/health` and `/operations`: DB, Flyway head, scheduler, mail/outbox, storage, backup evidence, version, failed/skipped jobs, open incidents, alerts; Health UI uses it with an h1 | Playwright axe and responsive checks pass on platform routes |
+| PADM-022 | DONE | `a8655ef`, `428a50d`, `4e48512` | `DashboardLayout.test.tsx`, `routes/index.test.tsx`, `accessibility.spec.ts`, `platform-layout.spec.ts` | Platform routes under `/dashboard/platform/*`; old paths redirect; active group resolved from visible groups; axe and overflow checks cover old and new paths | `routes/index.test.tsx` re-run green; Playwright platform layout/axe pass |
+| PADM-023 | NOT MET (tenant UI) | `a8655ef`, `412122c` | `PlatformConsoleIT`, `TenantIsolationSweepIT`, `PersonalDataClassificationTest` | Announcements (draft/schedule/send, targeting, delivery log), tenant announcement API, tenant contact log, support requests/notes, tenant-created support requests, personal-data warning; V135 adds forced RLS and platform/tenant transaction scopes | Tenant announcement API exists but no tenant-facing announcements screen: acceptance criterion 2 is NOT MET; no impersonation/support access (D7) |
 | PADM-024 | DONE | `67f651a` | `PlatformAuthorizationIT` | Platform authorization gate runs before request validation | Phase 1 |
 | PADM-025 | DEFERRED | — | — | Owner decision D6 | Not implemented: billing depth (invoices, GST, payments, dunning, credits) |
 
@@ -839,7 +839,138 @@ listed; DEFERRED = owner decision D6; BLOCKED = external/legal sign-off needed.
 - **Frontend gate:** `npx tsc -b && npm run lint && npm test && npm run build` passed after Phase 3/4: 90 test files, 373 tests, 0 warnings; `routes/index.test.tsx` re-run after PADM-022 redirect: 19/19.
 - **OpenAPI contract:** `bash scripts/check-openapi-contract.sh` passed; snapshot updated (1427 insertions/170 deletions) for new platform endpoints.
 - **Playwright/axe:** not run in this session; disposable stack browser/axe gate remains to be executed.
-- **Counts:** 23 DONE, 1 DEFERRED (PADM-025), 1 BLOCKED (PADM-018 legal sign-off / remaining regulatory clock fields).
-- **Migrations:** V131 and V132 added; forward-only, audit CHECK constraint rebuilt as supersets of V129/V131.
+- **Counts after re-verification (see §10):** 19 DONE, 4 NOT MET (one limited criterion each: PADM-013 visual regression, PADM-017 multi-tenant affected set, PADM-020 broadcast coverage, PADM-023 tenant announcements UI), 1 BLOCKED (PADM-018 legal sign-off), 1 DEFERRED (PADM-025).
+- **Migrations:** V131, V132, V133, V134 and V135 added; forward-only, audit CHECK constraint rebuilt as supersets of V129/V131/V132/V133.
 - **Owner-only actions:** platform settings writes, operator-user management, tenant lifecycle/commercial writes, global master writes/broadcast, announcement/support writes per role matrix, and break-glass env force-sync.
-- **Verdict:** NOT READY — full backend suite and Playwright/axe gates need a clean run, and PADM-018 remains blocked on legal sign-off and complete regulatory clock fields.
+- **Verdict history:** This section is retained as the pre-re-verification record. See §10 for the final re-verification result and current verdict.
+---
+
+## 10. Re-verification
+
+Re-verification date: 2026-12-27. Branch: `feat/frontend-design-overhaul` (local commits only; no push, merge, rebase, reset or stash). Audit baseline: `b1ff162`; re-verification HEAD before the report commit: `27067b5`. The previous PADM commits (`06a2ce2`, `a8655ef`, `d4f1437`, `66b0e8f`, `45af9e0`, `2b5bc43`, `534d698`, `e7315c6`, `67f651a`, `428a50d`) are present in history.
+
+Environment: disposable PostgreSQL 17 on `127.0.0.1:5439` (fresh container `vrevium-hris-padm-reverify-pg`, clean database `vrevium_hris` migrated V1–V135), backend on `127.0.0.1:8081` with `DISPOSABLE_STACK=true` and `EMAIL_VERIFICATION_REQUIRED=true`, frontend on `127.0.0.1:5174` with `VITE_API_BASE_URL=http://127.0.0.1:8081/api/v1`. No secret or personal data is printed in this report. The persistent dev stack on 5432/8080/5173 was not written to.
+
+### 10.1 Step 1 defects confirmed and fixed
+
+| # | Defect | Fix and commit | Evidence |
+| --- | --- | --- | --- |
+| 1 | Audit retention default had been lowered to 180 days; CERT-In 180 days is a minimum, not permission to delete sooner | `2780f2f` — default 365 days, lowest configurable floor 180 days, 0 disables, exempt actions unchanged | `AuditRetentionPropertiesTest` 3/3; `AuditRetentionIT` passed in full suite |
+| 2 | PADM-018 regulatory clocks, reminder escalation and evidence export were incomplete | `53ca046` — V133 adds independent CERT-In 6 h, DPDP initial/72 h timestamps and `last_reminder_level`; reminders escalate; `GET /privacy/breach-incidents/{id}/evidence` and platform equivalent export timeline/evidence and audit `BREACH_EVIDENCE_EXPORTED` | `BreachRegisterIT`, `BreachRegisterPage.test.tsx`, OpenAPI snapshot; `AuditRetentionJob` exempts `BREACH_EVIDENCE_EXPORTED` |
+| 3 | Docs contradicted code: platform refresh cookie, force-sync/MFA and roadmap branch | `27872b9` — corrected `docs/API_DESIGN.md`, `docs/DEPLOYMENT.md` (`APP_PLATFORM_ADMIN_FORCE_SYNC`, mandatory MFA enrolment), `docs/MASTER_ROADMAP.md`/`docs/MASTER_DEVELOPMENT.md` branch | docs aligned to V135 head; `MigrationHeadDocsTest` passes |
+| 4 | PADM-005 optional IP allowlist was not built | `6559537` — V134 seeds `security.ip_allowlist_enabled=false` and empty allowlist; `PlatformAuthorizationFilter` enforces IP/CIDR after auth/MFA; empty lookup/error fails open with warning to prevent lockout; blocked requests return `403 IP_NOT_ALLOWED`; settings validation/UI added | `PlatformConsoleIT` IP allowlist test; `PlatformSettingsPage` UI labels |
+| 5 | PADM-023 support tables had no RLS; also platform announcement targeting read cross-tenant subscriptions without the platform flag | `412122c` — V135 enables/forces RLS on deliveries, contact log, support requests and notes; platform methods run in `PlatformAdminTransactionCallback`; tenant reads/inserts use tenant transaction scope | `TenantIsolationSweepIT`, `PlatformConsoleIT`, `PersonalDataClassificationTest`, full suite |
+| 6 | PADM-004 last-Owner race could leave no active Owner | `74cc0a1` — pessimistic write lock query `findAllForOwnerGuard()` in `PlatformUserRepository`, used by `PlatformOperatorService`; concurrent removal test added | `PlatformSecurityIT` 7/7 including concurrent last-Owner test; `PlatformRolesMatrixTest` 3/3 |
+
+**Could the 180-day default already have purged data?** Local `.env` and `backend/.env` define no `AUDIT_RETENTION_DAYS` and no `SCHEDULER_ENABLED`; `.env.example`, `application-dev.yml` and `application-prod.yml` contain no shorter retention override. `ScheduledJobsProperties` defaults scheduler disabled. However, the committed `application.yml` default was 180 days before `2780f2f`; any deployed environment that enabled the scheduler without overriding `AUDIT_RETENTION_DAYS` could have run `AUDIT_RETENTION` with a 180-day window and deleted audit rows older than 180 days. No purge was run on non-disposable data during this re-verification; no local evidence of such a purge exists.
+
+### 10.2 Acceptance criteria verification
+
+Status key: `MET` = code and a failing-if-broken test/run observed; `FIXED NOW` = defect fixed in this run; `NOT MET` = at least one criterion not satisfied; `BLOCKED` = owner/legal action required; `DEFERRED` = owner decision.
+
+| Finding | Criteria results | Evidence |
+| --- | --- | --- |
+| PADM-001 | 1 MET; 2 MET; 3 MET; 4 MET; 5 MET; 6 MET | `PlatformOffboardingService` metadata-only manifest; `TenantOffboardingIT`, `TenantExportIT`; platform export schema has counts/checksums/file references only; Tenants page no HR export; tenant `POST /tenant/export` still tested; full suite 460 pass |
+| PADM-002 | 1 MET; 2 FIXED NOW; 3 MET; 4 MET; 5 MET; 6 MET; 7 MET | V131 `sys_platform_refresh_tokens`; `AuthFlowIT`/`PlatformSecurityIT` refresh rotation/reuse revoke; Playwright platform reload in axe/layout tests keeps session; session list/revoke API/UI; access TTL 15 min |
+| PADM-003 | 1 FIXED NOW; 2 MET; 3 MET; 4 MET | `PlatformSecurityIT` password change/reset/unlock/operator management; `PlatformBootstrapIT` seed-only and force-sync; `AuthFlowIT` lockout/unlock; `docs/OPERATIONS.md` break-glass and force-sync documented |
+| PADM-004 | 1 FIXED NOW; 2 MET; 3 MET; 4 MET; 5 FIXED NOW; 6 MET | Named roles and server matrix `PlatformRolesMatrixTest`; `PlatformSecurityIT` disable/login denial/session revoke, audit actor, concurrent last-Owner guard; operator UI/API tests |
+| PADM-005 | 1 MET; 2 MET; 3 MET; 4 FIXED NOW; 5 MET | Pending platform token blocked until MFA enrol; `MfaLoginIT` blocked first login/enroll/recovery; step-up failure/success in `PlatformSecurityIT`; IP allowlist in `PlatformConsoleIT`; V134 |
+| PADM-006 | 1 MET; 2 MET; 3 MET; 4 MET; 5 MET | `SubscriptionPlanChangeIT` create/guard/history/inactive plan/concurrent paths; full suite pass |
+| PADM-007 | 1 MET; 2 MET; 3 MET; 4 MET; 5 MET; 6 MET | `PlatformSettingsService`/`PlatformConsoleIT` read/update/validation/audit/role denial; secrets env-only masked; settings UI tests |
+| PADM-008 | 1 MET; 2 MET; 3 MET; 4 MET | `PlatformDashboardIT` SQL-backed counts and `byStatus`/`byPlan`; dashboard UI cards/filters links; frontend tests and full suite |
+| PADM-009 | 1 MET; 2 MET; 3 MET; 4 MET; 5 MET | Billing overview, Tenant 360 commercial/offboarding, plan-change dialog; `PlatformConsolePages.test.tsx` and `PlatformConsoleIT`; axe/layout Playwright |
+| PADM-010 | 1 MET; 2 MET; 3 MET; 4 MET | Feature catalog CRUD, broadcast preview/confirm/result, privacy notices/retention UI; `PlatformConsolePages.test.tsx`, `PlatformRolesMatrixTest`, backend ITs |
+| PADM-011 | 1 MET; 2 MET; 3 MET; 4 MET; 5 MET | Confirmation/reason/typed tenant/grace days; `PlatformTenantsPage.test.tsx`, `TenantSuspendIT`, `TenantOffboardingIT`; full suite |
+| PADM-012 | 1 MET; 2 MET; 3 MET; 4 MET; 5 FIXED NOW | `PlatformConsoleIT` seeds 105 tenants and verifies server search/filter/pagination/deep link; `PlatformTenantsPage.test.tsx`; tenant 360 metadata-only; layout/axe checks |
+| PADM-013 | 1 MET; 2 MET; 3 MET; 4 **NOT MET** | Shared `format.ts` + `format.test.ts`; platform screens use DD-MM-YYYY/IST; no raw `toLocaleDateString` in platform pages; dedicated screenshot visual regression for dashboard/tenants/audit/breach is not present (layout overflow gate exists) |
+| PADM-014 | 1 MET; 2 MET; 3 MET; 4 MET | `DashboardLayout.tsx` role-aware placeholder/search; `DashboardLayout.test.tsx` both roles; platform search does not call employee endpoint |
+| PADM-015 | 1 MET; 2 MET | `SearchInput` wrapper/icon/clear classes assert vertical centring (`SearchInput.test.tsx`); shared component used by Notification and Workflow pages; Playwright layout at 360/768/1440 sees no overflow. A pixel-centre measurement assertion is not separately automated (CSS assertion covers the contract) |
+| PADM-016 | 1 MET; 2 MET (hidden path); 3 MET | `ATTENDANCE_REGULARIZATION` rejected/hidden; workflow ITs verify only supported leave templates offered and seeded |
+| PADM-017 | 1 MET; 2 **NOT MET**; 3 MET; 4 MET; 5 MET; 6 MET | Detected-at, independent board/affected notifications, root cause/remediation, scope filter, transitions/evidence tested in `BreachRegisterIT`; **affected tenant is one `affectedTenantId`, not a one-or-more set** |
+| PADM-018 | 1 FIXED NOW; 2 FIXED NOW; 3 FIXED NOW; 4 FIXED NOW; 5 BLOCKED; 6 BLOCKED | V133 clocks/reminders/evidence, `BreachRegisterIT`; audit retention 365 with 180 floor, `AuditRetentionPropertiesTest`; owner/legal sign-off remains required (`BLOCKED`) |
+| PADM-019 | 1 MET; 2 MET; 3 MET; 4 MET; 5 MET | Native audit filters and export parity in `PlatformConsoleIT`/`AuditLogPage.test.tsx`; readable actor/entity/metadata; shared date formatter; auth tests in full suite |
+| PADM-020 | 1 MET; 2 MET; 3 MET; 4 **NOT MET**; 5 MET | Audited master writes, deactivation guard, import validation, dry-run broadcast tested in `PlatformMasterDataIT`; **broadcast still accepts only `EMPLOYMENT_TYPES` and `LEAVE_TYPES`, not all master kinds** |
+| PADM-021 | 1 MET; 2 FIXED NOW; 3 MET; 4 MET; 5 MET | Platform health/operations details; h1 and contrast fixed; authz tests and `PlatformConsoleIT`; Playwright axe on `/dashboard/platform/health` passes; layout gate covers 360/768/1440 |
+| PADM-022 | 1 MET; 2 MET; 3 MET; 4 MET | All platform routes under `/dashboard/platform/*`, old paths redirect, active group from visible groups; `routes/index.test.tsx`, `DashboardLayout.test.tsx`, Playwright axe/layout cover Security/Health |
+| PADM-023 | 1 MET; 2 **NOT MET**; 3 MET; 4 MET; 5 MET | Announcements draft/schedule/send, targeting, delivery log; contact log; support requests/notes; tenant-created support API; V135 RLS and `TenantIsolationSweepIT`; **no tenant-facing announcements screen exists** (API only) |
+| PADM-024 | 1 MET; 2 MET; 3 MET | `PlatformAuthorizationFilter`/`PlatformAuthorizationIT` reject wrong roles before validation with malformed bodies; shared master read exceptions preserved |
+| PADM-025 | 1 MET (decision recorded); 2 DEFERRED; 3 DEFERRED; 4 DEFERRED | Owner decision D6 recorded; billing depth (invoices/GST/payments/dunning) deferred per owner instruction; billing overview read-only summary exists |
+
+### 10.3 Additional defects found and fixed
+
+| Defect | Commit | Evidence |
+| --- | --- | --- |
+| Role/UI/pagination coverage claimed DONE had no UI role tests or 100+ tenant test | `003ad39`, `4e48512` | `PlatformConsolePages.test.tsx` 6 tests; `SearchInput.test.tsx` alignment; `PlatformConsoleIT` 105-tenant test; Playwright axe platform routes |
+| OpenAPI snapshot lacked new breach evidence endpoints and endpoint docs | `96247ea` | `scripts/check-openapi-contract.sh` passes; docs/API_DESIGN rows added |
+| Platform e2e login did not handle mandatory MFA, and test MFA replay protection rejected same-step codes | `4e48512`, `61d3aeb` | `e2e/support/platform-auth.ts` enrols/challenges via TOTP with fresh step and temp cache; full Playwright 44/44 pass |
+| Playwright tests expected verification links while dev default disabled verification; platform phase14 test missed `request` fixture | `61d3aeb` | Disposable backend started with `EMAIL_VERIFICATION_REQUIRED=true`; phase14 signature fixed; full suite pass |
+| Sidebar CSS tokens drifted from DESIGN_SYSTEM 256/80 and sidebar e2e assertion; this made Playwright fail | `61d3aeb` | Tokens restored to 256px/80px; `sidebar-audit.spec.ts` passes |
+| V135 head/test maintenance and platform data classification | `412122c` | Upgrade tests expect 135; `PersonalDataClassificationTest` classifies new platform tables; `SchedulerTenantIsolationIT` expects 13 jobs including `BREACH_DEADLINE_REMINDER` and `OFFBOARDING_GRACE_EXPIRY`; `RELEASE_CHECKLIST` corrected to thirteen |
+| Every platform route needed an automated responsive layout check and h1 assertion | `27067b5` | `e2e/platform-layout.spec.ts` passes 16 platform routes at 360/768/1440 px |
+
+### 10.4 PRD alignment and README amendments (owner approval required)
+
+| Platform capability | PRD alignment | Notes |
+| --- | --- | --- |
+| Tenant registry, tenant status, activate/suspend, basic statistics | IN PRD | README §4.4 explicitly lists these. |
+| Platform settings (defaults, registration toggle, support/sender identity, maintenance banner) | IN PRD | "Manage basic platform configuration" in §4.4. |
+| Tenant 360 metadata, search/filter/pagination, metadata-only offboarding manifest | SUPPORTS PRD | Implements §4.4 boundary "must not automatically receive access to tenant employee records"; no employee/attendance/leave/document content. |
+| Plans, subscriptions, features, tenant usage, billing summary | SUPPORTS PRD | Required to operate described tenant lifecycle; billing depth is OUTSIDE PRD and deferred (PADM-025). |
+| Global masters, broadcast, notification/workflow templates | SUPPORTS PRD | Shared reference data/templates support tenant modules; not separately listed in §4.4. |
+| Breach register, statutory clocks, evidence export, privacy notices, retention floors | SUPPORTS PRD | Supports README privacy/security obligations and legal duties; applicability and wording remain owner/legal decisions. |
+| Platform audit, health, operations | SUPPORTS PRD | Operational security and auditability; not listed as separate §4.4 features. |
+| Operator roles (Owner/Billing/Compliance/Support/Auditor), MFA enforcement, sessions, IP allowlist | SUPPORTS PRD / OUTSIDE PRD for multiple roles | README §5.2 currently names only `PLATFORM_ADMIN`; multi-role least privilege extends the role table and needs README amendment. |
+| Announcements, tenant contact log, support requests | OUTSIDE PRD | Not named in §4.4; keep existing feature (owner instruction) and amend README as proposed below. No support access or impersonation. |
+| Billing depth (invoices, GST, payments, dunning) | OUTSIDE PRD | PADM-025 deferred by owner decision D6. |
+
+Proposed README amendment text for owner review (README was not edited):
+
+1. Replace the Platform Level list in §5.2 with:
+   > ### Platform Level
+   > - Platform Owner — full platform administration and platform team management.
+   > - Platform Billing — plans, subscriptions and billing summary.
+   > - Platform Compliance — breach register, privacy notices, retention floors and audit read.
+   > - Platform Support — read-only tenant metadata, support requests and announcements.
+   > - Platform Auditor — read-only platform audit and operations/health.
+   >
+   > Platform roles are separate from tenant roles. Permissions are enforced server-side using the platform role matrix; hiding UI controls is not authorization.
+
+2. Add after the §4.4 bullet list:
+   > Platform administrators may view tenant metadata (name, slug, plan, status, usage counts, onboarding status) and maintain global masters, plans, features, templates, platform settings, breach register, privacy notices, retention floors, platform audit and platform health. They must never receive employee, attendance, leave or document content. Platform announcements, tenant contact notes and tenant support requests may be recorded, but those records must not contain employee HR content. Support access and impersonation are not provided without a separate owner-approved, tenant-consented, time-limited and audited process.
+
+3. Add to §4.4 or the scope notes:
+   > Billing depth (GST invoices, payment collection, dunning, credits) is outside the 1.0 PRD scope. The platform console may show a read-only subscription/billing summary linked to an external billing provider; in-app invoicing is not part of 1.0.
+
+### 10.5 Layering, validation, audit, RLS, design and accessibility checks
+
+- Backend layering: platform controllers stay thin, DTOs are records with Jakarta validation, services own platform transactions, errors use the shared envelope, pagination is server-side and capped, and audit events carry actor/entity metadata. New V135 work fixes a real RLS gap instead of weakening the sweep test.
+- Platform boundary: platform export is metadata-only; platform metadata screens do not call tenant employee/attendance/leave/document APIs; support features warn against personal data and do not include impersonation.
+- Dates/IST: shared platform formatter is used on platform screens; `format.test.ts` asserts `DD-MM-YYYY` and IST; platform layout and axe tests pass.
+- States/keyboard/WCAG: shared components, confirmations and forbidden/error/loading/empty states are covered by component tests; Playwright axe checks serious/critical WCAG 2.1 AA rules on all 16 platform routes, and `platform-layout.spec.ts` checks every route at 360/768/1440 px. This is automated coverage; manual visual review of every screen at every width was not performed and is listed as an owner/reviewer action.
+- Remaining limitations: PADM-013 visual-regression baseline, PADM-017 multi-tenant affected set, PADM-020 broadcast coverage and PADM-023 tenant announcements UI are `NOT MET` in the acceptance table and are not claimed as done. No new product features were added beyond fixing existing acceptance gaps and tests.
+
+### 10.6 Gate results
+
+All commands were run on the final code state (`27067b5` plus the report-only commit). Logs stay in git-ignored `tmp/`.
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Backend full suite, clean disposable DB | `cd backend && mvn test` | **PASS** — 460 tests, 0 failures, 0 errors, 0 skipped, `BUILD SUCCESS` (32:17; log `tmp/padm-full-mvn2.log`) |
+| Clean database startup (V1–V135) | disposable PostgreSQL 17 on 5439 + backend jar/classes on 8081 | **PASS** — fresh container migrated to V135; `/api/v1/health` returned `{"status":"UP","disposable":"true"}` |
+| Upgrade from pre-V131 schema | `AuditActionUpgradeIT` (V99→V135), `V83UpgradeIT`, `DuplicateEmailUpgradeIT`, `EmptyUpgradeIT` | **PASS** — 4/4 upgrade tests pass to V135 (`tmp/padm-upgrade.log`) |
+| OpenAPI contract | `bash scripts/check-openapi-contract.sh` | **PASS** — snapshot matches committed contract (`tmp/padm-openapi2.log`) |
+| Frontend gate | `cd frontend && npx tsc -b && npm run lint && npm test && npm run build` | **PASS** — 91 test files, 380 tests, 0 failures; typecheck, lint and build pass (`tmp/padm-fe-tsc2.log`, `tmp/padm-fe-lint2.log`, `tmp/padm-fe-test2.log`, `tmp/padm-fe-build2.log`) |
+| Playwright + axe + responsive layouts | `npx playwright test` on disposable stack with `EMAIL_VERIFICATION_REQUIRED=true` | **PASS** — 44/44 tests (4.1 min; log `tmp/padm-pw-final.log`), including axe on platform routes and `platform-layout.spec.ts` at 360/768/1440 px |
+| Head docs/migration guard | `MigrationHeadDocsTest` | **PASS** (part of full suite) |
+
+### 10.7 Owner actions and final verdict
+
+Owner/legal actions before general availability or production billing:
+
+1. Legal review and sign-off for PADM-018 (CERT-In 6 h and DPDP Rule 7 applicability, legal wording, effective dates, retention basis). Code support is complete; legal sign-off stays `BLOCKED`.
+2. Decide PADM-025 billing depth (recommended external provider); keep in-app billing read-only summary until decided.
+3. Approve or adjust the README amendments in §10.4 for platform roles and announcements/support/contact log.
+4. Review the four `NOT MET` limitations (PADM-013 visual-regression baseline, PADM-017 one-or-more affected tenants, PADM-020 broadcast for all master kinds, PADM-023 tenant announcements UI) and schedule follow-up scope; they are not silently counted as done.
+5. Perform a manual visual review of every platform screen at 360/768/1440 px and with keyboard/reduced motion, in addition to the automated axe/layout gates.
+
+**Final verdict: NOT READY** — All required gates pass, but four acceptance criteria are `NOT MET` (PADM-013 criterion 4, PADM-017 criterion 2, PADM-020 criterion 4, PADM-023 criterion 2), PADM-018 legal sign-off is `BLOCKED`, and PADM-025 is `DEFERRED` by owner decision. Fix the four `NOT MET` items and obtain legal sign-off before changing the verdict to READY FOR REVIEW.
