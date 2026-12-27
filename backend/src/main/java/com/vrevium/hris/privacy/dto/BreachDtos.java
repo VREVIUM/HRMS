@@ -4,6 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public final class BreachDtos {
@@ -17,7 +18,7 @@ public final class BreachDtos {
             @NotBlank String category,
             @NotBlank String severity,
             Instant detectedAt,
-            UUID affectedTenantId) {
+            List<UUID> affectedTenantIds) {
     }
 
     public record UpdateBreachRequest(
@@ -33,7 +34,7 @@ public final class BreachDtos {
             Boolean certInReported,
             Boolean dpdpInitialNotified,
             Boolean dpdpDetailedReported,
-            UUID affectedTenantId) {
+            List<UUID> affectedTenantIds) {
     }
 
     public record BreachIncidentResponse(
@@ -64,7 +65,7 @@ public final class BreachDtos {
             boolean dpdpDetailedOverdue,
             String rootCause,
             String remediation,
-            UUID affectedTenantId,
+            List<UUID> affectedTenantIds,
             Instant createdAt,
             Instant updatedAt) {
     }

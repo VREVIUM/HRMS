@@ -3376,7 +3376,10 @@ for `TENANT_ADMIN` and `HR_ADMIN`); platform endpoints require
 (`DETECTED`/`ASSESSED`/`CONTAINED`/`NOTIFIED`/`CLOSED`), timestamps and
 computed `boardNotificationDeadline` / `detailedReportDeadline`. Deadlines are
 configurable with `BREACH_BOARD_NOTIFICATION_HOURS` (default 72) and
-`BREACH_DETAILED_REPORT_DAYS` (default 30).
+`BREACH_DETAILED_REPORT_DAYS` (default 30). `affectedTenantIds` is a list of
+one or more tenant ids on platform incidents (empty means platform-wide);
+tenant incidents may list only their own tenant. Unknown or cross-tenant ids
+return `400 VALIDATION_ERROR`.
 
 | Method | Path | Permission | Notes |
 | --- | --- | --- | --- |
@@ -3384,10 +3387,10 @@ configurable with `BREACH_BOARD_NOTIFICATION_HOURS` (default 72) and
 | `GET` | `/api/v1/privacy/breach-incidents` | `BREACH_REGISTER_MANAGE` | List own tenant incidents, newest first. |
 | `GET` | `/api/v1/privacy/breach-incidents/{id}` | `BREACH_REGISTER_MANAGE` | Own tenant incident; another tenant's id returns `404 BREACH_INCIDENT_NOT_FOUND`. |
 | `PATCH` | `/api/v1/privacy/breach-incidents/{id}` | `BREACH_REGISTER_MANAGE` | Update details and/or `status`. Valid transitions: `DETECTED -> ASSESSED|CONTAINED`, `ASSESSED -> CONTAINED|NOTIFIED`, `CONTAINED -> NOTIFIED|CLOSED`, `NOTIFIED -> CLOSED`. Invalid transitions return `409 INVALID_BREACH_STATUS_TRANSITION`. `NOTIFIED` requires `boardNotified` or `affectedNotified` true; sets notification timestamps. Audits `BREACH_INCIDENT_UPDATED`, `BREACH_INCIDENT_NOTIFIED` or `BREACH_INCIDENT_CLOSED`. |
-| `POST` | `/api/v1/platform/privacy/breach-incidents` | `PLATFORM_ADMIN` | Record a platform-scope incident (`tenantId` null). |
+| `POST` | `/api/v1/platform/privacy/breach-incidents` | `PLATFORM_ADMIN` | Record a platform-scope incident (`tenantId` null) with optional `affectedTenantIds` array. |
 | `GET` | `/api/v1/platform/privacy/breach-incidents` | `PLATFORM_ADMIN` | List all incidents for platform oversight. |
 | `GET` | `/api/v1/platform/privacy/breach-incidents/{id}` | `PLATFORM_ADMIN` | Platform incident only; tenant incidents return `404` on platform route. |
-| `PATCH` | `/api/v1/platform/privacy/breach-incidents/{id}` | `PLATFORM_ADMIN` | Update a platform incident; same transitions. Audited as platform events. |
+| `PATCH` | `/api/v1/platform/privacy/breach-incidents/{id}` | `PLATFORM_ADMIN` | Update a platform incident or replace its `affectedTenantIds`; same transitions. Audited as platform events. |
 | `GET` | `/api/v1/privacy/breach-incidents/{id}/evidence` | `BREACH_REGISTER_MANAGE` | Own-tenant audited evidence export (`BreachEvidenceResponse`: incident, timeline, legal notice, export timestamp). Audits `BREACH_EVIDENCE_EXPORTED`. |
 | `GET` | `/api/v1/platform/privacy/breach-incidents/{id}/evidence` | `PLATFORM_ADMIN` | Platform incident audited evidence export; tenant incidents return `404` on the platform route. Audits `BREACH_EVIDENCE_EXPORTED`. |
 
@@ -3784,7 +3787,8 @@ shared export helper and audits `AUDIT_EXPORTED`. UI routes:
 
 - Migration V135: RLS policies for platform announcement deliveries, contact log, support requests and support request notes (platform flag for operators, tenant-scoped reads for tenants).
 - Migration V136: `PLATFORM_MFA_OPTIONAL` platform audit action recorded at startup when `APP_PLATFORM_MFA_REQUIRED=false`; no API shape change.
-- Migration head V137: subscription trial enforcement adds `tenant_subscription_requests`, `trial_reminder_stage`, `trial_expiry_recorded`, subscription audit actions and the `SUBSCRIPTION_TRIAL_REMINDER` job.
+- Migration V137: subscription trial enforcement adds `tenant_subscription_requests`, `trial_reminder_stage`, `trial_expiry_recorded`, subscription audit actions and the `SUBSCRIPTION_TRIAL_REMINDER` job.
+- Migration head V138: breach incidents link one or more affected tenants through `priv_breach_incident_affected_tenants`; API fields change from `affectedTenantId` to `affectedTenantIds`.
 - Migration V134: platform IP allowlist settings (`security.ip_allowlist_enabled` default false, `security.ip_allowlist` comma-separated IP/CIDR; empty list or lookup error fails safe to avoid lockout; blocked requests return `403 IP_NOT_ALLOWED`).
 - Migration V133: breach regulatory clocks (CERT-In 6 h, DPDP initial/72 h), escalation reminder level, audited evidence export and `BREACH_EVIDENCE_EXPORTED` audit action.
 - Migration V132: platform settings seeds, announcements/delivery/contact-log/support-request tables, breach affected-tenant column, and audit actions for settings, announcements, contact log, support requests and compliance clocks.

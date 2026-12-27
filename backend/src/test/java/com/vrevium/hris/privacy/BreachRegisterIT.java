@@ -50,6 +50,65 @@ class BreachRegisterIT extends AttendanceITSupport {
     private JdbcTemplate jdbcTemplate;
 
     @Test
+    void platformIncidentLinksOneOrMoreAffectedTenants() {
+        Session first = registerAndLogin("breach-multi-a");
+        Session second = registerAndLogin("breach-multi-b");
+        String platformToken = PlatformAuthTestHelper.platformAdminToken(
+                restTemplate, platformAdminPassword);
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("title", "Multi-tenant platform exposure");
+        body.put("description", "Two tenant exports were exposed.");
+        body.put("category", "CONFIDENTIALITY");
+        body.put("severity", "HIGH");
+        body.put("affectedTenantIds", java.util.List.of(first.tenantId(), second.tenantId()));
+        ResponseEntity<JsonNode> created = exchange(HttpMethod.POST,
+                "/api/v1/platform/privacy/breach-incidents", body, platformToken);
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        String incidentId = created.getBody().get("incidentId").asString();
+        JsonNode affected = created.getBody().get("affectedTenantIds");
+        assertThat(affected.isArray()).isTrue();
+        assertThat(affected.size()).isEqualTo(2);
+        java.util.List<String> ids = new java.util.ArrayList<>();
+        affected.forEach(node -> ids.add(node.asString()));
+        assertThat(ids).containsExactlyInAnyOrder(first.tenantId().toString(), second.tenantId().toString());
+
+        Integer joinRows = ownerJdbcTemplate(POSTGRES).queryForObject("""
+                SELECT count(*) FROM vrmhr_priv.priv_breach_incident_affected_tenants
+                WHERE incident_id = ?::uuid
+                """, Integer.class, incidentId);
+        assertThat(joinRows).isEqualTo(2);
+
+        ResponseEntity<JsonNode> replaced = exchange(HttpMethod.PATCH,
+                "/api/v1/platform/privacy/breach-incidents/" + incidentId,
+                Map.of("status", "ASSESSED",
+                        "affectedTenantIds", java.util.List.of(second.tenantId())),
+                platformToken);
+        assertThat(replaced.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(replaced.getBody().get("affectedTenantIds").size()).isEqualTo(1);
+        assertThat(replaced.getBody().get("affectedTenantIds").get(0).asString())
+                .isEqualTo(second.tenantId().toString());
+
+        ResponseEntity<JsonNode> unknownTenant = exchange(HttpMethod.POST,
+                "/api/v1/platform/privacy/breach-incidents",
+                Map.of("title", "Unknown tenant", "description", "Bad tenant id",
+                        "category", "INTEGRITY", "severity", "LOW",
+                        "affectedTenantIds", java.util.List.of(UUID.randomUUID().toString())),
+                platformToken);
+        assertThat(unknownTenant.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(unknownTenant.getBody().get("code").asString()).isEqualTo("VALIDATION_ERROR");
+
+        ResponseEntity<JsonNode> tenantCrossLink = exchange(HttpMethod.POST,
+                "/api/v1/privacy/breach-incidents",
+                Map.of("title", "Tenant cross link", "description", "Other tenant",
+                        "category", "INTEGRITY", "severity", "LOW",
+                        "affectedTenantIds", java.util.List.of(second.tenantId().toString())),
+                first.token());
+        assertThat(tenantCrossLink.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(tenantCrossLink.getBody().get("code").asString()).isEqualTo("VALIDATION_ERROR");
+    }
+
+    @Test
     void recordsTransitionsRemindsAuditsAndIsolatesTenants() {
         Session admin = registerAndLogin("breach-a");
         Session ordinary = createTenantUserWithRole(

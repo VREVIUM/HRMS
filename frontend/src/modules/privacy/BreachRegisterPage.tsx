@@ -42,7 +42,7 @@ interface BreachIncident {
   dpdpDetailedOverdue: boolean
   rootCause: string | null
   remediation: string | null
-  affectedTenantId?: string | null
+  affectedTenantIds?: string[]
 }
 
 const STATUS_TONES: Record<BreachIncident['status'], BadgeTone> = {
@@ -90,7 +90,13 @@ function BreachRegister({ scope }: { scope: BreachScope }) {
     mutationFn: async () => {
       const payload: Record<string, unknown> = { title, description, category, severity }
       if (detectedAt) payload.detectedAt = new Date(detectedAt).toISOString()
-      if (scope === 'platform' && affectedTenant.trim()) payload.affectedTenantId = affectedTenant.trim()
+      if (scope === 'platform') {
+        const affectedTenantIds = affectedTenants
+          .split(/[\s,]+/)
+          .map((value) => value.trim())
+          .filter(Boolean)
+        if (affectedTenantIds.length > 0) payload.affectedTenantIds = affectedTenantIds
+      }
       const response = await api.post<BreachIncident>(basePath, payload)
       return response.data
     },
@@ -139,7 +145,7 @@ function BreachRegister({ scope }: { scope: BreachScope }) {
   })
 
   const [detectedAt, setDetectedAt] = useState('')
-  const [affectedTenant, setAffectedTenant] = useState('')
+  const [affectedTenants, setAffectedTenants] = useState('')
   const [scopeFilter, setScopeFilter] = useState<'ALL' | 'TENANT' | 'PLATFORM'>('ALL')
   const [detailsDraft, setDetailsDraft] = useState<Record<string, { rootCause: string; remediation: string }>>({})
 
@@ -249,13 +255,14 @@ function BreachRegister({ scope }: { scope: BreachScope }) {
             </label>
             {scope === 'platform' && (
               <label className="text-sm text-text-secondary">
-                Affected tenant ID (optional)
-                <input
-                  aria-label="Affected tenant ID"
-                  placeholder="Tenant UUID"
+                Affected tenant IDs (optional; comma-separated; leave empty for platform-wide)
+                <textarea
+                  aria-label="Affected tenant IDs"
+                  placeholder="Tenant UUIDs separated by commas"
+                  rows={2}
                   className="mt-1 w-full rounded-md border border-border-default px-3 py-2 text-sm text-text-primary"
-                  value={affectedTenant}
-                  onChange={(event) => setAffectedTenant(event.target.value)}
+                  value={affectedTenants}
+                  onChange={(event) => setAffectedTenants(event.target.value)}
                 />
               </label>
             )}
@@ -467,9 +474,10 @@ function BreachRegister({ scope }: { scope: BreachScope }) {
                 Export evidence
               </Button>
             </div>
-            {incident.affectedTenantId && (
+            {incident.affectedTenantIds && incident.affectedTenantIds.length > 0 && (
               <p className="text-xs text-text-secondary">
-                Affected tenant: <span className="font-mono">{incident.affectedTenantId}</span>
+                Affected tenants:{' '}
+                <span className="font-mono">{incident.affectedTenantIds.join(', ')}</span>
               </p>
             )}
             <div className="grid gap-2 md:grid-cols-2">

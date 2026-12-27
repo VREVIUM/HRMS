@@ -59,8 +59,8 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
 ## 3. Database and migrations
 
 - [ ] A baseline backup exists if the target database is not empty.
-- [ ] Flyway applies all migrations V1–V137 in order on an empty PostgreSQL 17
-  database; `flyway_schema_history` shows **V137** as the latest successful
+- [ ] Flyway applies all migrations V1–V138 in order on an empty PostgreSQL 17
+  database; `flyway_schema_history` shows **V138** as the latest successful
   version. Verify with `SELECT version FROM flyway_schema_history WHERE success
   ORDER BY installed_rank DESC LIMIT 1;` (do not cast versions with `.1`
   suffixes to integer).
@@ -91,7 +91,8 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
   notification templates, V127 `sys_report_schedules`, `REPORT_SCHEDULE_RUN`, V128 platform export manifest/offboarding, V129 platform master audit actions, V130 subscription assignment history type, V131 platform operator roles/refresh tokens, V132 platform settings/support/compliance tables, V133 breach regulatory clocks/evidence, V134 platform IP allowlist settings, V135 platform support RLS policies, V136 `PLATFORM_MFA_OPTIONAL` audit action,
   V137 subscription trial enforcement (`tenant_subscription_requests` with RLS,
   trial reminder/expiry columns, subscription audit actions and
-  `SUBSCRIPTION_TRIAL_REMINDER` job) exist with RLS/constraints.
+  `SUBSCRIPTION_TRIAL_REMINDER` job), V138 multi-tenant breach links
+  (`priv_breach_incident_affected_tenants` with RLS and backfill) exist with RLS/constraints.
 - [ ] No applied migration was edited; reversal is forward-fix only
   (expand → backfill → switch → contract).
 

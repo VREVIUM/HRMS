@@ -48,6 +48,7 @@ const incident = {
   dpdpDetailedOverdue: false,
   rootCause: null,
   remediation: null,
+  affectedTenantIds: [],
 }
 
 function renderPage(ui: React.ReactElement) {
@@ -102,6 +103,36 @@ describe('BreachRegisterPage', () => {
         description: 'Details of exposure',
         category: 'CONFIDENTIALITY',
         severity: 'CRITICAL',
+      })
+    })
+  })
+
+  it('links and displays multiple affected tenants on a platform incident', async () => {
+    const user = userEvent.setup()
+    const firstId = '11111111-1111-1111-1111-111111111111'
+    const secondId = '22222222-2222-2222-2222-222222222222'
+    vi.mocked(api.get).mockResolvedValue({
+      data: [{ ...incident, scope: 'PLATFORM', affectedTenantIds: [firstId, secondId] }],
+    } as AxiosResponse)
+    vi.mocked(api.post).mockResolvedValue({
+      data: { ...incident, scope: 'PLATFORM', affectedTenantIds: [firstId, secondId] },
+    } as AxiosResponse)
+
+    renderPage(<PlatformBreachRegisterPage />)
+
+    expect(await screen.findByText(new RegExp(firstId))).toBeInTheDocument()
+    expect(screen.getByText(new RegExp(secondId))).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Title'), 'Multi tenant incident')
+    await user.type(screen.getByLabelText('Description'), 'Two tenants affected')
+    await user.type(screen.getByLabelText(/Affected tenant IDs/), `${firstId}, ${secondId}`)
+    await user.click(screen.getByRole('button', { name: /Record breach/ }))
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith('/platform/privacy/breach-incidents', {
+        title: 'Multi tenant incident',
+        description: 'Two tenants affected',
+        category: 'CONFIDENTIALITY',
+        severity: 'MEDIUM',
+        affectedTenantIds: [firstId, secondId],
       })
     })
   })

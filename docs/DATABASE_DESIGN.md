@@ -2095,3 +2095,12 @@ requests with platform and tenant RLS policies and runtime grants. Rebuilds
 `SUBSCRIPTION_REQUEST_REJECTED`, `SUBSCRIPTION_REQUEST_CANCELLED`,
 `SUBSCRIPTION_ACTIVATED`, `SUBSCRIPTION_TRIAL_EXPIRED` and
 `SUBSCRIPTION_TRIAL_REMINDER_SENT`. The migration is forward-only.
+
+### V138 multi-tenant breach links
+
+Creates `vrmhr_priv.priv_breach_incident_affected_tenants` (`incident_id`,
+`tenant_id`, `created_by`, `created_at`; primary key on incident + tenant) and
+backfills existing `affected_tenant_id` values before dropping that column from
+`priv_breach_incidents`. Row-level security lets platform operators manage all
+links and lets tenants read or write links for their own tenant; runtime grants
+cover select, insert, update and delete. The migration is forward-only.

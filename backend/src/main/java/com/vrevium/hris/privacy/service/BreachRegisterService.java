@@ -28,6 +28,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -89,10 +90,12 @@ public class BreachRegisterService {
         UUID actorId = auditActor.requireActorId();
         return transactionCallback.executeInTenant(tenantId, () -> {
             BreachIncident incident = newIncident(tenantId, request, actorId);
-            if (request.affectedTenantId() != null) {
-                incident.setAffectedTenantId(request.affectedTenantId());
-            }
+            List<UUID> affected = request.affectedTenantIds() != null
+                    ? validateAffectedTenants(tenantId, request.affectedTenantIds()) : null;
             repository.saveAndFlush(incident);
+            if (affected != null) {
+                replaceAffectedTenants(incident.getIncidentId(), affected, actorId);
+            }
             auditService.record("BREACH_INCIDENT_RECORDED", "BREACH_INCIDENT",
                     incident.getIncidentId(),
                     Map.of("referenceNumber", incident.getReferenceNumber(),
@@ -128,8 +131,14 @@ public class BreachRegisterService {
         UUID actorId = auditActor.requireActorId();
         return transactionCallback.executeInTenant(tenantId, () -> {
             BreachIncident incident = requireTenantIncident(incidentId, tenantId);
-            applyUpdate(incident, request, actorId);
+            boolean affectedChanged = request != null && request.affectedTenantIds() != null;
+            List<UUID> affected = affectedChanged
+                    ? validateAffectedTenants(tenantId, request.affectedTenantIds()) : null;
+            applyUpdate(incident, request, actorId, affectedChanged);
             repository.saveAndFlush(incident);
+            if (affectedChanged) {
+                replaceAffectedTenants(incident.getIncidentId(), affected, actorId);
+            }
             recordTenantTransitionAudit(tenantId, incident, request, actorId);
             return toResponse(incident, Instant.now());
         });
@@ -140,10 +149,12 @@ public class BreachRegisterService {
         UUID actorId = principal.userId();
         return platformAdminCallback.execute(() -> {
             BreachIncident incident = newIncident(null, request, actorId);
-            if (request.affectedTenantId() != null) {
-                incident.setAffectedTenantId(request.affectedTenantId());
-            }
+            List<UUID> affected = request.affectedTenantIds() != null
+                    ? validateAffectedTenants(null, request.affectedTenantIds()) : null;
             repository.saveAndFlush(incident);
+            if (affected != null) {
+                replaceAffectedTenants(incident.getIncidentId(), affected, actorId);
+            }
             auditService.recordPlatformEvent(actorId, "BREACH_INCIDENT_RECORDED",
                     "BREACH_INCIDENT", incident.getIncidentId(),
                     Map.of("referenceNumber", incident.getReferenceNumber(),
@@ -204,8 +215,14 @@ public class BreachRegisterService {
         UUID actorId = principal.userId();
         return platformAdminCallback.execute(() -> {
             BreachIncident incident = requirePlatformIncident(incidentId);
-            applyUpdate(incident, request, actorId);
+            boolean affectedChanged = request != null && request.affectedTenantIds() != null;
+            List<UUID> affected = affectedChanged
+                    ? validateAffectedTenants(null, request.affectedTenantIds()) : null;
+            applyUpdate(incident, request, actorId, affectedChanged);
             repository.saveAndFlush(incident);
+            if (affectedChanged) {
+                replaceAffectedTenants(incident.getIncidentId(), affected, actorId);
+            }
             String action = "CLOSED".equals(incident.getStatus())
                     ? "BREACH_INCIDENT_CLOSED"
                     : "NOTIFIED".equals(incident.getStatus())
@@ -344,12 +361,14 @@ public class BreachRegisterService {
                 actorId);
     }
 
-    private void applyUpdate(BreachIncident incident, UpdateBreachRequest request, UUID actorId) {
+    private void applyUpdate(
+            BreachIncident incident, UpdateBreachRequest request, UUID actorId,
+            boolean affectedChanged) {
         if (request == null || request.status() == null || request.status().isBlank()) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
                     "Status is required");
         }
-        boolean detailsChanged = false;
+        boolean detailsChanged = affectedChanged;
         String title = incident.getTitle();
         String description = incident.getDescription();
         String category = incident.getCategory();
@@ -386,10 +405,6 @@ public class BreachRegisterService {
         }
         if (request.remediation() != null) {
             remediation = request.remediation().trim();
-            detailsChanged = true;
-        }
-        if (request.affectedTenantId() != null) {
-            incident.setAffectedTenantId(request.affectedTenantId());
             detailsChanged = true;
         }
         if (detailsChanged) {
@@ -540,6 +555,47 @@ public class BreachRegisterService {
         }
     }
 
+    private List<UUID> validateAffectedTenants(UUID tenantId, List<UUID> requested) {
+        List<UUID> ids = requested == null ? List.of()
+                : requested.stream().filter(Objects::nonNull).distinct().toList();
+        for (UUID affected : ids) {
+            if (tenantId != null && !tenantId.equals(affected)) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                        "A tenant breach incident can only list its own tenant as affected");
+            }
+            Integer exists = jdbcTemplate.queryForObject("""
+                    SELECT count(*) FROM vrmhr_tenant.tenant_tenants
+                    WHERE tenant_id = ? AND is_deleted = FALSE
+                    """, Integer.class, affected);
+            if (exists == null || exists == 0) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                        "Unknown affected tenant: " + affected);
+            }
+        }
+        return ids;
+    }
+
+    private List<UUID> affectedTenantIds(UUID incidentId) {
+        return jdbcTemplate.query("""
+                SELECT tenant_id FROM vrmhr_priv.priv_breach_incident_affected_tenants
+                WHERE incident_id = ? ORDER BY tenant_id
+                """, (rs, rowNum) -> rs.getObject("tenant_id", UUID.class), incidentId);
+    }
+
+    private void replaceAffectedTenants(UUID incidentId, List<UUID> tenantIds, UUID actorId) {
+        jdbcTemplate.update("""
+                DELETE FROM vrmhr_priv.priv_breach_incident_affected_tenants
+                WHERE incident_id = ?
+                """, incidentId);
+        for (UUID tenantId : tenantIds) {
+            jdbcTemplate.update("""
+                    INSERT INTO vrmhr_priv.priv_breach_incident_affected_tenants
+                        (incident_id, tenant_id, created_by)
+                    VALUES (?, ?, ?)
+                    """, incidentId, tenantId, actorId);
+        }
+    }
+
     private BreachIncidentResponse toResponse(BreachIncident incident, Instant now) {
         boolean open = incident.getStatus() != null
                 && !"CLOSED".equals(incident.getStatus());
@@ -580,7 +636,7 @@ public class BreachRegisterService {
                 dpdpDetailedOverdue,
                 incident.getRootCause(),
                 incident.getRemediation(),
-                incident.getAffectedTenantId(),
+                affectedTenantIds(incident.getIncidentId()),
                 incident.getCreatedAt(),
                 incident.getUpdatedAt());
     }

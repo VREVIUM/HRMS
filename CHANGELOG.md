@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Breach register affected tenants (PADM-017, V138):** breach incidents now
+  link one or more affected tenants through
+  `priv_breach_incident_affected_tenants` with RLS, replacing the single
+  `affected_tenant_id` column (existing values are backfilled). The API uses
+  `affectedTenantIds`; platform incidents accept zero or more validated tenant
+  ids, tenant incidents may list only their own tenant, and the platform form
+  takes a comma-separated list and displays every linked tenant.
 - **Global master broadcast coverage (PADM-020):** adds
   `GET /api/v1/platform/masters/broadcast-capabilities` listing all global
   master kinds, the supported flags and the reason live-reference masters have

@@ -1564,9 +1564,12 @@
       },
       "BreachIncidentResponse" : {
         "properties" : {
-          "affectedTenantId" : {
-            "format" : "uuid",
-            "type" : "string"
+          "affectedTenantIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
           },
           "assessedAt" : {
             "format" : "date-time",
@@ -2238,9 +2241,12 @@
       },
       "CreateBreachRequest" : {
         "properties" : {
-          "affectedTenantId" : {
-            "format" : "uuid",
-            "type" : "string"
+          "affectedTenantIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
           },
           "category" : {
             "minLength" : 1,
@@ -10791,9 +10797,12 @@
           "affectedNotified" : {
             "type" : "boolean"
           },
-          "affectedTenantId" : {
-            "format" : "uuid",
-            "type" : "string"
+          "affectedTenantIds" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
           },
           "boardNotified" : {
             "type" : "boolean"
