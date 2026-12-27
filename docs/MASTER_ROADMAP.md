@@ -11,7 +11,7 @@ closure status and the ordered fix plan live in
 
 | Field | Value |
 |---|---|
-| Branch | `fix/gap-remediation` |
+| Branch | `feat/frontend-design-overhaul` |
 | Latest product phase | Phase 16 — Tenant admin auto-provisioning and RBAC UI |
 | Stabilization | S0–S4 delivered locally; PA-13 closed by Spring Boot 4.2.1 upgrade; PA-15 owner secret actions deferred (GAP-M12-03) |
 | Migrations | V1–V133 |

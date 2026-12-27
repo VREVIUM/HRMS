@@ -59,6 +59,7 @@ TLS_ENABLED=false                 # true only when Spring terminates TLS
 TLS_CERT_PATH=/etc/vrevium/tls/fullchain.pem
 TLS_KEY_PATH=/etc/vrevium/tls/privkey.pem
 APP_PLATFORM_ADMIN_EMAIL=platform.admin@example.com  # default: platform.admin@vrevium.local
+APP_PLATFORM_ADMIN_FORCE_SYNC=false  # one-restart break-glass only: re-syncs the seeded email/password from env and audits it
 SCHEDULER_ENABLED=false           # enable after a verified backup
 SCHEDULER_RETENTION_CRON="0 0 3 * * *"
 AUDIT_RETENTION_DAYS=365          # audit window default; 0 disables purge; minimum positive value 180 (CERT-In floor)
@@ -126,7 +127,12 @@ Before the first production start:
 3. Start the backend once with `SCHEDULER_ENABLED=false`.
 4. Confirm `flyway_schema_history` shows V133 as the latest successful version.
 5. Sign in as the platform administrator (email from `APP_PLATFORM_ADMIN_EMAIL`,
-   password from `APP_PLATFORM_ADMIN_PASSWORD`) and verify the platform dashboard.
+   password from `APP_PLATFORM_ADMIN_PASSWORD`). Mandatory MFA enrollment is
+   required before any platform API is usable: complete TOTP enrollment,
+   confirm a code, then verify the platform dashboard. Subsequent restarts do
+   not overwrite a password changed in the app; use `APP_PLATFORM_ADMIN_FORCE_SYNC=true`
+   for one audited break-glass restart only when the bootstrap credential must
+   be re-synced.
 
 ## First-run checklist
 

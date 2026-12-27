@@ -261,9 +261,12 @@ Set-Cookie: refresh_token=<opaque>; HttpOnly; SameSite=Strict; Path=/api/v1/auth
 minutes. Refresh tokens are valid for 7 days and are rotated on every refresh.
 
 Platform administrators use the same endpoint. Their login is checked against
-`sys_platform_users` first, the response has `tenantId: null` and
-`roles: ["PLATFORM_ADMIN"]`, and no refresh cookie is issued. Platform admin
-access tokens are short-lived and require a new login after 15 minutes.
+`sys_platform_users` first, the response has `tenantId: null` and platform role
+claims. Operators without confirmed MFA get a pending token and no refresh
+cookie until enrollment; after completed MFA login the same rotating
+`refresh_token` HttpOnly SameSite=Strict cookie is issued and stored in
+`vrmhr_sys.sys_platform_refresh_tokens`. Access tokens stay short-lived
+(15 minutes).
 
 Login is locked after **5 failed attempts in 15 minutes**. The lock lasts 30
 minutes and is keyed by normalized email; IP addresses are recorded for audit
