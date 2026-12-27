@@ -118,6 +118,36 @@ export interface TenantSubscription {
   usage: UsageMeter[]
 }
 
+export interface SubscriptionStatus {
+  locked: boolean
+  status: 'TRIAL' | 'ACTIVE' | 'PAST_DUE' | 'CANCELLED' | 'NONE'
+  subscriptionId: string | null
+  planCode: string | null
+  planName: string | null
+  currentPeriodStart: string | null
+  currentPeriodEnd: string | null
+  trialEndsAt: string | null
+  trialDaysRemaining: number
+  trialExpired: boolean
+}
+
+export interface SubscriptionRequest {
+  requestId: string
+  tenantId: string
+  tenantName: string | null
+  tenantSlug: string | null
+  planCode: string | null
+  planName: string | null
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
+  note: string | null
+  decisionNote: string | null
+  decidedBy: string | null
+  decidedAt: string | null
+  subscriptionId: string | null
+  requestedBy: string
+  createdAt: string
+}
+
 export interface PageResponse<T> {
   content: T[]
   page: number
@@ -245,6 +275,67 @@ export async function fetchFeatures(): Promise<Feature[]> {
 
 export async function fetchTenantSubscription(): Promise<TenantSubscription> {
   const response = await api.get<TenantSubscription>('/tenant/subscription')
+  return response.data
+}
+
+export async function fetchSubscriptionStatus(): Promise<SubscriptionStatus> {
+  const response = await api.get<SubscriptionStatus>('/tenant/subscription/status')
+  return response.data
+}
+
+export async function fetchTenantPlans(): Promise<SubscriptionPlan[]> {
+  const response = await api.get<SubscriptionPlan[]>('/tenant/subscription/plans')
+  return response.data
+}
+
+export async function fetchTenantPlanRequests(): Promise<SubscriptionRequest[]> {
+  const response = await api.get<SubscriptionRequest[]>('/tenant/subscription/requests')
+  return response.data
+}
+
+export async function createTenantPlanRequest(
+  planCode: string,
+  note?: string,
+): Promise<SubscriptionRequest> {
+  const response = await api.post<SubscriptionRequest>('/tenant/subscription/requests', {
+    planCode,
+    note: note?.trim() ? note.trim() : undefined,
+  })
+  return response.data
+}
+
+export async function fetchPlatformSubscriptionRequests(
+  status?: string,
+): Promise<SubscriptionRequest[]> {
+  const response = await api.get<SubscriptionRequest[]>('/platform/subscription-requests', {
+    params: status ? { status } : undefined,
+  })
+  return response.data
+}
+
+export async function approveSubscriptionRequest(
+  requestId: string,
+  note: string | undefined,
+  stepUpToken: string,
+): Promise<SubscriptionRequest> {
+  const response = await api.post<SubscriptionRequest>(
+    `/platform/subscription-requests/${requestId}/approve`,
+    { note: note?.trim() ? note.trim() : undefined },
+    { headers: { 'X-Step-Up-Token': stepUpToken } },
+  )
+  return response.data
+}
+
+export async function rejectSubscriptionRequest(
+  requestId: string,
+  note: string | undefined,
+  stepUpToken: string,
+): Promise<SubscriptionRequest> {
+  const response = await api.post<SubscriptionRequest>(
+    `/platform/subscription-requests/${requestId}/reject`,
+    { note: note?.trim() ? note.trim() : undefined },
+    { headers: { 'X-Step-Up-Token': stepUpToken } },
+  )
   return response.data
 }
 

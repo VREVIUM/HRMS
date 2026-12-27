@@ -1,5 +1,6 @@
 package com.vrevium.hris.platform.service;
 
+import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.exception.BusinessException;
 import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.TenantSubscriptionResponse;
 import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.UsageResponse;
@@ -16,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -33,6 +35,9 @@ import java.util.UUID;
 @Service
 public class TenantSubscriptionService {
 
+    /** Billing calendar zone for trial expiry and reminder days. */
+    public static final ZoneId BILLING_ZONE = ZoneId.of("Asia/Kolkata");
+
     private static final List<String> LIVE_STATUSES =
             List.of(TenantSubscription.STATUS_TRIAL,
                     TenantSubscription.STATUS_ACTIVE,
@@ -43,18 +48,24 @@ public class TenantSubscriptionService {
     private final SysSubscriptionPlanRepository planRepository;
     private final PlatformDefaultsService defaultsService;
     private final EntityManager entityManager;
+    private final AuditService auditService;
+
+    private static final UUID SYSTEM_ACTOR =
+            UUID.fromString("00000000-0000-0000-0000-000000000000");
 
     public TenantSubscriptionService(
             TenantSubscriptionRepository subscriptionRepository,
             TenantFeatureUsageRepository usageRepository,
             SysSubscriptionPlanRepository planRepository,
             PlatformDefaultsService defaultsService,
-            EntityManager entityManager) {
+            EntityManager entityManager,
+            AuditService auditService) {
         this.subscriptionRepository = subscriptionRepository;
         this.usageRepository = usageRepository;
         this.planRepository = planRepository;
         this.defaultsService = defaultsService;
         this.entityManager = entityManager;
+        this.auditService = auditService;
     }
 
     /**
@@ -78,10 +89,12 @@ public class TenantSubscriptionService {
                         "PLAN_NOT_CONFIGURED",
                         "The default subscription plan is not configured"));
 
-        int trialDays = plan.getTrialDays() > 0 ? plan.getTrialDays() : defaults.trialDays();
-        LocalDate periodStart = LocalDate.now();
-        LocalDate periodEnd = periodStart.plusDays(Math.max(trialDays, 1));
-        Instant trialEndsAt = periodEnd.atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
+        // Trial length comes from the plan's trial_days. The trial expires at
+        // the start of periodEnd in the IST billing calendar.
+        int trialDays = plan.getTrialDays();
+        LocalDate periodStart = LocalDate.now(BILLING_ZONE);
+        LocalDate periodEnd = periodStart.plusDays(trialDays);
+        Instant trialEndsAt = periodEnd.atStartOfDay(BILLING_ZONE).toInstant();
 
         subscriptionRepository.saveAndFlush(new TenantSubscription(
                 tenantId,
@@ -95,6 +108,28 @@ public class TenantSubscriptionService {
         syncUsage(tenantId, plan.getPlanId(), actorId);
     }
 
+    /**
+     * Task 2: the seeded demo tenant is a permanent ACTIVE tenant, not a
+     * trial tenant. Idempotent on every startup.
+     */
+    @Transactional
+    public void activateDemoSubscription(UUID tenantId) {
+        List<TenantSubscription> live = subscriptionRepository
+                .findLiveForUpdate(tenantId, LIVE_STATUSES);
+        if (live.isEmpty()) {
+            return;
+        }
+        TenantSubscription subscription = live.get(0);
+        if (TenantSubscription.STATUS_ACTIVE.equals(subscription.getSubscriptionStatus())
+                && subscription.getTrialEndsAt() == null) {
+            return;
+        }
+        LocalDate today = LocalDate.now(BILLING_ZONE);
+        subscription.markActive(
+                subscription.getPlanId(), today, today.plusDays(30), SYSTEM_ACTOR);
+        subscriptionRepository.saveAndFlush(subscription);
+    }
+
     @Transactional(readOnly = true)
     public TenantSubscriptionResponse getSubscription(UUID tenantId) {
         TenantSubscription subscription = liveSubscription(tenantId);
@@ -102,11 +137,7 @@ public class TenantSubscriptionService {
                 .orElseThrow(() -> new BusinessException(
                         HttpStatus.NOT_FOUND, "NOT_FOUND", "Subscription plan was not found"));
 
-        long trialDaysRemaining = 0;
-        if (subscription.getTrialEndsAt() != null) {
-            trialDaysRemaining = Math.max(0,
-                    ChronoUnit.DAYS.between(Instant.now(), subscription.getTrialEndsAt()));
-        }
+        long trialDaysRemaining = trialDaysRemaining(subscription, Instant.now());
 
         return new TenantSubscriptionResponse(
                 subscription.getSubscriptionId(),
@@ -119,6 +150,93 @@ public class TenantSubscriptionService {
                 subscription.getTrialEndsAt(),
                 trialDaysRemaining,
                 currentUsage(tenantId, plan.getPlanId()));
+    }
+
+    /**
+     * Central subscription access check. A tenant is locked when its live
+     * subscription is missing, not ACTIVE, or an expired TRIAL. The check runs
+     * against the live row on every call so it never depends on a scheduler.
+     */
+    @Transactional(readOnly = true)
+    public SubscriptionAccess evaluateAccess(UUID tenantId) {
+        return evaluateAt(tenantId, Instant.now());
+    }
+
+    @Transactional(readOnly = true)
+    public SubscriptionAccess evaluateAt(UUID tenantId, Instant now) {
+        TenantSubscription subscription = subscriptionRepository
+                .findFirstByTenantIdAndSubscriptionStatusInAndIsDeletedFalseOrderByCreatedAtDesc(
+                        tenantId, LIVE_STATUSES)
+                .orElse(null);
+        if (subscription == null) {
+            return new SubscriptionAccess(true, true, null, "NONE", null, null, null,
+                    null, null, null, 0, false);
+        }
+        SysSubscriptionPlan plan = planRepository.findById(subscription.getPlanId()).orElse(null);
+        String status = subscription.getSubscriptionStatus();
+        boolean trial = TenantSubscription.STATUS_TRIAL.equals(status);
+        boolean active = TenantSubscription.STATUS_ACTIVE.equals(status);
+        boolean trialExpired = trial && trialExpired(subscription, now);
+        long daysRemaining = trial ? trialDaysRemaining(subscription, now) : 0;
+        boolean locked = !active && (!trial || trialExpired);
+        return new SubscriptionAccess(
+                locked,
+                false,
+                subscription.getSubscriptionId(),
+                status,
+                subscription.getPlanId(),
+                plan == null ? null : plan.getCode(),
+                plan == null ? null : plan.getName(),
+                subscription.getTrialEndsAt(),
+                subscription.getCurrentPeriodStart(),
+                subscription.getCurrentPeriodEnd(),
+                daysRemaining,
+                trialExpired);
+    }
+
+    /**
+     * Records the trial expiry audit event exactly once. Runs inside the
+     * request's tenant transaction; the server triggers it on the first
+     * request after expiry rather than waiting for a scheduler.
+     */
+    @Transactional
+    public void recordTrialExpiry(UUID tenantId) {
+        List<TenantSubscription> live = subscriptionRepository
+                .findLiveForUpdate(tenantId, LIVE_STATUSES);
+        if (live.isEmpty()) {
+            return;
+        }
+        TenantSubscription subscription = live.get(0);
+        if (!TenantSubscription.STATUS_TRIAL.equals(subscription.getSubscriptionStatus())
+                || subscription.isTrialExpiryRecorded()
+                || !trialExpired(subscription, Instant.now())) {
+            return;
+        }
+        subscription.markTrialExpiryRecorded(SYSTEM_ACTOR);
+        subscriptionRepository.saveAndFlush(subscription);
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("subscriptionId", subscription.getSubscriptionId().toString());
+        metadata.put("trialEndsAt", String.valueOf(subscription.getTrialEndsAt()));
+        auditService.recordSystem(tenantId, "SUBSCRIPTION_TRIAL_EXPIRED", "TENANT",
+                tenantId, metadata);
+    }
+
+    private boolean trialExpired(TenantSubscription subscription, Instant now) {
+        if (subscription.getTrialEndsAt() != null) {
+            return !now.isBefore(subscription.getTrialEndsAt());
+        }
+        LocalDate expiryDate = subscription.getCurrentPeriodEnd();
+        return !now.atZone(BILLING_ZONE).toLocalDate().isBefore(expiryDate);
+    }
+
+    private long trialDaysRemaining(TenantSubscription subscription, Instant now) {
+        if (!TenantSubscription.STATUS_TRIAL.equals(subscription.getSubscriptionStatus())
+                || subscription.getTrialEndsAt() == null) {
+            return 0;
+        }
+        LocalDate expiryDate = subscription.getTrialEndsAt().atZone(BILLING_ZONE).toLocalDate();
+        LocalDate today = now.atZone(BILLING_ZONE).toLocalDate();
+        return Math.max(0, ChronoUnit.DAYS.between(today, expiryDate));
     }
 
     @Transactional(readOnly = true)
@@ -164,6 +282,21 @@ public class TenantSubscriptionService {
                     "PLAN_LIMIT_REACHED",
                     "The tenant plan limit for " + featureCode + " has been reached");
         }
+    }
+
+    public record SubscriptionAccess(
+            boolean locked,
+            boolean missing,
+            UUID subscriptionId,
+            String status,
+            UUID planId,
+            String planCode,
+            String planName,
+            Instant trialEndsAt,
+            LocalDate currentPeriodStart,
+            LocalDate currentPeriodEnd,
+            long trialDaysRemaining,
+            boolean trialExpired) {
     }
 
     private TenantSubscription liveSubscription(UUID tenantId) {

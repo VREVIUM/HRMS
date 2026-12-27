@@ -141,6 +141,9 @@ public final class PlatformRoles {
                 || path.startsWith("/api/v1/platform/features")) {
             return read || Set.of(OWNER, BILLING).contains(role);
         }
+        if (path.startsWith("/api/v1/platform/subscription-requests")) {
+            return read || Set.of(OWNER, BILLING).contains(role);
+        }
         // View dashboard/tenants/metadata is allowed for every operator role;
         // any other platform write is Owner-only.
         return read || OWNER.equals(role);
@@ -155,7 +158,8 @@ public final class PlatformRoles {
         if (path.startsWith("/api/v1/platform/operator-users")
                 || path.startsWith("/api/v1/platform/settings")
                 || path.startsWith("/api/v1/platform/announcements")
-                || path.startsWith("/api/v1/platform/support-requests")) {
+                || path.startsWith("/api/v1/platform/support-requests")
+                || path.startsWith("/api/v1/platform/subscription-requests")) {
             return true;
         }
         if (path.startsWith("/api/v1/platform/masters/")) {

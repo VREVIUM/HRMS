@@ -161,7 +161,8 @@ class PersonalDataClassificationTest {
             "vrmhr_tenant.tenant_offboarding_requests",
             "vrmhr_tenant.tenant_status_history",
             "vrmhr_tenant.tenant_subscription_history",
-            "vrmhr_tenant.tenant_subscriptions");
+            "vrmhr_tenant.tenant_subscriptions",
+            "vrmhr_tenant.tenant_subscription_requests");
 
     /**
      * Personal-data coverage decisions: table -> export, erasure, retention,

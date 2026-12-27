@@ -2080,3 +2080,18 @@ Rebuilds `ck_audit_events_action` as a superset of V133 and adds
 `PLATFORM_MFA_OPTIONAL`. The application writes this platform event at startup
 when `APP_PLATFORM_MFA_REQUIRED=false`, alongside a startup warning. No table
 or row data is changed; the migration is forward-only.
+
+### V137 subscription trial enforcement
+
+Adds `trial_reminder_stage` (`0`–`3`) and `trial_expiry_recorded` to
+`vrmhr_tenant.tenant_subscriptions`. Existing expired `TRIAL` subscriptions
+are moved to a 14-day notice window from the migration date in
+`Asia/Kolkata`; the `vrevium-demo` tenant becomes a permanent `ACTIVE` Free
+tenant. Creates `vrmhr_tenant.tenant_subscription_requests` for tenant plan
+requests with platform and tenant RLS policies and runtime grants. Rebuilds
+`ck_sys_job_runs_job_name` to add `SUBSCRIPTION_TRIAL_REMINDER` and rebuilds
+`ck_audit_events_action` as a superset of V136 with
+`SUBSCRIPTION_REQUESTED`, `SUBSCRIPTION_REQUEST_APPROVED`,
+`SUBSCRIPTION_REQUEST_REJECTED`, `SUBSCRIPTION_REQUEST_CANCELLED`,
+`SUBSCRIPTION_ACTIVATED`, `SUBSCRIPTION_TRIAL_EXPIRED` and
+`SUBSCRIPTION_TRIAL_REMINDER_SENT`. The migration is forward-only.

@@ -48,6 +48,12 @@ public class TenantSubscription extends BaseTenantEntity {
     @Column(name = "cancelled_at")
     private Instant cancelledAt;
 
+    @Column(name = "trial_reminder_stage", nullable = false)
+    private short trialReminderStage;
+
+    @Column(name = "trial_expiry_recorded", nullable = false)
+    private boolean trialExpiryRecorded;
+
     protected TenantSubscription() {
     }
 
@@ -60,6 +66,7 @@ public class TenantSubscription extends BaseTenantEntity {
         this.currentPeriodStart = periodStart;
         this.currentPeriodEnd = periodEnd;
         this.trialEndsAt = trialEndsAt;
+        this.trialReminderStage = 0;
     }
 
     public void changePlan(UUID planId, LocalDate periodStart, LocalDate periodEnd,
@@ -69,7 +76,27 @@ public class TenantSubscription extends BaseTenantEntity {
         this.currentPeriodEnd = periodEnd;
         this.subscriptionStatus = status;
         this.trialEndsAt = trialEndsAt;
+        this.trialReminderStage = 0;
+        this.trialExpiryRecorded = false;
         touch(actorId);
+    }
+
+    public void markTrialExpiryRecorded(UUID actorId) {
+        this.trialExpiryRecorded = true;
+        touch(actorId);
+    }
+
+    public boolean isTrialExpiryRecorded() {
+        return trialExpiryRecorded;
+    }
+
+    public void advanceTrialReminderStage(int stage, UUID actorId) {
+        this.trialReminderStage = (short) stage;
+        touch(actorId);
+    }
+
+    public int getTrialReminderStage() {
+        return trialReminderStage;
     }
 
     public UUID getSubscriptionId() {
@@ -94,6 +121,11 @@ public class TenantSubscription extends BaseTenantEntity {
 
     public Instant getTrialEndsAt() {
         return trialEndsAt;
+    }
+
+    public void markActive(UUID planId, LocalDate periodStart, LocalDate periodEnd,
+                           UUID actorId) {
+        changePlan(planId, periodStart, periodEnd, STATUS_ACTIVE, null, actorId);
     }
 
     public String getPaymentRef() {

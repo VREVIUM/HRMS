@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Subscription trial enforcement and plan requests (Task 2, V137):** trial
+  expiry is enforced on every request in `Asia/Kolkata`, with a central
+  `403 SUBSCRIPTION_REQUIRED` filter that keeps only login, logout, account
+  security, notifications, announcements, plan viewing/requesting, profile and
+  privacy rights available while locked. Tenant admins choose a paid plan and
+  send a request; platform Owner/Billing approve or reject after step-up, and
+  approval activates the paid plan for 30 days without any payment gateway.
+  Adds the days-remaining banner, the locked screen, 7/3/1-day email
+  reminders, scheduled-report skipping for locked tenants, audit events, and
+  the `tenant_subscription_requests` table with RLS. Existing expired trials
+  receive a 14-day notice and the demo tenant becomes `ACTIVE`.
+
 - **Sidebar navigation and RBAC hardening (Sidebar Audit):** the sidebar now
   groups links into Workspace, People, Shifts, Approvals, Time & Attendance,
   Organization, Compliance, Settings, System & Logs and Platform; uses the

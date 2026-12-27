@@ -9542,6 +9542,126 @@
         },
         "type" : "object"
       },
+      "SubscriptionRequestCreate" : {
+        "properties" : {
+          "note" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "planCode" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "planCode" ],
+        "type" : "object"
+      },
+      "SubscriptionRequestDecision" : {
+        "properties" : {
+          "note" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "SubscriptionRequestResponse" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "decidedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "decidedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "decisionNote" : {
+            "type" : "string"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "planCode" : {
+            "type" : "string"
+          },
+          "planName" : {
+            "type" : "string"
+          },
+          "requestId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "requestedBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "subscriptionId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "tenantId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "tenantName" : {
+            "type" : "string"
+          },
+          "tenantSlug" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "SubscriptionStatusResponse" : {
+        "properties" : {
+          "currentPeriodEnd" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "currentPeriodStart" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "locked" : {
+            "type" : "boolean"
+          },
+          "planCode" : {
+            "type" : "string"
+          },
+          "planName" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "subscriptionId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "trialDaysRemaining" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "trialEndsAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "trialExpired" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
       "SupportRequestCreate" : {
         "properties" : {
           "description" : {
@@ -11583,7 +11703,7 @@
     },
     "/api/v1/attendance/missing-punches" : {
       "get" : {
-        "operationId" : "list_45",
+        "operationId" : "list_46",
         "parameters" : [ {
           "in" : "query",
           "name" : "from",
@@ -11862,7 +11982,7 @@
     },
     "/api/v1/attendance/overtime" : {
       "get" : {
-        "operationId" : "list_44",
+        "operationId" : "list_45",
         "parameters" : [ {
           "in" : "query",
           "name" : "employeeId",
@@ -11915,7 +12035,7 @@
     },
     "/api/v1/attendance/overtime/{overtimeEntryId}/approve" : {
       "post" : {
-        "operationId" : "approve_6",
+        "operationId" : "approve_7",
         "parameters" : [ {
           "in" : "path",
           "name" : "overtimeEntryId",
@@ -11951,7 +12071,7 @@
     },
     "/api/v1/attendance/overtime/{overtimeEntryId}/reject" : {
       "post" : {
-        "operationId" : "reject_6",
+        "operationId" : "reject_7",
         "parameters" : [ {
           "in" : "path",
           "name" : "overtimeEntryId",
@@ -12300,7 +12420,7 @@
     },
     "/api/v1/attendance/regularization/{requestId}/approve" : {
       "post" : {
-        "operationId" : "approve_5",
+        "operationId" : "approve_6",
         "parameters" : [ {
           "in" : "path",
           "name" : "requestId",
@@ -12363,7 +12483,7 @@
     },
     "/api/v1/attendance/regularization/{requestId}/reject" : {
       "post" : {
-        "operationId" : "reject_5",
+        "operationId" : "reject_6",
         "parameters" : [ {
           "in" : "path",
           "name" : "requestId",
@@ -13328,7 +13448,7 @@
     },
     "/api/v1/employee-change-requests/{requestId}/approve" : {
       "post" : {
-        "operationId" : "approve_4",
+        "operationId" : "approve_5",
         "parameters" : [ {
           "in" : "path",
           "name" : "requestId",
@@ -13391,7 +13511,7 @@
     },
     "/api/v1/employee-change-requests/{requestId}/reject" : {
       "post" : {
-        "operationId" : "reject_4",
+        "operationId" : "reject_5",
         "parameters" : [ {
           "in" : "path",
           "name" : "requestId",
@@ -15207,7 +15327,7 @@
     },
     "/api/v1/employees/{employeeId}/history" : {
       "get" : {
-        "operationId" : "list_43",
+        "operationId" : "list_44",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -15473,7 +15593,7 @@
     },
     "/api/v1/employees/{employeeId}/onboarding" : {
       "get" : {
-        "operationId" : "list_42",
+        "operationId" : "list_43",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -16098,7 +16218,7 @@
     },
     "/api/v1/leave/balances" : {
       "get" : {
-        "operationId" : "list_41",
+        "operationId" : "list_42",
         "parameters" : [ {
           "in" : "query",
           "name" : "year",
@@ -16554,7 +16674,7 @@
     },
     "/api/v1/leave/encashment/{encashmentRequestId}/approve" : {
       "post" : {
-        "operationId" : "approve_3",
+        "operationId" : "approve_4",
         "parameters" : [ {
           "in" : "path",
           "name" : "encashmentRequestId",
@@ -16590,7 +16710,7 @@
     },
     "/api/v1/leave/encashment/{encashmentRequestId}/reject" : {
       "post" : {
-        "operationId" : "reject_3",
+        "operationId" : "reject_4",
         "parameters" : [ {
           "in" : "path",
           "name" : "encashmentRequestId",
@@ -17055,7 +17175,7 @@
     },
     "/api/v1/leave/requests/{requestId}/approve" : {
       "post" : {
-        "operationId" : "approve_2",
+        "operationId" : "approve_3",
         "parameters" : [ {
           "in" : "path",
           "name" : "requestId",
@@ -17163,7 +17283,7 @@
     },
     "/api/v1/leave/requests/{requestId}/reject" : {
       "post" : {
-        "operationId" : "reject_2",
+        "operationId" : "reject_3",
         "parameters" : [ {
           "in" : "path",
           "name" : "requestId",
@@ -17436,7 +17556,7 @@
     },
     "/api/v1/notifications" : {
       "get" : {
-        "operationId" : "list_40",
+        "operationId" : "list_41",
         "parameters" : [ {
           "in" : "query",
           "name" : "unreadOnly",
@@ -22497,6 +22617,115 @@
         "tags" : [ "platform-subscription-controller" ]
       }
     },
+    "/api/v1/platform/subscription-requests" : {
+      "get" : {
+        "operationId" : "list_40",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "tenantId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/SubscriptionRequestResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-subscription-request-controller" ]
+      }
+    },
+    "/api/v1/platform/subscription-requests/{requestId}/approve" : {
+      "post" : {
+        "operationId" : "approve_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "requestId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SubscriptionRequestDecision"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SubscriptionRequestResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-subscription-request-controller" ]
+      }
+    },
+    "/api/v1/platform/subscription-requests/{requestId}/reject" : {
+      "post" : {
+        "operationId" : "reject_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "requestId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SubscriptionRequestDecision"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SubscriptionRequestResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-subscription-request-controller" ]
+      }
+    },
     "/api/v1/platform/support-requests" : {
       "get" : {
         "operationId" : "supportRequests_1",
@@ -25313,6 +25542,92 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/TenantSubscriptionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tenant-subscription-controller" ]
+      }
+    },
+    "/api/v1/tenant/subscription/plans" : {
+      "get" : {
+        "operationId" : "listPaidPlans",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/PlanResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tenant-subscription-controller" ]
+      }
+    },
+    "/api/v1/tenant/subscription/requests" : {
+      "get" : {
+        "operationId" : "listRequests",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/SubscriptionRequestResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tenant-subscription-controller" ]
+      },
+      "post" : {
+        "operationId" : "createRequest",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SubscriptionRequestCreate"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SubscriptionRequestResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "tenant-subscription-controller" ]
+      }
+    },
+    "/api/v1/tenant/subscription/status" : {
+      "get" : {
+        "operationId" : "getSubscriptionStatus",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SubscriptionStatusResponse"
                 }
               }
             },

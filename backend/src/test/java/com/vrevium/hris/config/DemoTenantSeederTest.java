@@ -1,6 +1,7 @@
 package com.vrevium.hris.config;
 
 import com.vrevium.hris.emp.repository.EmployeeRepository;
+import com.vrevium.hris.platform.service.TenantSubscriptionService;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import com.vrevium.hris.tenant.repository.TenantRepository;
 import com.vrevium.hris.tenant.repository.TenantUserRepository;
@@ -22,6 +23,8 @@ class DemoTenantSeederTest {
         EmployeeRepository employeeRepository = mock(EmployeeRepository.class);
         DemoTenantBaselineProvisioner baselineProvisioner =
                 mock(DemoTenantBaselineProvisioner.class);
+        TenantSubscriptionService tenantSubscriptionService =
+                mock(TenantSubscriptionService.class);
 
         DemoTenantSeeder seeder = new DemoTenantSeeder(
                 tenantRepository,
@@ -30,11 +33,13 @@ class DemoTenantSeederTest {
                 transactionCallback,
                 employeeRepository,
                 baselineProvisioner,
+                tenantSubscriptionService,
                 "");
 
         seeder.run(null);
 
         verifyNoInteractions(tenantRepository, tenantUserRepository, tenantService,
-                transactionCallback, employeeRepository, baselineProvisioner);
+                transactionCallback, employeeRepository, baselineProvisioner,
+                tenantSubscriptionService);
     }
 }

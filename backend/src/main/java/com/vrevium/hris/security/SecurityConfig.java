@@ -5,6 +5,8 @@ import com.vrevium.hris.auth.service.MfaService;
 import com.vrevium.hris.security.jwt.JwtAuthenticationFilter;
 import com.vrevium.hris.security.jwt.JwtService;
 import com.vrevium.hris.security.jwt.TenantSessionValidator;
+import com.vrevium.hris.platform.service.TenantSubscriptionService;
+import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import com.vrevium.hris.tenant.TenantContextFilter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -54,6 +56,8 @@ public class SecurityConfig {
     private final TenantSessionValidator tenantSessionValidator;
     private final JsonMapper objectMapper;
     private final JdbcTemplate jdbcTemplate;
+    private final TenantAwareTransactionCallback tenantTransactionCallback;
+    private final TenantSubscriptionService tenantSubscriptionService;
 
     public SecurityConfig(
             @Value("${app.cors.allowed-origins:http://localhost:5173}") String allowedOrigins,
@@ -67,7 +71,9 @@ public class SecurityConfig {
             MfaService mfaService,
             TenantSessionValidator tenantSessionValidator,
             JsonMapper objectMapper,
-            JdbcTemplate jdbcTemplate) {
+            JdbcTemplate jdbcTemplate,
+            TenantAwareTransactionCallback tenantTransactionCallback,
+            TenantSubscriptionService tenantSubscriptionService) {
         this.allowedOrigins = Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim)
                 .filter(origin -> !origin.isEmpty())
@@ -83,6 +89,8 @@ public class SecurityConfig {
         this.tenantSessionValidator = tenantSessionValidator;
         this.objectMapper = objectMapper;
         this.jdbcTemplate = jdbcTemplate;
+        this.tenantTransactionCallback = tenantTransactionCallback;
+        this.tenantSubscriptionService = tenantSubscriptionService;
     }
 
     @Bean
@@ -147,6 +155,10 @@ public class SecurityConfig {
                 new PlatformAuthorizationFilter(
                         objectMapper, jwtService, mfaService, jdbcTemplate, platformMfaRequired),
                 JwtAuthenticationFilter.class);
+        http.addFilterAfter(
+                new SubscriptionEnforcementFilter(
+                        objectMapper, tenantTransactionCallback, tenantSubscriptionService),
+                PlatformAuthorizationFilter.class);
         if (!prodProfile) {
             http.addFilterAfter(
                     new TenantContextFilter(testHeaderEnabled, false),

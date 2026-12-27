@@ -103,4 +103,10 @@ public class ScheduledJobTrigger {
         log.info("Triggering scheduled job {}", JobRun.OFFBOARDING_GRACE_EXPIRY);
         runner.runForAllTenants(JobRun.OFFBOARDING_GRACE_EXPIRY);
     }
+
+    @Scheduled(cron = "${app.scheduler.subscription-trial-reminder-cron:0 0 9 * * *}")
+    public void subscriptionTrialReminder() {
+        log.info("Triggering scheduled job {}", JobRun.SUBSCRIPTION_TRIAL_REMINDER);
+        runner.runForAllTenants(JobRun.SUBSCRIPTION_TRIAL_REMINDER);
+    }
 }

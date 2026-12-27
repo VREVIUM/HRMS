@@ -118,6 +118,78 @@ describe('Platform console pages', () => {
     )
   })
 
+  it('billing pending requests approve after step-up and show the outcome', async () => {
+    authState.roles = ['PLATFORM_ADMIN', 'PLATFORM_OWNER']
+    authState.mfaEnabled = true
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === '/platform/dashboard/billing') {
+        return Promise.resolve({
+          data: {
+            generatedAt: '2026-12-27T10:00:00Z',
+            tenantCount: 1,
+            trialCount: 0,
+            activeCount: 1,
+            pastDueCount: 0,
+            mrr: 1499,
+            currency: 'INR',
+            byStatus: { ACTIVE: 1 },
+            byPlan: { STARTER: 1 },
+          },
+        } as AxiosResponse)
+      }
+      if (url === '/platform/subscription-requests') {
+        return Promise.resolve({
+          data: [
+            {
+              requestId: 'req-1',
+              tenantId: 'tenant-1',
+              tenantName: 'Acme Pvt Ltd',
+              tenantSlug: 'acme',
+              planCode: 'STARTER',
+              planName: 'Starter',
+              status: 'PENDING',
+              note: 'Need more seats',
+              decisionNote: null,
+              decidedBy: null,
+              decidedAt: null,
+              subscriptionId: null,
+              requestedBy: 'user-1',
+              createdAt: '2026-12-27T10:00:00Z',
+            },
+          ],
+        } as AxiosResponse)
+      }
+      return Promise.reject(new Error(`unexpected GET ${url}`))
+    })
+    vi.mocked(api.post).mockImplementation((url: string) => {
+      if (url === '/auth/step-up') {
+        return Promise.resolve({ data: { stepUpToken: 'step-1' } } as AxiosResponse)
+      }
+      return Promise.resolve({ data: {} } as AxiosResponse)
+    })
+    const actor = userEvent.setup()
+    renderPage(<PlatformBillingPage />)
+
+    expect(await screen.findByText('Acme Pvt Ltd')).toBeInTheDocument()
+    expect(screen.getByText(/Starter \(STARTER\)/)).toBeInTheDocument()
+    await actor.click(screen.getByRole('button', { name: 'Approve' }))
+    await actor.type(screen.getByLabelText('Decision note (optional)'), 'Payment received')
+    await actor.type(
+      screen.getByLabelText('Authenticator or recovery code (step-up)'),
+      '123456',
+    )
+    await actor.click(screen.getByRole('button', { name: 'Confirm approve' }))
+
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith('/auth/step-up', { code: '123456' })
+      expect(api.post).toHaveBeenCalledWith(
+        '/platform/subscription-requests/req-1/approve',
+        { note: 'Payment received' },
+        { headers: { 'X-Step-Up-Token': 'step-1' } },
+      )
+    })
+  })
+
   it('settings editor disables inputs for non-owners and saves with step-up for owners', async () => {
     authState.roles = ['PLATFORM_SUPPORT']
     vi.mocked(api.get).mockResolvedValue({

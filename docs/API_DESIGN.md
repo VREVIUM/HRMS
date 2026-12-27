@@ -3782,7 +3782,8 @@ shared export helper and audits `AUDIT_EXPORTED`. UI routes:
   PASSWORD_RESET/UNLOCKED`).
 
 - Migration V135: RLS policies for platform announcement deliveries, contact log, support requests and support request notes (platform flag for operators, tenant-scoped reads for tenants).
-- Migration head V136: `PLATFORM_MFA_OPTIONAL` platform audit action recorded at startup when `APP_PLATFORM_MFA_REQUIRED=false`; no API shape change.
+- Migration V136: `PLATFORM_MFA_OPTIONAL` platform audit action recorded at startup when `APP_PLATFORM_MFA_REQUIRED=false`; no API shape change.
+- Migration head V137: subscription trial enforcement adds `tenant_subscription_requests`, `trial_reminder_stage`, `trial_expiry_recorded`, subscription audit actions and the `SUBSCRIPTION_TRIAL_REMINDER` job.
 - Migration V134: platform IP allowlist settings (`security.ip_allowlist_enabled` default false, `security.ip_allowlist` comma-separated IP/CIDR; empty list or lookup error fails safe to avoid lockout; blocked requests return `403 IP_NOT_ALLOWED`).
 - Migration V133: breach regulatory clocks (CERT-In 6 h, DPDP initial/72 h), escalation reminder level, audited evidence export and `BREACH_EVIDENCE_EXPORTED` audit action.
 - Migration V132: platform settings seeds, announcements/delivery/contact-log/support-request tables, breach affected-tenant column, and audit actions for settings, announcements, contact log, support requests and compliance clocks.
@@ -3817,3 +3818,31 @@ shared export helper and audits `AUDIT_EXPORTED`. UI routes:
   feature catalog API; `POST /api/v1/platform/masters/{master}/broadcast`
   supports `dryRun=true` preview and returns scanned/updated/inserted/failure
   results.
+
+### Subscription trial enforcement and plan requests (Task 2, V137)
+
+- `GET /api/v1/tenant/subscription/status` returns `locked`, `status`,
+  `planCode`, `planName`, period dates, `trialEndsAt`, `trialDaysRemaining`
+  and `trialExpired`. Any authenticated tenant user may read it. Trial expiry
+  is evaluated on every request in IST (`Asia/Kolkata`); an expired trial with
+  no `ACTIVE` subscription locks the tenant. The first blocked request records
+  `SUBSCRIPTION_TRIAL_EXPIRED` once and leaves all tenant data intact.
+- While locked, only login, logout, account security, notifications,
+  announcements, viewing/requesting a plan, profile and privacy data export or
+  erasure rights remain available. All other tenant API routes return
+  `403 SUBSCRIPTION_REQUIRED`.
+- `GET /api/v1/tenant/subscription/plans` lists paid plans available for
+  request (`TENANT_SETTINGS_MANAGE`). `GET/POST
+  /api/v1/tenant/subscription/requests` lists and creates a plan request
+  (`201`; `409 SUBSCRIPTION_REQUEST_PENDING` while one is pending,
+  `400 PLAN_NOT_AVAILABLE` for an unknown plan, `400 PLAN_NOT_SUBSCRIBEABLE` for a
+  non-paid plan).
+- `GET /api/v1/platform/subscription-requests` lists tenant requests for
+  platform Owner/Billing, optionally filtered by `status` and `tenantId`.
+  `POST /api/v1/platform/subscription-requests/{requestId}/approve` activates
+  the requested paid plan for 30 days and requires step-up; `POST
+  /api/v1/platform/subscription-requests/{requestId}/reject` closes the
+  request. Approval and rejection write tenant and platform audit events and
+  notify the tenant administrators.
+- The `SUBSCRIPTION_TRIAL_REMINDER` job sends 7/3/1-day reminders once per
+  stage. Scheduled reports are skipped for locked tenants.

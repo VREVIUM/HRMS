@@ -3,11 +3,19 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SubscriptionPage } from './SubscriptionPage'
-import { exportTenantData, fetchTenantSubscription } from '../platform/api'
+import {
+  exportTenantData,
+  fetchTenantPlanRequests,
+  fetchTenantPlans,
+  fetchTenantSubscription,
+} from '../platform/api'
 
 vi.mock('../platform/api', () => ({
   fetchTenantSubscription: vi.fn(),
   exportTenantData: vi.fn(),
+  fetchTenantPlans: vi.fn(),
+  fetchTenantPlanRequests: vi.fn(),
+  createTenantPlanRequest: vi.fn(),
 }))
 
 vi.mock('../../auth/AuthContext', () => ({
@@ -43,6 +51,8 @@ function renderPage() {
 describe('SubscriptionPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(fetchTenantPlans).mockResolvedValue([])
+    vi.mocked(fetchTenantPlanRequests).mockResolvedValue([])
     vi.mocked(fetchTenantSubscription).mockResolvedValue({
       subscriptionId: 'sub-1',
       tenantId: 'tenant-1',

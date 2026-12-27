@@ -79,6 +79,8 @@ import { Tooltip } from '../components/ui/Tooltip'
 import { fetchAdminDashboard, fetchManagerDashboard } from '../modules/dashboard/api'
 import { formatTenantDateTime } from '../modules/dashboard/components/dashboardFormat'
 import { HeaderNotifications } from '../modules/notifications/HeaderNotifications'
+import { SubscriptionLockedScreen } from '../modules/subscription/SubscriptionLockedScreen'
+import { useSubscriptionStatus } from '../modules/subscription/useSubscriptionStatus'
 import { dashboardKindForRoles } from '../modules/dashboard/dashboardRoles'
 import { fetchGlobalSearch } from '../modules/search/api'
 import { canAccessItem, isTenantUser } from './sidebarAccess'
@@ -117,6 +119,22 @@ const LIGHT_FOCUS_RING =
 const ACTIVE_ITEM = 'border-brand-teal bg-white/10 text-white'
 const INACTIVE_ITEM =
   'border-transparent text-slate-300 hover:bg-white/5 hover:text-white'
+
+// Task 2: routes a tenant user can still open while the subscription is locked.
+const LOCKED_ALLOWED_PREFIXES = [
+  '/dashboard/settings/subscription',
+  '/dashboard/settings/security',
+  '/dashboard/notifications',
+  '/dashboard/announcements',
+  '/dashboard/my-profile',
+  '/dashboard/privacy',
+]
+
+function isLockedAllowedPath(pathname: string): boolean {
+  return LOCKED_ALLOWED_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  )
+}
 
 interface NavigationItem {
   name: string
@@ -1247,6 +1265,18 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   const location = useLocation()
   const { user: authUser, logout } = useAuth()
   const user = authUser as DashboardUser | null
+  const { data: subscriptionStatus } = useSubscriptionStatus()
+  const tenantViewer = isTenantUser(authUser)
+  const subscriptionLocked = tenantViewer && !!subscriptionStatus?.locked
+  const showLockedScreen =
+    subscriptionLocked && !isLockedAllowedPath(location.pathname)
+  const showTrialBanner =
+    tenantViewer &&
+    !!subscriptionStatus &&
+    !subscriptionStatus.locked &&
+    subscriptionStatus.status === 'TRIAL'
+  const canManageSubscription =
+    user?.permissions.includes('TENANT_SETTINGS_MANAGE') ?? false
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(readCollapsed)
   const [openGroup, setOpenGroup] = useState<{ entryKey: string; key: string | null } | null>(null)
@@ -2127,12 +2157,48 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
         {/* 56px action row + 24px breadcrumb row keeps short pages from scrolling. */}
         <main id="main" tabIndex={-1} className="min-h-[calc(100vh-5rem)] bg-surface-bg">
+          {showTrialBanner && subscriptionStatus && (
+            <div
+              role="status"
+              aria-label="Trial status"
+              className={`border-b px-4 py-2 text-sm sm:px-6 ${
+                subscriptionStatus.trialDaysRemaining <= 3
+                  ? 'border-amber-300 bg-amber-50 text-amber-950'
+                  : 'border-blue-200 bg-blue-50 text-blue-950'
+              }`}
+            >
+              <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
+                <p>
+                  {subscriptionStatus.trialDaysRemaining <= 0
+                    ? 'Free trial ends today.'
+                    : `Free trial: ${subscriptionStatus.trialDaysRemaining} day${
+                        subscriptionStatus.trialDaysRemaining === 1 ? '' : 's'
+                      } remaining.`}{' '}
+                  Choose a paid plan to keep access after the trial.
+                </p>
+                {canManageSubscription ? (
+                  <Link
+                    to="/dashboard/settings/subscription"
+                    className="font-medium text-brand-blue hover:underline"
+                  >
+                    View plans
+                  </Link>
+                ) : (
+                  <span className="text-xs">Contact your administrator to choose a plan.</span>
+                )}
+              </div>
+            </div>
+          )}
           <div className="mx-auto w-full max-w-[1440px] p-4 sm:p-6">
-            <AppErrorBoundary>
-              {/* FE-009: route modules are lazily imported; this boundary keeps
-                  the shell and navigation visible while a page chunk loads. */}
-              <Suspense fallback={<SkeletonPage />}>{children ?? <Outlet />}</Suspense>
-            </AppErrorBoundary>
+            {showLockedScreen && subscriptionStatus ? (
+              <SubscriptionLockedScreen status={subscriptionStatus} />
+            ) : (
+              <AppErrorBoundary>
+                {/* FE-009: route modules are lazily imported; this boundary keeps
+                    the shell and navigation visible while a page chunk loads. */}
+                <Suspense fallback={<SkeletonPage />}>{children ?? <Outlet />}</Suspense>
+              </AppErrorBoundary>
+            )}
           </div>
         </main>
       </div>

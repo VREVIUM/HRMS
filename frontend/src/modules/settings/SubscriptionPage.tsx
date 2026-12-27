@@ -12,6 +12,7 @@ import {
   type TenantSubscription,
   type UsageMeter,
 } from '../platform/api'
+import { PlanRequestPanel } from '../subscription/PlanRequestPanel'
 
 function statusTone(status: TenantSubscription['status']): BadgeTone {
   switch (status) {
@@ -215,6 +216,8 @@ export function SubscriptionPage() {
               ))}
             </div>
           </Card>
+
+          <PlanRequestPanel />
         </>
       )}
     </div>
