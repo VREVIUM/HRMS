@@ -796,8 +796,9 @@ statutory timelines.
   G.S.R. 846(E), Rule 1(4)). Product wording and retention floors must not
   be treated as legal advice; counsel must confirm applicability and record a
   signed decision before production reliance. Audit retention default is
-  set to 180 days (`AUDIT_RETENTION_DAYS`) to align with the CERT-In log
-  floor; changing the retention floor above that remains auditable.
+  365 days (`AUDIT_RETENTION_DAYS`). CERT-In's rolling 180-day log duty is a
+  minimum, not a shorter deletion target: positive values below 180 days are
+  rejected, 0 disables the purge, and exempt security/workflow actions stay.
 - **Health and operations:** `GET /api/v1/platform/health` (and
   `/platform/operations`) returns metadata-only component status (database,
   migration head, scheduler, mail configuration, mail outbox counts, storage

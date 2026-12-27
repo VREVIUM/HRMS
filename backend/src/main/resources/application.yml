@@ -146,7 +146,7 @@ app:
   audit:
     # DPDP retention window for tenant audit events (GAP-012). 0 disables the
     # purge job; platform-level events are not tenant data and are not purged.
-    retention-days: ${AUDIT_RETENTION_DAYS:180}
+    retention-days: ${AUDIT_RETENTION_DAYS:365}
   privacy:
     retention:
       # GAP-M10-04 / owner decision 4: dry-run is the default for the data
