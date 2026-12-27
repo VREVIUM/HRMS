@@ -70,6 +70,8 @@ test.describe('@a11y WCAG 2.1 AA accessibility gate', () => {
       '/dashboard/leave/my',
       '/dashboard/audit-log',
       '/dashboard/notifications',
+      '/dashboard/announcements',
+      '/dashboard/settings/subscription',
       '/dashboard/my-profile',
     ]
     for (const route of routes) {

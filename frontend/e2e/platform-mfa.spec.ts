@@ -65,7 +65,9 @@ test.describe('@platform Platform first-time operator MFA', () => {
       await expect(
         page.getByRole('heading', { name: 'Save your recovery codes' }),
       ).toBeVisible({ timeout: 30000 })
-      await expect(page.getByRole('listitem')).toHaveCount(8)
+      await expect(
+        page.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem'),
+      ).toHaveCount(8)
       await page.getByRole('button', { name: 'Continue to platform dashboard' }).click()
 
       await expect(page).toHaveURL(/\/dashboard(\/|$)/, { timeout: 30000 })

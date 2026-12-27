@@ -119,7 +119,10 @@ export function PlatformMfaSetupPage() {
           </p>
         </div>
         <Card className="p-5 sm:p-6">
-          <ul className="grid grid-cols-2 gap-2 font-mono text-sm text-text-primary">
+          <ul
+            aria-label="Recovery codes"
+            className="grid grid-cols-2 gap-2 font-mono text-sm text-text-primary"
+          >
             {recoveryCodes.map((recoveryCode) => (
               <li
                 key={recoveryCode}

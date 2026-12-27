@@ -61,6 +61,7 @@ updated by V138; V116–V126 add no job):
 | `NOTIFICATION_RETRY` | `0 */15 * * * *` | Retry due email/notification outbox deliveries |
 | `DOCUMENT_EXPIRY_ALERTS` | `0 0 7 * * *` | Notify employees and HR admins about expiring/expired document files |
 | `LEAVE_ESCALATION_SCAN` | `0 */30 * * * *` | Escalate overdue leave approval stages and auto-approve configured stages |
+| `OFFBOARDING_GRACE_EXPIRY` | `0 5 0 * * *` | Suspend tenants whose offboarding grace period has ended |
 | `REPORT_SCHEDULE_RUN` | `0 0 * * * *` | Render due scheduled reports and enqueue email delivery |
 | `SUBSCRIPTION_TRIAL_REMINDER` | `0 0 9 * * *` | Send 7/3/1-day trial reminders; skips locked tenants |
 
