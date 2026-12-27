@@ -1,5 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { test, expect, type Page } from '@playwright/test'
+import { API_BASE } from './support/env'
+import { getPlatformAccessToken, loginAsPlatformAdmin } from './support/platform-auth'
 
 const demoPassword = () => process.env.DEMO_ADMIN_PASSWORD ?? ''
 
@@ -69,6 +71,58 @@ test.describe('@a11y WCAG 2.1 AA accessibility gate', () => {
       '/dashboard/audit-log',
       '/dashboard/notifications',
       '/dashboard/my-profile',
+    ]
+    for (const route of routes) {
+      await expectAccessible(page, route)
+    }
+  })
+
+  test('platform routes have no serious or critical axe violations', async ({ page, request }) => {
+    test.setTimeout(300000)
+    test.skip(
+      !process.env.APP_PLATFORM_ADMIN_PASSWORD,
+      'APP_PLATFORM_ADMIN_PASSWORD is required for the platform a11y gate',
+    )
+    await loginAsPlatformAdmin(page, request)
+    const token = await getPlatformAccessToken(request)
+    const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+    const slug = `a11y-platform-${suffix}`
+    const registration = await request.post(`${API_BASE}/auth/register`, {
+      data: {
+        organizationName: `A11y Platform ${suffix}`,
+        slug,
+        businessEmail: `hello-${slug}@example.com`,
+        contactPerson: 'A11y Contact',
+        contactNumber: '+91 90000 00000',
+        adminFullName: 'A11y Admin',
+        adminEmail: `admin-${slug}@example.com`,
+        adminPassword: 'StrongPass#2026',
+      },
+    })
+    expect(registration.status(), await registration.text()).toBe(201)
+    const tenants = await request.get(`${API_BASE}/platform/tenants?q=${slug}&size=1`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    expect(tenants.status(), await tenants.text()).toBe(200)
+    const tenantId = ((await tenants.json()) as { content: Array<{ tenantId: string }> }).content[0]
+      .tenantId
+    const routes = [
+      '/dashboard',
+      '/dashboard/platform/tenants',
+      `/dashboard/platform/tenants/${tenantId}`,
+      '/dashboard/platform/billing',
+      '/dashboard/platform/settings',
+      '/dashboard/platform/features',
+      '/dashboard/platform/compliance',
+      '/dashboard/platform/support',
+      '/dashboard/platform/masters',
+      '/dashboard/platform/plans',
+      '/dashboard/platform/notifications',
+      '/dashboard/platform/workflows',
+      '/dashboard/platform/breach-incidents',
+      '/dashboard/platform/audit',
+      '/dashboard/platform/health',
+      '/dashboard/platform/security',
     ]
     for (const route of routes) {
       await expectAccessible(page, route)

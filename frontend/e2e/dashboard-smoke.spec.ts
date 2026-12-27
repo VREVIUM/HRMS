@@ -2,11 +2,8 @@ import { test, expect } from '@playwright/test'
 import { navigateSidebar } from './support/sidebar'
 
 import { API_BASE } from './support/env'
+import { loginAsPlatformAdmin } from './support/platform-auth'
 const PASSWORD = 'StrongPass#2026'
-const PLATFORM_EMAIL =
-  process.env.APP_PLATFORM_ADMIN_EMAIL?.trim() || 'platform.admin@vrevium.local'
-const PLATFORM_PASSWORD =
-  process.env.APP_PLATFORM_ADMIN_PASSWORD ?? ''
 
 /**
  * Local-only Phase 8 dashboard smoke test. Tagged @smoke and not CI-gated.
@@ -110,12 +107,7 @@ test.describe('@smoke Phase 8 dashboards', () => {
     // Sign out and verify the platform dashboard exposes tenant counts only.
     await page.getByRole('button', { name: 'Sign out' }).click()
     await expect(page).toHaveURL(/\/login$/, { timeout: 10000 })
-    await page.getByLabel('Email').fill(PLATFORM_EMAIL)
-    await page.locator('#password').fill(PLATFORM_PASSWORD)
-    await page.click('button:has-text("Sign In")')
-    await expect(page.locator('h1:has-text("Platform dashboard")')).toBeVisible({
-      timeout: 10000,
-    })
+    await loginAsPlatformAdmin(page, request)
     await expect(page.getByText('Total tenants', { exact: true })).toBeVisible()
     await expect(page.getByText('Active tenants', { exact: true })).toBeVisible()
     await expect(page.getByText('Recently created tenants', { exact: true })).toBeVisible()
