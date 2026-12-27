@@ -2056,3 +2056,11 @@ seeds the `REPORT_SCHEDULE_DELIVERED` email template, and extends
   Existing rows are backfilled from `detected_at` and `notified_board_at`.
 - Audit check constraint is rebuilt as a superset of V132 and adds
   `BREACH_EVIDENCE_EXPORTED`. Migration is forward-only.
+
+
+### V134 platform IP allowlist settings
+
+Seeds `security.ip_allowlist_enabled` (`false`) and `security.ip_allowlist`
+(`""`) in `vrmhr_sys.sys_app_settings`. Both are allow-listed in the platform
+settings API; the platform authorization filter enforces the optional list
+with lockout protection.

@@ -95,6 +95,45 @@ class PlatformConsoleIT extends Phase9ITSupport {
     }
 
     @Test
+    void ipAllowlistIsOptionalAndDoesNotLockOutWhenEmpty() {
+        String token = PlatformAuthTestHelper.platformAdminToken(restTemplate, platformAdminPassword);
+        String stepUp = PlatformAuthTestHelper.stepUpToken(restTemplate, platformAdminPassword);
+        HttpHeaders headers = jsonHeaders(token);
+        headers.set("X-Step-Up-Token", stepUp);
+
+        ResponseEntity<JsonNode> enabled = restTemplate.exchange(
+                "/api/v1/platform/settings", HttpMethod.PUT,
+                new HttpEntity<>(Map.of("values", Map.of(
+                        "security.ip_allowlist_enabled", true,
+                        "security.ip_allowlist", "10.0.0.0/8")), headers),
+                JsonNode.class);
+        assertThat(enabled.getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        ResponseEntity<JsonNode> blocked = exchange(HttpMethod.GET,
+                "/api/v1/platform/settings", null, token);
+        assertThat(blocked.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(blocked.getBody().get("code").asString()).isEqualTo("IP_NOT_ALLOWED");
+
+        // Lockout protection: enabled with an empty list allows access.
+        ownerJdbcTemplate(POSTGRES).update("""
+                UPDATE vrmhr_sys.sys_app_settings
+                   SET setting_value = '""'::jsonb
+                 WHERE setting_key = 'security.ip_allowlist'
+                """);
+        ResponseEntity<JsonNode> noLockout = exchange(HttpMethod.GET,
+                "/api/v1/platform/settings", null, token);
+        assertThat(noLockout.getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        ResponseEntity<JsonNode> disabled = restTemplate.exchange(
+                "/api/v1/platform/settings", HttpMethod.PUT,
+                new HttpEntity<>(Map.of("values", Map.of(
+                        "security.ip_allowlist_enabled", false,
+                        "security.ip_allowlist", "127.0.0.1")), headers),
+                JsonNode.class);
+        assertThat(disabled.getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
     void tenants360SupportAndDeliveryLogWork() {
         String token = PlatformAuthTestHelper.platformAdminToken(restTemplate, platformAdminPassword);
         String slug = "console" + UUID.randomUUID().toString().substring(0, 8);

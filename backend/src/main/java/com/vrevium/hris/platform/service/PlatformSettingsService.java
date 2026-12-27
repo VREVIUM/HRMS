@@ -47,7 +47,9 @@ public class PlatformSettingsService {
             "compliance.breach_board_notification_hours",
             "compliance.breach_detailed_report_days",
             "compliance.log_retention_years",
-            "compliance.clock_source");
+            "compliance.clock_source",
+            "security.ip_allowlist_enabled",
+            "security.ip_allowlist");
     private static final Map<String, Object> DEFAULTS = defaultValues();
     private static final String LEGAL_NOTICE =
             "Compliance clocks are configuration defaults and are pending legal review. "
@@ -90,6 +92,8 @@ public class PlatformSettingsService {
         values.put("compliance.breach_detailed_report_days", 30);
         values.put("compliance.log_retention_years", 1);
         values.put("compliance.clock_source", "INTERNAL_DEFAULT_PENDING_LEGAL_REVIEW");
+        values.put("security.ip_allowlist_enabled", false);
+        values.put("security.ip_allowlist", "");
         return values;
     }
 
@@ -198,7 +202,8 @@ public class PlatformSettingsService {
                 if (!PLAN.matcher(v).matches()) throw bad("Default plan code is invalid");
                 yield v;
             }
-            case "registration.open", "maintenance.mode" -> bool(key, raw);
+            case "registration.open", "maintenance.mode", "security.ip_allowlist_enabled" -> bool(key, raw);
+            case "security.ip_allowlist" -> ipAllowlist(raw);
             case "branding.support_email" -> {
                 String v = raw.toString().trim();
                 if (v.length() > 200 || !EMAIL.matcher(v).matches()) throw bad("Support email is invalid");
@@ -212,6 +217,38 @@ public class PlatformSettingsService {
             case "compliance.clock_source" -> text(key, raw, 2, 80);
             default -> throw bad("Unknown setting: " + key);
         };
+    }
+
+    private String ipAllowlist(Object raw) {
+        String value = raw.toString().trim();
+        if (value.length() > 2000) {
+            throw bad("security.ip_allowlist must be at most 2000 characters");
+        }
+        if (value.isEmpty()) {
+            return value;
+        }
+        for (String rawEntry : value.split(",")) {
+            String entry = rawEntry.trim();
+            if (entry.isEmpty()) continue;
+            try {
+                if (entry.contains("/")) {
+                    String[] parts = entry.split("/", -1);
+                    if (parts.length != 2) throw bad("security.ip_allowlist entry is invalid: " + entry);
+                    java.net.InetAddress address = java.net.InetAddress.getByName(parts[0]);
+                    int prefix = Integer.parseInt(parts[1]);
+                    if (prefix < 0 || prefix > address.getAddress().length * 8) {
+                        throw bad("security.ip_allowlist prefix is invalid: " + entry);
+                    }
+                } else {
+                    java.net.InetAddress.getByName(entry);
+                }
+            } catch (BusinessException ex) {
+                throw ex;
+            } catch (Exception ex) {
+                throw bad("security.ip_allowlist entry is invalid: " + entry);
+            }
+        }
+        return value;
     }
 
     private int intRange(String key, Object raw, int min, int max) {

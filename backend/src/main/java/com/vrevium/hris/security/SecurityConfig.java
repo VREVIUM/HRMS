@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -51,6 +52,7 @@ public class SecurityConfig {
     private final MfaService mfaService;
     private final TenantSessionValidator tenantSessionValidator;
     private final JsonMapper objectMapper;
+    private final JdbcTemplate jdbcTemplate;
 
     public SecurityConfig(
             @Value("${app.cors.allowed-origins:http://localhost:5173}") String allowedOrigins,
@@ -62,7 +64,8 @@ public class SecurityConfig {
             JwtService jwtService,
             MfaService mfaService,
             TenantSessionValidator tenantSessionValidator,
-            JsonMapper objectMapper) {
+            JsonMapper objectMapper,
+            JdbcTemplate jdbcTemplate) {
         this.allowedOrigins = Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim)
                 .filter(origin -> !origin.isEmpty())
@@ -76,6 +79,7 @@ public class SecurityConfig {
         this.mfaService = mfaService;
         this.tenantSessionValidator = tenantSessionValidator;
         this.objectMapper = objectMapper;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Bean
@@ -137,7 +141,7 @@ public class SecurityConfig {
                 new JwtAuthenticationFilter(jwtService, tenantSessionValidator, objectMapper),
                 UsernamePasswordAuthenticationFilter.class);
         http.addFilterAfter(
-                new PlatformAuthorizationFilter(objectMapper, jwtService, mfaService),
+                new PlatformAuthorizationFilter(objectMapper, jwtService, mfaService, jdbcTemplate),
                 JwtAuthenticationFilter.class);
         if (!prodProfile) {
             http.addFilterAfter(

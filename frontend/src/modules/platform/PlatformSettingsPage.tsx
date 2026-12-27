@@ -36,6 +36,8 @@ const LABELS: Record<string, string> = {
   'compliance.breach_detailed_report_days': 'Detailed breach report clock (days)',
   'compliance.log_retention_years': 'Audit log retention floor (years)',
   'compliance.clock_source': 'Compliance clock source',
+  'security.ip_allowlist_enabled': 'Restrict platform console by IP allowlist',
+  'security.ip_allowlist': 'Allowed IPs or CIDRs (comma-separated; empty means no restriction)',
 }
 
 const GROUPS: Array<{ title: string; keys: string[] }> = [
@@ -63,6 +65,10 @@ const GROUPS: Array<{ title: string; keys: string[] }> = [
       'maintenance.mode',
       'maintenance.banner',
     ],
+  },
+  {
+    title: 'Platform access security',
+    keys: ['security.ip_allowlist_enabled', 'security.ip_allowlist'],
   },
   {
     title: 'Compliance clocks (pending legal review)',
