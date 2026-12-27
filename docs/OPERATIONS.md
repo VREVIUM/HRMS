@@ -46,7 +46,7 @@ and common incidents.
 ## Scheduled jobs
 
 Twelve tenant job types exist (constraint `ck_sys_job_runs_job_name`, latest
-updated by V132; V116–V126 add no job):
+updated by V133; V116–V126 add no job):
 
 | Job | Default cron (tenant-local) | Purpose |
 |-----|-----------------------------|---------|
@@ -243,7 +243,7 @@ only after a drill passes.
 This transcript was produced locally against PostgreSQL 17.12 in Docker
 (`postgres:17`, host port `55432`). The application ran with its normal
 default profile, so Flyway applied the then-current 30 migrations before any
-data was written (the current head is V132; rerun this drill on the current
+data was written (the current head is V133; rerun this drill on the current
 schema before enabling the scheduler).
 
 | Step | Command / check | Result |
@@ -320,7 +320,7 @@ needed.
 ## Migration reversal
 
 Flyway Community is forward-only: there are no `U*` undo scripts, and an
-applied migration is never edited (current chain V1–V132). The policy is **expand/contract**
+applied migration is never edited (current chain V1–V133). The policy is **expand/contract**
 with a compensating migration, not a rollback.
 
 1. **Expand** — ship additive DDL only: new tables, new nullable columns, new
@@ -799,6 +799,16 @@ statutory timelines.
   365 days (`AUDIT_RETENTION_DAYS`). CERT-In's rolling 180-day log duty is a
   minimum, not a shorter deletion target: positive values below 180 days are
   rejected, 0 disables the purge, and exempt security/workflow actions stay.
+- **Independent regulatory clocks and evidence (V133):** each breach incident
+  stores CERT-In 6-hour due/reported timestamps (`BREACH_CERT_IN_HOURS`), DPDP
+  initial intimation, DPDP 72-hour detailed-report due/reported timestamps
+  (`BREACH_DPDP_DETAILED_HOURS`), and affected-person notification separately.
+  The breach reminder job escalates at 24 h, 6 h and overdue, and records the
+  escalation level. `GET /api/v1/platform/privacy/breach-incidents/{id}/evidence`
+  and the tenant equivalent return a JSON evidence pack (timeline, clocks,
+  notifications, root cause, remediation, legal notice) and audit
+  `BREACH_EVIDENCE_EXPORTED`. Company-specific escalation owners/channels must
+  be configured outside the product; legal sign-off stays pending.
 - **Health and operations:** `GET /api/v1/platform/health` (and
   `/platform/operations`) returns metadata-only component status (database,
   migration head, scheduler, mail configuration, mail outbox counts, storage

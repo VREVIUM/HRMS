@@ -2045,3 +2045,14 @@ seeds the `REPORT_SCHEDULE_DELIVERED` email template, and extends
 - Rebuilds `ck_audit_events_action` as a superset of V131, adding
   `PLATFORM_SETTINGS_UPDATED`, announcement/contact/support actions,
   `COMPLIANCE_CLOCK_UPDATED` and `PLATFORM_BREACH_CONFIG_UPDATED`.
+
+
+### V133 breach regulatory clocks and evidence
+
+- `vrmhr_priv.priv_breach_incidents` adds independent clock columns:
+  `cert_in_due_at` (detected + 6 h default), `cert_in_reported_at`,
+  `dpdp_initial_notified_at`, `dpdp_detailed_due_at` (detected + 72 h
+  default), `dpdp_detailed_reported_at` and `last_reminder_level`.
+  Existing rows are backfilled from `detected_at` and `notified_board_at`.
+- Audit check constraint is rebuilt as a superset of V132 and adds
+  `BREACH_EVIDENCE_EXPORTED`. Migration is forward-only.

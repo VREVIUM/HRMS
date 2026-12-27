@@ -16,6 +16,8 @@ public class BreachNotificationProperties {
 
     private int boardNotificationHours = 72;
     private int detailedReportDays = 30;
+    private int certInHours = 6;
+    private int dpdpDetailedHours = 72;
 
     public int getBoardNotificationHours() {
         return boardNotificationHours;
@@ -31,5 +33,21 @@ public class BreachNotificationProperties {
 
     public void setDetailedReportDays(int detailedReportDays) {
         this.detailedReportDays = detailedReportDays;
+    }
+
+    public int getCertInHours() {
+        return certInHours;
+    }
+
+    public void setCertInHours(int certInHours) {
+        this.certInHours = certInHours;
+    }
+
+    public int getDpdpDetailedHours() {
+        return dpdpDetailedHours;
+    }
+
+    public void setDpdpDetailedHours(int dpdpDetailedHours) {
+        this.dpdpDetailedHours = dpdpDetailedHours;
     }
 }

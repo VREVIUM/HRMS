@@ -158,6 +158,8 @@ app:
       # documented in docs/OPERATIONS.md; legal/owner review can adjust.
       board-notification-hours: ${BREACH_BOARD_NOTIFICATION_HOURS:72}
       detailed-report-days: ${BREACH_DETAILED_REPORT_DAYS:30}
+      cert-in-hours: ${BREACH_CERT_IN_HOURS:6}
+      dpdp-detailed-hours: ${BREACH_DPDP_DETAILED_HOURS:72}
   leave:
     # Maximum calendar span of a single leave application.
     max-request-days: ${LEAVE_MAX_REQUEST_DAYS:30}

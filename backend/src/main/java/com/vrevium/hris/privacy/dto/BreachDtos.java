@@ -30,6 +30,9 @@ public final class BreachDtos {
             @Size(max = 4000) String remediation,
             Boolean boardNotified,
             Boolean affectedNotified,
+            Boolean certInReported,
+            Boolean dpdpInitialNotified,
+            Boolean dpdpDetailedReported,
             UUID affectedTenantId) {
     }
 
@@ -51,11 +54,31 @@ public final class BreachDtos {
             Instant closedAt,
             Instant boardNotificationDeadline,
             Instant detailedReportDeadline,
+            Instant certInDueAt,
+            Instant certInReportedAt,
+            Instant dpdpInitialNotifiedAt,
+            Instant dpdpDetailedDueAt,
+            Instant dpdpDetailedReportedAt,
             boolean boardNotificationOverdue,
+            boolean certInOverdue,
+            boolean dpdpDetailedOverdue,
             String rootCause,
             String remediation,
             UUID affectedTenantId,
             Instant createdAt,
             Instant updatedAt) {
+    }
+
+    public record BreachTimelineEvent(
+            Instant occurredAt,
+            String event,
+            String label) {
+    }
+
+    public record BreachEvidenceResponse(
+            BreachIncidentResponse incident,
+            java.util.List<BreachTimelineEvent> timeline,
+            String legalNotice,
+            Instant exportedAt) {
     }
 }

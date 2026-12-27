@@ -86,6 +86,24 @@ class BreachRegisterIT extends AttendanceITSupport {
                 .isEqualTo(detected.plus(72, ChronoUnit.HOURS));
         assertThat(Instant.parse(created.getBody().get("detailedReportDeadline").asString()))
                 .isEqualTo(detected.plus(30, ChronoUnit.DAYS));
+        assertThat(Instant.parse(created.getBody().get("certInDueAt").asString()))
+                .isEqualTo(detected.plus(6, ChronoUnit.HOURS));
+        assertThat(Instant.parse(created.getBody().get("dpdpDetailedDueAt").asString()))
+                .isEqualTo(detected.plus(72, ChronoUnit.HOURS));
+
+        // PADM-018: CERT-In, DPDP initial and DPDP detailed clocks are
+        // recorded independently of each other and of the board notification.
+        ResponseEntity<JsonNode> clocks = exchange(HttpMethod.PATCH,
+                "/api/v1/privacy/breach-incidents/" + incidentId,
+                Map.of("status", "DETECTED", "certInReported", true,
+                        "dpdpInitialNotified", true, "dpdpDetailedReported", true),
+                admin.token());
+        assertThat(clocks.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(clocks.getBody().get("certInReportedAt").isNull()).isFalse();
+        assertThat(clocks.getBody().get("dpdpInitialNotifiedAt").isNull()).isFalse();
+        assertThat(clocks.getBody().get("dpdpDetailedReportedAt").isNull()).isFalse();
+        assertThat(clocks.getBody().get("notifiedBoardAt").isNull()).isTrue();
+        assertThat(clocks.getBody().get("notifiedAffectedAt").isNull()).isTrue();
 
         // Invalid transitions are rejected; valid ones set timestamps.
         ResponseEntity<JsonNode> invalid = exchange(HttpMethod.PATCH,
@@ -138,6 +156,23 @@ class BreachRegisterIT extends AttendanceITSupport {
                 Map.of("status", "ASSESSED"), admin.token());
         assertThat(reopen.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
 
+        // Audited evidence export contains the timeline and clock timestamps.
+        ResponseEntity<JsonNode> evidence = exchange(HttpMethod.GET,
+                "/api/v1/privacy/breach-incidents/" + incidentId + "/evidence",
+                null, admin.token());
+        assertThat(evidence.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(evidence.getHeaders().getContentDisposition().getFilename())
+                .startsWith("breach-evidence-BR-");
+        assertThat(evidence.getBody().get("incident").get("referenceNumber").asString())
+                .isEqualTo(reference);
+        assertThat(evidence.getBody().get("legalNotice").asString())
+                .contains("PENDING_LEGAL_REVIEW");
+        java.util.List<String> events = new java.util.ArrayList<>();
+        evidence.getBody().get("timeline").forEach(node ->
+                events.add(node.get("event").asString()));
+        assertThat(events).contains("DETECTED", "CERT_IN_REPORTED",
+                "DPDP_INITIAL_NOTIFIED", "DPDP_DETAILED_REPORTED", "CLOSED");
+
         ResponseEntity<JsonNode> list = exchange(HttpMethod.GET,
                 "/api/v1/privacy/breach-incidents", null, admin.token());
         assertThat(list.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -159,6 +194,11 @@ class BreachRegisterIT extends AttendanceITSupport {
         assertThat(audits.get("BREACH_INCIDENT_RECORDED")).isEqualTo(1);
         assertThat(audits.get("BREACH_INCIDENT_NOTIFIED")).isGreaterThanOrEqualTo(1);
         assertThat(audits.get("BREACH_INCIDENT_CLOSED")).isGreaterThanOrEqualTo(1);
+        Boolean evidenceAudit = owner.queryForObject("""
+                SELECT count(*) > 0 FROM vrmhr_audit.audit_events
+                WHERE tenant_id = ? AND action = 'BREACH_EVIDENCE_EXPORTED'
+                """, Boolean.class, admin.tenantId());
+        assertThat(evidenceAudit).isTrue();
         Integer createdNotifications = owner.queryForObject("""
                 SELECT count(*) FROM vrmhr_notif.notif_notifications
                 WHERE tenant_id = ? AND template_code = 'BREACH_INCIDENT_RECORDED'

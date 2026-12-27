@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Plus, ShieldAlert } from 'lucide-react'
+import { AlertTriangle, Download, Plus, ShieldAlert } from 'lucide-react'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { Badge, type BadgeTone } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
@@ -32,7 +32,14 @@ interface BreachIncident {
   closedAt: string | null
   boardNotificationDeadline: string
   detailedReportDeadline: string
+  certInDueAt: string
+  certInReportedAt: string | null
+  dpdpInitialNotifiedAt: string | null
+  dpdpDetailedDueAt: string
+  dpdpDetailedReportedAt: string | null
   boardNotificationOverdue: boolean
+  certInOverdue: boolean
+  dpdpDetailedOverdue: boolean
   rootCause: string | null
   remediation: string | null
   affectedTenantId?: string | null
@@ -147,6 +154,33 @@ function BreachRegister({ scope }: { scope: BreachScope }) {
       payload.affectedNotified = notification === 'AFFECTED'
     }
     updateMutation.mutate({ incidentId: incident.incidentId, payload })
+  }
+
+  const markClock = (
+    incident: BreachIncident,
+    field: 'certInReported' | 'dpdpInitialNotified' | 'dpdpDetailedReported',
+  ) => {
+    updateMutation.mutate({
+      incidentId: incident.incidentId,
+      payload: { status: incident.status, [field]: true },
+    })
+  }
+
+  const exportEvidence = async (incident: BreachIncident) => {
+    try {
+      const response = await api.get<Blob>(
+        `${basePath}/${incident.incidentId}/evidence`,
+        { responseType: 'blob' },
+      )
+      const url = URL.createObjectURL(response.data)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `breach-evidence-${incident.referenceNumber}.json`
+      link.click()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Unable to export breach evidence.'))
+    }
   }
 
   return (
@@ -372,15 +406,30 @@ function BreachRegister({ scope }: { scope: BreachScope }) {
 
             <div className="grid gap-2 text-xs text-text-secondary md:grid-cols-2">
               <span>
-                Board notification due {formatDateTime(incident.boardNotificationDeadline)} (DPDP detailed report 72 h; in force 13 May 2027, pending legal review · CERT-In 6 h clock tracked separately)
+                Board notification due {formatDateTime(incident.boardNotificationDeadline)} (DPDP initial intimation without delay; detailed report within 72 h from 13 May 2027; pending legal review)
                 {incident.notifiedBoardAt
                   ? ` · notified ${formatDateTime(incident.notifiedBoardAt)}`
                   : ''}
               </span>
               <span>
-                Detailed report due {formatDateTime(incident.detailedReportDeadline)}
+                CERT-In 6 h due {formatDateTime(incident.certInDueAt)}
+                {incident.certInReportedAt
+                  ? ` · reported ${formatDateTime(incident.certInReportedAt)}`
+                  : ''}
+              </span>
+              <span>
+                DPDP detailed report due {formatDateTime(incident.dpdpDetailedDueAt)}
+                {incident.dpdpDetailedReportedAt
+                  ? ` · reported ${formatDateTime(incident.dpdpDetailedReportedAt)}`
+                  : ''}
+              </span>
+              <span>
+                Affected persons notified
                 {incident.notifiedAffectedAt
-                  ? ` · affected notified ${formatDateTime(incident.notifiedAffectedAt)}`
+                  ? ` ${formatDateTime(incident.notifiedAffectedAt)}`
+                  : ' · pending (without delay)'}
+                {incident.dpdpInitialNotifiedAt
+                  ? ` · DPDP initial intimation ${formatDateTime(incident.dpdpInitialNotifiedAt)}`
                   : ''}
               </span>
             </div>
@@ -390,6 +439,34 @@ function BreachRegister({ scope }: { scope: BreachScope }) {
                 Board notification deadline has passed.
               </p>
             )}
+            {(incident.certInOverdue || incident.dpdpDetailedOverdue) && (
+              <p className="flex items-center gap-1 text-xs font-medium text-red-700">
+                <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+                {incident.certInOverdue ? 'CERT-In 6 h clock is overdue. ' : ''}
+                {incident.dpdpDetailedOverdue ? 'DPDP 72 h detailed report is overdue.' : ''}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              {!incident.certInReportedAt && incident.status !== 'CLOSED' && (
+                <Button size="sm" variant="secondary" onClick={() => markClock(incident, 'certInReported')}>
+                  Mark CERT-In reported
+                </Button>
+              )}
+              {!incident.dpdpInitialNotifiedAt && incident.status !== 'CLOSED' && (
+                <Button size="sm" variant="secondary" onClick={() => markClock(incident, 'dpdpInitialNotified')}>
+                  Mark DPDP initial intimation
+                </Button>
+              )}
+              {!incident.dpdpDetailedReportedAt && incident.status !== 'CLOSED' && (
+                <Button size="sm" variant="secondary" onClick={() => markClock(incident, 'dpdpDetailedReported')}>
+                  Mark DPDP detailed report
+                </Button>
+              )}
+              <Button size="sm" variant="secondary" onClick={() => void exportEvidence(incident)}>
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                Export evidence
+              </Button>
+            </div>
             {incident.affectedTenantId && (
               <p className="text-xs text-text-secondary">
                 Affected tenant: <span className="font-mono">{incident.affectedTenantId}</span>
