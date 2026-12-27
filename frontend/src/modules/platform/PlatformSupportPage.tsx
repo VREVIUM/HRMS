@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../services/api'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
+import { useAuth } from '../../auth/AuthContext'
+import { stepUpPayload, stepUpPrompt } from './stepUp'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
@@ -45,6 +47,7 @@ interface SupportRequest {
 }
 
 export function PlatformSupportPage() {
+  const { user } = useAuth()
   const queryClient = useQueryClient()
   const [error, setError] = useState<string | null>(null)
   const [annTitle, setAnnTitle] = useState('')
@@ -108,9 +111,12 @@ export function PlatformSupportPage() {
 
   const sendAnnouncement = useMutation({
     mutationFn: async () => {
-      const code = window.prompt('Enter a fresh authenticator or recovery code to send this announcement')
-      if (!code) throw new Error('Step-up code is required')
-      const step = await api.post<{ stepUpToken: string }>('/auth/step-up', { code })
+      const credential = window.prompt(stepUpPrompt(user, 'send this announcement'))
+      if (!credential) throw new Error('Step-up credential is required')
+      const step = await api.post<{ stepUpToken: string }>(
+        '/auth/step-up',
+        stepUpPayload(user, credential),
+      )
       return api.post(
         `/platform/announcements/${announcements.data?.[0]?.announcementId ?? ''}/send`,
         {},

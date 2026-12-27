@@ -18,6 +18,7 @@ function renderLogin() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/dashboard" element={<div>Dashboard page</div>} />
+        <Route path="/mfa-setup" element={<div>MFA setup page</div>} />
       </Routes>
     </MemoryRouter>
   )
@@ -35,6 +36,7 @@ describe('LoginPage', () => {
       status: 'anonymous',
       login,
       verifyMfaLogin,
+      completeMfaEnrollment: vi.fn(),
       logout: vi.fn(),
       refreshUser: vi.fn(),
     })
@@ -116,6 +118,21 @@ describe('LoginPage', () => {
       expect(verifyMfaLogin).toHaveBeenCalledWith('challenge-1', '123456')
       expect(screen.getByText('Dashboard page')).toBeInTheDocument()
     })
+  })
+
+  it('sends a pending platform operator to MFA setup after password login', async () => {
+    const user = userEvent.setup()
+    login.mockResolvedValue({ mfaEnrollmentRequired: true })
+    renderLogin()
+
+    await user.type(screen.getByLabelText('Email Address'), 'ops@example.com')
+    await user.type(screen.getByLabelText('Password'), 'StrongPass#2026')
+    await user.click(screen.getByRole('button', { name: 'Sign In' }))
+
+    await waitFor(() => {
+      expect(screen.getByText('MFA setup page')).toBeInTheDocument()
+    })
+    expect(screen.queryByText('Access denied')).not.toBeInTheDocument()
   })
 
   it('shows a retry hint when login is rate limited', async () => {

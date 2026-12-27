@@ -8,7 +8,7 @@ and [OPERATIONS.md](docs/OPERATIONS.md).
 ## 1. Repository and build gate
 
 - [ ] Working tree is clean; the release commit is on the release branch
-  (current remediation branch: `fix/gap-remediation`) and nothing is pushed yet.
+  (current branch: `feat/frontend-design-overhaul`) and nothing is pushed yet.
 - [ ] `cd backend && mvn test` — BUILD SUCCESS, 0 failures, 0 errors, 0 skipped.
 - [ ] `cd frontend && npx tsc -b` (or `npm run build`, which runs `tsc -b`)
   — exit 0.
@@ -59,8 +59,8 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
 ## 3. Database and migrations
 
 - [ ] A baseline backup exists if the target database is not empty.
-- [ ] Flyway applies all migrations V1–V135 in order on an empty PostgreSQL 17
-  database; `flyway_schema_history` shows **V135** as the latest successful
+- [ ] Flyway applies all migrations V1–V136 in order on an empty PostgreSQL 17
+  database; `flyway_schema_history` shows **V136** as the latest successful
   version. Verify with `SELECT version FROM flyway_schema_history WHERE success
   ORDER BY installed_rank DESC LIMIT 1;` (do not cast versions with `.1`
   suffixes to integer).
@@ -88,8 +88,8 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
   owner type and `EMPLOYEE_PHOTO_UPDATED` action, V124
   `org_work_locations.ip_allowlist`, V125 holiday types and
   `att_optional_holiday_selections`, V126 `COMP_OFF_ADJUSTED` action and
-  notification templates, V127 `sys_report_schedules`, `REPORT_SCHEDULE_RUN`, V128 platform export manifest/offboarding, V129 platform master audit actions, V130 subscription assignment history type, V131 platform operator roles/refresh tokens, V132 platform settings/support/compliance tables, V133 breach regulatory clocks/evidence, V134 platform IP allowlist settings, V135 platform support RLS policies
-  job and `REPORT_SCHEDULE_*` audit actions exist with RLS/constraints.
+  notification templates, V127 `sys_report_schedules`, `REPORT_SCHEDULE_RUN`, V128 platform export manifest/offboarding, V129 platform master audit actions, V130 subscription assignment history type, V131 platform operator roles/refresh tokens, V132 platform settings/support/compliance tables, V133 breach regulatory clocks/evidence, V134 platform IP allowlist settings, V135 platform support RLS policies, V136 `PLATFORM_MFA_OPTIONAL` audit action
+  and optional platform MFA policy exist with RLS/constraints.
 - [ ] No applied migration was edited; reversal is forward-fix only
   (expand → backfill → switch → contract).
 

@@ -104,7 +104,7 @@ export function LoginPage() {
       }
       if ('mfaEnrollmentRequired' in result && result.mfaEnrollmentRequired) {
         persistRememberedEmail(rememberMe ? data.email.trim() : null)
-        navigate('/dashboard/settings/security', { replace: true })
+        navigate('/mfa-setup', { replace: true })
         return
       }
       persistRememberedEmail(rememberMe ? data.email.trim() : null)

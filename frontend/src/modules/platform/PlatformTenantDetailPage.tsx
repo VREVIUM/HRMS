@@ -10,6 +10,7 @@ import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { formatPlatformDate, formatPlatformDateTime } from './format'
+import { stepUpFieldLabel, stepUpPayload, stepUpRequirement } from './stepUp'
 import type { PlatformTenantSummary } from '../../types/auth'
 
 interface Usage {
@@ -96,9 +97,12 @@ export function PlatformTenantDetailPage() {
 
   const stepUpToken = async () => {
     if (!stepUp.trim()) {
-      throw new Error('Enter a fresh authenticator or recovery code (step-up).')
+      throw new Error(stepUpRequirement(user))
     }
-    const response = await api.post<{ stepUpToken: string }>('/auth/step-up', { code: stepUp.trim() })
+    const response = await api.post<{ stepUpToken: string }>(
+      '/auth/step-up',
+      stepUpPayload(user, stepUp),
+    )
     return response.data.stepUpToken
   }
 
@@ -306,9 +310,15 @@ export function PlatformTenantDetailPage() {
                     />
                   </label>
                   <label className="text-sm font-medium text-text-secondary">
-                    Step-up code
+                    {stepUpFieldLabel(user)}
                     <input
-                      aria-label="Plan change step-up code"
+                      aria-label={
+                        user?.mfaEnabled === false
+                          ? 'Plan change step-up password'
+                          : 'Plan change step-up code'
+                      }
+                      type={user?.mfaEnabled === false ? 'password' : 'text'}
+                      autoComplete={user?.mfaEnabled === false ? 'current-password' : 'one-time-code'}
                       value={stepUp}
                       onChange={(event) => setStepUp(event.target.value)}
                       className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm"
@@ -415,9 +425,15 @@ export function PlatformTenantDetailPage() {
                     />
                   </label>
                   <label className="text-sm font-medium text-text-secondary">
-                    Step-up code
+                    {stepUpFieldLabel(user)}
                     <input
-                      aria-label="Offboarding step-up code"
+                      aria-label={
+                        user?.mfaEnabled === false
+                          ? 'Offboarding step-up password'
+                          : 'Offboarding step-up code'
+                      }
+                      type={user?.mfaEnabled === false ? 'password' : 'text'}
+                      autoComplete={user?.mfaEnabled === false ? 'current-password' : 'one-time-code'}
                       value={stepUp}
                       onChange={(event) => setStepUp(event.target.value)}
                       className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm"

@@ -60,6 +60,7 @@ TLS_CERT_PATH=/etc/vrevium/tls/fullchain.pem
 TLS_KEY_PATH=/etc/vrevium/tls/privkey.pem
 APP_PLATFORM_ADMIN_EMAIL=platform.admin@example.com  # default: platform.admin@vrevium.local
 APP_PLATFORM_ADMIN_FORCE_SYNC=false  # one-restart break-glass only: re-syncs the seeded email/password from env and audits it
+APP_PLATFORM_MFA_REQUIRED=true   # platform operators only; false skips forced MFA enrolment and logs a startup warning + PLATFORM_MFA_OPTIONAL audit event
 SCHEDULER_ENABLED=false           # enable after a verified backup
 SCHEDULER_RETENTION_CRON="0 0 3 * * *"
 AUDIT_RETENTION_DAYS=365          # audit window default; 0 disables purge; minimum positive value 180 (CERT-In floor)
@@ -113,7 +114,7 @@ Serve `frontend/dist` as static files through the reverse proxy and proxy
 ## Migrations
 
 Flyway runs on application startup using the `DB_*` migration credentials.
-Migrations V1–V135 must apply in order on an empty PostgreSQL 17 database.
+Migrations V1–V136 must apply in order on an empty PostgreSQL 17 database.
 Never edit an applied migration; add a new one. Reversal is forward-fix only:
 see the expand/contract policy in [OPERATIONS.md](OPERATIONS.md#migration-reversal).
 Before V79, the `beforeMigrate.sql` callback checks for duplicate active tenant
@@ -125,11 +126,17 @@ Before the first production start:
 1. Create the database and roles.
 2. Take a baseline backup if the database is not empty.
 3. Start the backend once with `SCHEDULER_ENABLED=false`.
-4. Confirm `flyway_schema_history` shows V135 as the latest successful version.
+4. Confirm `flyway_schema_history` shows V136 as the latest successful version.
 5. Sign in as the platform administrator (email from `APP_PLATFORM_ADMIN_EMAIL`,
-   password from `APP_PLATFORM_ADMIN_PASSWORD`). Mandatory MFA enrollment is
-   required before any platform API is usable: complete TOTP enrollment,
-   confirm a code, then verify the platform dashboard. Subsequent restarts do
+   password from `APP_PLATFORM_ADMIN_PASSWORD`). With
+   `APP_PLATFORM_MFA_REQUIRED=true` (default), mandatory MFA enrollment is
+   required before any platform API is usable: complete TOTP enrollment
+   (QR code or manual key, code confirmation, recovery codes), then verify the
+   platform dashboard. With `APP_PLATFORM_MFA_REQUIRED=false`, platform
+   operators skip forced enrollment and step-up asks for the account password
+   when no MFA is enrolled; the backend logs a startup warning and writes a
+   `PLATFORM_MFA_OPTIONAL` audit event. Tenant MFA behaviour is unchanged.
+   Subsequent restarts do
    not overwrite a password changed in the app; use `APP_PLATFORM_ADMIN_FORCE_SYNC=true`
    for one audited break-glass restart only when the bootstrap credential must
    be re-synced.

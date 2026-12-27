@@ -13,6 +13,7 @@ import { useToast } from '../../components/ui/toastContext'
 import { offboardTenant } from './api'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { formatPlatformDate, formatPlatformDateTime } from './format'
+import { stepUpFieldLabel, stepUpPayload } from './stepUp'
 import { isPlatformOperator, isPlatformOwner } from '../../auth/platformRoles'
 import type { PageResponse, PlatformTenantSummary } from '../../types/auth'
 
@@ -140,9 +141,10 @@ export function PlatformTenantsPage() {
   }
 
   const acquireStepUpToken = async (code: string) => {
-    const response = await api.post<{ stepUpToken: string }>('/auth/step-up', {
-      code: code.trim(),
-    })
+    const response = await api.post<{ stepUpToken: string }>(
+      '/auth/step-up',
+      stepUpPayload(user, code),
+    )
     return response.data.stepUpToken
   }
 
@@ -603,12 +605,13 @@ export function PlatformTenantsPage() {
               </label>
             )}
             <label className="block text-sm font-medium text-text-secondary">
-              Authenticator or recovery code (step-up)
+              {stepUpFieldLabel(user)}
               <input
                 value={stepUpCode}
-                autoComplete="one-time-code"
+                type={user?.mfaEnabled === false ? 'password' : 'text'}
+                autoComplete={user?.mfaEnabled === false ? 'current-password' : 'one-time-code'}
                 onChange={(event) => setStepUpCode(event.target.value)}
-                placeholder="123456 or XXXXX-XXXXX"
+                placeholder={user?.mfaEnabled === false ? 'Your account password' : '123456 or XXXXX-XXXXX'}
                 className="mt-1 w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary"
               />
             </label>

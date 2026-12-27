@@ -64,6 +64,11 @@ management:
       enabled: true
 
 app:
+  platform:
+    # Task 1: require platform operators to enrol MFA before using the
+    # platform console. Tenant MFA behaviour is unchanged. APP_PLATFORM_MFA_REQUIRED=false
+    # skips forced enrolment for platform operators only and logs a startup warning.
+    mfa-required: ${APP_PLATFORM_MFA_REQUIRED:true}
   demo:
     # Non-production only. Creates the vrevium-demo tenant on startup when it
     # is missing (see DemoTenantSeeder). Default off; local start scripts turn

@@ -46,7 +46,7 @@ and common incidents.
 ## Scheduled jobs
 
 Twelve tenant job types exist (constraint `ck_sys_job_runs_job_name`, latest
-updated by V135; V116–V126 add no job):
+updated by V136; V116–V126 add no job):
 
 | Job | Default cron (tenant-local) | Purpose |
 |-----|-----------------------------|---------|
@@ -243,7 +243,7 @@ only after a drill passes.
 This transcript was produced locally against PostgreSQL 17.12 in Docker
 (`postgres:17`, host port `55432`). The application ran with its normal
 default profile, so Flyway applied the then-current 30 migrations before any
-data was written (the current head is V135; rerun this drill on the current
+data was written (the current head is V136; rerun this drill on the current
 schema before enabling the scheduler).
 
 | Step | Command / check | Result |
@@ -320,7 +320,7 @@ needed.
 ## Migration reversal
 
 Flyway Community is forward-only: there are no `U*` undo scripts, and an
-applied migration is never edited (current chain V1–V135). The policy is **expand/contract**
+applied migration is never edited (current chain V1–V136). The policy is **expand/contract**
 with a compensating migration, not a rollback.
 
 1. **Expand** — ship additive DDL only: new tables, new nullable columns, new
@@ -726,12 +726,20 @@ statutory timelines.
   and `AUDITOR`. The seeded platform account is `OWNER`. The server enforces
   the role-by-endpoint matrix from the platform audit report §5.3 in
   `PlatformAuthorizationFilter`; UI hiding is only a convenience.
-- **Mandatory MFA:** a platform operator with a correct password but no
-  confirmed TOTP factor receives only a pending token that can call
-  `/api/v1/auth/mfa/*`. Platform APIs return `403 MFA_REQUIRED` until
-  enrollment is confirmed and the operator signs in again. Disabling MFA for a
-  platform account requires a fresh TOTP/recovery code plus a step-up token
-  and revokes platform refresh sessions.
+- **Mandatory MFA:** with `APP_PLATFORM_MFA_REQUIRED=true` (default), a
+  platform operator with a correct password but no confirmed TOTP factor
+  receives only a pending token that can call `/api/v1/auth/mfa/*`; the UI
+  sends the operator straight to `/mfa-setup` (QR code, manual key, code
+  confirmation, recovery codes). Platform APIs return `403 MFA_REQUIRED`
+  until enrollment is confirmed. Confirming the code returns the full platform
+  session and refresh cookie. Disabling MFA for a platform account requires a
+  fresh TOTP/recovery code plus a step-up token and revokes platform refresh
+  sessions. When `APP_PLATFORM_MFA_REQUIRED=false` (platform operators only;
+  tenant MFA is unchanged), no forced enrollment occurs, login gives the full
+  role and refresh cookie, enrolled operators are still challenged, and
+  step-up asks for the account password when the operator has no MFA. Startup
+  logs a warning and writes a `PLATFORM_MFA_OPTIONAL` platform audit event.
+  Step-up tokens still expire after 5 minutes.
 - **Sessions:** platform login and MFA challenge set an `HttpOnly`,
   `SameSite=Strict` `refresh_token` cookie scoped to `/api/v1/auth` (Secure in
   production). `POST /api/v1/auth/refresh` rotates it. Replaying a rotated,

@@ -14,6 +14,7 @@ import { api } from '../../services/api'
 
 const authState = vi.hoisted(() => ({
   roles: ['PLATFORM_ADMIN'] as string[],
+  mfaEnabled: true as boolean | undefined,
 }))
 
 vi.mock('../../auth/AuthContext', () => ({
@@ -27,6 +28,7 @@ vi.mock('../../auth/AuthContext', () => ({
       roles: authState.roles,
       permissions: [],
       emailVerified: true,
+      mfaEnabled: authState.mfaEnabled,
     },
   }),
 }))
@@ -89,6 +91,7 @@ describe('Platform console pages', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     authState.roles = ['PLATFORM_ADMIN']
+    authState.mfaEnabled = true
   })
 
   it('billing overview shows separated status and plan splits with a keyboard link', async () => {
@@ -150,6 +153,38 @@ describe('Platform console pages', () => {
         '/platform/settings',
         expect.any(Object),
         { headers: { 'X-Step-Up-Token': 'step-1' } },
+      )
+    })
+  })
+
+  it('asks for the account password for step-up when an operator has no MFA', async () => {
+    authState.roles = ['PLATFORM_ADMIN', 'PLATFORM_OWNER']
+    authState.mfaEnabled = false
+    vi.mocked(api.get).mockResolvedValue({
+      data: {
+        values: { 'registration.open': true },
+        secretStatus: { smtp: 'CONFIGURED', jwt: 'CONFIGURED' },
+        allowlistedKeys: ['registration.open'],
+        legalNotice: 'pending legal review',
+      },
+    } as AxiosResponse)
+    vi.mocked(api.post).mockResolvedValue({ data: { stepUpToken: 'step-password' } } as AxiosResponse)
+    vi.mocked(api.put).mockResolvedValue({ data: { values: {}, secretStatus: {}, allowlistedKeys: [], legalNotice: '' } } as AxiosResponse)
+    const actor = userEvent.setup()
+    renderPage(<PlatformSettingsPage />)
+
+    expect(await screen.findByText('Password (step-up)')).toBeInTheDocument()
+    const input = screen.getByLabelText('Step-up password')
+    expect(input).toHaveAttribute('type', 'password')
+    await actor.type(input, 'StrongPass#2026')
+    await actor.click(screen.getByRole('button', { name: 'Save settings' }))
+
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith('/auth/step-up', { password: 'StrongPass#2026' })
+      expect(api.put).toHaveBeenCalledWith(
+        '/platform/settings',
+        expect.any(Object),
+        { headers: { 'X-Step-Up-Token': 'step-password' } },
       )
     })
   })

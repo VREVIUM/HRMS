@@ -105,10 +105,25 @@ public class AuthController {
 
     @PostMapping("/mfa/verify")
     @PreAuthorize("hasAuthority('MFA_MANAGE') or " + PlatformRoles.HAS_ANY_PLATFORM_ROLE_OR_PENDING)
-    public MfaVerifyResponse mfaVerify(
+    public ResponseEntity<MfaVerifyResponse> mfaVerify(
             @Valid @RequestBody MfaVerifyRequest request,
-            @AuthenticationPrincipal AuthenticatedUser principal) {
-        return mfaService.verifyEnrollment(principal, request.code());
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            HttpServletRequest httpRequest) {
+        MfaVerifyResponse verified = mfaService.verifyEnrollment(principal, request.code());
+        if (principal.tenantId() == null) {
+            AuthService.LoginResult session = authService.completePlatformEnrollment(
+                    principal.userId(), httpRequest);
+            MfaVerifyResponse response = new MfaVerifyResponse(
+                    verified.enabled(),
+                    verified.recoveryCodes(),
+                    session.response().accessToken(),
+                    session.response().roles());
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.SET_COOKIE,
+                            refreshCookie(session.rawRefreshToken()).toString())
+                    .body(response);
+        }
+        return ResponseEntity.ok(verified);
     }
 
     @GetMapping("/mfa/status")
@@ -134,7 +149,7 @@ public class AuthController {
             @AuthenticationPrincipal AuthenticatedUser principal,
             HttpServletRequest httpRequest) {
         String stepUpToken = mfaService.verifyStepUp(
-                principal, request.code(), httpRequest.getRemoteAddr());
+                principal, request.code(), request.password(), httpRequest.getRemoteAddr());
         return new StepUpResponse(stepUpToken, 300);
     }
 

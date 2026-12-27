@@ -48,6 +48,7 @@ public class SecurityConfig {
     private final boolean prodProfile;
     private final boolean emailCaptureEnabled;
     private final boolean metricsPublic;
+    private final boolean platformMfaRequired;
     private final JwtService jwtService;
     private final MfaService mfaService;
     private final TenantSessionValidator tenantSessionValidator;
@@ -60,6 +61,7 @@ public class SecurityConfig {
             @Value("${app.tenant.test-header.enabled:false}") boolean testHeaderEnabled,
             @Value("${app.email.capture-enabled:false}") boolean emailCaptureEnabled,
             @Value("${app.security.metrics-public:false}") boolean metricsPublic,
+            @Value("${app.platform.mfa-required:true}") boolean platformMfaRequired,
             Environment environment,
             JwtService jwtService,
             MfaService mfaService,
@@ -74,6 +76,7 @@ public class SecurityConfig {
         this.testHeaderEnabled = testHeaderEnabled;
         this.emailCaptureEnabled = emailCaptureEnabled;
         this.metricsPublic = metricsPublic;
+        this.platformMfaRequired = platformMfaRequired;
         this.prodProfile = Arrays.asList(environment.getActiveProfiles()).contains("prod");
         this.jwtService = jwtService;
         this.mfaService = mfaService;
@@ -141,7 +144,8 @@ public class SecurityConfig {
                 new JwtAuthenticationFilter(jwtService, tenantSessionValidator, objectMapper),
                 UsernamePasswordAuthenticationFilter.class);
         http.addFilterAfter(
-                new PlatformAuthorizationFilter(objectMapper, jwtService, mfaService, jdbcTemplate),
+                new PlatformAuthorizationFilter(
+                        objectMapper, jwtService, mfaService, jdbcTemplate, platformMfaRequired),
                 JwtAuthenticationFilter.class);
         if (!prodProfile) {
             http.addFilterAfter(

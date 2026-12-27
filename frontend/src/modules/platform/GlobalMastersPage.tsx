@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pencil, Plus } from 'lucide-react'
 import { api } from '../../services/api'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
+import { useAuth } from '../../auth/AuthContext'
+import { stepUpPayload, stepUpPrompt } from './stepUp'
 import { useToast } from '../../components/ui/toastContext'
 import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
@@ -1049,6 +1051,7 @@ function CodedMasterPanel({ tabId }: { tabId: string }) {
 }
 
 function BroadcastPanel({ master }: { master: 'EMPLOYMENT_TYPES' | 'LEAVE_TYPES' }) {
+  const { user } = useAuth()
   const [preview, setPreview] = useState<Record<string, unknown> | null>(null)
   const [result, setResult] = useState<Record<string, unknown> | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -1069,12 +1072,15 @@ function BroadcastPanel({ master }: { master: 'EMPLOYMENT_TYPES' | 'LEAVE_TYPES'
         setResult(null)
         return
       }
-      const code = window.prompt('Enter a fresh authenticator or recovery code to broadcast this master')
-      if (!code) {
-        setError('Step-up code is required.')
+      const credential = window.prompt(stepUpPrompt(user, 'broadcast this master'))
+      if (!credential) {
+        setError('Step-up credential is required.')
         return
       }
-      const step = await api.post<{ stepUpToken: string }>('/auth/step-up', { code })
+      const step = await api.post<{ stepUpToken: string }>(
+        '/auth/step-up',
+        stepUpPayload(user, credential),
+      )
       const response = await api.post<Record<string, unknown>>(
         `/platform/masters/${master}/broadcast`,
         null,

@@ -347,6 +347,19 @@ grant access to tenant HR data. Platform administrators are not given
 `ORG_*` or `EMPLOYEE_*` permissions, and the tenant RLS policies cannot match
 an empty tenant setting.
 
+Platform operator MFA is controlled by `APP_PLATFORM_MFA_REQUIRED` (default
+`true`) and applies to platform operators only; tenant MFA behaviour is
+unchanged. With `true`, an operator without confirmed MFA receives only a
+pending token that can call `/api/v1/auth/mfa/*` and the UI opens `/mfa-setup`
+until enrollment is confirmed; confirming the code returns the full platform
+session and refresh cookie. Platform APIs still enforce live MFA. With
+`false`, login gives the full platform role and refresh cookie, accounts with
+enrolled MFA are still challenged, and step-up accepts the account password
+when the operator has no MFA. Startup logs a warning and writes a
+`PLATFORM_MFA_OPTIONAL` platform audit event whenever the flag is off. Platform
+operators use `/dashboard/my-profile` for their own name, email, password, MFA
+and sessions; other tenant routes redirect to the platform dashboard.
+
 ## Personal Employee Data
 
 - The employee list and team responses intentionally omit `personal_email`,
@@ -668,7 +681,8 @@ in every other environment. It is never enabled in production.
   `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `APP_DB_RUNTIME_USERNAME`,
   `APP_DB_RUNTIME_PASSWORD`, `JWT_SECRET`.
 - `APP_PLATFORM_ADMIN_EMAIL` (default `platform.admin@vrevium.local`),
-  `APP_PLATFORM_ADMIN_PASSWORD`, `FRONTEND_BASE_URL`, `MAIL_*`, and
+  `APP_PLATFORM_ADMIN_PASSWORD`, `APP_PLATFORM_MFA_REQUIRED` (default `true`),
+  `FRONTEND_BASE_URL`, `MAIL_*`, and
   `CORS_ALLOWED_ORIGINS` are configured per environment. The local stack
   requires `APP_PLATFORM_ADMIN_PASSWORD` because V82 removed the committed
   platform-admin credential; the bootstrap synchronizes the email and BCrypt

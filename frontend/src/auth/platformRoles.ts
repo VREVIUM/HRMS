@@ -25,6 +25,12 @@ export function isPlatformPendingMfa(user: PlatformAccessUser | null | undefined
   )
 }
 
+export function usesPasswordStepUp(
+  user: (PlatformAccessUser & { mfaEnabled?: boolean }) | null | undefined,
+): boolean {
+  return isPlatformOperator(user) && user?.mfaEnabled === false
+}
+
 export function isPlatformOwner(user: PlatformAccessUser | null | undefined): boolean {
   return (
     !!user &&

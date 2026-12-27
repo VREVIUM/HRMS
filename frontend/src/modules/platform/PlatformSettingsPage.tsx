@@ -4,6 +4,7 @@ import { api } from '../../services/api'
 import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { useAuth } from '../../auth/AuthContext'
 import { isPlatformOwner } from '../../auth/platformRoles'
+import { stepUpFieldLabel, stepUpPayload } from './stepUp'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -120,9 +121,10 @@ export function PlatformSettingsPage() {
               : raw
         }
       }
-      const step = await api.post<{ stepUpToken: string }>('/auth/step-up', {
-        code: stepUpCode.trim(),
-      })
+      const step = await api.post<{ stepUpToken: string }>(
+        '/auth/step-up',
+        stepUpPayload(user, stepUpCode),
+      )
       return api.put<SettingsResponse>(
         '/platform/settings',
         { values },
@@ -212,9 +214,11 @@ export function PlatformSettingsPage() {
             <Card>
               <h2 className="text-base font-semibold text-text-primary">Save changes</h2>
               <label className="mt-3 block max-w-xs text-sm font-medium text-text-secondary">
-                Authenticator or recovery code (step-up)
+                {stepUpFieldLabel(user)}
                 <input
-                  aria-label="Step-up code"
+                  aria-label={user?.mfaEnabled === false ? 'Step-up password' : 'Step-up code'}
+                  type={user?.mfaEnabled === false ? 'password' : 'text'}
+                  autoComplete={user?.mfaEnabled === false ? 'current-password' : 'one-time-code'}
                   value={stepUpCode}
                   onChange={(event) => setStepUpCode(event.target.value)}
                   className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm"

@@ -1,4 +1,4 @@
-import { PLATFORM_ROLES } from '../auth/platformRoles'
+import { PLATFORM_ROLES, isPlatformOperator } from '../auth/platformRoles'
 import {
   Suspense,
   useEffect,
@@ -1448,7 +1448,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
   const accountMenuItems = user
     ? [
-        ...(user.permissions.includes('EMPLOYEE_READ_SELF')
+        ...(user.permissions.includes('EMPLOYEE_READ_SELF') || isPlatformOperator(user)
           ? [{ label: 'My profile', onSelect: () => navigate('/dashboard/my-profile') }]
           : []),
         ...(user.permissions.includes('EMPLOYEE_READ_TEAM')

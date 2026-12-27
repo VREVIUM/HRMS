@@ -2073,3 +2073,10 @@ Enables and forces row-level security on `platform_announcement_deliveries`,
 transaction-local `app.is_platform_admin` flag; tenants can read only their
 own delivery, request and note rows and can insert their own request rows.
 The migration is forward-only.
+
+### V136 platform optional MFA audit action
+
+Rebuilds `ck_audit_events_action` as a superset of V133 and adds
+`PLATFORM_MFA_OPTIONAL`. The application writes this platform event at startup
+when `APP_PLATFORM_MFA_REQUIRED=false`, alongside a startup warning. No table
+or row data is changed; the migration is forward-only.

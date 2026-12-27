@@ -61,16 +61,19 @@ public class PlatformAuthorizationFilter extends OncePerRequestFilter {
     private final JwtService jwtService;
     private final MfaService mfaService;
     private final JdbcTemplate jdbcTemplate;
+    private final boolean platformMfaRequired;
 
     public PlatformAuthorizationFilter(
             JsonMapper objectMapper,
             JwtService jwtService,
             MfaService mfaService,
-            JdbcTemplate jdbcTemplate) {
+            JdbcTemplate jdbcTemplate,
+            boolean platformMfaRequired) {
         this.objectMapper = objectMapper;
         this.jwtService = jwtService;
         this.mfaService = mfaService;
         this.jdbcTemplate = jdbcTemplate;
+        this.platformMfaRequired = platformMfaRequired;
     }
 
     @Override
@@ -108,7 +111,9 @@ public class PlatformAuthorizationFilter extends OncePerRequestFilter {
             return;
         }
         // PADM-005: live check so disabling MFA closes existing access tokens.
-        if (!mfaService.isMfaEnabled(
+        // Task 1: when APP_PLATFORM_MFA_REQUIRED=false, operators without MFA
+        // keep full access and step-up falls back to the account password.
+        if (platformMfaRequired && !mfaService.isMfaEnabled(
                 null, MfaCredential.OWNER_PLATFORM_USER, user.userId())) {
             writeError(response, HttpServletResponse.SC_FORBIDDEN,
                     "MFA_REQUIRED", "Multi-factor authentication is required for platform operators");

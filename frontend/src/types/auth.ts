@@ -9,6 +9,8 @@ export interface AuthUser {
   roles: string[]
   permissions: string[]
   emailVerified: boolean
+  /** Whether a confirmed second factor exists for this account. */
+  mfaEnabled?: boolean
 }
 
 export interface LoginResponse {

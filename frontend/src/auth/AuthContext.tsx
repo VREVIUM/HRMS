@@ -24,6 +24,7 @@ interface AuthContextValue {
     AuthUser | MfaChallenge | MfaEnrollmentChallenge
   >
   verifyMfaLogin: (challengeToken: string, code: string) => Promise<AuthUser>
+  completeMfaEnrollment: (accessToken: string) => Promise<AuthUser>
   logout: () => Promise<void>
   refreshUser: () => Promise<void>
 }
@@ -117,6 +118,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [establishSession],
   )
 
+  const completeMfaEnrollment = useCallback(
+    async (accessToken: string) => establishSession(accessToken),
+    [establishSession],
+  )
+
   const logout = useCallback(async () => {
     try {
       await api.post('/auth/logout')
@@ -138,8 +144,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, status, login, verifyMfaLogin, logout, refreshUser }),
-    [user, status, login, verifyMfaLogin, logout, refreshUser]
+    () => ({ user, status, login, verifyMfaLogin, completeMfaEnrollment, logout, refreshUser }),
+    [user, status, login, verifyMfaLogin, completeMfaEnrollment, logout, refreshUser]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

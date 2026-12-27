@@ -83,6 +83,7 @@ public class AuthService {
     private final MfaService mfaService;
     private final long verificationTtlHours;
     private final long passwordResetTtlMinutes;
+    private final boolean platformMfaRequired;
     private final ConcurrentHashMap<String, Instant> verificationResendSentAt =
             new ConcurrentHashMap<>();
 
@@ -107,7 +108,8 @@ public class AuthService {
             AuditService auditService,
             MfaService mfaService,
             @Value("${app.auth.verification-token-ttl-hours:24}") long verificationTtlHours,
-            @Value("${app.auth.password-reset-token-ttl-minutes:60}") long passwordResetTtlMinutes) {
+            @Value("${app.auth.password-reset-token-ttl-minutes:60}") long passwordResetTtlMinutes,
+            @Value("${app.platform.mfa-required:true}") boolean platformMfaRequired) {
         this.jwtService = jwtService;
         this.jwtProperties = jwtProperties;
         this.passwordEncoder = passwordEncoder;
@@ -129,6 +131,7 @@ public class AuthService {
         this.mfaService = mfaService;
         this.verificationTtlHours = verificationTtlHours;
         this.passwordResetTtlMinutes = passwordResetTtlMinutes;
+        this.platformMfaRequired = platformMfaRequired;
     }
 
     public LoginResult login(LoginRequest request, HttpServletRequest httpRequest) {
@@ -513,9 +516,9 @@ public class AuthService {
                     || !user.isActive()
                     || user.isDeleted()
                     || user.getStatus() != Tenant.STATUS_ACTIVE
-                    || !mfaService.isMfaEnabled(
+                    || (platformMfaRequired && !mfaService.isMfaEnabled(
                             null, MfaCredential.OWNER_PLATFORM_USER,
-                            user.getPlatformUserId())) {
+                            user.getPlatformUserId()))) {
                 platformRefreshTokenRepository.revokeAllForUser(
                         current.getPlatformUserId(), Instant.now());
                 return null;
@@ -871,7 +874,9 @@ public class AuthService {
                     platformUser.getDisplayName(),
                     principal.roles(),
                     principal.permissions(),
-                    true);
+                    true,
+                    mfaService.isMfaEnabled(
+                            null, MfaCredential.OWNER_PLATFORM_USER, platformUser.getPlatformUserId()));
         }
 
         return transactionCallback.executeInTenant(principal.tenantId(), () -> {
@@ -894,7 +899,9 @@ public class AuthService {
                     user.getDisplayName(),
                     principal.roles(),
                     principal.permissions(),
-                    user.isEmailVerified());
+                    user.isEmailVerified(),
+                    mfaService.isMfaEnabled(
+                            principal.tenantId(), MfaCredential.OWNER_TENANT_USER, user.getTenantUserId()));
         });
     }
 
@@ -1234,6 +1241,30 @@ public class AuthService {
                     false);
             return new LoginResult(challengeResponse, null);
         }
+        if (!platformMfaRequired) {
+            // Task 1: APP_PLATFORM_MFA_REQUIRED=false skips forced enrolment for
+            // platform operators. Enrolled accounts were challenged above.
+            List<String> roles = PlatformRoles.grantedRoles(user.getRole());
+            PlatformSession session = createPlatformSession(user, ipAddress, userAgent);
+            String accessToken = jwtService.issueAccessToken(
+                    user.getPlatformUserId(), null, user.getEmail(), roles, List.of(), 0L);
+            loginAttemptService.recordSuccess(email, ipAddress);
+            auditService.recordAuthEvent(null, user.getPlatformUserId(),
+                    "AUTH_LOGIN_SUCCESS", "AUTH", user.getPlatformUserId(),
+                    authMetadata("PLATFORM_MFA_OPTIONAL", email));
+            LoginResponse response = new LoginResponse(
+                    accessToken,
+                    "Bearer",
+                    jwtService.getAccessTtlSeconds(),
+                    user.getEmail(),
+                    true,
+                    null,
+                    roles,
+                    false,
+                    null,
+                    false);
+            return new LoginResult(response, session.rawRefreshToken());
+        }
         // PADM-005: MFA is mandatory for platform roles. A correct password
         // without an enrolled second factor only receives a pending token that
         // can call the MFA enrollment endpoints; platform APIs stay closed.
@@ -1257,6 +1288,44 @@ public class AuthService {
                 null,
                 true);
         return new LoginResult(response, null);
+    }
+
+    /**
+     * Task 1: after a pending platform operator confirms MFA enrolment, issue
+     * the full platform session (access token + refresh cookie) in one step.
+     */
+    public LoginResult completePlatformEnrollment(UUID platformUserId, HttpServletRequest httpRequest) {
+        PlatformUser user = platformUserRepository.findById(platformUserId)
+                .orElseThrow(InvalidCredentialsException::new);
+        if (!user.isActive()
+                || user.isDeleted()
+                || user.getStatus() != Tenant.STATUS_ACTIVE) {
+            throw new InvalidCredentialsException();
+        }
+        String email = user.getEmail().trim().toLowerCase(Locale.ROOT);
+        String ipAddress = clientIp(httpRequest);
+        String userAgent = truncate(httpRequest.getHeader("User-Agent"), 500);
+        List<String> roles = PlatformRoles.grantedRoles(user.getRole());
+        List<String> permissions = List.of();
+        String accessToken = jwtService.issueAccessToken(
+                user.getPlatformUserId(), null, user.getEmail(), roles, permissions, 0L);
+        PlatformSession platformSession = createPlatformSession(user, ipAddress, userAgent);
+        loginAttemptService.recordSuccess(email, ipAddress);
+        auditService.recordAuthEvent(null, user.getPlatformUserId(),
+                "AUTH_LOGIN_SUCCESS", "AUTH", user.getPlatformUserId(),
+                authMetadata("PLATFORM_MFA_ENROLLED_LOGIN", email));
+        LoginResponse response = new LoginResponse(
+                accessToken,
+                "Bearer",
+                jwtService.getAccessTtlSeconds(),
+                user.getEmail(),
+                true,
+                null,
+                roles,
+                false,
+                null,
+                false);
+        return new LoginResult(response, platformSession.rawRefreshToken());
     }
 
     private PlatformSession createPlatformSession(

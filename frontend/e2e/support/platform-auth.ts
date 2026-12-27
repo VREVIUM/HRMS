@@ -76,6 +76,11 @@ function totpCodeAt(secret: string, counter: number): string {
  * RFC 6238 TOTP (SHA-1, 30 s, 6 digits). The server rejects a replayed TOTP
  * step, so each call waits for the next 30-second window when needed.
  */
+/** Generates a code for the current TOTP window for a fresh secret. */
+export function totpCodeNow(secret: string): string {
+  return totpCodeAt(secret, Math.floor(Date.now() / 30000))
+}
+
 async function freshTotpCode(secret: string): Promise<string> {
   let step = Math.floor(Date.now() / 30000)
   if (step <= lastTotpStep) {
@@ -153,6 +158,28 @@ export async function loginAsPlatformAdmin(
 }
 
 /** Returns a platform access token for API setup calls in the disposable stack. */
+/** Requests a step-up token for the bootstrap Owner (MFA code or password). */
+export async function platformStepUpToken(
+  request: APIRequestContext,
+  accessToken: string,
+): Promise<string> {
+  const me = await request.get(`${API_BASE}/auth/me`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  })
+  expect(me.status(), await me.text()).toBe(200)
+  const body = (await me.json()) as { mfaEnabled?: boolean }
+  const secret = loadSecret()
+  const data = body.mfaEnabled
+    ? { code: await freshTotpCode(secret) }
+    : { password: PLATFORM_PASSWORD }
+  const step = await request.post(`${API_BASE}/auth/step-up`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    data,
+  })
+  expect(step.status(), await step.text()).toBe(200)
+  return ((await step.json()) as { stepUpToken: string }).stepUpToken
+}
+
 export async function getPlatformAccessToken(request: APIRequestContext): Promise<string> {
   expect(PLATFORM_PASSWORD, 'APP_PLATFORM_ADMIN_PASSWORD is required').not.toBe('')
   let secret = loadSecret()

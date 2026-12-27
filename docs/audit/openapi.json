@@ -5957,6 +5957,9 @@
           "fullName" : {
             "type" : "string"
           },
+          "mfaEnabled" : {
+            "type" : "boolean"
+          },
           "permissions" : {
             "items" : {
               "type" : "string"
@@ -6053,10 +6056,19 @@
       },
       "MfaVerifyResponse" : {
         "properties" : {
+          "accessToken" : {
+            "type" : "string"
+          },
           "enabled" : {
             "type" : "boolean"
           },
           "recoveryCodes" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "roles" : {
             "items" : {
               "type" : "string"
             },
@@ -9465,9 +9477,13 @@
             "maxLength" : 64,
             "minLength" : 0,
             "type" : "string"
+          },
+          "password" : {
+            "maxLength" : 72,
+            "minLength" : 0,
+            "type" : "string"
           }
         },
-        "required" : [ "code" ],
         "type" : "object"
       },
       "StepUpResponse" : {

@@ -11,13 +11,17 @@ import {
   RequireTenantUser,
 } from '../components/RequirePermission'
 import { PLATFORM_ROLES } from '../auth/platformRoles'
-import { useAuth } from '../auth/AuthContext'
+import {
+  PlatformProfileGateway,
+  PlatformSecurityGateway,
+} from '../components/PlatformRouteGuards'
 import { ForgotPasswordPage } from '../modules/auth/ForgotPasswordPage'
 import { LoginPage } from '../modules/auth/LoginPage'
 import { OnboardingPage } from '../modules/auth/OnboardingPage'
 import { RegistrationPage } from '../modules/auth/RegistrationPage'
 import { ResetPasswordPage } from '../modules/auth/ResetPasswordPage'
 import { VerifyEmailPage } from '../modules/auth/VerifyEmailPage'
+import { PlatformMfaSetupPage } from '../modules/auth/PlatformMfaSetupPage'
 
 /**
  * FE-009: every dashboard module page is a separate chunk, loaded on first
@@ -69,15 +73,6 @@ const PlatformSupportPage = lazyPage(
   'PlatformSupportPage',
 )
 
-/** PADM-022: legacy platform security URL redirects to the platform route. */
-function LegacySecurityRoute() {
-  const { user } = useAuth()
-  const isPlatformUser = user?.roles.some((role) => role.startsWith('PLATFORM_')) ?? false
-  if (isPlatformUser) {
-    return <Navigate to="/dashboard/platform/security" replace />
-  }
-  return <SecuritySettingsPage />
-}
 const SubscriptionPlansPage = lazyPage(
   () => import('../modules/platform/SubscriptionPlansPage'),
   'SubscriptionPlansPage',
@@ -142,6 +137,10 @@ const EmployeeImportPage = lazyPage(
   'EmployeeImportPage',
 )
 const MyProfilePage = lazyPage(() => import('../modules/employees/MyProfilePage'), 'MyProfilePage')
+const PlatformAccountPage = lazyPage(
+  () => import('../modules/settings/PlatformAccountPage'),
+  'PlatformAccountPage',
+)
 const PrivacyNoticePage = lazyPage(
   () => import('../modules/privacy/PrivacyNoticePage'),
   'PrivacyNoticePage',
@@ -289,6 +288,10 @@ export const routes = [
       {
         path: 'login',
         element: <LoginPage />,
+      },
+      {
+        path: 'mfa-setup',
+        element: <PlatformMfaSetupPage />,
       },
       {
         path: 'register',
@@ -451,7 +454,9 @@ export const routes = [
             path: 'settings/security',
             element: (
               <RequireSecurityAccess>
-                <LegacySecurityRoute />
+                <PlatformSecurityGateway>
+                  <SecuritySettingsPage />
+                </PlatformSecurityGateway>
               </RequireSecurityAccess>
             ),
           },
@@ -594,9 +599,14 @@ export const routes = [
           {
             path: 'my-profile',
             element: (
-              <RequirePermission permission="EMPLOYEE_READ_SELF">
-                <MyProfilePage />
-              </RequirePermission>
+              <PlatformProfileGateway
+                platform={<PlatformAccountPage />}
+                tenant={
+                  <RequirePermission permission="EMPLOYEE_READ_SELF">
+                    <MyProfilePage />
+                  </RequirePermission>
+                }
+              />
             ),
           },
           {
