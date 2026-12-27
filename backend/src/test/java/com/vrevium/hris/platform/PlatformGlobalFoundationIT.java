@@ -1,5 +1,7 @@
 package com.vrevium.hris.platform;
 
+import com.vrevium.hris.security.PlatformRoles;
+import com.vrevium.hris.support.PlatformAuthTestHelper;
 import tools.jackson.databind.JsonNode;
 import com.vrevium.hris.auth.dto.LoginResponse;
 import com.vrevium.hris.auth.dto.TenantRegistrationRequest;
@@ -286,7 +288,7 @@ class PlatformGlobalFoundationIT extends AbstractPostgresIT {
                 session.token());
         assertThat(tenantDenied.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
 
-        ResponseEntity<JsonNode> suspended = exchange(
+        ResponseEntity<JsonNode> suspended = platformExchange(
                 HttpMethod.PATCH,
                 "/api/v1/platform/tenants/" + session.tenantId() + "/status",
                 Map.of("status", "SUSPENDED", "reason", "Non-payment"),
@@ -315,16 +317,17 @@ class PlatformGlobalFoundationIT extends AbstractPostgresIT {
     }
 
     private String platformAdminToken() {
-        ResponseEntity<LoginResponse> login = restTemplate.exchange(
-                "/api/v1/auth/login",
-                HttpMethod.POST,
-                new HttpEntity<>(
-                        Map.of("email", "platform.admin@vrevium.local",
-                                "password", platformAdminPassword),
-                        jsonHeaders(null)),
-                LoginResponse.class);
-        assertThat(login.getStatusCode()).isEqualTo(HttpStatus.OK);
-        return login.getBody().accessToken();
+        return PlatformAuthTestHelper.platformAdminToken(restTemplate, platformAdminPassword);
+    }
+
+    private ResponseEntity<JsonNode> platformExchange(
+            HttpMethod method, String path, Object body, String token) {
+        HttpHeaders headers = jsonHeaders(token);
+        if (PlatformRoles.stepUpRequired(method.name(), path)) {
+            headers.set("X-Step-Up-Token",
+                    PlatformAuthTestHelper.stepUpToken(restTemplate, platformAdminPassword));
+        }
+        return restTemplate.exchange(path, method, new HttpEntity<>(body, headers), JsonNode.class);
     }
 
     private Session registerAndLogin(String prefix) {

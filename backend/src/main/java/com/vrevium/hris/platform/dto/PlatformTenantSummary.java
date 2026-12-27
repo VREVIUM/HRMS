@@ -9,6 +9,16 @@ public record PlatformTenantSummary(
         String displayName,
         String businessEmail,
         short status,
-        Instant createdAt
+        Instant createdAt,
+        String planCode,
+        String planStatus,
+        Instant trialEndsAt,
+        long trialDaysRemaining,
+        String onboardingStatus
 ) {
+    public PlatformTenantSummary(UUID tenantId, String slug, String displayName,
+            String businessEmail, short status, Instant createdAt) {
+        this(tenantId, slug, displayName, businessEmail, status, createdAt,
+                null, null, null, 0, "NOT_STARTED");
+    }
 }

@@ -244,4 +244,34 @@ export interface PlatformDashboard {
   tenants: TenantTotals
   recentTenants: RecentTenant[]
   suspendedTenants: RecentTenant[]
+  trialTenants?: number
+  pastDueTenants?: number
+  trialsExpiringSoon?: RecentTenant[]
+  nearLimitTenants?: Array<{
+    tenantId: string
+    tenantName: string
+    featureCode: string
+    current: number
+    limit: number
+  }>
+  failedJobs?: Array<{
+    jobRunId: string
+    tenantId?: string | null
+    jobName: string
+    status: string
+    startedAt: string
+    errorMessage?: string | null
+  }>
+  openIncidents?: Array<{
+    incidentId: string
+    tenantId?: string | null
+    referenceNumber: string
+    title: string
+    severity: string
+    status: string
+    detectedAt: string
+    boardNotificationDeadline: string
+  }>
+  onboardingIncomplete?: number
+  actionsNeeded?: string[]
 }

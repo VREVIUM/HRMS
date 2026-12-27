@@ -2032,3 +2032,16 @@ runtime grants. Extends `ck_sys_job_runs_job_name` with `REPORT_SCHEDULE_RUN`,
 seeds the `REPORT_SCHEDULE_DELIVERED` email template, and extends
 `ck_audit_events_action` with `REPORT_SCHEDULE_CREATED`,
 `REPORT_SCHEDULE_UPDATED`, `REPORT_SCHEDULE_DELETED` and `REPORT_SCHEDULE_RUN`.
+
+
+### V132 platform settings, support and compliance
+
+- Seeds allow-listed platform settings in `vrmhr_sys.sys_app_settings`
+  (registration, branding/support, maintenance, compliance clock defaults).
+- Adds `platform_announcements`, `platform_announcement_deliveries`,
+  `platform_tenant_contact_log`, `platform_support_requests` and
+  `platform_support_request_notes` under `vrmhr_sys`, with runtime grants.
+- Adds `vrmhr_priv.priv_breach_incidents.affected_tenant_id`.
+- Rebuilds `ck_audit_events_action` as a superset of V131, adding
+  `PLATFORM_SETTINGS_UPDATED`, announcement/contact/support actions,
+  `COMPLIANCE_CLOCK_UPDATED` and `PLATFORM_BREACH_CONFIG_UPDATED`.

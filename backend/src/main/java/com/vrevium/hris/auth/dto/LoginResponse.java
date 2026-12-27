@@ -12,6 +12,7 @@ public record LoginResponse(
         UUID tenantId,
         List<String> roles,
         boolean mfaRequired,
-        String mfaChallengeToken
+        String mfaChallengeToken,
+        boolean mfaEnrollmentRequired
 ) {
 }

@@ -16,7 +16,8 @@ public final class BreachDtos {
             @NotBlank @Size(max = 4000) String description,
             @NotBlank String category,
             @NotBlank String severity,
-            Instant detectedAt) {
+            Instant detectedAt,
+            UUID affectedTenantId) {
     }
 
     public record UpdateBreachRequest(
@@ -28,7 +29,8 @@ public final class BreachDtos {
             @Size(max = 4000) String rootCause,
             @Size(max = 4000) String remediation,
             Boolean boardNotified,
-            Boolean affectedNotified) {
+            Boolean affectedNotified,
+            UUID affectedTenantId) {
     }
 
     public record BreachIncidentResponse(
@@ -52,6 +54,7 @@ public final class BreachDtos {
             boolean boardNotificationOverdue,
             String rootCause,
             String remediation,
+            UUID affectedTenantId,
             Instant createdAt,
             Instant updatedAt) {
     }

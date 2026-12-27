@@ -724,6 +724,11 @@ describe('DashboardLayout exact role sidebars', () => {
     expect(visibleSidebarItems()).toEqual([
       'Dashboard',
       'Tenants',
+      'Billing Overview',
+      'Platform Settings',
+      'Feature Catalog',
+      'Privacy & Retention',
+      'Support & Announcements',
       'Global Masters',
       'Subscription Plans',
       'Notification Templates',

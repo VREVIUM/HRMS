@@ -1,5 +1,6 @@
 package com.vrevium.hris.privacy.controller;
 
+import com.vrevium.hris.security.PlatformRoles;
 import com.vrevium.hris.privacy.dto.PrivacyDtos.PrivacyNoticeCatalogResponse;
 import com.vrevium.hris.privacy.dto.PrivacyDtos.PrivacyNoticeResponse;
 import com.vrevium.hris.privacy.dto.PrivacyDtos.PublishPrivacyNoticeRequest;
@@ -18,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/platform/privacy")
-@PreAuthorize("hasRole('PLATFORM_ADMIN')")
+@PreAuthorize(PlatformRoles.HAS_ANY_PLATFORM_ROLE)
 public class PlatformPrivacyController {
 
     private final PrivacyService privacyService;

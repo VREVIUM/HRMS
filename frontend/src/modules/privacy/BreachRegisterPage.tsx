@@ -35,6 +35,7 @@ interface BreachIncident {
   boardNotificationOverdue: boolean
   rootCause: string | null
   remediation: string | null
+  affectedTenantId?: string | null
 }
 
 const STATUS_TONES: Record<BreachIncident['status'], BadgeTone> = {
@@ -80,12 +81,10 @@ function BreachRegister({ scope }: { scope: BreachScope }) {
 
   const createMutation = useMutation({
     mutationFn: async () => {
-      const response = await api.post<BreachIncident>(basePath, {
-        title,
-        description,
-        category,
-        severity,
-      })
+      const payload: Record<string, unknown> = { title, description, category, severity }
+      if (detectedAt) payload.detectedAt = new Date(detectedAt).toISOString()
+      if (scope === 'platform' && affectedTenant.trim()) payload.affectedTenantId = affectedTenant.trim()
+      const response = await api.post<BreachIncident>(basePath, payload)
       return response.data
     },
     onSuccess: (created) => {
@@ -132,11 +131,20 @@ function BreachRegister({ scope }: { scope: BreachScope }) {
     },
   })
 
-  const advance = (incident: BreachIncident, status: BreachIncident['status']) => {
+  const [detectedAt, setDetectedAt] = useState('')
+  const [affectedTenant, setAffectedTenant] = useState('')
+  const [scopeFilter, setScopeFilter] = useState<'ALL' | 'TENANT' | 'PLATFORM'>('ALL')
+  const [detailsDraft, setDetailsDraft] = useState<Record<string, { rootCause: string; remediation: string }>>({})
+
+  const advance = (
+    incident: BreachIncident,
+    status: BreachIncident['status'],
+    notification?: 'BOARD' | 'AFFECTED',
+  ) => {
     const payload: Record<string, unknown> = { status }
     if (status === 'NOTIFIED') {
-      payload.boardNotified = true
-      payload.affectedNotified = true
+      payload.boardNotified = notification === 'BOARD'
+      payload.affectedNotified = notification === 'AFFECTED'
     }
     updateMutation.mutate({ incidentId: incident.incidentId, payload })
   }
@@ -196,6 +204,28 @@ function BreachRegister({ scope }: { scope: BreachScope }) {
               </select>
             </label>
             <label className="text-sm text-text-secondary">
+              Detected at (optional; defaults to now)
+              <input
+                type="datetime-local"
+                aria-label="Detected at"
+                className="mt-1 w-full rounded-md border border-border-default px-3 py-2 text-sm text-text-primary"
+                value={detectedAt}
+                onChange={(event) => setDetectedAt(event.target.value)}
+              />
+            </label>
+            {scope === 'platform' && (
+              <label className="text-sm text-text-secondary">
+                Affected tenant ID (optional)
+                <input
+                  aria-label="Affected tenant ID"
+                  placeholder="Tenant UUID"
+                  className="mt-1 w-full rounded-md border border-border-default px-3 py-2 text-sm text-text-primary"
+                  value={affectedTenant}
+                  onChange={(event) => setAffectedTenant(event.target.value)}
+                />
+              </label>
+            )}
+            <label className="text-sm text-text-secondary">
               Severity
               <select
                 className="mt-1 w-full rounded-md border border-border-default px-3 py-2 text-sm text-text-primary"
@@ -240,7 +270,25 @@ function BreachRegister({ scope }: { scope: BreachScope }) {
         </Card>
       )}
 
-      {incidentsQuery.data?.map((incident) => (
+      {scope === 'platform' && (
+        <label className="text-sm font-medium text-text-secondary">
+          Scope filter
+          <select
+            aria-label="Scope filter"
+            value={scopeFilter}
+            onChange={(event) => setScopeFilter(event.target.value as 'ALL' | 'TENANT' | 'PLATFORM')}
+            className="ml-2 rounded-lg border border-border-default px-3 py-2 text-sm"
+          >
+            <option value="ALL">All scopes</option>
+            <option value="PLATFORM">Platform incidents</option>
+            <option value="TENANT">Tenant incidents</option>
+          </select>
+        </label>
+      )}
+
+      {incidentsQuery.data
+        ?.filter((incident) => scope !== 'platform' || scopeFilter === 'ALL' || incident.scope === scopeFilter)
+        .map((incident) => (
         <Card key={incident.incidentId}>
           <div className="space-y-3 px-5 py-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -279,12 +327,39 @@ function BreachRegister({ scope }: { scope: BreachScope }) {
                   </Button>
                 )}
                 {incident.status === 'CONTAINED' && (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => advance(incident, 'NOTIFIED', 'BOARD')}
+                    >
+                      Record board notification
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => advance(incident, 'NOTIFIED', 'AFFECTED')}
+                    >
+                      Record affected notification
+                    </Button>
+                  </>
+                )}
+                {incident.status === 'NOTIFIED' && !incident.notifiedBoardAt && (
                   <Button
                     size="sm"
                     variant="secondary"
-                    onClick={() => advance(incident, 'NOTIFIED')}
+                    onClick={() => advance(incident, 'NOTIFIED', 'BOARD')}
                   >
-                    Record notification
+                    Record board notification
+                  </Button>
+                )}
+                {incident.status === 'NOTIFIED' && !incident.notifiedAffectedAt && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => advance(incident, 'NOTIFIED', 'AFFECTED')}
+                  >
+                    Record affected notification
                   </Button>
                 )}
                 {(incident.status === 'CONTAINED' || incident.status === 'NOTIFIED') && (
@@ -297,7 +372,7 @@ function BreachRegister({ scope }: { scope: BreachScope }) {
 
             <div className="grid gap-2 text-xs text-text-secondary md:grid-cols-2">
               <span>
-                Board notification due {formatDateTime(incident.boardNotificationDeadline)}
+                Board notification due {formatDateTime(incident.boardNotificationDeadline)} (DPDP detailed report 72 h; in force 13 May 2027, pending legal review · CERT-In 6 h clock tracked separately)
                 {incident.notifiedBoardAt
                   ? ` · notified ${formatDateTime(incident.notifiedBoardAt)}`
                   : ''}
@@ -315,6 +390,70 @@ function BreachRegister({ scope }: { scope: BreachScope }) {
                 Board notification deadline has passed.
               </p>
             )}
+            {incident.affectedTenantId && (
+              <p className="text-xs text-text-secondary">
+                Affected tenant: <span className="font-mono">{incident.affectedTenantId}</span>
+              </p>
+            )}
+            <div className="grid gap-2 md:grid-cols-2">
+              <label className="text-xs text-text-secondary">
+                Root cause
+                <input
+                  aria-label={`Root cause for ${incident.referenceNumber}`}
+                  value={
+                    detailsDraft[incident.incidentId]?.rootCause ?? incident.rootCause ?? ''
+                  }
+                  onChange={(event) =>
+                    setDetailsDraft((prev) => ({
+                      ...prev,
+                      [incident.incidentId]: {
+                        rootCause: event.target.value,
+                        remediation:
+                          prev[incident.incidentId]?.remediation ?? incident.remediation ?? '',
+                      },
+                    }))
+                  }
+                  className="mt-1 w-full rounded-md border border-border-default px-2 py-1 text-sm"
+                />
+              </label>
+              <label className="text-xs text-text-secondary">
+                Remediation
+                <input
+                  aria-label={`Remediation for ${incident.referenceNumber}`}
+                  value={
+                    detailsDraft[incident.incidentId]?.remediation ?? incident.remediation ?? ''
+                  }
+                  onChange={(event) =>
+                    setDetailsDraft((prev) => ({
+                      ...prev,
+                      [incident.incidentId]: {
+                        rootCause:
+                          prev[incident.incidentId]?.rootCause ?? incident.rootCause ?? '',
+                        remediation: event.target.value,
+                      },
+                    }))
+                  }
+                  className="mt-1 w-full rounded-md border border-border-default px-2 py-1 text-sm"
+                />
+              </label>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  updateMutation.mutate({
+                    incidentId: incident.incidentId,
+                    payload: {
+                      status: incident.status,
+                      rootCause: detailsDraft[incident.incidentId]?.rootCause ?? incident.rootCause ?? '',
+                      remediation:
+                        detailsDraft[incident.incidentId]?.remediation ?? incident.remediation ?? '',
+                    },
+                  })
+                }
+              >
+                Save root cause and remediation
+              </Button>
+            </div>
           </div>
         </Card>
       ))}

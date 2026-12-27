@@ -1,5 +1,6 @@
 package com.vrevium.hris.privacy.controller;
 
+import com.vrevium.hris.security.PlatformRoles;
 import com.vrevium.hris.privacy.dto.BreachDtos.BreachIncidentResponse;
 import com.vrevium.hris.privacy.dto.BreachDtos.CreateBreachRequest;
 import com.vrevium.hris.privacy.dto.BreachDtos.UpdateBreachRequest;
@@ -66,7 +67,7 @@ public class BreachRegisterController {
 
     @PostMapping("/platform/privacy/breach-incidents")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+    @PreAuthorize(PlatformRoles.HAS_ANY_PLATFORM_ROLE)
     public BreachIncidentResponse createPlatformIncident(
             @Valid @RequestBody CreateBreachRequest request,
             @AuthenticationPrincipal AuthenticatedUser principal) {
@@ -74,14 +75,14 @@ public class BreachRegisterController {
     }
 
     @GetMapping("/platform/privacy/breach-incidents")
-    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+    @PreAuthorize(PlatformRoles.HAS_ANY_PLATFORM_ROLE)
     public List<BreachIncidentResponse> listPlatformIncidents(
             @AuthenticationPrincipal AuthenticatedUser principal) {
         return service.listPlatformIncidents(principal);
     }
 
     @GetMapping("/platform/privacy/breach-incidents/{incidentId}")
-    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+    @PreAuthorize(PlatformRoles.HAS_ANY_PLATFORM_ROLE)
     public BreachIncidentResponse getPlatformIncident(
             @PathVariable UUID incidentId,
             @AuthenticationPrincipal AuthenticatedUser principal) {
@@ -89,7 +90,7 @@ public class BreachRegisterController {
     }
 
     @PatchMapping("/platform/privacy/breach-incidents/{incidentId}")
-    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+    @PreAuthorize(PlatformRoles.HAS_ANY_PLATFORM_ROLE)
     public BreachIncidentResponse updatePlatformIncident(
             @PathVariable UUID incidentId,
             @Valid @RequestBody UpdateBreachRequest request,

@@ -1,5 +1,6 @@
 package com.vrevium.hris.platform.controller;
 
+import com.vrevium.hris.security.PlatformRoles;
 import com.vrevium.hris.platform.dto.PlatformWorkflowDtos.NotificationTemplateRequest;
 import com.vrevium.hris.platform.dto.PlatformWorkflowDtos.NotificationTemplateResponse;
 import com.vrevium.hris.platform.dto.PlatformWorkflowDtos.WorkflowTemplateRequest;
@@ -29,7 +30,7 @@ import java.util.UUID;
  */
 @RestController
 @RequestMapping("/api/v1/platform")
-@PreAuthorize("hasRole('PLATFORM_ADMIN')")
+@PreAuthorize(PlatformRoles.HAS_ANY_PLATFORM_ROLE)
 public class PlatformWorkflowController {
 
     private final PlatformWorkflowService workflowService;

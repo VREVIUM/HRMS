@@ -1048,8 +1048,122 @@ function CodedMasterPanel({ tabId }: { tabId: string }) {
   )
 }
 
+function BroadcastPanel({ master }: { master: 'EMPLOYMENT_TYPES' | 'LEAVE_TYPES' }) {
+  const [preview, setPreview] = useState<Record<string, unknown> | null>(null)
+  const [result, setResult] = useState<Record<string, unknown> | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [confirmName, setConfirmName] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const run = async (dryRun: boolean) => {
+    setError(null)
+    setBusy(true)
+    try {
+      if (dryRun) {
+        const response = await api.post<Record<string, unknown>>(
+          `/platform/masters/${master}/broadcast`,
+          null,
+          { params: { dryRun: true } },
+        )
+        setPreview(response.data)
+        setResult(null)
+        return
+      }
+      const code = window.prompt('Enter a fresh authenticator or recovery code to broadcast this master')
+      if (!code) {
+        setError('Step-up code is required.')
+        return
+      }
+      const step = await api.post<{ stepUpToken: string }>('/auth/step-up', { code })
+      const response = await api.post<Record<string, unknown>>(
+        `/platform/masters/${master}/broadcast`,
+        null,
+        {
+          params: { dryRun: false },
+          headers: { 'X-Step-Up-Token': step.data.stepUpToken },
+        },
+      )
+      setResult(response.data)
+      setPreview(null)
+      setConfirmName('')
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Unable to broadcast this master.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="space-y-3 rounded-lg border border-border-default bg-surface-muted p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-semibold text-text-primary">Broadcast to tenants</h2>
+          <p className="text-xs text-text-secondary">
+            Adds missing seed rows to existing tenants. Never overwrites or deletes tenant edits.
+          </p>
+        </div>
+        <Button size="sm" variant="secondary" loading={busy} onClick={() => run(true)}>
+          Preview broadcast
+        </Button>
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      )}
+      {preview && (
+        <div className="rounded-lg border border-border-default bg-white p-3 text-sm">
+          <p className="font-medium text-text-primary">Preview (dry run)</p>
+          <pre className="mt-2 overflow-x-auto text-xs text-text-secondary">
+            {JSON.stringify(preview, null, 2)}
+          </pre>
+          <label className="mt-2 block text-sm text-text-secondary">
+            Type BROADCAST to confirm
+            <input
+              aria-label="Broadcast confirmation"
+              value={confirmName}
+              onChange={(event) => setConfirmName(event.target.value)}
+              className="mt-1 block w-56 rounded-lg border border-border-default px-3 py-2 text-sm"
+            />
+          </label>
+          <Button
+            className="mt-2"
+            size="sm"
+            loading={busy}
+            disabled={confirmName !== 'BROADCAST'}
+            onClick={() => run(false)}
+          >
+            Confirm broadcast
+          </Button>
+        </div>
+      )}
+      {result && (
+        <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-900">
+          <p className="font-medium">Broadcast result</p>
+          <p className="mt-1">
+            Scanned {String(result.tenantsScanned ?? 0)} · Updated{' '}
+            {String(result.tenantsUpdated ?? 0)} · Inserted rows {String(result.rowsInserted ?? 0)} ·
+            Failures {Array.isArray(result.failures) ? result.failures.length : 0}
+          </p>
+          {Array.isArray(result.failures) && result.failures.length > 0 && (
+            <pre className="mt-2 overflow-x-auto text-xs">
+              {JSON.stringify(result.failures, null, 2)}
+            </pre>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function GlobalMastersPage() {
   const [activeTab, setActiveTab] = useState<TabId>('countries')
+  const broadcastMaster =
+    activeTab === 'employment-types'
+      ? 'EMPLOYMENT_TYPES'
+      : activeTab === 'leave-categories'
+        ? 'LEAVE_TYPES'
+        : null
 
   return (
     <div className="space-y-4">
@@ -1057,6 +1171,7 @@ export function GlobalMastersPage() {
         title="Global Masters"
         description="Platform-owned reference data shared by every tenant. Writes here affect the whole platform."
       />
+      {broadcastMaster && <BroadcastPanel master={broadcastMaster} />}
       <Tabs
         tabs={TABS}
         value={activeTab}

@@ -114,6 +114,124 @@ export function PlatformDashboard() {
         <StatCard label="Inactive tenants" value={dashboard.tenants.inactiveTenants} />
       </div>
 
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard label="Trial tenants" value={dashboard.trialTenants ?? 0} />
+        <StatCard
+          label="Past-due subscriptions"
+          value={dashboard.pastDueTenants ?? 0}
+          tone={(dashboard.pastDueTenants ?? 0) > 0 ? 'danger' : undefined}
+        />
+        <StatCard
+          label="Trials expiring within 7 days"
+          value={dashboard.trialsExpiringSoon?.length ?? 0}
+        />
+        <StatCard
+          label="Onboarding incomplete"
+          value={dashboard.onboardingIncomplete ?? 0}
+        />
+      </div>
+
+      {dashboard.actionsNeeded && dashboard.actionsNeeded.length > 0 && (
+        <Card>
+          <h2 className="text-base font-semibold text-text-primary">Actions needed</h2>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-text-secondary">
+            {dashboard.actionsNeeded.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      {dashboard.trialsExpiringSoon && dashboard.trialsExpiringSoon.length > 0 && (
+        <Card>
+          <h2 className="text-base font-semibold text-text-primary">Trials expiring within 7 days</h2>
+          <ul className="mt-2 divide-y divide-border-subtle">
+            {dashboard.trialsExpiringSoon.map((tenant) => (
+              <li key={tenant.tenantId} className="py-2">
+                <Link
+                  to={`${TENANTS_PATH}?tenant=${tenant.slug}`}
+                  className="text-sm font-medium text-brand-blue hover:underline"
+                >
+                  {tenant.displayName}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      {dashboard.nearLimitTenants && dashboard.nearLimitTenants.length > 0 && (
+        <Card>
+          <h2 className="text-base font-semibold text-text-primary">Plan limits near breach (&gt;80%)</h2>
+          <ul className="mt-2 divide-y divide-border-subtle text-sm">
+            {dashboard.nearLimitTenants.map((item) => (
+              <li key={`${item.tenantId}-${item.featureCode}`} className="flex justify-between gap-2 py-2">
+                <Link
+                  to={`/dashboard/platform/tenants/${item.tenantId}`}
+                  className="font-medium text-brand-blue hover:underline"
+                >
+                  {item.tenantName}
+                </Link>
+                <span className="text-text-secondary">
+                  {item.featureCode}: {item.current} / {item.limit}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      {dashboard.failedJobs && dashboard.failedJobs.length > 0 && (
+        <Card>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-text-primary">
+              Failed or skipped jobs (24 h)
+            </h2>
+            <Link
+              to="/dashboard/platform/health"
+              className="text-sm font-medium text-brand-blue hover:underline"
+            >
+              Open system health
+            </Link>
+          </div>
+          <ul className="mt-2 divide-y divide-border-subtle text-sm">
+            {dashboard.failedJobs.map((job) => (
+              <li key={job.jobRunId} className="flex flex-wrap justify-between gap-2 py-2">
+                <span className="font-medium text-text-primary">{job.jobName}</span>
+                <span className="text-red-700">{job.status}</span>
+                <span className="text-xs text-text-muted">{formatPlatformDateTime(job.startedAt)}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      {dashboard.openIncidents && dashboard.openIncidents.length > 0 && (
+        <Card>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-text-primary">Open breach incidents</h2>
+            <Link
+              to="/dashboard/platform/breach-incidents"
+              className="text-sm font-medium text-brand-blue hover:underline"
+            >
+              Open breach register
+            </Link>
+          </div>
+          <ul className="mt-2 divide-y divide-border-subtle text-sm">
+            {dashboard.openIncidents.map((incident) => (
+              <li key={incident.incidentId} className="flex flex-wrap justify-between gap-2 py-2">
+                <span className="font-medium text-text-primary">
+                  {incident.referenceNumber} · {incident.title}
+                </span>
+                <span className="text-text-secondary">
+                  {incident.severity} · {incident.status}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold text-text-primary">

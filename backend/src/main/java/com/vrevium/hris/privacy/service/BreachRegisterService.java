@@ -78,6 +78,9 @@ public class BreachRegisterService {
         UUID actorId = auditActor.requireActorId();
         return transactionCallback.executeInTenant(tenantId, () -> {
             BreachIncident incident = newIncident(tenantId, request, actorId);
+            if (request.affectedTenantId() != null) {
+                incident.setAffectedTenantId(request.affectedTenantId());
+            }
             repository.saveAndFlush(incident);
             auditService.record("BREACH_INCIDENT_RECORDED", "BREACH_INCIDENT",
                     incident.getIncidentId(),
@@ -126,6 +129,9 @@ public class BreachRegisterService {
         UUID actorId = principal.userId();
         return platformAdminCallback.execute(() -> {
             BreachIncident incident = newIncident(null, request, actorId);
+            if (request.affectedTenantId() != null) {
+                incident.setAffectedTenantId(request.affectedTenantId());
+            }
             repository.saveAndFlush(incident);
             auditService.recordPlatformEvent(actorId, "BREACH_INCIDENT_RECORDED",
                     "BREACH_INCIDENT", incident.getIncidentId(),
@@ -293,6 +299,10 @@ public class BreachRegisterService {
             remediation = request.remediation().trim();
             detailsChanged = true;
         }
+        if (request.affectedTenantId() != null) {
+            incident.setAffectedTenantId(request.affectedTenantId());
+            detailsChanged = true;
+        }
         if (detailsChanged) {
             incident.updateDetails(title, description, category, severity,
                     rootCause, remediation, actorId);
@@ -301,6 +311,18 @@ public class BreachRegisterService {
         String target = normalize(request.status(), "status");
         String current = incident.getStatus();
         if (target.equals(current)) {
+            if ("NOTIFIED".equals(current)) {
+                boolean markBoard = Boolean.TRUE.equals(request.boardNotified())
+                        && incident.getNotifiedBoardAt() == null;
+                boolean markAffected = Boolean.TRUE.equals(request.affectedNotified())
+                        && incident.getNotifiedAffectedAt() == null;
+                if (markBoard || markAffected) {
+                    Instant now = Instant.now();
+                    incident.transition(current, null, null,
+                            markBoard ? now : null, markAffected ? now : null, null, actorId);
+                    return;
+                }
+            }
             if (!detailsChanged) {
                 throw new BusinessException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
                         "No changes were supplied");
@@ -440,6 +462,7 @@ public class BreachRegisterService {
                 overdue,
                 incident.getRootCause(),
                 incident.getRemediation(),
+                incident.getAffectedTenantId(),
                 incident.getCreatedAt(),
                 incident.getUpdatedAt());
     }

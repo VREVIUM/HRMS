@@ -1,5 +1,6 @@
 package com.vrevium.hris.platform;
 
+import com.vrevium.hris.support.PlatformAuthTestHelper;
 import com.vrevium.hris.audit.Phase9ITSupport;
 import com.vrevium.hris.auth.dto.LoginResponse;
 import com.vrevium.hris.scheduler.entity.JobRun;
@@ -72,7 +73,7 @@ class TenantOffboardingIT extends Phase9ITSupport {
         Session other = registerAndLogin("offboard-other");
         JdbcTemplate owner = ownerJdbcTemplate(POSTGRES);
 
-        ResponseEntity<JsonNode> scheduled = exchange(
+        ResponseEntity<JsonNode> scheduled = platformExchange(
                 HttpMethod.POST,
                 "/api/v1/platform/tenants/" + closing.tenantId() + "/offboard",
                 Map.of("reason", "Contract ended", "graceDays", 30),
@@ -174,7 +175,7 @@ class TenantOffboardingIT extends Phase9ITSupport {
         assertThat(denied.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
 
         // Archive is refused during the grace period.
-        ResponseEntity<JsonNode> earlyArchive = exchange(
+        ResponseEntity<JsonNode> earlyArchive = platformExchange(
                 HttpMethod.POST,
                 "/api/v1/platform/tenants/" + closing.tenantId() + "/offboarding/archive",
                 null,
@@ -209,7 +210,7 @@ class TenantOffboardingIT extends Phase9ITSupport {
         assertThat(existingTokenAfterGrace.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
 
         // Archive after grace stores a metadata-only manifest, not HR content.
-        ResponseEntity<JsonNode> archived = exchange(
+        ResponseEntity<JsonNode> archived = platformExchange(
                 HttpMethod.POST,
                 "/api/v1/platform/tenants/" + closing.tenantId() + "/offboarding/archive",
                 null,
@@ -235,7 +236,7 @@ class TenantOffboardingIT extends Phase9ITSupport {
                 .doesNotContain("contentBase64");
 
         // Purge stays disabled by default and older archives stay untouched.
-        ResponseEntity<JsonNode> purge = exchange(
+        ResponseEntity<JsonNode> purge = platformExchange(
                 HttpMethod.POST,
                 "/api/v1/platform/tenants/" + closing.tenantId() + "/offboarding/purge",
                 null,
@@ -384,16 +385,7 @@ class TenantOffboardingIT extends Phase9ITSupport {
         }
     }
 
-    private String platformAdminToken() {
-        ResponseEntity<LoginResponse> login = restTemplate.exchange(
-                "/api/v1/auth/login",
-                HttpMethod.POST,
-                new HttpEntity<>(
-                        Map.of("email", "platform.admin@vrevium.local",
-                                "password", platformAdminPassword),
-                        jsonHeaders(null)),
-                LoginResponse.class);
-        assertThat(login.getStatusCode()).isEqualTo(HttpStatus.OK);
-        return login.getBody().accessToken();
+    protected String platformAdminToken() {
+        return PlatformAuthTestHelper.platformAdminToken(restTemplate, platformAdminPassword);
     }
 }

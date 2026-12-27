@@ -1,5 +1,6 @@
 package com.vrevium.hris.privacy;
 
+import com.vrevium.hris.support.PlatformAuthTestHelper;
 import com.vrevium.hris.att.AttendanceITSupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -194,12 +195,8 @@ class BreachRegisterIT extends AttendanceITSupport {
         assertThat(reminderAgain.getBody().get("processedCount").asInt()).isZero();
 
         // Platform admin manages platform incidents; tenant admin cannot.
-        ResponseEntity<JsonNode> platformLogin = exchange(HttpMethod.POST,
-                "/api/v1/auth/login",
-                Map.of("email", "platform.admin@vrevium.local",
-                        "password", platformAdminPassword), null);
-        assertThat(platformLogin.getStatusCode()).isEqualTo(HttpStatus.OK);
-        String platformToken = platformLogin.getBody().get("accessToken").asString();
+        String platformToken = PlatformAuthTestHelper.platformAdminToken(
+                restTemplate, platformAdminPassword);
         ResponseEntity<JsonNode> platformCreate = exchange(HttpMethod.POST,
                 "/api/v1/platform/privacy/breach-incidents",
                 Map.of("title", "Platform key exposure",

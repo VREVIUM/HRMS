@@ -16,10 +16,13 @@ import org.springframework.util.StringUtils;
 import java.util.Arrays;
 
 /**
- * Initializes the seeded platform administrator credential from
- * APP_PLATFORM_ADMIN_EMAIL and APP_PLATFORM_ADMIN_PASSWORD on every startup.
- * Runs before {@link PlatformAdminSeedGuard} so a configured prod deployment
- * can start. No usable credential exists in a migration (PA-01).
+ * PADM-003: seeds the platform administrator credential from
+ * APP_PLATFORM_ADMIN_EMAIL and APP_PLATFORM_ADMIN_PASSWORD only while the
+ * migration placeholder is still present. After the credential is in use,
+ * an environment password does not overwrite an in-app password change unless
+ * APP_PLATFORM_ADMIN_FORCE_SYNC=true is set explicitly. Runs before
+ * {@link PlatformAdminSeedGuard} so a configured prod deployment can start.
+ * No usable credential exists in a migration (PA-01).
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -51,25 +54,32 @@ public class PlatformAdminPasswordBootstrap implements CommandLineRunner {
                 : DEFAULT_ADMIN_EMAIL;
 
         if (StringUtils.hasText(password)) {
-            // The environment secret is authoritative on every startup. This
-            // keeps a seeded or previously rotated hash from diverging from the
-            // deployment's declared credential.
             PlatformUser platformUser = platformUserRepository.findFirstByOrderByCreatedAtAsc()
                     .orElseThrow(() -> new IllegalStateException(
                             "Platform administrator seed row is missing"));
+            boolean placeholder = PlatformAdminSeedGuard.PLACEHOLDER_PASSWORD_HASH
+                    .equals(platformUser.getPasswordHash());
+            boolean forceSync = Boolean.parseBoolean(
+                    environment.getProperty("APP_PLATFORM_ADMIN_FORCE_SYNC", "false"));
+            if (!placeholder && !forceSync) {
+                log.info("platform admin credential already initialized; environment password ignored");
+                return;
+            }
             boolean changed = false;
             if (!email.equalsIgnoreCase(platformUser.getEmail())) {
                 platformUser.changeEmail(email);
                 changed = true;
             }
-            if (!passwordEncoder.matches(password, platformUser.getPasswordHash())) {
-                platformUser.changePasswordHash(passwordEncoder.encode(password));
-                changed = true;
+            if (placeholder || forceSync) {
+                if (!passwordEncoder.matches(password, platformUser.getPasswordHash())) {
+                    platformUser.changePasswordHash(passwordEncoder.encode(password));
+                    changed = true;
+                }
             }
             if (changed) {
                 platformUserRepository.saveAndFlush(platformUser);
             }
-            log.info("platform admin credential synchronized from environment");
+            log.info("platform admin credential initialized from environment");
             return;
         }
 

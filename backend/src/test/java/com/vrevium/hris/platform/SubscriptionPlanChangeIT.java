@@ -1,5 +1,6 @@
 package com.vrevium.hris.platform;
 
+import com.vrevium.hris.support.PlatformAuthTestHelper;
 import com.vrevium.hris.audit.Phase9ITSupport;
 import com.vrevium.hris.auth.dto.LoginResponse;
 import org.junit.jupiter.api.Test;
@@ -59,14 +60,14 @@ class SubscriptionPlanChangeIT extends Phase9ITSupport {
         Session otherTenant = registerAndLogin("plan-change-other");
 
         // Tenant admins cannot call the platform plan-change endpoint.
-        ResponseEntity<JsonNode> forbidden = exchange(
+        ResponseEntity<JsonNode> forbidden = platformExchange(
                 HttpMethod.POST,
                 "/api/v1/platform/tenants/" + tenant.tenantId() + "/subscription/change",
                 Map.of("planCode", upgradeCode, "reason", "self service"),
                 tenant.token());
         assertThat(forbidden.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
 
-        ResponseEntity<JsonNode> changed = exchange(
+        ResponseEntity<JsonNode> changed = platformExchange(
                 HttpMethod.POST,
                 "/api/v1/platform/tenants/" + tenant.tenantId() + "/subscription/change",
                 Map.of("planCode", upgradeCode, "reason", "Growth plan agreed"),
@@ -98,7 +99,7 @@ class SubscriptionPlanChangeIT extends Phase9ITSupport {
         // Target plan whose employee limit is below live usage blocks the change.
         String lowerCode = "LOW_" + suffix;
         createPlan(platformToken, lowerCode, Map.of("MAX_EMPLOYEES", 0L));
-        ResponseEntity<JsonNode> blocked = exchange(
+        ResponseEntity<JsonNode> blocked = platformExchange(
                 HttpMethod.POST,
                 "/api/v1/platform/tenants/" + tenant.tenantId() + "/subscription/change",
                 Map.of("planCode", lowerCode, "reason", "Downgrade"),
@@ -150,7 +151,7 @@ class SubscriptionPlanChangeIT extends Phase9ITSupport {
         String code = "BRZ_" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
         createPlan(platformToken, code, Map.of("MAX_BRANCHES", 0L, "MAX_EMPLOYEES", 50L));
         Session tenant = registerAndLogin("plan-entitlement");
-        ResponseEntity<JsonNode> changed = exchange(
+        ResponseEntity<JsonNode> changed = platformExchange(
                 HttpMethod.POST,
                 "/api/v1/platform/tenants/" + tenant.tenantId() + "/subscription/change",
                 Map.of("planCode", code, "reason", "Enforcement check"),
@@ -175,7 +176,7 @@ class SubscriptionPlanChangeIT extends Phase9ITSupport {
         String platformToken = platformAdminToken();
         Session tenant = registerAndLogin("assign-only");
 
-        ResponseEntity<JsonNode> duplicate = exchange(
+        ResponseEntity<JsonNode> duplicate = platformExchange(
                 HttpMethod.POST,
                 "/api/v1/platform/tenants/" + tenant.tenantId() + "/subscription",
                 Map.of("planCode", "FREE", "reason", "Second assignment"),
@@ -184,14 +185,14 @@ class SubscriptionPlanChangeIT extends Phase9ITSupport {
         assertThat(duplicate.getBody().get("code").asString())
                 .isEqualTo("SUBSCRIPTION_ALREADY_EXISTS");
 
-        ResponseEntity<JsonNode> unknownPlan = exchange(
+        ResponseEntity<JsonNode> unknownPlan = platformExchange(
                 HttpMethod.POST,
                 "/api/v1/platform/tenants/" + tenant.tenantId() + "/subscription",
                 Map.of("planCode", "NO_SUCH_PLAN"),
                 platformToken);
         assertThat(unknownPlan.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
 
-        ResponseEntity<JsonNode> cancelledStatus = exchange(
+        ResponseEntity<JsonNode> cancelledStatus = platformExchange(
                 HttpMethod.POST,
                 "/api/v1/platform/tenants/" + tenant.tenantId() + "/subscription",
                 Map.of("planCode", "FREE", "status", "CANCELLED"),
@@ -203,7 +204,7 @@ class SubscriptionPlanChangeIT extends Phase9ITSupport {
 
         String code = "ASN_" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
         createPlan(platformToken, code, Map.of("MAX_EMPLOYEES", 40L, "MAX_BRANCHES", 3L));
-        ResponseEntity<JsonNode> assigned = exchange(
+        ResponseEntity<JsonNode> assigned = platformExchange(
                 HttpMethod.POST,
                 "/api/v1/platform/tenants/" + tenant.tenantId() + "/subscription",
                 Map.of("planCode", code, "periodDays", 30, "reason", "New contract"),
@@ -225,7 +226,7 @@ class SubscriptionPlanChangeIT extends Phase9ITSupport {
                 platformToken).getBody().toString())
                 .contains("PLATFORM_SUBSCRIPTION_ASSIGNED");
 
-        ResponseEntity<JsonNode> secondAssignment = exchange(
+        ResponseEntity<JsonNode> secondAssignment = platformExchange(
                 HttpMethod.POST,
                 "/api/v1/platform/tenants/" + tenant.tenantId() + "/subscription",
                 Map.of("planCode", "FREE"),
@@ -249,7 +250,7 @@ class SubscriptionPlanChangeIT extends Phase9ITSupport {
 
         String zeroBranch = "ZBR_" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
         createPlan(platformToken, zeroBranch, Map.of("MAX_BRANCHES", 0L, "MAX_EMPLOYEES", 50L));
-        ResponseEntity<JsonNode> blockedBranch = exchange(
+        ResponseEntity<JsonNode> blockedBranch = platformExchange(
                 HttpMethod.POST,
                 "/api/v1/platform/tenants/" + tenant.tenantId() + "/subscription/change",
                 Map.of("planCode", zeroBranch, "reason", "Branch downgrade"),
@@ -268,7 +269,7 @@ class SubscriptionPlanChangeIT extends Phase9ITSupport {
         try {
             java.util.concurrent.Callable<HttpStatus> callFirst = () -> {
                 start.await();
-                return HttpStatus.valueOf(exchange(
+                return HttpStatus.valueOf(platformExchange(
                         HttpMethod.POST,
                         "/api/v1/platform/tenants/" + tenant.tenantId() + "/subscription/change",
                         Map.of("planCode", first, "reason", "Concurrent A"),
@@ -276,7 +277,7 @@ class SubscriptionPlanChangeIT extends Phase9ITSupport {
             };
             java.util.concurrent.Callable<HttpStatus> callSecond = () -> {
                 start.await();
-                return HttpStatus.valueOf(exchange(
+                return HttpStatus.valueOf(platformExchange(
                         HttpMethod.POST,
                         "/api/v1/platform/tenants/" + tenant.tenantId() + "/subscription/change",
                         Map.of("planCode", second, "reason", "Concurrent B"),
@@ -350,17 +351,8 @@ class SubscriptionPlanChangeIT extends Phase9ITSupport {
         assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
     }
 
-    private String platformAdminToken() {
-        ResponseEntity<LoginResponse> login = restTemplate.exchange(
-                "/api/v1/auth/login",
-                HttpMethod.POST,
-                new HttpEntity<>(
-                        Map.of("email", "platform.admin@vrevium.local",
-                                "password", platformAdminPassword),
-                        jsonHeaders(null)),
-                LoginResponse.class);
-        assertThat(login.getStatusCode()).isEqualTo(HttpStatus.OK);
-        return login.getBody().accessToken();
+    protected String platformAdminToken() {
+        return PlatformAuthTestHelper.platformAdminToken(restTemplate, platformAdminPassword);
     }
 
 }

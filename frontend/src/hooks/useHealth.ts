@@ -6,7 +6,7 @@ export function useHealth() {
   return useQuery({
     queryKey: ['health'],
     queryFn: async (): Promise<HealthResponse> => {
-      const response = await api.get<HealthResponse>('/health')
+      const response = await api.get<HealthResponse>('/platform/health')
       return response.data
     },
     refetchInterval: 30000,

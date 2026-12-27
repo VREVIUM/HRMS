@@ -105,6 +105,15 @@ public class SmtpEmailService implements EmailService {
     }
 
     @Override
+    public void sendPasswordChangedEmail(String email) {
+        send(email,
+                "Your Vrevium HRIS platform password was changed",
+                "Your platform operator password was changed from your signed-in session. "
+                        + "All other sessions were signed out. If you did not make this change, "
+                        + "contact the platform owner immediately.");
+    }
+
+    @Override
     public void sendWorkflowEmail(
             java.util.UUID tenantId,
             String toEmail,

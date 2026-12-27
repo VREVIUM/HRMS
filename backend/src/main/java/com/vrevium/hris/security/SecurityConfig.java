@@ -1,6 +1,7 @@
 package com.vrevium.hris.security;
 
 import tools.jackson.databind.json.JsonMapper;
+import com.vrevium.hris.auth.service.MfaService;
 import com.vrevium.hris.security.jwt.JwtAuthenticationFilter;
 import com.vrevium.hris.security.jwt.JwtService;
 import com.vrevium.hris.security.jwt.TenantSessionValidator;
@@ -47,6 +48,7 @@ public class SecurityConfig {
     private final boolean emailCaptureEnabled;
     private final boolean metricsPublic;
     private final JwtService jwtService;
+    private final MfaService mfaService;
     private final TenantSessionValidator tenantSessionValidator;
     private final JsonMapper objectMapper;
 
@@ -58,6 +60,7 @@ public class SecurityConfig {
             @Value("${app.security.metrics-public:false}") boolean metricsPublic,
             Environment environment,
             JwtService jwtService,
+            MfaService mfaService,
             TenantSessionValidator tenantSessionValidator,
             JsonMapper objectMapper) {
         this.allowedOrigins = Arrays.stream(allowedOrigins.split(","))
@@ -70,6 +73,7 @@ public class SecurityConfig {
         this.metricsPublic = metricsPublic;
         this.prodProfile = Arrays.asList(environment.getActiveProfiles()).contains("prod");
         this.jwtService = jwtService;
+        this.mfaService = mfaService;
         this.tenantSessionValidator = tenantSessionValidator;
         this.objectMapper = objectMapper;
     }
@@ -133,7 +137,7 @@ public class SecurityConfig {
                 new JwtAuthenticationFilter(jwtService, tenantSessionValidator, objectMapper),
                 UsernamePasswordAuthenticationFilter.class);
         http.addFilterAfter(
-                new PlatformAuthorizationFilter(objectMapper),
+                new PlatformAuthorizationFilter(objectMapper, jwtService, mfaService),
                 JwtAuthenticationFilter.class);
         if (!prodProfile) {
             http.addFilterAfter(

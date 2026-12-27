@@ -121,6 +121,26 @@ public class JwtService {
             String ownerType) {
     }
 
+    public String issueStepUpToken(UUID userId) {
+        Instant now = Instant.now();
+        return Jwts.builder()
+                .issuer(issuer)
+                .subject(userId.toString())
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plus(5, ChronoUnit.MINUTES)))
+                .claim("purpose", "step_up")
+                .signWith(signingKey)
+                .compact();
+    }
+
+    public UUID parseStepUpToken(String token) {
+        Claims claims = parseAndValidate(token);
+        if (!"step_up".equals(claims.get("purpose", String.class))) {
+            throw new JwtValidationException("Token is not a step-up token", null);
+        }
+        return UUID.fromString(claims.getSubject());
+    }
+
     public Claims parseAndValidate(String token) {
         try {
             return Jwts.parser()

@@ -114,9 +114,14 @@ describe('PlatformTenantsPage status history', () => {
     expect(screen.getByText('Non-payment')).toBeInTheDocument()
   })
 
-  it('has no employee-data export action and confirms offboarding with reason and typed name', async () => {
+  it('has no employee-data export action and confirms offboarding with reason, typed name and step-up', async () => {
     mockTenantsList()
-    vi.mocked(api.post).mockResolvedValue({ data: {} } as AxiosResponse)
+    vi.mocked(api.post).mockImplementation((url: string) => {
+      if (url === '/auth/step-up') {
+        return Promise.resolve({ data: { stepUpToken: 'step-up-token' } } as AxiosResponse)
+      }
+      return Promise.resolve({ data: {} } as AxiosResponse)
+    })
     const actor = userEvent.setup()
     renderPage()
 
@@ -139,18 +144,27 @@ describe('PlatformTenantsPage status history', () => {
     await actor.clear(screen.getByLabelText(/Grace days/))
     await actor.type(screen.getByLabelText(/Grace days/), '45')
     await actor.type(screen.getByLabelText(/Type Acme Pvt Ltd to confirm/i), 'Acme Pvt Ltd')
+    await actor.type(screen.getByLabelText(/step-up/i), '123456')
     await actor.click(screen.getByRole('button', { name: 'Confirm offboarding' }))
 
     await waitFor(() => {
-      expect(api.post).toHaveBeenCalledWith('/platform/tenants/tenant-1/offboard', {
-        reason: 'Contract ended',
-        graceDays: 45,
-      })
+      expect(api.post).toHaveBeenCalledWith('/auth/step-up', { code: '123456' })
+      expect(api.post).toHaveBeenCalledWith(
+        '/platform/tenants/tenant-1/offboard',
+        {
+          reason: 'Contract ended',
+          graceDays: 45,
+        },
+        { headers: { 'X-Step-Up-Token': 'step-up-token' } },
+      )
     })
   })
 
-  it('requires a reason and typed tenant name before suspending', async () => {
+  it('requires a reason, typed tenant name and step-up before suspending', async () => {
     mockTenantsList()
+    vi.mocked(api.post).mockResolvedValue({
+      data: { stepUpToken: 'step-up-token' },
+    } as AxiosResponse)
     vi.mocked(api.patch).mockResolvedValue({ data: {} } as AxiosResponse)
     const actor = userEvent.setup()
     renderPage()
@@ -173,12 +187,22 @@ describe('PlatformTenantsPage status history', () => {
     await actor.clear(screen.getByLabelText(/Type Acme Pvt Ltd to confirm/i))
     await actor.type(screen.getByLabelText(/Type Acme Pvt Ltd to confirm/i), 'Acme Pvt Ltd')
     await actor.click(screen.getByRole('button', { name: 'Confirm suspend' }))
+    expect(await screen.findByText(/fresh authenticator or recovery code/i)).toBeInTheDocument()
+    expect(api.patch).not.toHaveBeenCalled()
+
+    await actor.type(screen.getByLabelText(/step-up/i), '654321')
+    await actor.click(screen.getByRole('button', { name: 'Confirm suspend' }))
 
     await waitFor(() => {
-      expect(api.patch).toHaveBeenCalledWith('/platform/tenants/tenant-1/status', {
-        status: 'SUSPENDED',
-        reason: 'Non-payment',
-      })
+      expect(api.post).toHaveBeenCalledWith('/auth/step-up', { code: '654321' })
+      expect(api.patch).toHaveBeenCalledWith(
+        '/platform/tenants/tenant-1/status',
+        {
+          status: 'SUSPENDED',
+          reason: 'Non-payment',
+        },
+        { headers: { 'X-Step-Up-Token': 'step-up-token' } },
+      )
     })
   })
 

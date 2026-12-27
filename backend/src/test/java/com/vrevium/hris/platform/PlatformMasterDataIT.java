@@ -1,5 +1,6 @@
 package com.vrevium.hris.platform;
 
+import com.vrevium.hris.support.PlatformAuthTestHelper;
 import com.vrevium.hris.audit.Phase9ITSupport;
 import com.vrevium.hris.auth.dto.LoginResponse;
 import org.junit.jupiter.api.Test;
@@ -78,7 +79,7 @@ class PlatformMasterDataIT extends Phase9ITSupport {
         assertThat(updatedAudit).contains("PLATFORM_MASTER_UPDATED");
         assertThat(updatedAudit).contains("changedFields").contains("name");
 
-        ResponseEntity<JsonNode> deactivated = exchange(
+        ResponseEntity<JsonNode> deactivated = platformExchange(
                 HttpMethod.POST, "/api/v1/platform/masters/GENDERS/deactivate",
                 Map.of("id", id), token);
         assertThat(deactivated.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -106,7 +107,7 @@ class PlatformMasterDataIT extends Phase9ITSupport {
         Session tenant = registerAndLogin("master-ref");
         insertTenantEmploymentType(tenant.tenantId(), id, code);
 
-        ResponseEntity<JsonNode> blocked = exchange(
+        ResponseEntity<JsonNode> blocked = platformExchange(
                 HttpMethod.POST, "/api/v1/platform/masters/EMPLOYMENT_TYPES/deactivate",
                 Map.of("id", id), token);
         assertThat(blocked.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
@@ -120,7 +121,7 @@ class PlatformMasterDataIT extends Phase9ITSupport {
         String validCode = "IMP_A_" + suffix;
         String secondCode = "IMP_B_" + suffix;
 
-        ResponseEntity<JsonNode> invalid = exchange(
+        ResponseEntity<JsonNode> invalid = platformExchange(
                 HttpMethod.POST, "/api/v1/platform/masters/EMPLOYMENT_TYPES/import",
                 Map.of("rows", List.of(
                         Map.of("code", validCode, "name", "Valid Row"),
@@ -132,7 +133,7 @@ class PlatformMasterDataIT extends Phase9ITSupport {
         assertThat(invalid.getBody().get("errors").size()).isGreaterThanOrEqualTo(1);
         assertThat(rowsWithCode(validCode)).isZero();
 
-        ResponseEntity<JsonNode> duplicateInFile = exchange(
+        ResponseEntity<JsonNode> duplicateInFile = platformExchange(
                 HttpMethod.POST, "/api/v1/platform/masters/EMPLOYMENT_TYPES/import",
                 Map.of("rows", List.of(
                         Map.of("code", validCode, "name", "First"),
@@ -142,7 +143,7 @@ class PlatformMasterDataIT extends Phase9ITSupport {
         assertThat(duplicateInFile.getBody().get("errors").toString()).contains("Duplicate code");
         assertThat(rowsWithCode(validCode)).isZero();
 
-        ResponseEntity<JsonNode> dryRun = exchange(
+        ResponseEntity<JsonNode> dryRun = platformExchange(
                 HttpMethod.POST, "/api/v1/platform/masters/EMPLOYMENT_TYPES/import",
                 Map.of("dryRun", true, "rows", List.of(
                         Map.of("code", validCode, "name", "Valid Row"),
@@ -153,7 +154,7 @@ class PlatformMasterDataIT extends Phase9ITSupport {
         assertThat(dryRun.getBody().get("inserted").asInt()).isZero();
         assertThat(rowsWithCode(validCode)).isZero();
 
-        ResponseEntity<JsonNode> committed = exchange(
+        ResponseEntity<JsonNode> committed = platformExchange(
                 HttpMethod.POST, "/api/v1/platform/masters/EMPLOYMENT_TYPES/import",
                 Map.of("rows", List.of(
                         Map.of("code", validCode, "name", "Valid Row"),
@@ -175,7 +176,7 @@ class PlatformMasterDataIT extends Phase9ITSupport {
         String token = platformAdminToken();
         registerAndLogin("broadcast-dry");
 
-        ResponseEntity<JsonNode> dryRun = exchange(
+        ResponseEntity<JsonNode> dryRun = platformExchange(
                 HttpMethod.POST, "/api/v1/platform/masters/EMPLOYMENT_TYPES/broadcast?dryRun=true",
                 null, token);
         assertThat(dryRun.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -184,7 +185,7 @@ class PlatformMasterDataIT extends Phase9ITSupport {
         assertThat(dryRun.getBody().get("tenantsScanned").asLong()).isGreaterThanOrEqualTo(1);
         assertThat(dryRun.getBody().get("platformMasterRows").asInt()).isGreaterThanOrEqualTo(1);
 
-        ResponseEntity<JsonNode> real = exchange(
+        ResponseEntity<JsonNode> real = platformExchange(
                 HttpMethod.POST, "/api/v1/platform/masters/LEAVE_TYPES/broadcast?dryRun=false",
                 null, token);
         assertThat(real.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -227,16 +228,7 @@ class PlatformMasterDataIT extends Phase9ITSupport {
         return count == null ? 0 : count;
     }
 
-    private String platformAdminToken() {
-        ResponseEntity<LoginResponse> login = restTemplate.exchange(
-                "/api/v1/auth/login",
-                HttpMethod.POST,
-                new HttpEntity<>(
-                        Map.of("email", "platform.admin@vrevium.local",
-                                "password", platformAdminPassword),
-                        jsonHeaders(null)),
-                LoginResponse.class);
-        assertThat(login.getStatusCode()).isEqualTo(HttpStatus.OK);
-        return login.getBody().accessToken();
+    protected String platformAdminToken() {
+        return PlatformAuthTestHelper.platformAdminToken(restTemplate, platformAdminPassword);
     }
 }

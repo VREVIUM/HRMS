@@ -20,6 +20,9 @@ export interface AuditEventFilters {
   action?: string
   entityType?: string
   entityId?: string
+  actorUserId?: string
+  tenantId?: string
+  q?: string
   from?: string
   to?: string
   page: number

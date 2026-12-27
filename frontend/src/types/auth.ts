@@ -21,6 +21,7 @@ export interface LoginResponse {
   roles: string[]
   mfaRequired?: boolean
   mfaChallengeToken?: string | null
+  mfaEnrollmentRequired?: boolean
 }
 
 export interface MfaChallenge {
@@ -35,6 +36,11 @@ export interface PlatformTenantSummary {
   businessEmail: string
   status: number
   createdAt: string
+  planCode?: string | null
+  planStatus?: string | null
+  trialEndsAt?: string | null
+  trialDaysRemaining?: number
+  onboardingStatus?: string | null
 }
 
 export interface PageResponse<T> {

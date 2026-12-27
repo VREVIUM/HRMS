@@ -1,5 +1,6 @@
 package com.vrevium.hris.platform.controller;
 
+import com.vrevium.hris.security.PlatformRoles;
 import com.vrevium.hris.platform.service.PlatformMasterGovernanceService;
 import com.vrevium.hris.security.AuthenticatedUser;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -16,7 +17,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/platform/masters")
-@PreAuthorize("hasRole('PLATFORM_ADMIN')")
+@PreAuthorize(PlatformRoles.HAS_ANY_PLATFORM_ROLE)
 public class PlatformMasterGovernanceController {
 
     private final PlatformMasterGovernanceService governanceService;

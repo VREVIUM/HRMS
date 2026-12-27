@@ -3732,10 +3732,79 @@ shared export helper and audits `AUDIT_EXPORTED`. UI routes:
   user of the same tenant. Runs render the report, enqueue `notif_outbox` rows
   and audit `REPORT_SCHEDULE_RUN`; the hourly `REPORT_SCHEDULE_RUN` job runs
   due schedules.
-- Migration head V127: V120 adds notification preferences and future audit
+- Migration history: V120 adds notification preferences and future audit
   actions; V121 adds `uq_iam_roles_tenant_code`; V122 extends `sys_files`
   `owner_type` with `ORG_LOGO`; V123 adds `EMPLOYEE_PHOTO`; V124 adds
   `org_work_locations.ip_allowlist`; V125 adds optional holidays; V126 adds
   `COMP_OFF_ADJUSTED`; V127 adds `sys_report_schedules`, `REPORT_SCHEDULE_RUN`
   and report schedule audit actions.
 
+
+
+### Platform operator security contract (PADM-002 to PADM-005)
+
+- Platform login (`POST /api/v1/auth/login`) returns either a normal MFA
+  challenge (`mfaRequired=true`) or, for an operator without confirmed MFA, a
+  pending token with `mfaEnrollmentRequired=true` and
+  `roles=["PLATFORM_MFA_PENDING"]`; no refresh cookie is set in the pending
+  case. Enrolling requires `POST /api/v1/auth/mfa/enroll` then
+  `POST /api/v1/auth/mfa/verify` with the pending bearer token.
+- Completed platform login (`POST /api/v1/auth/mfa/challenge`) sets the
+  rotating `refresh_token` HttpOnly SameSite=Strict cookie and returns
+  role claims (`PLATFORM_ADMIN` + `PLATFORM_OWNER` for Owner, or
+  `PLATFORM_<ROLE>` for the other roles).
+- `POST /api/v1/auth/refresh`, `/logout`, `/change-password`,
+  `/sessions`, `/sessions/{id}` and `/sessions/revoke-all` support both tenant
+  users and platform operators. Platform session rotation and reuse detection
+  use `vrmhr_sys.sys_platform_refresh_tokens`; reuse audits
+  `AUTH_REFRESH_REUSED`.
+- `POST /api/v1/auth/step-up` accepts `{code}` (TOTP or recovery code) and
+  returns `{stepUpToken, expiresInSeconds}`. Platform mutations listed in the
+  audit report §5.3 require header `X-Step-Up-Token`. Step-up success/failure
+  audit `AUTH_STEP_UP_SUCCESS` / `AUTH_STEP_UP_FAILED`.
+- Owner-only operator API under `/api/v1/platform/operator-users`:
+  list, create (`201`), patch role/display name, disable, enable,
+  reset-password, reset-mfa and unlock (`204` for actions). Errors:
+  `409 LAST_OWNER`, `409 OPERATOR_EMAIL_EXISTS`, `400 SELF_DISABLE_NOT_ALLOWED`,
+  `400 SELF_RESET_NOT_ALLOWED`, `404 OPERATOR_NOT_FOUND`.
+- The platform authorization filter returns `403 MFA_REQUIRED` for pending or
+  MFA-disabled operators, `403 FORBIDDEN` for a role outside the §5.3 matrix
+  and `403 STEP_UP_REQUIRED` / `403 INVALID_STEP_UP_TOKEN` for missing or bad
+  step-up confirmation.
+- Migration V131: `sys_platform_users.role`, `sys_platform_refresh_tokens`
+  and new audit actions (`AUTH_STEP_UP_SUCCESS`, `AUTH_STEP_UP_FAILED`,
+  `AUTH_REFRESH_REUSED`, `PLATFORM_OPERATOR_INVITED/UPDATED/DISABLED/ENABLED/
+  PASSWORD_RESET/UNLOCKED`).
+
+- Migration head V132: platform settings seeds, announcements/delivery/contact-log/support-request tables, breach affected-tenant column, and audit actions for settings, announcements, contact log, support requests and compliance clocks.
+
+
+### Platform settings, support, health and compliance APIs (PADM-007, 009, 010, 012, 019, 021, 023)
+
+- `GET/PUT /api/v1/platform/settings` reads/updates allow-listed settings;
+  `PUT` requires Owner + `X-Step-Up-Token`. Returns current values, masked
+  secret status, allow-listed keys and a pending-legal-review notice.
+- `GET /api/v1/platform/tenants` accepts `q`, `status`, `planCode`, `page`
+  and `size`; each row adds `planCode`, `planStatus`, `trialEndsAt`,
+  `trialDaysRemaining` and `onboardingStatus`. `GET /api/v1/platform/tenants/{id}`
+  returns metadata-only tenant 360 (`tenant`, `subscription`, `usage`,
+  `offboarding`).
+- `GET /api/v1/platform/dashboard/billing` returns `byStatus` and `byPlan`
+  separately plus explicit `activeTenantCount` and `suspendedTenantCount`;
+  `GET /api/v1/platform/dashboard` adds trial/past-due counts, trials
+  expiring within 7 days, near-limit features, failed jobs, open incidents,
+  onboarding-incomplete count and an `actionsNeeded` list.
+- `GET /api/v1/platform/audit/events` and `/export` accept `from`, `to`,
+  `action`, `entityType`, `entityId`, `actorUserId`, `tenantId`, `q`.
+- `GET/POST /api/v1/platform/announcements`, `POST /{id}/send`,
+  `GET /api/v1/tenant/announcements`; `GET/POST /api/v1/platform/contact-log`;
+  `GET/POST/PATCH /api/v1/platform/support-requests` and `POST /{id}/notes`;
+  `GET/POST /api/v1/tenant/support-requests`. All carry the personal-data
+  warning.
+- `GET /api/v1/platform/health` and `/operations` return metadata-only
+  component, scheduler, mail outbox, failed-job and incident health.
+- `PUT /api/v1/platform/privacy/retention` remains the retention-floor API;
+  `GET/POST /api/v1/platform/features` and `/features/{id}` remain the
+  feature catalog API; `POST /api/v1/platform/masters/{master}/broadcast`
+  supports `dryRun=true` preview and returns scanned/updated/inserted/failure
+  results.

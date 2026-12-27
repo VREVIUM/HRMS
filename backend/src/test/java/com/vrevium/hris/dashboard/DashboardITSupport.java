@@ -3,12 +3,15 @@ package com.vrevium.hris.dashboard;
 import tools.jackson.databind.JsonNode;
 import com.vrevium.hris.auth.dto.LoginResponse;
 import com.vrevium.hris.lev.LeaveITSupport;
+import com.vrevium.hris.security.PlatformRoles;
+import com.vrevium.hris.support.PlatformAuthTestHelper;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -103,20 +106,27 @@ public abstract class DashboardITSupport extends LeaveITSupport {
         return response.getBody();
     }
 
+    protected String platformAdminToken() {
+        return PlatformAuthTestHelper.platformAdminToken(restTemplate, platformAdminPassword);
+    }
+
+    protected String platformStepUpToken() {
+        return PlatformAuthTestHelper.stepUpToken(restTemplate, platformAdminPassword);
+    }
+
+    protected ResponseEntity<JsonNode> platformExchange(
+            HttpMethod method, String path, Object body, String token) {
+        HttpHeaders headers = jsonHeaders(token);
+        if (PlatformRoles.stepUpRequired(method.name(), path)) {
+            headers.set("X-Step-Up-Token", platformStepUpToken());
+        }
+        return restTemplate.exchange(path, method, new HttpEntity<>(body, headers), JsonNode.class);
+    }
+
     protected Session platformSession() {
-        ResponseEntity<LoginResponse> response = restTemplate.exchange(
-                "/api/v1/auth/login",
-                HttpMethod.POST,
-                new HttpEntity<>(
-                        Map.of(
-                                "email", "platform.admin@vrevium.local",
-                                "password", platformAdminPassword),
-                        jsonHeaders(null)),
-                LoginResponse.class);
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         return new Session(
-                response.getBody().accessToken(),
-                response.getBody().tenantId(),
+                platformAdminToken(),
+                null,
                 "platform.admin@vrevium.local",
                 null,
                 null);

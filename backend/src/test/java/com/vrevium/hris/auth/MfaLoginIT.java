@@ -201,11 +201,23 @@ class MfaLoginIT extends Phase9ITSupport {
 
     @Test
     void platformAdminCanEnrolAndCompleteChallenge() {
+        // PADM-005: MFA is mandatory. The first password login only issues a
+        // pending token for enrolment and no platform session or refresh cookie.
         ResponseEntity<JsonNode> firstLogin =
                 loginJson("platform.admin@vrevium.local", platformAdminPassword);
         assertThat(firstLogin.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(firstLogin.getBody().get("mfaRequired").asBoolean()).isFalse();
+        assertThat(firstLogin.getBody().get("mfaEnrollmentRequired").asBoolean()).isTrue();
+        assertThat(firstLogin.getBody().get("roles").toString())
+                .contains("PLATFORM_MFA_PENDING");
+        assertThat(firstLogin.getHeaders().get(HttpHeaders.SET_COOKIE)).isNull();
         String platformToken = firstLogin.getBody().get("accessToken").asString();
+
+        // The pending token cannot read platform data before MFA enrolment.
+        ResponseEntity<JsonNode> blocked = exchange(
+                HttpMethod.GET, "/api/v1/platform/tenants?size=1", null, platformToken);
+        assertThat(blocked.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(blocked.getBody().get("code").asString()).isEqualTo("MFA_REQUIRED");
 
         ResponseEntity<JsonNode> enrolled = exchange(
                 HttpMethod.POST, "/api/v1/auth/mfa/enroll", null, platformToken);
@@ -216,7 +228,7 @@ class MfaLoginIT extends Phase9ITSupport {
         ResponseEntity<JsonNode> verified = exchange(
                 HttpMethod.POST,
                 "/api/v1/auth/mfa/verify",
-                Map.of("code", codeForStep(secret, 0)),
+                Map.of("code", codeForStep(secret, -1)),
                 platformToken);
         assertThat(verified.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(verified.getBody().get("recoveryCodes")).hasSize(8);
@@ -228,12 +240,15 @@ class MfaLoginIT extends Phase9ITSupport {
 
         ResponseEntity<JsonNode> completed = challenge(
                 challengedLogin.getBody().get("mfaChallengeToken").asString(),
-                codeForStep(secret, 1));
+                codeForStep(secret, 0));
         assertThat(completed.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(completed.getBody().get("accessToken").asString()).isNotBlank();
-        assertThat(completed.getBody().get("roles").get(0).asString())
-                .isEqualTo("PLATFORM_ADMIN");
+        assertThat(completed.getBody().get("roles").toString())
+                .contains("PLATFORM_ADMIN")
+                .contains("PLATFORM_OWNER");
         assertThat(completed.getBody().get("tenantId").isNull()).isTrue();
+        assertThat(completed.getBody().get("mfaEnrollmentRequired").asBoolean()).isFalse();
+        assertThat(completed.getHeaders().get(HttpHeaders.SET_COOKIE)).isNotNull();
     }
 
     private Enrolled enrolAndVerify(Session session) {

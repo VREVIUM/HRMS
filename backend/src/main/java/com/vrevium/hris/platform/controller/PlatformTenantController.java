@@ -1,5 +1,6 @@
 package com.vrevium.hris.platform.controller;
 
+import com.vrevium.hris.security.PlatformRoles;
 import com.vrevium.hris.common.dto.PageResponse;
 import com.vrevium.hris.platform.dto.OffboardingDtos.OffboardRequest;
 import com.vrevium.hris.platform.dto.OffboardingDtos.TenantOffboardingResponse;
@@ -8,6 +9,9 @@ import com.vrevium.hris.platform.dto.TenantStatusHistoryResponse;
 import com.vrevium.hris.platform.dto.TenantStatusUpdateRequest;
 import com.vrevium.hris.platform.service.PlatformOffboardingService;
 import com.vrevium.hris.platform.service.PlatformTenantService;
+import com.vrevium.hris.platform.service.PlatformSubscriptionService;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import com.vrevium.hris.security.AuthenticatedUser;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.PageRequest;
@@ -35,29 +39,46 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/platform/tenants")
-@PreAuthorize("hasRole('PLATFORM_ADMIN')")
+@PreAuthorize(PlatformRoles.HAS_ANY_PLATFORM_ROLE)
 public class PlatformTenantController {
 
     private static final int MAX_PAGE_SIZE = 100;
 
     private final PlatformTenantService platformTenantService;
     private final PlatformOffboardingService offboardingService;
+    private final PlatformSubscriptionService subscriptionService;
 
     public PlatformTenantController(
             PlatformTenantService platformTenantService,
-            PlatformOffboardingService offboardingService) {
+            PlatformOffboardingService offboardingService,
+            PlatformSubscriptionService subscriptionService) {
         this.platformTenantService = platformTenantService;
         this.offboardingService = offboardingService;
+        this.subscriptionService = subscriptionService;
     }
 
     @GetMapping
     public PageResponse<PlatformTenantSummary> listTenants(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) Short status,
+            @RequestParam(required = false) String planCode) {
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         return PageResponse.from(platformTenantService.listTenants(
-                PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.ASC, "createdAt"))));
+                PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.ASC, "createdAt")),
+                q, status, planCode));
+    }
+
+    @GetMapping("/{tenantId}")
+    public Map<String, Object> tenant360(@PathVariable UUID tenantId) {
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("tenant", platformTenantService.getTenant(tenantId));
+        response.put("subscription", subscriptionService.getTenantSubscription(tenantId));
+        response.put("usage", subscriptionService.getTenantUsage(tenantId));
+        response.put("offboarding", offboardingService.listOffboarding(tenantId));
+        return response;
     }
 
     @GetMapping("/{tenantId}/status-history")

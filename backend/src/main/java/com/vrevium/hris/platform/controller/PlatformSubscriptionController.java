@@ -1,5 +1,6 @@
 package com.vrevium.hris.platform.controller;
 
+import com.vrevium.hris.security.PlatformRoles;
 import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.AssignSubscriptionRequest;
 import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.FeatureRequest;
 import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.FeatureResponse;
@@ -34,7 +35,7 @@ import java.util.UUID;
  */
 @RestController
 @RequestMapping("/api/v1/platform")
-@PreAuthorize("hasRole('PLATFORM_ADMIN')")
+@PreAuthorize(PlatformRoles.HAS_ANY_PLATFORM_ROLE)
 public class PlatformSubscriptionController {
 
     private final PlatformSubscriptionService subscriptionService;

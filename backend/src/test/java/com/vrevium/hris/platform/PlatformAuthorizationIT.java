@@ -1,5 +1,6 @@
 package com.vrevium.hris.platform;
 
+import com.vrevium.hris.support.PlatformAuthTestHelper;
 import com.vrevium.hris.audit.Phase9ITSupport;
 import com.vrevium.hris.auth.dto.LoginResponse;
 import org.junit.jupiter.api.Test;
@@ -93,16 +94,7 @@ class PlatformAuthorizationIT extends Phase9ITSupport {
                 platformToken).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
-    private String platformAdminToken() {
-        ResponseEntity<LoginResponse> login = restTemplate.exchange(
-                "/api/v1/auth/login",
-                HttpMethod.POST,
-                new HttpEntity<>(
-                        Map.of("email", "platform.admin@vrevium.local",
-                                "password", platformAdminPassword),
-                        jsonHeaders(null)),
-                LoginResponse.class);
-        assertThat(login.getStatusCode()).isEqualTo(HttpStatus.OK);
-        return login.getBody().accessToken();
+    protected String platformAdminToken() {
+        return PlatformAuthTestHelper.platformAdminToken(restTemplate, platformAdminPassword);
     }
 }

@@ -1,3 +1,4 @@
+import { PLATFORM_ROLES } from '../auth/platformRoles'
 import {
   Suspense,
   useEffect,
@@ -629,63 +630,98 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         name: 'Tenants',
         href: '/dashboard/platform/tenants',
         end: false,
-        roles: ['PLATFORM_ADMIN'],
+        roles: PLATFORM_ROLES,
         icon: Building2,
+      },
+      {
+        name: 'Billing Overview',
+        href: '/dashboard/platform/billing',
+        end: false,
+        roles: PLATFORM_ROLES,
+        icon: BarChart3,
+      },
+      {
+        name: 'Platform Settings',
+        href: '/dashboard/platform/settings',
+        end: false,
+        roles: PLATFORM_ROLES,
+        icon: Settings,
+      },
+      {
+        name: 'Feature Catalog',
+        href: '/dashboard/platform/features',
+        end: false,
+        roles: PLATFORM_ROLES,
+        icon: FileText,
+      },
+      {
+        name: 'Privacy & Retention',
+        href: '/dashboard/platform/compliance',
+        end: false,
+        roles: PLATFORM_ROLES,
+        icon: ShieldCheck,
+      },
+      {
+        name: 'Support & Announcements',
+        href: '/dashboard/platform/support',
+        end: false,
+        roles: PLATFORM_ROLES,
+        icon: Bell,
       },
       {
         name: 'Global Masters',
         href: '/dashboard/platform/masters',
         end: false,
-        roles: ['PLATFORM_ADMIN'],
+        roles: PLATFORM_ROLES,
         icon: Globe,
       },
       {
         name: 'Subscription Plans',
         href: '/dashboard/platform/plans',
         end: false,
-        roles: ['PLATFORM_ADMIN'],
+        roles: PLATFORM_ROLES,
         icon: Wallet,
       },
       {
         name: 'Notification Templates',
         href: '/dashboard/platform/notifications',
         end: false,
-        roles: ['PLATFORM_ADMIN'],
+        roles: PLATFORM_ROLES,
         icon: Bell,
       },
       {
         name: 'Workflow Templates',
         href: '/dashboard/platform/workflows',
         end: false,
-        roles: ['PLATFORM_ADMIN'],
+        roles: PLATFORM_ROLES,
         icon: GitBranch,
       },
       {
         name: 'Breach Register',
         href: '/dashboard/platform/breach-incidents',
         end: false,
-        roles: ['PLATFORM_ADMIN'],
+        roles: PLATFORM_ROLES,
         icon: Siren,
       },
       {
         name: 'Platform Audit',
         href: '/dashboard/platform/audit',
         end: false,
-        roles: ['PLATFORM_ADMIN'],
+        roles: PLATFORM_ROLES,
         icon: ScrollText,
       },
       {
         name: 'System Health',
-        href: '/dashboard/health',
+        href: '/dashboard/platform/health',
         end: false,
-        roles: ['PLATFORM_ADMIN'],
+        roles: PLATFORM_ROLES,
         icon: HeartPulse,
       },
       {
         name: 'Platform Security',
-        href: '/dashboard/settings/security',
+        href: '/dashboard/platform/security',
         end: false,
-        roles: ['PLATFORM_ADMIN'],
+        roles: PLATFORM_ROLES,
         icon: ShieldCheck,
       },
     ],
@@ -740,8 +776,11 @@ function formatSidebarDateTime(value: Date): { date: string; time: string } {
   return { date: day ?? '', time: time ?? '' }
 }
 
-function groupKeyForPath(pathname: string): string | null {
-  const group = NAVIGATION_GROUPS.find((candidate) =>
+function groupKeyForPath(
+  pathname: string,
+  groups: typeof NAVIGATION_GROUPS = NAVIGATION_GROUPS,
+): string | null {
+  const group = groups.find((candidate) =>
     candidate.items.some((item) => isHrefActive(pathname, item.href, item.end)),
   )
   return group?.key ?? null
@@ -1005,9 +1044,11 @@ interface SearchResult {
 function HeaderSearch({
   entries,
   onNavigate,
+  canSearchEmployees = false,
 }: {
   entries: SearchEntry[]
   onNavigate: (href: string) => void
+  canSearchEmployees?: boolean
 }) {
   const [query, setQuery] = useState('')
   const [debounced, setDebounced] = useState('')
@@ -1038,13 +1079,13 @@ function HeaderSearch({
   const globalSearchQuery = useQuery({
     queryKey: ['header-global-search', debounced],
     queryFn: () => fetchGlobalSearch(debounced),
-    enabled: debounced.length >= 2,
+    enabled: canSearchEmployees && debounced.length >= 2,
     staleTime: 30_000,
     retry: false,
   })
 
   const remoteResults: SearchResult[] =
-    trimmed.length >= 2
+    canSearchEmployees && trimmed.length >= 2
       ? (globalSearchQuery.data?.results ?? []).map((item) => ({
           id: `${item.type.toLowerCase()}-${item.id}`,
           name: item.title,
@@ -1136,7 +1177,7 @@ function HeaderSearch({
           showResults && results.length > 0 ? `header-search-result-${activeIndex}` : undefined
         }
         value={query}
-        placeholder="Search employees, modules, actions..."
+        placeholder={canSearchEmployees ? "Search employees, modules, actions..." : "Search modules and actions..."}
         onChange={(event) => {
           setQuery(event.target.value)
           setActiveIndex(0)
@@ -1304,7 +1345,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
   // The active route's group takes precedence; otherwise the last open group
   // stored for this user is restored.
-  const activeGroupKey = groupKeyForPath(location.pathname)
+  const activeGroupKey = groupKeyForPath(location.pathname, visibleGroups)
   const expandedGroup =
     openGroup && openGroup.entryKey === location.key
       ? openGroup.key
@@ -1973,6 +2014,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
             <HeaderSearch
               entries={searchEntries}
+              canSearchEmployees={can('EMPLOYEE_READ')}
               onNavigate={(href) => {
                 setSidebarOpen(false)
                 navigate(href)

@@ -1,5 +1,6 @@
 package com.vrevium.hris.audit.controller;
 
+import com.vrevium.hris.security.PlatformRoles;
 import com.vrevium.hris.audit.dto.AuditEventResponse;
 import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
@@ -154,27 +155,41 @@ public class AuditController {
     }
 
     @GetMapping("/platform/audit/events")
-    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+    @PreAuthorize(PlatformRoles.HAS_ANY_PLATFORM_ROLE)
     public PageResponse<AuditEventResponse> platformEvents(
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(required = false) String action,
+            @RequestParam(required = false) String entityType,
+            @RequestParam(required = false) UUID entityId,
+            @RequestParam(required = false) UUID actorUserId,
+            @RequestParam(required = false) UUID tenantId,
+            @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return auditService.platformEvents(from, to, pageable(page, size));
+        return auditService.platformEvents(from, to, action, entityType,
+                entityId, actorUserId, tenantId, q, pageable(page, size));
     }
 
     @GetMapping("/platform/audit/events/export")
-    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+    @PreAuthorize(PlatformRoles.HAS_ANY_PLATFORM_ROLE)
     public ResponseEntity<byte[]> exportPlatformEvents(
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+            @RequestParam(required = false) String action,
+            @RequestParam(required = false) String entityType,
+            @RequestParam(required = false) UUID entityId,
+            @RequestParam(required = false) UUID actorUserId,
+            @RequestParam(required = false) UUID tenantId,
+            @RequestParam(required = false) String q,
             @AuthenticationPrincipal AuthenticatedUser principal) {
         List<AuditEventResponse> events = auditService.platformEvents(
-                from, to, PageRequest.of(0, EXPORT_ROW_CAP,
+                from, to, action, entityType, entityId, actorUserId, tenantId, q,
+                PageRequest.of(0, EXPORT_ROW_CAP,
                         Sort.by(Sort.Direction.DESC, "occurredAt"))).content();
         List<String> headers = List.of(
                 "auditId", "occurredAt", "actorType", "actorUserId", "actorName",
@@ -205,6 +220,15 @@ public class AuditController {
         }
         if (to != null) {
             metadata.put("to", to.toString());
+        }
+        if (action != null && !action.isBlank()) {
+            metadata.put("action", action.trim());
+        }
+        if (entityType != null && !entityType.isBlank()) {
+            metadata.put("entityType", entityType.trim());
+        }
+        if (q != null && !q.isBlank()) {
+            metadata.put("q", q.trim());
         }
         auditService.recordPlatformEvent(principal.userId(), "AUDIT_EXPORTED",
                 "AUDIT_EVENT", null, metadata);

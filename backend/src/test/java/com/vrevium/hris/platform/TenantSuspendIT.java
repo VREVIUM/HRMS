@@ -1,5 +1,6 @@
 package com.vrevium.hris.platform;
 
+import com.vrevium.hris.support.PlatformAuthTestHelper;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import com.vrevium.hris.auth.dto.LoginResponse;
@@ -68,8 +69,8 @@ class TenantSuspendIT extends AbstractPostgresIT {
         assertThat(getMe(tokenA).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(getMe(tokenB).getStatusCode()).isEqualTo(HttpStatus.OK);
 
-        String platformToken = login("platform.admin@vrevium.local", platformAdminPassword)
-                .getBody().accessToken();
+        String platformToken = PlatformAuthTestHelper.platformAdminToken(
+                restTemplate, platformAdminPassword);
         assertThat(updateTenantStatus(tenantA.tenantId(), "SUSPENDED", platformToken).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
 
@@ -94,13 +95,16 @@ class TenantSuspendIT extends AbstractPostgresIT {
     @Test
     void statusChangeRequiresReasonAndSameStatusIsIdempotent() {
         Registered tenant = register("status-idem");
-        String platformToken = login("platform.admin@vrevium.local", platformAdminPassword)
-                .getBody().accessToken();
+        String platformToken = PlatformAuthTestHelper.platformAdminToken(
+                restTemplate, platformAdminPassword);
 
+        HttpHeaders stepUpHeaders = headers(platformToken);
+        stepUpHeaders.set("X-Step-Up-Token",
+                PlatformAuthTestHelper.stepUpToken(restTemplate, platformAdminPassword));
         ResponseEntity<Map<String, Object>> missingReason = restTemplate.exchange(
                 "/api/v1/platform/tenants/" + tenant.tenantId() + "/status",
                 HttpMethod.PATCH,
-                new HttpEntity<>(Map.of("status", "SUSPENDED"), headers(platformToken)),
+                new HttpEntity<>(Map.of("status", "SUSPENDED"), stepUpHeaders),
                 new ParameterizedTypeReference<>() {
                 });
         assertThat(missingReason.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
@@ -191,11 +195,14 @@ class TenantSuspendIT extends AbstractPostgresIT {
 
     private ResponseEntity<Map<String, Object>> updateTenantStatus(
             UUID tenantId, String status, String accessToken) {
+        HttpHeaders requestHeaders = headers(accessToken);
+        requestHeaders.set("X-Step-Up-Token",
+                PlatformAuthTestHelper.stepUpToken(restTemplate, platformAdminPassword));
         return restTemplate.exchange(
                 "/api/v1/platform/tenants/" + tenantId + "/status",
                 HttpMethod.PATCH,
                 new HttpEntity<>(Map.of("status", status,
-                        "reason", "Lifecycle test reason"), headers(accessToken)),
+                        "reason", "Lifecycle test reason"), requestHeaders),
                 new ParameterizedTypeReference<>() {
                 });
     }

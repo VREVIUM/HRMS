@@ -5,11 +5,12 @@ import { DashboardLayout } from '../layouts/DashboardLayout'
 import { ProtectedRoute } from '../auth/ProtectedRoute'
 import {
   RequireAnyPermission,
+  RequireAnyRole,
   RequirePermission,
-  RequireRole,
   RequireSecurityAccess,
   RequireTenantUser,
 } from '../components/RequirePermission'
+import { PLATFORM_ROLES } from '../auth/platformRoles'
 import { ForgotPasswordPage } from '../modules/auth/ForgotPasswordPage'
 import { LoginPage } from '../modules/auth/LoginPage'
 import { OnboardingPage } from '../modules/auth/OnboardingPage'
@@ -41,6 +42,30 @@ const PlatformTenantsPage = lazyPage(
 const GlobalMastersPage = lazyPage(
   () => import('../modules/platform/GlobalMastersPage'),
   'GlobalMastersPage',
+)
+const PlatformTenantDetailPage = lazyPage(
+  () => import('../modules/platform/PlatformTenantDetailPage'),
+  'PlatformTenantDetailPage',
+)
+const PlatformSettingsPage = lazyPage(
+  () => import('../modules/platform/PlatformSettingsPage'),
+  'PlatformSettingsPage',
+)
+const PlatformBillingPage = lazyPage(
+  () => import('../modules/platform/PlatformBillingPage'),
+  'PlatformBillingPage',
+)
+const PlatformFeaturesPage = lazyPage(
+  () => import('../modules/platform/PlatformFeaturesPage'),
+  'PlatformFeaturesPage',
+)
+const PlatformCompliancePage = lazyPage(
+  () => import('../modules/platform/PlatformCompliancePage'),
+  'PlatformCompliancePage',
+)
+const PlatformSupportPage = lazyPage(
+  () => import('../modules/platform/PlatformSupportPage'),
+  'PlatformSupportPage',
 )
 const SubscriptionPlansPage = lazyPage(
   () => import('../modules/platform/SubscriptionPlansPage'),
@@ -289,50 +314,110 @@ export const routes = [
           },
           {
             path: 'health',
+            element: <Navigate to="/dashboard/platform/health" replace />,
+          },
+          {
+            path: 'platform/health',
             element: (
-              <RequireRole role="PLATFORM_ADMIN">
+              <RequireAnyRole roles={PLATFORM_ROLES}>
                 <HealthPage />
-              </RequireRole>
+              </RequireAnyRole>
+            ),
+          },
+          {
+            path: 'platform/security',
+            element: (
+              <RequireAnyRole roles={PLATFORM_ROLES}>
+                <SecuritySettingsPage />
+              </RequireAnyRole>
             ),
           },
           {
             path: 'platform/tenants',
             element: (
-              <RequireRole role="PLATFORM_ADMIN">
+              <RequireAnyRole roles={PLATFORM_ROLES}>
                 <PlatformTenantsPage />
-              </RequireRole>
+              </RequireAnyRole>
+            ),
+          },
+          {
+            path: 'platform/tenants/:tenantId',
+            element: (
+              <RequireAnyRole roles={PLATFORM_ROLES}>
+                <PlatformTenantDetailPage />
+              </RequireAnyRole>
+            ),
+          },
+          {
+            path: 'platform/settings',
+            element: (
+              <RequireAnyRole roles={PLATFORM_ROLES}>
+                <PlatformSettingsPage />
+              </RequireAnyRole>
+            ),
+          },
+          {
+            path: 'platform/billing',
+            element: (
+              <RequireAnyRole roles={PLATFORM_ROLES}>
+                <PlatformBillingPage />
+              </RequireAnyRole>
+            ),
+          },
+          {
+            path: 'platform/features',
+            element: (
+              <RequireAnyRole roles={PLATFORM_ROLES}>
+                <PlatformFeaturesPage />
+              </RequireAnyRole>
+            ),
+          },
+          {
+            path: 'platform/compliance',
+            element: (
+              <RequireAnyRole roles={PLATFORM_ROLES}>
+                <PlatformCompliancePage />
+              </RequireAnyRole>
+            ),
+          },
+          {
+            path: 'platform/support',
+            element: (
+              <RequireAnyRole roles={PLATFORM_ROLES}>
+                <PlatformSupportPage />
+              </RequireAnyRole>
             ),
           },
           {
             path: 'platform/masters',
             element: (
-              <RequireRole role="PLATFORM_ADMIN">
+              <RequireAnyRole roles={PLATFORM_ROLES}>
                 <GlobalMastersPage />
-              </RequireRole>
+              </RequireAnyRole>
             ),
           },
           {
             path: 'platform/plans',
             element: (
-              <RequireRole role="PLATFORM_ADMIN">
+              <RequireAnyRole roles={PLATFORM_ROLES}>
                 <SubscriptionPlansPage />
-              </RequireRole>
+              </RequireAnyRole>
             ),
           },
           {
             path: 'platform/notifications',
             element: (
-              <RequireRole role="PLATFORM_ADMIN">
+              <RequireAnyRole roles={PLATFORM_ROLES}>
                 <NotificationTemplatesPage />
-              </RequireRole>
+              </RequireAnyRole>
             ),
           },
           {
             path: 'platform/workflows',
             element: (
-              <RequireRole role="PLATFORM_ADMIN">
+              <RequireAnyRole roles={PLATFORM_ROLES}>
                 <WorkflowTemplatesPage />
-              </RequireRole>
+              </RequireAnyRole>
             ),
           },
           {
@@ -439,17 +524,17 @@ export const routes = [
           {
             path: 'platform/breach-incidents',
             element: (
-              <RequireRole role="PLATFORM_ADMIN">
+              <RequireAnyRole roles={PLATFORM_ROLES}>
                 <PlatformBreachRegisterPage />
-              </RequireRole>
+              </RequireAnyRole>
             ),
           },
           {
             path: 'platform/audit',
             element: (
-              <RequireRole role="PLATFORM_ADMIN">
+              <RequireAnyRole roles={PLATFORM_ROLES}>
                 <PlatformAuditPage />
-              </RequireRole>
+              </RequireAnyRole>
             ),
           },
           {

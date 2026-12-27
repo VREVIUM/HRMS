@@ -268,7 +268,12 @@ export async function exportTenantData(): Promise<Blob> {
 export async function offboardTenant(
   tenantId: string,
   reason: string,
-  graceDays = 30
+  graceDays = 30,
+  stepUpToken?: string
 ): Promise<void> {
-  await api.post(`/platform/tenants/${tenantId}/offboard`, { reason, graceDays })
+  await api.post(
+    `/platform/tenants/${tenantId}/offboard`,
+    { reason, graceDays },
+    stepUpToken ? { headers: { 'X-Step-Up-Token': stepUpToken } } : undefined
+  )
 }

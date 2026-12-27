@@ -46,7 +46,7 @@ and common incidents.
 ## Scheduled jobs
 
 Twelve tenant job types exist (constraint `ck_sys_job_runs_job_name`, latest
-updated by V127; V116–V126 add no job):
+updated by V132; V116–V126 add no job):
 
 | Job | Default cron (tenant-local) | Purpose |
 |-----|-----------------------------|---------|
@@ -243,7 +243,7 @@ only after a drill passes.
 This transcript was produced locally against PostgreSQL 17.12 in Docker
 (`postgres:17`, host port `55432`). The application ran with its normal
 default profile, so Flyway applied the then-current 30 migrations before any
-data was written (the current head is V127; rerun this drill on the current
+data was written (the current head is V132; rerun this drill on the current
 schema before enabling the scheduler).
 
 | Step | Command / check | Result |
@@ -320,7 +320,7 @@ needed.
 ## Migration reversal
 
 Flyway Community is forward-only: there are no `U*` undo scripts, and an
-applied migration is never edited (current chain V1–V127). The policy is **expand/contract**
+applied migration is never edited (current chain V1–V132). The policy is **expand/contract**
 with a compensating migration, not a rollback.
 
 1. **Expand** — ship additive DDL only: new tables, new nullable columns, new
@@ -718,3 +718,89 @@ Technical controls and this runbook are implemented. Owner/DPO/legal review
 and sign-off remain required before production reliance; record the signed
 version, reviewer names, date and any changes to the contact table or
 statutory timelines.
+
+
+### Platform operator security (PADM-002 to PADM-005)
+
+- **Named roles:** `OWNER`, `BILLING`, `COMPLIANCE`, `SUPPORT` (read-only)
+  and `AUDITOR`. The seeded platform account is `OWNER`. The server enforces
+  the role-by-endpoint matrix from the platform audit report §5.3 in
+  `PlatformAuthorizationFilter`; UI hiding is only a convenience.
+- **Mandatory MFA:** a platform operator with a correct password but no
+  confirmed TOTP factor receives only a pending token that can call
+  `/api/v1/auth/mfa/*`. Platform APIs return `403 MFA_REQUIRED` until
+  enrollment is confirmed and the operator signs in again. Disabling MFA for a
+  platform account requires a fresh TOTP/recovery code plus a step-up token
+  and revokes platform refresh sessions.
+- **Sessions:** platform login and MFA challenge set an `HttpOnly`,
+  `SameSite=Strict` `refresh_token` cookie scoped to `/api/v1/auth` (Secure in
+  production). `POST /api/v1/auth/refresh` rotates it. Replaying a rotated,
+  revoked or logged-out token revokes every platform session for that operator
+  and audits `AUTH_REFRESH_REUSED`. Operators can list and revoke sessions at
+  `/api/v1/auth/sessions`.
+- **Step-up:** destructive actions (tenant suspend/activate/offboard,
+  offboarding archive/purge, subscription assign/change, global master
+  write/broadcast/deactivate/import, operator-user mutations) require an
+  `X-Step-Up-Token` header issued by `POST /api/v1/auth/step-up` after a fresh
+  TOTP or recovery code. Tokens expire after 5 minutes.
+- **Password bootstrap:** `APP_PLATFORM_ADMIN_PASSWORD` and
+  `APP_PLATFORM_ADMIN_EMAIL` initialize the seeded account only while the
+  migration placeholder is present. After an in-app password change,
+  restarts ignore the environment password. For an explicit emergency reset,
+  set `APP_PLATFORM_ADMIN_FORCE_SYNC=true` for one restart, then remove it;
+  record the action in the owner change log. Self-service password change
+  (`POST /api/v1/auth/change-password`) requires the current password, revokes
+  all platform refresh sessions, issues one fresh session, audits
+  `AUTH_PASSWORD_CHANGED` and sends a best-effort notice.
+- **Break-glass recovery:** if the only Owner loses their authenticator or is
+  locked out, a second Owner signs in and calls
+  `POST /api/v1/platform/operator-users/{id}/reset-mfa` (or `unlock` /
+  `reset-password`) with step-up. The affected operator is signed out and must
+  enroll MFA again at next login. If no second Owner can sign in, the
+  environment force-sync flag above is the documented emergency path; it is
+  not enabled by default and is never a normal rotation method.
+- **Operator management:** `GET/POST /api/v1/platform/operator-users`,
+  `PATCH /{id}` (role/display name), and `POST /{id}/disable|enable|reset-password|reset-mfa|unlock`.
+  The last active Owner cannot be demoted or disabled; an operator cannot
+  disable or reset their own account through these endpoints.
+- **Migration:** V131 adds `sys_platform_users.role`, the
+  `sys_platform_refresh_tokens` table and the new audit actions while keeping
+  every V129 audit action.
+
+
+### Platform settings, support tools and compliance clocks (PADM-007, 018, 023)
+
+- **Platform settings:** `GET/PUT /api/v1/platform/settings` reads and updates
+  allow-listed keys in `vrmhr_sys.sys_app_settings`. Owner role plus step-up
+  is required to write. Writes audit `PLATFORM_SETTINGS_UPDATED` with before
+  and after values. SMTP and JWT secrets stay environment-only and are
+  returned only as `CONFIGURED` / `NOT_CONFIGURED`. `registration.open=false`
+  rejects new tenant self-registration with `403 REGISTRATION_CLOSED`.
+- **Announcements, contact log and support requests:** platform Owner and
+  Support roles can draft/schedule/send announcements, log tenant contacts
+  and manage support requests. Tenant users can read announcements delivered
+  to them and create/list their own support requests. These screens carry a
+  personal-data warning: never enter employee, attendance, leave or document
+  content. Delivery, contact and support actions are audited. No support
+  impersonation or tenant data access exists (D7).
+- **Compliance clocks and legal review (BLOCKED pending legal sign-off):**
+  `compliance.breach_board_notification_hours`,
+  `compliance.breach_detailed_report_days`,
+  `compliance.log_retention_years` and `compliance.clock_source` are
+  configurable platform settings. Defaults are internal starting points
+  pending legal review, with source `INTERNAL_DEFAULT_PENDING_LEGAL_REVIEW`.
+  Applicable duties referenced by the platform audit report: CERT-In
+  Directions (28 April 2022) 6-hour incident reporting and rolling 180-day
+  log retention in India; DPDP Act 2023 / DPDP Rules 2025 Rule 7 breach
+  intimation (Rules 3, 5–16, 22, 23 in force 13 May 2027 per Gazette
+  G.S.R. 846(E), Rule 1(4)). Product wording and retention floors must not
+  be treated as legal advice; counsel must confirm applicability and record a
+  signed decision before production reliance. Audit retention default is
+  set to 180 days (`AUDIT_RETENTION_DAYS`) to align with the CERT-In log
+  floor; changing the retention floor above that remains auditable.
+- **Health and operations:** `GET /api/v1/platform/health` (and
+  `/platform/operations`) returns metadata-only component status (database,
+  migration head, scheduler, mail configuration, mail outbox counts, storage
+  metadata, backup evidence and app version) plus failed/skipped job runs in
+  the last 24 hours. No tenant HR content is returned. Tenant roles receive
+  `403`.

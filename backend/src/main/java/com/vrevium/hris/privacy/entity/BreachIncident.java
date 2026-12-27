@@ -61,6 +61,9 @@ public class BreachIncident {
     @Column(name = "detailed_report_deadline", nullable = false)
     private Instant detailedReportDeadline;
 
+    @Column(name = "affected_tenant_id")
+    private UUID affectedTenantId;
+
     @Column(name = "last_reminder_sent_at")
     private Instant lastReminderSentAt;
 
@@ -120,6 +123,14 @@ public class BreachIncident {
         this.updatedBy = actorId;
         this.updatedAt = this.createdAt;
         this.rowVersion = 1;
+    }
+
+    public void setAffectedTenantId(UUID affectedTenantId) {
+        this.affectedTenantId = affectedTenantId;
+    }
+
+    public UUID getAffectedTenantId() {
+        return affectedTenantId;
     }
 
     public void updateDetails(

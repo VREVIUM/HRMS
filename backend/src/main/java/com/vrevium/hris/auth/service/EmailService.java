@@ -32,6 +32,9 @@ public interface EmailService {
      */
     void sendPasswordChangedEmail(TenantUser user);
 
+    /** Security notice for a platform operator password change. */
+    void sendPasswordChangedEmail(String email);
+
     void sendWorkflowEmail(
             java.util.UUID tenantId,
             String toEmail,
