@@ -30,6 +30,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+
 /**
  * PADM-002/003/004/005: platform refresh rotation and reuse detection, session
  * management, step-up, mandatory MFA reset, operator roles and the server-side
@@ -332,6 +333,78 @@ class PlatformSecurityIT extends Phase9ITSupport {
         assertThat(login.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(login.getBody().get("mfaEnrollmentRequired").asBoolean()).isTrue();
         assertThat(login.getBody().get("mfaRequired").asBoolean()).isFalse();
+    }
+
+    @Test
+    void concurrentOwnerDemotionsCannotRemoveTheLastOwner() throws Exception {
+        String ownerToken = platformAdminToken();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String secondEmail = "second-owner-" + suffix + "@example.com";
+        ResponseEntity<JsonNode> created = platformExchange(HttpMethod.POST,
+                "/api/v1/platform/operator-users",
+                Map.of("email", secondEmail, "displayName", "Second Owner",
+                        "role", "OWNER", "initialPassword", OPERATOR_PASSWORD),
+                ownerToken);
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        String secondOwnerId = created.getBody().get("id").asString();
+        String secondToken = PlatformAuthTestHelper.platformAdminToken(
+                restTemplate, secondEmail, OPERATOR_PASSWORD);
+
+        JsonNode operators = exchange(HttpMethod.GET,
+                "/api/v1/platform/operator-users", null, ownerToken).getBody();
+        String firstOwnerId = null;
+        for (JsonNode operator : operators) {
+            if ("platform.admin@vrevium.local".equals(operator.get("email").asString())) {
+                firstOwnerId = operator.get("id").asString();
+            }
+        }
+        assertThat(firstOwnerId).isNotNull();
+        final String targetFirstOwnerId = firstOwnerId;
+        String firstStepUp = PlatformAuthTestHelper.stepUpToken(
+                restTemplate, ownerToken, "platform.admin@vrevium.local", platformAdminPassword);
+        String secondStepUp = PlatformAuthTestHelper.stepUpToken(
+                restTemplate, secondToken, secondEmail, OPERATOR_PASSWORD);
+
+        java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(2);
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var demoteSecond = pool.submit(() -> {
+                ready.countDown();
+                start.await();
+                return restTemplate.exchange(
+                        "/api/v1/platform/operator-users/" + secondOwnerId,
+                        HttpMethod.PATCH,
+                        new HttpEntity<>(Map.of("role", "BILLING"),
+                                PlatformAuthTestHelper.stepUpHeaders(jsonHeaders(ownerToken), firstStepUp)),
+                        JsonNode.class);
+            });
+            var demoteFirst = pool.submit(() -> {
+                ready.countDown();
+                start.await();
+                return restTemplate.exchange(
+                        "/api/v1/platform/operator-users/" + targetFirstOwnerId,
+                        HttpMethod.PATCH,
+                        new HttpEntity<>(Map.of("role", "BILLING"),
+                                PlatformAuthTestHelper.stepUpHeaders(jsonHeaders(secondToken), secondStepUp)),
+                        JsonNode.class);
+            });
+            ready.await();
+            start.countDown();
+            ResponseEntity<JsonNode> a = demoteSecond.get();
+            ResponseEntity<JsonNode> b = demoteFirst.get();
+            List<HttpStatus> statuses = List.of(
+                    HttpStatus.valueOf(a.getStatusCode().value()),
+                    HttpStatus.valueOf(b.getStatusCode().value()));
+            assertThat(statuses).containsExactlyInAnyOrder(HttpStatus.OK, HttpStatus.CONFLICT);
+            Integer activeOwners = ownerJdbcTemplate(POSTGRES).queryForObject("""
+                    SELECT count(*) FROM vrmhr_sys.sys_platform_users
+                    WHERE role = 'OWNER' AND is_deleted = FALSE AND is_active = TRUE AND status = 1
+                    """, Integer.class);
+            assertThat(activeOwners).isEqualTo(1);
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     @Test

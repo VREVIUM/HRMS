@@ -232,7 +232,7 @@ public class PlatformOperatorService {
     }
 
     private void requireAnotherActiveOwner(UUID targetId) {
-        long owners = platformUserRepository.findAll().stream()
+        long owners = platformUserRepository.findAllForOwnerGuard().stream()
                 .filter(user -> !user.isDeleted())
                 .filter(PlatformUser::isActive)
                 .filter(user -> user.getStatus() == Tenant.STATUS_ACTIVE)
