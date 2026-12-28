@@ -21,6 +21,8 @@
 secrets/
 credentials.json
 *.secret
+# CSV exports can contain credentials or key material; keep all CSV out of Git.
+*.csv
 
 # -----------------------------------------------------------------------------
 # Java / Maven / Spring Boot
