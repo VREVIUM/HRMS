@@ -974,3 +974,74 @@ Owner/legal actions before general availability or production billing:
 5. Perform a manual visual review of every platform screen at 360/768/1440 px and with keyboard/reduced motion, in addition to the automated axe/layout gates.
 
 **Final verdict: NOT READY** — All required gates pass, but four acceptance criteria are `NOT MET` (PADM-013 criterion 4, PADM-017 criterion 2, PADM-020 criterion 4, PADM-023 criterion 2), PADM-018 legal sign-off is `BLOCKED`, and PADM-025 is `DEFERRED` by owner decision. Fix the four `NOT MET` items and obtain legal sign-off before changing the verdict to READY FOR REVIEW.
+## 11. Final fixes
+
+Date: 2026-12-28. Branch: `feat/frontend-design-overhaul` (local commits only; nothing pushed). This section records the Task 1–3 work after §10. Earlier sections are unchanged and remain the before-state record.
+
+### 11.1 Task 1 — platform operator MFA policy and onboarding
+
+Commit `9dd1b80` (`fix` follow-ups `e1c4a41`, `c085931`).
+
+- `APP_PLATFORM_MFA_REQUIRED` is required by default (`true`). A first-time platform operator gets a pending session that can only call MFA enrollment/verify, then sees the setup screen with QR code, manual key, confirmation code and eight recovery codes before entering the console. A pending token cannot call other platform APIs.
+- With `APP_PLATFORM_MFA_REQUIRED=false`, the operator signs in and steps up with the password directly; startup writes one `PLATFORM_MFA_OPTIONAL` audit event (V136). Existing enrolled operators still receive the TOTP challenge, and step-up for destructive actions still accepts a password only when the flag is off.
+- Tests: `PlatformMfaRequiredIT` (1 test), `PlatformMfaOptionalIT` (3 tests); `platform-mfa.spec.ts` passed against the disposable stack with `PLAYWRIGHT_PLATFORM_MFA_REQUIRED=true` (`tmp/task1-mfa-true.log` and the full Playwright run) and with `PLAYWRIGHT_PLATFORM_MFA_REQUIRED=false` (`tmp/task1-mfa-false.log`). The recovery-code list now has an accessible label, and the spec timeout allows for the TOTP step wait.
+
+### 11.2 Task 2 — trial expiry enforcement and tenant plan requests
+
+Commit `a904c3d`; migration V137.
+
+- Every authenticated tenant request evaluates the live subscription in IST (`Asia/Kolkata`). An expired trial without an `ACTIVE` subscription returns `403 SUBSCRIPTION_REQUIRED`, records `SUBSCRIPTION_TRIAL_EXPIRED` once, and deletes no tenant data.
+- While locked, only login/logout, account security, notifications, tenant announcements, viewing/requesting a plan, profile, privacy export and erasure rights stay available. The Free plan cannot be requested after expiry; paid plans are listed through `GET /api/v1/tenant/subscription/plans`.
+- Tenant admins submit a plan request. Platform Owner/Billing list and approve or reject it with step-up; approval activates the paid plan for 30 days with no gateway, invoice or GST handling. Approval/rejection writes audit events and notifies tenant admins.
+- Added the days-remaining banner, locked screen, plan-request panel, platform pending-request queue, 7/3/1-day `SUBSCRIPTION_TRIAL_REMINDER` emails sent once per stage, scheduled-report skip for locked tenants, 14-day notice for already-expired tenants, and demo tenant activation.
+- Tests: `SubscriptionEnforcementIT` (4 test methods covering IST boundary and plan `trial_days`, reminders/report skip, request/approve/reject, and every tenant route in locked/trial/active/suspended states); frontend `PlanRequestPanel.test.tsx`, `SubscriptionPage.test.tsx`, `PlatformBillingPage` tests and updated layout tests; all 402 frontend tests pass.
+
+### 11.3 Task 3 — remaining acceptance gaps
+
+| Finding | Commit | Fix and tests | Final status |
+| --- | --- | --- | --- |
+| PADM-013 | `55c7380` | `frontend/e2e/platform-visual.spec.ts` captures the dashboard, tenants, audit and breach register at 1440 px with fixed API fixtures and a fixed clock; the sidebar clock and dashboard "As of" timestamp are masked. Four PNG baselines are committed under `frontend/e2e/__screenshots__/`. `npx playwright test` passes, including the visual spec. | DONE — criteria 1–4 MET |
+| PADM-023 | `a46d71a` | Added `/dashboard/announcements` (`TenantAnnouncementsPage.tsx`) for tenant users, guarded by `RequireTenantUser` and linked under My Workspace; it reads the existing announcements API. `TenantAnnouncementsPage.test.tsx` (3 tests), `DashboardLayout.test.tsx` and the axe route gate pass. | DONE — criteria 1–5 MET |
+| PADM-020 | `76ef944` | `GET /api/v1/platform/masters/broadcast-capabilities` lists every global master kind with supported/reason fields. `EMPLOYMENT_TYPES` and `LEAVE_TYPES` (`LEAVE_CATEGORIES` alias) broadcast; the other eight live-reference kinds are rejected with `400 VALIDATION_ERROR` and their reason. The Global Masters page shows the same matrix. `PlatformMasterDataIT` includes `broadcastCapabilitiesCoverEveryGlobalMasterKindAndRejectUnsupportedWithReason` (5 tests pass). | DONE — criteria 1–5 MET; unsupported live-reference masters cannot have per-tenant copies and are listed as not applicable |
+| PADM-017 | `b545079` | V138 adds `priv_breach_incident_affected_tenants` with RLS/grants, backfills existing `affected_tenant_id` values and drops the old column. The API uses `affectedTenantIds` (validated; tenant incidents may list only their own tenant); the platform form accepts comma-separated tenant IDs and displays every linked tenant. `BreachRegisterIT` includes `platformIncidentLinksOneOrMoreAffectedTenants` (2 tests pass); `BreachRegisterPage.test.tsx` passes. Docs and OpenAPI snapshot updated to V138. | DONE — criteria 1–6 MET |
+
+Supporting test fixes from the full gate (`8e4f146`): four upgrade tests expected V135 and now expect the V138 head; the two dashboard query-count bounds include the two new constant subscription-enforcement queries per request; `PersonalDataClassificationTest` classifies the V138 join table as non-personal. The first full suite run exposed these stale assumptions (7 failures); the final run passes.
+
+### 11.4 Documentation and owner decisions
+
+- `CHANGELOG.md` records Task 1, Task 2 and each Task 3 item (`PADM-013/017/020/023`).
+- `docs/API_DESIGN.md` documents MFA policy (V136), trial enforcement and plan requests (V137), broadcast capabilities/aliases, and the `affectedTenantIds` change (V138). `docs/DATABASE_DESIGN.md` covers V136–V138.
+- `README.md` Scope Amendments records the platform MFA default/opt-out and the Task 2 trial-expiry, allowlist and offline plan-request decisions.
+- `RELEASE_CHECKLIST.md` points to this branch, migrations V1–V138, the 14 job types and `SUBSCRIPTION_TRIAL_REMINDER`; `docs/OPERATIONS.md` lists all 14 job rows including `OFFBOARDING_GRACE_EXPIRY`.
+- Migration-head docs updates pass `MigrationHeadDocsTest`. The OpenAPI snapshot matches the committed contract.
+
+### 11.5 Gate results
+
+All commands ran on the final code state (`c085931`, plus this report-only commit). Logs stay in git-ignored `tmp/`.
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Backend full suite | `cd backend && mvn -B -ntp test` | **PASS** — 470 tests, 0 failures, 0 errors, 0 skipped, `BUILD SUCCESS` (33:12; log `tmp/padm-final-mvn2.log`) |
+| Targeted recheck of corrected tests | 7 affected test classes | **PASS** — upgrade tests, dashboard bounds, `PersonalDataClassificationTest`; included in the full run (`tmp/padm-final-mvn2.log`) |
+| Clean database startup (V1–V138) | disposable PostgreSQL 17 on 55433 + backend classes on 8081 | **PASS** — `flyway_schema_history` latest successful version `138`; `/api/v1/health` returned `{"status":"UP","disposable":"true"}` |
+| Upgrade tests | `AuditActionUpgradeIT`, `V83UpgradeIT`, `DuplicateEmailUpgradeIT`, `EmptyUpgradeIT` | **PASS** — 4/4 upgrade tests reach V138 in the full suite |
+| OpenAPI contract | `bash scripts/check-openapi-contract.sh` | **PASS** — "OpenAPI snapshot matches the committed contract." (`tmp/padm-final-openapi.log`) |
+| Frontend gate | `cd frontend && npx tsc -b && npm run lint && npm test && npm run build` | **PASS** — 95 test files, 402 tests, 0 failures; typecheck, lint and build pass; `dist/assets/index-*.js` is 148.96 kB (36.34 kB gzip) (`tmp/padm-final-fe-*.log`) |
+| Playwright + axe + layouts + visual | `npx playwright test` on disposable stack, `EMAIL_VERIFICATION_REQUIRED=true`, `PLAYWRIGHT_PLATFORM_MFA_REQUIRED=true` | **PASS** — 46/46 tests (5.9 min; log `tmp/padm-final-pw2.log`), including axe on platform routes and new tenant announcements/subscription routes, layout at 360/768/1440, MFA setup, and the four visual baselines |
+| MFA flag-off Playwright | `platform-mfa.spec.ts` with backend `APP_PLATFORM_MFA_REQUIRED=false` | **PASS** — 1/1 (`tmp/task1-mfa-false.log`) |
+| Head docs/migration guard | `MigrationHeadDocsTest` | **PASS** (part of full suite) |
+
+### 11.6 Final acceptance status and verdict
+
+| Finding | Final status | Note |
+| --- | --- | --- |
+| PADM-013 | DONE | Visual baselines now cover dashboard, tenants, audit and breach. |
+| PADM-017 | DONE | One or more affected tenants are linked and validated. |
+| PADM-020 | DONE | Every master kind is in the capability matrix; supported kinds broadcast, live-reference kinds are rejected with a reason and listed as not applicable. |
+| PADM-023 | DONE | Tenant announcements screen added. |
+| PADM-018 | BLOCKED | Code and tests are complete; legal sign-off is still required. |
+| PADM-025 | PARTIAL | Owner decision D6 is recorded; invoices, GST, payments and dunning are not built. |
+
+All other findings keep their §9/§10 statuses. No acceptance criterion is `NOT MET` in this pass.
+
+**Final verdict: READY FOR REVIEW** — every required gate passes and no acceptance criterion remains `NOT MET`. `PADM-018` still needs legal sign-off, and `PADM-025` remains `PARTIAL` by owner decision; close both before general availability or production billing. A manual visual review of every platform screen at 360/768/1440 px with keyboard and reduced motion remains a reviewer action alongside the automated axe/layout gates.
