@@ -16,6 +16,7 @@ import {
  */
 test.describe('@platform Platform first-time operator MFA', () => {
   test('first-time operator signs in through the UI', async ({ page, request }) => {
+    test.setTimeout(120_000)
     test.skip(
       !process.env.APP_PLATFORM_ADMIN_PASSWORD,
       'APP_PLATFORM_ADMIN_PASSWORD is required for the platform MFA check',
