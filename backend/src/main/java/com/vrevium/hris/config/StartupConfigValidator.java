@@ -15,6 +15,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Validates required environment variables before any DataSource or JWT bean is
@@ -29,6 +30,17 @@ public class StartupConfigValidator {
     private static final int MIN_JWT_SECRET_BYTES = 32;
 
     private static final String PROD_PROFILE = "prod";
+
+    private static final String DEV_LOCAL_MASTER_KEY = "drDuw5vrRXypvq7KfKilnNKxFMxn5g+tCHPNdaUe/Kc=";
+
+    private static final List<String> PROD_SECRET_VARIABLES = List.of(
+            "JWT_SECRET",
+            "DB_PASSWORD",
+            "APP_DB_RUNTIME_PASSWORD",
+            "APP_PLATFORM_ADMIN_PASSWORD",
+            "MAIL_PASSWORD",
+            "APP_ENCRYPTION_MASTER_KEY"
+    );
 
     private static final List<String> REQUIRED_VARIABLES = List.of(
             "DB_URL",
@@ -80,7 +92,58 @@ public class StartupConfigValidator {
             assertEmailVerificationPolicy(environment);
             assertStorageRoot(environment);
             assertBillingSafety(environment);
+            assertProdSecretsNotPlaceholders(environment);
         };
+    }
+
+    /**
+     * Refuses documented placeholder secrets and passwords in the prod profile.
+     * The error names only the variables, never their values.
+     */
+    static void assertProdSecretsNotPlaceholders(Environment environment) {
+        boolean prodProfile = Arrays.asList(environment.getActiveProfiles())
+                .contains(PROD_PROFILE);
+        if (!prodProfile) {
+            return;
+        }
+        List<String> placeholders = PROD_SECRET_VARIABLES.stream()
+                .filter(name -> isPlaceholder(environment.getProperty(name)))
+                .toList();
+        if (!placeholders.isEmpty()) {
+            throw new IllegalStateException(
+                    "Placeholder values are refused in the 'prod' profile for: "
+                            + String.join(", ", placeholders)
+                            + ". Set real secret values for the named variables.");
+        }
+    }
+
+    static boolean isPlaceholder(String value) {
+        if (!StringUtils.hasText(value)) {
+            return false;
+        }
+        String normalized = value.trim().toLowerCase(Locale.ROOT);
+        if (normalized.equals(DEV_LOCAL_MASTER_KEY.toLowerCase(Locale.ROOT))) {
+            return true;
+        }
+        if (normalized.startsWith("<") && normalized.endsWith(">")) {
+            return true;
+        }
+        if (normalized.equals("change-me")
+                || normalized.equals("change_me")
+                || normalized.equals("changeme")
+                || normalized.equals("replace-me")
+                || normalized.equals("replace_me")
+                || normalized.equals("your_secure_password_here")
+                || normalized.equals("your_secure_password")
+                || normalized.equals("password")
+                || normalized.equals("secret")) {
+            return true;
+        }
+        return normalized.startsWith("ci-only")
+                || normalized.startsWith("change-me")
+                || normalized.startsWith("replace-me")
+                || normalized.startsWith("your_secure")
+                || normalized.contains("placeholder");
     }
 
     /**
