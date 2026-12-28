@@ -1107,3 +1107,56 @@ Owner actions:
 3. Have counsel review `docs/LEGAL_REVIEW_PACK.md`; then an Owner records the real signed review in Compliance with reviewer name, organisation, date, reviewed version and the uploaded signed document. PADM-018 stays `BLOCKED` until that record exists. Any later change to the reviewed wording or breach clocks returns it to `pending_review`.
 4. Decide e-invoicing after CA turnover advice, and decide later whether to add auto-debit/e-mandate.
 5. Manually view `/dashboard/settings/billing`, `/dashboard/platform/billing` and `/dashboard/platform/compliance` at 360, 768 and 1440 px with keyboard navigation.
+
+## 13. Billing security and test mode
+
+Date: 2026-12-28. Branch `feat/frontend-design-overhaul`, from a clean tree at `5ebeede`; no push, merge or rebase. Work commits: `b114582` (simulation blocker), `d34437d` (test mode and V141), `d362ac4` and `206b7a8` (env loading and billing screen), `7d90962` (webhook events), `f337fba` and `7e20444` (CSP), `0fe1b8f` (cloudflared runbook), `b12d7b2` (lint warnings and README checklist line) and `1401583` (upgrade tests at V141). This report is a separate commit. Logs stay in git-ignored `tmp/`.
+
+### 13.1 Status
+
+| Finding | Status | Reason |
+| --- | --- | --- |
+| PADM-025 | PARTIAL | Billing security, Razorpay test mode, webhook filtering, CSP, env-key loading, tests and gates pass. Real Razorpay test-mode payment and real webhook delivery are **NOT VERIFIED** because no Razorpay keys were present in any env file. CA confirmations are absent. E-invoicing/IRN and auto-debit are not built. Live keys stay refused. |
+| PADM-018 | BLOCKED | No real Owner/counsel signed legal review is recorded in Compliance. |
+
+### 13.2 Task evidence
+
+1. **Simulation blocker.** `BillingSimulationDisabledIT` first failed before the fix: `/orders/{id}/simulate` returned `200 OK`, expected `403 FORBIDDEN` (`tmp/task1-failing-test.log`). `BillingProperties` now defaults simulation off and has no default simulated secret. Simulation requires `BILLING_SIMULATION_ENABLED=true` and a non-blank `BILLING_SIMULATED_SECRET`; `StartupConfigValidator` refuses simulation under `prod`. `/simulate` and simulated `/verify` return `403 SIMULATION_DISABLED` unless enabled. With no gateway, gateway mode is `NONE` and the screen offers offline bank transfer only. Existing SIMULATED paid orders were reported read-only from the persistent dev database `vrevium-hris-postgres` and nothing was deleted: 1 PAID order (`65b601a7-f12e-4ec9-a764-4cff2ccbe502`, tenant `cb6e1a61-65c1-4768-8dbf-5c7efb382f8a`, `STARTER`/`MONTHLY`, 140229 paise, 2026-12-28 12:18:08 UTC) and 1 SIMULATED captured payment.
+2. **Razorpay test mode.** V141 adds `test_mode` to billing orders, invoices, credit notes and subscriptions, plus TEST document sequences and titles (`TEST Invoice`, `TEST Tax Invoice`) without changing existing CHECK values. `rzp_test_` keys enable Checkout without `billing.settings_confirmed` or CA/supplier details. Orders, payments and documents are marked TEST; test invoices and credit notes use TEST serials and stay out of real invoice sequences, MRR and the GST register. The `prod` profile refuses test keys and simulation; `rzp_live_` and other non-test keys are refused. `BillingTestModeIT` covers checkout/verify activation, TEST marking, refund credit note, MRR/GST exclusion and reconciliation without a webhook; `StartupConfigValidatorTest` covers the startup rules.
+3. **Configuration.** Root `.env.example` and `backend/.env.example` contain `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `BILLING_SIMULATION_ENABLED=false` and the commented simulated-secret placeholder. The start scripts load `backend/.env` into the backend process and fall back to missing billing keys in the root `.env`; key status is logged by name only, never by value. `LocalEnvLoader` loads optional `./.env` and `./backend/.env` at application startup so direct runs work without overriding existing environment variables, and automated tests never read local `.env` files (`LocalEnvLoaderTest`). The tenant billing screen says clearly when gateway keys are missing and hides the pay button for offline-only mode (`TenantBillingPage.test.tsx`).
+4. **Webhook.** `POST /api/v1/billing/webhooks/razorpay` requires no login and verifies HMAC-SHA256 over the raw request body before JSON parsing. The handler processes `order.paid` and `payment.captured` (activate once; duplicate event IDs return `DUPLICATE`; late captures are ignored), `payment.failed` (failure audit only; a stale failure after payment is ignored because PAID is checked first), and records all other events as ignored. Checkout verification (`/orders/{id}/verify`) and reconciliation both activate without a webhook; `BillingTestModeIT` and `BillingIT` cover these paths.
+5. **CSP.** The production API CSP keeps `default-src 'self'`, `frame-ancestors 'none'` and `object-src 'none'` while allowing `checkout.razorpay.com` scripts, the `api.razorpay.com` frame, `api.razorpay.com`/`lumberjack.razorpay.com` connections, `*.razorpay.com` images and Google Fonts (`SecurityHeadersIT`). The Vite production build injects the same meta CSP into `dist/index.html` (dev keeps HMR unrestricted). The tenant billing frontend test opens mocked Razorpay Checkout and verifies the payment to show the TEST invoice.
+6. **Runbook.** `docs/OPERATIONS.md` has a Windows PowerShell cloudflared walkthrough with the quick-tunnel command, webhook URL path `https://<random>.trycloudflare.com/api/v1/billing/webhooks/razorpay`, the three subscribed events, and a warning to stop the tunnel with Ctrl+C and close the window.
+7. **Lint and checklist.** `npm run lint` reports 0 warnings and 0 errors; the profile form now uses a keyed child instead of an effect and the platform offline-payment default date is computed at module scope. `RELEASE_CHECKLIST.md` now describes the actual README differences (owner-decision scope amendments, disposable-stack Playwright instructions and documentation links).
+8. **Real Razorpay check.** No `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` or `RAZORPAY_WEBHOOK_SECRET` value is present in `.env`, `backend/.env` or `frontend/.env`. Real Razorpay test-mode success, failure, duplicate webhook and reconcile are **NOT VERIFIED**. Real webhook delivery is **NOT VERIFIED** because no public URL or tunnel was used. Local stub coverage passes (`BillingTestModeIT`).
+
+### 13.3 Gate results
+
+All commands ran on the final code state (`1401583`, plus this report-only commit).
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Backend full suite | `cd backend && mvn -B -ntp test` | **PASS** — 499 tests, 0 failures, 0 errors, 0 skipped, `BUILD SUCCESS` (30:54; log `tmp/gate-mvn-test2.log`). The first full run failed 4 stale upgrade assertions expecting V140; fixed in `1401583`; focused upgrade tests passed (`tmp/gate-upgrade-tests.log`). |
+| OpenAPI contract | `bash scripts/check-openapi-contract.sh` | **PASS** — exit 0, "OpenAPI snapshot matches the committed contract." (`tmp/gate-openapi.log`). |
+| Frontend gate | `cd frontend && npx tsc -b && npm run lint && npm test && npm run build` | **PASS** — 97 test files, 409 tests, 0 failures; lint 0 warnings, 0 errors; `dist/assets/index-*.js` 149.40 kB (36.41 kB gzip) (`tmp/gate-fe-tsc.log`, `tmp/gate-fe-lint.log`, `tmp/gate-fe-test.log`, `tmp/gate-fe-build.log`). |
+| Clean migrations V1–V141 | fresh disposable PostgreSQL 17 on `127.0.0.1:55434` with the rebuilt jar | **PASS** — 143 migrations applied, now at V141; `/api/v1/health` returned `{"status":"UP","disposable":"true"}` (`tmp/gate-stack-backend2.log`). |
+| Upgrade migrations V140 → V141 | fresh disposable PostgreSQL 17 on `127.0.0.1:55435` migrated to V140, then latest jar | **PASS** — Flyway applied 142 migrations to V140, then V141 in 0.027 s (`tmp/gate-upgrade-v140.log`, `tmp/gate-upgrade-v141.log`). |
+| Playwright + axe + layouts + keyboard | `npx playwright test` on disposable stack: backend `127.0.0.1:8082`, Vite `127.0.0.1:5175`, PostgreSQL `127.0.0.1:55434`, `BILLING_SIMULATION_ENABLED=true` for the existing billing spec | **PASS** — 48/48 tests (7.5 min; log `tmp/gate-playwright.log`), including the tenant simulated billing flow, platform billing/compliance checks and axe/layout checks. |
+| Migration head guard | `MigrationHeadDocsTest`, `MigrationConstraintGuardTest` | **PASS** — part of the full suite. |
+
+### 13.4 Manual test steps (Owner)
+
+1. Put Razorpay TEST credentials in the untracked `backend/.env` only: `RAZORPAY_KEY_ID` (`rzp_test_...`), `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`. Keep `BILLING_SIMULATION_ENABLED=false`. Do not commit, print or log the values.
+2. Restart the backend with the local launcher. Confirm `/dashboard/settings/billing` shows the Razorpay test-mode message and the backend log reports keys present without values.
+3. Register a test tenant, complete the billing profile, choose a paid plan and open Razorpay Checkout with a Razorpay test card. Test a successful payment, a failed payment and a duplicate webhook. Confirm success activates the plan and shows a TEST invoice, while failure leaves the order pending and reconciliation can activate a captured order.
+4. For webhook testing on Windows PowerShell, run `cloudflared tunnel --url http://localhost:8080` (assuming the backend is on 8080). Register `https://<random>.trycloudflare.com/api/v1/billing/webhooks/razorpay` in the Razorpay test dashboard with the same webhook secret and subscribe to `order.paid`, `payment.captured` and `payment.failed`. Press Ctrl+C and close the tunnel window when finished.
+5. For local-only simulation, set `BILLING_SIMULATION_ENABLED=true` and a strong untracked `BILLING_SIMULATED_SECRET`; never use simulation under `prod`.
+
+### 13.5 Unverified items and owner actions
+
+- Real Razorpay test-mode success, failure, duplicate webhook and reconcile — **NOT VERIFIED** (no TEST keys present).
+- Real webhook delivery — **NOT VERIFIED** (no public URL; cloudflared tunnel not run).
+- PADM-018 stays **BLOCKED** until a real signed counsel review is recorded in Platform → Compliance.
+- PADM-025 stays **PARTIAL**: CA confirmations for GST rate, SAC code, supplier details, invoice prefix and retention are absent; e-invoicing/IRN and auto-debit are not built; live `rzp_live_` keys remain refused by design; manual visual review of the billing screens remains an Owner action.
+
+Owner actions: add the Razorpay TEST keys and run the manual steps above; record real test-mode evidence before claiming real gateway verification; get CA confirmations; record the real signed legal review (PADM-018); decide e-invoicing and auto-debit later; and review the billing screens visually at 360/768/1440 px.
