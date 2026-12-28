@@ -153,6 +153,7 @@ $script:InMenu = $false
 $script:MigrationsRan = $false
 $script:OptBackupFile = $BackupFile
 $script:DbPasswordMismatch = $false
+$script:RuntimePasswordMismatch = $false
 
 function Get-PidFile { param([string]$Name) Join-Path $PID_DIR "$Name.pid" }
 function Get-LogFile { param([string]$Name) Join-Path $LOG_DIR "$Name.log" }
@@ -401,6 +402,12 @@ function Load-EnvFiles {
         $script:DbPasswordMismatch = $true
         Log 'init' 'WARNING: DB_PASSWORD differs between backend/.env and database/.env. The initial database volume only accepts the password it was created with.' 'WARN'
     }
+    $beRuntimePass = if ($backendEnv.ContainsKey('APP_DB_RUNTIME_PASSWORD')) { $backendEnv['APP_DB_RUNTIME_PASSWORD'] } else { $null }
+    $dbRuntimePass = if ($databaseEnv.ContainsKey('APP_DB_RUNTIME_PASSWORD')) { $databaseEnv['APP_DB_RUNTIME_PASSWORD'] } else { $null }
+    if ($beRuntimePass -and $dbRuntimePass -and $beRuntimePass -ne $dbRuntimePass) {
+        $script:RuntimePasswordMismatch = $true
+        Log 'init' 'WARNING: APP_DB_RUNTIME_PASSWORD differs between backend/.env and database/.env.' 'WARN'
+    }
 
     # Backend first, database last (database/.env drives docker compose).
     foreach ($map in @($backendEnv, $databaseEnv, $frontendEnv)) {
@@ -491,6 +498,9 @@ function Assert-BackendEnv {
     $dbPass = Get-ProcessEnv 'DB_PASSWORD'
     if ($script:DbPasswordMismatch) {
         Fail-Action 'DB_PASSWORD in backend/.env does not match database/.env. Make them identical (or restore the password the volume was created with).' 3
+    }
+    if ($script:RuntimePasswordMismatch) {
+        Fail-Action 'APP_DB_RUNTIME_PASSWORD in backend/.env does not match database/.env. Make them identical.' 3
     }
 }
 

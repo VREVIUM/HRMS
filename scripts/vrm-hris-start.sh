@@ -82,6 +82,7 @@ DB_NAME="vrevium_hris"
 IN_MENU=0
 MIGRATIONS_RAN=0
 DB_PASSWORD_MISMATCH=0
+RUNTIME_PASSWORD_MISMATCH=0
 OPT_BACKUP_FILE=""
 BACKEND_JAR=""
 RESTORE_FILE=""
@@ -238,14 +239,20 @@ load_env_files() {
         cp "$FE_ENV_EXAMPLE" "$FE_ENV"
     fi
 
-    local be_pass db_pass
+    local be_pass db_pass be_runtime db_runtime
     read_env_file "$BE_ENV"
     be_pass="${DB_PASSWORD:-}"
+    be_runtime="${APP_DB_RUNTIME_PASSWORD:-}"
     read_env_file "$DB_ENV"
     db_pass="${DB_PASSWORD:-}"
+    db_runtime="${APP_DB_RUNTIME_PASSWORD:-}"
     if [[ -n "$be_pass" && -n "$db_pass" && "$be_pass" != "$db_pass" ]]; then
         DB_PASSWORD_MISMATCH=1
         log "init" "WARNING: DB_PASSWORD differs between backend/.env and database/.env. The volume only accepts the password it was created with." "WARN"
+    fi
+    if [[ -n "$be_runtime" && -n "$db_runtime" && "$be_runtime" != "$db_runtime" ]]; then
+        RUNTIME_PASSWORD_MISMATCH=1
+        log "init" "WARNING: APP_DB_RUNTIME_PASSWORD differs between backend/.env and database/.env." "WARN"
     fi
     read_env_file "$FE_ENV"
     # The legacy root .env is optional. Fill only missing billing keys from it
@@ -323,6 +330,7 @@ assert_backend_env() {
     [[ "$owner" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || fail "DB_USERNAME '$owner' is not a valid PostgreSQL identifier." 3
     [[ "$runtime" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || fail "APP_DB_RUNTIME_USERNAME '$runtime' is not a valid PostgreSQL identifier." 3
     [[ $DB_PASSWORD_MISMATCH -eq 0 ]] || fail "DB_PASSWORD in backend/.env does not match database/.env. Make them identical." 3
+    [[ $RUNTIME_PASSWORD_MISMATCH -eq 0 ]] || fail "APP_DB_RUNTIME_PASSWORD in backend/.env does not match database/.env. Make them identical." 3
 }
 
 # -----------------------------------------------------------------------------
