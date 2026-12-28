@@ -70,6 +70,7 @@ BE_ENV="$BACKEND_DIR/.env"
 BE_ENV_EXAMPLE="$BACKEND_DIR/.env.example"
 FE_ENV="$FRONTEND_DIR/.env"
 FE_ENV_EXAMPLE="$FRONTEND_DIR/.env.example"
+ROOT_ENV="$REPO_ROOT/.env"
 
 PID_DIR="$REPO_ROOT/tmp/pids"
 LOG_DIR="$REPO_ROOT/tmp/logs"
@@ -247,6 +248,52 @@ load_env_files() {
         log "init" "WARNING: DB_PASSWORD differs between backend/.env and database/.env. The volume only accepts the password it was created with." "WARN"
     fi
     read_env_file "$FE_ENV"
+    # The legacy root .env is optional. Fill only missing billing keys from it
+    # so backend/.env always has priority; values are never logged.
+    if [[ -f "$ROOT_ENV" ]]; then
+        local line key value
+        while IFS= read -r line || [[ -n "$line" ]]; do
+            line="${line%$'\r'}"
+            line="${line#"${line%%[![:space:]]*}"}"
+            [[ -z "$line" || "$line" == \#* ]] && continue
+            [[ "$line" =~ ^(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=(.*)$ ]] || continue
+            key="${BASH_REMATCH[2]}"
+            case "$key" in
+                RAZORPAY_KEY_ID|RAZORPAY_KEY_SECRET|RAZORPAY_WEBHOOK_SECRET|BILLING_SIMULATION_ENABLED|BILLING_SIMULATED_SECRET) ;;
+                *) continue ;;
+            esac
+            value="${BASH_REMATCH[3]}"
+            value="${value#"${value%%[![:space:]]*}"}"
+            value="${value%"${value##*[![:space:]]}"}"
+            if [[ "$value" == \"*\" && ${#value} -ge 2 ]]; then
+                value="${value:1:${#value}-2}"
+            elif [[ "$value" == \'*\' && ${#value} -ge 2 ]]; then
+                value="${value:1:${#value}-2}"
+            else
+                value="${value%%[[:space:]]#*}"
+                value="${value%"${value##*[![:space:]]}"}"
+            fi
+            if [[ -n "$value" && -z "${!key:-}" ]]; then
+                export "$key=$value"
+            fi
+        done < "$ROOT_ENV"
+    fi
+}
+
+log_billing_key_status() {
+    local key_id="${RAZORPAY_KEY_ID:-}" key_secret="${RAZORPAY_KEY_SECRET:-}" webhook="${RAZORPAY_WEBHOOK_SECRET:-}"
+    if [[ -z "$key_id" || -z "$key_secret" ]]; then
+        log "billing" "Razorpay keys are missing; online checkout is unavailable (offline bank transfer only)." "WARN"
+    elif [[ "$key_id" == rzp_live_* ]]; then
+        log "billing" "Razorpay live keys (rzp_live_) are refused; startup will fail." "WARN"
+    elif [[ "$key_id" == rzp_test_* ]]; then
+        log "billing" "Razorpay test-mode keys loaded; orders and documents will be marked TEST."
+    else
+        log "billing" "RAZORPAY_KEY_ID is not a test-mode key; startup will fail." "WARN"
+    fi
+    if [[ -z "$webhook" ]]; then
+        log "billing" "RAZORPAY_WEBHOOK_SECRET is missing; webhooks are rejected until it is set." "WARN"
+    fi
 }
 
 require_env() {
@@ -638,6 +685,7 @@ start_backend() {
     # example adding DEMO_ADMIN_PASSWORD) reach the JVM instead of using the
     # stale environment loaded when the launcher process began.
     load_env_files
+    log_billing_key_status
 
     require_env DB_URL DB_USERNAME DB_PASSWORD APP_DB_RUNTIME_USERNAME APP_DB_RUNTIME_PASSWORD JWT_SECRET
     assert_backend_startable || return 0

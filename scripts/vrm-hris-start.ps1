@@ -136,6 +136,7 @@ $BE_ENV = Join-Path $BackendDir '.env'
 $BE_ENV_EXAMPLE = Join-Path $BackendDir '.env.example'
 $FE_ENV = Join-Path $FrontendDir '.env'
 $FE_ENV_EXAMPLE = Join-Path $FrontendDir '.env.example'
+$ROOT_ENV = Join-Path $RepoRoot '.env'
 
 $PID_DIR = Join-Path $RepoRoot 'tmp\pids'
 $LOG_DIR = Join-Path $RepoRoot 'tmp\logs'
@@ -406,6 +407,36 @@ function Load-EnvFiles {
         foreach ($key in $map.Keys) {
             [Environment]::SetEnvironmentVariable($key, $map[$key], 'Process')
         }
+    }
+
+    # The legacy root .env is optional. Fill only missing billing keys from it
+    # so backend/.env always has priority; values are never logged.
+    if (Test-Path -LiteralPath $ROOT_ENV) {
+        $rootEnv = Read-EnvFile $ROOT_ENV
+        foreach ($key in @('RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET', 'BILLING_SIMULATION_ENABLED', 'BILLING_SIMULATED_SECRET')) {
+            if (-not $rootEnv.ContainsKey($key)) { continue }
+            if ([string]::IsNullOrWhiteSpace((Get-ProcessEnv $key))) {
+                [Environment]::SetEnvironmentVariable($key, $rootEnv[$key], 'Process')
+            }
+        }
+    }
+}
+
+function Show-BillingKeyStatus {
+    $keyId = Get-ProcessEnv 'RAZORPAY_KEY_ID'
+    $keySecret = Get-ProcessEnv 'RAZORPAY_KEY_SECRET'
+    $webhook = Get-ProcessEnv 'RAZORPAY_WEBHOOK_SECRET'
+    if ([string]::IsNullOrWhiteSpace($keyId) -or [string]::IsNullOrWhiteSpace($keySecret)) {
+        Log 'billing' 'Razorpay keys are missing; online checkout is unavailable (offline bank transfer only).' 'WARN'
+    } elseif ($keyId.StartsWith('rzp_live_')) {
+        Log 'billing' 'Razorpay live keys (rzp_live_) are refused; startup will fail.' 'WARN'
+    } elseif ($keyId.StartsWith('rzp_test_')) {
+        Log 'billing' 'Razorpay test-mode keys loaded; orders and documents will be marked TEST.'
+    } else {
+        Log 'billing' 'RAZORPAY_KEY_ID is not a test-mode key; startup will fail.' 'WARN'
+    }
+    if ([string]::IsNullOrWhiteSpace($webhook)) {
+        Log 'billing' 'RAZORPAY_WEBHOOK_SECRET is missing; webhooks are rejected until it is set.' 'WARN'
     }
 }
 
@@ -1017,6 +1048,7 @@ function Start-Backend {
     # example adding DEMO_ADMIN_PASSWORD) reach the JVM instead of using the
     # stale environment loaded when the launcher process began.
     Load-EnvFiles
+    Show-BillingKeyStatus
 
     Assert-RequiredEnv @('DB_URL', 'DB_USERNAME', 'DB_PASSWORD', 'APP_DB_RUNTIME_USERNAME', 'APP_DB_RUNTIME_PASSWORD', 'JWT_SECRET')
 

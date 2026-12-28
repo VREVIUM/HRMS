@@ -22,6 +22,7 @@ import {
   saveBillingProfile,
   simulateBillingOrder,
   verifyBillingPayment,
+  type BillingConfig,
   type BillingOrder,
   type BillingQuote,
   type PaymentResult,
@@ -47,6 +48,22 @@ function loadRazorpayScript(): Promise<boolean> {
     script.onerror = () => resolve(false)
     document.body.appendChild(script)
   })
+}
+
+function paymentSetupMessage(config: BillingConfig): string {
+  if (config.gatewayMode === 'NONE') {
+    if (!config.razorpayConfigured) {
+      return 'Payment gateway keys are missing. Online payment is unavailable. Pay by bank transfer; the platform owner records the offline payment in Billing.'
+    }
+    return 'Online payment is unavailable right now. Pay by bank transfer; the platform owner records the offline payment in Billing.'
+  }
+  if (config.gatewayMode === 'SIMULATED') {
+    return 'Simulated payments are enabled for this local/test environment. No real money is charged.'
+  }
+  if (config.testMode) {
+    return 'Test mode: Razorpay Checkout uses test keys. Payments and invoices are marked TEST and are not real.'
+  }
+  return 'Live payments are enabled through Razorpay Checkout.'
 }
 
 /**
@@ -343,13 +360,7 @@ export function TenantBillingPage() {
       {config && (
         <Card className="space-y-2">
           <h2 className="text-base font-semibold text-text-primary">Payment setup</h2>
-          <p className="text-sm text-text-secondary">
-            {config.livePaymentsEnabled
-              ? config.razorpayConfigured
-                ? 'Live payments are enabled through Razorpay Checkout.'
-                : 'Live payments are enabled but gateway keys are not configured. Contact the platform owner.'
-              : 'Live payments are disabled until the platform owner confirms billing settings. A simulated signed payment is used in this environment.'}
-          </p>
+          <p className="text-sm text-text-secondary">{paymentSetupMessage(config)}</p>
           <p className="text-xs text-text-secondary">
             {config.taxEnabled
               ? `Prices exclude GST. Current rate: ${config.gstRatePercent}% (${config.gatewayMode}).`
@@ -517,19 +528,32 @@ export function TenantBillingPage() {
                 ? `No charge now. Downgrade applies on ${formatBillingDate(quote.effectiveDate)}.`
                 : `Total: ${formatPaise(quote.totalPaise)} · ${quote.documentTitle}`}
             </p>
-            <Button
-              className="mt-3"
-              loading={payMutation.isPending}
-              onClick={() => payMutation.mutate()}
-            >
-              {quote.downgradeScheduled
-                ? 'Schedule downgrade'
-                : quote.orderKind === 'RENEWAL'
+            {quote.downgradeScheduled ? (
+              <Button
+                className="mt-3"
+                loading={payMutation.isPending}
+                onClick={() => payMutation.mutate()}
+              >
+                Schedule downgrade
+              </Button>
+            ) : quote.gatewayMode === 'NONE' ? (
+              <p className="mt-3 rounded-lg bg-surface p-3 text-sm text-text-secondary">
+                Online payment is unavailable. Pay by bank transfer; the platform owner records the
+                offline payment.
+              </p>
+            ) : (
+              <Button
+                className="mt-3"
+                loading={payMutation.isPending}
+                onClick={() => payMutation.mutate()}
+              >
+                {quote.orderKind === 'RENEWAL'
                   ? 'Renew and pay'
                   : quote.orderKind === 'UPGRADE'
                     ? 'Upgrade and pay'
                     : 'Pay now'}
-            </Button>
+              </Button>
+            )}
           </div>
         )}
 

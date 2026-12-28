@@ -82,6 +82,7 @@ const quote = {
   livePaymentsEnabled: false,
   razorpayConfigured: false,
   gatewayMode: 'SIMULATED' as const,
+  testMode: false,
 }
 
 describe('TenantBillingPage', () => {
@@ -120,6 +121,8 @@ describe('TenantBillingPage', () => {
       razorpayConfigured: false,
       webhookConfigured: true,
       gatewayMode: 'SIMULATED',
+      simulationEnabled: true,
+      testMode: false,
       taxEnabled: true,
       gstRatePercent: 18,
       sacCode: '998314',
@@ -177,6 +180,7 @@ describe('TenantBillingPage', () => {
         taxApplied: true,
         authorisedSignatory: 'Authorised Signatory',
         createdAt: '2026-12-01T00:00:00Z',
+        testMode: false,
       },
     ])
     vi.mocked(billingApi.fetchTenantCreditNotes).mockResolvedValue([])
@@ -210,6 +214,7 @@ describe('TenantBillingPage', () => {
       downgradeScheduled: false,
       effectiveDate: null,
       createdAt: '2026-12-28T00:00:00Z',
+      testMode: false,
     })
     vi.mocked(billingApi.simulateBillingOrder).mockResolvedValue({
       payment: {
@@ -265,6 +270,46 @@ describe('TenantBillingPage', () => {
     expect(vi.mocked(billingApi.downloadTenantInvoicePdf).mock.calls[0]?.[0]).toMatchObject({
       invoiceNumber: 'INV262700000001',
     })
+  })
+
+  it('says clearly when gateway keys are missing and offers offline payment only', async () => {
+    vi.mocked(billingApi.fetchBillingConfig).mockResolvedValue({
+      livePaymentsEnabled: false,
+      razorpayConfigured: false,
+      webhookConfigured: false,
+      gatewayMode: 'NONE',
+      simulationEnabled: false,
+      testMode: false,
+      taxEnabled: false,
+      gstRatePercent: 18,
+      sacCode: '',
+      supplierLegalName: '',
+      supplierAddress: '',
+      supplierState: '',
+      supplierGstin: '',
+      invoicePrefix: 'INV',
+      settingsConfirmed: false,
+    })
+    vi.mocked(billingApi.fetchBillingQuote).mockResolvedValue({
+      ...quote,
+      gatewayMode: 'NONE',
+      razorpayConfigured: false,
+      testMode: false,
+    })
+    const actor = userEvent.setup()
+    renderPage()
+
+    expect(
+      await screen.findByText(/Payment gateway keys are missing/),
+    ).toBeInTheDocument()
+    await actor.click(screen.getByRole('button', { name: 'Monthly' }))
+    expect(
+      await screen.findByText(
+        'Online payment is unavailable. Pay by bank transfer; the platform owner records the offline payment.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Pay now' })).not.toBeInTheDocument()
+    expect(billingApi.createBillingOrder).not.toHaveBeenCalled()
   })
 
   it('saves the billing profile with legal name, state, address and GSTIN', async () => {

@@ -4,7 +4,9 @@ export interface BillingConfig {
   livePaymentsEnabled: boolean
   razorpayConfigured: boolean
   webhookConfigured: boolean
-  gatewayMode: 'RAZORPAY' | 'SIMULATED'
+  gatewayMode: 'RAZORPAY' | 'SIMULATED' | 'NONE'
+  simulationEnabled: boolean
+  testMode: boolean
   taxEnabled: boolean
   gstRatePercent: number
   sacCode: string
@@ -56,7 +58,8 @@ export interface BillingQuote {
   currency: string
   livePaymentsEnabled: boolean
   razorpayConfigured: boolean
-  gatewayMode: 'RAZORPAY' | 'SIMULATED'
+  gatewayMode: 'RAZORPAY' | 'SIMULATED' | 'NONE'
+  testMode: boolean
 }
 
 export interface BillingOrder {
@@ -85,6 +88,7 @@ export interface BillingOrder {
   downgradeScheduled: boolean
   effectiveDate: string | null
   createdAt: string
+  testMode: boolean
 }
 
 export interface BillingPayment {
@@ -141,6 +145,7 @@ export interface BillingInvoice {
   taxApplied: boolean
   authorisedSignatory: string
   createdAt: string
+  testMode: boolean
 }
 
 export interface BillingCreditNote {
@@ -160,6 +165,7 @@ export interface BillingCreditNote {
   totalPaise: number
   currency: string
   createdAt: string
+  testMode: boolean
 }
 
 export interface PaymentResult {

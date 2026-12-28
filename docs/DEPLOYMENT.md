@@ -183,7 +183,11 @@ Before the first production start:
 - Set Razorpay **test-mode** keys only in the environment:
   `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`
   (optional `RAZORPAY_API_BASE`, default `https://api.razorpay.com/v1`).
-  Never commit or log them.
+  Never commit or log them. Placeholders are in `backend/.env.example` (and
+  the root `.env.example`). The launcher loads `backend/.env` into the backend
+  process and falls back to missing billing keys in the root `.env`; Spring
+  also imports optional `./.env` and `./backend/.env` so direct runs see the
+  same values.
 - Simulated payments are disabled by default (`BILLING_SIMULATION_ENABLED=false`).
   Set `BILLING_SIMULATION_ENABLED=true` only in local/test environments and
   supply an explicit `BILLING_SIMULATED_SECRET` (there is no default secret).

@@ -3,6 +3,13 @@ spring:
     name: vrevium-hris
   profiles:
     default: dev
+  config:
+    # Also read the untracked local .env files so direct runs (IDE,
+    # mvn spring-boot:run) load RAZORPAY_* and other local values. Process
+    # environment variables and test properties still take precedence. When
+    # started from backend/, ./.env is backend/.env; when started from the repo
+    # root, ./backend/.env is read after ./.env so backend/.env wins.
+    import: optional:file:./.env[.properties],optional:file:./backend/.env[.properties]
   datasource:
     # Application runtime connection. This is intentionally separate from the
     # Flyway owner credentials below.
