@@ -1045,3 +1045,65 @@ All commands ran on the final code state (`c085931`, plus this report-only commi
 All other findings keep their §9/§10 statuses. No acceptance criterion is `NOT MET` in this pass.
 
 **Final verdict: READY FOR REVIEW** — every required gate passes and no acceptance criterion remains `NOT MET`. `PADM-018` still needs legal sign-off, and `PADM-025` remains `PARTIAL` by owner decision; close both before general availability or production billing. A manual visual review of every platform screen at 360/768/1440 px with keyboard and reduced motion remains a reviewer action alongside the automated axe/layout gates.
+
+## 12. Billing and legal
+
+Date: 2026-12-28. Branch `feat/frontend-design-overhaul`, starting from `7764f28`. Implementation commit `8a82c89` (`feat(billing,compliance): add prepaid tenant billing and legal review sign-off`); this report is a separate commit. Migrations V139 (tenant billing) and V140 (compliance review sign-off and corrected breach clocks) follow V138. No migration was edited.
+
+### 12.1 Status
+
+| Finding | Status | Reason |
+| --- | --- | --- |
+| PADM-025 | PARTIAL | Full prepaid billing, GST invoices, credit notes, Razorpay TEST checkout and signed webhook, offline transfer entry with TDS, refunds, overdue/grace lifecycle, tenant and platform screens, tests and Playwright are built and pass the gate. Real Razorpay test-mode payment is **NOT VERIFIED** because no TEST keys were supplied. CA confirmations are absent for the GST rate, SAC code, supplier legal name/address/state/GSTIN, invoice prefix and record-retention period. E-invoicing (IRN) and auto-debit/e-mandate are not built by Owner decision. Live payments stay disabled until `billing.settings_confirmed=true` and supplier settings and keys are complete. |
+| PADM-018 | BLOCKED | Official sources were re-checked, breach clocks were corrected, `docs/LEGAL_REVIEW_PACK.md` was created and the Owner-only append-only sign-off record is built and tested. No real Owner/counsel signed review is recorded. Awaiting counsel. |
+
+### 12.2 Part A: Billing evidence
+
+- Schema `vrmhr_billing` (V139): `billing_profiles`, `billing_orders`, `billing_payments`, `billing_invoices`, `billing_credit_notes` with RLS; `billing_document_sequences` and `billing_webhook_events` in `vrmhr_sys`; subscription billing columns; billing settings and audit actions. All money is integer paise. Existing CHECK values are kept and the V139 audit-action constraint is a superset.
+- `backend/src/main/java/com/vrevium/hris/billing/`: server-side pricing (`Pricing`), settings (`BillingSettingsService`), billing service (profile, quote, order, simulated and Razorpay Checkout, verification, offline transfer with reference/date/amount/TDS, refund with step-up and credit note, invoices with gapless per-FY serial of at most 16 characters, CGST+SGST or IGST by place of supply, Rule 46 particulars, signature field and PDF), HMAC-SHA256 raw-body webhook verification with event-ID dedupe, out-of-order tolerance and reconciliation, and the tenant/platform/webhook controllers. No card, bank or UPI credentials are stored.
+- No supplier GSTIN means zero tax and the document title is not "Tax Invoice". Gateway use is `RAZORPAY` only when billing settings are confirmed, supplier settings are complete and TEST keys are present; otherwise the signed SIMULATED flow is used. Razorpay keys are read from environment variables only and are never logged or committed.
+- Lifecycle: upgrades are pro-rated and immediate; downgrades apply at period end. After the paid period, reminders run at 7, 3 and 1 days through the existing `SUBSCRIPTION_TRIAL_REMINDER` job; `PAST_DUE` with 7 days' grace and the `SUBSCRIPTION_REQUIRED` lock are computed on each request by `TenantSubscriptionService` and `SubscriptionEnforcementFilter`, not only by the scheduler. `/api/v1/tenant/billing` stays reachable while locked so the tenant can pay and restore access.
+- Records: tenant offboarding, erasure and purge do not delete invoices and payment records (statutory retention to be confirmed by the CA).
+- Platform role matrix: `/api/v1/platform/billing` read for OWNER/BILLING/AUDITOR and write for OWNER/BILLING; offline-payment entry, refunds and compliance sign-off POST require step-up. `/api/v1/platform/compliance/reviews` read for OWNER/COMPLIANCE/AUDITOR and sign-off POST for OWNER only.
+- Frontend: `TenantBillingPage` at `/dashboard/settings/billing` with nav item "Billing & Invoices"; expanded `PlatformBillingPage` console (MRR from real paid ACTIVE subscriptions, overdue tenants, payments, invoices, offline entry with TDS, refunds, GST register export, reconcile, RBAC write gating); `PlatformCompliancePage` legal sign-off panel. Platform screens: payments, offline entry, invoices, refunds, overdue, GST register and MRR are all present.
+- Tests: `BillingPricingTest` (8: tax, rounding, proration, IST and FY boundaries), `BillingIT` (9: concurrent numbering, duplicate/forged webhooks, amount tampering, cross-tenant access, lock/unlock, paid-once, role matrix, offline/refund, records kept after offboarding), `ComplianceReviewIT`, extended `PlatformRolesMatrixTest`, `SubscriptionEnforcementIT`, `BreachRegisterIT`, and upgrade tests at V140. Evidence: `tmp/billing-fix-tests*.log`, `tmp/billing-full-mvn3.log`.
+
+### 12.3 Part B: PADM-018 evidence
+
+- Official sources re-checked on 2026-12-28: CERT-In Directions No. 20(3)/2022-CERT-In dated 28 April 2022 (effective June 2022) require a 6-hour report and 180-day in-India log retention; DPDP Rules 2025 (G.S.R. 846(E), notified 13 November 2025, Rule 7 in force 13 May 2027) require notice to the Data Protection Board and Data Principal without delay and a detailed report within 72 hours. Citations and effective dates are recorded in `docs/LEGAL_REVIEW_PACK.md`.
+- Breach clocks corrected: board notification default `0h` (detected time), detailed report default `3 days` (detected + 72h), clock source `OFFICIAL_SOURCES_VERIFIED_2026-12-28_PENDING_COUNSEL`. `BreachRegisterService.LEGAL_NOTICE`, `BreachNotificationProperties`, `application.yml` and `BreachRegisterIT` match.
+- `docs/LEGAL_REVIEW_PACK.md`: each duty, how the app implements it with evidence, breach notice templates, retention periods, open questions for counsel, and a blank sign-off block. The pack is not a legal opinion and gives no sign-off.
+- Owner-only sign-off record: V140 `vrmhr_sys.compliance_review_signoffs` is append-only (audited trigger, no update/delete path), stores reviewer name, organisation, date, version reviewed, wording hash and uploaded signed document; API is multipart upload and document download with role and step-up checks; JSON never returns document content. A change to the reviewed wording or breach clocks changes the hash and returns the status to `pending_review`. `ComplianceReviewIT` covers this.
+
+### 12.4 Gate results
+
+All commands ran on branch `feat/frontend-design-overhaul` after `8a82c89`. Logs stay in git-ignored `tmp/`.
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Backend full suite | `cd backend && mvn -B -ntp test` | **PASS** — 488 tests, 0 failures, 0 errors, 0 skipped, `BUILD SUCCESS` (32:06; log `tmp/billing-full-mvn3.log`). The first full run exposed two stale assumptions, now fixed: `HealthEndpointIT` expects 13 schemas with `vrmhr_billing`, and `PersonalDataClassificationTest` classifies the eight new V139/V140 tables. |
+| Clean migrations V1–V140 | fresh Testcontainers PostgreSQL 17 in the full suite and upgrade IT classes (`AuditActionUpgradeIT`, `V83UpgradeIT`, `DuplicateEmailUpgradeIT`, `EmptyUpgradeIT`) | **PASS** — every fresh database migrates to V140; the four upgrade tests reach V140. |
+| Upgrade migrations V138 → V140 | disposable PostgreSQL 17 on port 55433 with rebuilt backend classes on 8081 | **PASS** — Flyway applied V139 and V140 on the existing V138 database in 0.53 s (`Successfully applied 2 migrations ... now at version v140`, log `tmp/padm-stack-backend-false.log`). |
+| OpenAPI contract | `bash scripts/check-openapi-contract.sh` | **PASS** — exit 0; the snapshot changed in the same commit as `docs/API_DESIGN.md`. |
+| Frontend full gate | `cd frontend && npx tsc -b && npm run lint && npm test && npm run build` | **PASS** — typecheck and build pass; lint 0 errors (2 warnings: impure `Date` in platform initial state and profile-fill effect in tenant billing); 97 test files, 407 tests, 0 failures. |
+| Playwright + axe + layouts + keyboard | `npx playwright test` on the disposable stack (`PLAYWRIGHT_DISPOSABLE_STACK=true`, backend `APP_PLATFORM_MFA_REQUIRED=true`, backend 127.0.0.1:8081, Vite 127.0.0.1:5174, PostgreSQL 55433) | **PASS** — 48/48 tests (8.8 min; log `tmp/billing-full-pw.log`), including the new `billing-legal.spec.ts` (2/2, serial mode for shared single-use TOTP steps): tenant simulated signed payment flow, platform billing and compliance screens, axe with no serious/critical violations, no overflow at 360/768/1440 px, and keyboard access to billing write controls. |
+| New screens visual check | automated overflow check at 360/768/1440 px and keyboard checks in `billing-legal.spec.ts` | **PASS (automated)** — manual visual review of the new screens at 360/768/1440 px remains an Owner/reviewer action. |
+| Head docs / migration guard | `MigrationHeadDocsTest` and documentation updates | **PASS** — part of the full suite; docs now cite V1–V140 as the current head. |
+
+### 12.5 Unverified items and owner actions
+
+Unverified for PADM-025 (why it is `PARTIAL`, not `DONE`):
+
+- Real Razorpay test-mode payment — **NOT VERIFIED**: no TEST keys were present; the signed simulated flow was tested instead.
+- CA confirmations — not present: GST rate (default 18%), SAC code, supplier legal name, address, state, GSTIN, invoice prefix and record-retention period are settings to be confirmed by a CA.
+- Auto-debit / e-mandate — not built (Owner decision: prepaid only).
+- E-invoicing / IRN — not built (Owner decision: CA to confirm whether turnover requires it).
+- Manual visual review of the two new screens at 360/768/1440 px — automated checks passed; a human review is still open.
+
+Owner actions:
+
+1. Ask the CA to confirm the GST rate, SAC code, supplier legal name, address, state, GSTIN, invoice prefix and invoice/payment retention period. Enter them in Platform Settings. Set `billing.settings_confirmed=true` only after that confirmation; live payments stay disabled until then.
+2. To verify the real gateway path, set Razorpay TEST keys in backend environment variables only (never commit or log them), confirm the supplier settings, and run one Razorpay test-mode payment. Until then, mark Razorpay test-mode payment **NOT VERIFIED**.
+3. Have counsel review `docs/LEGAL_REVIEW_PACK.md`; then an Owner records the real signed review in Compliance with reviewer name, organisation, date, reviewed version and the uploaded signed document. PADM-018 stays `BLOCKED` until that record exists. Any later change to the reviewed wording or breach clocks returns it to `pending_review`.
+4. Decide e-invoicing after CA turnover advice, and decide later whether to add auto-debit/e-mandate.
+5. Manually view `/dashboard/settings/billing`, `/dashboard/platform/billing` and `/dashboard/platform/compliance` at 360, 768 and 1440 px with keyboard navigation.
