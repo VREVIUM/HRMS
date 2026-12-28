@@ -20,7 +20,8 @@ and [OPERATIONS.md](docs/OPERATIONS.md).
   committed contract". Any API change ships with a `docs/API_DESIGN.md`
   edit in the same commit.
 - [ ] `README.md` differs from the pre-Phase-10 baseline (`096ec07`) only for
-  owner decision 2 and documentation links; historical phase reports were
+  the owner-decision 2 scope amendments, disposable-stack Playwright test
+  instructions and documentation links; historical phase reports were
   consolidated into `docs/MASTER_DEVELOPMENT.md` "Historical phase record
   (consolidated)" and the archive was removed. Current gaps and closure status
   are tracked in `docs/audit/GAP_AUDIT_AND_FIX_PLAN.md`.

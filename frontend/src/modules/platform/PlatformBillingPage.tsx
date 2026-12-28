@@ -32,6 +32,8 @@ import {
 import type { PageResponse } from './api'
 import type { PlatformTenantSummary } from '../../types/auth'
 
+const INITIAL_PAID_ON = new Date().toISOString().slice(0, 10)
+
 interface BillingSummary {
   generatedAt: string
   tenantCount: number
@@ -151,7 +153,7 @@ function PlatformBillingConsole() {
     planCode: 'STARTER',
     billingCycle: 'MONTHLY' as 'MONTHLY' | 'ANNUAL',
     reference: '',
-    paidOn: new Date().toISOString().slice(0, 10),
+    paidOn: INITIAL_PAID_ON,
     amountRupees: '',
     tdsRupees: '',
     notes: '',

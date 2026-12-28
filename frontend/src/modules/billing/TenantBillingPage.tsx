@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Card } from '../../components/ui/Card'
@@ -24,6 +24,8 @@ import {
   verifyBillingPayment,
   type BillingConfig,
   type BillingOrder,
+  type BillingProfile,
+  type BillingProfileInput,
   type BillingQuote,
   type PaymentResult,
 } from './api'
@@ -64,6 +66,77 @@ function paymentSetupMessage(config: BillingConfig): string {
     return 'Test mode: Razorpay Checkout uses test keys. Payments and invoices are marked TEST and are not real.'
   }
   return 'Live payments are enabled through Razorpay Checkout.'
+}
+
+interface BillingProfileFormProps {
+  profile: BillingProfile | null
+  pending: boolean
+  onSave: (input: BillingProfileInput) => void
+}
+
+function BillingProfileForm({ profile, pending, onSave }: BillingProfileFormProps) {
+  const [legalName, setLegalName] = useState(profile?.legalName ?? '')
+  const [address, setAddress] = useState(profile?.address ?? '')
+  const [state, setState] = useState(profile?.state ?? '')
+  const [gstin, setGstin] = useState(profile?.gstin ?? '')
+
+  return (
+    <>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <label className="text-sm font-medium text-text-secondary">
+          Legal name
+          <input
+            aria-label="Billing legal name"
+            value={legalName}
+            onChange={(event) => setLegalName(event.target.value)}
+            className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm"
+          />
+        </label>
+        <label className="text-sm font-medium text-text-secondary">
+          State (place of supply)
+          <input
+            aria-label="Billing state"
+            value={state}
+            onChange={(event) => setState(event.target.value)}
+            className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm"
+          />
+        </label>
+        <label className="text-sm font-medium text-text-secondary sm:col-span-2">
+          Address
+          <textarea
+            aria-label="Billing address"
+            value={address}
+            rows={2}
+            onChange={(event) => setAddress(event.target.value)}
+            className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm"
+          />
+        </label>
+        <label className="text-sm font-medium text-text-secondary">
+          GSTIN (optional)
+          <input
+            aria-label="Billing GSTIN"
+            value={gstin}
+            maxLength={15}
+            onChange={(event) => setGstin(event.target.value.toUpperCase())}
+            className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm uppercase"
+          />
+        </label>
+      </div>
+      <Button
+        loading={pending}
+        disabled={!legalName.trim() || !address.trim() || !state.trim()}
+        onClick={() =>
+          onSave({
+            legalName,
+            address,
+            state,
+            gstin: gstin.trim() ? gstin : undefined,
+          })}
+      >
+        Save billing profile
+      </Button>
+    </>
+  )
 }
 
 /**
@@ -119,20 +192,6 @@ export function TenantBillingPage() {
     enabled: canManage,
     retry: false,
   })
-
-  const [legalName, setLegalName] = useState('')
-  const [address, setAddress] = useState('')
-  const [state, setState] = useState('')
-  const [gstin, setGstin] = useState('')
-  useEffect(() => {
-    const profile = profileQuery.data
-    if (profile) {
-      setLegalName(profile.legalName ?? '')
-      setAddress(profile.address ?? '')
-      setState(profile.state ?? '')
-      setGstin(profile.gstin ?? '')
-    }
-  }, [profileQuery.data])
 
   const [planCode, setPlanCode] = useState('')
   const [billingCycle, setBillingCycle] = useState<'MONTHLY' | 'ANNUAL'>('MONTHLY')
@@ -381,60 +440,14 @@ export function TenantBillingPage() {
             Unable to load the billing profile.
           </p>
         )}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className="text-sm font-medium text-text-secondary">
-            Legal name
-            <input
-              aria-label="Billing legal name"
-              value={legalName}
-              onChange={(event) => setLegalName(event.target.value)}
-              className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm"
-            />
-          </label>
-          <label className="text-sm font-medium text-text-secondary">
-            State (place of supply)
-            <input
-              aria-label="Billing state"
-              value={state}
-              onChange={(event) => setState(event.target.value)}
-              className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm"
-            />
-          </label>
-          <label className="text-sm font-medium text-text-secondary sm:col-span-2">
-            Address
-            <textarea
-              aria-label="Billing address"
-              value={address}
-              rows={2}
-              onChange={(event) => setAddress(event.target.value)}
-              className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm"
-            />
-          </label>
-          <label className="text-sm font-medium text-text-secondary">
-            GSTIN (optional)
-            <input
-              aria-label="Billing GSTIN"
-              value={gstin}
-              maxLength={15}
-              onChange={(event) => setGstin(event.target.value.toUpperCase())}
-              className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm uppercase"
-            />
-          </label>
-        </div>
-        <Button
-          loading={profileMutation.isPending}
-          disabled={!legalName.trim() || !address.trim() || !state.trim()}
-          onClick={() =>
-            profileMutation.mutate({
-              legalName,
-              address,
-              state,
-              gstin: gstin.trim() ? gstin : undefined,
-            })
-          }
-        >
-          Save billing profile
-        </Button>
+                {profileQuery.isSuccess && (
+          <BillingProfileForm
+            key={profileQuery.data?.updatedAt ?? 'new'}
+            profile={profileQuery.data ?? null}
+            pending={profileMutation.isPending}
+            onSave={(input) => profileMutation.mutate(input)}
+          />
+        )}
       </Card>
 
       <Card className="space-y-3">
