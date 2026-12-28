@@ -3894,9 +3894,11 @@ by offline bank transfer recorded by the platform.
   parsing. Events are de-duplicated by `(gateway, event_id)` in
   `vrmhr_sys.billing_webhook_events`, tolerate out-of-order delivery and are
   acknowledged (`200`) even when ignored or failed so the gateway does not
-  retry forever. A captured payment activates the subscription exactly once.
-  Invalid signatures return `400 INVALID_SIGNATURE` and audit
-  `BILLING_WEBHOOK_REJECTED`.
+  retry forever. The handler processes `order.paid` and `payment.captured`
+  (activate the subscription exactly once; duplicates and out-of-order events
+  are ignored) and `payment.failed` (failure audit only; a later capture still
+  works). All other events are recorded and ignored. Invalid signatures return
+  `400 INVALID_SIGNATURE` and audit `BILLING_WEBHOOK_REJECTED`.
 
 ### Platform endpoints (`/api/v1/platform/billing`, `/api/v1/platform/compliance/reviews`)
 

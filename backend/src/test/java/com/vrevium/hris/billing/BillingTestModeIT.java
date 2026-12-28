@@ -7,9 +7,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -180,7 +182,7 @@ class BillingTestModeIT extends Phase9ITSupport {
         csvHeaders.setBearerAuth(ownerToken);
         ResponseEntity<String> register = restTemplate.exchange(
                 "/api/v1/platform/billing/gst-register",
-                HttpMethod.GET, new org.springframework.http.HttpEntity<>(csvHeaders), String.class);
+                HttpMethod.GET, new HttpEntity<>(csvHeaders), String.class);
         assertThat(register.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(register.getBody())
                 .contains("documentType,documentNumber")
@@ -203,7 +205,7 @@ class BillingTestModeIT extends Phase9ITSupport {
                 .startsWith("TEST").hasSizeLessThanOrEqualTo(16);
         ResponseEntity<String> registerAfterRefund = restTemplate.exchange(
                 "/api/v1/platform/billing/gst-register",
-                HttpMethod.GET, new org.springframework.http.HttpEntity<>(csvHeaders), String.class);
+                HttpMethod.GET, new HttpEntity<>(csvHeaders), String.class);
         assertThat(registerAfterRefund.getBody()).doesNotContain("CREDIT_NOTE");
         assertThat(jdbc.query("SELECT next_serial FROM vrmhr_sys.billing_document_sequences"
                 + " WHERE doc_type = 'TEST_CREDIT_NOTE'", Long.class))
@@ -239,6 +241,93 @@ class BillingTestModeIT extends Phase9ITSupport {
         assertThat(invoices.getBody().get(0).get("testMode").asBoolean()).isTrue();
         assertThat(invoices.getBody().get(0).get("invoiceNumber").asString())
                 .startsWith("TEST");
+    }
+
+    @Test
+    void webhookProcessesOrderPaidPaymentFailedAndIgnoresOtherEvents() {
+        Session tenant = registerAndLogin("bill-webhook");
+        saveProfile(tenant.token(), tenant.slug());
+        JsonNode order = createOrder(tenant.token(), "STARTER", "MONTHLY");
+        String orderId = order.get("orderId").asString();
+        String gatewayOrderId = order.get("gatewayOrderId").asString();
+        long total = order.get("totalPaise").asLong();
+
+        // Unsupported event: acknowledged and ignored, no login required.
+        String unsupported = "{\"id\":\"evt_unsupported_1\",\"event\":\"payment.authorized\","
+                + "\"payload\":{\"payment\":{\"entity\":{\"id\":\"pay_other_1\","
+                + "\"order_id\":\"" + gatewayOrderId + "\",\"amount\":" + total + "}}}}";
+        ResponseEntity<JsonNode> ignored = postWebhook(unsupported, sign(unsupported));
+        assertThat(ignored.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(ignored.getBody().get("status").asString()).isEqualTo("IGNORED");
+        assertThat(orderStatus(orderId)).isEqualTo("PENDING");
+
+        // Forged signature is rejected over the raw body before JSON parsing.
+        String orderPaid = "{\"id\":\"evt_order_paid_1\",\"event\":\"order.paid\","
+                + "\"payload\":{\"order\":{\"entity\":{\"id\":\"" + gatewayOrderId
+                + "\",\"amount\":" + total + ",\"status\":\"paid\"}}}}";
+        ResponseEntity<JsonNode> forged = postWebhook(orderPaid, "0000000000000000");
+        assertThat(forged.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(forged.getBody().get("code").asString()).isEqualTo("INVALID_SIGNATURE");
+        assertThat(orderStatus(orderId)).isEqualTo("PENDING");
+
+        // order.paid activates the plan and issues a TEST invoice without any
+        // verification call or payment.captured event.
+        ResponseEntity<JsonNode> processed = postWebhook(orderPaid, sign(orderPaid));
+        assertThat(processed.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(processed.getBody().get("status").asString()).isEqualTo("PROCESSED");
+        assertThat(orderStatus(orderId)).isEqualTo("PAID");
+        ResponseEntity<JsonNode> status = exchange(HttpMethod.GET,
+                "/api/v1/tenant/subscription/status", null, tenant.token());
+        assertThat(status.getBody().get("status").asString()).isEqualTo("ACTIVE");
+        ResponseEntity<JsonNode> invoices = exchange(HttpMethod.GET,
+                "/api/v1/tenant/billing/invoices", null, tenant.token());
+        assertThat(invoices.getBody().size()).isEqualTo(1);
+        assertThat(invoices.getBody().get(0).get("testMode").asBoolean()).isTrue();
+        assertThat(invoices.getBody().get(0).get("invoiceNumber").asString())
+                .startsWith("TEST");
+
+        // Duplicate event id is ignored.
+        ResponseEntity<JsonNode> duplicate = postWebhook(orderPaid, sign(orderPaid));
+        assertThat(duplicate.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(duplicate.getBody().get("status").asString()).isEqualTo("DUPLICATE");
+
+        // Out-of-order payment.captured after order.paid is ignored too.
+        String lateCaptured = "{\"id\":\"evt_late_capture_1\",\"event\":\"payment.captured\","
+                + "\"payload\":{\"payment\":{\"entity\":{\"id\":\"pay_late_1\","
+                + "\"order_id\":\"" + gatewayOrderId + "\",\"amount\":" + total + "}}}}";
+        ResponseEntity<JsonNode> late = postWebhook(lateCaptured, sign(lateCaptured));
+        assertThat(late.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(late.getBody().get("status").asString()).isEqualTo("IGNORED");
+
+        // Out-of-order payment.failed after payment does not undo the order or
+        // issue a failure audit.
+        String lateFailed = "{\"id\":\"evt_late_failed_1\",\"event\":\"payment.failed\","
+                + "\"payload\":{\"payment\":{\"entity\":{\"id\":\"pay_fail_1\","
+                + "\"order_id\":\"" + gatewayOrderId + "\",\"amount\":" + total + "}}}}";
+        ResponseEntity<JsonNode> staleFailed = postWebhook(lateFailed, sign(lateFailed));
+        assertThat(staleFailed.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(staleFailed.getBody().get("status").asString()).isEqualTo("IGNORED");
+        assertThat(orderStatus(orderId)).isEqualTo("PAID");
+        assertThat(exchange(HttpMethod.GET, "/api/v1/tenant/billing/invoices", null,
+                tenant.token()).getBody().size()).isEqualTo(1);
+    }
+
+    private String orderStatus(String orderId) {
+        return new JdbcTemplateHolder(ownerJdbcTemplate(POSTGRES)).query(
+                "SELECT order_status FROM vrmhr_billing.billing_orders WHERE order_id = ?::uuid",
+                String.class, orderId);
+    }
+
+    private String sign(String rawBody) {
+        return BillingService.hmacHex(rawBody.getBytes(StandardCharsets.UTF_8), WEBHOOK_SECRET);
+    }
+
+    private ResponseEntity<JsonNode> postWebhook(String rawBody, String signature) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.set("X-Razorpay-Signature", signature);
+        return restTemplate.exchange("/api/v1/billing/webhooks/razorpay", HttpMethod.POST,
+                new HttpEntity<>(rawBody, headers), JsonNode.class);
     }
 
     private void saveProfile(String token, String slug) {

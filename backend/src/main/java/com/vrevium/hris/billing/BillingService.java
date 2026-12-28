@@ -501,18 +501,51 @@ public class BillingService {
             if (inserted == 0) {
                 return new WebhookResult("DUPLICATE", eventType, null);
             }
-            JsonNode payment = root.path("payload").path("payment").path("entity");
-            String paymentId = payment.path("id").asString(null);
-            String gatewayOrderId = payment.path("order_id").asString(null);
-            boolean failed = eventType.startsWith("payment.failed") || eventType.startsWith("order.failed");
-            if (gatewayOrderId == null || gatewayOrderId.isBlank() || paymentId == null
-                    || paymentId.isBlank()) {
+            // Only these events are processed: payment.captured and order.paid
+            // activate the order once; payment.failed records a failure audit.
+            // All other Razorpay events are recorded and ignored.
+            boolean captureEvent = "payment.captured".equals(eventType)
+                    || "order.paid".equals(eventType);
+            boolean failedEvent = "payment.failed".equals(eventType);
+            if (!captureEvent && !failedEvent) {
+                markEvent(stableEventId, "IGNORED", "Unsupported event type");
                 return new WebhookResult("IGNORED", eventType, null);
             }
+            JsonNode payment = root.path("payload").path("payment").path("entity");
+            JsonNode orderEntity = root.path("payload").path("order").path("entity");
+            String paymentId = textOrNull(payment.path("id"));
+            String gatewayOrderId;
+            long amount;
+            if ("order.paid".equals(eventType)) {
+                gatewayOrderId = textOrNull(orderEntity.path("id"));
+                if (gatewayOrderId == null) {
+                    gatewayOrderId = textOrNull(payment.path("order_id"));
+                }
+                if (paymentId == null) {
+                    if (gatewayOrderId == null) {
+                        markEvent(stableEventId, "IGNORED", "Missing order id");
+                        return new WebhookResult("IGNORED", eventType, null);
+                    }
+                    paymentId = "orderpaid_" + sha256Hex(
+                            gatewayOrderId.getBytes(StandardCharsets.UTF_8)).substring(0, 32);
+                }
+                amount = payment.has("amount") ? payment.get("amount").asLong()
+                        : (orderEntity.has("amount") ? orderEntity.get("amount").asLong() : -1L);
+            } else {
+                gatewayOrderId = textOrNull(payment.path("order_id"));
+                amount = payment.has("amount") ? payment.get("amount").asLong() : -1L;
+            }
+            if (gatewayOrderId == null || paymentId == null) {
+                markEvent(stableEventId, "IGNORED", "Missing payment or order id");
+                return new WebhookResult("IGNORED", eventType, null);
+            }
+            final String eventPaymentId = paymentId;
+            final String eventGatewayOrderId = gatewayOrderId;
+            final long eventAmount = amount;
             Map<String, Object> orderRow = queryOne("""
                     SELECT tenant_id FROM vrmhr_billing.billing_orders
                     WHERE gateway_order_id = ? AND is_deleted = FALSE
-                    """, gatewayOrderId);
+                    """, eventGatewayOrderId);
             if (orderRow == null) {
                 // Out-of-order or unknown order: acknowledge so the gateway does
                 // not retry forever; reconciliation can recover it later.
@@ -530,32 +563,33 @@ public class BillingService {
                     Map<String, Object> order = queryOne("""
                             SELECT * FROM vrmhr_billing.billing_orders
                             WHERE gateway_order_id = ? AND is_deleted = FALSE FOR UPDATE
-                            """, gatewayOrderId);
+                            """, eventGatewayOrderId);
                     UUID orderId = uuid(order.get("order_id"));
                     String orderStatus = str(order.get("order_status"));
-                    if (failed) {
-                        Map<String, Object> meta = new LinkedHashMap<>();
-                        meta.put("orderId", orderId.toString());
-                        meta.put("gatewayPaymentId", paymentId);
-                        audit(tenantId, SYSTEM_ACTOR, "BILLING_PAYMENT_FAILED", orderId, meta);
-                        markEvent(stableEventId, "IGNORED", "Payment failed event");
+                    if ("PAID".equals(orderStatus)) {
+                        // Covers duplicate capture events and out-of-order
+                        // failure/capture events arriving after payment.
+                        markEvent(stableEventId, "IGNORED", "Order already paid");
                         return new WebhookResult("IGNORED", eventType, orderId);
                     }
-                    if ("PAID".equals(orderStatus)) {
-                        markEvent(stableEventId, "IGNORED", "Order already paid");
+                    if (failedEvent) {
+                        Map<String, Object> meta = new LinkedHashMap<>();
+                        meta.put("orderId", orderId.toString());
+                        meta.put("gatewayPaymentId", eventPaymentId);
+                        audit(tenantId, SYSTEM_ACTOR, "BILLING_PAYMENT_FAILED", orderId, meta);
+                        markEvent(stableEventId, "IGNORED", "Payment failed event");
                         return new WebhookResult("IGNORED", eventType, orderId);
                     }
                     if (!"PENDING".equals(orderStatus)) {
                         markEvent(stableEventId, "IGNORED", "Order not payable");
                         return new WebhookResult("IGNORED", eventType, orderId);
                     }
-                    long amount = payment.has("amount") ? payment.get("amount").asLong() : -1L;
-                    if (amount != longValue(order.get("total_paise"))) {
+                    if (eventAmount != longValue(order.get("total_paise"))) {
                         failPayment(tenantId, orderId, "WEBHOOK_AMOUNT_MISMATCH");
                         markEvent(stableEventId, "FAILED", "Amount mismatch");
                         return new WebhookResult("FAILED", eventType, orderId);
                     }
-                    completePayment(order, paymentId, "RAZORPAY", SYSTEM_ACTOR, null, false);
+                    completePayment(order, eventPaymentId, "RAZORPAY", SYSTEM_ACTOR, null, false);
                     markEvent(stableEventId, "PROCESSED", null);
                     return new WebhookResult("PROCESSED", eventType, orderId);
                 });
@@ -1498,6 +1532,14 @@ public class BillingService {
 
     private static String str(Object value) {
         return value == null ? null : value.toString();
+    }
+
+    private static String textOrNull(JsonNode node) {
+        if (node == null || node.isMissingNode() || node.isNull()) {
+            return null;
+        }
+        String value = node.asString(null);
+        return value == null || value.isBlank() ? null : value;
     }
 
     private static long longValue(Object value) {
