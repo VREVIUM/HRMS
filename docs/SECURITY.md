@@ -102,7 +102,9 @@ Phase 9 turns the security baseline into production readiness:
   refresh tokens.
 - **HTTP hardening.** `SecurityHeadersFilter` sets CSP, X-Frame-Options,
   X-Content-Type-Options, Referrer-Policy, Permissions-Policy, and (prod only)
-  HSTS. `RateLimitFilter` applies per-IP fixed windows to login (10/60s),
+  HSTS. The CSP allows Razorpay Checkout domains and Google Fonts so test/live
+  Checkout can load while keeping `default-src 'self'`, `object-src 'none'`
+  and `frame-ancestors 'none'`. `RateLimitFilter` applies per-IP fixed windows to login (10/60s),
   forgot-password (5/300s), and registration (3/3600s). The production profile
   rejects both tenant headers, disables API docs, sets secure cookies, and
   requires SMTP/TLS configuration. API TLS may terminate at the proxy or in
@@ -720,10 +722,11 @@ in every other environment. It is never enabled in production.
 
 - Development uses HTTP on localhost. Production requires HTTPS and sets
   `Secure` on the refresh cookie.
-- `SecurityHeadersFilter` is always active. It sets a restrictive CSP,
+- `SecurityHeadersFilter` is always active. It sets CSP (prod only; allows
+  Razorpay Checkout domains and Google Fonts with `default-src 'self'`),
   `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
-  `Referrer-Policy: no-referrer`, and a minimal `Permissions-Policy`. HSTS is
-  emitted only when the `prod` profile is active.
+  `Referrer-Policy: strict-origin-when-cross-origin`, and a minimal
+  `Permissions-Policy`. HSTS is emitted only when the `prod` profile is active.
 - TLS can terminate at the reverse proxy (recommended) or in Spring. In Spring,
   set `TLS_ENABLED=true`, `TLS_CERT_PATH`, and `TLS_KEY_PATH`; otherwise leave
   `TLS_ENABLED=false` and let the proxy set `X-Forwarded-Proto`.

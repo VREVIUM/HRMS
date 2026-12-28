@@ -719,10 +719,14 @@ Phase 9 links an employee to an optional tenant user (D-59).
 `Referrer-Policy: strict-origin-when-cross-origin`, and
 `Permissions-Policy: geolocation=(), microphone=(), camera=()`. In the `prod`
 profile it additionally sets HSTS (`max-age=31536000; includeSubDomains`) and a
-restrictive CSP (`default-src 'self'; frame-ancestors 'none'; object-src
-'none'`). HSTS and CSP are relaxed in dev because Vite serves HMR over HTTP and
-needs inline/eval allowances; sending HSTS over plain HTTP would be wrong and
-the production CSP would break the dev server.
+CSP that keeps `default-src 'self'`, `frame-ancestors 'none'` and `object-src
+'none'` while allowing Razorpay Checkout (`checkout.razorpay.com` script,
+`api.razorpay.com` frame, `api.razorpay.com`/`lumberjack.razorpay.com`
+connections, `*.razorpay.com` images) and Google Fonts. The built frontend also
+injects the same production CSP as a meta tag at build time; dev has no meta
+CSP because Vite serves HMR over HTTP and needs inline/eval allowances. Sending
+HSTS over plain HTTP would be wrong and the production CSP would break the dev
+server.
 
 ### Rate limiting
 
