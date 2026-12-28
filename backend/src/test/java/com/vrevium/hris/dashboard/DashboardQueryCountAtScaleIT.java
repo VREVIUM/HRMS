@@ -66,8 +66,10 @@ class DashboardQueryCountAtScaleIT extends Phase9ITSupport {
         assertThat(withTenThousand).isEqualTo(withOneEmployee);
         // Phase 10-D's constant sections keep the absolute total bounded; a
         // regression to per-employee work would blow past this immediately.
-        // WF-DASH-004 adds four constant work-queue counts.
-        assertThat(withTenThousand).isLessThan(24);
+        // WF-DASH-004 adds four constant work-queue counts. Task 2 adds two
+        // constant queries per tenant request for subscription enforcement
+        // (the live subscription row and its plan); neither scales with the roster.
+        assertThat(withTenThousand).isLessThan(26);
     }
 
     @Test

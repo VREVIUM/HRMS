@@ -123,6 +123,7 @@ class PersonalDataClassificationTest {
             "vrmhr_org.org_positions",
             "vrmhr_org.org_teams",
             "vrmhr_org.org_work_locations",
+            "vrmhr_priv.priv_breach_incident_affected_tenants",
             "vrmhr_priv.priv_privacy_notices",
             "vrmhr_priv.priv_retention_policies",
             "vrmhr_shift.shift_rotation_patterns",

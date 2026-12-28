@@ -61,7 +61,7 @@ class AuditActionUpgradeIT {
         Flyway latest = flyway().load();
         latest.migrate();
 
-        assertThat(latest.info().current().getVersion().toString()).isEqualTo("135");
+        assertThat(latest.info().current().getVersion().toString()).isEqualTo("138");
         Integer failedHistory = owner.queryForObject(
                 "SELECT count(*) FROM public.flyway_schema_history WHERE success = FALSE",
                 Integer.class);
