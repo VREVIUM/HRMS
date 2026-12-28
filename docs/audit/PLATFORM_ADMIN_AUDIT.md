@@ -1160,3 +1160,246 @@ All commands ran on the final code state (`1401583`, plus this report-only commi
 - PADM-025 stays **PARTIAL**: CA confirmations for GST rate, SAC code, supplier details, invoice prefix and retention are absent; e-invoicing/IRN and auto-debit are not built; live `rzp_live_` keys remain refused by design; manual visual review of the billing screens remains an Owner action.
 
 Owner actions: add the Razorpay TEST keys and run the manual steps above; record real test-mode evidence before claiming real gateway verification; get CA confirmations; record the real signed legal review (PADM-018); decide e-invoicing and auto-debit later; and review the billing screens visually at 360/768/1440 px.
+## 14. Environment configuration
+
+This section records the environment-template rebuild, startup hardening and
+verification for the Freebuff task on branch `feat/frontend-design-overhaul`.
+It supersedes the "NOT VERIFIED" test-mode statements in §13.2 item 8 and
+§13.5; real Razorpay dashboard webhook delivery remains not verified.
+No real `.env` file was edited, and no secret value is printed, logged or
+committed here. Work commits: `6cf6493` (templates and CSV ignore), `1130692`
+(startup validation), `7f6d581` (launcher password-match check), `3fc7157`
+(template guard test), `92b03c6` (deployment, operations and release docs),
+plus this report-only commit.
+
+### 14.1 Status and scope
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| Backend template (`backend/.env.example`) | **DONE** | 64 variables in 12 groups. Required entries are active and empty or use a `change-me` placeholder; optional entries are commented with their real default. Every template variable has a consumer; `EnvironmentTemplateGuardTest` fails on drift. |
+| Database and backup template (`database/.env.example`) | **DONE** | 10 variables for Docker Compose, the launcher and backup/restore. It states the match rules against `backend/.env`. |
+| Frontend template (`frontend/.env.example`) | **DONE** | One variable, `VITE_API_BASE_URL`. No non-`VITE_` variable is allowed. |
+| Root template (`.env.example`) | **DONE** | Comments only, no assignments. It points to the three canonical templates and records that the launcher reads root `.env` only as a legacy fallback for the five billing keys. |
+| Startup fail-fast and prod placeholder refusal | **DONE** | Missing required values fail with variable names only. `prod` refuses placeholders for `JWT_SECRET`, `DB_PASSWORD`, `APP_DB_RUNTIME_PASSWORD`, `APP_PLATFORM_ADMIN_PASSWORD`, `MAIL_PASSWORD` and `APP_ENCRYPTION_MASTER_KEY` (including the committed dev-only local key). Encryption errors name `APP_ENCRYPTION_MASTER_KEY`. |
+| Launcher match checks | **DONE** | `scripts/vrm-hris-start.sh` and `.ps1` fail when `DB_PASSWORD` or `APP_DB_RUNTIME_PASSWORD` differs between `backend/.env` and `database/.env`. |
+| Guard automation | **DONE** | `EnvironmentTemplateGuardTest` runs in `mvn test`. It checks missing and unused variables, duplicate entries, frontend `VITE_` naming, real-looking secret patterns and root-template scope. `StartupConfigValidatorTest` covers missing/short JWT messages, prod placeholder refusal and dev allowance. |
+| Docs | **DONE** | `docs/DEPLOYMENT.md`, `docs/OPERATIONS.md` and `RELEASE_CHECKLIST.md` match the templates, match rules, prod refusal and Razorpay status. |
+| Fresh-template setup | **DONE** | `tmp/fresh-template-check.sh` passed all 5 checks from copied templates. |
+| Razorpay real test-key checks | **DONE for test mode** | Success, failure and reconciliation passed with real TEST keys. Real dashboard webhook delivery is **NOT VERIFIED**. |
+| PADM-018 | **BLOCKED** | Real signed counsel review is still not recorded in Platform → Compliance. |
+| PADM-025 | **PARTIAL** | Test-mode evidence is now recorded below; CA confirmations, e-invoicing/IRN, auto-debit and visual review remain open. |
+
+### 14.2 Environment variable inventory
+
+Rules that apply across groups:
+
+- `dev` is the default profile when `SPRING_PROFILES_ACTIVE` is unset. `prod`
+  hardening, secure cookies and SMTP activation depend on the literal active
+  profile `prod`; do not enable TLS or the secure refresh cookie under another
+  profile (startup refuses that combination).
+- Automated tests and disposable stacks use disposable databases and
+  throwaway credentials only. The test harness variables in 14.2.3 are not in
+  production templates and must not be set in production.
+- A placeholder means a documented placeholder such as `change-me`,
+  `change-me-...`, `replace-me`, `<...>`, `your_secure...`, `password`,
+  `secret`, `ci-only...`, any value containing `placeholder`, or the committed
+  dev local AES key. Startup errors list variable names only.
+
+#### 14.2.1 Backend runtime (`backend/.env.example`, 64 variables)
+
+| Variable | Consumer / effect | Required? | Default | Dev / test / prod rule |
+| --- | --- | --- | --- | --- |
+| `SPRING_PROFILES_ACTIVE` | Launcher and Spring profile | Optional | `dev` | `prod` must be set explicitly for production hardening. |
+| `CORS_ALLOWED_ORIGINS` | Backend CORS filter | Optional | `http://localhost:5173` | Set the deployed frontend origin(s) in prod. |
+| `FRONTEND_BASE_URL` | Email links and auth redirects | Optional | `http://localhost:5173` | Set the public frontend origin in prod. |
+| `DISPOSABLE_STACK` | Disposable-stack guard and health detail | Optional | `false` | Disposable tests only; never enable on a persistent stack. |
+| `OFFBOARDING_PURGE_ENABLED` | Tenant offboarding purge | Optional | `false` | Keep `false` until legal and backup checks are approved. |
+| `EMPLOYEE_JOINING_LOOKAHEAD_DAYS` | Employee date-of-joining validation | Optional | `30` | Set the tenant policy in prod. |
+| `SHIFT_AUTO_CLOSE_PREVIOUS_ON_REASSIGN` | Shift reassignment | Optional | `true` | Leave default unless policy requires otherwise. |
+| `LEAVE_MAX_REQUEST_DAYS` | Leave request validation | Optional | `30` | Set policy in prod. |
+| `LEAVE_MAX_LOOKBACK_DAYS` | Leave request validation | Optional | `90` | Set policy in prod. |
+| `LEAVE_ALLOW_SELF_APPROVAL` | Leave approval guard | Optional | `false` | Keep `false` in prod unless approved. |
+| `DB_URL` | Flyway, JPA and Hikari | **Required** | none | Must point to PostgreSQL 17 in all profiles. |
+| `DB_USERNAME` | Owner/migration database role | **Required** | none | Must differ from the runtime role. |
+| `DB_PASSWORD` | Owner/migration database password | **Required** | none | Must equal `DB_PASSWORD` in `database/.env`; prod placeholder refused. |
+| `APP_DB_RUNTIME_USERNAME` | Restricted application database role | **Required** | none | Must differ from `DB_USERNAME` (RLS). |
+| `APP_DB_RUNTIME_PASSWORD` | Runtime database password | **Required** | none | Must equal `APP_DB_RUNTIME_PASSWORD` in `database/.env`; prod placeholder refused. |
+| `JWT_SECRET` | HS256 token signing | **Required** | none | At least 32 bytes; prod placeholder refused. |
+| `APP_ENCRYPTION_MASTER_KEY` | AES-256 encryption for stored secrets | Required outside `dev` | Committed dev-only local key in `application-dev.yml` | Set a real base64 32-byte key in test/staging/prod; prod refuses empty, placeholder and the dev key. |
+| `EMAIL_VERIFICATION_REQUIRED` | Registration email verification | Optional | `false` in dev, `true` in prod | Prod forces `true`; `false` is refused in prod. |
+| `APP_PLATFORM_ADMIN_EMAIL` | Seeded platform administrator email | Optional | `platform.admin@vrevium.local` | Set the real operator address in prod. |
+| `APP_PLATFORM_ADMIN_PASSWORD` | Platform administrator bootstrap/login | Required for platform login | none | Strong value; prod placeholder refused. Never commit it. |
+| `APP_PLATFORM_ADMIN_FORCE_SYNC` | One-restart break-glass admin re-sync | Optional | `false` | Keep `false` except during a deliberate recovery. |
+| `APP_PLATFORM_MFA_REQUIRED` | Platform-operator MFA enrolment | Optional | `true` | Dev/test may set `false`; keep `true` in prod. |
+| `EMAIL_PROVIDER` | Email sender selection | Optional | `logging` (dev) | Prod profile forces `smtp`; `logging` is local/test only. |
+| `MAIL_FROM` | SMTP sender address | **Required in prod** | none | Set a real sender in prod. |
+| `MAIL_HOST` | SMTP server host | **Required in prod** | none | Set a real SMTP host in prod. |
+| `MAIL_PORT` | SMTP server port | **Required in prod** | `587` | Default `587` is valid once real mail values are set. |
+| `MAIL_USERNAME` | SMTP user name | **Required in prod** | none | Set a real SMTP user in prod. |
+| `MAIL_PASSWORD` | SMTP password | **Required in prod** | none | Strong value; prod placeholder refused. Never commit it. |
+| `APP_STORAGE_ROOT` | Stored-file root | **Required in prod** | Temp directory in non-prod | Prod requires a persistent path outside the system temp directory. Must match `database/.env`. |
+| `APP_STORAGE_MAX_BYTES` | Maximum upload size in bytes | Optional | `5242880` (5 MB) | Set per policy. |
+| `AUDIT_RETENTION_DAYS` | Tenant audit retention purge | Optional | `365` | `0` disables purge; set per retention policy in prod. |
+| `DATA_RETENTION_DRY_RUN` | Destructive data-retention mode | Optional | `true` | Set `false` only after review. |
+| `DATA_RETENTION_BATCH_SIZE` | Data-retention batch size | Optional | `500` | Tune with database capacity. |
+| `BREACH_BOARD_NOTIFICATION_HOURS` | Board breach deadline | Optional | `0` (without delay) | Set per legal policy. |
+| `BREACH_DETAILED_REPORT_DAYS` | Detailed breach report deadline | Optional | `3` | Set per legal policy. |
+| `BREACH_CERT_IN_HOURS` | CERT-In breach deadline | Optional | `6` | Set per legal policy. |
+| `BREACH_DPDP_DETAILED_HOURS` | DPDP detailed breach deadline | Optional | `72` | Set per legal policy. |
+| `SCHEDULER_ENABLED` | Background scheduled jobs | Optional | `false` | Enable in prod only after backup and restore checks. |
+| `SCHEDULER_AUTO_ABSENT_CRON` | Auto-absent job | Optional | `0 15 2 * * *` | Valid cron required when scheduler runs. |
+| `SCHEDULER_LEAVE_ACCRUAL_CRON` | Monthly leave accrual | Optional | `0 30 2 1 * *` | Same. |
+| `SCHEDULER_RETENTION_CRON` | Audit-retention purge | Optional | `0 0 3 * * *` | Same. |
+| `SCHEDULER_DATA_RETENTION_CRON` | Data-retention processing | Optional | `0 30 3 * * *` | Same. |
+| `SCHEDULER_BREACH_REMINDER_CRON` | Breach deadline reminders | Optional | `0 0 8 * * *` | Same. |
+| `SCHEDULER_DOCUMENT_EXPIRY_CRON` | Document expiry alerts | Optional | `0 0 7 * * *` | Same. |
+| `SCHEDULER_LEAVE_ESCALATION_CRON` | Leave escalation scan | Optional | `0 */30 * * * *` | Same. |
+| `SCHEDULER_LEAVE_CARRY_FORWARD_CRON` | Annual leave carry-forward | Optional | `0 45 2 1 1 *` | Same. |
+| `SCHEDULER_OVERTIME_CALCULATION_CRON` | Overtime calculation | Optional | `0 10 1 * * *` | Same. |
+| `SCHEDULER_MISSING_PUNCH_DETECTION_CRON` | Missing-punch detection | Optional | `0 5 1 * * *` | Same. |
+| `SCHEDULER_SUBSCRIPTION_TRIAL_REMINDER_CRON` | Subscription trial reminders | Optional | `0 0 9 * * *` | Same. |
+| `RATE_LIMIT_ENABLED` | Per-IP fixed-window rate limits | Optional | `true` | Disable only for automated tests. |
+| `RATE_LIMIT_TRUSTED_PROXIES` | Trusted proxy IPs for `X-Forwarded-For` | Optional | empty (socket peer) | Set only to known proxy addresses. |
+| `MANAGEMENT_PORT` | Prod management listener port | Optional | `9090` | Loopback metrics/health port in prod. |
+| `MANAGEMENT_ADDRESS` | Management bind address | Optional | `127.0.0.1` | Keep loopback unless an authenticated scrape path exists. |
+| `TLS_ENABLED` | Spring TLS termination | Optional | `false` | `true` only under `prod`; keep `false` behind a TLS reverse proxy. |
+| `TLS_CERT_PATH` | TLS certificate path | Required when `TLS_ENABLED=true` | empty | Set only when Spring terminates TLS. |
+| `TLS_KEY_PATH` | TLS private-key path | Required when `TLS_ENABLED=true` | empty | Set only when Spring terminates TLS. |
+| `RAZORPAY_KEY_ID` | Razorpay test-mode key id | Optional | empty | Only `rzp_test_...`; test keys and real-looking keys are refused in prod; live keys refused everywhere. |
+| `RAZORPAY_KEY_SECRET` | Razorpay test-mode key secret | Optional | empty | Required with a key id; never commit, log or print it. |
+| `RAZORPAY_WEBHOOK_SECRET` | Razorpay webhook HMAC secret | Optional | empty | Webhooks are rejected until set; never commit or log it. |
+| `RAZORPAY_API_BASE` | Razorpay API base URL | Optional | `https://api.razorpay.com/v1` | Keep the production/test gateway URL unless a deliberate test stub is used. |
+| `BILLING_SIMULATION_ENABLED` | Offline simulated billing | Optional | `false` | Refused in prod; disposable tests only. |
+| `BILLING_SIMULATED_SECRET` | Required when simulation is enabled | Required with simulation | empty (no default) | Strong untracked value for disposable tests only. |
+| `DEMO_SEED_ENABLED` | Demo tenant seeding | Optional | `false` | Prod forces `false`; launcher enables it only for non-prod convenience. |
+| `DEMO_ADMIN_PASSWORD` | Demo tenant admin password | Required when demo seeding runs | empty | Never use a known value in prod; launcher warns when missing. |
+
+#### 14.2.2 Database and backup tooling (`database/.env.example`, 10 variables)
+
+| Variable | Consumer | Required? | Default | Rule |
+| --- | --- | --- | --- | --- |
+| `DB_PASSWORD` | Docker Compose PostgreSQL, launcher | **Required** (template and Compose) | none | Must equal `DB_PASSWORD` in `backend/.env`; launcher fails on mismatch; prod placeholder refused in backend. |
+| `APP_DB_RUNTIME_PASSWORD` | Launcher and Flyway runtime-role setup | **Required** (template) | none | Must equal `APP_DB_RUNTIME_PASSWORD` in `backend/.env`; launcher fails on mismatch. |
+| `PGPASSWORD` | `database/backup.sh`, `database/restore.sh` | **Required for backup/restore** | none | Must equal `DB_PASSWORD`, or use `~/.pgpass`. Never commit it. |
+| `PGHOST` | Backup/restore | Optional | `localhost` | Set for a remote or non-default host. |
+| `PGPORT` | Backup/restore | Optional | `5432` | Must match the actual database port. |
+| `PGDATABASE` | Backup/restore | Optional | `vrevium_hris` (`restore.sh` defaults target to `vrevium_hris_restore`) | Set for a non-default database name. |
+| `PGUSER` | Backup/restore | Optional | `vrevium_app` | Must equal `DB_USERNAME` in `backend/.env`. |
+| `APP_STORAGE_ROOT` | `database/backup.sh` stored-file archive | **Required for backup** | none | Must equal `APP_STORAGE_ROOT` in `backend/.env`. |
+| `BACKUP_DIR` | `database/backup.sh` output directory | Optional | `./backups` | Relative paths resolve from the current directory. |
+| `RESTORE_STORAGE_DIR` | `database/restore.sh` restore target | Optional | `./restored-storage` | Empty target directory required at restore time. |
+
+#### 14.2.3 Frontend bundle and test harness
+
+| Variable | Consumer | Required? | Default | Rule |
+| --- | --- | --- | --- | --- |
+| `VITE_API_BASE_URL` | Frontend API client / Vite build | **Required for a deployed build** (template) | `http://localhost:8080/api/v1` in the template | Public browser value only. Never put a secret in `VITE_` variables. |
+| `PLAYWRIGHT_START_WEB_SERVER` | Playwright config | Optional test harness | `true` | Set `false` when the gate already runs Vite. |
+| `PLAYWRIGHT_APP_BASE_URL` | Playwright config | Optional test harness | `http://127.0.0.1:5175` | Disposable stack only. |
+| `PLAYWRIGHT_API_BASE_URL` | Playwright API helpers | Optional test harness | `http://127.0.0.1:8082/api/v1` | Disposable stack only. |
+| `PLAYWRIGHT_DISPOSABLE_STACK` | Playwright safety guard | Optional test harness | unset/`false` | Must be `true` for disposable E2E runs. |
+| `PLAYWRIGHT_DEMO_ADMIN_EMAIL` | Playwright demo tenant login | Optional test harness | seeded demo admin email | Disposable stack only. |
+| `PLAYWRIGHT_PLATFORM_MFA_REQUIRED` | Playwright MFA helper | Optional test harness | unset | Mirrors the test stack setting. |
+| `APP_PLATFORM_ADMIN_EMAIL` | Playwright platform login helper | Optional test harness | `platform.admin@vrevium.local` | Must match the test backend value. |
+| `APP_PLATFORM_ADMIN_PASSWORD` | Playwright platform login helper | Optional test harness | none | Must match the test backend value; never commit a real one. |
+| `APP_PLATFORM_ADMIN_MFA_SECRET` | Playwright MFA cache override | Optional test harness | local cache file | Test-only; do not store in a template. |
+| `DEMO_ADMIN_PASSWORD` | Playwright demo tenant login | Optional test harness | none | Must match the disposable backend value. |
+| `CI` | Playwright and frontend tooling | Optional test harness | unset | CI runs set `true`. |
+| `BASE_URL` | Playwright/audit helper | Optional test harness | Playwright base URL | Disposable stack only. |
+| `SCREENSHOT_STATE` | Playwright screenshot helper | Optional test harness | unset | Capture-only helper. |
+| `AUDIT_EMAIL`, `AUDIT_PASSWORD` | Playwright audit helper | Optional test harness | unset | Disposable stack only; never commit real credentials. |
+
+#### 14.2.4 Launchers, CI and root `.env`
+
+| Variable | Consumer | Rule |
+| --- | --- | --- |
+| `DB_PASSWORD`, `APP_DB_RUNTIME_PASSWORD`, `APP_DB_RUNTIME_USERNAME`, `DB_URL`, `DB_USERNAME`, `JWT_SECRET`, `APP_PLATFORM_ADMIN_EMAIL`, `APP_PLATFORM_ADMIN_PASSWORD`, `DEMO_ADMIN_PASSWORD`, `DEMO_SEED_ENABLED`, `CORS_ALLOWED_ORIGINS`, `SPRING_PROFILES_ACTIVE`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `BILLING_SIMULATION_ENABLED` | `scripts/vrm-hris-start.sh` and `.ps1` | Launchers load `backend/.env`, `database/.env` and `frontend/.env`; they check required values, both password matches, prod placeholder refusal via backend startup, and log billing key status by name only. |
+| Root `.env` fallback: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `BILLING_SIMULATION_ENABLED`, `BILLING_SIMULATED_SECRET` | Launcher legacy fallback; direct backend `LocalEnvLoader` loads root `.env` before `backend/.env` | Root `.env` is legacy. Do not put application settings there; `backend/.env` wins on direct runs. The root template has no assignments. |
+| `SPRING_PROFILES_ACTIVE`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `APP_DB_RUNTIME_USERNAME`, `APP_DB_RUNTIME_PASSWORD`, `JWT_SECRET`, `APP_PLATFORM_ADMIN_EMAIL`, `APP_PLATFORM_ADMIN_PASSWORD`, `APP_STORAGE_ROOT`, `EMAIL_VERIFICATION_REQUIRED`, `DEMO_SEED_ENABLED`, `DEMO_ADMIN_PASSWORD`, `RATE_LIMIT_ENABLED`, `CI` | `.github/workflows/ci.yml` and `e2e.yml` | CI uses `dev` profile and `ci-only...` placeholders only; CI placeholders are refused by the new prod check. |
+| `OPENAPI_BASE_REF`, `OPENAPI_PUSH_BEFORE`, `GIT_CONFIG_GLOBAL`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | CI and `scripts/check-openapi-contract.sh` | CI/helper metadata only; not application runtime settings. `scripts/check-openapi-contract.sh` also uses dev defaults for `SPRING_PROFILES_ACTIVE`, `JWT_SECRET` and `APP_PLATFORM_ADMIN_PASSWORD` when not set. |
+
+### 14.3 Real `.env` file report (variable names only)
+
+No real `.env` file was changed. These are the current findings by variable
+name; no values are recorded.
+
+| File | Variables present | Missing or should change |
+| --- | --- | --- |
+| Root `.env` | `DB_PASSWORD`, `DB_USERNAME`, `DB_URL`, `VITE_API_BASE_URL` | Legacy duplicates. Remove or stop using the root file for these settings; they belong in `backend/.env`, `database/.env` and `frontend/.env`. Root `.env` is read only as the legacy fallback for the five billing keys. |
+| `backend/.env` | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `APP_DB_RUNTIME_USERNAME`, `APP_DB_RUNTIME_PASSWORD`, `CORS_ALLOWED_ORIGINS`, `SPRING_PROFILES_ACTIVE`, `JWT_SECRET`, `RATE_LIMIT_ENABLED`, `APP_PLATFORM_ADMIN_PASSWORD`, `APP_PLATFORM_ADMIN_EMAIL`, `DEMO_ADMIN_PASSWORD`, `DEMO_SEED_ENABLED`, `RAZORPAY_KEY_ID` (test key confirmed), `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` (empty), `BILLING_SIMULATION_ENABLED` | For production, add real `APP_ENCRYPTION_MASTER_KEY`, `APP_STORAGE_ROOT`, `MAIL_FROM`, `MAIL_HOST`, `MAIL_USERNAME` and `MAIL_PASSWORD`. Set `RAZORPAY_WEBHOOK_SECRET` before real webhook delivery. The six required startup variables are present; dev defaults cover encryption, storage and logging mail. Optional retention, scheduler, management and TLS variables are not set; defaults apply. |
+| `database/.env` | `DB_PASSWORD` | Add `APP_DB_RUNTIME_PASSWORD` (must match `backend/.env`), `PGPASSWORD` (must equal `DB_PASSWORD`) and `APP_STORAGE_ROOT` (must match `backend/.env`) for backup/restore. `DB_PASSWORD` must match `backend/.env`; the launcher checks both password pairs. Optional `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `BACKUP_DIR` and `RESTORE_STORAGE_DIR` use defaults. |
+| `frontend/.env` | `VITE_API_BASE_URL` | No missing or changed variable. Keep secrets out of this file. |
+
+### 14.4 Verification evidence
+
+#### 14.4.1 Fresh setup from templates
+
+`bash tmp/fresh-template-check.sh` copied the templates into
+`tmp/fresh-env` (it never edits a real `.env`), filled placeholders, and
+passed all 5 checks (`tmp/env-fresh-check.log`):
+
+1. Copied templates fill and match rules hold.
+2. Database template drives Docker Compose interpolation.
+3. Disposable PostgreSQL starts from filled template credentials.
+4. Fresh backend is healthy after Flyway migration, and no secret value is
+   present in the backend log.
+5. `database/backup.sh` works with the copied database template.
+
+#### 14.4.2 Razorpay test-key checks (disposable stack, real TEST keys)
+
+The real `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` values from the untracked
+`backend/.env` were loaded into the disposable backend process only. No key or
+secret value appears in any log. A throwaway, process-only
+`RAZORPAY_WEBHOOK_SECRET` was used for local signed webhook checks; the real
+`backend/.env` webhook secret is empty.
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Gateway probe, config and real order with TEST keys | **PASS** — HTTP 200 probe, config `RAZORPAY`/testMode `true`/settingsConfirmed `false`, order HTTP 201 `PENDING`, `testMode=true`, no secret in log. | `tmp/rzp-real-check.log` |
+| Real Checkout success | **PASS** — test card success; plan `ACTIVE`, `TEST Invoice TEST262700000001`, payment `CAPTURED`/`RAZORPAY`, `testMode=true`. | `tmp/rzp-checkout-success.log` |
+| Real Checkout failure | **PASS** — test failure card; order stays `PENDING`, 0 invoices and 0 payments; failure screen captured. | `tmp/rzp-checkout-failure.log`, `tmp/rzp-checkout-failure.png` |
+| Reconcile after aborted local verify | **PASS** — Checkout success with `/orders/*/verify` aborted left 0 local invoices; platform `POST /platform/billing/reconcile` checked 1, activated 1, failed 0; `TEST Invoice TEST262700000002`, payment `CAPTURED`/`RAZORPAY`. | `tmp/rzp-reconcile.log` |
+| Signed local webhook events | **PASS** — `payment.failed` returned `IGNORED` then `DUPLICATE` and the order stayed `PENDING`; `order.paid` returned `PROCESSED` then `DUPLICATE` and activated the order; paid-order `payment.captured` returned `IGNORED` then `DUPLICATE`; bad signature returned HTTP 400 `INVALID_SIGNATURE`; 4 webhook rows recorded. | `tmp/rzp-webhook-check.log` |
+| Real Razorpay dashboard webhook delivery through a public tunnel | **NOT VERIFIED** — no public tunnel or dashboard registration was used; no real webhook secret is in `backend/.env`. | — |
+
+#### 14.4.3 Gate results
+
+All gates ran on the final code state (`92b03c6`, before this report-only
+commit).
+
+| Gate | Command | Result |
+| --- | --- | --- |
+| Backend full suite | `cd backend && mvn -B -ntp test` | **PASS** — 509 tests, 0 failures, 0 errors, 0 skipped, `BUILD SUCCESS` (38:48; log `tmp/env-gate-mvn-test.log`). Includes `EnvironmentTemplateGuardTest`, `StartupConfigValidatorTest` and `LocalEnvLoaderTest`. |
+| Frontend typecheck | `cd frontend && npx tsc -b` | **PASS** — exit 0 (`tmp/env-gate-tsc.log`). |
+| Frontend lint | `cd frontend && npm run lint` | **PASS** — 0 warnings, 0 errors (`tmp/env-gate-lint.log`). |
+| Frontend unit tests | `cd frontend && npm test` | **PASS** — 97 files, 409 tests (`tmp/env-gate-vitest.log`). |
+| Frontend build | `cd frontend && npm run build` | **PASS** — exit 0; `dist/assets/index-*.js` 149.40 kB (36.41 kB gzip) (`tmp/env-gate-build.log`). |
+| OpenAPI contract | `bash scripts/check-openapi-contract.sh` | **PASS** — snapshot matches (`tmp/env-gate-openapi.log`). |
+| Playwright + axe + layouts + keyboard | `bash tmp/run-env-gate-playwright.sh` on disposable stack: backend `127.0.0.1:8082`, Vite `127.0.0.1:5175`, PostgreSQL `127.0.0.1:55434`, `BILLING_SIMULATION_ENABLED=true`, no real Razorpay keys loaded | **PASS** — 48/48 tests (7.8 min; log `tmp/env-gate-playwright.log`). The script uses throwaway database passwords and does not load local billing keys into the JVM. |
+| Ignore and history check | `git check-ignore`, `git ls-files`, `git log --all --name-only` for `.env` and `.csv` | **PASS** — `.env`, `backend/.env`, `database/.env`, `frontend/.env` and `*.csv` are ignored; only `.env.example` templates are tracked; no `.env` or `.csv` exists in Git history. |
+
+### 14.5 Unverified items and owner actions
+
+- Real Razorpay dashboard webhook delivery through a public URL — **NOT
+  VERIFIED**. Owner action: add a real `RAZORPAY_WEBHOOK_SECRET` to the
+  untracked `backend/.env`, run the cloudflared walkthrough in
+  `docs/OPERATIONS.md`, register
+  `https://<random>.trycloudflare.com/api/v1/billing/webhooks/razorpay` in the
+  Razorpay test dashboard for `order.paid`, `payment.captured` and
+  `payment.failed`, and confirm a real delivery and duplicate response. Never
+  paste or commit the secret.
+- Align the untracked env files as listed in 14.3: add
+  `APP_DB_RUNTIME_PASSWORD`, `PGPASSWORD` and `APP_STORAGE_ROOT` to
+  `database/.env`; add production values to `backend/.env`; clean the legacy
+  root `.env` duplicates.
+- PADM-018 stays **BLOCKED** until a real signed counsel review is recorded in
+  Platform → Compliance.
+- PADM-025 stays **PARTIAL**: test-mode success, failure, reconcile and local
+  signed webhook handling are verified above; CA confirmations for GST rate,
+  SAC code, supplier details, invoice prefix and retention are absent;
+  e-invoicing/IRN and auto-debit are not built; live `rzp_live_` keys remain
+  refused by design; manual visual review of the billing screens remains an
+  Owner action.
+- Before production, confirm the operator sets all `prod` values named in 14.3,
+  uses real secrets (placeholder values are refused), and never copies the
+  committed dev-only local encryption key.
