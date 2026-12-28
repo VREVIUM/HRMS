@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **Billing security and Razorpay test mode (V141):** simulated payments are off by default and require `BILLING_SIMULATION_ENABLED=true` with an explicit secret; the default simulated secret is removed; startup refuses simulation and `rzp_live_` keys in `prod`; `rzp_test_` keys enable Checkout without confirmed settings and mark orders/documents TEST, outside real serials, MRR and the GST register; webhook events limited to `order.paid`, `payment.captured` and `payment.failed`.
+
 ### Added
 
 - **Tenant billing (Part A, V139–V140):** prepaid monthly/annual billing with

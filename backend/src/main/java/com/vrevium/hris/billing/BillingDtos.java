@@ -21,6 +21,7 @@ public final class BillingDtos {
             boolean webhookConfigured,
             String gatewayMode,
             boolean simulationEnabled,
+            boolean testMode,
             boolean taxEnabled,
             java.math.BigDecimal gstRatePercent,
             String sacCode,
@@ -77,7 +78,8 @@ public final class BillingDtos {
             String currency,
             boolean livePaymentsEnabled,
             boolean razorpayConfigured,
-            String gatewayMode) {
+            String gatewayMode,
+            boolean testMode) {
     }
 
     public record CreateOrderRequest(
@@ -111,7 +113,8 @@ public final class BillingDtos {
             String razorpayKeyId,
             boolean downgradeScheduled,
             LocalDate effectiveDate,
-            Instant createdAt) {
+            Instant createdAt,
+            boolean testMode) {
     }
 
     public record VerifyPaymentRequest(
@@ -173,7 +176,8 @@ public final class BillingDtos {
             String currency,
             boolean taxApplied,
             String authorisedSignatory,
-            Instant createdAt) {
+            Instant createdAt,
+            boolean testMode) {
     }
 
     public record CreditNoteResponse(
@@ -192,7 +196,8 @@ public final class BillingDtos {
             long igstPaise,
             long totalPaise,
             String currency,
-            Instant createdAt) {
+            Instant createdAt,
+            boolean testMode) {
     }
 
     public record PaymentResultResponse(

@@ -69,6 +69,9 @@ public class TenantSubscription extends BaseTenantEntity {
     @Column(name = "period_reminder_stage", nullable = false)
     private short periodReminderStage;
 
+    @Column(name = "test_mode", nullable = false)
+    private boolean testMode;
+
     protected TenantSubscription() {
     }
 
@@ -129,6 +132,14 @@ public class TenantSubscription extends BaseTenantEntity {
 
     public void setBillingCycle(String billingCycle) {
         this.billingCycle = billingCycle;
+    }
+
+    public boolean isTestMode() {
+        return testMode;
+    }
+
+    public void setTestMode(boolean testMode) {
+        this.testMode = testMode;
     }
 
     public void advancePeriodReminderStage(int stage, UUID actorId) {

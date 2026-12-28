@@ -3788,7 +3788,7 @@ shared export helper and audits `AUDIT_EXPORTED`. UI routes:
 - Migration V135: RLS policies for platform announcement deliveries, contact log, support requests and support request notes (platform flag for operators, tenant-scoped reads for tenants).
 - Migration V136: `PLATFORM_MFA_OPTIONAL` platform audit action recorded at startup when `APP_PLATFORM_MFA_REQUIRED=false`; no API shape change.
 - Migration V137: subscription trial enforcement adds `tenant_subscription_requests`, `trial_reminder_stage`, `trial_expiry_recorded`, subscription audit actions and the `SUBSCRIPTION_TRIAL_REMINDER` job.
-- Migration head V140: V139 adds tenant billing endpoints (`/api/v1/tenant/billing/**`, `/api/v1/platform/billing/**`, public `/api/v1/billing/webhooks/razorpay`); V140 adds Owner-only legal review sign-off endpoints (`/api/v1/platform/compliance/reviews/**`) and corrected breach clocks (board notification without delay, detailed report within 72 hours). Earlier V138 breach incidents link one or more affected tenants through `priv_breach_incident_affected_tenants`; API fields change from `affectedTenantId` to `affectedTenantIds`.
+- Migration head V141: V139 adds tenant billing endpoints (`/api/v1/tenant/billing/**`, `/api/v1/platform/billing/**`, public `/api/v1/billing/webhooks/razorpay`); V140 adds Owner-only legal review sign-off endpoints (`/api/v1/platform/compliance/reviews/**`) and corrected breach clocks (board notification without delay, detailed report within 72 hours); V141 adds `test_mode` to billing orders, invoices, credit notes and subscriptions, TEST document serial sequences and TEST document titles. Earlier V138 breach incidents link one or more affected tenants through `priv_breach_incident_affected_tenants`; API fields change from `affectedTenantId` to `affectedTenantIds`.
 - Migration V134: platform IP allowlist settings (`security.ip_allowlist_enabled` default false, `security.ip_allowlist` comma-separated IP/CIDR; empty list or lookup error fails safe to avoid lockout; blocked requests return `403 IP_NOT_ALLOWED`).
 - Migration V133: breach regulatory clocks (CERT-In 6 h, DPDP initial/72 h), escalation reminder level, audited evidence export and `BREACH_EVIDENCE_EXPORTED` audit action.
 - Migration V132: platform settings seeds, announcements/delivery/contact-log/support-request tables, breach affected-tenant column, and audit actions for settings, announcements, contact log, support requests and compliance clocks.
@@ -3855,27 +3855,32 @@ shared export helper and audits `AUDIT_EXPORTED`. UI routes:
 - The `SUBSCRIPTION_TRIAL_REMINDER` job sends 7/3/1-day reminders once per
   stage. Scheduled reports are skipped for locked tenants.
 
-## Billing and Legal Review Endpoints (V139–V140)
+## Billing and Legal Review Endpoints (V139–V141)
 
 All money is integer paise and every amount is calculated on the server.
 Billing is prepaid (monthly or annual); `RAZORPAY_KEY_ID`,
 `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` are environment-only.
 Live payments stay disabled until `billing.settings_confirmed=true` and the
-supplier settings are complete. Simulated payments are off by default and are
-allowed only when `BILLING_SIMULATION_ENABLED=true` with an explicit
-`BILLING_SIMULATED_SECRET` (no default secret); startup refuses simulation and
-`rzp_live_` keys in `prod`. Without a gateway and without explicit simulation
-the gateway mode is `NONE`: online orders are refused and the tenant can pay
-only by offline bank transfer recorded by the platform.
+supplier settings are complete. Razorpay test-mode keys (`rzp_test_`) enable
+Razorpay Checkout without `billing.settings_confirmed` or CA/supplier details in
+non-prod environments; test-mode orders and documents are marked `testMode`
+and `TEST` (test serials, TEST titles), and stay out of real invoice serials,
+MRR and the GST register. Test mode and `rzp_live_` keys are refused at startup;
+`rzp_live_` keys are refused in every profile for now. Simulated payments are
+off by default and are allowed only when `BILLING_SIMULATION_ENABLED=true` with
+an explicit `BILLING_SIMULATED_SECRET` (no default secret); startup refuses
+simulation in `prod`. Without a gateway and without explicit simulation the
+gateway mode is `NONE`: online orders are refused and the tenant can pay only
+by offline bank transfer recorded by the platform.
 
 ### Tenant endpoints (`TENANT_SETTINGS_MANAGE`; allowed while locked)
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/api/v1/tenant/billing/config` | Tax enabled, gateway mode (`RAZORPAY`, `SIMULATED` or `NONE`), `simulationEnabled`, live-payment flag and supplier settings (never keys) |
+| GET | `/api/v1/tenant/billing/config` | Tax enabled, gateway mode (`RAZORPAY`, `SIMULATED` or `NONE`), `simulationEnabled`, `testMode`, live-payment flag and supplier settings (never keys) |
 | GET/PUT | `/api/v1/tenant/billing/profile` | Billing profile: legal name, address, state, optional GSTIN; audited `BILLING_PROFILE_UPDATED` |
 | POST | `/api/v1/tenant/billing/quote` | Server quote for `planCode` + `billingCycle` (`MONTHLY`/`ANNUAL`), pro-rated upgrade, downgrade date |
-| POST | `/api/v1/tenant/billing/orders` | Creates a pending order; rejects tampered `amountPaise` with `400 AMOUNT_MISMATCH`; a downgrade returns `orderStatus=SCHEDULED`; without a gateway returns `409 ONLINE_PAYMENT_UNAVAILABLE` (offline payment only) |
+| POST | `/api/v1/tenant/billing/orders` | Creates a pending order (`testMode=true` with test keys); rejects tampered `amountPaise` with `400 AMOUNT_MISMATCH`; a downgrade returns `orderStatus=SCHEDULED`; without a gateway returns `409 ONLINE_PAYMENT_UNAVAILABLE` (offline payment only) |
 | POST | `/api/v1/tenant/billing/orders/{orderId}/verify` | Verifies HMAC-SHA256 `order|payment` signature (Razorpay key secret, or simulated secret only when simulation is explicitly enabled) and, for Razorpay, the captured payment via the gateway API; audited `BILLING_PAYMENT_CAPTURED` |
 | POST | `/api/v1/tenant/billing/orders/{orderId}/simulate` | Simulated payment; refuses with `403 SIMULATION_DISABLED` unless `BILLING_SIMULATION_ENABLED=true` (default false), and `403 LIVE_PAYMENTS_ENABLED` while live payments are enabled |
 | GET | `/api/v1/tenant/billing/payments` | Payment history |
@@ -3898,7 +3903,8 @@ only by offline bank transfer recorded by the platform.
 - Read (`OWNER`, `BILLING`, `AUDITOR`): `GET /platform/billing/summary`
   (MRR from real paid ACTIVE subscriptions; annual price / 12),
   `GET /payments`, `GET /invoices`, `GET /credit-notes`, `GET /overdue`,
-  `GET /gst-register` (CSV of invoices and credit notes).
+  `GET /gst-register` (CSV of real invoices and credit notes; TEST documents are
+excluded). MRR also excludes test-mode subscriptions.
 - Write (`OWNER`, `BILLING`, step-up required):
   `POST /platform/billing/offline-payments` (reference, paidOn, optional net
   amount and TDS; invoice total = net + TDS), `POST /platform/billing/refunds`

@@ -2,9 +2,11 @@ package com.vrevium.hris.billing;
 
 import com.vrevium.hris.billing.BillingDtos.BillingConfigResponse;
 import com.vrevium.hris.platform.service.PlatformSettingsService;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.util.Arrays;
 import java.util.Map;
 
 /**
@@ -17,12 +19,15 @@ public class BillingSettingsService {
 
     private final PlatformSettingsService platformSettings;
     private final BillingProperties properties;
+    private final boolean prodProfile;
 
     public BillingSettingsService(
             PlatformSettingsService platformSettings,
-            BillingProperties properties) {
+            BillingProperties properties,
+            Environment environment) {
         this.platformSettings = platformSettings;
         this.properties = properties;
+        this.prodProfile = Arrays.asList(environment.getActiveProfiles()).contains("prod");
     }
 
     public BillingSettings load() {
@@ -38,10 +43,14 @@ public class BillingSettingsService {
         boolean supplierComplete = !legalName.isBlank() && !address.isBlank()
                 && !state.isBlank() && !sac.isBlank();
         boolean live = confirmed && supplierComplete;
+        // Test-mode keys enable Razorpay Checkout without settings_confirmed or
+        // CA/supplier details. Test mode is refused in prod (startup guard and
+        // this runtime guard).
+        boolean testMode = properties.testModeConfigured() && !prodProfile;
         String gatewayMode;
-        if (live && properties.razorpayConfigured()) {
+        if (testMode) {
             gatewayMode = "RAZORPAY";
-        } else if (properties.isSimulationEnabled() && !live) {
+        } else if (properties.isSimulationEnabled() && !live && !prodProfile) {
             gatewayMode = "SIMULATED";
         } else {
             gatewayMode = "NONE";
@@ -49,7 +58,7 @@ public class BillingSettingsService {
         boolean taxEnabled = !gstin.isBlank();
         return new BillingSettings(confirmed, live, supplierComplete, gstRate, sac,
                 legalName, address, state, gstin, prefix.isBlank() ? "INV" : prefix,
-                taxEnabled, gatewayMode);
+                taxEnabled, gatewayMode, testMode);
     }
 
     public BillingConfigResponse config() {
@@ -60,6 +69,7 @@ public class BillingSettingsService {
                 properties.webhookConfigured(),
                 s.gatewayMode(),
                 properties.isSimulationEnabled(),
+                s.testMode(),
                 s.taxEnabled(),
                 s.gstRatePercent(),
                 s.sacCode(),
@@ -98,7 +108,8 @@ public class BillingSettingsService {
             String supplierGstin,
             String invoicePrefix,
             boolean taxEnabled,
-            String gatewayMode) {
+            String gatewayMode,
+            boolean testMode) {
 
         public boolean supplierHasGstin() {
             return !supplierGstin.isBlank();

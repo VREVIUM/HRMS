@@ -2131,3 +2131,14 @@ Corrects the breach clock settings after the official-source re-check:
 `compliance.breach_detailed_report_days=3` (72 hours) and
 `compliance.clock_source=OFFICIAL_SOURCES_VERIFIED_2026-12-28_PENDING_COUNSEL`.
 Adds audit action `COMPLIANCE_REVIEW_SIGNED`. Forward-only.
+
+### V141 billing test mode
+
+Adds `test_mode BOOLEAN NOT NULL DEFAULT FALSE` to
+`vrmhr_billing.billing_orders`, `billing_invoices`, `billing_credit_notes` and
+`vrmhr_tenant.tenant_subscriptions`. Extends `ck_billing_document_sequences_type`
+with `TEST_INVOICE` and `TEST_CREDIT_NOTE` (all existing values kept) and
+`ck_billing_invoices_title` with `TEST Tax Invoice` and `TEST Invoice` (all
+existing values kept). Test documents use separate TEST serial sequences and
+are excluded from MRR and the GST register. Forward-only.
+

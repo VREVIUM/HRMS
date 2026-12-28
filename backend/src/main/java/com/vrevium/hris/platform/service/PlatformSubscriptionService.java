@@ -534,6 +534,7 @@ public class PlatformSubscriptionService {
                       AND p.is_deleted = FALSE
                       AND t.is_deleted = FALSE
                       AND t.status = 1
+                      AND s.test_mode = FALSE
                       AND s.subscription_status IN ('TRIAL', 'ACTIVE', 'PAST_DUE')
                     """)
                     .getResultList();

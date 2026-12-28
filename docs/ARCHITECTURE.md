@@ -355,7 +355,7 @@ constraint rules.
   the restore-drill requirement are in `OPERATIONS.md` (DB-002). If a local
   database reports a checksum mismatch or history that no longer matches the
   migration files, reset the local volume with `docker compose down -v` in
-  `database/` and reapply V1–V140; never edit an applied migration.
+  `database/` and reapply V1–V141; never edit an applied migration.
 
 ## Row-Level Security Approach
 

@@ -1437,6 +1437,9 @@
           "taxEnabled" : {
             "type" : "boolean"
           },
+          "testMode" : {
+            "type" : "boolean"
+          },
           "webhookConfigured" : {
             "type" : "boolean"
           }
@@ -2514,6 +2517,9 @@
           "tenantId" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "testMode" : {
+            "type" : "boolean"
           },
           "totalPaise" : {
             "format" : "int64",
@@ -4661,6 +4667,9 @@
           "tenantId" : {
             "format" : "uuid",
             "type" : "string"
+          },
+          "testMode" : {
+            "type" : "boolean"
           },
           "totalPaise" : {
             "format" : "int64",
@@ -7123,6 +7132,9 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "testMode" : {
+            "type" : "boolean"
+          },
           "totalPaise" : {
             "format" : "int64",
             "type" : "integer"
@@ -8892,6 +8904,9 @@
           "taxablePaise" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "testMode" : {
+            "type" : "boolean"
           },
           "totalPaise" : {
             "format" : "int64",

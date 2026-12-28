@@ -67,9 +67,14 @@ public class BillingProperties {
         this.simulatedSecret = simulatedSecret;
     }
 
-    public boolean razorpayConfigured() {
-        return razorpayKeyId != null && !razorpayKeyId.isBlank()
+    /** Razorpay test-mode keys only; live keys are refused at startup. */
+    public boolean testModeConfigured() {
+        return razorpayKeyId != null && razorpayKeyId.startsWith("rzp_test_")
                 && razorpayKeySecret != null && !razorpayKeySecret.isBlank();
+    }
+
+    public boolean razorpayConfigured() {
+        return testModeConfigured();
     }
 
     public boolean webhookConfigured() {

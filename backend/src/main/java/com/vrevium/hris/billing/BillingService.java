@@ -220,7 +220,7 @@ public class BillingService {
                         quote.baseAmountPaise(), quote.prorationCreditPaise(), quote.taxablePaise(),
                         quote.taxRateBp(), quote.cgstPaise(), quote.sgstPaise(), quote.igstPaise(),
                         quote.totalPaise(), quote.taxApplied(), quote.currency(), "SCHEDULED",
-                        "NONE", null, null, true, quote.effectiveDate(), Instant.now());
+                        "NONE", null, null, true, quote.effectiveDate(), Instant.now(), false);
             }
             String gateway = quote.settings().gatewayMode();
             if ("NONE".equals(gateway)) {
@@ -237,21 +237,24 @@ public class BillingService {
             }
             UUID orderId = UUID.randomUUID();
             String gatewayOrderId = "order_" + orderId.toString().replace("-", "");
+            boolean testMode = "RAZORPAY".equals(gateway) && properties.testModeConfigured();
             jdbc.update("""
                     INSERT INTO vrmhr_billing.billing_orders
                         (order_id, tenant_id, plan_id, plan_code, plan_name, billing_cycle,
                          order_kind, period_start, period_end, base_amount_paise,
                          proration_credit_paise, taxable_paise, tax_rate_bp, cgst_paise,
                          sgst_paise, igst_paise, total_paise, currency, place_of_supply_state,
-                         tax_applied, order_status, gateway, gateway_order_id, created_by, updated_by)
+                         tax_applied, order_status, gateway, gateway_order_id, test_mode,
+                         created_by, updated_by)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING',
-                            ?, ?, ?, ?)
+                            ?, ?, ?, ?, ?)
                     """, orderId, tenantId, quote.planId(), quote.planCode(), quote.planName(),
                     quote.billingCycle(), quote.orderKind(), quote.periodStart(), quote.periodEnd(),
                     quote.baseAmountPaise(), quote.prorationCreditPaise(), quote.taxablePaise(),
                     quote.taxRateBp(), quote.cgstPaise(), quote.sgstPaise(), quote.igstPaise(),
                     quote.totalPaise(), "INR", quote.recipientState(), quote.taxApplied(),
-                    gateway, "RAZORPAY".equals(gateway) ? null : gatewayOrderId, actorId, actorId);
+                    gateway, "RAZORPAY".equals(gateway) ? null : gatewayOrderId,
+                    testMode, actorId, actorId);
             if ("RAZORPAY".equals(gateway)) {
                 gatewayOrderId = razorpay.createOrder(orderId, quote.totalPaise(), quote.planCode());
                 jdbc.update("""
@@ -274,7 +277,7 @@ public class BillingService {
                     quote.taxRateBp(), quote.cgstPaise(), quote.sgstPaise(), quote.igstPaise(),
                     quote.totalPaise(), quote.taxApplied(), "INR", "PENDING", gateway,
                     gatewayOrderId, "RAZORPAY".equals(gateway) ? properties.getRazorpayKeyId() : null,
-                    false, null, Instant.now());
+                    false, null, Instant.now(), testMode);
         });
     }
 
@@ -375,7 +378,7 @@ public class BillingService {
                 q.cgstPaise(), q.sgstPaise(), q.igstPaise(), q.totalPaise(), q.taxApplied(),
                 q.interState(), q.documentTitle(), q.currency(),
                 q.settings().livePaymentsEnabled(), properties.razorpayConfigured(),
-                q.settings().gatewayMode());
+                q.settings().gatewayMode(), q.settings().testMode());
     }
 
     // ------------------------------------------------------------------
@@ -664,11 +667,14 @@ public class BillingService {
         }
         LocalDate invoiceDate = LocalDate.now(Pricing.IST);
         String fy = Pricing.financialYear(invoiceDate);
-        String prefix = settings.invoicePrefix();
-        long serial = nextSerial("INVOICE", fy, prefix);
+        boolean testMode = Boolean.TRUE.equals(order.get("test_mode"));
+        String prefix = testMode ? "TEST" : settings.invoicePrefix();
+        long serial = nextSerial(testMode ? "TEST_INVOICE" : "INVOICE", fy, prefix);
         String invoiceNumber = Pricing.serial(prefix, invoiceDate, serial);
         boolean taxApplied = Boolean.TRUE.equals(order.get("tax_applied"));
-        String documentTitle = taxApplied ? "Tax Invoice" : "Invoice";
+        String documentTitle = testMode
+                ? (taxApplied ? "TEST Tax Invoice" : "TEST Invoice")
+                : (taxApplied ? "Tax Invoice" : "Invoice");
         UUID invoiceId = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO vrmhr_billing.billing_invoices
@@ -679,9 +685,9 @@ public class BillingService {
                      plan_code, plan_name, billing_cycle, period_start, period_end,
                      base_amount_paise, proration_credit_paise, taxable_paise, tax_rate_bp,
                      cgst_paise, sgst_paise, igst_paise, total_paise, currency, tax_applied,
-                     authorised_signatory, created_by)
+                     test_mode, authorised_signatory, created_by)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, invoiceId, tenantId, orderId, paymentId, invoiceNumber, fy,
                 documentTitle, invoiceDate, settings.supplierLegalName(), settings.supplierAddress(),
                 settings.supplierState(),
@@ -696,7 +702,7 @@ public class BillingService {
                 longValue(order.get("taxable_paise")), (int) longValue(order.get("tax_rate_bp")),
                 longValue(order.get("cgst_paise")), longValue(order.get("sgst_paise")),
                 longValue(order.get("igst_paise")), longValue(order.get("total_paise")),
-                str(order.get("currency")), taxApplied, "Authorised Signatory", actorId);
+                str(order.get("currency")), taxApplied, testMode, "Authorised Signatory", actorId);
         return queryOne("SELECT * FROM vrmhr_billing.billing_invoices WHERE invoice_id = ?", invoiceId);
     }
 
@@ -736,11 +742,13 @@ public class BillingService {
         String previousStatus = null;
         UUID previousPlanId = null;
         String previousPlanCode = null;
+        boolean testMode = Boolean.TRUE.equals(order.get("test_mode"));
         TenantSubscription subscription;
         if (live.isEmpty()) {
             subscription = new TenantSubscription(tenantId, planId, TenantSubscription.STATUS_ACTIVE,
                     periodStart, periodEnd, null, actorId);
             subscription.setBillingCycle(cycle);
+            subscription.setTestMode(testMode);
             subscriptionRepository.saveAndFlush(subscription);
         } else {
             subscription = live.get(0);
@@ -753,6 +761,7 @@ public class BillingService {
             }
             subscription.markActive(planId, periodStart, periodEnd, actorId);
             subscription.setBillingCycle(cycle);
+            subscription.setTestMode(testMode);
             subscriptionRepository.saveAndFlush(subscription);
         }
         subscriptionService.syncUsage(tenantId, planId, actorId);
@@ -948,8 +957,10 @@ public class BillingService {
                         """, refundedAfter, newStatus, actorId, request.paymentId());
                 LocalDate today = LocalDate.now(Pricing.IST);
                 String fy = Pricing.financialYear(today);
-                long serial = nextSerial("CREDIT_NOTE", fy, "CRN");
-                String creditNoteNumber = Pricing.serial("CRN", today, serial);
+                boolean testMode = Boolean.TRUE.equals(invoice.get("test_mode"));
+                long serial = nextSerial(testMode ? "TEST_CREDIT_NOTE" : "CREDIT_NOTE",
+                        fy, testMode ? "TEST" : "CRN");
+                String creditNoteNumber = Pricing.serial(testMode ? "TEST" : "CRN", today, serial);
                 long invoiceTotal = Math.max(1, longValue(invoice.get("total_paise")));
                 long taxableReversal = BigDecimal.valueOf(longValue(invoice.get("taxable_paise")))
                         .multiply(BigDecimal.valueOf(amount))
@@ -978,12 +989,12 @@ public class BillingService {
                             (credit_note_id, tenant_id, invoice_id, payment_id, credit_note_number,
                              financial_year, credit_note_date, reason, amount_paise,
                              taxable_reversal_paise, cgst_paise, sgst_paise, igst_paise,
-                             total_paise, currency, created_by)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                             total_paise, currency, test_mode, created_by)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """, creditNoteId, tenantId, uuid(invoice.get("invoice_id")),
                         request.paymentId(), creditNoteNumber, fy, today, request.reason().trim(),
                         amount, taxableReversal, cgst, sgst, igst, amount,
-                        str(invoice.get("currency")), actorId);
+                        str(invoice.get("currency")), testMode, actorId);
                 Map<String, Object> creditRow = queryOne("""
                         SELECT * FROM vrmhr_billing.billing_credit_notes WHERE credit_note_id = ?
                         """, creditNoteId);
@@ -1112,7 +1123,8 @@ public class BillingService {
                     .append("taxRatePercent,cgstPaise,sgstPaise,igstPaise,totalPaise,currency\n");
             jdbc.query("""
                     SELECT * FROM vrmhr_billing.billing_invoices
-                    WHERE invoice_date BETWEEN ? AND ? ORDER BY invoice_date, invoice_number
+                    WHERE invoice_date BETWEEN ? AND ? AND test_mode = FALSE
+                    ORDER BY invoice_date, invoice_number
                     """, rs -> {
                 csv.append("INVOICE,")
                         .append(csvCell(rs.getString("invoice_number"))).append(',')
@@ -1137,7 +1149,8 @@ public class BillingService {
                            i.place_of_supply_state, i.sac_code, i.tax_rate_bp, i.currency
                     FROM vrmhr_billing.billing_credit_notes c
                     JOIN vrmhr_billing.billing_invoices i ON i.invoice_id = c.invoice_id
-                    WHERE c.credit_note_date BETWEEN ? AND ? ORDER BY c.credit_note_date, c.credit_note_number
+                    WHERE c.credit_note_date BETWEEN ? AND ? AND c.test_mode = FALSE
+                    ORDER BY c.credit_note_date, c.credit_note_number
                     """, rs -> {
                 csv.append("CREDIT_NOTE,")
                         .append(csvCell(rs.getString("credit_note_number"))).append(',')
@@ -1358,9 +1371,9 @@ public class BillingService {
                 longValue(row.get("proration_credit_paise")), longValue(row.get("taxable_paise")),
                 (int) longValue(row.get("tax_rate_bp")), longValue(row.get("cgst_paise")),
                 longValue(row.get("sgst_paise")), longValue(row.get("igst_paise")),
-                longValue(row.get("total_paise")), str(row.get("currency")),
+                longValue(row.get("total_paise")),                 str(row.get("currency")),
                 Boolean.TRUE.equals(row.get("tax_applied")), str(row.get("authorised_signatory")),
-                instant(row.get("created_at")));
+                instant(row.get("created_at")), Boolean.TRUE.equals(row.get("test_mode")));
     }
 
     private InvoiceResponse mapInvoiceRow(java.sql.ResultSet rs) throws java.sql.SQLException {
@@ -1381,7 +1394,7 @@ public class BillingService {
                 rs.getInt("tax_rate_bp"), rs.getLong("cgst_paise"), rs.getLong("sgst_paise"),
                 rs.getLong("igst_paise"), rs.getLong("total_paise"), rs.getString("currency"),
                 rs.getBoolean("tax_applied"), rs.getString("authorised_signatory"),
-                rs.getTimestamp("created_at").toInstant());
+                rs.getTimestamp("created_at").toInstant(), rs.getBoolean("test_mode"));
     }
 
     private CreditNoteResponse mapCreditNote(Map<String, Object> row) {
@@ -1396,7 +1409,8 @@ public class BillingService {
                 longValue(row.get("amount_paise")), longValue(row.get("taxable_reversal_paise")),
                 longValue(row.get("cgst_paise")), longValue(row.get("sgst_paise")),
                 longValue(row.get("igst_paise")), longValue(row.get("total_paise")),
-                str(row.get("currency")), instant(row.get("created_at")));
+                str(row.get("currency")), instant(row.get("created_at")),
+                Boolean.TRUE.equals(row.get("test_mode")));
     }
 
     private CreditNoteResponse mapCreditNoteRow(java.sql.ResultSet rs) throws java.sql.SQLException {
@@ -1408,7 +1422,7 @@ public class BillingService {
                 rs.getLong("amount_paise"), rs.getLong("taxable_reversal_paise"),
                 rs.getLong("cgst_paise"), rs.getLong("sgst_paise"), rs.getLong("igst_paise"),
                 rs.getLong("total_paise"), rs.getString("currency"),
-                rs.getTimestamp("created_at").toInstant());
+                rs.getTimestamp("created_at").toInstant(), rs.getBoolean("test_mode"));
     }
 
     public static String hmacHex(String data, String secret) {
