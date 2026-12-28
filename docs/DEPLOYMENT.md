@@ -185,9 +185,11 @@ Before the first production start:
   (optional `RAZORPAY_API_BASE`, default `https://api.razorpay.com/v1`).
   Never commit or log them. Placeholders are in `backend/.env.example` (and
   the root `.env.example`). The launcher loads `backend/.env` into the backend
-  process and falls back to missing billing keys in the root `.env`; Spring
-  also imports optional `./.env` and `./backend/.env` so direct runs see the
-  same values.
+  process and falls back to missing billing keys in the root `.env`. Direct
+  runs (`java -jar`, IDE, `mvn spring-boot:run`) load the same optional
+  `./.env` and `./backend/.env` files at startup; existing environment
+  variables and system properties always win, and automated tests do not
+  read local `.env` files.
 - Simulated payments are disabled by default (`BILLING_SIMULATION_ENABLED=false`).
   Set `BILLING_SIMULATION_ENABLED=true` only in local/test environments and
   supply an explicit `BILLING_SIMULATED_SECRET` (there is no default secret).
