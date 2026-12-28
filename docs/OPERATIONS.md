@@ -837,15 +837,48 @@ statutory timelines.
 
 ## Billing operations (Part A)
 
-- **Live payments:** enabled only after the Owner confirms billing settings in
-  Platform → Settings (`billing.settings_confirmed=true`, supplier name,
-  address, state, SAC and confirmed GSTIN/rate). Until then orders use the
-  signed simulated flow; set Razorpay TEST keys in the environment and register
-  the webhook `POST /api/v1/billing/webhooks/razorpay`.
+- **Payment modes:** with no Razorpay keys and simulation off (the default),
+  the tenant billing screen says that gateway keys are missing and offers
+  offline bank transfer only. Razorpay TEST keys (`rzp_test_...`) enable
+  Checkout without `billing.settings_confirmed` or CA/supplier details; those
+  orders and documents are marked TEST and stay out of real invoice serials,
+  MRR and the GST register. `rzp_live_` keys are refused for now, and the prod
+  profile refuses TEST keys and simulated payments. Simulation is allowed only
+  when `BILLING_SIMULATION_ENABLED=true` with `BILLING_SIMULATED_SECRET` set,
+  and is refused under prod.
 - **Missed webhooks:** use **Reconcile missed payments** in Platform → Billing
   (`POST /api/v1/platform/billing/reconcile`) or open a pending Razorpay order
   in the console. Reconciliation calls the gateway API and activates captured
-  orders once.
+  orders once. Checkout verification (`/orders/{id}/verify`) also activates
+  without a webhook.
+- **Webhook events:** `POST /api/v1/billing/webhooks/razorpay` verifies the raw
+  body HMAC signature over `RAZORPAY_WEBHOOK_SECRET`, requires no login, and
+  uses `order.paid` and `payment.captured` to activate an order once,
+  `payment.failed` for a failure audit, and ignores all other events.
+  Duplicate event ids and out-of-order events are acknowledged and recorded.
+- **Local webhook testing (cloudflared, Windows PowerShell):** use only a
+  disposable local stack with Razorpay TEST keys in `backend/.env`
+  (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) and the
+  backend running at `http://localhost:8080` (adjust the port if different).
+  1. Install `cloudflared` and open a new PowerShell window.
+  2. Start a quick tunnel to the local backend:
+     ```powershell
+     cloudflared tunnel --url http://localhost:8080
+     ```
+     Copy the `https://<random>.trycloudflare.com` URL printed in the output.
+  3. In Razorpay Dashboard → Settings → Webhooks (Test Mode), add the webhook
+     URL `https://<random>.trycloudflare.com/api/v1/billing/webhooks/razorpay`
+     and set the secret to the same value as `RAZORPAY_WEBHOOK_SECRET` in your
+     untracked env file. Never print, log or commit the secret.
+  4. Subscribe to the events `order.paid`, `payment.captured` and
+     `payment.failed`.
+  5. Complete a test payment with Razorpay Checkout test card details; check
+     the webhook responses in the Razorpay dashboard and the backend logs.
+     If no webhook arrives, use **Reconcile missed payments** or checkout
+     verification.
+  6. **Stop the tunnel:** press `Ctrl+C` in the PowerShell window and close it
+     when the test is done. The public `trycloudflare.com` URL stops working
+     and must not be left open; a new run gives a new URL.
 - **Offline bank transfer:** Owner/Billing records tenant, plan, cycle, bank
   reference, payment date, amount received and TDS (step-up required). The
   server sets invoice total = net received + TDS.
