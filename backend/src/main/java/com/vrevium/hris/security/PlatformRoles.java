@@ -112,6 +112,16 @@ public final class PlatformRoles {
         if (path.startsWith("/api/v1/platform/dashboard/billing")) {
             return Set.of(OWNER, BILLING, SUPPORT, AUDITOR).contains(role);
         }
+        if (path.startsWith("/api/v1/platform/billing")) {
+            return read
+                    ? Set.of(OWNER, BILLING, AUDITOR).contains(role)
+                    : Set.of(OWNER, BILLING).contains(role);
+        }
+        if (path.startsWith("/api/v1/platform/compliance/reviews")) {
+            return read
+                    ? Set.of(OWNER, COMPLIANCE, AUDITOR).contains(role)
+                    : OWNER.equals(role);
+        }
         if (path.startsWith("/api/v1/platform/privacy/breach-incidents")) {
             return read
                     ? Set.of(OWNER, COMPLIANCE, AUDITOR).contains(role)
@@ -163,6 +173,11 @@ public final class PlatformRoles {
             return true;
         }
         if (path.startsWith("/api/v1/platform/masters/")) {
+            return true;
+        }
+        if (path.equals("/api/v1/platform/billing/refunds")
+                || path.equals("/api/v1/platform/billing/offline-payments")
+                || path.equals("/api/v1/platform/compliance/reviews")) {
             return true;
         }
         if (path.matches("^/api/v1/platform/tenants/[^/]+/(status|offboard|"

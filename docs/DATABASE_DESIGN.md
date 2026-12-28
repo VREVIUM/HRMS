@@ -2104,3 +2104,30 @@ backfills existing `affected_tenant_id` values before dropping that column from
 `priv_breach_incidents`. Row-level security lets platform operators manage all
 links and lets tenants read or write links for their own tenant; runtime grants
 cover select, insert, update and delete. The migration is forward-only.
+
+### V139 tenant billing
+
+Creates schema `vrmhr_billing` with RLS on `billing_profiles`, `billing_orders`,
+`billing_payments`, `billing_invoices` and `billing_credit_notes`
+(platform_admin OR tenant scope), and `vrmhr_sys.billing_document_sequences` and
+`vrmhr_sys.billing_webhook_events`. `billing_invoices` is unique per order and
+number, limited to 16-character serials, and protected by an immutability
+trigger; `billing_credit_notes` is immutable and unique per number; captured
+payments are unique per order and gateway payment id. `tenant_subscriptions`
+gains `billing_cycle`, scheduled downgrade columns, `past_due_recorded` and
+`period_reminder_stage`. Seeds billing settings (`billing.gst_rate_percent`,
+`billing.sac_code`, `billing.supplier_legal_name/address/state/gstin`,
+`billing.invoice_prefix`, `billing.settings_confirmed=false`) and extends the
+audit action CHECK with billing actions. Money is integer paise everywhere.
+Forward-only.
+
+### V140 compliance review sign-off
+
+Creates `vrmhr_sys.compliance_review_signoffs` (reviewer name, organisation,
+review date, version reviewed, wording hash, document metadata, `BYTEA` signed
+document, created_by/at) with an append-only trigger blocking UPDATE/DELETE.
+Corrects the breach clock settings after the official-source re-check:
+`compliance.breach_board_notification_hours=0` (without delay),
+`compliance.breach_detailed_report_days=3` (72 hours) and
+`compliance.clock_source=OFFICIAL_SOURCES_VERIFIED_2026-12-28_PENDING_COUNSEL`.
+Adds audit action `COMPLIANCE_REVIEW_SIGNED`. Forward-only.

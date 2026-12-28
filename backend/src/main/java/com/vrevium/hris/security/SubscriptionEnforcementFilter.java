@@ -39,6 +39,7 @@ public class SubscriptionEnforcementFilter extends OncePerRequestFilter {
             "/api/v1/privacy",
             "/api/v1/me/data-export",
             "/api/v1/tenant/subscription",
+            "/api/v1/tenant/billing",
             "/api/v1/tenant/announcements");
 
     private final JsonMapper objectMapper;
@@ -75,8 +76,10 @@ public class SubscriptionEnforcementFilter extends OncePerRequestFilter {
         UUID tenantId = user.tenantId();
         SubscriptionAccess access = transactionCallback.executeInTenant(tenantId, () -> {
             SubscriptionAccess evaluated = subscriptionService.evaluateAccess(tenantId);
-            if (evaluated.locked() && evaluated.trialExpired()) {
-                subscriptionService.recordTrialExpiry(tenantId);
+            if (evaluated.pastDueNeedsRecord() || evaluated.scheduledChangeDue()
+                    || (evaluated.locked() && evaluated.trialExpired() && evaluated.status() != null
+                        && "TRIAL".equals(evaluated.status()))) {
+                evaluated = subscriptionService.settleLifecycle(tenantId);
             }
             return evaluated;
         });
@@ -87,7 +90,7 @@ public class SubscriptionEnforcementFilter extends OncePerRequestFilter {
             objectMapper.writeValue(response.getWriter(),
                     ErrorResponse.of(
                             "SUBSCRIPTION_REQUIRED",
-                            "Your free trial has ended. Choose a paid plan to continue.",
+                            "Your subscription is not active. Choose a paid plan or pay the outstanding invoice to continue.",
                             CorrelationIdFilter.currentRequestId()));
             return;
         }

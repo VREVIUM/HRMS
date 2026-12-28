@@ -51,13 +51,21 @@ public class BreachRegisterService {
             "CLOSED", Set.of());
     private static final DateTimeFormatter REFERENCE_DATE =
             DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneOffset.UTC);
-    private static final String LEGAL_NOTICE =
-            "Deadlines are internal defaults with source "
-            + "INTERNAL_DEFAULT_PENDING_LEGAL_REVIEW. CERT-In Directions (28 April 2022) "
-            + "require 6-hour reporting and rolling 180-day log retention. DPDP Rules 2025 "
-            + "Rule 7 (in force from 13 May 2027 per Gazette G.S.R. 846(E)) requires "
-            + "intimation without delay and a detailed report within 72 hours. "
-            + "Confirm applicability with legal counsel.";
+    /**
+     * PADM-018 wording checked against official sources on 2026-12-28. A change
+     * here changes the compliance wording hash and returns any recorded legal
+     * sign-off to pending review.
+     */
+    public static final String LEGAL_NOTICE =
+            "Clocks checked against official sources on 28 December 2026; legal "
+            + "applicability is pending counsel sign-off. CERT-In Directions No. "
+            + "20(3)/2022-CERT-In dated 28 April 2022 (effective 60 days after issue, "
+            + "June 2022): report listed cyber incidents to CERT-In within 6 hours of "
+            + "noticing, and keep ICT logs securely for a rolling 180 days within India. "
+            + "DPDP Rules 2025, G.S.R. 846(E), notified 13 November 2025, Rule 7 (in "
+            + "force 13 May 2027): intimate the Data Protection Board and each affected "
+            + "Data Principal without delay, and send a detailed report within 72 hours. "
+            + "The 30-day detailed report default is not used.";
 
     private final BreachIncidentRepository repository;
     private final TenantAwareTransactionCallback transactionCallback;

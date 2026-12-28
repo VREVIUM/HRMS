@@ -13,6 +13,24 @@ import { useAuth } from '../../auth/AuthContext'
 import { isPlatformOwner } from '../../auth/platformRoles'
 import type { SubscriptionRequest } from './api'
 import { stepUpFieldLabel, stepUpPayload, stepUpRequirement } from './stepUp'
+import {
+  exportGstRegister,
+  fetchOverdueTenants,
+  fetchPlatformBillingSummary,
+  fetchPlatformInvoices,
+  fetchPlatformPayments,
+  formatBillingDate,
+  formatPaise,
+  reconcileBilling,
+  recordOfflinePayment,
+  refundPlatformPayment,
+  triggerDownload,
+  type BillingInvoice,
+  type BillingPayment,
+  type OverdueTenant,
+} from '../billing/api'
+import type { PageResponse } from './api'
+import type { PlatformTenantSummary } from '../../types/auth'
 
 interface BillingSummary {
   generatedAt: string
@@ -101,6 +119,7 @@ export function PlatformBillingPage() {
           </div>
         </>
       )}
+      <PlatformBillingConsole />
       <PendingSubscriptionRequests />
     </div>
   )
@@ -111,6 +130,594 @@ interface PendingAction {
   action: 'approve' | 'reject'
   tenantLabel: string
   planLabel: string
+}
+
+/**
+ * Part A platform billing console: real payments, offline bank-transfer entry
+ * with TDS, invoices, refunds with step-up and credit note, overdue tenants,
+ * GST register export, reconciliation and MRR from real paid subscriptions.
+ */
+function PlatformBillingConsole() {
+  const { user } = useAuth()
+  const { push } = useToast()
+  const queryClient = useQueryClient()
+  const canWrite =
+    isPlatformOwner(user) || (user?.roles.includes('PLATFORM_BILLING') ?? false)
+  const canReadBilling =
+    canWrite || (user?.roles.includes('PLATFORM_AUDITOR') ?? false)
+  const [credential, setCredential] = useState('')
+  const [offline, setOffline] = useState({
+    tenantId: '',
+    planCode: 'STARTER',
+    billingCycle: 'MONTHLY' as 'MONTHLY' | 'ANNUAL',
+    reference: '',
+    paidOn: new Date().toISOString().slice(0, 10),
+    amountRupees: '',
+    tdsRupees: '',
+    notes: '',
+  })
+  const [refund, setRefund] = useState({ paymentId: '', amountRupees: '', reason: '' })
+  const [reconcileMessage, setReconcileMessage] = useState<string | null>(null)
+
+  const summaryQuery = useQuery({
+    queryKey: ['platform-billing-console-summary'],
+    queryFn: fetchPlatformBillingSummary,
+    enabled: canReadBilling,
+    retry: false,
+  })
+  const paymentsQuery = useQuery({
+    queryKey: ['platform-billing-console-payments'],
+    queryFn: () => fetchPlatformPayments(),
+    enabled: canReadBilling,
+    retry: false,
+  })
+  const invoicesQuery = useQuery({
+    queryKey: ['platform-billing-console-invoices'],
+    queryFn: () => fetchPlatformInvoices(),
+    enabled: canReadBilling,
+    retry: false,
+  })
+  const overdueQuery = useQuery({
+    queryKey: ['platform-billing-console-overdue'],
+    queryFn: fetchOverdueTenants,
+    enabled: canReadBilling,
+    retry: false,
+  })
+  const tenantsQuery = useQuery({
+    queryKey: ['platform-billing-console-tenants'],
+    queryFn: async () =>
+      (
+        await api.get<PageResponse<PlatformTenantSummary>>('/platform/tenants', {
+          params: { page: 0, size: 100 },
+        })
+      ).data,
+    enabled: canWrite,
+    retry: false,
+  })
+
+  const invalidate = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['platform-billing'] }),
+      queryClient.invalidateQueries({ queryKey: ['platform-billing-console-summary'] }),
+      queryClient.invalidateQueries({ queryKey: ['platform-billing-console-payments'] }),
+      queryClient.invalidateQueries({ queryKey: ['platform-billing-console-invoices'] }),
+      queryClient.invalidateQueries({ queryKey: ['platform-billing-console-overdue'] }),
+      queryClient.invalidateQueries({ queryKey: ['platform-subscription-requests', 'PENDING'] }),
+    ])
+  }
+
+  const stepUp = async () => {
+    if (!credential.trim()) {
+      throw new Error(stepUpRequirement(user))
+    }
+    const response = await api.post<{ stepUpToken: string }>(
+      '/auth/step-up',
+      stepUpPayload(user, credential),
+    )
+    return response.data.stepUpToken
+  }
+
+  const offlineMutation = useMutation({
+    mutationFn: async () => {
+      const token = await stepUp()
+      return recordOfflinePayment(
+        {
+          tenantId: offline.tenantId,
+          planCode: offline.planCode,
+          billingCycle: offline.billingCycle,
+          reference: offline.reference,
+          paidOn: offline.paidOn,
+          amountPaise: offline.amountRupees.trim()
+            ? Math.round(Number(offline.amountRupees) * 100) : undefined,
+          tdsPaise: offline.tdsRupees.trim()
+            ? Math.round(Number(offline.tdsRupees) * 100) : undefined,
+          notes: offline.notes,
+        },
+        token,
+      )
+    },
+    onSuccess: async (result) => {
+      push({
+        tone: 'success',
+        title: `Offline payment recorded. ${result.invoice.documentTitle} ${result.invoice.invoiceNumber} issued.`,
+      })
+      setCredential('')
+      setOffline((prev) => ({ ...prev, reference: '', amountRupees: '', tdsRupees: '', notes: '' }))
+      await invalidate()
+    },
+    onError: (error) =>
+      push({
+        tone: 'error',
+        title: 'Unable to record the offline payment',
+        description: apiErrorMessage(error, 'Check the reference, amount and TDS.'),
+      }),
+  })
+
+  const refundMutation = useMutation({
+    mutationFn: async () => {
+      const token = await stepUp()
+      return refundPlatformPayment(
+        {
+          paymentId: refund.paymentId,
+          amountPaise: Math.round(Number(refund.amountRupees) * 100),
+          reason: refund.reason.trim(),
+        },
+        token,
+      )
+    },
+    onSuccess: async (result) => {
+      push({
+        tone: 'success',
+        title: `Refund recorded with credit note ${result.creditNote.creditNoteNumber}.`,
+      })
+      setCredential('')
+      setRefund({ paymentId: '', amountRupees: '', reason: '' })
+      await invalidate()
+    },
+    onError: (error) =>
+      push({
+        tone: 'error',
+        title: 'Unable to record the refund',
+        description: apiErrorMessage(error, 'Check the payment, amount and reason.'),
+      }),
+  })
+
+  const exportMutation = useMutation({
+    mutationFn: exportGstRegister,
+    onSuccess: (blob) => {
+      triggerDownload(blob, 'gst-register.csv')
+      push({ tone: 'success', title: 'GST register exported.' })
+    },
+    onError: (error) =>
+      push({
+        tone: 'error',
+        title: 'Unable to export the GST register',
+        description: apiErrorMessage(error, 'The GST register could not be exported.'),
+      }),
+  })
+
+  const reconcileMutation = useMutation({
+    mutationFn: reconcileBilling,
+    onSuccess: async (result) => {
+      setReconcileMessage(result.message)
+      await invalidate()
+    },
+    onError: (error) =>
+      push({
+        tone: 'error',
+        title: 'Unable to reconcile payments',
+        description: apiErrorMessage(error, 'Reconciliation did not complete.'),
+      }),
+  })
+
+  if (!canReadBilling) {
+    return null
+  }
+
+  const summary = summaryQuery.data
+  const payments = Array.isArray(paymentsQuery.data) ? paymentsQuery.data : []
+  const invoices = Array.isArray(invoicesQuery.data) ? invoicesQuery.data : []
+  const overdue = Array.isArray(overdueQuery.data) ? overdueQuery.data : []
+  const tenants = Array.isArray(tenantsQuery.data?.content) ? tenantsQuery.data.content : []
+  const refundable = payments.filter(
+    (payment) => payment.amountPaise - payment.refundedPaise > 0,
+  )
+
+  return (
+    <Card className="space-y-4" padded={false}>
+      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border-subtle px-5 py-4">
+        <div>
+          <h2 className="text-base font-semibold text-text-primary">Billing console</h2>
+          <p className="mt-1 text-sm text-text-secondary">
+            Real paid subscriptions, payments, invoices, refunds, overdue tenants and GST register.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            loading={exportMutation.isPending}
+            onClick={() => exportMutation.mutate()}
+          >
+            Export GST register
+          </Button>
+          {canWrite && (
+            <Button
+              size="sm"
+              variant="secondary"
+              loading={reconcileMutation.isPending}
+              onClick={() => reconcileMutation.mutate()}
+            >
+              Reconcile missed payments
+            </Button>
+          )}
+        </div>
+      </div>
+      <div className="space-y-4 px-5 pb-5">
+        {reconcileMessage && (
+          <p role="status" className="rounded-lg bg-surface-muted p-3 text-sm text-text-secondary">
+            {reconcileMessage}
+          </p>
+        )}
+        {summary && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <StatCard
+              label="MRR (real paid subscriptions)"
+              value={`${summary.currency} ${Number(summary.mrr ?? 0).toLocaleString('en-IN')}`}
+            />
+            <StatCard label="Active paid/trial subscriptions" value={summary.activeCount} />
+            <StatCard
+              label="Past due"
+              value={summary.pastDueCount}
+              tone={summary.pastDueCount > 0 ? 'danger' : undefined}
+            />
+          </div>
+        )}
+
+        {canWrite && (
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="space-y-2 rounded-lg border border-border-subtle p-3">
+              <h3 className="text-sm font-semibold text-text-primary">Record offline payment</h3>
+              <p className="text-xs text-text-secondary">
+                Bank transfer with reference, date, amount and any TDS. Step-up is required.
+              </p>
+              <label className="block text-xs font-medium text-text-secondary">
+                Tenant
+                <select
+                  aria-label="Offline payment tenant"
+                  value={offline.tenantId}
+                  onChange={(event) =>
+                    setOffline((prev) => ({ ...prev, tenantId: event.target.value }))
+                  }
+                  className="mt-1 block w-full rounded-lg border border-border-default bg-surface px-3 py-2 text-sm"
+                >
+                  <option value="">Select a tenant</option>
+                  {tenants.map((tenant) => (
+                    <option key={tenant.tenantId} value={tenant.tenantId}>
+                      {tenant.displayName} ({tenant.slug})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="block text-xs font-medium text-text-secondary">
+                  Plan code
+                  <input
+                    aria-label="Offline plan code"
+                    value={offline.planCode}
+                    onChange={(event) =>
+                      setOffline((prev) => ({ ...prev, planCode: event.target.value }))
+                    }
+                    className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm"
+                  />
+                </label>
+                <label className="block text-xs font-medium text-text-secondary">
+                  Billing cycle
+                  <select
+                    aria-label="Offline billing cycle"
+                    value={offline.billingCycle}
+                    onChange={(event) =>
+                      setOffline((prev) => ({
+                        ...prev,
+                        billingCycle: event.target.value as 'MONTHLY' | 'ANNUAL',
+                      }))
+                    }
+                    className="mt-1 block w-full rounded-lg border border-border-default bg-surface px-3 py-2 text-sm"
+                  >
+                    <option value="MONTHLY">Monthly</option>
+                    <option value="ANNUAL">Annual</option>
+                  </select>
+                </label>
+                <label className="block text-xs font-medium text-text-secondary">
+                  Bank reference
+                  <input
+                    aria-label="Offline payment reference"
+                    value={offline.reference}
+                    onChange={(event) =>
+                      setOffline((prev) => ({ ...prev, reference: event.target.value }))
+                    }
+                    className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm"
+                  />
+                </label>
+                <label className="block text-xs font-medium text-text-secondary">
+                  Payment date
+                  <input
+                    type="date"
+                    aria-label="Offline payment date"
+                    value={offline.paidOn}
+                    onChange={(event) =>
+                      setOffline((prev) => ({ ...prev, paidOn: event.target.value }))
+                    }
+                    className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm"
+                  />
+                </label>
+                <label className="block text-xs font-medium text-text-secondary">
+                  Amount received (₹, optional)
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    aria-label="Offline amount received"
+                    value={offline.amountRupees}
+                    onChange={(event) =>
+                      setOffline((prev) => ({ ...prev, amountRupees: event.target.value }))
+                    }
+                    className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm"
+                  />
+                </label>
+                <label className="block text-xs font-medium text-text-secondary">
+                  TDS deducted (₹, optional)
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    aria-label="Offline TDS deducted"
+                    value={offline.tdsRupees}
+                    onChange={(event) =>
+                      setOffline((prev) => ({ ...prev, tdsRupees: event.target.value }))
+                    }
+                    className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm"
+                  />
+                </label>
+              </div>
+              <label className="block text-xs font-medium text-text-secondary">
+                Notes (optional)
+                <input
+                  aria-label="Offline payment notes"
+                  value={offline.notes}
+                  onChange={(event) =>
+                    setOffline((prev) => ({ ...prev, notes: event.target.value }))
+                  }
+                  className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm"
+                />
+              </label>
+            </div>
+
+            <div className="space-y-2 rounded-lg border border-border-subtle p-3">
+              <h3 className="text-sm font-semibold text-text-primary">Refund payment</h3>
+              <p className="text-xs text-text-secondary">
+                Owner or Billing only. Step-up and a reason are required; a credit note is issued.
+              </p>
+              <label className="block text-xs font-medium text-text-secondary">
+                Payment
+                <select
+                  aria-label="Refund payment"
+                  value={refund.paymentId}
+                  onChange={(event) =>
+                    setRefund((prev) => ({ ...prev, paymentId: event.target.value }))
+                  }
+                  className="mt-1 block w-full rounded-lg border border-border-default bg-surface px-3 py-2 text-sm"
+                >
+                  <option value="">Select a payment</option>
+                  {refundable.map((payment) => (
+                    <option key={payment.paymentId} value={payment.paymentId}>
+                      {payment.paymentId.slice(0, 8)} · {formatPaise(payment.amountPaise)} ·{' '}
+                      {payment.paymentStatus}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-xs font-medium text-text-secondary">
+                Refund amount (₹)
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  aria-label="Refund amount"
+                  value={refund.amountRupees}
+                  onChange={(event) =>
+                    setRefund((prev) => ({ ...prev, amountRupees: event.target.value }))
+                  }
+                  className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm"
+                />
+              </label>
+              <label className="block text-xs font-medium text-text-secondary">
+                Reason
+                <textarea
+                  aria-label="Refund reason"
+                  rows={2}
+                  value={refund.reason}
+                  onChange={(event) =>
+                    setRefund((prev) => ({ ...prev, reason: event.target.value }))
+                  }
+                  className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm"
+                />
+              </label>
+            </div>
+          </div>
+        )}
+
+        {canWrite && (
+          <div className="space-y-2 rounded-lg bg-surface-muted p-3">
+            <div>
+              <span className="block text-xs font-medium text-text-secondary">
+                {stepUpFieldLabel(user)}
+              </span>
+              <input
+                type="password"
+                aria-label="Billing step-up code"
+                value={credential}
+                onChange={(event) => setCredential(event.target.value)}
+                autoComplete="one-time-code"
+                className="mt-1 block w-full max-w-sm rounded-lg border border-border-default bg-surface px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                loading={offlineMutation.isPending}
+                disabled={
+                  !offline.tenantId || !offline.reference.trim() || !credential.trim()
+                }
+                onClick={() => offlineMutation.mutate()}
+              >
+                Record offline payment
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={refundMutation.isPending}
+                disabled={
+                  !refund.paymentId || !refund.reason.trim() || !refund.amountRupees.trim()
+                  || !credential.trim()
+                }
+                onClick={() => refundMutation.mutate()}
+              >
+                Record refund
+              </Button>
+            </div>
+          </div>
+        )}
+
+        <div>
+          <h3 className="text-sm font-semibold text-text-primary">Overdue tenants</h3>
+          {overdueQuery.isError && (
+            <p role="alert" className="mt-1 text-sm text-red-700">
+              Unable to load overdue tenants.
+            </p>
+          )}
+          {overdue.length === 0 ? (
+            <p className="mt-1 text-sm text-text-secondary">No overdue tenants.</p>
+          ) : (
+            <div className="mt-2 overflow-x-auto">
+              <table className="min-w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-border-default text-xs uppercase text-text-muted">
+                    <th className="py-2 pr-4">Tenant</th>
+                    <th className="py-2 pr-4">Plan</th>
+                    <th className="py-2 pr-4">Status</th>
+                    <th className="py-2 pr-4">Period end</th>
+                    <th className="py-2 pr-4">Days overdue</th>
+                    <th className="py-2 pr-4">Locked</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {overdue.map((tenant: OverdueTenant) => (
+                    <tr key={tenant.tenantId} className="border-b border-border-default/60">
+                      <td className="py-2 pr-4">{tenant.tenantName}</td>
+                      <td className="py-2 pr-4">{tenant.planCode}</td>
+                      <td className="py-2 pr-4">{tenant.status}</td>
+                      <td className="py-2 pr-4">{formatBillingDate(tenant.periodEnd)}</td>
+                      <td className="py-2 pr-4 tabular-nums">{tenant.daysOverdue}</td>
+                      <td className="py-2 pr-4">{tenant.locked ? 'Yes' : 'No (grace)'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <div>
+          <h3 className="text-sm font-semibold text-text-primary">Payments</h3>
+          {paymentsQuery.isError && (
+            <p role="alert" className="mt-1 text-sm text-red-700">
+              Unable to load payments.
+            </p>
+          )}
+          {payments.length === 0 ? (
+            <p className="mt-1 text-sm text-text-secondary">No payments recorded yet.</p>
+          ) : (
+            <div className="mt-2 overflow-x-auto">
+              <table className="min-w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-border-default text-xs uppercase text-text-muted">
+                    <th className="py-2 pr-4">Paid</th>
+                    <th className="py-2 pr-4">Gateway</th>
+                    <th className="py-2 pr-4">Reference</th>
+                    <th className="py-2 pr-4">Amount</th>
+                    <th className="py-2 pr-4">TDS</th>
+                    <th className="py-2 pr-4">Refunded</th>
+                    <th className="py-2 pr-4">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {payments.map((payment: BillingPayment) => (
+                    <tr key={payment.paymentId} className="border-b border-border-default/60">
+                      <td className="py-2 pr-4">{formatBillingDate(payment.paidAt)}</td>
+                      <td className="py-2 pr-4">{payment.gateway}</td>
+                      <td className="py-2 pr-4 font-mono text-xs">
+                        {payment.paymentReference ?? payment.gatewayPaymentId ?? '—'}
+                      </td>
+                      <td className="py-2 pr-4 tabular-nums">
+                        {formatPaise(payment.amountPaise)}
+                      </td>
+                      <td className="py-2 pr-4 tabular-nums">{formatPaise(payment.tdsPaise)}</td>
+                      <td className="py-2 pr-4 tabular-nums">
+                        {formatPaise(payment.refundedPaise)}
+                      </td>
+                      <td className="py-2 pr-4">{payment.paymentStatus}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <div>
+          <h3 className="text-sm font-semibold text-text-primary">Invoices</h3>
+          {invoicesQuery.isError && (
+            <p role="alert" className="mt-1 text-sm text-red-700">
+              Unable to load invoices.
+            </p>
+          )}
+          {invoices.length === 0 ? (
+            <p className="mt-1 text-sm text-text-secondary">No invoices issued yet.</p>
+          ) : (
+            <div className="mt-2 overflow-x-auto">
+              <table className="min-w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-border-default text-xs uppercase text-text-muted">
+                    <th className="py-2 pr-4">Invoice</th>
+                    <th className="py-2 pr-4">Date</th>
+                    <th className="py-2 pr-4">Document</th>
+                    <th className="py-2 pr-4">Plan</th>
+                    <th className="py-2 pr-4">Total</th>
+                    <th className="py-2 pr-4">FY</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {invoices.map((invoice: BillingInvoice) => (
+                    <tr key={invoice.invoiceId} className="border-b border-border-default/60">
+                      <td className="py-2 pr-4 font-mono text-xs">{invoice.invoiceNumber}</td>
+                      <td className="py-2 pr-4">{formatBillingDate(invoice.invoiceDate)}</td>
+                      <td className="py-2 pr-4">{invoice.documentTitle}</td>
+                      <td className="py-2 pr-4">{invoice.planCode}</td>
+                      <td className="py-2 pr-4 tabular-nums">
+                        {formatPaise(invoice.totalPaise)}
+                      </td>
+                      <td className="py-2 pr-4">{invoice.financialYear}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+    </Card>
+  )
 }
 
 /**

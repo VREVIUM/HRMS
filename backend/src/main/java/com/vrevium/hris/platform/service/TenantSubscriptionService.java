@@ -12,6 +12,7 @@ import com.vrevium.hris.platform.repository.TenantFeatureUsageRepository;
 import com.vrevium.hris.platform.repository.TenantSubscriptionRepository;
 import jakarta.persistence.EntityManager;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,12 +44,16 @@ public class TenantSubscriptionService {
                     TenantSubscription.STATUS_ACTIVE,
                     TenantSubscription.STATUS_PAST_DUE);
 
+    /** Part A: days of grace after a paid period ends before the lock. */
+    public static final int GRACE_DAYS = 7;
+
     private final TenantSubscriptionRepository subscriptionRepository;
     private final TenantFeatureUsageRepository usageRepository;
     private final SysSubscriptionPlanRepository planRepository;
     private final PlatformDefaultsService defaultsService;
     private final EntityManager entityManager;
     private final AuditService auditService;
+    private final JdbcTemplate jdbc;
 
     private static final UUID SYSTEM_ACTOR =
             UUID.fromString("00000000-0000-0000-0000-000000000000");
@@ -59,13 +64,15 @@ public class TenantSubscriptionService {
             SysSubscriptionPlanRepository planRepository,
             PlatformDefaultsService defaultsService,
             EntityManager entityManager,
-            AuditService auditService) {
+            AuditService auditService,
+            JdbcTemplate jdbc) {
         this.subscriptionRepository = subscriptionRepository;
         this.usageRepository = usageRepository;
         this.planRepository = planRepository;
         this.defaultsService = defaultsService;
         this.entityManager = entityManager;
         this.auditService = auditService;
+        this.jdbc = jdbc;
     }
 
     /**
@@ -170,20 +177,51 @@ public class TenantSubscriptionService {
                 .orElse(null);
         if (subscription == null) {
             return new SubscriptionAccess(true, true, null, "NONE", null, null, null,
-                    null, null, null, 0, false);
+                    null, null, null, 0, false, false, false);
         }
         SysSubscriptionPlan plan = planRepository.findById(subscription.getPlanId()).orElse(null);
-        String status = subscription.getSubscriptionStatus();
-        boolean trial = TenantSubscription.STATUS_TRIAL.equals(status);
-        boolean active = TenantSubscription.STATUS_ACTIVE.equals(status);
+        String storedStatus = subscription.getSubscriptionStatus();
+        boolean trial = TenantSubscription.STATUS_TRIAL.equals(storedStatus);
         boolean trialExpired = trial && trialExpired(subscription, now);
         long daysRemaining = trial ? trialDaysRemaining(subscription, now) : 0;
-        boolean locked = !active && (!trial || trialExpired);
+        LocalDate today = now.atZone(BILLING_ZONE).toLocalDate();
+        boolean scheduledChangeDue = subscription.getScheduledPlanId() != null
+                && subscription.getScheduledPlanEffectiveDate() != null
+                && !today.isBefore(subscription.getScheduledPlanEffectiveDate());
+        String effectiveStatus = storedStatus;
+        boolean locked;
+        boolean pastDueNeedsRecord = false;
+        if (trial) {
+            locked = trialExpired;
+        } else if (TenantSubscription.STATUS_PAST_DUE.equals(storedStatus)) {
+            effectiveStatus = TenantSubscription.STATUS_PAST_DUE;
+            LocalDate graceEnd = subscription.getCurrentPeriodEnd().plusDays(GRACE_DAYS);
+            locked = !today.isBefore(graceEnd);
+            pastDueNeedsRecord = !subscription.isPastDueRecorded();
+        } else if (TenantSubscription.STATUS_ACTIVE.equals(storedStatus)) {
+            LocalDate periodEnd = subscription.getCurrentPeriodEnd();
+            if (today.isBefore(periodEnd)) {
+                effectiveStatus = TenantSubscription.STATUS_ACTIVE;
+                locked = false;
+            } else {
+                // Part A owner decision: after the paid period the subscription
+                // becomes PAST_DUE with 7 days' grace, then locks with the
+                // existing SUBSCRIPTION_REQUIRED response. Computed live, not by
+                // a scheduler.
+                effectiveStatus = TenantSubscription.STATUS_PAST_DUE;
+                LocalDate graceEnd = periodEnd.plusDays(GRACE_DAYS);
+                locked = !today.isBefore(graceEnd);
+                pastDueNeedsRecord = !subscription.isPastDueRecorded();
+            }
+        } else {
+            effectiveStatus = TenantSubscription.STATUS_PAST_DUE;
+            locked = true;
+        }
         return new SubscriptionAccess(
                 locked,
                 false,
                 subscription.getSubscriptionId(),
-                status,
+                effectiveStatus,
                 subscription.getPlanId(),
                 plan == null ? null : plan.getCode(),
                 plan == null ? null : plan.getName(),
@@ -191,7 +229,91 @@ public class TenantSubscriptionService {
                 subscription.getCurrentPeriodStart(),
                 subscription.getCurrentPeriodEnd(),
                 daysRemaining,
-                trialExpired);
+                trialExpired,
+                pastDueNeedsRecord,
+                scheduledChangeDue);
+    }
+
+    /**
+     * Applies due lifecycle transitions (scheduled downgrade at period end and
+     * the ACTIVE to PAST_DUE move) inside the caller's tenant transaction.
+     * Returns the fresh evaluated access. The caller's transaction is reused.
+     */
+    @Transactional
+    public SubscriptionAccess settleLifecycle(UUID tenantId) {
+        List<TenantSubscription> live = subscriptionRepository
+                .findLiveForUpdate(tenantId, LIVE_STATUSES);
+        if (live.isEmpty()) {
+            return evaluateAt(tenantId, Instant.now());
+        }
+        TenantSubscription subscription = live.get(0);
+        LocalDate today = LocalDate.now(BILLING_ZONE);
+        boolean changed = false;
+        if (subscription.getScheduledPlanId() != null
+                && subscription.getScheduledPlanEffectiveDate() != null
+                && !today.isBefore(subscription.getScheduledPlanEffectiveDate())) {
+            SysSubscriptionPlan scheduledPlan = planRepository
+                    .findById(subscription.getScheduledPlanId()).orElse(null);
+            if (scheduledPlan != null) {
+                SysSubscriptionPlan previousPlan = planRepository
+                        .findById(subscription.getPlanId()).orElse(null);
+                UUID previousPlanId = previousPlan == null ? null : previousPlan.getPlanId();
+                String previousPlanCode = previousPlan == null ? null : previousPlan.getCode();
+                String previousStatus = subscription.getSubscriptionStatus();
+                LocalDate effective = subscription.getScheduledPlanEffectiveDate();
+                LocalDate periodEnd = "ANNUAL".equals(subscription.getBillingCycle())
+                        ? effective.plusYears(1) : effective.plusMonths(1);
+                subscription.applyScheduledPlan(scheduledPlan.getPlanId(), effective, periodEnd, SYSTEM_ACTOR);
+                subscriptionRepository.saveAndFlush(subscription);
+                syncUsage(tenantId, scheduledPlan.getPlanId(), SYSTEM_ACTOR);
+                jdbc.update("""
+                        INSERT INTO vrmhr_tenant.tenant_subscription_history
+                            (history_id, tenant_id, subscription_id, from_plan_id, from_plan_code,
+                             from_status, to_plan_id, to_plan_code, to_status, change_type,
+                             reason, effective_date, changed_by)
+                        VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, ?, ?, ?, 'PLAN_CHANGE',
+                                'Scheduled downgrade applied at period end', ?, ?)
+                        """, tenantId, subscription.getSubscriptionId(),
+                        previousPlanId, previousPlanCode, previousStatus,
+                        scheduledPlan.getPlanId(), scheduledPlan.getCode(),
+                        TenantSubscription.STATUS_ACTIVE, effective, SYSTEM_ACTOR);
+                Map<String, Object> meta = new LinkedHashMap<>();
+                meta.put("tenantId", tenantId.toString());
+                meta.put("planCode", scheduledPlan.getCode());
+                meta.put("effectiveDate", effective.toString());
+                auditService.recordSystem(tenantId, "BILLING_PLAN_DOWNGRADE_APPLIED",
+                        "TENANT", tenantId, meta);
+                auditService.recordPlatformSystemEvent("BILLING_PLAN_DOWNGRADE_APPLIED",
+                        "TENANT", tenantId, meta);
+                changed = true;
+            }
+        }
+        if (TenantSubscription.STATUS_TRIAL.equals(subscription.getSubscriptionStatus())
+                && !subscription.isTrialExpiryRecorded()
+                && trialExpired(subscription, Instant.now())) {
+            subscription.markTrialExpiryRecorded(SYSTEM_ACTOR);
+            subscriptionRepository.saveAndFlush(subscription);
+            Map<String, Object> metadata = new LinkedHashMap<>();
+            metadata.put("subscriptionId", subscription.getSubscriptionId().toString());
+            metadata.put("trialEndsAt", String.valueOf(subscription.getTrialEndsAt()));
+            auditService.recordSystem(tenantId, "SUBSCRIPTION_TRIAL_EXPIRED", "TENANT",
+                    tenantId, metadata);
+            changed = true;
+        }
+        if (TenantSubscription.STATUS_ACTIVE.equals(subscription.getSubscriptionStatus())
+                && !subscription.isPastDueRecorded()
+                && !today.isBefore(subscription.getCurrentPeriodEnd())) {
+            subscription.recordPastDue(SYSTEM_ACTOR);
+            subscriptionRepository.saveAndFlush(subscription);
+            Map<String, Object> meta = new LinkedHashMap<>();
+            meta.put("tenantId", tenantId.toString());
+            meta.put("periodEnd", subscription.getCurrentPeriodEnd().toString());
+            meta.put("graceDays", GRACE_DAYS);
+            auditService.recordSystem(tenantId, "SUBSCRIPTION_PAST_DUE", "TENANT", tenantId, meta);
+            auditService.recordPlatformSystemEvent("SUBSCRIPTION_PAST_DUE", "TENANT", tenantId, meta);
+            changed = true;
+        }
+        return evaluateAt(tenantId, Instant.now());
     }
 
     /**
@@ -296,7 +418,9 @@ public class TenantSubscriptionService {
             LocalDate currentPeriodStart,
             LocalDate currentPeriodEnd,
             long trialDaysRemaining,
-            boolean trialExpired) {
+            boolean trialExpired,
+            boolean pastDueNeedsRecord,
+            boolean scheduledChangeDue) {
     }
 
     private TenantSubscription liveSubscription(UUID tenantId) {

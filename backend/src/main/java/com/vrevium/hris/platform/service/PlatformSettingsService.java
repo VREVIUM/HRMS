@@ -49,7 +49,15 @@ public class PlatformSettingsService {
             "compliance.log_retention_years",
             "compliance.clock_source",
             "security.ip_allowlist_enabled",
-            "security.ip_allowlist");
+            "security.ip_allowlist",
+            "billing.gst_rate_percent",
+            "billing.sac_code",
+            "billing.supplier_legal_name",
+            "billing.supplier_address",
+            "billing.supplier_state",
+            "billing.supplier_gstin",
+            "billing.invoice_prefix",
+            "billing.settings_confirmed");
     private static final Map<String, Object> DEFAULTS = defaultValues();
     private static final String LEGAL_NOTICE =
             "Compliance clocks are configuration defaults and are pending legal review. "
@@ -88,12 +96,20 @@ public class PlatformSettingsService {
         values.put("support.sender_name", "Vrevium Support");
         values.put("maintenance.mode", false);
         values.put("maintenance.banner", "");
-        values.put("compliance.breach_board_notification_hours", 72);
-        values.put("compliance.breach_detailed_report_days", 30);
+        values.put("compliance.breach_board_notification_hours", 0);
+        values.put("compliance.breach_detailed_report_days", 3);
         values.put("compliance.log_retention_years", 1);
-        values.put("compliance.clock_source", "INTERNAL_DEFAULT_PENDING_LEGAL_REVIEW");
+        values.put("compliance.clock_source", "OFFICIAL_SOURCES_VERIFIED_2026-12-28_PENDING_COUNSEL");
         values.put("security.ip_allowlist_enabled", false);
         values.put("security.ip_allowlist", "");
+        values.put("billing.gst_rate_percent", 18);
+        values.put("billing.sac_code", "");
+        values.put("billing.supplier_legal_name", "");
+        values.put("billing.supplier_address", "");
+        values.put("billing.supplier_state", "");
+        values.put("billing.supplier_gstin", "");
+        values.put("billing.invoice_prefix", "INV");
+        values.put("billing.settings_confirmed", false);
         return values;
     }
 
@@ -211,10 +227,18 @@ public class PlatformSettingsService {
             }
             case "branding.platform_name", "support.sender_name" -> text(key, raw, 2, 120);
             case "maintenance.banner" -> text(key, raw, 0, 500);
-            case "compliance.breach_board_notification_hours" -> intRange(key, raw, 1, 168);
+            case "compliance.breach_board_notification_hours" -> intRange(key, raw, 0, 168);
             case "compliance.breach_detailed_report_days" -> intRange(key, raw, 1, 90);
             case "compliance.log_retention_years" -> intRange(key, raw, 1, 20);
             case "compliance.clock_source" -> text(key, raw, 2, 80);
+            case "billing.gst_rate_percent" -> gstRate(raw);
+            case "billing.sac_code" -> text(key, raw, 0, 20);
+            case "billing.supplier_legal_name" -> text(key, raw, 0, 200);
+            case "billing.supplier_address" -> text(key, raw, 0, 500);
+            case "billing.supplier_state" -> text(key, raw, 0, 100);
+            case "billing.supplier_gstin" -> gstin(raw);
+            case "billing.invoice_prefix" -> invoicePrefix(raw);
+            case "billing.settings_confirmed" -> bool(key, raw);
             default -> throw bad("Unknown setting: " + key);
         };
     }
@@ -247,6 +271,40 @@ public class PlatformSettingsService {
             } catch (Exception ex) {
                 throw bad("security.ip_allowlist entry is invalid: " + entry);
             }
+        }
+        return value;
+    }
+
+    private java.math.BigDecimal gstRate(Object raw) {
+        try {
+            java.math.BigDecimal value = new java.math.BigDecimal(raw.toString().trim());
+            if (value.signum() < 0 || value.compareTo(java.math.BigDecimal.valueOf(100)) > 0) {
+                throw bad("billing.gst_rate_percent must be between 0 and 100");
+            }
+            if (value.scale() > 2) {
+                throw bad("billing.gst_rate_percent must have at most 2 decimal places");
+            }
+            return value.stripTrailingZeros();
+        } catch (NumberFormatException ex) {
+            throw bad("billing.gst_rate_percent must be a number");
+        }
+    }
+
+    private String gstin(Object raw) {
+        String value = raw.toString().trim().toUpperCase();
+        if (value.isEmpty()) {
+            return value;
+        }
+        if (!value.matches("^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$")) {
+            throw bad("billing.supplier_gstin must be a valid 15-character GSTIN");
+        }
+        return value;
+    }
+
+    private String invoicePrefix(Object raw) {
+        String value = raw.toString().trim().toUpperCase();
+        if (value.isEmpty() || value.length() > 4 || !value.matches("^[A-Z0-9]{1,4}$")) {
+            throw bad("billing.invoice_prefix must be 1 to 4 letters or digits");
         }
         return value;
     }

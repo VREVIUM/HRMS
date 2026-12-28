@@ -162,10 +162,19 @@ app:
     breach:
       # GAP-M10-05: configurable breach notification deadlines (hours/days)
       # documented in docs/OPERATIONS.md; legal/owner review can adjust.
-      board-notification-hours: ${BREACH_BOARD_NOTIFICATION_HOURS:72}
-      detailed-report-days: ${BREACH_DETAILED_REPORT_DAYS:30}
+      board-notification-hours: ${BREACH_BOARD_NOTIFICATION_HOURS:0}
+      detailed-report-days: ${BREACH_DETAILED_REPORT_DAYS:3}
       cert-in-hours: ${BREACH_CERT_IN_HOURS:6}
       dpdp-detailed-hours: ${BREACH_DPDP_DETAILED_HOURS:72}
+  billing:
+    # Part A: Razorpay TEST keys come from environment variables only and are
+    # never logged or returned. Live payments are enabled only after the owner
+    # confirms the billing settings in the platform console.
+    razorpay-key-id: ${RAZORPAY_KEY_ID:}
+    razorpay-key-secret: ${RAZORPAY_KEY_SECRET:}
+    razorpay-webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
+    razorpay-api-base: ${RAZORPAY_API_BASE:https://api.razorpay.com/v1}
+    simulated-secret: ${BILLING_SIMULATED_SECRET:local-simulated-billing-secret}
   leave:
     # Maximum calendar span of a single leave application.
     max-request-days: ${LEAVE_MAX_REQUEST_DAYS:30}

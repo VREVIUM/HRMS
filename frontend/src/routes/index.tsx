@@ -89,6 +89,10 @@ const SubscriptionPage = lazyPage(
   () => import('../modules/settings/SubscriptionPage'),
   'SubscriptionPage',
 )
+const TenantBillingPage = lazyPage(
+  () => import('../modules/billing/TenantBillingPage'),
+  'TenantBillingPage',
+)
 const TenantNotificationTemplatesPage = lazyPage(
   () => import('../modules/settings/TenantNotificationTemplatesPage'),
   'TenantNotificationTemplatesPage',
@@ -443,6 +447,14 @@ export const routes = [
             element: (
               <RequirePermission permission="TENANT_SETTINGS_MANAGE">
                 <SubscriptionPage />
+              </RequirePermission>
+            ),
+          },
+          {
+            path: 'settings/billing',
+            element: (
+              <RequirePermission permission="TENANT_SETTINGS_MANAGE">
+                <TenantBillingPage />
               </RequirePermission>
             ),
           },

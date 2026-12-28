@@ -467,7 +467,7 @@ class SubscriptionEnforcementIT extends Phase9ITSupport {
         List<String> allowed = List.of(
                 "/api/v1/auth", "/api/v1/notifications", "/api/v1/privacy",
                 "/api/v1/me/data-export", "/api/v1/tenant/subscription",
-                "/api/v1/tenant/announcements");
+                "/api/v1/tenant/announcements", "/api/v1/tenant/billing");
         for (String prefix : allowed) {
             if (path.equals(prefix) || path.startsWith(prefix + "/")) {
                 return true;

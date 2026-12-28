@@ -572,6 +572,13 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         icon: Wallet,
       },
       {
+        name: 'Billing & Invoices',
+        href: '/dashboard/settings/billing',
+        end: false,
+        permission: 'TENANT_SETTINGS_MANAGE',
+        icon: Wallet,
+      },
+      {
         name: 'Data Retention',
         href: '/dashboard/settings/retention',
         end: false,

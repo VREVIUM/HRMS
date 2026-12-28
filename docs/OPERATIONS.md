@@ -46,7 +46,8 @@ and common incidents.
 ## Scheduled jobs
 
 Fourteen tenant job types exist (constraint `ck_sys_job_runs_job_name`, latest
-updated by V138; V116–V126 add no job):
+updated by V140; V116–V126 add no job; paid-period reminders reuse
+`SUBSCRIPTION_TRIAL_REMINDER`):
 
 | Job | Default cron (tenant-local) | Purpose |
 |-----|-----------------------------|---------|
@@ -245,7 +246,7 @@ only after a drill passes.
 This transcript was produced locally against PostgreSQL 17.12 in Docker
 (`postgres:17`, host port `55432`). The application ran with its normal
 default profile, so Flyway applied the then-current 30 migrations before any
-data was written (the current head is V138; rerun this drill on the current
+data was written (the current head is V140; rerun this drill on the current
 schema before enabling the scheduler).
 
 | Step | Command / check | Result |
@@ -323,7 +324,7 @@ needed.
 ## Migration reversal
 
 Flyway Community is forward-only: there are no `U*` undo scripts, and an
-applied migration is never edited (current chain V1–V138). The policy is **expand/contract**
+applied migration is never edited (current chain V1–V140). The policy is **expand/contract**
 with a compensating migration, not a rollback.
 
 1. **Expand** — ship additive DDL only: new tables, new nullable columns, new
@@ -833,3 +834,43 @@ statutory timelines.
   metadata, backup evidence and app version) plus failed/skipped job runs in
   the last 24 hours. No tenant HR content is returned. Tenant roles receive
   `403`.
+
+## Billing operations (Part A)
+
+- **Live payments:** enabled only after the Owner confirms billing settings in
+  Platform → Settings (`billing.settings_confirmed=true`, supplier name,
+  address, state, SAC and confirmed GSTIN/rate). Until then orders use the
+  signed simulated flow; set Razorpay TEST keys in the environment and register
+  the webhook `POST /api/v1/billing/webhooks/razorpay`.
+- **Missed webhooks:** use **Reconcile missed payments** in Platform → Billing
+  (`POST /api/v1/platform/billing/reconcile`) or open a pending Razorpay order
+  in the console. Reconciliation calls the gateway API and activates captured
+  orders once.
+- **Offline bank transfer:** Owner/Billing records tenant, plan, cycle, bank
+  reference, payment date, amount received and TDS (step-up required). The
+  server sets invoice total = net received + TDS.
+- **Refunds:** Owner/Billing only with step-up and a reason; partial or full
+  refunds update the payment and issue an immutable credit note (serial `CRN`).
+- **GST register:** export CSV from Platform → Billing (invoices and credit
+  notes) for the CA; confirm the statutory retention period with the CA.
+- **Lifecycle:** after `currentPeriodEnd` (IST) a paid subscription evaluates as
+  `PAST_DUE` with 7 days' grace, then requests return `403
+  SUBSCRIPTION_REQUIRED`. Billing stays reachable while locked so the tenant
+  can renew. Reminders at 7/3/1 days are sent by the existing
+  `SUBSCRIPTION_TRIAL_REMINDER` job (`SUBSCRIPTION_PAYMENT_REMINDER_{n}`).
+  Scheduled downgrades apply on the first request at or after the effective
+  date. Offboarding, erasure and purge keep invoices and payment records.
+- **MRR:** Platform → Billing summary uses real paid ACTIVE subscriptions
+  (monthly price, or annual price / 12); trials and free plans contribute zero.
+
+## Legal review sign-off (PADM-018)
+
+- `docs/LEGAL_REVIEW_PACK.md` lists the CERT-In and DPDP duties checked against
+  official sources on 2026-12-28, the corrected clocks (board notification
+  without delay, detailed report within 72 hours, CERT-In 6 hours), breach
+  notice templates, retention periods and open questions for counsel.
+- The Owner records the real signed review in Platform → Compliance → Legal
+  review sign-off (reviewer, organisation, date, version, signed document,
+  step-up). Records are append-only and audited (`COMPLIANCE_REVIEW_SIGNED`);
+  changing the legal-notice wording or breach-clock settings returns the
+  status to pending review. PADM-018 stays BLOCKED until then.

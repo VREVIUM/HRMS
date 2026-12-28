@@ -819,6 +819,7 @@ describe('DashboardLayout exact role sidebars', () => {
       'Roles & Permissions',
       'Notification Overrides',
       'Subscription & Usage',
+      'Billing & Invoices',
       'Data Retention',
       'Labour Code Config',
       'Custom Fields',

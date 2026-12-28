@@ -3788,7 +3788,7 @@ shared export helper and audits `AUDIT_EXPORTED`. UI routes:
 - Migration V135: RLS policies for platform announcement deliveries, contact log, support requests and support request notes (platform flag for operators, tenant-scoped reads for tenants).
 - Migration V136: `PLATFORM_MFA_OPTIONAL` platform audit action recorded at startup when `APP_PLATFORM_MFA_REQUIRED=false`; no API shape change.
 - Migration V137: subscription trial enforcement adds `tenant_subscription_requests`, `trial_reminder_stage`, `trial_expiry_recorded`, subscription audit actions and the `SUBSCRIPTION_TRIAL_REMINDER` job.
-- Migration head V138: breach incidents link one or more affected tenants through `priv_breach_incident_affected_tenants`; API fields change from `affectedTenantId` to `affectedTenantIds`.
+- Migration head V140: V139 adds tenant billing endpoints (`/api/v1/tenant/billing/**`, `/api/v1/platform/billing/**`, public `/api/v1/billing/webhooks/razorpay`); V140 adds Owner-only legal review sign-off endpoints (`/api/v1/platform/compliance/reviews/**`) and corrected breach clocks (board notification without delay, detailed report within 72 hours). Earlier V138 breach incidents link one or more affected tenants through `priv_breach_incident_affected_tenants`; API fields change from `affectedTenantId` to `affectedTenantIds`.
 - Migration V134: platform IP allowlist settings (`security.ip_allowlist_enabled` default false, `security.ip_allowlist` comma-separated IP/CIDR; empty list or lookup error fails safe to avoid lockout; blocked requests return `403 IP_NOT_ALLOWED`).
 - Migration V133: breach regulatory clocks (CERT-In 6 h, DPDP initial/72 h), escalation reminder level, audited evidence export and `BREACH_EVIDENCE_EXPORTED` audit action.
 - Migration V132: platform settings seeds, announcements/delivery/contact-log/support-request tables, breach affected-tenant column, and audit actions for settings, announcements, contact log, support requests and compliance clocks.
@@ -3854,3 +3854,65 @@ shared export helper and audits `AUDIT_EXPORTED`. UI routes:
   notify the tenant administrators.
 - The `SUBSCRIPTION_TRIAL_REMINDER` job sends 7/3/1-day reminders once per
   stage. Scheduled reports are skipped for locked tenants.
+
+## Billing and Legal Review Endpoints (V139–V140)
+
+All money is integer paise and every amount is calculated on the server.
+Billing is prepaid (monthly or annual); `RAZORPAY_KEY_ID`,
+`RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` are environment-only.
+Live payments stay disabled until `billing.settings_confirmed=true` and the
+supplier settings are complete; otherwise orders use the signed `SIMULATED`
+gateway for tests and local environments.
+
+### Tenant endpoints (`TENANT_SETTINGS_MANAGE`; allowed while locked)
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/api/v1/tenant/billing/config` | Tax enabled, gateway mode, live-payment flag and supplier settings (never keys) |
+| GET/PUT | `/api/v1/tenant/billing/profile` | Billing profile: legal name, address, state, optional GSTIN; audited `BILLING_PROFILE_UPDATED` |
+| POST | `/api/v1/tenant/billing/quote` | Server quote for `planCode` + `billingCycle` (`MONTHLY`/`ANNUAL`), pro-rated upgrade, downgrade date |
+| POST | `/api/v1/tenant/billing/orders` | Creates a pending order; rejects tampered `amountPaise` with `400 AMOUNT_MISMATCH`; a downgrade returns `orderStatus=SCHEDULED` |
+| POST | `/api/v1/tenant/billing/orders/{orderId}/verify` | Verifies HMAC-SHA256 `order|payment` signature (Razorpay key secret or simulated secret) and, for Razorpay, the captured payment via the gateway API; audited `BILLING_PAYMENT_CAPTURED` |
+| POST | `/api/v1/tenant/billing/orders/{orderId}/simulate` | Simulated signed payment; disabled (`403 LIVE_PAYMENTS_ENABLED`) while live payments are enabled |
+| GET | `/api/v1/tenant/billing/payments` | Payment history |
+| GET | `/api/v1/tenant/billing/invoices`, `/invoices/{id}`, `/invoices/{id}/pdf` | Invoices and PDF download; another tenant's id returns `404 INVOICE_NOT_FOUND` |
+| GET | `/api/v1/tenant/billing/credit-notes` | Credit notes issued against refunds |
+
+### Public webhook
+
+- `POST /api/v1/billing/webhooks/razorpay` — no bearer token; the
+  `X-Razorpay-Signature` HMAC-SHA256 is checked over the raw body before JSON
+  parsing. Events are de-duplicated by `(gateway, event_id)` in
+  `vrmhr_sys.billing_webhook_events`, tolerate out-of-order delivery and are
+  acknowledged (`200`) even when ignored or failed so the gateway does not
+  retry forever. A captured payment activates the subscription exactly once.
+  Invalid signatures return `400 INVALID_SIGNATURE` and audit
+  `BILLING_WEBHOOK_REJECTED`.
+
+### Platform endpoints (`/api/v1/platform/billing`, `/api/v1/platform/compliance/reviews`)
+
+- Read (`OWNER`, `BILLING`, `AUDITOR`): `GET /platform/billing/summary`
+  (MRR from real paid ACTIVE subscriptions; annual price / 12),
+  `GET /payments`, `GET /invoices`, `GET /credit-notes`, `GET /overdue`,
+  `GET /gst-register` (CSV of invoices and credit notes).
+- Write (`OWNER`, `BILLING`, step-up required):
+  `POST /platform/billing/offline-payments` (reference, paidOn, optional net
+  amount and TDS; invoice total = net + TDS), `POST /platform/billing/refunds`
+  (partial or full; creates an immutable credit note), `POST
+  /platform/billing/reconcile` (checks pending Razorpay orders via the
+  gateway API; reports honestly when keys are absent).
+- Legal review sign-off: read by `OWNER`, `COMPLIANCE`, `AUDITOR` — `GET
+  /platform/compliance/reviews/status` returns `NO_SIGNOFF`,
+  `SIGNED_CURRENT` or `PENDING_REVIEW`, the current wording hash and the
+  append-only history; `GET /{signoffId}/document` downloads the signed
+  document. `POST /platform/compliance/reviews` (multipart: reviewerName,
+  organisation, reviewDate, versionReviewed, document) is **Owner-only** with
+  step-up, stores the document, audits `COMPLIANCE_REVIEW_SIGNED` and returns
+  the record. A later change to the legal notice wording or breach-clock
+  settings changes the hash and returns the status to `PENDING_REVIEW`.
+- Lock/lifecycle: an ACTIVE paid subscription stays unlocked until
+  `currentPeriodEnd` (IST), then evaluates as `PAST_DUE` with 7 days' grace and
+  locks with `403 SUBSCRIPTION_REQUIRED` after grace. The state is computed on
+  each request; scheduled downgrades are applied on the first request at or
+  after the effective date. Paid-period reminders at 7/3/1 days use the
+  existing `SUBSCRIPTION_TRIAL_REMINDER` job (`SUBSCRIPTION_PAYMENT_REMINDER_{n}`).

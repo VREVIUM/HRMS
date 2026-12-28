@@ -798,3 +798,22 @@ in every other environment. It is never enabled in production.
 21. Never derive attendance from biometric, GPS, selfie, device, or third-party
     data; Phase 6 records only server-timed or explicitly authorized HR
     entries.
+22. Billing: Razorpay TEST keys and the webhook secret come from environment
+    variables only (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`,
+    `RAZORPAY_WEBHOOK_SECRET`) and are never logged, stored or returned. The
+    server sets every amount in integer paise; the client cannot change it
+    (`400 AMOUNT_MISMATCH`). Subscriptions activate only after server-side
+    signature and (for Razorpay) gateway payment verification. The webhook
+    path is public in SecurityConfig and is authenticated by HMAC-SHA256 over
+    the raw request body before JSON parsing; events are de-duplicated by
+    event ID. Card, bank and UPI credentials are never stored.
+23. Billing access: tenant billing uses the JWT tenant only and remains
+    reachable while locked so a tenant can pay; cross-tenant order/invoice ids
+    return `404`. Platform billing reads are limited to Owner, Billing and
+    Auditor; offline payments, refunds and reconciliation are Owner/Billing
+    with step-up on writes. Legal review sign-off is Owner-only with step-up,
+    stored append-only with a database trigger and audited.
+24. Live payments stay disabled until the Owner confirms billing settings;
+    simulated payments are disabled when live payments are enabled. Never
+    invent a GSTIN, address, tax rate or legal approval; with no supplier
+    GSTIN, no tax is charged and the document is not a Tax Invoice.

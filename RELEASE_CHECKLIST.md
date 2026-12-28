@@ -59,8 +59,8 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
 ## 3. Database and migrations
 
 - [ ] A baseline backup exists if the target database is not empty.
-- [ ] Flyway applies all migrations V1–V138 in order on an empty PostgreSQL 17
-  database; `flyway_schema_history` shows **V138** as the latest successful
+- [ ] Flyway applies all migrations V1–V140 in order on an empty PostgreSQL 17
+  database; `flyway_schema_history` shows **V140** as the latest successful
   version. Verify with `SELECT version FROM flyway_schema_history WHERE success
   ORDER BY installed_rank DESC LIMIT 1;` (do not cast versions with `.1`
   suffixes to integer).
@@ -92,7 +92,13 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
   V137 subscription trial enforcement (`tenant_subscription_requests` with RLS,
   trial reminder/expiry columns, subscription audit actions and
   `SUBSCRIPTION_TRIAL_REMINDER` job), V138 multi-tenant breach links
-  (`priv_breach_incident_affected_tenants` with RLS and backfill) exist with RLS/constraints.
+  (`priv_breach_incident_affected_tenants` with RLS and backfill), V139 tenant
+  billing (`vrmhr_billing` profiles/orders/payments/invoices/credit notes with
+  RLS and immutable invoice/credit-note triggers, sequence and webhook-event
+  tables, subscription billing columns, billing settings and audit actions)
+  and V140 compliance review sign-off (`compliance_review_signoffs` append-only
+  with signed document and wording hash, corrected breach clocks, audit
+  action) exist with RLS/constraints.
 - [ ] No applied migration was edited; reversal is forward-fix only
   (expand → backfill → switch → contract).
 
@@ -151,3 +157,26 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
   code and correlation id.
 - [ ] `/dashboard/audit-log` shows the smoke changes.
 - [ ] No 5xx in the first-hour logs; no unexpected `FAILED` job runs.
+
+## Billing and legal review (Part A / PADM-018)
+
+- [ ] Billing settings are confirmed by the Owner with CA-agreed GST rate, SAC
+  code, supplier legal name, address, state, GSTIN and invoice prefix; a CA
+  confirms the statutory invoice/payment retention period and whether
+  e-invoicing (IRN) applies by turnover (not built in the app).
+- [ ] If live payments are enabled: `RAZORPAY_KEY_ID` and
+  `RAZORPAY_KEY_SECRET` are test-mode keys in the environment only,
+  `RAZORPAY_WEBHOOK_SECRET` is set, the webhook URL is registered and one real
+  Razorpay test-mode payment is completed end to end (otherwise record it as
+  NOT VERIFIED).
+- [ ] Tenant billing screen (`/dashboard/settings/billing`) shows plan,
+  renewal date, billing profile, pay/renew/change plan, payment history and
+  invoices; a locked tenant can still reach it and pay.
+- [ ] Platform billing console shows payments, offline entry with TDS,
+  invoices, refunds with step-up and credit note, overdue tenants, GST
+  register CSV export, MRR from real paid subscriptions, and reconciliation.
+- [ ] PADM-018: counsel has reviewed `docs/LEGAL_REVIEW_PACK.md`; the Owner has
+  recorded the real signed review in Platform → Compliance; the audit report
+  still shows PADM-018 BLOCKED until that record exists.
+- [ ] Invoices and payment records remain after tenant offboarding, erasure
+  and purge.

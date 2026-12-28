@@ -141,10 +141,12 @@ class BreachRegisterIT extends AttendanceITSupport {
         assertThat(reference).startsWith("BR-");
         assertThat(created.getBody().get("status").asString()).isEqualTo("DETECTED");
         assertThat(created.getBody().get("scope").asString()).isEqualTo("TENANT");
+        // PADM-018 official-source re-check: DPDP Rule 7 intimation is
+        // without delay (0 hours) and the detailed report is due in 72 hours.
         assertThat(Instant.parse(created.getBody().get("boardNotificationDeadline").asString()))
-                .isEqualTo(detected.plus(72, ChronoUnit.HOURS));
+                .isEqualTo(detected);
         assertThat(Instant.parse(created.getBody().get("detailedReportDeadline").asString()))
-                .isEqualTo(detected.plus(30, ChronoUnit.DAYS));
+                .isEqualTo(detected.plus(72, ChronoUnit.HOURS));
         assertThat(Instant.parse(created.getBody().get("certInDueAt").asString()))
                 .isEqualTo(detected.plus(6, ChronoUnit.HOURS));
         assertThat(Instant.parse(created.getBody().get("dpdpDetailedDueAt").asString()))
@@ -225,7 +227,9 @@ class BreachRegisterIT extends AttendanceITSupport {
         assertThat(evidence.getBody().get("incident").get("referenceNumber").asString())
                 .isEqualTo(reference);
         assertThat(evidence.getBody().get("legalNotice").asString())
-                .contains("PENDING_LEGAL_REVIEW");
+                .contains("pending counsel sign-off")
+                .contains("CERT-In Directions No. 20(3)/2022-CERT-In")
+                .contains("G.S.R. 846(E)");
         java.util.List<String> events = new java.util.ArrayList<>();
         evidence.getBody().get("timeline").forEach(node ->
                 events.add(node.get("event").asString()));

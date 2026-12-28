@@ -79,7 +79,19 @@ class PlatformRolesMatrixTest {
             new Capability("GET", "/api/v1/platform/privacy/breach-incidents",
                     Set.of("OWNER", "COMPLIANCE", "AUDITOR")),
             new Capability("GET", "/api/v1/platform/audit/events/export",
-                    Set.of("OWNER", "COMPLIANCE", "AUDITOR")));
+                    Set.of("OWNER", "COMPLIANCE", "AUDITOR")),
+            new Capability("GET", "/api/v1/platform/billing/payments",
+                    Set.of("OWNER", "BILLING", "AUDITOR")),
+            new Capability("POST", "/api/v1/platform/billing/offline-payments",
+                    Set.of("OWNER", "BILLING")),
+            new Capability("POST", "/api/v1/platform/billing/refunds",
+                    Set.of("OWNER", "BILLING")),
+            new Capability("GET", "/api/v1/platform/billing/gst-register",
+                    Set.of("OWNER", "BILLING", "AUDITOR")),
+            new Capability("GET", "/api/v1/platform/compliance/reviews/status",
+                    Set.of("OWNER", "COMPLIANCE", "AUDITOR")),
+            new Capability("POST", "/api/v1/platform/compliance/reviews",
+                    Set.of("OWNER")));
 
     @Test
     void everyRoleByCapabilityCellMatchesTheReportMatrix() {
@@ -117,6 +129,12 @@ class PlatformRolesMatrixTest {
                 "GET", "/api/v1/platform/tenants")).isFalse();
         assertThat(PlatformRoles.stepUpRequired(
                 "GET", "/api/v1/platform/tenants/x/export")).isFalse();
+        assertThat(PlatformRoles.stepUpRequired(
+                "POST", "/api/v1/platform/billing/refunds")).isTrue();
+        assertThat(PlatformRoles.stepUpRequired(
+                "POST", "/api/v1/platform/compliance/reviews")).isTrue();
+        assertThat(PlatformRoles.stepUpRequired(
+                "GET", "/api/v1/platform/billing/payments")).isFalse();
     }
 
     @Test

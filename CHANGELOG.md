@@ -9,6 +9,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Tenant billing (Part A, V139–V140):** prepaid monthly/annual billing with
+  Razorpay Checkout (TEST keys from environment only; signed simulated flow
+  when live payments are disabled), server-calculated integer paise amounts,
+  billing profile per tenant, orders, payments, immutable GST invoices (Rule 46
+  particulars, CGST+SGST or IGST, gapless 16-character FY serials, PDF), credit
+  notes, HMAC-SHA256 webhooks with event de-duplication, out-of-order tolerance
+  and reconciliation, offline bank transfer entry with TDS, refunds with
+  step-up, GST register CSV, overdue tenants and MRR from real paid
+  subscriptions. Upgrades are pro-rated and immediate; downgrades apply at
+  period end; paid periods move to `PAST_DUE` with 7 days' grace then lock via
+  `SUBSCRIPTION_REQUIRED`, computed on request. Adds tenant
+  `/dashboard/settings/billing` and expands the platform Billing console. Live
+  Razorpay test-mode payment stays NOT VERIFIED until test keys are present;
+  e-invoicing (IRN) is not built; CA confirmations are pending.
+- **Legal review pack and Owner sign-off (PADM-018, V140):** re-checked CERT-In
+  Directions and DPDP Rules 2025 against official sources with citations;
+  corrected breach clocks to board notification without delay (0 h) and
+  detailed report within 72 hours from detectedAt; added
+  `docs/LEGAL_REVIEW_PACK.md` (duties, implementation evidence, notice
+  templates, retention periods, open questions, blank sign-off block) and an
+  Owner-only, append-only, audited legal review sign-off record in Platform →
+  Compliance (uploaded signed document, wording/clock hash; later wording or
+  clock changes return it to pending review). PADM-018 remains BLOCKED pending
+  a real signed review.
+
 - **Platform visual regression baselines (PADM-013):** adds deterministic
   Playwright screenshot baselines for the platform dashboard, tenants, audit and
   breach register at 1440 px. Platform API responses are fixed fixtures; the

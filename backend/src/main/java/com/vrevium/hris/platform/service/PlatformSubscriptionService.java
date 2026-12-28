@@ -525,7 +525,8 @@ public class PlatformSubscriptionService {
                     .getSingleResult()).longValue();
 
             List<?> rows = entityManager.createNativeQuery("""
-                    SELECT s.subscription_status, p.code, p.monthly_price
+                    SELECT s.subscription_status, p.code, p.monthly_price, p.annual_price,
+                           s.billing_cycle
                     FROM vrmhr_tenant.tenant_subscriptions s
                     JOIN vrmhr_sys.sys_subscription_plans p ON p.plan_id = s.plan_id
                     JOIN vrmhr_tenant.tenant_tenants t ON t.tenant_id = s.tenant_id
@@ -543,6 +544,9 @@ public class PlatformSubscriptionService {
                 String planCode = columns[1].toString();
                 BigDecimal monthlyPrice =
                         columns[2] == null ? BigDecimal.ZERO : (BigDecimal) columns[2];
+                BigDecimal annualPrice =
+                        columns[3] == null ? BigDecimal.ZERO : (BigDecimal) columns[3];
+                String billingCycle = columns[4] == null ? "MONTHLY" : columns[4].toString();
 
                 planDistribution.merge(status, 1L, Long::sum);
                 planDistribution.merge(planCode, 1L, Long::sum);
@@ -550,7 +554,16 @@ public class PlatformSubscriptionService {
                     case TenantSubscription.STATUS_TRIAL -> trial++;
                     case TenantSubscription.STATUS_ACTIVE -> {
                         active++;
-                        mrr = mrr.add(monthlyPrice);
+                        // Part A: MRR from real paid subscriptions only. Free
+                        // plans and trial periods contribute zero.
+                        if ("ANNUAL".equalsIgnoreCase(billingCycle)) {
+                            if (annualPrice.signum() > 0) {
+                                mrr = mrr.add(annualPrice.divide(BigDecimal.valueOf(12), 2,
+                                        java.math.RoundingMode.HALF_UP));
+                            }
+                        } else if (monthlyPrice.signum() > 0) {
+                            mrr = mrr.add(monthlyPrice);
+                        }
                     }
                     case TenantSubscription.STATUS_PAST_DUE -> pastDue++;
                     default -> {

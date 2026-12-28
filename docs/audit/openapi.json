@@ -1396,6 +1396,105 @@
         },
         "type" : "object"
       },
+      "BillingConfigResponse" : {
+        "properties" : {
+          "gatewayMode" : {
+            "type" : "string"
+          },
+          "gstRatePercent" : {
+            "type" : "number"
+          },
+          "invoicePrefix" : {
+            "type" : "string"
+          },
+          "livePaymentsEnabled" : {
+            "type" : "boolean"
+          },
+          "razorpayConfigured" : {
+            "type" : "boolean"
+          },
+          "sacCode" : {
+            "type" : "string"
+          },
+          "settingsConfirmed" : {
+            "type" : "boolean"
+          },
+          "supplierAddress" : {
+            "type" : "string"
+          },
+          "supplierGstin" : {
+            "type" : "string"
+          },
+          "supplierLegalName" : {
+            "type" : "string"
+          },
+          "supplierState" : {
+            "type" : "string"
+          },
+          "taxEnabled" : {
+            "type" : "boolean"
+          },
+          "webhookConfigured" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
+      "BillingProfileRequest" : {
+        "properties" : {
+          "address" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "gstin" : {
+            "maxLength" : 15,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "legalName" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "state" : {
+            "maxLength" : 100,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "address", "legalName", "state" ],
+        "type" : "object"
+      },
+      "BillingProfileResponse" : {
+        "properties" : {
+          "address" : {
+            "type" : "string"
+          },
+          "billingProfileId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "gstin" : {
+            "type" : "string"
+          },
+          "legalName" : {
+            "type" : "string"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "tenantId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "updatedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "BranchRequest" : {
         "properties" : {
           "addressLine1" : {
@@ -2054,6 +2153,26 @@
         "required" : [ "days", "reason" ],
         "type" : "object"
       },
+      "ComplianceReviewStatus" : {
+        "properties" : {
+          "currentWordingHash" : {
+            "type" : "string"
+          },
+          "latestSignoff" : {
+            "$ref" : "#/components/schemas/SignoffView"
+          },
+          "signoffs" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SignoffView"
+            },
+            "type" : "array"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "ContactLogRequest" : {
         "properties" : {
           "contactType" : {
@@ -2313,6 +2432,91 @@
           }
         },
         "required" : [ "displayName", "email", "initialPassword", "role" ],
+        "type" : "object"
+      },
+      "CreateOrderRequest" : {
+        "properties" : {
+          "amountPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "billingCycle" : {
+            "maxLength" : 10,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "planCode" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "planCode" ],
+        "type" : "object"
+      },
+      "CreditNoteResponse" : {
+        "properties" : {
+          "amountPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "cgstPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "creditNoteDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "creditNoteId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "creditNoteNumber" : {
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "financialYear" : {
+            "type" : "string"
+          },
+          "igstPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "invoiceId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "paymentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "sgstPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "taxableReversalPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "tenantId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "totalPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
         "type" : "object"
       },
       "CurrencyResponse" : {
@@ -4332,6 +4536,132 @@
               "type" : "object"
             },
             "type" : "array"
+          }
+        },
+        "type" : "object"
+      },
+      "InvoiceResponse" : {
+        "properties" : {
+          "authorisedSignatory" : {
+            "type" : "string"
+          },
+          "baseAmountPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "billingCycle" : {
+            "type" : "string"
+          },
+          "cgstPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "documentTitle" : {
+            "type" : "string"
+          },
+          "financialYear" : {
+            "type" : "string"
+          },
+          "igstPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "invoiceDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "invoiceId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "invoiceNumber" : {
+            "type" : "string"
+          },
+          "orderId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "paymentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "periodEnd" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "periodStart" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "placeOfSupplyState" : {
+            "type" : "string"
+          },
+          "planCode" : {
+            "type" : "string"
+          },
+          "planName" : {
+            "type" : "string"
+          },
+          "prorationCreditPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "recipientAddress" : {
+            "type" : "string"
+          },
+          "recipientGstin" : {
+            "type" : "string"
+          },
+          "recipientLegalName" : {
+            "type" : "string"
+          },
+          "recipientState" : {
+            "type" : "string"
+          },
+          "sacCode" : {
+            "type" : "string"
+          },
+          "sgstPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "supplierAddress" : {
+            "type" : "string"
+          },
+          "supplierGstin" : {
+            "type" : "string"
+          },
+          "supplierLegalName" : {
+            "type" : "string"
+          },
+          "supplierState" : {
+            "type" : "string"
+          },
+          "taxApplied" : {
+            "type" : "boolean"
+          },
+          "taxRateBp" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "taxablePaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "tenantId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "totalPaise" : {
+            "format" : "int64",
+            "type" : "integer"
           }
         },
         "type" : "object"
@@ -6544,6 +6874,48 @@
         "required" : [ "reason" ],
         "type" : "object"
       },
+      "OfflinePaymentRequest" : {
+        "properties" : {
+          "amountPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "billingCycle" : {
+            "maxLength" : 10,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "notes" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "paidOn" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "planCode" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "reference" : {
+            "maxLength" : 120,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "tdsPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "tenantId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "paidOn", "planCode", "reference", "tenantId" ],
+        "type" : "object"
+      },
       "OnboardingRequest" : {
         "properties" : {
           "newPassword" : {
@@ -6656,6 +7028,100 @@
           },
           "used" : {
             "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "OrderResponse" : {
+        "properties" : {
+          "baseAmountPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "billingCycle" : {
+            "type" : "string"
+          },
+          "cgstPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "downgradeScheduled" : {
+            "type" : "boolean"
+          },
+          "effectiveDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "gateway" : {
+            "type" : "string"
+          },
+          "gatewayOrderId" : {
+            "type" : "string"
+          },
+          "igstPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "orderId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "orderKind" : {
+            "type" : "string"
+          },
+          "orderStatus" : {
+            "type" : "string"
+          },
+          "periodEnd" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "periodStart" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "planCode" : {
+            "type" : "string"
+          },
+          "planName" : {
+            "type" : "string"
+          },
+          "prorationCreditPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "razorpayKeyId" : {
+            "type" : "string"
+          },
+          "sgstPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "taxApplied" : {
+            "type" : "boolean"
+          },
+          "taxRateBp" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "taxablePaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "tenantId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "totalPaise" : {
+            "format" : "int64",
             "type" : "integer"
           }
         },
@@ -6901,6 +7367,38 @@
           }
         },
         "required" : [ "dateFormat", "defaultWorkingDays", "employeeCodePrefix", "financialYearStartMonth", "timezone", "weekStart" ],
+        "type" : "object"
+      },
+      "OverdueTenantResponse" : {
+        "properties" : {
+          "daysOverdue" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "locked" : {
+            "type" : "boolean"
+          },
+          "periodEnd" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "planCode" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "tenantId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "tenantName" : {
+            "type" : "string"
+          },
+          "tenantSlug" : {
+            "type" : "string"
+          }
+        },
         "type" : "object"
       },
       "OvertimeEntryResponse" : {
@@ -7600,6 +8098,85 @@
         },
         "type" : "object"
       },
+      "PaymentResponse" : {
+        "properties" : {
+          "amountPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "gateway" : {
+            "type" : "string"
+          },
+          "gatewayPaymentId" : {
+            "type" : "string"
+          },
+          "grossPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "notes" : {
+            "type" : "string"
+          },
+          "orderId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "paidAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "paymentDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "paymentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "paymentReference" : {
+            "type" : "string"
+          },
+          "paymentStatus" : {
+            "type" : "string"
+          },
+          "refundedPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "tdsPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "tenantId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "PaymentResultResponse" : {
+        "properties" : {
+          "activated" : {
+            "type" : "boolean"
+          },
+          "invoice" : {
+            "$ref" : "#/components/schemas/InvoiceResponse"
+          },
+          "payment" : {
+            "$ref" : "#/components/schemas/PaymentResponse"
+          },
+          "planCode" : {
+            "type" : "string"
+          },
+          "subscriptionStatus" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "PendingTeamApprovals" : {
         "properties" : {
           "leaveRequests" : {
@@ -8219,6 +8796,107 @@
         "required" : [ "content", "purposeSummary", "title", "version" ],
         "type" : "object"
       },
+      "QuoteRequest" : {
+        "properties" : {
+          "billingCycle" : {
+            "maxLength" : 10,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "planCode" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "planCode" ],
+        "type" : "object"
+      },
+      "QuoteResponse" : {
+        "properties" : {
+          "baseAmountPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "billingCycle" : {
+            "type" : "string"
+          },
+          "cgstPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "documentTitle" : {
+            "type" : "string"
+          },
+          "downgradeScheduled" : {
+            "type" : "boolean"
+          },
+          "effectiveDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "gatewayMode" : {
+            "type" : "string"
+          },
+          "igstPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "interState" : {
+            "type" : "boolean"
+          },
+          "livePaymentsEnabled" : {
+            "type" : "boolean"
+          },
+          "orderKind" : {
+            "type" : "string"
+          },
+          "periodEnd" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "periodStart" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "planCode" : {
+            "type" : "string"
+          },
+          "planName" : {
+            "type" : "string"
+          },
+          "prorationCreditPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "razorpayConfigured" : {
+            "type" : "boolean"
+          },
+          "sgstPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "taxApplied" : {
+            "type" : "boolean"
+          },
+          "taxRateBp" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "taxablePaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
       "RecentActivity" : {
         "properties" : {
           "actorName" : {
@@ -8301,6 +8979,38 @@
         },
         "type" : "object"
       },
+      "ReconcileRequest" : {
+        "properties" : {
+          "orderId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "ReconcileResponse" : {
+        "properties" : {
+          "activated" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "checked" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "failed" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "razorpayConfigured" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
       "RefreshResponse" : {
         "properties" : {
           "accessToken" : {
@@ -8309,6 +9019,39 @@
           "expiresInSeconds" : {
             "format" : "int64",
             "type" : "integer"
+          }
+        },
+        "type" : "object"
+      },
+      "RefundRequest" : {
+        "properties" : {
+          "amountPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "paymentId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "reason" : {
+            "maxLength" : 500,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "amountPaise", "paymentId", "reason" ],
+        "type" : "object"
+      },
+      "RefundResponse" : {
+        "properties" : {
+          "activated" : {
+            "type" : "boolean"
+          },
+          "creditNote" : {
+            "$ref" : "#/components/schemas/CreditNoteResponse"
+          },
+          "payment" : {
+            "$ref" : "#/components/schemas/PaymentResponse"
           }
         },
         "type" : "object"
@@ -9371,6 +10114,51 @@
           "remarks" : {
             "maxLength" : 1000,
             "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "SignoffView" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "createdBy" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "documentContentType" : {
+            "type" : "string"
+          },
+          "documentFilename" : {
+            "type" : "string"
+          },
+          "documentSha256" : {
+            "type" : "string"
+          },
+          "matchesCurrentWording" : {
+            "type" : "boolean"
+          },
+          "organisation" : {
+            "type" : "string"
+          },
+          "reviewDate" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "reviewerName" : {
+            "type" : "string"
+          },
+          "signoffId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "versionReviewed" : {
+            "type" : "string"
+          },
+          "wordingHash" : {
             "type" : "string"
           }
         },
@@ -10936,6 +11724,42 @@
           }
         },
         "required" : [ "token" ],
+        "type" : "object"
+      },
+      "VerifyPaymentRequest" : {
+        "properties" : {
+          "razorpayOrderId" : {
+            "maxLength" : 120,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "razorpayPaymentId" : {
+            "maxLength" : 120,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "razorpaySignature" : {
+            "maxLength" : 512,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "razorpayPaymentId", "razorpaySignature" ],
+        "type" : "object"
+      },
+      "WebhookResult" : {
+        "properties" : {
+          "eventType" : {
+            "type" : "string"
+          },
+          "orderId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
         "type" : "object"
       },
       "WithdrawConsentRequest" : {
@@ -12545,7 +13369,7 @@
     },
     "/api/v1/attendance/summary" : {
       "get" : {
-        "operationId" : "summary",
+        "operationId" : "summary_1",
         "parameters" : [ {
           "in" : "query",
           "name" : "employeeId",
@@ -12685,7 +13509,7 @@
     },
     "/api/v1/attendance/{attendanceId}/history" : {
       "get" : {
-        "operationId" : "history",
+        "operationId" : "history_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "attendanceId",
@@ -13369,6 +14193,50 @@
           }
         },
         "tags" : [ "auth-controller" ]
+      }
+    },
+    "/api/v1/billing/webhooks/razorpay" : {
+      "post" : {
+        "operationId" : "razorpay",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "X-Razorpay-Signature",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "header",
+          "name" : "X-Razorpay-Event-Id",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "format" : "byte",
+                "type" : "string"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/WebhookResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "billing-webhook-controller" ]
       }
     },
     "/api/v1/dashboard/admin" : {
@@ -15483,7 +16351,7 @@
     },
     "/api/v1/employees/{employeeId}/letters/{letterId}/file" : {
       "get" : {
-        "operationId" : "download_2",
+        "operationId" : "download_3",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -15771,7 +16639,7 @@
     },
     "/api/v1/employees/{employeeId}/photo/{fileId}" : {
       "get" : {
-        "operationId" : "download_1",
+        "operationId" : "download_2",
         "parameters" : [ {
           "in" : "path",
           "name" : "employeeId",
@@ -20844,6 +21712,254 @@
         "tags" : [ "audit-controller" ]
       }
     },
+    "/api/v1/platform/billing/credit-notes" : {
+      "get" : {
+        "operationId" : "creditNotes_1",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "tenantId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/CreditNoteResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-billing-controller" ]
+      }
+    },
+    "/api/v1/platform/billing/gst-register" : {
+      "get" : {
+        "operationId" : "gstRegister",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-billing-controller" ]
+      }
+    },
+    "/api/v1/platform/billing/invoices" : {
+      "get" : {
+        "operationId" : "invoices_1",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "tenantId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/InvoiceResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-billing-controller" ]
+      }
+    },
+    "/api/v1/platform/billing/offline-payments" : {
+      "post" : {
+        "operationId" : "recordOffline",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OfflinePaymentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PaymentResultResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "platform-billing-controller" ]
+      }
+    },
+    "/api/v1/platform/billing/overdue" : {
+      "get" : {
+        "operationId" : "overdue",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/OverdueTenantResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-billing-controller" ]
+      }
+    },
+    "/api/v1/platform/billing/payments" : {
+      "get" : {
+        "operationId" : "payments_1",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "tenantId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/PaymentResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-billing-controller" ]
+      }
+    },
+    "/api/v1/platform/billing/reconcile" : {
+      "post" : {
+        "operationId" : "reconcile",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReconcileRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReconcileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-billing-controller" ]
+      }
+    },
+    "/api/v1/platform/billing/refunds" : {
+      "post" : {
+        "operationId" : "refund",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RefundRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RefundResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-billing-controller" ]
+      }
+    },
+    "/api/v1/platform/billing/summary" : {
+      "get" : {
+        "operationId" : "summary",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : { },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-billing-controller" ]
+      }
+    },
     "/api/v1/platform/cities" : {
       "get" : {
         "operationId" : "listCities",
@@ -20935,6 +22051,135 @@
           }
         },
         "tags" : [ "platform-master-data-controller" ]
+      }
+    },
+    "/api/v1/platform/compliance/reviews" : {
+      "get" : {
+        "operationId" : "history",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/SignoffView"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "compliance-review-controller" ]
+      },
+      "post" : {
+        "operationId" : "signOff",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "reviewerName",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "organisation",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "reviewDate",
+          "required" : true,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "versionReviewed",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "multipart/form-data" : {
+              "schema" : {
+                "properties" : {
+                  "document" : {
+                    "format" : "binary",
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "document" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SignoffView"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "compliance-review-controller" ]
+      }
+    },
+    "/api/v1/platform/compliance/reviews/status" : {
+      "get" : {
+        "operationId" : "status",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ComplianceReviewStatus"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "compliance-review-controller" ]
+      }
+    },
+    "/api/v1/platform/compliance/reviews/{signoffId}/document" : {
+      "get" : {
+        "operationId" : "download_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "signoffId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "compliance-review-controller" ]
       }
     },
     "/api/v1/platform/contact-log" : {
@@ -25249,6 +26494,306 @@
           }
         },
         "tags" : [ "tenant-support-controller" ]
+      }
+    },
+    "/api/v1/tenant/billing/config" : {
+      "get" : {
+        "operationId" : "config",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BillingConfigResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tenant-billing-controller" ]
+      }
+    },
+    "/api/v1/tenant/billing/credit-notes" : {
+      "get" : {
+        "operationId" : "creditNotes",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/CreditNoteResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tenant-billing-controller" ]
+      }
+    },
+    "/api/v1/tenant/billing/invoices" : {
+      "get" : {
+        "operationId" : "invoices",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/InvoiceResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tenant-billing-controller" ]
+      }
+    },
+    "/api/v1/tenant/billing/invoices/{invoiceId}" : {
+      "get" : {
+        "operationId" : "invoice",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "invoiceId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InvoiceResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tenant-billing-controller" ]
+      }
+    },
+    "/api/v1/tenant/billing/invoices/{invoiceId}/pdf" : {
+      "get" : {
+        "operationId" : "invoicePdf",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "invoiceId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "byte",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tenant-billing-controller" ]
+      }
+    },
+    "/api/v1/tenant/billing/orders" : {
+      "post" : {
+        "operationId" : "createOrder",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateOrderRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrderResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "tenant-billing-controller" ]
+      }
+    },
+    "/api/v1/tenant/billing/orders/{orderId}/simulate" : {
+      "post" : {
+        "operationId" : "simulatePayment",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "orderId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PaymentResultResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tenant-billing-controller" ]
+      }
+    },
+    "/api/v1/tenant/billing/orders/{orderId}/verify" : {
+      "post" : {
+        "operationId" : "verifyPayment",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "orderId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VerifyPaymentRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PaymentResultResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tenant-billing-controller" ]
+      }
+    },
+    "/api/v1/tenant/billing/payments" : {
+      "get" : {
+        "operationId" : "payments",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/PaymentResponse"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tenant-billing-controller" ]
+      }
+    },
+    "/api/v1/tenant/billing/profile" : {
+      "get" : {
+        "operationId" : "getProfile",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BillingProfileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tenant-billing-controller" ]
+      },
+      "put" : {
+        "operationId" : "updateProfile",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BillingProfileRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BillingProfileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tenant-billing-controller" ]
+      }
+    },
+    "/api/v1/tenant/billing/quote" : {
+      "post" : {
+        "operationId" : "quote",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/QuoteRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/QuoteResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tenant-billing-controller" ]
       }
     },
     "/api/v1/tenant/export" : {

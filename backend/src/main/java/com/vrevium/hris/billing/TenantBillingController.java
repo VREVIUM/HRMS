@@ -1,0 +1,157 @@
+package com.vrevium.hris.billing;
+
+import com.vrevium.hris.billing.BillingDtos.BillingConfigResponse;
+import com.vrevium.hris.billing.BillingDtos.BillingProfileRequest;
+import com.vrevium.hris.billing.BillingDtos.BillingProfileResponse;
+import com.vrevium.hris.billing.BillingDtos.CreateOrderRequest;
+import com.vrevium.hris.billing.BillingDtos.CreditNoteResponse;
+import com.vrevium.hris.billing.BillingDtos.InvoiceResponse;
+import com.vrevium.hris.billing.BillingDtos.OrderResponse;
+import com.vrevium.hris.billing.BillingDtos.PaymentResponse;
+import com.vrevium.hris.billing.BillingDtos.PaymentResultResponse;
+import com.vrevium.hris.billing.BillingDtos.QuoteRequest;
+import com.vrevium.hris.billing.BillingDtos.QuoteResponse;
+import com.vrevium.hris.billing.BillingDtos.VerifyPaymentRequest;
+import com.vrevium.hris.common.audit.AuditActor;
+import com.vrevium.hris.security.AuthenticatedUser;
+import jakarta.validation.Valid;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Tenant billing: plan/renewal quote, Razorpay order creation, server-side
+ * payment verification, billing profile, payment history and invoices. The
+ * tenant always comes from the JWT principal. A locked tenant can still reach
+ * this controller and pay because the enforcement filter allows it.
+ */
+@RestController
+@RequestMapping("/api/v1/tenant/billing")
+public class TenantBillingController {
+
+    private final BillingService billingService;
+    private final AuditActor auditActor;
+
+    public TenantBillingController(BillingService billingService, AuditActor auditActor) {
+        this.billingService = billingService;
+        this.auditActor = auditActor;
+    }
+
+    @GetMapping("/config")
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public BillingConfigResponse config() {
+        return billingService.getConfig();
+    }
+
+    @GetMapping("/profile")
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public BillingProfileResponse getProfile(@AuthenticationPrincipal AuthenticatedUser principal) {
+        return billingService.getProfile(auditActor.requireTenantId(principal));
+    }
+
+    @PutMapping("/profile")
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public BillingProfileResponse updateProfile(
+            @Valid @RequestBody BillingProfileRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return billingService.updateProfile(
+                auditActor.requireTenantId(principal), request, principal.userId());
+    }
+
+    @PostMapping("/quote")
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public QuoteResponse quote(
+            @Valid @RequestBody QuoteRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return billingService.quote(auditActor.requireTenantId(principal), request);
+    }
+
+    @PostMapping("/orders")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public OrderResponse createOrder(
+            @Valid @RequestBody CreateOrderRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return billingService.createOrder(
+                auditActor.requireTenantId(principal), request, principal.userId());
+    }
+
+    @PostMapping("/orders/{orderId}/verify")
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public PaymentResultResponse verifyPayment(
+            @PathVariable UUID orderId,
+            @Valid @RequestBody VerifyPaymentRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return billingService.verifyPayment(
+                auditActor.requireTenantId(principal), orderId, request, principal.userId());
+    }
+
+    @PostMapping("/orders/{orderId}/simulate")
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public PaymentResultResponse simulatePayment(
+            @PathVariable UUID orderId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return billingService.simulatePayment(
+                auditActor.requireTenantId(principal), orderId, principal.userId());
+    }
+
+    @GetMapping("/payments")
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public List<PaymentResponse> payments(@AuthenticationPrincipal AuthenticatedUser principal) {
+        return billingService.listTenantPayments(auditActor.requireTenantId(principal));
+    }
+
+    @GetMapping("/invoices")
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public List<InvoiceResponse> invoices(@AuthenticationPrincipal AuthenticatedUser principal) {
+        return billingService.listTenantInvoices(auditActor.requireTenantId(principal));
+    }
+
+    @GetMapping("/credit-notes")
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public List<CreditNoteResponse> creditNotes(
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return billingService.listTenantCreditNotes(auditActor.requireTenantId(principal));
+    }
+
+    @GetMapping("/invoices/{invoiceId}")
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public InvoiceResponse invoice(
+            @PathVariable UUID invoiceId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return billingService.getTenantInvoice(auditActor.requireTenantId(principal), invoiceId);
+    }
+
+    @GetMapping("/invoices/{invoiceId}/pdf")
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public ResponseEntity<byte[]> invoicePdf(
+            @PathVariable UUID invoiceId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        InvoiceResponse invoice = billingService.getTenantInvoice(tenantId, invoiceId);
+        byte[] pdf = billingService.getTenantInvoicePdf(tenantId, invoiceId);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename("invoice-" + invoice.invoiceNumber() + ".pdf",
+                                StandardCharsets.UTF_8)
+                        .build().toString())
+                .body(pdf);
+    }
+}

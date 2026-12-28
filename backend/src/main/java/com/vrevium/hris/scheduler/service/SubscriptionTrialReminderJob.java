@@ -2,6 +2,7 @@ package com.vrevium.hris.scheduler.service;
 
 import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.platform.entity.TenantSubscription;
+import com.vrevium.hris.platform.repository.SysSubscriptionPlanRepository;
 import com.vrevium.hris.platform.repository.TenantSubscriptionRepository;
 import com.vrevium.hris.platform.service.TenantSubscriptionService;
 import com.vrevium.hris.platform.service.TenantSubscriptionService.SubscriptionAccess;
@@ -9,6 +10,9 @@ import com.vrevium.hris.scheduler.entity.JobRun;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,19 +29,24 @@ public class SubscriptionTrialReminderJob implements TenantJob {
     private static final UUID SYSTEM_ACTOR =
             UUID.fromString("00000000-0000-0000-0000-000000000000");
     private static final List<String> TRIAL_ONLY = List.of(TenantSubscription.STATUS_TRIAL);
+    private static final List<String> PAID_ONLY = List.of(
+            TenantSubscription.STATUS_ACTIVE, TenantSubscription.STATUS_PAST_DUE);
 
     private final TenantSubscriptionService subscriptionService;
     private final TenantSubscriptionRepository subscriptionRepository;
+    private final SysSubscriptionPlanRepository planRepository;
     private final AuditService auditService;
     private final JdbcTemplate jdbcTemplate;
 
     public SubscriptionTrialReminderJob(
             TenantSubscriptionService subscriptionService,
             TenantSubscriptionRepository subscriptionRepository,
+            SysSubscriptionPlanRepository planRepository,
             AuditService auditService,
             JdbcTemplate jdbcTemplate) {
         this.subscriptionService = subscriptionService;
         this.subscriptionRepository = subscriptionRepository;
+        this.planRepository = planRepository;
         this.auditService = auditService;
         this.jdbcTemplate = jdbcTemplate;
     }
@@ -50,6 +59,10 @@ public class SubscriptionTrialReminderJob implements TenantJob {
     @Override
     public int execute(UUID tenantId) {
         SubscriptionAccess access = subscriptionService.evaluateAccess(tenantId);
+        if (TenantSubscription.STATUS_ACTIVE.equals(access.status()) && !access.locked()
+                && access.planId() != null) {
+            return paymentReminder(tenantId, access);
+        }
         if (!TenantSubscription.STATUS_TRIAL.equals(access.status()) || access.locked()) {
             return 0;
         }
@@ -87,6 +100,82 @@ public class SubscriptionTrialReminderJob implements TenantJob {
         auditService.recordSystem(tenantId, "SUBSCRIPTION_TRIAL_REMINDER_SENT",
                 "TENANT", tenantId, metadata);
         return inserted;
+    }
+
+    /**
+     * Part A: paid-period renewal reminders at 7, 3 and 1 days before the
+     * period end. The lock itself is enforced by the request filter.
+     */
+    private int paymentReminder(UUID tenantId, SubscriptionAccess access) {
+        LocalDate today = LocalDate.now(TenantSubscriptionService.BILLING_ZONE);
+        long days = ChronoUnit.DAYS.between(today, access.currentPeriodEnd());
+        int threshold;
+        int stage;
+        if (days <= 1) {
+            threshold = 1;
+            stage = 3;
+        } else if (days <= 3) {
+            threshold = 3;
+            stage = 2;
+        } else if (days <= 7) {
+            threshold = 7;
+            stage = 1;
+        } else {
+            return 0;
+        }
+        List<TenantSubscription> live =
+                subscriptionRepository.findLiveForUpdate(tenantId, PAID_ONLY);
+        if (live.isEmpty()) {
+            return 0;
+        }
+        TenantSubscription subscription = live.get(0);
+        if (!TenantSubscription.STATUS_ACTIVE.equals(subscription.getSubscriptionStatus())
+                || subscription.getPeriodReminderStage() >= stage) {
+            return 0;
+        }
+        String templateCode = "SUBSCRIPTION_PAYMENT_REMINDER_" + threshold;
+        String dayLabel = days == 1 ? "1 day" : days + " days";
+        int inserted = 0;
+        List<UUID> admins = adminIds(tenantId);
+        for (UUID adminId : admins) {
+            inserted += jdbcTemplate.update("""
+                    INSERT INTO vrmhr_notif.notif_notifications
+                        (notification_id, tenant_id, user_id, template_code, title, body,
+                         entity_type, entity_id, action_url, is_read, created_at)
+                    VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, 'SUBSCRIPTION',
+                            ?, '/dashboard/settings/subscription', FALSE, CURRENT_TIMESTAMP)
+                    ON CONFLICT DO NOTHING
+                    """, tenantId, adminId, templateCode,
+                    "Subscription renews in " + dayLabel,
+                    "Your paid plan period ends in " + dayLabel
+                            + ". Renew from Billing to avoid the 7-day overdue lock.",
+                    subscription.getSubscriptionId());
+        }
+        subscription.advancePeriodReminderStage(stage, SYSTEM_ACTOR);
+        subscriptionRepository.saveAndFlush(subscription);
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("subscriptionId", subscription.getSubscriptionId().toString());
+        metadata.put("thresholdDays", threshold);
+        metadata.put("daysRemaining", days);
+        metadata.put("periodEnd", subscription.getCurrentPeriodEnd().toString());
+        auditService.recordSystem(tenantId, "SUBSCRIPTION_PAYMENT_REMINDER_SENT",
+                "TENANT", tenantId, metadata);
+        return inserted;
+    }
+
+    private List<UUID> adminIds(UUID tenantId) {
+        return jdbcTemplate.queryForList("""
+                SELECT DISTINCT u.tenant_user_id
+                FROM vrmhr_tenant.tenant_users u
+                JOIN vrmhr_iam.iam_user_role_assignments a
+                  ON a.tenant_id = u.tenant_id AND a.tenant_user_id = u.tenant_user_id
+                 AND a.is_deleted = FALSE AND a.is_active = TRUE
+                JOIN vrmhr_iam.iam_roles r
+                  ON r.role_id = a.role_id AND r.is_deleted = FALSE
+                WHERE u.tenant_id = ?
+                  AND u.is_deleted = FALSE AND u.is_active = TRUE
+                  AND r.code IN ('TENANT_ADMIN', 'HR_ADMIN')
+                """, UUID.class, tenantId);
     }
 
     private int notifyAdmins(UUID tenantId, int threshold, long days, UUID subscriptionId) {

@@ -114,7 +114,7 @@ Serve `frontend/dist` as static files through the reverse proxy and proxy
 ## Migrations
 
 Flyway runs on application startup using the `DB_*` migration credentials.
-Migrations V1–V138 must apply in order on an empty PostgreSQL 17 database.
+Migrations V1–V140 must apply in order on an empty PostgreSQL 17 database.
 Never edit an applied migration; add a new one. Reversal is forward-fix only:
 see the expand/contract policy in [OPERATIONS.md](OPERATIONS.md#migration-reversal).
 Before V79, the `beforeMigrate.sql` callback checks for duplicate active tenant
@@ -126,7 +126,7 @@ Before the first production start:
 1. Create the database and roles.
 2. Take a baseline backup if the database is not empty.
 3. Start the backend once with `SCHEDULER_ENABLED=false`.
-4. Confirm `flyway_schema_history` shows V138 as the latest successful version.
+4. Confirm `flyway_schema_history` shows V140 as the latest successful version.
 5. Sign in as the platform administrator (email from `APP_PLATFORM_ADMIN_EMAIL`,
    password from `APP_PLATFORM_ADMIN_PASSWORD`). With
    `APP_PLATFORM_MFA_REQUIRED=true` (default), mandatory MFA enrollment is
@@ -177,6 +177,26 @@ Before the first production start:
   verified dump into a fresh database, point `DB_URL` at it, and restart.
 - Do not delete audit or job-run rows to "fix" a rollback; they are append-only
   evidence.
+
+## Billing and legal review configuration
+
+- Set Razorpay **test-mode** keys only in the environment:
+  `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`
+  (optional `RAZORPAY_API_BASE`, default `https://api.razorpay.com/v1`).
+  Never commit or log them.
+- `BILLING_SIMULATED_SECRET` signs simulated payments in test/local
+  environments only (default `local-simulated-billing-secret`); simulated
+  endpoints are refused once live payments are enabled.
+- Live payments remain disabled until the Owner sets the billing settings
+  (`billing.gst_rate_percent`, `billing.sac_code`, `billing.supplier_*`,
+  `billing.invoice_prefix`) and `billing.settings_confirmed=true` through
+  Platform → Settings, with a CA-confirmed GSTIN, address and rate.
+- Before go-live, register `https://<api-host>/api/v1/billing/webhooks/razorpay`
+  with the webhook secret in the Razorpay dashboard.
+- PADM-018 legal sign-off is recorded in Platform → Compliance after counsel
+  review; the signed document is stored in `compliance_review_signoffs` and
+  the record is append-only. PADM-018 stays BLOCKED until that real review is
+  recorded.
 
 See [OPERATIONS.md](OPERATIONS.md) for backup, restore, scheduling, and incident
 procedures.

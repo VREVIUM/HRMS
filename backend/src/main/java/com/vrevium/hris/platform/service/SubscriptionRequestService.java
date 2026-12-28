@@ -93,8 +93,9 @@ public class SubscriptionRequestService {
     public SubscriptionStatusResponse getStatus(UUID tenantId) {
         return transactionCallback.executeInTenant(tenantId, () -> {
             SubscriptionAccess access = tenantSubscriptionService.evaluateAccess(tenantId);
-            if (access.locked() && access.trialExpired()) {
-                tenantSubscriptionService.recordTrialExpiry(tenantId);
+            if (access.pastDueNeedsRecord() || access.scheduledChangeDue()
+                    || (access.locked() && access.trialExpired())) {
+                access = tenantSubscriptionService.settleLifecycle(tenantId);
             }
             return new SubscriptionStatusResponse(
                     access.locked(),
@@ -278,33 +279,34 @@ public class SubscriptionRequestService {
         }
         LocalDate today = LocalDate.now(BILLING_ZONE);
         LocalDate periodEnd = today.plusDays(30);
-        List<TenantSubscription> live = subscriptionRepository
-                .findLiveForUpdate(tenantId, LIVE_STATUSES);
-        String previousStatus;
-        String previousPlanCode = null;
-        UUID previousPlanId = null;
-        TenantSubscription subscription;
-        String historyType;
-        if (live.isEmpty()) {
-            previousStatus = null;
-            historyType = "ASSIGNMENT";
-            subscription = new TenantSubscription(
-                    tenantId, plan.getPlanId(), TenantSubscription.STATUS_ACTIVE,
-                    today, periodEnd, null, actorId);
-            subscriptionRepository.saveAndFlush(subscription);
-        } else {
-            subscription = live.get(0);
-            previousStatus = subscription.getSubscriptionStatus();
-            SysSubscriptionPlan previousPlan = planRepository
-                    .findById(subscription.getPlanId()).orElse(null);
-            if (previousPlan != null) {
-                previousPlanId = previousPlan.getPlanId();
-                previousPlanCode = previousPlan.getCode();
+                    List<TenantSubscription> live = subscriptionRepository
+                    .findLiveForUpdate(tenantId, LIVE_STATUSES);
+            String previousStatus;
+            String previousPlanCode = null;
+            UUID previousPlanId = null;
+            TenantSubscription subscription;
+            String historyType;
+            if (live.isEmpty()) {
+                previousStatus = null;
+                historyType = "ASSIGNMENT";
+                subscription = new TenantSubscription(
+                        tenantId, plan.getPlanId(), TenantSubscription.STATUS_ACTIVE,
+                        today, periodEnd, null, actorId);
+                subscriptionRepository.saveAndFlush(subscription);
+            } else {
+                subscription = live.get(0);
+                previousStatus = subscription.getSubscriptionStatus();
+                SysSubscriptionPlan previousPlan = planRepository
+                        .findById(subscription.getPlanId()).orElse(null);
+                if (previousPlan != null) {
+                    previousPlanId = previousPlan.getPlanId();
+                    previousPlanCode = previousPlan.getCode();
+                }
+                historyType = "PLAN_CHANGE";
+                subscription.markActive(plan.getPlanId(), today, periodEnd, actorId);
+                subscription.setBillingCycle("MONTHLY");
+                subscriptionRepository.saveAndFlush(subscription);
             }
-            historyType = "PLAN_CHANGE";
-            subscription.markActive(plan.getPlanId(), today, periodEnd, actorId);
-            subscriptionRepository.saveAndFlush(subscription);
-        }
         tenantSubscriptionService.syncUsage(tenantId, plan.getPlanId(), actorId);
         request.approve(actorId, decisionNote, subscription.getSubscriptionId());
         requestRepository.saveAndFlush(request);

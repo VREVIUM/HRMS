@@ -8,6 +8,13 @@ import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { formatPlatformDateTime } from './format'
+import { stepUpFieldLabel, stepUpPayload, stepUpRequirement } from './stepUp'
+import {
+  downloadComplianceDocument,
+  fetchComplianceReviewStatus,
+  uploadComplianceSignoff,
+  type ComplianceSignoff,
+} from '../billing/api'
 
 interface PrivacyNotice {
   noticeId: string
@@ -208,7 +215,7 @@ export function PlatformCompliancePage() {
                 {notice.current ? <span className="text-green-700">(current)</span> : null}
                 {notice.tenantSpecific ? <span className="text-text-muted"> (tenant override)</span> : null}
               </p>
-              <p className="text-xs text-text-muted">
+              <p className="text-xs text-text-secondary">
                 Published {formatPlatformDateTime(notice.publishedAt)}
                 {notice.effectiveFrom
                   ? ` · effective ${formatPlatformDateTime(notice.effectiveFrom)}`
@@ -278,6 +285,230 @@ export function PlatformCompliancePage() {
           </p>
         )}
       </Card>
+
+      <LegalReviewSignoffPanel />
     </div>
+  )
+}
+
+/**
+ * Part B / PADM-018: Owner-only legal review sign-off record. The record is
+ * append-only and audited; any change to the reviewed wording or breach clocks
+ * returns the status to pending review. PADM-018 stays BLOCKED until a real
+ * signed review is recorded.
+ */
+function LegalReviewSignoffPanel() {
+  const { user } = useAuth()
+  const owner = isPlatformOwner(user)
+  const canRead = owner || (user?.roles.includes('PLATFORM_COMPLIANCE') ?? false)
+    || (user?.roles.includes('PLATFORM_AUDITOR') ?? false)
+  const queryClient = useQueryClient()
+  const [reviewerName, setReviewerName] = useState('')
+  const [organisation, setOrganisation] = useState('')
+  const [reviewDate, setReviewDate] = useState('')
+  const [versionReviewed, setVersionReviewed] = useState('')
+  const [document, setDocument] = useState<File | null>(null)
+  const [credential, setCredential] = useState('')
+  const [error, setError] = useState<string | null>(null)
+
+  const statusQuery = useQuery({
+    queryKey: ['platform-compliance-reviews'],
+    queryFn: fetchComplianceReviewStatus,
+    enabled: canRead,
+    retry: false,
+  })
+
+  const signMutation = useMutation({
+    mutationFn: async () => {
+      if (!document) {
+        throw new Error('Upload the signed review document.')
+      }
+      if (!credential.trim()) {
+        throw new Error(stepUpRequirement(user))
+      }
+      const stepUp = await api.post<{ stepUpToken: string }>(
+        '/auth/step-up',
+        stepUpPayload(user, credential),
+      )
+      return uploadComplianceSignoff(
+        { reviewerName, organisation, reviewDate, versionReviewed, document },
+        stepUp.data.stepUpToken,
+      )
+    },
+    onSuccess: async () => {
+      setReviewerName('')
+      setOrganisation('')
+      setReviewDate('')
+      setVersionReviewed('')
+      setDocument(null)
+      setCredential('')
+      setError(null)
+      await queryClient.invalidateQueries({ queryKey: ['platform-compliance-reviews'] })
+    },
+    onError: (err) => setError(apiErrorMessage(err, 'Unable to record the review sign-off.')),
+  })
+
+  const downloadMutation = useMutation({
+    mutationFn: downloadComplianceDocument,
+    onError: (err) => setError(apiErrorMessage(err, 'Unable to download the signed document.')),
+  })
+
+  if (!canRead) {
+    return null
+  }
+  const status = statusQuery.data
+  const signoffs = status?.signoffs ?? []
+  const stateLabel = status?.status === 'SIGNED_CURRENT'
+    ? 'Signed review recorded for the current wording'
+    : status?.status === 'PENDING_REVIEW'
+      ? 'Pending review: wording or clocks changed after the recorded sign-off'
+      : 'Pending review: no counsel sign-off recorded'
+
+  return (
+    <Card className="space-y-3">
+      <div>
+        <h2 className="text-base font-semibold text-text-primary">Legal review sign-off (PADM-018)</h2>
+        <p className="mt-1 text-sm text-text-secondary">
+          Owner-only, append-only and audited record of the signed counsel review. PADM-018 stays{' '}
+          BLOCKED in the audit report until a real signed review is uploaded.
+        </p>
+        <p className="mt-2 text-sm font-medium text-text-primary" role="status">
+          {stateLabel}
+        </p>
+        {status && (
+          <p className="mt-1 break-all font-mono text-xs text-text-muted">
+            Current wording hash: {status.currentWordingHash}
+          </p>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
+          {error}
+        </p>
+      )}
+      {!owner && (
+        <p className="text-sm text-text-muted">
+          Only the platform Owner can record a legal review sign-off.
+        </p>
+      )}
+      {owner && (
+        <div className="space-y-3 rounded-lg bg-surface-muted p-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="text-sm font-medium text-text-secondary">
+              Reviewer name
+              <input
+                aria-label="Reviewer name"
+                value={reviewerName}
+                onChange={(event) => setReviewerName(event.target.value)}
+                className="mt-1 block w-full rounded-lg border border-border-default bg-surface px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="text-sm font-medium text-text-secondary">
+              Organisation
+              <input
+                aria-label="Reviewer organisation"
+                value={organisation}
+                onChange={(event) => setOrganisation(event.target.value)}
+                className="mt-1 block w-full rounded-lg border border-border-default bg-surface px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="text-sm font-medium text-text-secondary">
+              Review date
+              <input
+                type="date"
+                aria-label="Review date"
+                value={reviewDate}
+                onChange={(event) => setReviewDate(event.target.value)}
+                className="mt-1 block w-full rounded-lg border border-border-default bg-surface px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="text-sm font-medium text-text-secondary">
+              Version reviewed
+              <input
+                aria-label="Version reviewed"
+                value={versionReviewed}
+                onChange={(event) => setVersionReviewed(event.target.value)}
+                className="mt-1 block w-full rounded-lg border border-border-default bg-surface px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="text-sm font-medium text-text-secondary">
+              Signed review document
+              <input
+                type="file"
+                aria-label="Signed review document"
+                onChange={(event) => setDocument(event.target.files?.[0] ?? null)}
+                className="mt-1 block w-full text-sm"
+              />
+            </label>
+            <div>
+              <span className="block text-sm font-medium text-text-secondary">
+                {stepUpFieldLabel(user)}
+              </span>
+              <input
+                type="password"
+                aria-label="Sign-off step-up code"
+                value={credential}
+                onChange={(event) => setCredential(event.target.value)}
+                autoComplete="one-time-code"
+                className="mt-1 block w-full rounded-lg border border-border-default bg-surface px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+          <Button
+            loading={signMutation.isPending}
+            disabled={
+              !reviewerName.trim() || !organisation.trim() || !reviewDate
+              || !versionReviewed.trim() || !document || !credential.trim()
+            }
+            onClick={() => signMutation.mutate()}
+          >
+            Record legal review sign-off
+          </Button>
+        </div>
+      )}
+      {statusQuery.isError && (
+        <p role="alert" className="text-sm text-red-700">
+          Unable to load legal review sign-offs.
+        </p>
+      )}
+      {signoffs.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="min-w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-border-default text-xs uppercase text-text-muted">
+                <th className="py-2 pr-4">Reviewer</th>
+                <th className="py-2 pr-4">Organisation</th>
+                <th className="py-2 pr-4">Review date</th>
+                <th className="py-2 pr-4">Version</th>
+                <th className="py-2 pr-4">Status</th>
+                <th className="py-2 pr-4">Document</th>
+              </tr>
+            </thead>
+            <tbody>
+              {signoffs.map((signoff: ComplianceSignoff) => (
+                <tr key={signoff.signoffId} className="border-b border-border-default/60">
+                  <td className="py-2 pr-4">{signoff.reviewerName}</td>
+                  <td className="py-2 pr-4">{signoff.organisation}</td>
+                  <td className="py-2 pr-4">{signoff.reviewDate}</td>
+                  <td className="py-2 pr-4">{signoff.versionReviewed}</td>
+                  <td className="py-2 pr-4">
+                    {signoff.matchesCurrentWording ? 'Current' : 'Superseded (pending review)'}
+                  </td>
+                  <td className="py-2 pr-4">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => downloadMutation.mutate(signoff)}
+                    >
+                      Download {signoff.documentFilename}
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
   )
 }

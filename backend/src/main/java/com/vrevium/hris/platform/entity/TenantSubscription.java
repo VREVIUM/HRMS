@@ -54,6 +54,21 @@ public class TenantSubscription extends BaseTenantEntity {
     @Column(name = "trial_expiry_recorded", nullable = false)
     private boolean trialExpiryRecorded;
 
+    @Column(name = "billing_cycle", nullable = false, length = 10)
+    private String billingCycle = "MONTHLY";
+
+    @Column(name = "scheduled_plan_id")
+    private UUID scheduledPlanId;
+
+    @Column(name = "scheduled_plan_effective_date")
+    private LocalDate scheduledPlanEffectiveDate;
+
+    @Column(name = "past_due_recorded", nullable = false)
+    private boolean pastDueRecorded;
+
+    @Column(name = "period_reminder_stage", nullable = false)
+    private short periodReminderStage;
+
     protected TenantSubscription() {
     }
 
@@ -78,7 +93,67 @@ public class TenantSubscription extends BaseTenantEntity {
         this.trialEndsAt = trialEndsAt;
         this.trialReminderStage = 0;
         this.trialExpiryRecorded = false;
+        this.pastDueRecorded = false;
+        this.periodReminderStage = 0;
+        this.scheduledPlanId = null;
+        this.scheduledPlanEffectiveDate = null;
         touch(actorId);
+    }
+
+    public void applyScheduledPlan(UUID planId, LocalDate periodStart, LocalDate periodEnd, UUID actorId) {
+        this.planId = planId;
+        this.currentPeriodStart = periodStart;
+        this.currentPeriodEnd = periodEnd;
+        this.subscriptionStatus = STATUS_ACTIVE;
+        this.trialEndsAt = null;
+        this.trialReminderStage = 0;
+        this.trialExpiryRecorded = false;
+        this.pastDueRecorded = false;
+        this.periodReminderStage = 0;
+        this.scheduledPlanId = null;
+        this.scheduledPlanEffectiveDate = null;
+        touch(actorId);
+    }
+
+    public void schedulePlanChange(UUID planId, LocalDate effectiveDate, UUID actorId) {
+        this.scheduledPlanId = planId;
+        this.scheduledPlanEffectiveDate = effectiveDate;
+        touch(actorId);
+    }
+
+    public void recordPastDue(UUID actorId) {
+        this.subscriptionStatus = STATUS_PAST_DUE;
+        this.pastDueRecorded = true;
+        touch(actorId);
+    }
+
+    public void setBillingCycle(String billingCycle) {
+        this.billingCycle = billingCycle;
+    }
+
+    public void advancePeriodReminderStage(int stage, UUID actorId) {
+        this.periodReminderStage = (short) stage;
+        touch(actorId);
+    }
+
+    public String getBillingCycle() {
+        return billingCycle;
+    }
+
+    public UUID getScheduledPlanId() {
+        return scheduledPlanId;
+    }
+
+    public LocalDate getScheduledPlanEffectiveDate() {
+        return scheduledPlanEffectiveDate;
+    }
+
+    public boolean isPastDueRecorded() {
+        return pastDueRecorded;
+    }
+
+    public int getPeriodReminderStage() {
+        return periodReminderStage;
     }
 
     public void markTrialExpiryRecorded(UUID actorId) {

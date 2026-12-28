@@ -32,7 +32,7 @@ class EmptyUpgradeIT {
                 .placeholders(Map.of("runtimePassword", "change-me"))
                 .load();
         latest.migrate();
-        assertThat(latest.info().current().getVersion().toString()).isEqualTo("138");
+        assertThat(latest.info().current().getVersion().toString()).isEqualTo("140");
         JdbcTemplate owner = new JdbcTemplate(new DriverManagerDataSource(
                 POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword()));
         assertThat(owner.queryForObject(
