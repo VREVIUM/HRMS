@@ -29,8 +29,31 @@ the migrations and must not be reused for `vrevium_app`.
 
 ## Configuration
 
-Start from `backend/.env.example` and set production values in the process
-environment or a secret manager. Do not commit a real `.env`.
+The canonical environment templates are:
+
+- `backend/.env.example` - backend runtime: core, database, auth and encryption,
+  platform admin and MFA, mail, storage, retention, scheduler, rate limit,
+  monitoring/TLS, billing and demo. Required variables are active and empty or
+  placeholders; optional variables are commented out with their real default.
+- `database/.env.example` - Docker Compose and backup/restore tooling. Copy it
+  to `database/.env` and set strong values. `DB_PASSWORD` and
+  `APP_DB_RUNTIME_PASSWORD` must match the same variables in `backend/.env`;
+  `PGPASSWORD` must match `DB_PASSWORD`; `APP_STORAGE_ROOT` must match
+  `backend/.env`.
+- `frontend/.env.example` - browser build variables only (`VITE_*`, no secrets).
+  Set `VITE_API_BASE_URL` to the deployed API base URL before building.
+- Root `.env.example` is only a pointer to these templates. The root `.env`
+  file is legacy and optional: the launcher reads it only as a fallback for
+  five billing keys. Do not duplicate other settings there.
+
+Copy the templates to untracked `.env` files, or supply the backend values in
+an orchestrator/secret manager. Do not commit any real `.env` file, CSV key
+export or secret. Startup fails fast when a required variable is missing or
+invalid and names the variable without its value. Under `prod`, documented
+placeholders and the committed dev encryption key are refused for
+`JWT_SECRET`, `DB_PASSWORD`, `APP_DB_RUNTIME_PASSWORD`,
+`APP_PLATFORM_ADMIN_PASSWORD`, `MAIL_PASSWORD` and
+`APP_ENCRYPTION_MASTER_KEY`.
 
 Required production values:
 
@@ -42,7 +65,9 @@ DB_PASSWORD=<migration-role-password>
 APP_DB_RUNTIME_USERNAME=vrevium_runtime
 APP_DB_RUNTIME_PASSWORD=<runtime-password>
 JWT_SECRET=<at-least-32-bytes-of-random-material>
+APP_ENCRYPTION_MASTER_KEY=<base64-encoded-32-byte-key>
 APP_PLATFORM_ADMIN_PASSWORD=<strong-secret>
+APP_STORAGE_ROOT=/var/lib/vrevium-hris/storage  # persistent, not empty or /tmp
 CORS_ALLOWED_ORIGINS=https://hris.example.com
 FRONTEND_BASE_URL=https://hris.example.com
 MAIL_FROM=no-reply@example.com
@@ -52,7 +77,7 @@ MAIL_USERNAME=<smtp-user>
 MAIL_PASSWORD=<smtp-password>
 ```
 
-Optional values:
+Optional values (full list and defaults in `backend/.env.example`):
 
 ```text
 TLS_ENABLED=false                 # true only when Spring terminates TLS
@@ -64,13 +89,11 @@ APP_PLATFORM_MFA_REQUIRED=true   # platform operators only; false skips forced M
 SCHEDULER_ENABLED=false           # enable after a verified backup
 SCHEDULER_RETENTION_CRON="0 0 3 * * *"
 AUDIT_RETENTION_DAYS=365          # audit window default; 0 disables purge; minimum positive value 180 (CERT-In floor)
-APP_STORAGE_ROOT=/var/lib/vrevium-hris/storage  # required in prod; must be persistent (not empty or /tmp)
 APP_STORAGE_MAX_BYTES=5242880     # max document file size in bytes (5 MB)
 OFFBOARDING_PURGE_ENABLED=false  # permanent tenant purge stays disabled unless explicitly enabled
 SCHEDULER_DOCUMENT_EXPIRY_CRON="0 0 7 * * *"
 RATE_LIMIT_ENABLED=true
 RATE_LIMIT_TRUSTED_PROXIES=       # comma-separated reverse-proxy IPs allowed to set X-Forwarded-For
-LOG_LEVEL=INFO
 MANAGEMENT_PORT=9090              # metrics listener (prod only)
 MANAGEMENT_ADDRESS=127.0.0.1      # keep loopback; see OPERATIONS.md
 ```
@@ -183,13 +206,14 @@ Before the first production start:
 - Set Razorpay **test-mode** keys only in the environment:
   `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`
   (optional `RAZORPAY_API_BASE`, default `https://api.razorpay.com/v1`).
-  Never commit or log them. Placeholders are in `backend/.env.example` (and
-  the root `.env.example`). The launcher loads `backend/.env` into the backend
-  process and falls back to missing billing keys in the root `.env`. Direct
-  runs (`java -jar`, IDE, `mvn spring-boot:run`) load the same optional
-  `./.env` and `./backend/.env` files at startup; existing environment
-  variables and system properties always win, and automated tests do not
-  read local `.env` files.
+  Never commit or log them. Placeholders are in `backend/.env.example`. The
+  launcher loads `backend/.env` into the backend process and falls back to
+  missing billing keys in the legacy root `.env`; the root `.env.example`
+  contains only a pointer to the canonical templates. Direct runs (`java -jar`,
+  IDE, `mvn spring-boot:run`) load the same optional `./.env` and
+  `./backend/.env` files at startup; `backend/.env` wins, existing environment
+  variables and system properties always win, and automated tests do not read
+  local `.env` files.
 - Simulated payments are disabled by default (`BILLING_SIMULATION_ENABLED=false`).
   Set `BILLING_SIMULATION_ENABLED=true` only in local/test environments and
   supply an explicit `BILLING_SIMULATED_SECRET` (there is no default secret).

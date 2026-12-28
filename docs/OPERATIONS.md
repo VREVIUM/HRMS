@@ -661,8 +661,10 @@ use `/dashboard/platform/breach-incidents` and can see all scopes.
 
 ### Assessment and notification timelines
 
-Deadlines are configurable (`BREACH_BOARD_NOTIFICATION_HOURS`, default 72;
-`BREACH_DETAILED_REPORT_DAYS`, default 30) and displayed on each incident.
+Deadlines are configurable (`BREACH_BOARD_NOTIFICATION_HOURS`, default 0
+meaning without delay; `BREACH_DETAILED_REPORT_DAYS`, default 3;
+`BREACH_CERT_IN_HOURS`, default 6; `BREACH_DPDP_DETAILED_HOURS`, default 72)
+and displayed on each incident.
 These defaults are operational settings, not legal advice; the DPO/legal
 counsel confirm the applicable DPDP requirements and update environment
 variables if needed.
@@ -858,8 +860,10 @@ statutory timelines.
   Duplicate event ids and out-of-order events are acknowledged and recorded.
 - **Local webhook testing (cloudflared, Windows PowerShell):** use only a
   disposable local stack with Razorpay TEST keys in `backend/.env`
-  (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) and the
+  (  `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) and the
   backend running at `http://localhost:8080` (adjust the port if different).
+  The templates are `backend/.env.example`, `database/.env.example` and
+  `frontend/.env.example`; do not duplicate secrets in the legacy root `.env`.
   1. Install `cloudflared` and open a new PowerShell window.
   2. Start a quick tunnel to the local backend:
      ```powershell

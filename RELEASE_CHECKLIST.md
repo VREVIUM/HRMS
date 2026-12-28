@@ -25,16 +25,26 @@ and [OPERATIONS.md](docs/OPERATIONS.md).
   consolidated into `docs/MASTER_DEVELOPMENT.md` "Historical phase record
   (consolidated)" and the archive was removed. Current gaps and closure status
   are tracked in `docs/audit/GAP_AUDIT_AND_FIX_PLAN.md`.
-- [ ] No secrets, `.env` files, dumps or build output are staged.
+- [ ] No secrets, `.env` files, CSV key files, dumps or build output are staged.
+- [ ] `EnvironmentTemplateGuardTest` passes: templates match code/script reads,
+  list no unused variables and contain no real-looking keys or passwords.
 
 ## 2. Environment variables
+
+The canonical templates are `backend/.env.example`, `database/.env.example`
+and `frontend/.env.example`. The root `.env.example` only points to them; the
+legacy root `.env` is only a fallback for five billing keys. Never commit a
+real `.env` file or CSV key file. Missing or invalid required values fail
+startup with a message naming the variable, never its value.
 
 Required at startup (startup fails fast when one is missing):
 
 - [ ] `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` — migration/owner credentials.
 - [ ] `APP_DB_RUNTIME_USERNAME=vrevium_runtime`,
-  `APP_DB_RUNTIME_PASSWORD` — NOBYPASSRLS runtime role.
+  `APP_DB_RUNTIME_PASSWORD` — NOBYPASSRLS runtime role. `DB_PASSWORD` and
+  `APP_DB_RUNTIME_PASSWORD` match `database/.env.example` values.
 - [ ] `JWT_SECRET` — at least 32 bytes of random material.
+- [ ] `APP_ENCRYPTION_MASTER_KEY` — base64-encoded 32-byte key outside dev.
 - [ ] `APP_PLATFORM_ADMIN_PASSWORD` — strong, not the documented placeholder.
 - [ ] `CORS_ALLOWED_ORIGINS`, `FRONTEND_BASE_URL`.
 - [ ] `EMAIL_VERIFICATION_REQUIRED` is dev-only: in dev it defaults to `false`
@@ -48,6 +58,10 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
   profile/SSL/secure-cookie assertion.
 - [ ] `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`
   are set and SMTP delivers a test message.
+- [ ] `APP_STORAGE_ROOT` is a persistent path (not empty or under `/tmp`).
+- [ ] Placeholder values are not used for `JWT_SECRET`, `DB_PASSWORD`,
+  `APP_DB_RUNTIME_PASSWORD`, `APP_PLATFORM_ADMIN_PASSWORD`, `MAIL_PASSWORD`
+  or `APP_ENCRYPTION_MASTER_KEY`; prod startup refuses them.
 - [ ] `RATE_LIMIT_ENABLED=true`.
 - [ ] `MANAGEMENT_ADDRESS` stays loopback (`127.0.0.1`) and
   `MANAGEMENT_PORT` is not published by the proxy.
@@ -56,6 +70,12 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
 - [ ] Optional, recorded decisions: `SCHEDULER_ENABLED=false`,
   `AUDIT_RETENTION_DAYS=365`, `SCHEDULER_*_CRON` overrides,
   `LEAVE_ALLOW_SELF_APPROVAL=false`.
+- [ ] Frontend build uses `VITE_API_BASE_URL` set to the deployed API URL; no
+  secret is placed in any `VITE_*` variable.
+- [ ] Database backup/restore variables are set: `PGPASSWORD` matches
+  `DB_PASSWORD`, `APP_STORAGE_ROOT` matches `backend/.env`, and `PGHOST`,
+  `PGPORT`, `PGDATABASE`, `PGUSER`, `BACKUP_DIR`, `RESTORE_STORAGE_DIR` are
+  reviewed (defaults in `database/.env.example`).
 
 ## 3. Database and migrations
 
@@ -167,11 +187,11 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
   code, supplier legal name, address, state, GSTIN and invoice prefix; a CA
   confirms the statutory invoice/payment retention period and whether
   e-invoicing (IRN) applies by turnover (not built in the app).
-- [ ] If live payments are enabled: `RAZORPAY_KEY_ID` and
-  `RAZORPAY_KEY_SECRET` are test-mode keys in the environment only,
-  `RAZORPAY_WEBHOOK_SECRET` is set, the webhook URL is registered and one real
-  Razorpay test-mode payment is completed end to end (otherwise record it as
-  NOT VERIFIED).
+- [ ] Razorpay configuration: `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` are
+  test-mode keys (`rzp_test_`) in the environment only, `RAZORPAY_WEBHOOK_SECRET`
+  is set, the webhook URL is registered and one real Razorpay test-mode payment
+  is completed end to end (otherwise record it as NOT VERIFIED). `rzp_live_`
+  keys are refused for now, and prod refuses test-mode keys and simulation.
 - [ ] Tenant billing screen (`/dashboard/settings/billing`) shows plan,
   renewal date, billing profile, pay/renew/change plan, payment history and
   invoices; a locked tenant can still reach it and pay.
