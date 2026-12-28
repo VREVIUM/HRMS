@@ -20,6 +20,7 @@ public final class BillingDtos {
             boolean razorpayConfigured,
             boolean webhookConfigured,
             String gatewayMode,
+            boolean simulationEnabled,
             boolean taxEnabled,
             java.math.BigDecimal gstRatePercent,
             String sacCode,

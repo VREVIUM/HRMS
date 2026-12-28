@@ -3861,19 +3861,23 @@ All money is integer paise and every amount is calculated on the server.
 Billing is prepaid (monthly or annual); `RAZORPAY_KEY_ID`,
 `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` are environment-only.
 Live payments stay disabled until `billing.settings_confirmed=true` and the
-supplier settings are complete; otherwise orders use the signed `SIMULATED`
-gateway for tests and local environments.
+supplier settings are complete. Simulated payments are off by default and are
+allowed only when `BILLING_SIMULATION_ENABLED=true` with an explicit
+`BILLING_SIMULATED_SECRET` (no default secret); startup refuses simulation and
+`rzp_live_` keys in `prod`. Without a gateway and without explicit simulation
+the gateway mode is `NONE`: online orders are refused and the tenant can pay
+only by offline bank transfer recorded by the platform.
 
 ### Tenant endpoints (`TENANT_SETTINGS_MANAGE`; allowed while locked)
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/api/v1/tenant/billing/config` | Tax enabled, gateway mode, live-payment flag and supplier settings (never keys) |
+| GET | `/api/v1/tenant/billing/config` | Tax enabled, gateway mode (`RAZORPAY`, `SIMULATED` or `NONE`), `simulationEnabled`, live-payment flag and supplier settings (never keys) |
 | GET/PUT | `/api/v1/tenant/billing/profile` | Billing profile: legal name, address, state, optional GSTIN; audited `BILLING_PROFILE_UPDATED` |
 | POST | `/api/v1/tenant/billing/quote` | Server quote for `planCode` + `billingCycle` (`MONTHLY`/`ANNUAL`), pro-rated upgrade, downgrade date |
-| POST | `/api/v1/tenant/billing/orders` | Creates a pending order; rejects tampered `amountPaise` with `400 AMOUNT_MISMATCH`; a downgrade returns `orderStatus=SCHEDULED` |
-| POST | `/api/v1/tenant/billing/orders/{orderId}/verify` | Verifies HMAC-SHA256 `order|payment` signature (Razorpay key secret or simulated secret) and, for Razorpay, the captured payment via the gateway API; audited `BILLING_PAYMENT_CAPTURED` |
-| POST | `/api/v1/tenant/billing/orders/{orderId}/simulate` | Simulated signed payment; disabled (`403 LIVE_PAYMENTS_ENABLED`) while live payments are enabled |
+| POST | `/api/v1/tenant/billing/orders` | Creates a pending order; rejects tampered `amountPaise` with `400 AMOUNT_MISMATCH`; a downgrade returns `orderStatus=SCHEDULED`; without a gateway returns `409 ONLINE_PAYMENT_UNAVAILABLE` (offline payment only) |
+| POST | `/api/v1/tenant/billing/orders/{orderId}/verify` | Verifies HMAC-SHA256 `order|payment` signature (Razorpay key secret, or simulated secret only when simulation is explicitly enabled) and, for Razorpay, the captured payment via the gateway API; audited `BILLING_PAYMENT_CAPTURED` |
+| POST | `/api/v1/tenant/billing/orders/{orderId}/simulate` | Simulated payment; refuses with `403 SIMULATION_DISABLED` unless `BILLING_SIMULATION_ENABLED=true` (default false), and `403 LIVE_PAYMENTS_ENABLED` while live payments are enabled |
 | GET | `/api/v1/tenant/billing/payments` | Payment history |
 | GET | `/api/v1/tenant/billing/invoices`, `/invoices/{id}`, `/invoices/{id}/pdf` | Invoices and PDF download; another tenant's id returns `404 INVOICE_NOT_FOUND` |
 | GET | `/api/v1/tenant/billing/credit-notes` | Credit notes issued against refunds |

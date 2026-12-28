@@ -222,12 +222,20 @@ public class BillingService {
                         quote.totalPaise(), quote.taxApplied(), quote.currency(), "SCHEDULED",
                         "NONE", null, null, true, quote.effectiveDate(), Instant.now());
             }
-            if (quote.settings().livePaymentsEnabled() && !properties.razorpayConfigured()) {
+            String gateway = quote.settings().gatewayMode();
+            if ("NONE".equals(gateway)) {
+                if (quote.settings().livePaymentsEnabled()) {
+                    throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "GATEWAY_NOT_CONFIGURED",
+                            "Live payments are enabled but the payment gateway keys are not configured");
+                }
+                throw new BusinessException(HttpStatus.CONFLICT, "ONLINE_PAYMENT_UNAVAILABLE",
+                        "Online payment is not available. Pay by bank transfer; the platform owner records the offline payment.");
+            }
+            if ("RAZORPAY".equals(gateway) && !properties.razorpayConfigured()) {
                 throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "GATEWAY_NOT_CONFIGURED",
-                        "Live payments are enabled but the payment gateway keys are not configured");
+                        "Payment gateway keys are not configured");
             }
             UUID orderId = UUID.randomUUID();
-            String gateway = quote.settings().gatewayMode();
             String gatewayOrderId = "order_" + orderId.toString().replace("-", "");
             jdbc.update("""
                     INSERT INTO vrmhr_billing.billing_orders
@@ -375,6 +383,10 @@ public class BillingService {
     // ------------------------------------------------------------------
 
     public PaymentResultResponse simulatePayment(UUID tenantId, UUID orderId, UUID actorId) {
+        if (!properties.isSimulationEnabled()) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "SIMULATION_DISABLED",
+                    "Simulated payments are disabled. Pay by bank transfer or use Razorpay test keys.");
+        }
         return tenantTx.executeInTenant(tenantId, () -> {
             Map<String, Object> order = lockOrder(orderId);
             requireOrderTenant(order, tenantId);
@@ -401,6 +413,10 @@ public class BillingService {
             requireOrderTenant(order, tenantId);
             String gateway = str(order.get("gateway"));
             String gatewayOrderId = str(order.get("gateway_order_id"));
+            if ("SIMULATED".equals(gateway) && !properties.isSimulationEnabled()) {
+                throw new BusinessException(HttpStatus.FORBIDDEN, "SIMULATION_DISABLED",
+                        "Simulated payments are disabled. Pay by bank transfer or use Razorpay test keys.");
+            }
             if (request.razorpayOrderId() != null && !request.razorpayOrderId().isBlank()
                     && !request.razorpayOrderId().equals(gatewayOrderId)) {
                 failPayment(tenantId, orderId, "ORDER_ID_MISMATCH");
@@ -410,6 +426,11 @@ public class BillingService {
             String secret;
             if ("SIMULATED".equals(gateway)) {
                 secret = properties.getSimulatedSecret();
+                if (secret == null || secret.isBlank()) {
+                    throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE,
+                            "SIMULATION_SECRET_MISSING",
+                            "The simulated payment secret is not configured");
+                }
             } else {
                 if (!properties.razorpayConfigured()) {
                     throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "GATEWAY_NOT_CONFIGURED",

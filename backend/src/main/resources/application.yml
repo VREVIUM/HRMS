@@ -174,7 +174,11 @@ app:
     razorpay-key-secret: ${RAZORPAY_KEY_SECRET:}
     razorpay-webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
     razorpay-api-base: ${RAZORPAY_API_BASE:https://api.razorpay.com/v1}
-    simulated-secret: ${BILLING_SIMULATED_SECRET:local-simulated-billing-secret}
+    # Simulated payments are off by default and must be enabled explicitly in
+    # local/test environments. Startup refuses true in the prod profile and
+    # requires an explicit BILLING_SIMULATED_SECRET (no default secret).
+    simulation-enabled: ${BILLING_SIMULATION_ENABLED:false}
+    simulated-secret: ${BILLING_SIMULATED_SECRET:}
   leave:
     # Maximum calendar span of a single leave application.
     max-request-days: ${LEAVE_MAX_REQUEST_DAYS:30}

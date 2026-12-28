@@ -1419,6 +1419,9 @@
           "settingsConfirmed" : {
             "type" : "boolean"
           },
+          "simulationEnabled" : {
+            "type" : "boolean"
+          },
           "supplierAddress" : {
             "type" : "string"
           },

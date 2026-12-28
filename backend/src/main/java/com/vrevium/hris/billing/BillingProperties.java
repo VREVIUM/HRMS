@@ -16,7 +16,8 @@ public class BillingProperties {
     private String razorpayKeySecret = "";
     private String razorpayWebhookSecret = "";
     private String razorpayApiBase = "https://api.razorpay.com/v1";
-    private String simulatedSecret = "local-simulated-billing-secret";
+    private boolean simulationEnabled = false;
+    private String simulatedSecret = "";
 
     public String getRazorpayKeyId() {
         return razorpayKeyId;
@@ -48,6 +49,14 @@ public class BillingProperties {
 
     public void setRazorpayApiBase(String razorpayApiBase) {
         this.razorpayApiBase = razorpayApiBase;
+    }
+
+    public boolean isSimulationEnabled() {
+        return simulationEnabled;
+    }
+
+    public void setSimulationEnabled(boolean simulationEnabled) {
+        this.simulationEnabled = simulationEnabled;
     }
 
     public String getSimulatedSecret() {

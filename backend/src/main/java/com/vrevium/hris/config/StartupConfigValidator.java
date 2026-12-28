@@ -79,7 +79,53 @@ public class StartupConfigValidator {
             assertProfileMatchesHardening(environment);
             assertEmailVerificationPolicy(environment);
             assertStorageRoot(environment);
+            assertBillingSafety(environment);
         };
+    }
+
+    /**
+     * Billing safety: simulation is opt-in, has no default secret and is refused
+     * in prod. Live Razorpay keys (rzp_live_) are refused for now.
+     */
+    static void assertBillingSafety(Environment environment) {
+        boolean prodProfile = Arrays.asList(environment.getActiveProfiles())
+                .contains(PROD_PROFILE);
+        boolean simulationEnabled = Boolean.parseBoolean(environment.getProperty(
+                "app.billing.simulation-enabled", "false"));
+        String keyId = trim(environment.getProperty("app.billing.razorpay-key-id", ""));
+        String keySecret = trim(environment.getProperty("app.billing.razorpay-key-secret", ""));
+        String simulatedSecret = trim(environment.getProperty(
+                "app.billing.simulated-secret", ""));
+
+        if (keyId.startsWith("rzp_live_")) {
+            throw new IllegalStateException(
+                    "Live Razorpay keys (RAZORPAY_KEY_ID starting with rzp_live_) are refused for now. "
+                            + "Use Razorpay test-mode keys (rzp_test_) or leave the keys empty.");
+        }
+        if (!keyId.isEmpty() && !keyId.startsWith("rzp_test_")) {
+            throw new IllegalStateException(
+                    "RAZORPAY_KEY_ID must be a Razorpay test-mode key starting with rzp_test_ "
+                            + "or left empty.");
+        }
+        if (prodProfile && simulationEnabled) {
+            throw new IllegalStateException(
+                    "BILLING_SIMULATION_ENABLED=true is not allowed in the 'prod' profile. "
+                            + "Simulated payments are for local and test environments only.");
+        }
+        if (prodProfile && (keyId.startsWith("rzp_test_") || keySecret.startsWith("rzp_test_"))) {
+            throw new IllegalStateException(
+                    "Razorpay test-mode keys (rzp_test_) are refused in the 'prod' profile. "
+                            + "Use real live keys only after they are enabled by the owner.");
+        }
+        if (simulationEnabled && simulatedSecret.isEmpty()) {
+            throw new IllegalStateException(
+                    "BILLING_SIMULATED_SECRET must be set when BILLING_SIMULATION_ENABLED=true; "
+                            + "there is no default simulated secret.");
+        }
+    }
+
+    private static String trim(String value) {
+        return value == null ? "" : value.trim();
     }
 
     /**

@@ -813,7 +813,10 @@ in every other environment. It is never enabled in production.
     Auditor; offline payments, refunds and reconciliation are Owner/Billing
     with step-up on writes. Legal review sign-off is Owner-only with step-up,
     stored append-only with a database trigger and audited.
-24. Live payments stay disabled until the Owner confirms billing settings;
-    simulated payments are disabled when live payments are enabled. Never
-    invent a GSTIN, address, tax rate or legal approval; with no supplier
-    GSTIN, no tax is charged and the document is not a Tax Invoice.
+24. Live payments stay disabled until the Owner confirms billing settings.
+    Simulated payments are off by default, require `BILLING_SIMULATION_ENABLED=true`
+    plus an explicit `BILLING_SIMULATED_SECRET`, and are refused under `prod`.
+    Without a gateway and without simulation, tenants can pay only by offline
+    bank transfer recorded by the platform. Never invent a GSTIN, address, tax
+    rate or legal approval; with no supplier GSTIN, no tax is charged and the
+    document is not a Tax Invoice.

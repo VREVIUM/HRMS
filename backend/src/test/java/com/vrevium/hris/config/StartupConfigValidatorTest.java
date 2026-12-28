@@ -139,4 +139,70 @@ class StartupConfigValidatorTest {
         assertThatCode(() -> StartupConfigValidator.assertEmailVerificationPolicy(environment))
                 .doesNotThrowAnyException();
     }
+
+    @Test
+    void prodProfileRejectsSimulatedPayments() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("prod");
+        environment.setProperty("app.billing.simulation-enabled", "true");
+        environment.setProperty("app.billing.simulated-secret", "explicit-test-secret");
+
+        assertThatThrownBy(() -> StartupConfigValidator.assertBillingSafety(environment))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("BILLING_SIMULATION_ENABLED=true")
+                .hasMessageContaining("prod");
+    }
+
+    @Test
+    void prodProfileRejectsRazorpayTestKeys() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("prod");
+        environment.setProperty("app.billing.razorpay-key-id", "rzp_test_example");
+        environment.setProperty("app.billing.razorpay-key-secret", "test-secret");
+
+        assertThatThrownBy(() -> StartupConfigValidator.assertBillingSafety(environment))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("test-mode")
+                .hasMessageContaining("prod");
+    }
+
+    @Test
+    void liveRazorpayKeysAreRefusedInEveryProfile() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("dev");
+        environment.setProperty("app.billing.razorpay-key-id", "rzp_live_example");
+        environment.setProperty("app.billing.razorpay-key-secret", "live-secret");
+
+        assertThatThrownBy(() -> StartupConfigValidator.assertBillingSafety(environment))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("rzp_live_");
+    }
+
+    @Test
+    void simulationRequiresAnExplicitSecret() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("dev");
+        environment.setProperty("app.billing.simulation-enabled", "true");
+        environment.setProperty("app.billing.simulated-secret", "");
+
+        assertThatThrownBy(() -> StartupConfigValidator.assertBillingSafety(environment))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("BILLING_SIMULATED_SECRET")
+                .hasMessageContaining("no default");
+    }
+
+    @Test
+    void devProfileAcceptsDisabledSimulationAndTestKeys() {
+        MockEnvironment devSimulation = new MockEnvironment();
+        devSimulation.setActiveProfiles("dev");
+        assertThatCode(() -> StartupConfigValidator.assertBillingSafety(devSimulation))
+                .doesNotThrowAnyException();
+
+        MockEnvironment devTestKeys = new MockEnvironment();
+        devTestKeys.setActiveProfiles("dev");
+        devTestKeys.setProperty("app.billing.razorpay-key-id", "rzp_test_example");
+        devTestKeys.setProperty("app.billing.razorpay-key-secret", "test-secret");
+        assertThatCode(() -> StartupConfigValidator.assertBillingSafety(devTestKeys))
+                .doesNotThrowAnyException();
+    }
 }

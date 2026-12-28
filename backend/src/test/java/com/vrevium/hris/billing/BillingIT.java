@@ -66,6 +66,12 @@ class BillingIT extends Phase9ITSupport {
         registry.add("app.billing.razorpay-webhook-secret", () -> WEBHOOK_SECRET);
         registry.add("app.billing.razorpay-key-id", () -> "rzp_test_key_placeholder");
         registry.add("app.billing.razorpay-key-secret", () -> "");
+        // BillingIT explicitly opts in to the simulated flow for its payment
+        // tests. The default (simulation disabled) is covered by
+        // BillingSimulationDisabledIT.
+        registry.add("app.billing.simulation-enabled", () -> "true");
+        registry.add("app.billing.simulated-secret",
+                () -> "test-simulated-secret-0123456789");
     }
 
     @Value("${APP_PLATFORM_ADMIN_PASSWORD}")

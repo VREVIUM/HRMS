@@ -184,9 +184,12 @@ Before the first production start:
   `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`
   (optional `RAZORPAY_API_BASE`, default `https://api.razorpay.com/v1`).
   Never commit or log them.
-- `BILLING_SIMULATED_SECRET` signs simulated payments in test/local
-  environments only (default `local-simulated-billing-secret`); simulated
-  endpoints are refused once live payments are enabled.
+- Simulated payments are disabled by default (`BILLING_SIMULATION_ENABLED=false`).
+  Set `BILLING_SIMULATION_ENABLED=true` only in local/test environments and
+  supply an explicit `BILLING_SIMULATED_SECRET` (there is no default secret).
+  Startup refuses simulation under the `prod` profile. Without gateway keys and
+  without simulation, tenants can pay only by offline bank transfer recorded
+  by the platform. `rzp_live_` keys are refused for now.
 - Live payments remain disabled until the Owner sets the billing settings
   (`billing.gst_rate_percent`, `billing.sac_code`, `billing.supplier_*`,
   `billing.invoice_prefix`) and `billing.settings_confirmed=true` through

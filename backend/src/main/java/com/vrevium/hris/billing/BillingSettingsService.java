@@ -38,7 +38,14 @@ public class BillingSettingsService {
         boolean supplierComplete = !legalName.isBlank() && !address.isBlank()
                 && !state.isBlank() && !sac.isBlank();
         boolean live = confirmed && supplierComplete;
-        String gatewayMode = live && properties.razorpayConfigured() ? "RAZORPAY" : "SIMULATED";
+        String gatewayMode;
+        if (live && properties.razorpayConfigured()) {
+            gatewayMode = "RAZORPAY";
+        } else if (properties.isSimulationEnabled() && !live) {
+            gatewayMode = "SIMULATED";
+        } else {
+            gatewayMode = "NONE";
+        }
         boolean taxEnabled = !gstin.isBlank();
         return new BillingSettings(confirmed, live, supplierComplete, gstRate, sac,
                 legalName, address, state, gstin, prefix.isBlank() ? "INV" : prefix,
@@ -52,6 +59,7 @@ public class BillingSettingsService {
                 properties.razorpayConfigured(),
                 properties.webhookConfigured(),
                 s.gatewayMode(),
+                properties.isSimulationEnabled(),
                 s.taxEnabled(),
                 s.gstRatePercent(),
                 s.sacCode(),
