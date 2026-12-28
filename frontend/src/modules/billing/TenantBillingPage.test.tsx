@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TenantBillingPage } from './TenantBillingPage'
 import * as billingApi from './api'
 import * as platformApi from '../platform/api'
@@ -16,6 +16,7 @@ vi.mock('./api', async (importOriginal) => {
     fetchBillingQuote: vi.fn(),
     createBillingOrder: vi.fn(),
     simulateBillingOrder: vi.fn(),
+    verifyBillingPayment: vi.fn(),
     fetchTenantPayments: vi.fn(),
     fetchTenantInvoices: vi.fn(),
     fetchTenantCreditNotes: vi.fn(),
@@ -86,6 +87,10 @@ const quote = {
 }
 
 describe('TenantBillingPage', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(platformApi.fetchSubscriptionStatus).mockResolvedValue({
@@ -310,6 +315,132 @@ describe('TenantBillingPage', () => {
     ).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Pay now' })).not.toBeInTheDocument()
     expect(billingApi.createBillingOrder).not.toHaveBeenCalled()
+  })
+
+  it('opens Razorpay Checkout in test mode and verifies the payment to activate the plan', async () => {
+    vi.mocked(billingApi.fetchBillingConfig).mockResolvedValue({
+      livePaymentsEnabled: false,
+      razorpayConfigured: true,
+      webhookConfigured: true,
+      gatewayMode: 'RAZORPAY',
+      simulationEnabled: false,
+      testMode: true,
+      taxEnabled: false,
+      gstRatePercent: 18,
+      sacCode: '',
+      supplierLegalName: '',
+      supplierAddress: '',
+      supplierState: '',
+      supplierGstin: '',
+      invoicePrefix: 'INV',
+      settingsConfirmed: false,
+    })
+    vi.mocked(billingApi.fetchBillingQuote).mockResolvedValue({
+      ...quote,
+      gatewayMode: 'RAZORPAY',
+      razorpayConfigured: true,
+      testMode: true,
+      taxApplied: false,
+      documentTitle: 'TEST Invoice',
+    })
+    vi.mocked(billingApi.createBillingOrder).mockResolvedValue({
+      orderId: 'order-test-1',
+      tenantId: 'tenant-1',
+      planCode: 'STARTER',
+      planName: 'Starter',
+      billingCycle: 'MONTHLY',
+      orderKind: 'NEW',
+      periodStart: '2026-12-28',
+      periodEnd: '2027-01-28',
+      baseAmountPaise: 149900,
+      prorationCreditPaise: 0,
+      taxablePaise: 149900,
+      taxRateBp: 0,
+      cgstPaise: 0,
+      sgstPaise: 0,
+      igstPaise: 0,
+      totalPaise: 149900,
+      taxApplied: false,
+      currency: 'INR',
+      orderStatus: 'PENDING',
+      gateway: 'RAZORPAY',
+      gatewayOrderId: 'order_stub_1',
+      razorpayKeyId: 'rzp_test_stubkey',
+      downgradeScheduled: false,
+      effectiveDate: null,
+      createdAt: '2026-12-28T00:00:00Z',
+      testMode: true,
+    })
+    vi.mocked(billingApi.verifyBillingPayment).mockResolvedValue({
+      payment: {
+        paymentId: 'pay-test-1',
+        tenantId: 'tenant-1',
+        orderId: 'order-test-1',
+        amountPaise: 149900,
+        tdsPaise: 0,
+        grossPaise: 149900,
+        refundedPaise: 0,
+        currency: 'INR',
+        paymentStatus: 'CAPTURED',
+        gateway: 'RAZORPAY',
+        gatewayPaymentId: 'pay_test_1',
+        paymentReference: null,
+        paymentDate: null,
+        paidAt: '2026-12-28T00:00:00Z',
+        notes: null,
+      },
+      invoice: {
+        ...(await billingApi.fetchTenantInvoices().then((rows) => rows[0]!)),
+        invoiceId: 'inv-test-1',
+        invoiceNumber: 'TEST262700000001',
+        documentTitle: 'TEST Invoice',
+        testMode: true,
+      },
+      activated: true,
+      subscriptionStatus: 'ACTIVE',
+      planCode: 'STARTER',
+    })
+    let options: Record<string, unknown> | undefined
+    const open = vi.fn()
+    class MockRazorpay {
+      constructor(input: Record<string, unknown>) {
+        options = input
+      }
+      open = open
+    }
+    vi.stubGlobal('Razorpay', MockRazorpay)
+    const actor = userEvent.setup()
+    renderPage()
+
+    expect(await screen.findByText(/Test mode: Razorpay Checkout uses test keys/))
+      .toBeInTheDocument()
+    await actor.click(screen.getByRole('button', { name: 'Monthly' }))
+    await actor.click(await screen.findByRole('button', { name: 'Pay now' }))
+
+    await waitFor(() => expect(open).toHaveBeenCalled())
+    expect(options).toMatchObject({
+      key: 'rzp_test_stubkey',
+      order_id: 'order_stub_1',
+      amount: 149900,
+      currency: 'INR',
+    })
+    const handler = options?.handler as (response: {
+      razorpay_payment_id: string
+      razorpay_signature: string
+      razorpay_order_id?: string
+    }) => Promise<void>
+    await handler({
+      razorpay_payment_id: 'pay_test_1',
+      razorpay_signature: 'test_signature',
+      razorpay_order_id: 'order_stub_1',
+    })
+    expect(billingApi.verifyBillingPayment).toHaveBeenCalledWith('order-test-1', {
+      razorpayPaymentId: 'pay_test_1',
+      razorpaySignature: 'test_signature',
+      razorpayOrderId: 'order_stub_1',
+    })
+    expect(await screen.findByText(/TEST Invoice TEST262700000001 issued/))
+      .toBeInTheDocument()
   })
 
   it('saves the billing profile with legal name, state, address and GSTIN', async () => {

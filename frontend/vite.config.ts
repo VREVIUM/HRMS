@@ -1,9 +1,41 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vitest/config'
+import { defineConfig, type Plugin } from 'vitest/config'
+
+// Production CSP for the built app shell. Dev keeps Vite HMR unrestricted.
+// Razorpay Checkout needs checkout.js, its api.razorpay.com frame and its
+// api/lumberjack connections; the app itself uses Google Fonts.
+export const PROD_CSP = [
+  "default-src 'self'",
+  "script-src 'self' https://checkout.razorpay.com https://api.razorpay.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://checkout.razorpay.com",
+  "font-src 'self' data: https://fonts.gstatic.com https://checkout.razorpay.com",
+  "img-src 'self' data: blob: https://*.razorpay.com https://api.razorpay.com https://checkout.razorpay.com",
+  "connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://checkout.razorpay.com",
+  "frame-src https://api.razorpay.com https://checkout.razorpay.com",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ')
+
+function cspPlugin(): Plugin {
+  return {
+    name: 'vrevium-prod-csp',
+    apply: 'build',
+    transformIndexHtml() {
+      return [
+        {
+          tag: 'meta',
+          attrs: { 'http-equiv': 'Content-Security-Policy', content: PROD_CSP },
+          injectTo: 'head-prepend',
+        },
+      ]
+    },
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), cspPlugin()],
   build: {
     rolldownOptions: {
       output: {
