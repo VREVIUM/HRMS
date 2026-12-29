@@ -337,7 +337,7 @@ Tailwind theme and CSS tokens; do not use `zoom` or `transform: scale` on
 - Sidebar expanded 188px, collapsed 64px; nav item height about 31-34px.
 - Header top row 48px plus the compact breadcrumb row.
 - Main content max-width 1800px (`--content-max-width`).
-- Dashboard right rail 248px on wide screens; KPI grids stay 5-column at `lg`.
+- Dashboard right rail 288px on wide screens (`xl`); KPI grids stay 5-column at `lg`.
 - KPI/stat values 18-20px bold; icon bubbles about 26px; chart minimum
   heights 162-198px; Drawers/Modals use compact 10-14px padding.
 - Typography uses the 0.9x scale above; small labels stop at 10px.
@@ -627,6 +627,20 @@ Dashboards must communicate useful business information without overwhelming use
 Dashboard content must be based on actual backend data and authenticated user permissions.
 
 ## 6.1 Tenant Administrator Dashboard
+
+### Two-Column Dashboard Shell
+
+- Desktop (`xl`, >=1280px): a two-column grid `minmax(0, 1fr) 288px`.
+- Main column (left): the Welcome banner at the top, then KPI cards, charts,
+  Department Overview + Upcoming Leaves, Attendance sections, links and
+  Upcoming Holidays below it. Main-column content must not span under the rail.
+- Right rail (right, `self-start`): Quick Actions at the top, aligned with the
+  top edge of the Welcome banner, with Recent Activity directly below it.
+- Quick Actions and Recent Activity must not be repeated as full-width blocks
+  at the bottom of the page.
+- Tablet and mobile: single column. The rail stacks directly after the Welcome
+  banner (before the KPI cards), so it never falls to the bottom of a long page.
+- At 390px there must be no page-level horizontal overflow.
 
 Recommended sections:
 

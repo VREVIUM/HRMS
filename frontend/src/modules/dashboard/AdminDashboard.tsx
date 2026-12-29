@@ -25,28 +25,40 @@ import { WelcomeBanner } from './components/WelcomeBanner'
 function DashboardSkeleton({ name }: { name: string }) {
   return (
     <div className="space-y-4" aria-busy="true" role="status">
-      <div className="rounded-xl border border-blue-100 bg-sky-50/60 p-4">
-        <Skeleton className="h-7 w-64" />
-        <Skeleton className="mt-3 h-4 w-80" />
-        <Skeleton className="mt-3 h-3 w-56" />
-      </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        {Array.from({ length: 5 }).map((_, index) => (
-          <div
-            key={index}
-            className="rounded-xl border border-border-default bg-white p-4 shadow-sm"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <Skeleton className="h-4 w-24" />
-              <Skeleton className="h-9 w-9 rounded-full" />
-            </div>
-            <Skeleton className="mt-3 h-8 w-16" />
-            <Skeleton className="mt-3 h-3 w-28" />
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_288px]">
+        <div className="min-w-0 xl:col-start-1 xl:row-start-1">
+          <div className="rounded-xl border border-blue-100 bg-sky-50/60 p-4">
+            <Skeleton className="h-7 w-64" />
+            <Skeleton className="mt-3 h-4 w-80" />
+            <Skeleton className="mt-3 h-3 w-56" />
           </div>
-        ))}
-      </div>
-      <div className="grid grid-cols-1 gap-4 min-[1400px]:grid-cols-[minmax(0,1fr)_248px]">
-        <div className="space-y-4">
+        </div>
+        <div className="min-w-0 space-y-4 self-start xl:col-start-2 xl:row-start-1 xl:row-span-2">
+          <div className="h-56 rounded-xl border border-border-default bg-white p-4">
+            <Skeleton className="h-5 w-28" />
+            <Skeleton className="mt-4 h-36 w-full" />
+          </div>
+          <div className="h-48 rounded-xl border border-border-default bg-white p-4">
+            <Skeleton className="h-5 w-32" />
+            <Skeleton className="mt-4 h-28 w-full" />
+          </div>
+        </div>
+        <div className="min-w-0 space-y-4 xl:col-start-1 xl:row-start-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {Array.from({ length: 5 }).map((_, index) => (
+              <div
+                key={index}
+                className="rounded-xl border border-border-default bg-white p-4 shadow-sm"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <Skeleton className="h-4 w-24" />
+                  <Skeleton className="h-9 w-9 rounded-full" />
+                </div>
+                <Skeleton className="mt-3 h-8 w-16" />
+                <Skeleton className="mt-3 h-3 w-28" />
+              </div>
+            ))}
+          </div>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
             <div className="h-72 rounded-xl border border-border-default bg-white p-4">
               <Skeleton className="h-5 w-40" />
@@ -56,12 +68,6 @@ function DashboardSkeleton({ name }: { name: string }) {
               <Skeleton className="h-5 w-36" />
               <Skeleton className="mt-4 h-52 w-full" />
             </div>
-          </div>
-        </div>
-        <div className="space-y-4">
-          <div className="h-56 rounded-xl border border-border-default bg-white p-4">
-            <Skeleton className="h-5 w-28" />
-            <Skeleton className="mt-4 h-36 w-full" />
           </div>
         </div>
       </div>
@@ -152,15 +158,29 @@ export function AdminDashboard() {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-4 min-[1400px]:grid-cols-[minmax(0,1fr)_248px]">
-        <div className="min-w-0 space-y-4">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_288px]">
+        <div className="min-w-0 xl:col-start-1 xl:row-start-1">
           <WelcomeBanner
             dashboard={dashboard}
             lastUpdated={query.dataUpdatedAt || null}
             isFetching={query.isFetching}
             onRefresh={() => query.refetch()}
           />
+        </div>
 
+        <aside
+          className="min-w-0 space-y-4 self-start xl:col-start-2 xl:row-start-1 xl:row-span-2"
+          aria-label="Dashboard actions and activity"
+        >
+          <QuickActions />
+          <RecentActivityPanel
+            activities={dashboard.recentActivity}
+            canReadAuditLog={canReadAuditLog}
+            timezone={dashboard.timezone}
+          />
+        </aside>
+
+        <div className="min-w-0 space-y-4 xl:col-start-1 xl:row-start-2">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <KpiCard
               label="Total employees"
@@ -351,15 +371,6 @@ export function AdminDashboard() {
             </Card>
           )}
         </div>
-
-        <aside className="min-w-0 space-y-4" aria-label="Dashboard actions and activity">
-          <QuickActions />
-          <RecentActivityPanel
-            activities={dashboard.recentActivity}
-            canReadAuditLog={canReadAuditLog}
-            timezone={dashboard.timezone}
-          />
-        </aside>
       </div>
     </div>
   )
