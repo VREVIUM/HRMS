@@ -5,6 +5,8 @@ import { EmptyState } from './EmptyState'
 export interface ChartCardProps {
   title: string
   description?: string
+  /** Optional compact icon tile shown before the title. */
+  icon?: ReactNode
   action?: ReactNode
   height?: number
   empty?: boolean
@@ -22,6 +24,7 @@ export interface ChartCardProps {
 export function ChartCard({
   title,
   description,
+  icon,
   action,
   height = 162,
   empty = false,
@@ -33,9 +36,12 @@ export function ChartCard({
   return (
     <Card className={className ? `flex h-full min-w-0 flex-col ${className}` : undefined}>
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h2 className="text-base font-semibold text-text-primary">{title}</h2>
-          {description && <p className="mt-1 text-sm text-text-secondary">{description}</p>}
+        <div className="flex min-w-0 items-start gap-2">
+          {icon}
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-text-primary">{title}</h2>
+            {description && <p className="mt-1 text-sm text-text-secondary">{description}</p>}
+          </div>
         </div>
         {action}
       </div>

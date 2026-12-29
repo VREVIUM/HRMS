@@ -1,55 +1,94 @@
 import { useQuery } from '@tanstack/react-query'
-import { RotateCw } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import {
+  CalendarClock,
+  ClipboardCheck,
+  UserCheck,
+  Users,
+} from 'lucide-react'
 import { useAuth } from '../../auth/AuthContext'
-import { Button } from '../../components/ui/Button'
-import { Card } from '../../components/ui/Card'
-import { EmptyState } from '../../components/ui/EmptyState'
 import { PageHeader } from '../../components/ui/PageHeader'
-import { SkeletonCards } from '../../components/ui/Skeleton'
-import { StatCard } from '../../components/ui/StatCard'
-import { formatLeaveDate } from '../leave/format'
+import { Skeleton } from '../../components/ui/Skeleton'
+import { fetchMyProfile } from '../employees/api'
 import { fetchManagerDashboard } from './api'
-import { AttendanceBreakdown } from './components/AttendanceBreakdown'
 import { DashboardError } from './components/DashboardError'
-import type { TeamLeaveCalendarEntry } from './types'
+import { KpiCard } from './components/KpiCard'
+import { ManagerActionPanel } from './components/ManagerActionPanel'
+import { ManagerAttendancePanel } from './components/ManagerAttendancePanel'
+import { ManagerAvailabilityCalendar } from './components/ManagerAvailabilityCalendar'
+import { ManagerTeamTable } from './components/ManagerTeamTable'
+import { ManagerWelcome } from './components/ManagerWelcome'
 
-const CALENDAR_DAYS = 14
-
-function isoDate(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
-    date.getDate()
-  ).padStart(2, '0')}`
-}
-
-function buildDays(startIso: string): { iso: string; label: string }[] {
-  const parts = startIso.split('-')
-  const year = Number(parts[0] ?? 0)
-  const month = Number(parts[1] ?? 1)
-  const day = Number(parts[2] ?? 1)
-  const start = new Date(year, month - 1, day)
-  return Array.from({ length: CALENDAR_DAYS }).map((_, index) => {
-    const date = new Date(start)
-    date.setDate(start.getDate() + index)
-    return {
-      iso: isoDate(date),
-      label: date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
-    }
-  })
-}
-
-function groupByEmployee(entries: TeamLeaveCalendarEntry[]) {
-  const groups = new Map<string, TeamLeaveCalendarEntry[]>()
-  for (const entry of entries) {
-    const current = groups.get(entry.employeeId) ?? []
-    current.push(entry)
-    groups.set(entry.employeeId, current)
+function sharePercent(count: number | null, teamSize: number | null): number | null {
+  if (count === null || teamSize === null || teamSize <= 0) {
+    return null
   }
-  return Array.from(groups.entries())
+  return Math.round((count / teamSize) * 100)
+}
+
+function ManagerDashboardSkeleton({ name }: { name: string }) {
+  const card = 'rounded-xl border border-border-default bg-surface-white p-4 shadow-sm'
+  return (
+    <div className="space-y-4" aria-busy="true" role="status">
+      <div className="rounded-xl border border-blue-100 bg-sky-50/60 p-4">
+        <Skeleton className="h-7 w-56" />
+        <Skeleton className="mt-2 h-4 w-72" />
+        <Skeleton className="mt-2 h-3 w-64" />
+      </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, index) => (
+          <div key={index} className={card}>
+            <div className="flex items-start justify-between gap-2">
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-7 w-7 rounded-full" />
+            </div>
+            <Skeleton className="mt-3 h-7 w-16" />
+            <Skeleton className="mt-3 h-3 w-28" />
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className={`${card} h-56 lg:col-span-7`}>
+          <Skeleton className="h-5 w-36" />
+          <div className="mt-4 flex flex-col items-center gap-4 sm:flex-row">
+            <Skeleton className="h-32 w-32 rounded-full" />
+            <div className="w-full space-y-2">
+              {Array.from({ length: 5 }).map((_, index) => (
+                <Skeleton key={index} className="h-4 w-full" />
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className={`${card} h-56 lg:col-span-5`}>
+          <Skeleton className="h-5 w-32" />
+          <Skeleton className="mt-4 h-12 w-full" />
+          <Skeleton className="mt-3 h-12 w-full" />
+        </div>
+      </div>
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+        <div className={`${card} h-64 xl:col-span-6`}>
+          <Skeleton className="h-5 w-28" />
+          <Skeleton className="mt-4 h-48 w-full" />
+        </div>
+        <div className={`${card} h-64 xl:col-span-6`}>
+          <Skeleton className="h-5 w-44" />
+          <Skeleton className="mt-4 h-48 w-full" />
+        </div>
+      </div>
+      <p className="sr-only">Loading the team dashboard for {name}…</p>
+    </div>
+  )
 }
 
 export function ManagerDashboard() {
   const { user } = useAuth()
+  const permissions = user?.permissions ?? []
+  const can = (permission: string) => permissions.includes(permission)
+  const canApproveLeave = can('LEAVE_REQUEST_APPROVE')
+  const canReviewRegularizations = can('ATTENDANCE_REGULARIZATION_REVIEW')
+  const canReadTeam = can('EMPLOYEE_READ_TEAM')
+  const canReadAttendance = can('ATTENDANCE_TEAM_READ') || can('ATTENDANCE_READ')
+  const canReadSelf = can('EMPLOYEE_READ_SELF')
+
   const query = useQuery({
     queryKey: ['dashboard', 'manager'],
     queryFn: fetchManagerDashboard,
@@ -58,45 +97,24 @@ export function ManagerDashboard() {
     refetchOnWindowFocus: true,
   })
 
-  const lastUpdated = query.dataUpdatedAt
-    ? new Date(query.dataUpdatedAt).toLocaleTimeString('en-IN', {
-        hour: '2-digit',
-        minute: '2-digit',
-      })
-    : null
-  const canApproveLeave = user?.permissions.includes('LEAVE_REQUEST_APPROVE') ?? false
-  const canReviewRegularizations =
-    user?.permissions.includes('ATTENDANCE_REGULARIZATION_REVIEW') ?? false
-
-  const header = (
-    <PageHeader
-      title="Team dashboard"
-      description="Your reporting chain at a glance."
-      meta={
-        <>
-          {lastUpdated ? `As of ${lastUpdated}` : 'Loading…'}
-          {query.data?.today ? ` · ${formatLeaveDate(query.data.today)}` : ''}
-        </>
-      }
-      actions={
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => query.refetch()}
-          loading={query.isFetching}
-        >
-          <RotateCw className="h-4 w-4" aria-hidden="true" />
-          Refresh
-        </Button>
-      }
-    />
-  )
+  // Optional context for the welcome line. A failure here never blocks the
+  // dashboard; the greeting simply omits the department.
+  const profileQuery = useQuery({
+    queryKey: ['employees', 'me'],
+    queryFn: fetchMyProfile,
+    enabled: canReadSelf,
+    retry: false,
+    staleTime: 60_000,
+  })
 
   if (query.isLoading) {
     return (
       <div className="space-y-4">
-        {header}
-        <SkeletonCards count={4} />
+        <PageHeader
+          title="Team dashboard"
+          description={`Loading the team overview for ${user?.fullName ?? 'your team'}…`}
+        />
+        <ManagerDashboardSkeleton name={user?.fullName ?? 'your team'} />
       </div>
     )
   }
@@ -104,7 +122,10 @@ export function ManagerDashboard() {
   if (query.isError) {
     return (
       <div className="space-y-4">
-        {header}
+        <PageHeader
+          title="Team dashboard"
+          description="Your reporting chain at a glance."
+        />
         <DashboardError
           error={query.error}
           fallback="Unable to load the team dashboard."
@@ -119,144 +140,157 @@ export function ManagerDashboard() {
     return null
   }
 
-  // DASH-007: the grid is always built from the tenant-local date supplied by
-  // the backend, never from the browser clock.
-  const days = buildDays(dashboard.today)
+  const team = dashboard.team
+  const attendance = dashboard.teamAttendanceToday
+  const pending = dashboard.pendingTeamApprovals
+  const teamSize = team?.teamSize ?? null
+
+  const presentCount = attendance?.present ?? null
+  const onLeaveCount = attendance?.onLeave ?? null
+  const presentShare = sharePercent(presentCount, teamSize)
+  const onLeaveShare = sharePercent(onLeaveCount, teamSize)
+
+  const pendingLeave = pending?.leaveRequests ?? null
+  const pendingRegularizations = pending?.regularizations ?? null
+  const pendingTotal =
+    pendingLeave === null && pendingRegularizations === null
+      ? null
+      : (pendingLeave ?? 0) + (pendingRegularizations ?? 0)
+  const pendingParts: string[] = []
+  if (pendingLeave !== null) {
+    pendingParts.push(`${pendingLeave} leave`)
+  }
+  if (pendingRegularizations !== null) {
+    pendingParts.push(`${pendingRegularizations} regularization`)
+  }
+
+  const teamHint = team
+    ? `${team.directReports} direct ${team.directReports === 1 ? 'report' : 'reports'}`
+    : 'Not available for your role'
+
+  const presentHint = attendance
+    ? [
+        presentShare !== null ? `${presentShare}% of team` : 'Marked present today',
+        attendance.workFromHome > 0 ? `${attendance.workFromHome} WFH` : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : 'Not available for your role'
+
+  const onLeaveHint = attendance
+    ? onLeaveShare !== null
+      ? `${onLeaveShare}% of team`
+      : 'Approved leave today'
+    : 'Not available for your role'
+
+  const pendingHint =
+    pendingTotal === null
+      ? 'Not available for your role'
+      : pendingParts.length > 0
+        ? pendingParts.join(' · ')
+        : 'Nothing waiting'
+
+  const pendingTo = canApproveLeave
+    ? '/dashboard/leave/approvals'
+    : canReviewRegularizations
+      ? '/dashboard/attendance/regularization/review'
+      : undefined
+
+  const showActionPanel =
+    pending !== null &&
+    (pending.leaveRequests !== null || pending.regularizations !== null)
+  const showAttendance = attendance !== null
+  const showCalendar = dashboard.teamLeaveCalendar !== null
 
   return (
     <div className="space-y-4">
-      {header}
+      <ManagerWelcome
+        dashboard={dashboard}
+        user={user}
+        profile={profileQuery.data ?? null}
+        lastUpdated={query.dataUpdatedAt || null}
+        isFetching={query.isFetching}
+        onRefresh={() => query.refetch()}
+      />
 
-      {dashboard.team && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <StatCard label="Team size" value={dashboard.team.teamSize} />
-          <StatCard label="Direct reports" value={dashboard.team.directReports} />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard
+          label="Team members"
+          value={teamSize}
+          icon={Users}
+          tone="blue"
+          hint={teamHint}
+          to={canReadTeam ? '/dashboard/my-team' : undefined}
+        />
+        <KpiCard
+          label="Present today"
+          value={presentCount}
+          icon={UserCheck}
+          tone="green"
+          hint={presentHint}
+          to={canReadAttendance ? '/dashboard/attendance/records' : undefined}
+        />
+        <KpiCard
+          label="On leave today"
+          value={onLeaveCount}
+          icon={CalendarClock}
+          tone="amber"
+          hint={onLeaveHint}
+          to={canApproveLeave ? '/dashboard/leave/approvals' : undefined}
+        />
+        <KpiCard
+          label="Pending actions"
+          value={pendingTotal}
+          icon={ClipboardCheck}
+          tone="violet"
+          hint={pendingHint}
+          to={pendingTo}
+        />
+      </div>
+
+      {(showAttendance || showActionPanel) && (
+        <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
+          {showAttendance && (
+            <div
+              className={`min-w-0 ${showActionPanel ? 'lg:col-span-7' : 'lg:col-span-12'}`}
+            >
+              <ManagerAttendancePanel counts={attendance} />
+            </div>
+          )}
+          {showActionPanel && (
+            <div
+              className={`min-w-0 ${showAttendance ? 'lg:col-span-5' : 'lg:col-span-12'}`}
+            >
+              <ManagerActionPanel
+                pending={pending}
+                canApproveLeave={canApproveLeave}
+                canReviewRegularizations={canReviewRegularizations}
+              />
+            </div>
+          )}
         </div>
       )}
 
-      {dashboard.teamAttendanceToday && (
-        <Card>
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-base font-semibold text-text-primary">Team attendance</h2>
-            <span className="text-sm text-text-secondary">
-              {formatLeaveDate(dashboard.teamAttendanceToday.date)}
-            </span>
-          </div>
-          <div className="mt-4">
-            <AttendanceBreakdown counts={dashboard.teamAttendanceToday} />
-          </div>
-        </Card>
-      )}
-
-      {dashboard.pendingTeamApprovals && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {/* API-003: a null count means the caller may not read that section;
-              it renders no card, no zero and no link. */}
-          {dashboard.pendingTeamApprovals.leaveRequests !== null && (
-            <StatCard
-              label="Pending leave requests"
-              value={dashboard.pendingTeamApprovals.leaveRequests}
-              tone="warning"
-            />
+      {(canReadTeam || showCalendar) && (
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+          {canReadTeam && (
+            <div className={`min-w-0 ${showCalendar ? 'xl:col-span-6' : 'xl:col-span-12'}`}>
+              <ManagerTeamTable
+                today={dashboard.today}
+                canReadTeam={canReadTeam}
+                canReadAttendance={canReadAttendance}
+              />
+            </div>
           )}
-          {dashboard.pendingTeamApprovals.regularizations !== null && (
-            <StatCard
-              label="Pending regularizations"
-              value={dashboard.pendingTeamApprovals.regularizations}
-              tone="warning"
-            />
+          {showCalendar && (
+            <div className={`min-w-0 ${canReadTeam ? 'xl:col-span-6' : 'xl:col-span-12'}`}>
+              <ManagerAvailabilityCalendar
+                today={dashboard.today}
+                entries={dashboard.teamLeaveCalendar}
+              />
+            </div>
           )}
         </div>
-      )}
-
-      {dashboard.pendingTeamApprovals &&
-        (dashboard.pendingTeamApprovals.leaveRequests !== null ||
-          dashboard.pendingTeamApprovals.regularizations !== null) && (
-          <div className="flex flex-wrap gap-3">
-            {dashboard.pendingTeamApprovals.leaveRequests !== null && canApproveLeave && (
-              <Link
-                to="/dashboard/leave/approvals"
-                className="text-sm font-medium text-brand-blue hover:underline"
-              >
-                Review team leave
-              </Link>
-            )}
-            {dashboard.pendingTeamApprovals.regularizations !== null &&
-              canReviewRegularizations && (
-                <Link
-                  to="/dashboard/attendance/regularization/review"
-                  className="text-sm font-medium text-brand-blue hover:underline"
-                >
-                  Review regularizations
-                </Link>
-              )}
-          </div>
-        )}
-
-      {dashboard.teamLeaveCalendar && (
-        <Card>
-          <h2 className="text-base font-semibold text-text-primary">
-            Team leave calendar · next 14 days
-          </h2>
-          <div className="mt-4">
-            {dashboard.teamLeaveCalendar.length === 0 ? (
-              <EmptyState title="No approved team leave in the next 14 days." />
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full text-xs">
-                  <thead>
-                    <tr>
-                      <th className="sticky left-0 bg-surface-white px-2 py-2 text-left font-semibold text-text-secondary">
-                        Employee
-                      </th>
-                      {days.map((day) => (
-                        <th
-                          key={day.iso}
-                          className="px-1 py-2 text-center font-medium text-text-muted"
-                        >
-                          {day.label}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {groupByEmployee(dashboard.teamLeaveCalendar).map(
-                      ([employeeId, entries]) => (
-                        <tr key={employeeId} className="border-t border-border-subtle">
-                          <td className="sticky left-0 bg-surface-white px-2 py-2 text-sm font-medium text-text-primary whitespace-nowrap">
-                            {entries[0]?.employeeName ?? entries[0]?.employeeCode ?? 'Employee'}
-                            <span className="ml-1 text-xs text-text-muted">
-                              {entries[0]?.leaveTypeCode}
-                            </span>
-                          </td>
-                          {days.map((day) => {
-                            const covering = entries.find(
-                              (entry) => entry.startDate <= day.iso && entry.endDate >= day.iso
-                            )
-                            return (
-                              <td key={day.iso} className="px-0.5 py-2">
-                                <div
-                                  title={
-                                    covering
-                                      ? `${covering.leaveTypeName ?? 'Leave'} ${covering.startDate} to ${covering.endDate}`
-                                      : undefined
-                                  }
-                                  className={`h-4 rounded ${
-                                    covering ? 'bg-brand-gradient' : 'bg-surface-muted'
-                                  }`}
-                                />
-                              </td>
-                            )
-                          })}
-                        </tr>
-                      )
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </Card>
       )}
     </div>
   )

@@ -1063,8 +1063,9 @@ frontend/
 
 - TypeScript strict mode.
 - Reusable UI components.
-- Compact enterprise density through the shared Tailwind scale and tokens in `docs/DESIGN_SYSTEM.md` (recalibrated so 100% browser zoom matches the prior compact pass at ~90% browser zoom; collapsed sidebar shows a centered, non-wrapping `DD-MM-YYYY` / `hh:mm AM/PM` clock).
+- Compact enterprise density through the shared Tailwind scale and tokens in `docs/DESIGN_SYSTEM.md` (recalibrated so 100% browser zoom matches the prior compact pass at ~90% browser zoom; the expanded sidebar shows the larger brand logo plus iconized tenant date and live `hh:mm AM/PM` clock, the collapsed sidebar shows the centered icon with a non-wrapping `DD-MM-YYYY` / `hh:mm AM/PM` clock, and the header uses a Lucide panel-left collapse/expand toggle).
 - Tenant Admin / HR Manager dashboard uses a top section with a main column plus a 288px right rail from `xl` (see `docs/DESIGN_SYSTEM.md` §6.1), with a content-height Welcome banner, five KPI cards directly below it, a bounded right rail that ends at the Employee Trend + Employee Status row, a full-width lower widget grid, and backend-driven data only.
+- Dashboard widgets (see `docs/DESIGN_SYSTEM.md` §6.4): `Attendance Today` shows eight equal compact semantic-icon tiles and a real `X of Y Accounted` summary; `Attendance Trend – Last 7 Days` uses y-axis ticks, horizontal gridlines and a right-side vertical legend limited to the four backend trend fields; `Leave by Type – This Month` uses a donut with the approved-day total in the centre and a right-side legend with days, percentage and request count.
 - Responsive layouts.
 - Centralized API client.
 - Centralized error handling.

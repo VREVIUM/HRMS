@@ -252,25 +252,25 @@ describe('AdminDashboard', () => {
     vi.mocked(api.get).mockResolvedValue({ data: fullDashboard } as AxiosResponse)
     renderPage()
 
-    const heading = await screen.findByText('Attendance today')
+    const heading = await screen.findByText('Attendance Today')
     const card = heading.closest('.rounded-xl') as HTMLElement
     expect(card).not.toBeNull()
     for (const label of [
       'Present',
-      'Work from home',
-      'Half day',
+      'Work from Home',
+      'Half Day',
       'Absent',
-      'On leave',
-      'Weekly off',
+      'On Leave',
+      'Weekly Off',
       'Holiday',
-      'Not marked',
+      'Not Marked',
     ]) {
       expect(within(card).getByText(label)).toBeInTheDocument()
     }
     expect(within(card).getByText('includes 1 WFH')).toBeInTheDocument()
-    expect(
-      within(card).getByText('6 of 8 accounted for · 2 not marked yet')
-    ).toBeInTheDocument()
+    expect(within(card).getByText('subset of present')).toBeInTheDocument()
+    expect(within(card).getByText('6 of 8 Accounted')).toBeInTheDocument()
+    expect(within(card).getByText('2 not marked')).toBeInTheDocument()
   })
 
   it('renders the seven-day trend and leave-by-type charts', async () => {
@@ -278,12 +278,12 @@ describe('AdminDashboard', () => {
     renderPage()
 
     expect(
-      await screen.findByText('Attendance trend · last 7 days')
+      await screen.findByText('Attendance Trend – Last 7 Days')
     ).toBeInTheDocument()
-    expect(screen.getByText('Leave by type · this month')).toBeInTheDocument()
-    expect(screen.getByText('100.0%')).toBeInTheDocument()
+    expect(screen.getByText('Leave by Type – This Month')).toBeInTheDocument()
+    expect(screen.getByText('6 (100.0%)')).toBeInTheDocument()
     expect(screen.getAllByText('Casual Leave').length).toBeGreaterThan(0)
-    expect(screen.getByText('6 days · 4 requests')).toBeInTheDocument()
+    expect(screen.getByText('4 requests')).toBeInTheDocument()
   })
 
   it('shows meaningful chart empty states', async () => {

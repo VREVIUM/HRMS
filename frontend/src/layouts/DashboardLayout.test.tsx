@@ -1029,13 +1029,94 @@ describe('DashboardLayout exact role sidebars', () => {
     expect(within(aside).getByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument()
   })
 
-  it('shows the date as DD-MM-YYYY in the sidebar top block', () => {
+  it('shows the brand logo, iconized date and live clock in the expanded sidebar top block', () => {
     authState.user = user({ roles: ['EMPLOYEE'], permissions: SELF_SERVICE_PERMISSIONS })
     renderLayout()
 
     const sidebar = screen.getByRole('complementary', { name: 'Primary sidebar' })
-    expect(within(sidebar).getByText(/\d{2}-\d{2}-\d{4}/)).toBeInTheDocument()
+    const logo = within(sidebar).getByAltText('VREVIUM HRIS')
+    expect(logo).toHaveAttribute('src', '/brand/vrevium-hris-logo-transparent.png')
+    expect(logo.className).toContain('w-full')
+    expect(logo.className).toContain('max-w-[164px]')
+    expect(logo.className).toContain('object-contain')
+    expect(within(sidebar).getByText(/\w{3}, \d{2} \w{3} \d{4}/)).toBeInTheDocument()
+    expect(within(sidebar).getByText(/\d{2}:\d{2} (AM|PM)/)).toBeInTheDocument()
     expect(within(sidebar).getByText('Acme Pvt Ltd')).toBeInTheDocument()
+    expect(sidebar.querySelector('.lucide-calendar')).not.toBeNull()
+    expect(sidebar.querySelector('.lucide-clock')).not.toBeNull()
+  })
+
+  it('shows the collapsed sidebar icon and two centered non-wrapping date/time lines', () => {
+    authState.user = user({ roles: ['EMPLOYEE'], permissions: SELF_SERVICE_PERMISSIONS })
+    window.localStorage.setItem('vrevium.sidebar.collapsed', 'true')
+    renderLayout()
+
+    const sidebar = screen.getByRole('complementary', { name: 'Primary sidebar' })
+    const icon = within(sidebar).getByAltText('VREVIUM HRIS')
+    expect(icon).toHaveAttribute('src', '/brand/vrevium-hris-icon.png')
+    expect(icon.className).toContain('object-contain')
+    const date = within(sidebar).getByText(/\d{2}-\d{2}-\d{4}/)
+    const time = within(sidebar).getByText(/\d{2}:\d{2} (AM|PM)/)
+    expect(date.className).toContain('whitespace-nowrap')
+    expect(date.className).toContain('text-center')
+    expect(time.className).toContain('whitespace-nowrap')
+    expect(time.className).toContain('text-center')
+  })
+
+  it('updates the expanded sidebar clock at the minute boundary in the tenant timezone', () => {
+    authState.user = user({ roles: ['EMPLOYEE'], permissions: SELF_SERVICE_PERMISSIONS })
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-24T05:51:20Z'))
+    try {
+      renderLayout()
+      const sidebar = screen.getByRole('complementary', { name: 'Primary sidebar' })
+      expect(within(sidebar).getByText('Thu, 24 Dec 2026')).toBeInTheDocument()
+      expect(within(sidebar).getByText('11:21 AM')).toBeInTheDocument()
+      act(() => {
+        vi.advanceTimersByTime(40_000)
+      })
+      expect(within(sidebar).getByText('11:22 AM')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('formats the sidebar date and clock in the tenant timezone from the dashboard', () => {
+    authState.user = user({ roles: ['HR_ADMIN'], permissions: ['LEAVE_REQUEST_APPROVE'] })
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-24T05:51:00Z'))
+    try {
+      renderLayout(
+        {
+          timezone: 'America/New_York',
+          leave: { pendingApprovals: 0, approvedThisMonth: 0, employeesOnLeaveToday: 0 },
+          pendingRegularizations: 0,
+        },
+        ['dashboard', 'admin'],
+      )
+      const sidebar = screen.getByRole('complementary', { name: 'Primary sidebar' })
+      expect(within(sidebar).getByText('Thu, 24 Dec 2026')).toBeInTheDocument()
+      expect(within(sidebar).getByText('12:51 AM')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('uses a panel-left toggle icon that switches between collapse and expand', async () => {
+    authState.user = user({ roles: ['TENANT_ADMIN'], permissions: TENANT_ADMIN_PERMISSIONS })
+    const actor = userEvent.setup()
+    renderLayout()
+
+    const collapse = screen.getByRole('button', { name: 'Collapse sidebar' })
+    expect(collapse).toHaveAttribute('aria-expanded', 'true')
+    expect(collapse).toHaveAttribute('title', 'Collapse sidebar')
+    expect(collapse.querySelector('.lucide-panel-left-close')).not.toBeNull()
+
+    await actor.click(collapse)
+    const expand = screen.getByRole('button', { name: 'Expand sidebar' })
+    expect(expand).toHaveAttribute('aria-expanded', 'false')
+    expect(expand).toHaveAttribute('title', 'Expand sidebar')
+    expect(expand.querySelector('.lucide-panel-left-open')).not.toBeNull()
   })
 
   it('uses brand-blue focus rings on light header controls and keeps teal on the navy sidebar', () => {

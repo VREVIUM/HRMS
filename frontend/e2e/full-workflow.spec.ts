@@ -365,7 +365,7 @@ test.describe('@phase9 full workflow', () => {
     await expect(
       page.locator(`h1:has-text("Welcome, ${tenantA.adminFullName}")`)
     ).toBeVisible({ timeout: 15000 })
-    await expect(page.locator('text=Attendance today')).toBeVisible({
+    await expect(page.locator('text=Attendance Today')).toBeVisible({
       timeout: 15000,
     })
     await expect(page.locator('text=Total employees')).toBeVisible()

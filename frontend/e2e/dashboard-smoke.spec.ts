@@ -76,7 +76,7 @@ test.describe('@smoke Phase 8 dashboards', () => {
     await expect(
       page.getByRole('link', { name: /^Pending requests/ })
     ).toBeVisible()
-    await expect(page.locator('text=Attendance today')).toBeVisible()
+    await expect(page.locator('text=Attendance Today')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Employee Trend' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Employee Status' })).toBeVisible()
     // Registration writes a TENANT_CREATED audit row, so the Phase 9 feed is

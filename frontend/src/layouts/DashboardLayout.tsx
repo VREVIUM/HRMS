@@ -21,13 +21,13 @@ import {
   Briefcase,
   Building,
   Building2,
+  Calendar,
   CalendarCheck,
   CalendarClock,
   CalendarDays,
   CheckCheck,
   CheckSquare,
   ChevronDown,
-  ChevronLeft,
   ChevronRight,
   ClipboardCheck,
   ClipboardList,
@@ -48,6 +48,8 @@ import {
   Megaphone,
   Menu as MenuIcon,
   Network,
+  PanelLeftClose,
+  PanelLeftOpen,
   Scale,
   ScrollText,
   Search,
@@ -78,7 +80,11 @@ import { Menu } from '../components/ui/Menu'
 import { SkeletonPage } from '../components/ui/Skeleton'
 import { Tooltip } from '../components/ui/Tooltip'
 import { fetchAdminDashboard, fetchManagerDashboard } from '../modules/dashboard/api'
-import { formatTenantDateTime } from '../modules/dashboard/components/dashboardFormat'
+import {
+  formatTenantClock,
+  formatTenantDate,
+  formatTenantDateTime,
+} from '../modules/dashboard/components/dashboardFormat'
 import { HeaderNotifications } from '../modules/notifications/HeaderNotifications'
 import { SubscriptionLockedScreen } from '../modules/subscription/SubscriptionLockedScreen'
 import { useSubscriptionStatus } from '../modules/subscription/useSubscriptionStatus'
@@ -803,10 +809,18 @@ function isHrefActive(pathname: string, href: string, end: boolean): boolean {
   return end ? pathname === href : pathname === href || pathname.startsWith(`${href}/`)
 }
 
-function formatSidebarDateTime(value: Date): { date: string; time: string } {
-  // Shared dashboard date utility: 12-hour AM/PM time and DD-MM-YYYY date.
-  const [time, day] = formatTenantDateTime(value).split(', ')
-  return { date: day ?? '', time: time ?? '' }
+function formatSidebarDateTime(
+  value: Date,
+  timezone?: string | null,
+): { date: string; time: string; compactDate: string } {
+  // Shared dashboard date utilities: readable weekday date, 12-hour AM/PM
+  // clock and the compact DD-MM-YYYY date for the collapsed rail.
+  const [, compactDate] = formatTenantDateTime(value, timezone).split(', ')
+  return {
+    date: formatTenantDate(value, timezone),
+    time: formatTenantClock(value, timezone),
+    compactDate: compactDate ?? '',
+  }
 }
 
 function groupKeyForPath(
@@ -819,8 +833,12 @@ function groupKeyForPath(
   return group?.key ?? null
 }
 
-/** Isolated minute clock so the shell does not re-render every second. */
-function SidebarClock({ collapsed }: { collapsed: boolean }) {
+/**
+ * Isolated minute clock so the shell does not re-render every second. The time
+ * is not announced by a live region: it changes every minute and would spam
+ * screen readers; the visible text stays readable on demand.
+ */
+function SidebarClock({ collapsed, timezone }: { collapsed: boolean; timezone: string }) {
   const [now, setNow] = useState<Date>(() => new Date())
 
   useEffect(() => {
@@ -837,15 +855,15 @@ function SidebarClock({ collapsed }: { collapsed: boolean }) {
     }
   }, [])
 
-  const clock = formatSidebarDateTime(now)
+  const clock = formatSidebarDateTime(now, timezone)
   if (collapsed) {
     return (
       <div
         className="flex w-full flex-col items-center gap-0.5 overflow-hidden text-center text-[10px] font-medium leading-[1.15] text-white/65 tabular-nums"
-        title={`${clock.date} ${clock.time}`}
+        title={`${clock.compactDate} ${clock.time}`}
       >
         <span className="block w-full whitespace-nowrap text-center tabular-nums">
-          {clock.date}
+          {clock.compactDate}
         </span>
         <span className="block w-full whitespace-nowrap text-center tabular-nums text-white/80">
           {clock.time}
@@ -854,9 +872,18 @@ function SidebarClock({ collapsed }: { collapsed: boolean }) {
     )
   }
   return (
-    <div className="flex items-center justify-center gap-1.5 whitespace-nowrap text-[10px] font-medium text-white/70 tabular-nums">
-      <span className="whitespace-nowrap tabular-nums">{clock.date}</span>
-      <span className="whitespace-nowrap tabular-nums text-white/85">{clock.time}</span>
+    <div
+      className="mx-auto flex w-full max-w-[164px] flex-col gap-0.5 text-left text-sm leading-tight text-white/70 tabular-nums"
+      title={`${clock.date}, ${clock.time}`}
+    >
+      <span className="flex items-center gap-1.5 whitespace-nowrap">
+        <Calendar className="h-4 w-4 shrink-0 text-brand-teal" aria-hidden="true" />
+        <span className="tabular-nums">{clock.date}</span>
+      </span>
+      <span className="flex items-center gap-1.5 whitespace-nowrap">
+        <Clock className="h-4 w-4 shrink-0 text-brand-teal" aria-hidden="true" />
+        <span className="font-medium tabular-nums text-white/90">{clock.time}</span>
+      </span>
     </div>
   )
 }
@@ -1340,6 +1367,8 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   const badgeQueryData = isManagerDashboard
     ? managerBadgeQuery.data
     : adminBadgeQuery.data
+  // Tenant timezone from the cached admin dashboard; Indian default otherwise.
+  const tenantTimezone = (!isManagerDashboard && adminBadgeQuery.data?.timezone) || 'Asia/Kolkata'
   const pendingLeaveCount = canApproveLeave
     ? isManagerDashboard
       ? (managerBadgeQuery.data?.pendingTeamApprovals?.leaveRequests ?? 0)
@@ -1665,24 +1694,30 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
               <img
                 src="/brand/vrevium-hris-icon.png"
                 alt="VREVIUM HRIS"
-                className="h-8 w-8 rounded-lg object-contain"
+                className="h-10 w-auto rounded-lg object-contain"
               />
             </Link>
-            <SidebarClock collapsed />
+            <SidebarClock collapsed timezone={tenantTimezone} />
           </div>
         ) : (
           <div className="shrink-0 border-b border-white/10 px-3 py-2.5">
-            <div className="relative flex w-full items-center justify-center">
+            <div
+              className={`relative flex w-full items-center justify-center ${
+                closeOnNavigate ? 'pr-7' : ''
+              }`}
+            >
               <Link
                 to="/dashboard"
-                className={`flex min-w-0 items-center justify-center rounded-lg ${FOCUS_RING}`}
+                className={`flex min-w-0 w-full items-center justify-center rounded-lg ${FOCUS_RING}`}
                 aria-label="VREVIUM HRIS dashboard"
                 onClick={closeDrawer}
               >
                 <img
                   src="/brand/vrevium-hris-logo-transparent.png"
                   alt="VREVIUM HRIS"
-                  className="h-8 w-auto object-contain"
+                  className={`h-auto w-full object-contain ${
+                    closeOnNavigate ? 'max-w-[140px]' : 'max-w-[164px]'
+                  }`}
                 />
               </Link>
               <button
@@ -1702,8 +1737,8 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                 {tenantContextName}
               </p>
             )}
-            <div className="mt-1">
-              <SidebarClock collapsed={false} />
+            <div className="mt-1.5 flex justify-center">
+              <SidebarClock collapsed={false} timezone={tenantTimezone} />
             </div>
           </div>
         )}
@@ -2055,11 +2090,12 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                 onClick={() => setCollapsed((value) => !value)}
                 aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
                 aria-expanded={!collapsed}
+                title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
               >
                 {collapsed ? (
-                  <ChevronRight className="h-5 w-5" aria-hidden="true" />
+                  <PanelLeftOpen className="h-5 w-5" aria-hidden="true" />
                 ) : (
-                  <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+                  <PanelLeftClose className="h-5 w-5" aria-hidden="true" />
                 )}
               </button>
             </div>

@@ -448,10 +448,10 @@ export function AdminDashboard() {
           <Card className="flex h-full w-full min-w-0 flex-col">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
                   <CalendarCheck className="h-4 w-4" aria-hidden="true" />
                 </span>
-                <h2 className="text-base font-semibold text-text-primary">Attendance today</h2>
+                <h2 className="text-base font-semibold text-text-primary">Attendance Today</h2>
               </div>
               <span className="text-sm text-text-secondary">
                 {formatLeaveDate(dashboard.attendanceToday.date)}

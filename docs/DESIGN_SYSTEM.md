@@ -422,22 +422,45 @@ border-l-4 border-brand-teal
 7. Sidebar must become a drawer on mobile devices.
 8. Navigation labels must remain consistent across modules.
 
-### Collapsed Sidebar Header and Date/Time
+### Sidebar Brand Header and Date/Time
 
-- Center the logo icon and every header/tenant/date-time element horizontally.
-- Never let a date wrap inside a token (for example `29-12-` on one line).
-- Show the clock as two centered, non-wrapping lines at 10px with
-  `tabular-nums` and tight leading:
+- Expanded brand logo: use `vrevium-hris-logo-transparent.png` sized to the
+  sidebar content width (`w-full max-w-[164px] h-auto object-contain`) with
+  clear space, preserving the original aspect ratio; never crop, squish or
+  recreate the logo. The tenant name sits below it, centered and truncating.
+- Collapsed brand logo: use `vrevium-hris-icon.png` centered at
+  `h-10 w-10 object-contain`.
+- Live clock: reuse the shared tenant formatters with the tenant timezone
+  (Indian default `Asia/Kolkata`). Tick at minute alignment (timeout to the
+  next minute boundary, then a 60s interval) and clean up the timer on unmount.
+  Do not announce ticks with an `aria-live` region.
+- Expanded clock: two compact iconized lines at `text-sm` (11px) with
+  `tabular-nums`, each with a 11-12px Lucide icon in `brand-teal`:
+  - Line 1: `Calendar` + `Thu, 24 Dec 2026` (`weekday, DD Mon YYYY`).
+  - Line 2: `Clock` + `11:21 AM` (12-hour with AM/PM).
+  - Add a `title` tooltip with the full date and time.
+- Collapsed clock: center the logo icon and every date/time element
+  horizontally. Show two centered, non-wrapping lines at 10px with
+  `tabular-nums` and tight leading; never let a date wrap inside a token
+  (for example `29-12-` on one line):
   - Line 1: `DD-MM-YYYY` (for example `29-12-2026`).
   - Line 2: `hh:mm AM/PM` (for example `07:19 PM`).
-- Each line uses `text-center whitespace-nowrap`; add a `title` tooltip with
-  the full date and time for hover and assistive access.
-- If the collapsed width cannot fit the text legibly, hide it in collapsed
-  mode and show it in a tooltip instead; never allow an awkward wrap.
-- In the expanded sidebar, keep the tenant name truncating and the clock
-  centered on one non-wrapping line.
+  - Each line uses `text-center whitespace-nowrap`; add a `title` tooltip
+    with the full date and time for hover and assistive access.
+  - If the collapsed width cannot fit the text legibly, hide it in collapsed
+    mode and show it in a tooltip instead; never allow an awkward wrap.
 - Preserve the collapsed state across modules and page reloads through
   `localStorage` (`vrevium.sidebar.collapsed`).
+
+### Header Sidebar Toggle
+
+- Use a panel toggle icon, not a bare chevron: Lucide `PanelLeftClose` while
+  expanded and `PanelLeftOpen` while collapsed.
+- Keep it an accessible icon button: `aria-label` and `title` of
+  `Collapse sidebar` / `Expand sidebar`, `aria-expanded` reflecting the
+  expanded state, a visible `brand-blue` focus ring on light surfaces, hover
+  state and about a 32-36px hit area. On mobile it is replaced by the
+  `Menu` drawer trigger labelled `Open navigation`.
 
 ### Navigation Sections
 
@@ -651,9 +674,19 @@ Dashboard content must be based on actual backend data and authenticated user pe
   1. Optional setup checklist.
   2. Full-width 3-column row (`grid-cols-1 md:grid-cols-3`): Department
      Overview, Upcoming Leaves, HR Alerts.
-  3. Attendance today (full width). Its eight status boxes stretch evenly across
-     the card (`grid-cols-2 sm:grid-cols-4 xl:grid-cols-8`, `w-full` items).
-  4. Attendance Trend 7 + Leave by Type 5 in a full-width 12-column grid.
+  3. Attendance Today (full width, Title Case). A compact blue calendar icon
+     tile and the title sit in the card header. Eight compact status tiles
+     (`grid-cols-2 sm:grid-cols-4 xl:grid-cols-8`, equal-width `w-full` items)
+     each show a semantic Lucide icon tile, a Title Case label and a bold count:
+     Present (green user-check), Work from Home (blue home), Half Day (amber
+     sun), Absent (red X), On Leave (blue umbrella), Weekly Off (grey
+     calendar-off), Holiday (violet gift) and Not Marked (grey help). Helper
+     captions appear only for real derived values (`includes N WFH`, `subset of
+     present`). A right-side green check summary block shows `X of Y Accounted`
+     from real marked vs total counts plus `N not marked`; never fabricate
+     accounted values.
+  4. Attendance Trend 7 + Leave by Type 5 in a full-width 12-column grid. Both
+     widgets follow the compact widget standards in §6.4.
   5. Review links and Upcoming Holidays (full width).
 - Cards in the same row share a row height; chart containers shrink without
   page-level horizontal overflow.
@@ -779,6 +812,31 @@ Rules:
 8. Do not misrepresent unavailable data as zero.
 9. Use actual backend statistics.
 10. Provide accessible labels or equivalent summaries.
+
+### Compact Dashboard Widget Standards
+
+- **Attendance Today**: compact icon-tile status strip as described in §6.1.
+  Use semantic Lucide icons only, no emoji. The accounted summary is derived
+  from the payload (`present + halfDays + absent + onLeave + weeklyOff +
+  holiday` of `total = marked + notMarked`); show real values only.
+- **Attendance Trend – Last 7 Days**: Title Case card title. Left-side y-axis
+  tick labels with subtle horizontal gridlines; the axis ceiling is the data
+  maximum rounded up to four equal integer intervals. Stacked daily bars for
+  the seven tenant-local days with compact x-axis labels (`Thu, 18 Dec`). A
+  vertical legend sits on the right inside the card at `sm` and above, and
+  wraps below the chart on mobile. The backend trend payload returns `present`,
+  `absent`, `onLeave` and `notMarked` only, so the legend and bars show only
+  those categories (Present green, Absent red, On Leave blue, Not Marked
+  grey); do not invent a Half Day series. Every bar carries an accessible
+  label and the card keeps its screen-reader summary.
+- **Leave by Type – This Month**: Title Case card title with a compact blue
+  leave icon tile. Left-side SVG donut with the approved leave day total in the
+  centre; right-side vertical legend with a coloured dot, real leave type name,
+  right-aligned days and percentage (for example `6 (100.0%)`) and the real
+  request count. Handle zero total days, single-category 100%, half-day
+  decimals and long names (truncate) without breaking layout. Show the existing
+  `No approved leave this month.` empty state when there are no items. Data
+  keeps the approval-month semantics in `docs/API_DESIGN.md`.
 
 ---
 
