@@ -96,16 +96,18 @@ class LauncherEnvChecksTest {
     }
 
     @Test
-    void bashProcessEnvironmentBeatsRootEnv(@TempDir Path temp) throws Exception {
+    void bashEnvFilesBeatStaleProcessEnvironment(@TempDir Path temp) throws Exception {
         assumeBash();
         Files.createDirectories(temp.resolve("storage"));
         Path repo = createRepo(temp, validEnvFiles(temp, STORAGE_SUFFIX));
         ProcessResult result = run(repo,
                 List.of("bash", "-c",
-                        "APP_STORAGE_ROOT=relative-override bash scripts/vrm-hris-start.sh --no-menu --action check-env"),
+                        "APP_STORAGE_ROOT=relative-override JWT_SECRET=short "
+                                + "DB_PASSWORD=stale-process-password "
+                                + "bash scripts/vrm-hris-start.sh --no-menu --action check-env"),
                 repo, Map.of());
-        assertThat(result.exitCode()).isEqualTo(3);
-        assertThat(result.output()).contains("APP_STORAGE_ROOT must be an absolute path.");
+        assertThat(result.exitCode()).as(result.output()).isZero();
+        assertThat(result.output()).contains("Environment configuration passed all launcher checks.");
     }
 
     @Test
@@ -175,16 +177,18 @@ class LauncherEnvChecksTest {
     }
 
     @Test
-    void powershellProcessEnvironmentBeatsRootEnv(@TempDir Path temp) throws Exception {
+    void powershellEnvFilesBeatStaleProcessEnvironment(@TempDir Path temp) throws Exception {
         String shell = assumePowerShell();
         Files.createDirectories(temp.resolve("storage"));
         Path repo = createRepo(temp, validEnvFiles(temp, STORAGE_SUFFIX));
         ProcessResult result = run(repo,
                 List.of(shell, "-NoProfile", "-ExecutionPolicy", "Bypass",
                         "-File", "scripts/vrm-hris-start.ps1", "-NoMenu", "-Action", "check-env"),
-                repo, Map.of("APP_STORAGE_ROOT", "relative-override"));
-        assertThat(result.exitCode()).isEqualTo(3);
-        assertThat(result.output()).contains("APP_STORAGE_ROOT must be an absolute path.");
+                repo, Map.of("APP_STORAGE_ROOT", "relative-override",
+                        "JWT_SECRET", "short",
+                        "DB_PASSWORD", "stale-process-password"));
+        assertThat(result.exitCode()).as(result.output()).isZero();
+        assertThat(result.output()).contains("Environment configuration passed all launcher checks.");
     }
 
     private static Map<String, String> validEnvFiles(Path temp, String storageSuffix) {

@@ -155,10 +155,6 @@ $script:MigrationsRan = $false
 $script:OptBackupFile = $BackupFile
 $script:RootEnvMissing = @()
 $script:BackendEnvMissing = @()
-$script:ProcessEnvKeys = @{}
-foreach ($envKey in [Environment]::GetEnvironmentVariables('Process').Keys) {
-    $script:ProcessEnvKeys[[string]$envKey] = $true
-}
 $script:LoadedEnvKeys = @{}
 
 function Get-PidFile { param([string]$Name) Join-Path $PID_DIR "$Name.pid" }
@@ -446,11 +442,10 @@ function Load-EnvFiles {
     }
 
     # Module files first, root .env last: module values beat root values and
-    # process environment values beat both.
+    # file values replace any stale process environment value.
     $script:LoadedEnvKeys = @{}
     foreach ($map in @($backendEnv, $databaseEnv, $frontendEnv, $rootEnv)) {
         foreach ($key in $map.Keys) {
-            if ($script:ProcessEnvKeys.ContainsKey($key)) { continue }
             if ($script:LoadedEnvKeys.ContainsKey($key)) { continue }
             [Environment]::SetEnvironmentVariable($key, $map[$key], 'Process')
             $script:LoadedEnvKeys[$key] = $true

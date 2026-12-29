@@ -84,11 +84,7 @@ IN_MENU=0
 MIGRATIONS_RAN=0
 MISSING_ROOT_KEYS=()
 MISSING_BACKEND_KEYS=()
-declare -A PROCESS_ENV_KEYS=()
 declare -A LOADED_FILE_KEYS=()
-while IFS= read -r __env_key; do
-    PROCESS_ENV_KEYS["$__env_key"]=1
-done < <(compgen -e || true)
 OPT_BACKUP_FILE=""
 BACKEND_JAR=""
 RESTORE_FILE=""
@@ -205,8 +201,9 @@ stop_port_owner() {
 # -----------------------------------------------------------------------------
 # Environment loading
 # -----------------------------------------------------------------------------
-# Export one env file. Process environment wins; module files are loaded
-# before the root .env so the module file wins over the root fallback.
+# Export one env file. File values replace leftover process environment
+# values; module files are loaded before the root .env so the module file
+# wins over the root fallback.
 export_env_file() {
     local file="$1" line key value
     [[ -f "$file" ]] || return 0
@@ -228,7 +225,6 @@ export_env_file() {
             value="${value%"${value##*[![:space:]]}"}"
         fi
         [[ -n "$key" && -n "$value" ]] || continue
-        [[ -z "${PROCESS_ENV_KEYS[$key]:-}" ]] || continue
         [[ -z "${LOADED_FILE_KEYS[$key]:-}" ]] || continue
         export "$key=$value"
         LOADED_FILE_KEYS["$key"]=1
@@ -326,7 +322,7 @@ load_env_files() {
     done
 
     # Module files first, root .env last: module values beat root values and
-    # process environment values beat both.
+    # file values replace any stale process environment value.
     LOADED_FILE_KEYS=()
     export_env_file "$BE_ENV"
     export_env_file "$DB_ENV"
@@ -1062,22 +1058,24 @@ backup_database() {
     container_path="$CONTAINER:$remote"
 
     log "db" "Backing up the database to $file ..."
-    if ! docker exec "$CONTAINER" pg_dump -U "$(owner_user)" -d "$DB_NAME" -Fc -f "$remote"; then
-        docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
+    # MSYS_NO_PATHCONV keeps Git Bash on Windows from rewriting /tmp paths
+    # into Windows paths before Docker sees them.
+    if ! MSYS_NO_PATHCONV=1 docker exec "$CONTAINER" pg_dump -U "$(owner_user)" -d "$DB_NAME" -Fc -f "$remote"; then
+        MSYS_NO_PATHCONV=1 docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
         fail "pg_dump failed." 1
     fi
 
-    if ! docker exec "$CONTAINER" pg_restore -l "$remote" >/dev/null 2>&1; then
-        docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
+    if ! MSYS_NO_PATHCONV=1 docker exec "$CONTAINER" pg_restore -l "$remote" >/dev/null 2>&1; then
+        MSYS_NO_PATHCONV=1 docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
         fail "The new dump cannot be read by pg_restore." 1
     fi
 
     if ! docker cp "$container_path" "$file"; then
-        docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
+        MSYS_NO_PATHCONV=1 docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
         rm -f "$file"
         fail "Could not copy the dump out of the container." 1
     fi
-    docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
+    MSYS_NO_PATHCONV=1 docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
 
     [[ -s "$file" ]] || { rm -f "$file"; fail "The backup file is missing or empty." 1; }
     size="$(du -h "$file" | cut -f1)"
@@ -1153,8 +1151,8 @@ restore_database() {
         fail "Could not copy the backup into the container." 1
     fi
 
-    if ! docker exec "$CONTAINER" pg_restore -l "$remote" >/dev/null 2>&1; then
-        docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
+    if ! MSYS_NO_PATHCONV=1 docker exec "$CONTAINER" pg_restore -l "$remote" >/dev/null 2>&1; then
+        MSYS_NO_PATHCONV=1 docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
         fail "Backup '$(basename "$RESTORE_FILE")' is corrupt or truncated." 1
     fi
 
@@ -1163,9 +1161,9 @@ restore_database() {
         stop_backend quiet
     fi
 
-    if ! docker exec "$CONTAINER" pg_restore -U "$(owner_user)" -d "$DB_NAME" \
+    if ! MSYS_NO_PATHCONV=1 docker exec "$CONTAINER" pg_restore -U "$(owner_user)" -d "$DB_NAME" \
         --clean --if-exists --no-owner --no-privileges --single-transaction "$remote"; then
-        docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
+        MSYS_NO_PATHCONV=1 docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
         log "db" "Restore failed; the transaction was rolled back and the database is unchanged." "ERROR"
         if [[ $backend_was_running -eq 1 ]]; then
             log "db" "Restarting the backend after the failed restore..."
@@ -1173,7 +1171,7 @@ restore_database() {
         fi
         fail "Database restore failed." 1
     fi
-    docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
+    MSYS_NO_PATHCONV=1 docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
 
     version="$(psql_scalar "SELECT version FROM public.flyway_schema_history WHERE success ORDER BY installed_rank DESC LIMIT 1;" || echo unknown)"
     log "db" "Restore complete: $(basename "$RESTORE_FILE") (Flyway schema version $version)"

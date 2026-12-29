@@ -1314,7 +1314,7 @@ Rules that apply across groups:
 | Variable | Consumer | Rule |
 | --- | --- | --- |
 | `DB_PASSWORD`, `APP_DB_RUNTIME_PASSWORD`, `APP_DB_RUNTIME_USERNAME`, `DB_URL`, `DB_USERNAME`, `JWT_SECRET`, `APP_PLATFORM_ADMIN_EMAIL`, `APP_PLATFORM_ADMIN_PASSWORD`, `DEMO_ADMIN_PASSWORD`, `DEMO_SEED_ENABLED`, `CORS_ALLOWED_ORIGINS`, `SPRING_PROFILES_ACTIVE`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `BILLING_SIMULATION_ENABLED` | `scripts/vrm-hris-start.sh` and `.ps1` | Launchers load `backend/.env`, `database/.env` and `frontend/.env`; they check required values, both password matches, prod placeholder refusal via backend startup, and log billing key status by name only. |
-| Root `.env` (§17) | Backend and database shared settings | Holds `DB_USERNAME`, `DB_PASSWORD`, `APP_DB_RUNTIME_USERNAME`, `APP_DB_RUNTIME_PASSWORD` and `APP_STORAGE_ROOT` only. Loaded as the fallback after the module file; process environment wins. Conflicting shared values fail with the variable name only. |
+| Root `.env` (§17) | Backend and database shared settings | Holds `DB_USERNAME`, `DB_PASSWORD`, `APP_DB_RUNTIME_USERNAME`, `APP_DB_RUNTIME_PASSWORD` and `APP_STORAGE_ROOT` only. Loaded as the fallback after the module file; launchers let file values replace stale process environment values. Conflicting shared values fail with the variable name only. |
 | `SPRING_PROFILES_ACTIVE`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `APP_DB_RUNTIME_USERNAME`, `APP_DB_RUNTIME_PASSWORD`, `JWT_SECRET`, `APP_PLATFORM_ADMIN_EMAIL`, `APP_PLATFORM_ADMIN_PASSWORD`, `APP_STORAGE_ROOT`, `EMAIL_VERIFICATION_REQUIRED`, `DEMO_SEED_ENABLED`, `DEMO_ADMIN_PASSWORD`, `RATE_LIMIT_ENABLED`, `CI` | `.github/workflows/ci.yml` and `e2e.yml` | CI uses `dev` profile and `ci-only...` placeholders only; CI placeholders are refused by the new prod check. |
 | `OPENAPI_BASE_REF`, `OPENAPI_PUSH_BEFORE`, `GIT_CONFIG_GLOBAL`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | CI and `scripts/check-openapi-contract.sh` | CI/helper metadata only; not application runtime settings. `scripts/check-openapi-contract.sh` also uses dev defaults for `SPRING_PROFILES_ACTIVE`, `JWT_SECRET` and `APP_PLATFORM_ADMIN_PASSWORD` when not set. |
 
@@ -1606,7 +1606,9 @@ No values are recorded here.
   Resolves the repository root from the repository root, `backend/` or any
   subfolder. Conflicting shared values fail with the variable name only.
 - **Launchers (`scripts/vrm-hris-start.sh`, `.ps1`).** Load all module files and
-  root `.env` with process > module > root precedence; detect conflicting
+  root `.env` with module > root precedence; file values replace stale process
+  environment values so leftover shell variables cannot override the files;
+  detect conflicting
   shared values by name only; require shared keys in root `.env` and backend
   keys in `backend/.env`; pass `--env-file` root and database files to Docker
   Compose for every Compose call. Both launchers resolve the repository from
