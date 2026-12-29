@@ -46,9 +46,44 @@ describe('LeaveByTypeChart', () => {
     )
 
     expect(screen.getByText('Leave by type · this month')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Leave requests approved this month, by leave type; percentage is the share of approved leave days.'
+      )
+    ).toBeInTheDocument()
     expect(screen.getByText('Casual Leave')).toBeInTheDocument()
+    expect(screen.getByText('100.0%')).toBeInTheDocument()
     expect(screen.getByText('6 days · 4 requests')).toBeInTheDocument()
     expect(screen.getByText('6 approved days in total')).toBeInTheDocument()
+  })
+
+  it('renders grouped shares across multiple leave types', () => {
+    render(
+      <LeaveByTypeChart
+        items={[
+          {
+            leaveTypeId: 'type-1',
+            leaveTypeCode: 'CL',
+            leaveTypeName: 'Casual Leave',
+            requests: 1,
+            days: 2,
+          },
+          {
+            leaveTypeId: 'type-2',
+            leaveTypeCode: 'SL',
+            leaveTypeName: 'Sick Leave',
+            requests: 2,
+            days: 6,
+          },
+        ]}
+      />
+    )
+
+    expect(screen.getByText('Casual Leave')).toBeInTheDocument()
+    expect(screen.getByText('Sick Leave')).toBeInTheDocument()
+    expect(screen.getByText('25.0%')).toBeInTheDocument()
+    expect(screen.getByText('75.0%')).toBeInTheDocument()
+    expect(screen.getByText('8 approved days in total')).toBeInTheDocument()
   })
 
   it('renders an empty state when there is no approved leave', () => {

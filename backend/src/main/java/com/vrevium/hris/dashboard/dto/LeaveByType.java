@@ -4,8 +4,9 @@ import java.math.BigDecimal;
 import java.util.UUID;
 
 /**
- * Approved leave starting in the current month, grouped by leave type
- * (DASH-006). Uses the same month window as {@code leave.approvedThisMonth}.
+ * Leave requests approved in the current tenant-local month, grouped by leave
+ * type (DASH-006). Uses the same approval-month window as
+ * {@code leave.approvedThisMonth}.
  */
 public record LeaveByType(
         UUID leaveTypeId,

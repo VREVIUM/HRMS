@@ -2015,10 +2015,12 @@ count and hides the checklist when all six are non-zero (DASH-005). `attendanceT
 ending today, oldest first, and every day is present even when no attendance
 was recorded. Its counts use the `attendanceToday` definitions, and `notMarked`
 uses the same active-roster remainder, so the last point reconciles with the
-headline figures (DASH-006). `leaveByType` groups approved requests that start
-in the current tenant-local month, using the same window as
+headline figures (DASH-006). `leaveByType` groups approved requests whose approval timestamp falls in the
+current tenant-local month, using the same window as
 `leave.approvedThisMonth`; `days` is the sum of `totalDays` and `requests` is
-the number of requests, so the request counts sum to `approvedThisMonth`.
+the number of requests, so the request counts sum to `approvedThisMonth`. Both
+fields use the approval month, not the leave start month, so approving a
+request for leave that starts in a later month shows it immediately.
 
 ### Manager dashboard
 

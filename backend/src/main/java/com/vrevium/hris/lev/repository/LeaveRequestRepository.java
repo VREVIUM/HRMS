@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -120,11 +121,11 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, UUID
             select count(r) from LeaveRequest r
             where r.isDeleted = false
               and r.requestStatus = 'APPROVED'
-              and r.startDate between :from and :to
+              and r.reviewedAt >= :from and r.reviewedAt < :to
             """)
-    long countApprovedStartingBetween(
-            @Param("from") LocalDate from,
-            @Param("to") LocalDate to);
+    long countApprovedReviewedBetween(
+            @Param("from") Instant from,
+            @Param("to") Instant to);
 
     @Query("""
             select count(distinct r.employeeId) from LeaveRequest r
@@ -150,20 +151,20 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, UUID
             @Param("to") LocalDate to);
 
     /**
-     * Phase 10 dashboard distribution (DASH-006): approved requests that start
-     * in the month, grouped by leave type. The window matches
-     * {@code countApprovedStartingBetween}, so the chart sums to
-     * {@code leave.approvedThisMonth}.
+     * Phase 10 dashboard distribution (DASH-006): approved requests whose
+     * approval timestamp falls in the tenant-local month, grouped by leave
+     * type. The window matches {@code countApprovedReviewedBetween}, so the
+     * chart request count sums to {@code leave.approvedThisMonth}.
      */
     @Query("""
             select r.leaveTypeId, count(r), coalesce(sum(r.totalDays), 0)
             from LeaveRequest r
             where r.isDeleted = false
               and r.requestStatus = 'APPROVED'
-              and r.startDate between :from and :to
+              and r.reviewedAt >= :from and r.reviewedAt < :to
             group by r.leaveTypeId
             """)
-    List<Object[]> countApprovedByLeaveTypeBetween(
-            @Param("from") LocalDate from,
-            @Param("to") LocalDate to);
+    List<Object[]> countApprovedByLeaveTypeReviewedBetween(
+            @Param("from") Instant from,
+            @Param("to") Instant to);
 }

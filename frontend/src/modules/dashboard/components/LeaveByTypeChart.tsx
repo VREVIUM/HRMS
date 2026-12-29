@@ -3,8 +3,9 @@ import { ChartCard } from '../../../components/ui/ChartCard'
 import type { LeaveByType } from '../types'
 
 /**
- * DASH-006: horizontal CSS bars for approved leave by type this month. The
- * total equals `leave.approvedThisMonth` because both use the same window.
+ * DASH-006: horizontal CSS bars for leave requests approved by type this
+ * month (by approval date). The total equals `leave.approvedThisMonth` because
+ * both use the same window.
  */
 export function LeaveByTypeChart({ items }: { items: LeaveByType[] }) {
   const max = Math.max(1, ...items.map((item) => item.days))
@@ -22,7 +23,7 @@ export function LeaveByTypeChart({ items }: { items: LeaveByType[] }) {
   return (
     <ChartCard
       title="Leave by type · this month"
-      description="Approved requests that start this month; percentage is the share of approved leave days."
+      description="Leave requests approved this month, by leave type; percentage is the share of approved leave days."
       height={180}
       className="h-full"
       empty={items.length === 0}

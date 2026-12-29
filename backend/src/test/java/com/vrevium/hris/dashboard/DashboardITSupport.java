@@ -380,13 +380,15 @@ public abstract class DashboardITSupport extends LeaveITSupport {
                 """, Long.class, tenantId, date, date);
     }
 
-    protected long approvedLeaveStartingInMonthCount(UUID tenantId, LocalDate date) {
-        LocalDate from = date.withDayOfMonth(1);
-        LocalDate to = date.withDayOfMonth(date.lengthOfMonth());
+    protected long approvedLeaveReviewedInMonthCount(
+            UUID tenantId, LocalDate date, String timezone) {
         return ownerJdbcTemplate(postgresContainer()).queryForObject("""
                 SELECT COUNT(*) FROM vrmhr_lev.lev_leave_requests
                 WHERE tenant_id = ? AND request_status = 'APPROVED'
-                  AND start_date BETWEEN ? AND ? AND is_deleted = FALSE
-                """, Long.class, tenantId, from, to);
+                  AND is_deleted = FALSE
+                  AND reviewed_at >= (date_trunc('month', ?::date)::timestamp AT TIME ZONE ?)
+                  AND reviewed_at < ((date_trunc('month', ?::date) + interval '1 month')::timestamp
+                                      AT TIME ZONE ?)
+                """, Long.class, tenantId, date, timezone, date, timezone);
     }
 }
