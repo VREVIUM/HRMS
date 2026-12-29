@@ -43,7 +43,7 @@ function DashboardSkeleton({ name }: { name: string }) {
   const card = 'rounded-xl border border-border-default bg-surface-white p-4 shadow-sm'
   return (
     <div className="space-y-4" aria-busy="true" role="status">
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_288px] xl:items-start">
+      <div className="grid grid-cols-1 gap-4 xl:relative xl:grid-cols-[minmax(0,1fr)_288px]">
         <div className="min-w-0 space-y-4 xl:col-start-1 xl:row-start-1">
           <div className="rounded-xl border border-blue-100 bg-sky-50/60 p-4">
             <Skeleton className="h-7 w-64" />
@@ -66,17 +66,17 @@ function DashboardSkeleton({ name }: { name: string }) {
             <Skeleton className="h-12 w-full" />
           </div>
         </div>
-        <div className="flex min-w-0 flex-col gap-4 xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:self-start">
+        <div className="flex min-w-0 flex-col gap-4 xl:absolute xl:inset-y-0 xl:right-0 xl:w-[288px]">
           <div className={card}>
             <Skeleton className="h-5 w-28" />
             <Skeleton className="mt-3 h-40 w-full" />
           </div>
-          <div className={card}>
+          <div className={`${card} min-h-0 flex-1`}>
             <Skeleton className="h-5 w-32" />
             <Skeleton className="mt-3 h-48 w-full" />
           </div>
         </div>
-        <div className="min-w-0 space-y-4 xl:col-start-1 xl:row-start-2">
+        <div className="min-w-0 xl:col-start-1 xl:row-start-2">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
             <div className={`${card} h-64 md:col-span-12 xl:col-span-7`}>
               <Skeleton className="h-5 w-40" />
@@ -86,35 +86,41 @@ function DashboardSkeleton({ name }: { name: string }) {
               <Skeleton className="h-5 w-36" />
               <Skeleton className="mt-4 h-44 w-full" />
             </div>
-            <div className={`${card} h-64 md:col-span-12 lg:col-span-6 xl:col-span-4`}>
-              <Skeleton className="h-5 w-40" />
-              <Skeleton className="mt-4 h-44 w-full" />
-            </div>
-            <div className={`${card} h-64 md:col-span-12 lg:col-span-6 xl:col-span-5`}>
-              <Skeleton className="h-5 w-36" />
-              <Skeleton className="mt-4 h-44 w-full" />
-            </div>
-            <div className={`${card} h-64 md:col-span-12 xl:col-span-3`}>
-              <Skeleton className="h-5 w-24" />
-              <Skeleton className="mt-4 h-44 w-full" />
-            </div>
-            <div className={`${card} h-36 md:col-span-12`}>
-              <Skeleton className="h-5 w-36" />
-              <Skeleton className="mt-4 h-20 w-full" />
-            </div>
-            <div className={`${card} h-64 md:col-span-12 xl:col-span-7`}>
-              <Skeleton className="h-5 w-40" />
-              <Skeleton className="mt-4 h-44 w-full" />
-            </div>
-            <div className={`${card} h-64 md:col-span-12 xl:col-span-5`}>
-              <Skeleton className="h-5 w-36" />
-              <Skeleton className="mt-4 h-44 w-full" />
-            </div>
-            <div className={`${card} h-28 md:col-span-12`}>
-              <Skeleton className="h-5 w-48" />
-              <Skeleton className="mt-4 h-10 w-full" />
-            </div>
           </div>
+        </div>
+      </div>
+      <div className="min-w-0 space-y-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className={`${card} h-64`}>
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="mt-4 h-44 w-full" />
+          </div>
+          <div className={`${card} h-64`}>
+            <Skeleton className="h-5 w-36" />
+            <Skeleton className="mt-4 h-44 w-full" />
+          </div>
+          <div className={`${card} h-64`}>
+            <Skeleton className="h-5 w-24" />
+            <Skeleton className="mt-4 h-44 w-full" />
+          </div>
+        </div>
+        <div className={`${card} h-36`}>
+          <Skeleton className="h-5 w-36" />
+          <Skeleton className="mt-4 h-20 w-full" />
+        </div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
+          <div className={`${card} h-64 md:col-span-12 xl:col-span-7`}>
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="mt-4 h-44 w-full" />
+          </div>
+          <div className={`${card} h-64 md:col-span-12 xl:col-span-5`}>
+            <Skeleton className="h-5 w-36" />
+            <Skeleton className="mt-4 h-44 w-full" />
+          </div>
+        </div>
+        <div className={`${card} h-28`}>
+          <Skeleton className="h-5 w-48" />
+          <Skeleton className="mt-4 h-10 w-full" />
         </div>
       </div>
       <p className="sr-only">Loading the dashboard for {name}…</p>
@@ -324,7 +330,8 @@ export function AdminDashboard() {
       ]
 
   return (
-    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_288px] xl:items-start">
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-4 xl:relative xl:grid-cols-[minmax(0,1fr)_288px]">
       <div className="min-w-0 space-y-4 xl:col-start-1 xl:row-start-1">
         <WelcomeBanner
           dashboard={dashboard}
@@ -391,7 +398,7 @@ export function AdminDashboard() {
 
       <aside
         aria-label="Dashboard shortcuts and activity"
-        className="flex min-w-0 flex-col gap-4 xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:self-start"
+        className="flex min-w-0 flex-col gap-4 xl:absolute xl:inset-y-0 xl:right-0 xl:w-[288px]"
       >
         <QuickActions />
         <RecentActivityPanel
@@ -402,11 +409,7 @@ export function AdminDashboard() {
         />
       </aside>
 
-      <div className="min-w-0 space-y-4 xl:col-start-1 xl:row-start-2">
-        {dashboard.setupProgress && (
-          <SetupChecklist setup={dashboard.setupProgress} tenantSlug={user?.tenantSlug} />
-        )}
-
+      <div className="min-w-0 xl:col-start-1 xl:row-start-2">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
           <div className="h-full min-w-0 md:col-span-12 xl:col-span-7">
             <EmployeeTrendChart points={dashboard.employeeTrend} />
@@ -415,118 +418,123 @@ export function AdminDashboard() {
           <div className="h-full min-w-0 md:col-span-12 xl:col-span-5">
             <EmployeeStatusDonut employees={employees} onLeaveToday={onLeaveToday} />
           </div>
+        </div>
+      </div>
+      </div>
 
-          <div className="h-full min-w-0 md:col-span-12 lg:col-span-6 xl:col-span-4">
+      <div className="min-w-0 space-y-4">
+        {dashboard.setupProgress && (
+          <SetupChecklist setup={dashboard.setupProgress} tenantSlug={user?.tenantSlug} />
+        )}
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="h-full min-w-0">
             <DepartmentOverview
               items={dashboard.departmentOverview}
               canViewDetails={canViewDepartments}
             />
           </div>
 
-          <div className="h-full min-w-0 md:col-span-12 lg:col-span-6 xl:col-span-5">
+          <div className="h-full min-w-0">
             <UpcomingLeaves items={dashboard.upcomingLeaves} viewAllTo={leaveManagementTo} />
           </div>
 
-          <div className="h-full min-w-0 md:col-span-12 xl:col-span-3">
+          <div className="h-full min-w-0">
             <HrAlertsPanel alerts={alerts} />
           </div>
-
-          {dashboard.attendanceToday && (
-            <div className="min-w-0 md:col-span-12">
-              <Card className="flex h-full min-w-0 flex-col">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
-                      <CalendarCheck className="h-4 w-4" aria-hidden="true" />
-                    </span>
-                    <h2 className="text-base font-semibold text-text-primary">Attendance today</h2>
-                  </div>
-                  <span className="text-sm text-text-secondary">
-                    {formatLeaveDate(dashboard.attendanceToday.date)}
-                  </span>
-                </div>
-                <div className="mt-3">
-                  <AttendanceBreakdown counts={dashboard.attendanceToday} />
-                </div>
-              </Card>
-            </div>
-          )}
-
-          {(dashboard.attendanceTrend || dashboard.leaveByType) && (
-            <>
-              {dashboard.attendanceTrend && (
-                <div className="h-full min-w-0 md:col-span-12 xl:col-span-7">
-                  <AttendanceTrendChart points={dashboard.attendanceTrend} />
-                </div>
-              )}
-              {dashboard.leaveByType && (
-                <div className="h-full min-w-0 md:col-span-12 xl:col-span-5">
-                  <LeaveByTypeChart items={dashboard.leaveByType} />
-                </div>
-              )}
-            </>
-          )}
-
-          {(dashboard.leave || dashboard.pendingRegularizations !== null) && (
-            <div className="flex min-w-0 flex-wrap gap-4 md:col-span-12">
-              {dashboard.leave && canApproveLeave && (
-                <Link
-                  to="/dashboard/leave/approvals"
-                  className="text-sm font-medium text-brand-blue hover:underline"
-                >
-                  Review leave approvals
-                </Link>
-              )}
-              {dashboard.pendingRegularizations !== null && canReviewRegularizations && (
-                <Link
-                  to="/dashboard/attendance/regularization/review"
-                  className="text-sm font-medium text-brand-blue hover:underline"
-                >
-                  Review regularizations
-                </Link>
-              )}
-            </div>
-          )}
-
-          {dashboard.upcomingHolidays && (
-            <div className="min-w-0 md:col-span-12">
-              <Card className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-600">
-                    <CalendarDays className="h-4 w-4" aria-hidden="true" />
-                  </span>
-                  <h2 className="text-base font-semibold text-text-primary">
-                    Upcoming Holidays · Next 30 Days
-                  </h2>
-                </div>
-                <div className="mt-3">
-                  {dashboard.upcomingHolidays.length === 0 ? (
-                    <EmptyState title="No holidays scheduled in the next 30 days." />
-                  ) : (
-                    <ul className="divide-y divide-border-subtle">
-                      {dashboard.upcomingHolidays.map((holiday) => (
-                        <li
-                          key={`${holiday.holidayDate}-${holiday.holidayName}`}
-                          className="flex flex-wrap items-center justify-between gap-2 py-2"
-                        >
-                          <span className="text-sm font-medium text-text-primary">
-                            {holiday.holidayName}
-                          </span>
-                          <span className="text-sm text-text-secondary">
-                            {formatLeaveDate(holiday.holidayDate)}
-                            {holiday.applicableWorkLocationName
-                              ? ` · ${holiday.applicableWorkLocationName}`
-                              : ''}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </Card>
-            </div>
-          )}
         </div>
+
+        {dashboard.attendanceToday && (
+          <Card className="flex h-full w-full min-w-0 flex-col">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                  <CalendarCheck className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <h2 className="text-base font-semibold text-text-primary">Attendance today</h2>
+              </div>
+              <span className="text-sm text-text-secondary">
+                {formatLeaveDate(dashboard.attendanceToday.date)}
+              </span>
+            </div>
+            <div className="mt-3 w-full min-w-0">
+              <AttendanceBreakdown counts={dashboard.attendanceToday} />
+            </div>
+          </Card>
+        )}
+
+        {(dashboard.attendanceTrend || dashboard.leaveByType) && (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
+            {dashboard.attendanceTrend && (
+              <div className="h-full min-w-0 md:col-span-12 xl:col-span-7">
+                <AttendanceTrendChart points={dashboard.attendanceTrend} />
+              </div>
+            )}
+            {dashboard.leaveByType && (
+              <div className="h-full min-w-0 md:col-span-12 xl:col-span-5">
+                <LeaveByTypeChart items={dashboard.leaveByType} />
+              </div>
+            )}
+          </div>
+        )}
+
+        {(dashboard.leave || dashboard.pendingRegularizations !== null) && (
+          <div className="flex min-w-0 flex-wrap gap-4">
+            {dashboard.leave && canApproveLeave && (
+              <Link
+                to="/dashboard/leave/approvals"
+                className="text-sm font-medium text-brand-blue hover:underline"
+              >
+                Review leave approvals
+              </Link>
+            )}
+            {dashboard.pendingRegularizations !== null && canReviewRegularizations && (
+              <Link
+                to="/dashboard/attendance/regularization/review"
+                className="text-sm font-medium text-brand-blue hover:underline"
+              >
+                Review regularizations
+              </Link>
+            )}
+          </div>
+        )}
+
+        {dashboard.upcomingHolidays && (
+          <Card className="w-full min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-600">
+                <CalendarDays className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <h2 className="text-base font-semibold text-text-primary">
+                Upcoming Holidays · Next 30 Days
+              </h2>
+            </div>
+            <div className="mt-3">
+              {dashboard.upcomingHolidays.length === 0 ? (
+                <EmptyState title="No holidays scheduled in the next 30 days." />
+              ) : (
+                <ul className="divide-y divide-border-subtle">
+                  {dashboard.upcomingHolidays.map((holiday) => (
+                    <li
+                      key={`${holiday.holidayDate}-${holiday.holidayName}`}
+                      className="flex flex-wrap items-center justify-between gap-2 py-2"
+                    >
+                      <span className="text-sm font-medium text-text-primary">
+                        {holiday.holidayName}
+                      </span>
+                      <span className="text-sm text-text-secondary">
+                        {formatLeaveDate(holiday.holidayDate)}
+                        {holiday.applicableWorkLocationName
+                          ? ` · ${holiday.applicableWorkLocationName}`
+                          : ''}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </Card>
+        )}
       </div>
     </div>
   )

@@ -630,28 +630,36 @@ Dashboard content must be based on actual backend data and authenticated user pe
 
 ### Main Column + Right Rail Dashboard Layout
 
-- Desktop (`xl`, >=1280px): independent two-column layout with a `minmax(0, 1fr)`
-  main column and a 288px right rail. Columns are top-aligned (`items-start`) with
-  even 16px gaps, so the rail never stretches the main column.
+- Desktop (`xl`, >=1280px): the top section is a two-column layout with a
+  `minmax(0, 1fr)` main column and a 288px right rail. The rail is bounded to the
+  top section (Welcome, KPI rows, operational strip and the Employee Trend +
+  Employee Status chart row). It never crosses into the lower dashboard rows.
 - Left main column, from top to bottom:
   1. Compact Welcome banner sized to its content (`h-auto`, no `h-full` or row
      stretch). Target height about 90-120px on desktop.
   2. Five primary KPI cards directly below the Welcome banner in one row
      (`grid-cols-1 sm:grid-cols-2 lg:grid-cols-5`), inside the main column.
   3. Secondary HR operational metric strip.
-  4. Optional setup checklist, then analytics widgets in an internal 12-column
-     grid: Employee Trend 7 + Employee Status 5; Department Overview 4 + Upcoming
-     Leaves 5 + HR Alerts 3; Attendance Today 12; Attendance Trend 7 + Leave by
-     Type 5; review links 12; Upcoming Holidays 12.
+  4. Employee Trend 7 + Employee Status 5 in a 12-column grid (the top chart
+     row).
 - Right rail: Quick Actions at top, Recent Activity directly below it. The rail
   starts at the same top edge as the Welcome banner and does not force the
-  Welcome banner or the KPI row down.
-- Cards in the same internal row share a row height; chart containers shrink
-  without page-level horizontal overflow.
+  Welcome banner or the KPI row down. Recent Activity fills the remaining rail
+  height and scrolls its list internally when items exceed it, so its bottom
+  aligns with the bottom of the Employee Trend + Employee Status row.
+- Lower dashboard section (full width, no persistent right column or gutter):
+  1. Optional setup checklist.
+  2. Full-width 3-column row (`grid-cols-1 md:grid-cols-3`): Department
+     Overview, Upcoming Leaves, HR Alerts.
+  3. Attendance today (full width). Its eight status boxes stretch evenly across
+     the card (`grid-cols-2 sm:grid-cols-4 xl:grid-cols-8`, `w-full` items).
+  4. Attendance Trend 7 + Leave by Type 5 in a full-width 12-column grid.
+  5. Review links and Upcoming Holidays (full width).
+- Cards in the same row share a row height; chart containers shrink without
+  page-level horizontal overflow.
 - Below `xl`: single column. The rail stacks after the Welcome banner, primary
-  KPI cards and operational strip, before the charts. At `lg` the secondary
-  widget row pairs Department Overview with Upcoming Leaves; other widgets stack.
-  At mobile all widgets stack in one column.
+  KPI cards and operational strip, before the chart row; all lower sections
+  stack in one column.
 - At 390px there must be no page-level horizontal overflow.
 - Quick Actions and Recent Activity appear once each; do not repeat them as
   full-width blocks at the bottom of the page.

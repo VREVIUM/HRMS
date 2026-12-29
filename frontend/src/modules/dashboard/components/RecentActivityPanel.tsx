@@ -77,7 +77,7 @@ export function RecentActivityPanel({
   const visible = activities?.slice(0, 8) ?? []
 
   return (
-    <Card className="flex min-w-0 flex-col">
+    <Card className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-50 text-sky-600">
@@ -95,7 +95,7 @@ export function RecentActivityPanel({
         )}
       </div>
 
-      <div className="mt-3 flex-1">
+      <div className="mt-3 min-h-0 flex-1 overflow-y-auto xl:pr-1">
         {!activities ? (
           <EmptyState title="Recent activity is not available for your role." />
         ) : visible.length === 0 ? (

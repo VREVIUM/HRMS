@@ -30,12 +30,12 @@ export function AttendanceBreakdown({ counts }: { counts: AttendanceCounts }) {
   const total = marked + counts.notMarked
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
+    <div className="w-full min-w-0 space-y-4">
+      <div className="grid w-full grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
         {ITEMS.map((item) => (
           <div
             key={item.key}
-            className="rounded-lg border border-border-subtle bg-surface-bg/40 p-3"
+            className="w-full min-w-0 rounded-lg border border-border-subtle bg-surface-bg/40 p-3"
           >
             <Badge tone={item.tone}>{item.label}</Badge>
             <p className="mt-1.5 text-[18px] font-semibold leading-tight text-text-primary">

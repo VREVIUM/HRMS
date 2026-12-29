@@ -489,13 +489,15 @@ describe('AdminDashboard', () => {
     expect(screen.getByText('HR alerts are not available for your role.')).toBeInTheDocument()
   })
 
-  it('renders the main column, right rail and internal widget grid', async () => {
+  it('renders the main column, right rail and full-width lower widget grid', async () => {
     vi.mocked(api.get).mockResolvedValue({ data: fullDashboard } as AxiosResponse)
     const { container } = renderPage()
 
     await screen.findByText('Total employees')
-    const root = container.firstElementChild as HTMLElement
-    expect(root.className).toContain('xl:grid-cols-[minmax(0,1fr)_288px]')
+    expect(
+      container.querySelector('[class*="xl:grid-cols-[minmax(0,1fr)_288px]"]')
+    ).not.toBeNull()
+    expect(container.querySelector('.md\\:grid-cols-3')).not.toBeNull()
     expect(container.querySelector('.md\\:grid-cols-12')).not.toBeNull()
 
     const welcome = screen.getByRole('region', { name: /Good (morning|afternoon|evening), Hana Hr!/ })
@@ -507,7 +509,30 @@ describe('AdminDashboard', () => {
     })
     expect(within(rail).getByRole('heading', { name: 'Quick Actions' })).toBeInTheDocument()
     expect(within(rail).getByRole('heading', { name: 'Recent Activity' })).toBeInTheDocument()
-    expect(rail.className).toContain('xl:self-start')
+    // The rail is bounded to the top section (Welcome/KPIs/operational strip plus
+    // the Employee Trend + Employee Status row) and scrolls its activity list.
+    expect(rail.className).toContain('xl:absolute')
+    expect(rail.className).toContain('xl:inset-y-0')
+    expect(rail.className).toContain('xl:w-[288px]')
+    const activityCard = within(rail)
+      .getByRole('heading', { name: 'Recent Activity' })
+      .closest('.rounded-xl') as HTMLElement
+    expect(activityCard.className).toContain('min-h-0')
+    expect(activityCard.className).toContain('flex-1')
+
+    // Department Overview, Upcoming Leaves and HR Alerts share one full-width 3-col row.
+    const departments = screen
+      .getByRole('heading', { name: 'Department Overview' })
+      .closest('.rounded-xl') as HTMLElement
+    const leaves = screen
+      .getByRole('heading', { name: 'Upcoming Leaves' })
+      .closest('.rounded-xl') as HTMLElement
+    const alertsCard = screen
+      .getByRole('heading', { name: 'HR Alerts' })
+      .closest('.rounded-xl') as HTMLElement
+    expect(departments.parentElement?.parentElement?.className).toContain('md:grid-cols-3')
+    expect(leaves.parentElement?.parentElement).toBe(departments.parentElement?.parentElement)
+    expect(alertsCard.parentElement?.parentElement).toBe(departments.parentElement?.parentElement)
 
     expect(screen.getByRole('region', { name: 'HR operational metrics' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Pending overtime/ })).toHaveAttribute(

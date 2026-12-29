@@ -1064,7 +1064,7 @@ frontend/
 - TypeScript strict mode.
 - Reusable UI components.
 - Compact enterprise density through the shared Tailwind scale and tokens in `docs/DESIGN_SYSTEM.md` (recalibrated so 100% browser zoom matches the prior compact pass at ~90% browser zoom; collapsed sidebar shows a centered, non-wrapping `DD-MM-YYYY` / `hh:mm AM/PM` clock).
-- Tenant Admin / HR Manager dashboard uses a top-aligned main column plus 288px right rail from `xl` (see `docs/DESIGN_SYSTEM.md` §6.1), with a content-height Welcome banner, five KPI cards directly below it, an internal 12-column widget grid, and backend-driven data only.
+- Tenant Admin / HR Manager dashboard uses a top section with a main column plus a 288px right rail from `xl` (see `docs/DESIGN_SYSTEM.md` §6.1), with a content-height Welcome banner, five KPI cards directly below it, a bounded right rail that ends at the Employee Trend + Employee Status row, a full-width lower widget grid, and backend-driven data only.
 - Responsive layouts.
 - Centralized API client.
 - Centralized error handling.
