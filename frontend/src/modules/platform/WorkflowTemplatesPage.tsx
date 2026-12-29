@@ -19,10 +19,7 @@ import {
 } from './api'
 import { useTableState } from './useTableState'
 
-const ENTITY_TYPES = [
-  { value: 'LEAVE_REQUEST', label: 'Leave request' },
-  { value: 'ATTENDANCE_REGULARIZATION', label: 'Attendance regularization' },
-]
+const ENTITY_TYPES = [{ value: 'LEAVE_REQUEST', label: 'Leave request' }]
 
 const APPROVER_TYPES = 'MANAGER, SKIP_LEVEL, HR, DESIGNATION, USER_GROUP'
 
@@ -276,7 +273,8 @@ export function WorkflowTemplatesPage() {
   })
 
   const filtered = (templatesQuery.data ?? []).filter(
-    (template) => !entityType || template.entityType === entityType,
+    (template) =>
+      template.entityType === 'LEAVE_REQUEST' && (!entityType || template.entityType === entityType),
   )
   const table = useTableState(filtered, {
     searchText: (row) => `${row.templateCode} ${row.name} ${row.description ?? ''}`,
@@ -311,11 +309,7 @@ export function WorkflowTemplatesPage() {
       key: 'entityType',
       header: 'Applies to',
       sortable: true,
-      render: (row) => (
-        <span className="text-text-secondary">
-          {row.entityType === 'LEAVE_REQUEST' ? 'Leave request' : 'Attendance regularization'}
-        </span>
-      ),
+      render: () => <span className="text-text-secondary">Leave request</span>,
     },
     {
       key: 'version',
@@ -364,7 +358,7 @@ export function WorkflowTemplatesPage() {
     <div className="space-y-4">
       <PageHeader
         title="Workflow Templates"
-        description="Multi-step approval chains for leave requests and attendance regularization."
+        description="Multi-step approval chains for leave requests."
         actions={
           <Button onClick={() => setEditing('new')}>
             <Plus className="h-4 w-4" aria-hidden="true" />

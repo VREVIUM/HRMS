@@ -1,5 +1,6 @@
 package com.vrevium.hris.platform;
 
+import com.vrevium.hris.support.PlatformAuthTestHelper;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import com.vrevium.hris.auth.dto.LoginResponse;
@@ -68,8 +69,8 @@ class TenantSuspendIT extends AbstractPostgresIT {
         assertThat(getMe(tokenA).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(getMe(tokenB).getStatusCode()).isEqualTo(HttpStatus.OK);
 
-        String platformToken = login("platform.admin@vrevium.local", platformAdminPassword)
-                .getBody().accessToken();
+        String platformToken = PlatformAuthTestHelper.platformAdminToken(
+                restTemplate, platformAdminPassword);
         assertThat(updateTenantStatus(tenantA.tenantId(), "SUSPENDED", platformToken).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
 
@@ -89,6 +90,49 @@ class TenantSuspendIT extends AbstractPostgresIT {
         String freshTokenA = login(tenantA.email(), PASSWORD).getBody().accessToken();
         assertThat(sessionEpochClaim(freshTokenA)).isEqualTo(2L);
         assertThat(getMe(freshTokenA).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void statusChangeRequiresReasonAndSameStatusIsIdempotent() {
+        Registered tenant = register("status-idem");
+        String platformToken = PlatformAuthTestHelper.platformAdminToken(
+                restTemplate, platformAdminPassword);
+
+        HttpHeaders stepUpHeaders = headers(platformToken);
+        stepUpHeaders.set("X-Step-Up-Token",
+                PlatformAuthTestHelper.stepUpToken(restTemplate, platformAdminPassword));
+        ResponseEntity<Map<String, Object>> missingReason = restTemplate.exchange(
+                "/api/v1/platform/tenants/" + tenant.tenantId() + "/status",
+                HttpMethod.PATCH,
+                new HttpEntity<>(Map.of("status", "SUSPENDED"), stepUpHeaders),
+                new ParameterizedTypeReference<>() {
+                });
+        assertThat(missingReason.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+
+        assertThat(updateTenantStatus(tenant.tenantId(), "SUSPENDED", platformToken).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(updateTenantStatus(tenant.tenantId(), "SUSPENDED", platformToken).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        ResponseEntity<List<Map<String, Object>>> history = restTemplate.exchange(
+                "/api/v1/platform/tenants/" + tenant.tenantId() + "/status-history",
+                HttpMethod.GET,
+                new HttpEntity<>(headers(platformToken)),
+                new ParameterizedTypeReference<>() {
+                });
+        assertThat(history.getStatusCode()).isEqualTo(HttpStatus.OK);
+        // Registration writes the first row; the repeated suspend adds none.
+        assertThat(history.getBody()).hasSize(2);
+        assertThat(history.getBody().get(1)).containsEntry("changedReason", "Lifecycle test reason");
+
+        ResponseEntity<Map<String, Object>> audit = restTemplate.exchange(
+                "/api/v1/platform/audit/events?action=TENANT_SUSPENDED&size=50",
+                HttpMethod.GET,
+                new HttpEntity<>(headers(platformToken)),
+                new ParameterizedTypeReference<>() {
+                });
+        assertThat(audit.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(audit.getBody().toString()).contains(tenant.tenantId().toString());
     }
 
     private long sessionEpochClaim(String token) {
@@ -151,10 +195,14 @@ class TenantSuspendIT extends AbstractPostgresIT {
 
     private ResponseEntity<Map<String, Object>> updateTenantStatus(
             UUID tenantId, String status, String accessToken) {
+        HttpHeaders requestHeaders = headers(accessToken);
+        requestHeaders.set("X-Step-Up-Token",
+                PlatformAuthTestHelper.stepUpToken(restTemplate, platformAdminPassword));
         return restTemplate.exchange(
                 "/api/v1/platform/tenants/" + tenantId + "/status",
                 HttpMethod.PATCH,
-                new HttpEntity<>(Map.of("status", status), headers(accessToken)),
+                new HttpEntity<>(Map.of("status", status,
+                        "reason", "Lifecycle test reason"), requestHeaders),
                 new ParameterizedTypeReference<>() {
                 });
     }

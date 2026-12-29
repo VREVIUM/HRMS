@@ -115,19 +115,18 @@ public class EncryptionService {
     private static byte[] decodeMasterKey(String base64) {
         if (base64 == null || base64.isBlank()) {
             throw new IllegalStateException(
-                    "app.encryption.master-key is required; set APP_ENCRYPTION_MASTER_KEY "
-                            + "to a base64-encoded 32-byte value");
+                    "APP_ENCRYPTION_MASTER_KEY is required; set it to a base64-encoded 32-byte value");
         }
         byte[] decoded;
         try {
             decoded = Base64.getDecoder().decode(base64.trim());
         } catch (IllegalArgumentException exception) {
             throw new IllegalStateException(
-                    "app.encryption.master-key is not valid base64", exception);
+                    "APP_ENCRYPTION_MASTER_KEY is not valid base64", exception);
         }
         if (decoded.length != 32) {
             throw new IllegalStateException(
-                    "app.encryption.master-key must decode to exactly 32 bytes");
+                    "APP_ENCRYPTION_MASTER_KEY must decode to exactly 32 bytes");
         }
         return decoded;
     }

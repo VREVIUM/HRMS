@@ -45,8 +45,19 @@ const tenant = {
   slug: 'acme',
   displayName: 'Acme Pvt Ltd',
   businessEmail: 'hello@acme.example',
-  status: 2,
+  status: 1,
   createdAt: '2026-11-01T00:00:00Z',
+}
+
+function mockTenantsList() {
+  vi.mocked(api.get).mockImplementation((url: string) => {
+    if (url === '/platform/tenants') {
+      return Promise.resolve({
+        data: { content: [tenant], page: 0, size: 10, totalElements: 1, totalPages: 1 },
+      } as AxiosResponse)
+    }
+    return Promise.reject(new Error(`unexpected GET ${url}`))
+  })
 }
 
 function renderPage() {
@@ -103,39 +114,95 @@ describe('PlatformTenantsPage status history', () => {
     expect(screen.getByText('Non-payment')).toBeInTheDocument()
   })
 
-  it('offers tenant export and offboarding actions', async () => {
-    vi.mocked(api.get).mockImplementation((url: string) => {
-      if (url === '/platform/tenants') {
-        return Promise.resolve({
-          data: { content: [tenant], page: 0, size: 10, totalElements: 1, totalPages: 1 },
-        } as AxiosResponse)
+  it('has no employee-data export action and confirms offboarding with reason, typed name and step-up', async () => {
+    mockTenantsList()
+    vi.mocked(api.post).mockImplementation((url: string) => {
+      if (url === '/auth/step-up') {
+        return Promise.resolve({ data: { stepUpToken: 'step-up-token' } } as AxiosResponse)
       }
-      if (url === '/platform/tenants/tenant-1/export') {
-        return Promise.resolve({ data: new Blob(['{}']) } as AxiosResponse)
-      }
-      return Promise.reject(new Error(`unexpected GET ${url}`))
-    })
-    vi.mocked(api.post).mockResolvedValue({ data: {} } as AxiosResponse)
-    Object.assign(URL, {
-      createObjectURL: vi.fn().mockReturnValue('blob:tenant'),
-      revokeObjectURL: vi.fn(),
+      return Promise.resolve({ data: {} } as AxiosResponse)
     })
     const actor = userEvent.setup()
     renderPage()
 
     expect(await screen.findByText('Acme Pvt Ltd')).toBeInTheDocument()
-    await actor.click(screen.getByRole('button', { name: 'Export' }))
-    await waitFor(() => {
-      expect(api.get).toHaveBeenCalledWith('/platform/tenants/tenant-1/export', {
-        responseType: 'blob',
-      })
-    })
+    expect(screen.queryByRole('button', { name: /export/i })).not.toBeInTheDocument()
+
     await actor.click(screen.getByRole('button', { name: 'Offboard' }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    await actor.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(api.post).not.toHaveBeenCalled()
+
+    await actor.click(screen.getByRole('button', { name: 'Offboard' }))
+    await actor.click(screen.getByRole('button', { name: 'Confirm offboarding' }))
+    expect(
+      await screen.findByText(/Enter a reason/i)
+    ).toBeInTheDocument()
+    expect(api.post).not.toHaveBeenCalled()
+
+    await actor.type(screen.getByLabelText(/^Reason/), 'Contract ended')
+    await actor.clear(screen.getByLabelText(/Grace days/))
+    await actor.type(screen.getByLabelText(/Grace days/), '45')
+    await actor.type(screen.getByLabelText(/Type Acme Pvt Ltd to confirm/i), 'Acme Pvt Ltd')
+    await actor.type(screen.getByLabelText(/step-up/i), '123456')
+    await actor.click(screen.getByRole('button', { name: 'Confirm offboarding' }))
+
     await waitFor(() => {
-      expect(api.post).toHaveBeenCalledWith('/platform/tenants/tenant-1/offboard', {
-        reason: 'Offboarding requested by platform administrator',
-        graceDays: 30,
-      })
+      expect(api.post).toHaveBeenCalledWith('/auth/step-up', { code: '123456' })
+      expect(api.post).toHaveBeenCalledWith(
+        '/platform/tenants/tenant-1/offboard',
+        {
+          reason: 'Contract ended',
+          graceDays: 45,
+        },
+        { headers: { 'X-Step-Up-Token': 'step-up-token' } },
+      )
+    })
+  })
+
+  it('requires a reason, typed tenant name and step-up before suspending', async () => {
+    mockTenantsList()
+    vi.mocked(api.post).mockResolvedValue({
+      data: { stepUpToken: 'step-up-token' },
+    } as AxiosResponse)
+    vi.mocked(api.patch).mockResolvedValue({ data: {} } as AxiosResponse)
+    const actor = userEvent.setup()
+    renderPage()
+
+    expect(await screen.findByText('Acme Pvt Ltd')).toBeInTheDocument()
+    await actor.click(screen.getByRole('button', { name: 'Suspend' }))
+
+    await actor.type(screen.getByLabelText(/Type Acme Pvt Ltd to confirm/i), 'wrong name')
+    await actor.click(screen.getByRole('button', { name: 'Confirm suspend' }))
+    expect(await screen.findByText(/Enter a reason/i)).toBeInTheDocument()
+    expect(api.patch).not.toHaveBeenCalled()
+
+    await actor.type(screen.getByLabelText(/^Reason/), 'Non-payment')
+    await actor.click(screen.getByRole('button', { name: 'Confirm suspend' }))
+    expect(
+      await screen.findByText(/Type "Acme Pvt Ltd" exactly/i)
+    ).toBeInTheDocument()
+    expect(api.patch).not.toHaveBeenCalled()
+
+    await actor.clear(screen.getByLabelText(/Type Acme Pvt Ltd to confirm/i))
+    await actor.type(screen.getByLabelText(/Type Acme Pvt Ltd to confirm/i), 'Acme Pvt Ltd')
+    await actor.click(screen.getByRole('button', { name: 'Confirm suspend' }))
+    expect(await screen.findByText(/fresh authenticator or recovery code/i)).toBeInTheDocument()
+    expect(api.patch).not.toHaveBeenCalled()
+
+    await actor.type(screen.getByLabelText(/step-up/i), '654321')
+    await actor.click(screen.getByRole('button', { name: 'Confirm suspend' }))
+
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith('/auth/step-up', { code: '654321' })
+      expect(api.patch).toHaveBeenCalledWith(
+        '/platform/tenants/tenant-1/status',
+        {
+          status: 'SUSPENDED',
+          reason: 'Non-payment',
+        },
+        { headers: { 'X-Step-Up-Token': 'step-up-token' } },
+      )
     })
   })
 

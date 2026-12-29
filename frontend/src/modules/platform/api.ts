@@ -118,12 +118,79 @@ export interface TenantSubscription {
   usage: UsageMeter[]
 }
 
+export interface SubscriptionStatus {
+  locked: boolean
+  status: 'TRIAL' | 'ACTIVE' | 'PAST_DUE' | 'CANCELLED' | 'NONE'
+  subscriptionId: string | null
+  planCode: string | null
+  planName: string | null
+  currentPeriodStart: string | null
+  currentPeriodEnd: string | null
+  trialEndsAt: string | null
+  trialDaysRemaining: number
+  trialExpired: boolean
+}
+
+export interface TenantAnnouncement {
+  announcementId: string
+  title: string
+  body: string
+  targetPlanCode: string | null
+  targetStatus: number | null
+  scheduledAt: string | null
+  status: string
+  sentAt: string | null
+  createdAt: string
+  deliveries?: Array<{
+    deliveryId: string
+    tenantId: string
+    status: string
+    errorMessage: string | null
+    deliveredAt?: string | null
+  }>
+  personalDataWarning: string
+}
+
+export async function fetchTenantAnnouncements(): Promise<TenantAnnouncement[]> {
+  const response = await api.get<TenantAnnouncement[]>('/tenant/announcements')
+  return response.data
+}
+
+export interface SubscriptionRequest {
+  requestId: string
+  tenantId: string
+  tenantName: string | null
+  tenantSlug: string | null
+  planCode: string | null
+  planName: string | null
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
+  note: string | null
+  decisionNote: string | null
+  decidedBy: string | null
+  decidedAt: string | null
+  subscriptionId: string | null
+  requestedBy: string
+  createdAt: string
+}
+
 export interface PageResponse<T> {
   content: T[]
   page: number
   size: number
   totalElements: number
   totalPages: number
+}
+
+export interface BroadcastCapability {
+  master: string
+  label: string
+  supported: boolean
+  reason: string | null
+}
+
+export async function fetchBroadcastCapabilities(): Promise<BroadcastCapability[]> {
+  const response = await api.get<BroadcastCapability[]>('/platform/masters/broadcast-capabilities')
+  return response.data
 }
 
 export interface NotificationTemplate {
@@ -152,7 +219,7 @@ export interface WorkflowTemplate {
   templateId: string
   templateCode: string
   name: string
-  entityType: 'LEAVE_REQUEST' | 'ATTENDANCE_REGULARIZATION'
+  entityType: 'LEAVE_REQUEST'
   version: number
   description: string | null
   defaultTemplate: boolean
@@ -248,6 +315,67 @@ export async function fetchTenantSubscription(): Promise<TenantSubscription> {
   return response.data
 }
 
+export async function fetchSubscriptionStatus(): Promise<SubscriptionStatus> {
+  const response = await api.get<SubscriptionStatus>('/tenant/subscription/status')
+  return response.data
+}
+
+export async function fetchTenantPlans(): Promise<SubscriptionPlan[]> {
+  const response = await api.get<SubscriptionPlan[]>('/tenant/subscription/plans')
+  return response.data
+}
+
+export async function fetchTenantPlanRequests(): Promise<SubscriptionRequest[]> {
+  const response = await api.get<SubscriptionRequest[]>('/tenant/subscription/requests')
+  return response.data
+}
+
+export async function createTenantPlanRequest(
+  planCode: string,
+  note?: string,
+): Promise<SubscriptionRequest> {
+  const response = await api.post<SubscriptionRequest>('/tenant/subscription/requests', {
+    planCode,
+    note: note?.trim() ? note.trim() : undefined,
+  })
+  return response.data
+}
+
+export async function fetchPlatformSubscriptionRequests(
+  status?: string,
+): Promise<SubscriptionRequest[]> {
+  const response = await api.get<SubscriptionRequest[]>('/platform/subscription-requests', {
+    params: status ? { status } : undefined,
+  })
+  return response.data
+}
+
+export async function approveSubscriptionRequest(
+  requestId: string,
+  note: string | undefined,
+  stepUpToken: string,
+): Promise<SubscriptionRequest> {
+  const response = await api.post<SubscriptionRequest>(
+    `/platform/subscription-requests/${requestId}/approve`,
+    { note: note?.trim() ? note.trim() : undefined },
+    { headers: { 'X-Step-Up-Token': stepUpToken } },
+  )
+  return response.data
+}
+
+export async function rejectSubscriptionRequest(
+  requestId: string,
+  note: string | undefined,
+  stepUpToken: string,
+): Promise<SubscriptionRequest> {
+  const response = await api.post<SubscriptionRequest>(
+    `/platform/subscription-requests/${requestId}/reject`,
+    { note: note?.trim() ? note.trim() : undefined },
+    { headers: { 'X-Step-Up-Token': stepUpToken } },
+  )
+  return response.data
+}
+
 export async function changeTenantPlan(
   tenantId: string,
   planCode: string,
@@ -265,17 +393,15 @@ export async function exportTenantData(): Promise<Blob> {
   return response.data
 }
 
-export async function exportPlatformTenantData(tenantId: string): Promise<Blob> {
-  const response = await api.get<Blob>(`/platform/tenants/${tenantId}/export`, {
-    responseType: 'blob',
-  })
-  return response.data
-}
-
 export async function offboardTenant(
   tenantId: string,
   reason: string,
-  graceDays = 30
+  graceDays = 30,
+  stepUpToken?: string
 ): Promise<void> {
-  await api.post(`/platform/tenants/${tenantId}/offboard`, { reason, graceDays })
+  await api.post(
+    `/platform/tenants/${tenantId}/offboard`,
+    { reason, graceDays },
+    stepUpToken ? { headers: { 'X-Step-Up-Token': stepUpToken } } : undefined
+  )
 }

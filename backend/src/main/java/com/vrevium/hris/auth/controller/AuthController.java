@@ -17,6 +17,8 @@ import com.vrevium.hris.auth.dto.OnboardingRequest;
 import com.vrevium.hris.auth.dto.RefreshResponse;
 import com.vrevium.hris.auth.dto.ResendVerificationRequest;
 import com.vrevium.hris.auth.dto.ResetPasswordRequest;
+import com.vrevium.hris.auth.dto.StepUpRequest;
+import com.vrevium.hris.auth.dto.StepUpResponse;
 import com.vrevium.hris.auth.dto.UnlockAccountRequest;
 import com.vrevium.hris.auth.dto.VerifyEmailRequest;
 import com.vrevium.hris.auth.exception.InvalidRefreshTokenException;
@@ -24,6 +26,7 @@ import com.vrevium.hris.auth.service.AuthService;
 import com.vrevium.hris.auth.service.MfaService;
 import com.vrevium.hris.config.JwtProperties;
 import com.vrevium.hris.security.AuthenticatedUser;
+import com.vrevium.hris.security.PlatformRoles;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Value;
@@ -39,6 +42,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -94,32 +98,59 @@ public class AuthController {
     }
 
     @PostMapping("/mfa/enroll")
-    @PreAuthorize("hasAuthority('MFA_MANAGE') or hasRole('PLATFORM_ADMIN')")
+    @PreAuthorize("hasAuthority('MFA_MANAGE') or " + PlatformRoles.HAS_ANY_PLATFORM_ROLE_OR_PENDING)
     public MfaEnrollResponse mfaEnroll(@AuthenticationPrincipal AuthenticatedUser principal) {
         return mfaService.enroll(principal);
     }
 
     @PostMapping("/mfa/verify")
-    @PreAuthorize("hasAuthority('MFA_MANAGE') or hasRole('PLATFORM_ADMIN')")
-    public MfaVerifyResponse mfaVerify(
+    @PreAuthorize("hasAuthority('MFA_MANAGE') or " + PlatformRoles.HAS_ANY_PLATFORM_ROLE_OR_PENDING)
+    public ResponseEntity<MfaVerifyResponse> mfaVerify(
             @Valid @RequestBody MfaVerifyRequest request,
-            @AuthenticationPrincipal AuthenticatedUser principal) {
-        return mfaService.verifyEnrollment(principal, request.code());
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            HttpServletRequest httpRequest) {
+        MfaVerifyResponse verified = mfaService.verifyEnrollment(principal, request.code());
+        if (principal.tenantId() == null) {
+            AuthService.LoginResult session = authService.completePlatformEnrollment(
+                    principal.userId(), httpRequest);
+            MfaVerifyResponse response = new MfaVerifyResponse(
+                    verified.enabled(),
+                    verified.recoveryCodes(),
+                    session.response().accessToken(),
+                    session.response().roles());
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.SET_COOKIE,
+                            refreshCookie(session.rawRefreshToken()).toString())
+                    .body(response);
+        }
+        return ResponseEntity.ok(verified);
     }
 
     @GetMapping("/mfa/status")
-    @PreAuthorize("hasAuthority('MFA_MANAGE') or hasRole('PLATFORM_ADMIN')")
+    @PreAuthorize("hasAuthority('MFA_MANAGE') or " + PlatformRoles.HAS_ANY_PLATFORM_ROLE_OR_PENDING)
     public MfaStatusResponse mfaStatus(@AuthenticationPrincipal AuthenticatedUser principal) {
         return mfaService.status(principal);
     }
 
     @PostMapping("/mfa/disable")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasAuthority('MFA_MANAGE') or hasRole('PLATFORM_ADMIN')")
+    @PreAuthorize("hasAuthority('MFA_MANAGE') or " + PlatformRoles.HAS_ANY_PLATFORM_ROLE)
     public void mfaDisable(
             @Valid @RequestBody MfaDisableRequest request,
-            @AuthenticationPrincipal AuthenticatedUser principal) {
-        mfaService.disable(principal, request.code());
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            @RequestHeader(value = "X-Step-Up-Token", required = false) String stepUpToken) {
+        mfaService.disable(principal, request.code(), stepUpToken);
+    }
+
+    @PostMapping("/step-up")
+    @PreAuthorize(PlatformRoles.HAS_ANY_PLATFORM_ROLE)
+    public StepUpResponse stepUp(
+            @Valid @RequestBody StepUpRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            HttpServletRequest httpRequest) {
+        String stepUpToken = mfaService.verifyStepUp(
+                principal, request.code(), request.password(), httpRequest.getRemoteAddr());
+        return new StepUpResponse(stepUpToken, 300);
     }
 
     @PostMapping("/mfa/admin-reset")

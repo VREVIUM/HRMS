@@ -45,8 +45,9 @@ and common incidents.
 
 ## Scheduled jobs
 
-Twelve tenant job types exist (constraint `ck_sys_job_runs_job_name`, latest
-updated by V127; V116–V126 add no job):
+Fourteen tenant job types exist (constraint `ck_sys_job_runs_job_name`, latest
+updated by V141; V116–V126 add no job; paid-period reminders reuse
+`SUBSCRIPTION_TRIAL_REMINDER`):
 
 | Job | Default cron (tenant-local) | Purpose |
 |-----|-----------------------------|---------|
@@ -61,7 +62,9 @@ updated by V127; V116–V126 add no job):
 | `NOTIFICATION_RETRY` | `0 */15 * * * *` | Retry due email/notification outbox deliveries |
 | `DOCUMENT_EXPIRY_ALERTS` | `0 0 7 * * *` | Notify employees and HR admins about expiring/expired document files |
 | `LEAVE_ESCALATION_SCAN` | `0 */30 * * * *` | Escalate overdue leave approval stages and auto-approve configured stages |
+| `OFFBOARDING_GRACE_EXPIRY` | `0 5 0 * * *` | Suspend tenants whose offboarding grace period has ended |
 | `REPORT_SCHEDULE_RUN` | `0 0 * * * *` | Render due scheduled reports and enqueue email delivery |
+| `SUBSCRIPTION_TRIAL_REMINDER` | `0 0 9 * * *` | Send 7/3/1-day trial reminders; skips locked tenants |
 
 Dispatch is disabled by default (`SCHEDULER_ENABLED=false`). Enable it only
 after a verified backup and restore drill. Each run writes a `sys_job_runs` row
@@ -130,15 +133,36 @@ and redacts the file row.
 
 ### Tenant offboarding (GAP-M2-04)
 
-Offboarding suspends the tenant immediately and schedules a close date with a
-grace period. The platform administrator can request a tenant data export and,
-after the grace period, archive the export as a `TENANT_EXPORT` file. The export
-includes employee document file contents as Base64 and marks metadata
-`complete=false`, `truncated=true` and `truncatedSections` whenever a section
-hits the 5,000-row cap or a stored file is missing, so a partial export is never
-silently presented as complete. Permanent purge is disabled by default and
+Offboarding schedules a close date with a grace period and keeps the tenant
+ACTIVE during that period, so the tenant administrator can self-export its own
+data with `POST /api/v1/tenant/export`. That self-export includes employee
+document file contents as Base64 and marks metadata `complete=false`,
+`truncated=true` and `truncatedSections` whenever a section hits the 5,000-row
+cap or a stored file is missing. The `OFFBOARDING_GRACE_EXPIRY` scheduled job
+suspends the tenant when the grace period ends. The platform administrator
+never receives employee, attendance, leave or document content: the platform
+export (`GET /api/v1/platform/tenants/{id}/export`) and the offboarding archive
+are metadata-only manifests with a schema version, row counts, ID-based
+checksums, non-personal file metadata and a reference to the latest
+tenant-owned self-export file. Permanent purge is disabled by default and
 returns `409 PURGE_DISABLED`; enabling `OFFBOARDING_PURGE_ENABLED=true` is an
 explicit operator and legal decision after verified backups.
+
+Existing archive files stored before this change with `owner_type =
+'TENANT_EXPORT'` may contain HR content. They are kept and are not reachable
+from any platform route; the owner must decide whether to delete or re-store
+them.
+
+### Platform global masters and tenant status
+
+- Global master create, update, deactivate and import actions are audited with
+  the master kind, entity id and changed fields (`PLATFORM_MASTER_*`).
+  Deactivation is refused with `409 MASTER_IN_USE` while tenant records still
+  reference the row. Import validates the whole file before any write. The
+  broadcast endpoint accepts `?dryRun=true` and writes nothing in that mode.
+- Tenant status changes require a reason (stored in status history and audit
+  metadata). Repeating the current status is a no-op. Offboarding keeps the
+  tenant active during the grace period.
 
 Run the job manually once before enabling the scheduler so the first large
 purge happens under observation:
@@ -173,14 +197,16 @@ Do not update terminal job-run rows; the database trigger rejects it.
 `database/backup.sh` writes a compressed custom-format database dump, verifies
 it with `pg_restore --list`, and archives `APP_STORAGE_ROOT` to
 `storage-<timestamp>.tar.gz` so employee document files are recoverable too.
-Both `PGPASSWORD` and an existing `APP_STORAGE_ROOT` are required.
+`DB_PASSWORD` (or an explicit `PGPASSWORD`) and an existing `APP_STORAGE_ROOT`
+are required. The script loads `database/.env` and root `.env` as fallback
+(precedence: process environment, then `database/.env`, then root `.env`), so
+it works from any subfolder. `PGPASSWORD` is derived from `DB_PASSWORD` and
+`PGUSER` from `DB_USERNAME`; do not store copies in `database/.env`.
 
 ```bash
 export PGHOST=db.internal
 export PGPORT=5432
 export PGDATABASE=vrevium_hris
-export PGUSER=vrevium_app
-export PGPASSWORD='<secret>'
 export BACKUP_DIR=/var/backups/vrevium
 export APP_STORAGE_ROOT=/var/lib/vrevium-hris/storage
 ./database/backup.sh
@@ -194,12 +220,11 @@ off host. The script does not encrypt, upload, or rotate files.
 `database/restore.sh` restores into a fresh database, runs a smoke query, and
 restores stored files into an empty `RESTORE_STORAGE_DIR` when the storage
 archive is supplied. Never point `RESTORE_STORAGE_DIR` at the live
-`APP_STORAGE_ROOT`.
+`APP_STORAGE_ROOT`. It uses the same env loading and derived `PGUSER` /
+`PGPASSWORD` rules as `backup.sh`.
 
 ```bash
 export PGHOST=db.internal
-export PGUSER=vrevium_app
-export PGPASSWORD='<secret>'
 export RESTORE_STORAGE_DIR=/var/restore/vrevium-storage
 ./database/restore.sh /var/backups/vrevium/backup-YYYYMMDD-HHMMSS.dump vrevium_hris_restore /var/backups/vrevium/storage-YYYYMMDD-HHMMSS.tar.gz
 ```
@@ -222,7 +247,7 @@ only after a drill passes.
 This transcript was produced locally against PostgreSQL 17.12 in Docker
 (`postgres:17`, host port `55432`). The application ran with its normal
 default profile, so Flyway applied the then-current 30 migrations before any
-data was written (the current head is V127; rerun this drill on the current
+data was written (the current head is V141; rerun this drill on the current
 schema before enabling the scheduler).
 
 | Step | Command / check | Result |
@@ -265,7 +290,7 @@ environment, not from this transcript alone:
    scratch database with the verification above.
 2. The restore included the production `flyway_schema_history` at the release's
    version, and the application booted against the restored copy.
-3. The operator has run each of the twelve job types manually for one pilot
+3. The operator has run each of the fourteen job types manually for one pilot
    tenant (`/dashboard/operations` or the curl above) and reviewed the
    `sys_job_runs` row plus the audit event.
 4. Attendance, leave and audit data look correct for that pilot tenant after
@@ -287,6 +312,7 @@ SCHEDULER_LEAVE_CARRY_FORWARD_CRON="0 45 2 1 1 *"      # optional override
 SCHEDULER_OVERTIME_CALCULATION_CRON="0 10 1 * * *"     # optional override
 SCHEDULER_MISSING_PUNCH_DETECTION_CRON="0 5 1 * * *"   # optional override
 # NOTIFICATION_RETRY uses app.scheduler.notification-retry-cron (default every 15 minutes)
+# SCHEDULER_SUBSCRIPTION_TRIAL_REMINDER_CRON defaults to "0 0 9 * * *"
 ```
 
 After the restart, confirm `GET /actuator/health` no longer reports
@@ -299,7 +325,7 @@ needed.
 ## Migration reversal
 
 Flyway Community is forward-only: there are no `U*` undo scripts, and an
-applied migration is never edited (current chain V1–V127). The policy is **expand/contract**
+applied migration is never edited (current chain V1–V141). The policy is **expand/contract**
 with a compensating migration, not a rollback.
 
 1. **Expand** — ship additive DDL only: new tables, new nullable columns, new
@@ -416,8 +442,8 @@ Procedure:
 
    The launcher invokes the repository's standalone migrator through the
    backend JAR (`com.vrevium.hris.platform.tools.FlywayMigrator repair` with
-   `PropertiesLauncher`). It loads `backend/.env` and requires `DB_URL`,
-   `DB_USERNAME`, `DB_PASSWORD` and `APP_DB_RUNTIME_PASSWORD`. Inspect the
+   `PropertiesLauncher`). It loads root `.env` and `backend/.env` and requires
+   `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` and `APP_DB_RUNTIME_PASSWORD`. Inspect the
    `[flyway] Repair actions:` output; do not edit `flyway_schema_history` by
    hand.
 
@@ -636,8 +662,10 @@ use `/dashboard/platform/breach-incidents` and can see all scopes.
 
 ### Assessment and notification timelines
 
-Deadlines are configurable (`BREACH_BOARD_NOTIFICATION_HOURS`, default 72;
-`BREACH_DETAILED_REPORT_DAYS`, default 30) and displayed on each incident.
+Deadlines are configurable (`BREACH_BOARD_NOTIFICATION_HOURS`, default 0
+meaning without delay; `BREACH_DETAILED_REPORT_DAYS`, default 3;
+`BREACH_CERT_IN_HOURS`, default 6; `BREACH_DPDP_DETAILED_HOURS`, default 72)
+and displayed on each incident.
 These defaults are operational settings, not legal advice; the DPO/legal
 counsel confirm the applicable DPDP requirements and update environment
 variables if needed.
@@ -697,3 +725,193 @@ Technical controls and this runbook are implemented. Owner/DPO/legal review
 and sign-off remain required before production reliance; record the signed
 version, reviewer names, date and any changes to the contact table or
 statutory timelines.
+
+
+### Platform operator security (PADM-002 to PADM-005)
+
+- **Named roles:** `OWNER`, `BILLING`, `COMPLIANCE`, `SUPPORT` (read-only)
+  and `AUDITOR`. The seeded platform account is `OWNER`. The server enforces
+  the role-by-endpoint matrix from the platform audit report §5.3 in
+  `PlatformAuthorizationFilter`; UI hiding is only a convenience.
+- **Mandatory MFA:** with `APP_PLATFORM_MFA_REQUIRED=true` (default), a
+  platform operator with a correct password but no confirmed TOTP factor
+  receives only a pending token that can call `/api/v1/auth/mfa/*`; the UI
+  sends the operator straight to `/mfa-setup` (QR code, manual key, code
+  confirmation, recovery codes). Platform APIs return `403 MFA_REQUIRED`
+  until enrollment is confirmed. Confirming the code returns the full platform
+  session and refresh cookie. Disabling MFA for a platform account requires a
+  fresh TOTP/recovery code plus a step-up token and revokes platform refresh
+  sessions. When `APP_PLATFORM_MFA_REQUIRED=false` (platform operators only;
+  tenant MFA is unchanged), no forced enrollment occurs, login gives the full
+  role and refresh cookie, enrolled operators are still challenged, and
+  step-up asks for the account password when the operator has no MFA. Startup
+  logs a warning and writes a `PLATFORM_MFA_OPTIONAL` platform audit event.
+  Step-up tokens still expire after 5 minutes.
+- **Sessions:** platform login and MFA challenge set an `HttpOnly`,
+  `SameSite=Strict` `refresh_token` cookie scoped to `/api/v1/auth` (Secure in
+  production). `POST /api/v1/auth/refresh` rotates it. Replaying a rotated,
+  revoked or logged-out token revokes every platform session for that operator
+  and audits `AUTH_REFRESH_REUSED`. Operators can list and revoke sessions at
+  `/api/v1/auth/sessions`.
+- **Step-up:** destructive actions (tenant suspend/activate/offboard,
+  offboarding archive/purge, subscription assign/change, global master
+  write/broadcast/deactivate/import, operator-user mutations) require an
+  `X-Step-Up-Token` header issued by `POST /api/v1/auth/step-up` after a fresh
+  TOTP or recovery code. Tokens expire after 5 minutes.
+- **Password bootstrap:** `APP_PLATFORM_ADMIN_PASSWORD` and
+  `APP_PLATFORM_ADMIN_EMAIL` initialize the seeded account only while the
+  migration placeholder is present. After an in-app password change,
+  restarts ignore the environment password. For an explicit emergency reset,
+  set `APP_PLATFORM_ADMIN_FORCE_SYNC=true` for one restart, then remove it;
+  record the action in the owner change log. Self-service password change
+  (`POST /api/v1/auth/change-password`) requires the current password, revokes
+  all platform refresh sessions, issues one fresh session, audits
+  `AUTH_PASSWORD_CHANGED` and sends a best-effort notice.
+- **Break-glass recovery:** if the only Owner loses their authenticator or is
+  locked out, a second Owner signs in and calls
+  `POST /api/v1/platform/operator-users/{id}/reset-mfa` (or `unlock` /
+  `reset-password`) with step-up. The affected operator is signed out and must
+  enroll MFA again at next login. If no second Owner can sign in, the
+  environment force-sync flag above is the documented emergency path; it is
+  not enabled by default and is never a normal rotation method.
+- **Operator management:** `GET/POST /api/v1/platform/operator-users`,
+  `PATCH /{id}` (role/display name), and `POST /{id}/disable|enable|reset-password|reset-mfa|unlock`.
+  The last active Owner cannot be demoted or disabled; an operator cannot
+  disable or reset their own account through these endpoints.
+- **Migration:** V131 adds `sys_platform_users.role`, the
+  `sys_platform_refresh_tokens` table and the new audit actions while keeping
+  every V129 audit action.
+
+
+### Platform settings, support tools and compliance clocks (PADM-007, 018, 023)
+
+- **Platform settings:** `GET/PUT /api/v1/platform/settings` reads and updates
+  allow-listed keys in `vrmhr_sys.sys_app_settings`. Owner role plus step-up
+  is required to write. Writes audit `PLATFORM_SETTINGS_UPDATED` with before
+  and after values. SMTP and JWT secrets stay environment-only and are
+  returned only as `CONFIGURED` / `NOT_CONFIGURED`. `registration.open=false`
+  rejects new tenant self-registration with `403 REGISTRATION_CLOSED`.
+- **Announcements, contact log and support requests:** platform Owner and
+  Support roles can draft/schedule/send announcements, log tenant contacts
+  and manage support requests. Tenant users can read announcements delivered
+  to them and create/list their own support requests. These screens carry a
+  personal-data warning: never enter employee, attendance, leave or document
+  content. Delivery, contact and support actions are audited. No support
+  impersonation or tenant data access exists (D7).
+- **Compliance clocks and legal review (BLOCKED pending legal sign-off):**
+  `compliance.breach_board_notification_hours`,
+  `compliance.breach_detailed_report_days`,
+  `compliance.log_retention_years` and `compliance.clock_source` are
+  configurable platform settings. Defaults are internal starting points
+  pending legal review, with source `INTERNAL_DEFAULT_PENDING_LEGAL_REVIEW`.
+  Applicable duties referenced by the platform audit report: CERT-In
+  Directions (28 April 2022) 6-hour incident reporting and rolling 180-day
+  log retention in India; DPDP Act 2023 / DPDP Rules 2025 Rule 7 breach
+  intimation (Rules 3, 5–16, 22, 23 in force 13 May 2027 per Gazette
+  G.S.R. 846(E), Rule 1(4)). Product wording and retention floors must not
+  be treated as legal advice; counsel must confirm applicability and record a
+  signed decision before production reliance. Audit retention default is
+  365 days (`AUDIT_RETENTION_DAYS`). CERT-In's rolling 180-day log duty is a
+  minimum, not a shorter deletion target: positive values below 180 days are
+  rejected, 0 disables the purge, and exempt security/workflow actions stay.
+- **Independent regulatory clocks and evidence (V133):** each breach incident
+  stores CERT-In 6-hour due/reported timestamps (`BREACH_CERT_IN_HOURS`), DPDP
+  initial intimation, DPDP 72-hour detailed-report due/reported timestamps
+  (`BREACH_DPDP_DETAILED_HOURS`), and affected-person notification separately.
+  The breach reminder job escalates at 24 h, 6 h and overdue, and records the
+  escalation level. `GET /api/v1/platform/privacy/breach-incidents/{id}/evidence`
+  and the tenant equivalent return a JSON evidence pack (timeline, clocks,
+  notifications, root cause, remediation, legal notice) and audit
+  `BREACH_EVIDENCE_EXPORTED`. Company-specific escalation owners/channels must
+  be configured outside the product; legal sign-off stays pending.
+- **Optional platform IP allowlist (PADM-005, V134):**
+  `security.ip_allowlist_enabled` is off by default. When enabled,
+  `security.ip_allowlist` accepts comma-separated exact IPs or CIDR ranges
+  (for example `203.0.113.10,10.0.0.0/8`). Blocked operator calls return
+  `403 IP_NOT_ALLOWED`. An enabled allowlist with an empty or invalid list, or
+  a settings lookup failure, allows access and logs a warning to avoid locking
+  every operator out. Configure the real operator egress IP before enabling it.
+- **Health and operations:** `GET /api/v1/platform/health` (and
+  `/platform/operations`) returns metadata-only component status (database,
+  migration head, scheduler, mail configuration, mail outbox counts, storage
+  metadata, backup evidence and app version) plus failed/skipped job runs in
+  the last 24 hours. No tenant HR content is returned. Tenant roles receive
+  `403`.
+
+## Billing operations (Part A)
+
+- **Payment modes:** with no Razorpay keys and simulation off (the default),
+  the tenant billing screen says that gateway keys are missing and offers
+  offline bank transfer only. Razorpay TEST keys (`rzp_test_...`) enable
+  Checkout without `billing.settings_confirmed` or CA/supplier details; those
+  orders and documents are marked TEST and stay out of real invoice serials,
+  MRR and the GST register. `rzp_live_` keys are refused for now, and the prod
+  profile refuses TEST keys and simulated payments. Simulation is allowed only
+  when `BILLING_SIMULATION_ENABLED=true` with `BILLING_SIMULATED_SECRET` set,
+  and is refused under prod.
+- **Missed webhooks:** use **Reconcile missed payments** in Platform → Billing
+  (`POST /api/v1/platform/billing/reconcile`) or open a pending Razorpay order
+  in the console. Reconciliation calls the gateway API and activates captured
+  orders once. Checkout verification (`/orders/{id}/verify`) also activates
+  without a webhook.
+- **Webhook events:** `POST /api/v1/billing/webhooks/razorpay` verifies the raw
+  body HMAC signature over `RAZORPAY_WEBHOOK_SECRET`, requires no login, and
+  uses `order.paid` and `payment.captured` to activate an order once,
+  `payment.failed` for a failure audit, and ignores all other events.
+  Duplicate event ids and out-of-order events are acknowledged and recorded.
+- **Local webhook testing (cloudflared, Windows PowerShell):** use only a
+  disposable local stack with Razorpay TEST keys in `backend/.env`
+  (  `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) and the
+  backend running at `http://localhost:8080` (adjust the port if different).
+  The templates are `.env.example` (shared backend/database values),
+  `backend/.env.example`, `database/.env.example` and
+  `frontend/.env.example`. Each variable lives in exactly one file;
+  process environment values beat module files, and module files beat root
+  `.env`. `PGPASSWORD` and `PGUSER` are derived, not stored.
+  1. Install `cloudflared` and open a new PowerShell window.
+  2. Start a quick tunnel to the local backend:
+     ```powershell
+     cloudflared tunnel --url http://localhost:8080
+     ```
+     Copy the `https://<random>.trycloudflare.com` URL printed in the output.
+  3. In Razorpay Dashboard → Settings → Webhooks (Test Mode), add the webhook
+     URL `https://<random>.trycloudflare.com/api/v1/billing/webhooks/razorpay`
+     and set the secret to the same value as `RAZORPAY_WEBHOOK_SECRET` in your
+     untracked env file. Never print, log or commit the secret.
+  4. Subscribe to the events `order.paid`, `payment.captured` and
+     `payment.failed`.
+  5. Complete a test payment with Razorpay Checkout test card details; check
+     the webhook responses in the Razorpay dashboard and the backend logs.
+     If no webhook arrives, use **Reconcile missed payments** or checkout
+     verification.
+  6. **Stop the tunnel:** press `Ctrl+C` in the PowerShell window and close it
+     when the test is done. The public `trycloudflare.com` URL stops working
+     and must not be left open; a new run gives a new URL.
+- **Offline bank transfer:** Owner/Billing records tenant, plan, cycle, bank
+  reference, payment date, amount received and TDS (step-up required). The
+  server sets invoice total = net received + TDS.
+- **Refunds:** Owner/Billing only with step-up and a reason; partial or full
+  refunds update the payment and issue an immutable credit note (serial `CRN`).
+- **GST register:** export CSV from Platform → Billing (invoices and credit
+  notes) for the CA; confirm the statutory retention period with the CA.
+- **Lifecycle:** after `currentPeriodEnd` (IST) a paid subscription evaluates as
+  `PAST_DUE` with 7 days' grace, then requests return `403
+  SUBSCRIPTION_REQUIRED`. Billing stays reachable while locked so the tenant
+  can renew. Reminders at 7/3/1 days are sent by the existing
+  `SUBSCRIPTION_TRIAL_REMINDER` job (`SUBSCRIPTION_PAYMENT_REMINDER_{n}`).
+  Scheduled downgrades apply on the first request at or after the effective
+  date. Offboarding, erasure and purge keep invoices and payment records.
+- **MRR:** Platform → Billing summary uses real paid ACTIVE subscriptions
+  (monthly price, or annual price / 12); trials and free plans contribute zero.
+
+## Legal review sign-off (PADM-018)
+
+- `docs/LEGAL_REVIEW_PACK.md` lists the CERT-In and DPDP duties checked against
+  official sources on 2026-12-28, the corrected clocks (board notification
+  without delay, detailed report within 72 hours, CERT-In 6 hours), breach
+  notice templates, retention periods and open questions for counsel.
+- The Owner records the real signed review in Platform → Compliance → Legal
+  review sign-off (reviewer, organisation, date, version, signed document,
+  step-up). Records are append-only and audited (`COMPLIANCE_REVIEW_SIGNED`);
+  changing the legal-notice wording or breach-clock settings returns the
+  status to pending review. PADM-018 stays BLOCKED until then.

@@ -1,5 +1,6 @@
 package com.vrevium.hris.dashboard.controller;
 
+import com.vrevium.hris.security.PlatformRoles;
 import com.vrevium.hris.dashboard.dto.AdminDashboardResponse;
 import com.vrevium.hris.dashboard.dto.EmployeeDashboardResponse;
 import com.vrevium.hris.dashboard.dto.ManagerDashboardResponse;
@@ -77,7 +78,7 @@ public class DashboardController {
     }
 
     @GetMapping("/platform")
-    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+    @PreAuthorize(PlatformRoles.HAS_ANY_PLATFORM_ROLE)
     public PlatformDashboardResponse platform() {
         return platformDashboardService.getDashboard();
     }

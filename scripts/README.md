@@ -57,20 +57,30 @@ Both scripts provide **identical functionality** — a universal menu-driven lau
 
 ## First-Time Setup
 
-### 1. Database Configuration
+### 1. Shared Configuration (root)
+```bash
+cd <repo-root>
+cp .env.example .env
+# Edit root .env with the shared backend/database variables:
+#   DB_USERNAME, DB_PASSWORD,
+#   APP_DB_RUNTIME_USERNAME, APP_DB_RUNTIME_PASSWORD, APP_STORAGE_ROOT
+```
+
+### 2. Database Configuration
 ```bash
 cd database
 cp .env.example .env
-# Edit database/.env and set DB_PASSWORD
+# Edit database/.env only for database-only and backup settings
+#   (PGHOST, PGPORT, PGDATABASE, BACKUP_DIR, RESTORE_STORAGE_DIR).
+# PGPASSWORD and PGUSER are derived from DB_PASSWORD and DB_USERNAME; do not store copies.
 ```
 
-### 2. Backend Configuration
+### 3. Backend Configuration
 ```bash
 cd backend
 cp .env.example .env
-# Edit backend/.env with ALL required variables:
-#   DB_URL, DB_USERNAME, DB_PASSWORD,
-#   APP_DB_RUNTIME_USERNAME, APP_DB_RUNTIME_PASSWORD, JWT_SECRET
+# Edit backend/.env with backend-only variables:
+#   DB_URL, JWT_SECRET
 #   (plus optional: APP_PLATFORM_ADMIN_PASSWORD, FRONTEND_BASE_URL, CORS_ALLOWED_ORIGINS)
 #
 # Generate JWT_SECRET (must be >= 32 bytes):
@@ -78,9 +88,16 @@ cp .env.example .env
 #   PowerShell:   $b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
 ```
 
-`DB_PASSWORD` in `backend/.env` must match `DB_PASSWORD` in `database/.env`.
+Each variable lives in exactly one env file. Precedence is process environment,
+then the module file (`backend/.env`, `database/.env` or `frontend/.env`), then
+root `.env`. The launchers, `LocalEnvLoader`, `check-env`, Docker Compose
+(through the launcher's `--env-file` flags), `database/backup.sh` and
+`database/restore.sh` load root `.env` as fallback and work from subfolders.
+If a shared variable appears in two files with different values, they fail and
+name only the variable. Direct Compose use from `database/` is
+`docker compose --env-file ../.env --env-file .env ...`.
 
-### 3. Frontend Configuration (optional)
+### 4. Frontend Configuration (optional)
 ```bash
 cd frontend
 cp .env.example .env
@@ -90,7 +107,9 @@ cp .env.example .env
 
 ## Required Environment Variables
 
-The backend validates these **six required variables** at startup (fail-fast):
+The backend validates these **six required variables** at startup (fail-fast).
+Shared database/storage variables belong in root `.env`; `DB_URL` and
+`JWT_SECRET` belong in `backend/.env`.
 
 | Variable | Role | Description |
 |----------|------|-------------|
@@ -128,6 +147,7 @@ The backend validates these **six required variables** at startup (fail-fast):
 | `restore-db` | Restore from a backup (latest by default; use `-BackupFile`/`--backup-file` to choose) |
 | `migrate-db` | Run pending Flyway migrations without starting the web server |
 | `repair-db` | Explicitly run Flyway repair to realign schema-history checksums (backup and verify first; then run `migrate-db`) |
+| `check-ports` | Fail with exit code 6 when port 5173, 8080 or 5432 is held by a process that is not the Vrevium stack |
 
 ### Database backups
 
@@ -285,7 +305,7 @@ If startup stops with `Missing required env vars: JWT_SECRET`:
    ```dotenv
    JWT_SECRET=<generated-value>
    ```
-3. Confirm `DB_PASSWORD` is identical in `backend/.env` and `database/.env`, then rerun the launcher.
+3. Confirm the shared variables live only in root `.env` (no conflicting copy), then rerun the launcher.
 
 ### Database password authentication failed
 
@@ -295,7 +315,7 @@ the backend fails with `password authentication failed for user "vrevium_app"`.
 
 Choose one:
 
-1. Restore the previous `DB_PASSWORD` in `backend/.env` and `database/.env`.
+1. Restore the previous `DB_PASSWORD` in root `.env` (do not add copies to `backend/.env` or `database/.env`).
 2. Reset the roles to the new password (requires the current/old password or a
    superuser connection; running `psql` inside the container uses the local
    trusted socket):

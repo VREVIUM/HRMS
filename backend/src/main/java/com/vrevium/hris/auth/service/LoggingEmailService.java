@@ -69,6 +69,12 @@ public class LoggingEmailService implements EmailService {
     }
 
     @Override
+    public void sendPasswordChangedEmail(String email) {
+        emailLinkLog.info("[PASSWORD_CHANGED] notice queued");
+        captureService.record(email, "PASSWORD_CHANGED", null, null);
+    }
+
+    @Override
     public void sendWorkflowEmail(
             java.util.UUID tenantId,
             String toEmail,

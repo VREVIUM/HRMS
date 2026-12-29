@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { RouterProvider, createMemoryRouter } from 'react-router-dom'
 import type { AxiosResponse } from 'axios'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -70,13 +70,14 @@ function renderRoute(path: string) {
     defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
   })
   const router = createMemoryRouter(routes, { initialEntries: [path] })
-  return render(
+  const result = render(
     <ToastProvider>
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
       </QueryClientProvider>
     </ToastProvider>
   )
+  return { ...result, router }
 }
 
 const CHANGED_ROUTES: Array<[string, string]> = [
@@ -121,7 +122,7 @@ describe('sidebar RBAC route guards', () => {
   it.each([
     '/dashboard/privacy',
     '/dashboard/privacy/erasure',
-  ])('refuses %s for PLATFORM_ADMIN', (path) => {
+  ])('redirects %s for PLATFORM_ADMIN to the platform dashboard', async (path) => {
     authState.user = user({
       roles: ['PLATFORM_ADMIN'],
       permissions: [],
@@ -129,9 +130,58 @@ describe('sidebar RBAC route guards', () => {
       tenantSlug: null,
       tenantDisplayName: null,
     })
-    renderRoute(path)
+    const { router } = renderRoute(path)
 
-    expect(screen.getByText('Access denied')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/dashboard')
+    })
+    expect(screen.queryByText('Access denied')).not.toBeInTheDocument()
+  })
+
+  it('routes a pending platform operator from a deep link to MFA setup', async () => {
+    authState.user = user({
+      roles: ['PLATFORM_MFA_PENDING'],
+      permissions: [],
+      tenantId: null,
+      tenantSlug: null,
+      tenantDisplayName: null,
+    })
+    vi.mocked(api.post).mockRejectedValue(new Error('enrollment unavailable'))
+    const { router } = renderRoute('/dashboard/platform/tenants')
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/mfa-setup')
+    })
+    expect(screen.queryByText('Access denied')).not.toBeInTheDocument()
+  })
+
+  it('shows the platform account page at /dashboard/my-profile for a platform operator', async () => {
+    authState.user = user({
+      roles: ['PLATFORM_ADMIN', 'PLATFORM_OWNER'],
+      permissions: [],
+      tenantId: null,
+      tenantSlug: null,
+      tenantDisplayName: null,
+      mfaEnabled: true,
+    })
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === '/notifications/unread-count') {
+        return Promise.resolve({ data: { unreadCount: 0 } } as AxiosResponse)
+      }
+      if (url === '/auth/mfa/status') {
+        return Promise.resolve({
+          data: { enabled: true, pendingEnrollment: false },
+        } as AxiosResponse)
+      }
+      if (url === '/auth/sessions') {
+        return Promise.resolve({ data: [] } as AxiosResponse)
+      }
+      return Promise.reject(new Error(`unexpected GET ${url}`))
+    })
+    renderRoute('/dashboard/my-profile')
+
+    expect(await screen.findByRole('heading', { name: 'My account' })).toBeInTheDocument()
+    expect(screen.queryByText('Access denied')).not.toBeInTheDocument()
   })
 
   it('refuses /dashboard/settings/security without MFA_MANAGE or PLATFORM_ADMIN', () => {

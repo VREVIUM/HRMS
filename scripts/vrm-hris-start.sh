@@ -64,6 +64,8 @@ BACKEND_DIR="$REPO_ROOT/backend"
 DATABASE_DIR="$REPO_ROOT/database"
 FRONTEND_DIR="$REPO_ROOT/frontend"
 
+ROOT_ENV="$REPO_ROOT/.env"
+ROOT_ENV_EXAMPLE="$REPO_ROOT/.env.example"
 DB_ENV="$DATABASE_DIR/.env"
 DB_ENV_EXAMPLE="$DATABASE_DIR/.env.example"
 BE_ENV="$BACKEND_DIR/.env"
@@ -80,7 +82,9 @@ CONTAINER="vrevium-hris-postgres"
 DB_NAME="vrevium_hris"
 IN_MENU=0
 MIGRATIONS_RAN=0
-DB_PASSWORD_MISMATCH=0
+MISSING_ROOT_KEYS=()
+MISSING_BACKEND_KEYS=()
+declare -A LOADED_FILE_KEYS=()
 OPT_BACKUP_FILE=""
 BACKEND_JAR=""
 RESTORE_FILE=""
@@ -133,6 +137,22 @@ port_owner() {
     fi
     if [[ -z "$pid" ]] && command -v fuser >/dev/null 2>&1; then
         pid="$(fuser -n tcp "$port" 2>/dev/null | tr -dc '0-9' || true)"
+    fi
+    local netstat_bin=""
+    if command -v netstat >/dev/null 2>&1; then
+        netstat_bin="netstat"
+    elif [[ -x /c/windows/system32/netstat ]]; then
+        netstat_bin="/c/windows/system32/netstat"
+    elif [[ -n "${WINDIR:-}" && -x "${WINDIR//\\//}/System32/netstat.exe" ]]; then
+        netstat_bin="${WINDIR//\\//}/System32/netstat.exe"
+    fi
+    if [[ -z "$pid" && -n "$netstat_bin" ]]; then
+        # Windows/Git Bash netstat format: TCP addr:port addr:0 LISTENING pid
+        pid="$("$netstat_bin" -ano 2>/dev/null | awk -v p=":$port" '$1 == "TCP" && $4 == "LISTENING" { n = split($2, a, ":"); if (a[n] == substr(p, 2)) { print $5; exit } }' || true)"
+        if [[ -z "$pid" ]]; then
+            # Linux netstat format: tcp ... addr:port ... LISTEN pid/name
+            pid="$("$netstat_bin" -ltnp 2>/dev/null | awk -v p=":$port" '$6 == "LISTEN" { n = split($4, a, ":"); if (a[n] == substr(p, 2)) { split($7, b, "/"); print b[1]; exit } }' || true)"
+        fi
     fi
     printf '%s' "$pid"
 }
@@ -197,7 +217,10 @@ stop_port_owner() {
 # -----------------------------------------------------------------------------
 # Environment loading
 # -----------------------------------------------------------------------------
-read_env_file() {
+# Export one env file. File values replace leftover process environment
+# values; module files are loaded before the root .env so the module file
+# wins over the root fallback.
+export_env_file() {
     local file="$1" line key value
     [[ -f "$file" ]] || return 0
     while IFS= read -r line || [[ -n "$line" ]]; do
@@ -218,11 +241,74 @@ read_env_file() {
             value="${value%"${value##*[![:space:]]}"}"
         fi
         [[ -n "$key" && -n "$value" ]] || continue
+        [[ -z "${LOADED_FILE_KEYS[$key]:-}" ]] || continue
         export "$key=$value"
+        LOADED_FILE_KEYS["$key"]=1
     done < "$file"
 }
 
+check_env_conflicts() {
+    local files=("$ROOT_ENV" "$BE_ENV" "$DB_ENV" "$FE_ENV")
+    local shared=(DB_USERNAME DB_PASSWORD APP_DB_RUNTIME_USERNAME APP_DB_RUNTIME_PASSWORD APP_STORAGE_ROOT)
+    local i j file_i file_j key value_i value_j
+    local count=${#files[@]}
+    for key in "${shared[@]}"; do
+        for ((i = 0; i < count; i++)); do
+            file_i="${files[$i]}"
+            [[ -f "$file_i" ]] || continue
+            value_i="$(read_env_value "$file_i" "$key")"
+            [[ -n "$value_i" ]] || continue
+            for ((j = i + 1; j < count; j++)); do
+                file_j="${files[$j]}"
+                [[ -f "$file_j" ]] || continue
+                value_j="$(read_env_value "$file_j" "$key")"
+                if [[ -n "$value_j" && "$value_i" != "$value_j" ]]; then
+                    fail "Conflicting values for shared variable $key across env files." 3
+                fi
+            done
+        done
+    done
+}
+
+# Return one value from an env file without exporting or logging it.
+read_env_value() {
+    local file="$1" key="$2" line
+    [[ -f "$file" ]] || return 0
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        line="${line%$'\r'}"
+        line="${line#"${line%%[![:space:]]*}"}"
+        [[ -z "$line" || "$line" == \#* ]] && continue
+        [[ "$line" =~ ^(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=(.*)$ ]] || continue
+        [[ "${BASH_REMATCH[2]}" == "$key" ]] || continue
+        local value="${BASH_REMATCH[3]}"
+        value="${value#"${value%%[![:space:]]*}"}"
+        value="${value%"${value##*[![:space:]]}"}"
+        if [[ "$value" == \"*\" && ${#value} -ge 2 ]]; then
+            value="${value:1:${#value}-2}"
+        elif [[ "$value" == \'*\' && ${#value} -ge 2 ]]; then
+            value="${value:1:${#value}-2}"
+        else
+            value="${value%%[[:space:]]#*}"
+            value="${value%"${value##*[![:space:]]}"}"
+        fi
+        printf '%s' "$value"
+        return 0
+    done < "$file"
+    return 0
+}
+
+env_file_defines() {
+    local value
+    value="$(read_env_value "$1" "$2")"
+    [[ -n "$value" ]]
+}
+
 load_env_files() {
+    if [[ ! -f "$ROOT_ENV" ]]; then
+        [[ -f "$ROOT_ENV_EXAMPLE" ]] || fail "Missing root .env and .env.example." 3
+        cp "$ROOT_ENV_EXAMPLE" "$ROOT_ENV"
+        log "init" "Created root .env from example - set shared database values."
+    fi
     if [[ ! -f "$BE_ENV" ]]; then
         [[ -f "$BE_ENV_EXAMPLE" ]] || fail "Missing backend/.env and backend/.env.example." 3
         cp "$BE_ENV_EXAMPLE" "$BE_ENV"
@@ -231,22 +317,49 @@ load_env_files() {
     if [[ ! -f "$DB_ENV" ]]; then
         [[ -f "$DB_ENV_EXAMPLE" ]] || fail "Missing database/.env and database/.env.example." 3
         cp "$DB_ENV_EXAMPLE" "$DB_ENV"
-        log "init" "Created database/.env from example - set DB_PASSWORD."
+        log "init" "Created database/.env from example - review database settings."
     fi
     if [[ ! -f "$FE_ENV" && -f "$FE_ENV_EXAMPLE" ]]; then
         cp "$FE_ENV_EXAMPLE" "$FE_ENV"
     fi
 
-    local be_pass db_pass
-    read_env_file "$BE_ENV"
-    be_pass="${DB_PASSWORD:-}"
-    read_env_file "$DB_ENV"
-    db_pass="${DB_PASSWORD:-}"
-    if [[ -n "$be_pass" && -n "$db_pass" && "$be_pass" != "$db_pass" ]]; then
-        DB_PASSWORD_MISMATCH=1
-        log "init" "WARNING: DB_PASSWORD differs between backend/.env and database/.env. The volume only accepts the password it was created with." "WARN"
+    check_env_conflicts
+
+    # Detect missing required entries directly in the files so a value
+    # inherited from the process environment cannot hide an incomplete file.
+    MISSING_ROOT_KEYS=()
+    MISSING_BACKEND_KEYS=()
+    local key
+    for key in DB_USERNAME DB_PASSWORD APP_DB_RUNTIME_USERNAME APP_DB_RUNTIME_PASSWORD APP_STORAGE_ROOT; do
+        env_file_defines "$ROOT_ENV" "$key" || MISSING_ROOT_KEYS+=("$key")
+    done
+    for key in DB_URL JWT_SECRET; do
+        env_file_defines "$BE_ENV" "$key" || MISSING_BACKEND_KEYS+=("$key")
+    done
+
+    # Module files first, root .env last: module values beat root values and
+    # file values replace any stale process environment value.
+    LOADED_FILE_KEYS=()
+    export_env_file "$BE_ENV"
+    export_env_file "$DB_ENV"
+    export_env_file "$FE_ENV"
+    export_env_file "$ROOT_ENV"
+}
+
+log_billing_key_status() {
+    local key_id="${RAZORPAY_KEY_ID:-}" key_secret="${RAZORPAY_KEY_SECRET:-}" webhook="${RAZORPAY_WEBHOOK_SECRET:-}"
+    if [[ -z "$key_id" || -z "$key_secret" ]]; then
+        log "billing" "Razorpay keys are missing; online checkout is unavailable (offline bank transfer only)." "WARN"
+    elif [[ "$key_id" == rzp_live_* ]]; then
+        log "billing" "Razorpay live keys (rzp_live_) are refused; startup will fail." "WARN"
+    elif [[ "$key_id" == rzp_test_* ]]; then
+        log "billing" "Razorpay test-mode keys loaded; orders and documents will be marked TEST."
+    else
+        log "billing" "RAZORPAY_KEY_ID is not a test-mode key; startup will fail." "WARN"
     fi
-    read_env_file "$FE_ENV"
+    if [[ -z "$webhook" ]]; then
+        log "billing" "RAZORPAY_WEBHOOK_SECRET is missing; webhooks are rejected until it is set." "WARN"
+    fi
 }
 
 require_env() {
@@ -255,7 +368,7 @@ require_env() {
         [[ -n "${!name:-}" ]] || missing+=("$name")
     done
     if [[ ${#missing[@]} -gt 0 ]]; then
-        fail "Missing required environment variables: ${missing[*]}. Edit backend/.env and database/.env." 3
+        fail "Missing required environment variables: ${missing[*]}. Edit .env, backend/.env and database/.env." 3
     fi
 }
 
@@ -263,7 +376,13 @@ owner_user() { printf '%s' "${DB_USERNAME:-vrevium_app}"; }
 runtime_user() { printf '%s' "${APP_DB_RUNTIME_USERNAME:-vrevium_runtime}"; }
 
 assert_backend_env() {
-    require_env DB_URL DB_USERNAME DB_PASSWORD APP_DB_RUNTIME_USERNAME APP_DB_RUNTIME_PASSWORD JWT_SECRET
+    if [[ ${#MISSING_ROOT_KEYS[@]} -gt 0 ]]; then
+        fail "Root .env is missing required environment variables: ${MISSING_ROOT_KEYS[*]}. Add them to .env." 3
+    fi
+    if [[ ${#MISSING_BACKEND_KEYS[@]} -gt 0 ]]; then
+        fail "backend/.env is missing required environment variables: ${MISSING_BACKEND_KEYS[*]}. Add them to backend/.env." 3
+    fi
+    require_env DB_URL DB_USERNAME DB_PASSWORD APP_DB_RUNTIME_USERNAME APP_DB_RUNTIME_PASSWORD JWT_SECRET APP_STORAGE_ROOT
 
     local jwt_len
     jwt_len=$(printf '%s' "$JWT_SECRET" | wc -c | tr -d ' ')
@@ -275,7 +394,12 @@ assert_backend_env() {
     [[ "$owner" != "$runtime" ]] || fail "SECURITY: DB_USERNAME and APP_DB_RUNTIME_USERNAME must differ." 3
     [[ "$owner" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || fail "DB_USERNAME '$owner' is not a valid PostgreSQL identifier." 3
     [[ "$runtime" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || fail "APP_DB_RUNTIME_USERNAME '$runtime' is not a valid PostgreSQL identifier." 3
-    [[ $DB_PASSWORD_MISMATCH -eq 0 ]] || fail "DB_PASSWORD in backend/.env does not match database/.env. Make them identical." 3
+    [[ "$APP_STORAGE_ROOT" == /* || "$APP_STORAGE_ROOT" =~ ^[A-Za-z]:[\\/] ]] || fail "APP_STORAGE_ROOT must be an absolute path." 3
+}
+
+check_env() {
+    assert_backend_env
+    log "init" "Environment configuration passed all launcher checks."
 }
 
 # -----------------------------------------------------------------------------
@@ -332,17 +456,22 @@ start_database() {
         log "db" "PostgreSQL is already running and healthy."
         return 0
     fi
+    local db_owner
+    db_owner="$(port_owner 5432)"
+    if [[ -n "$db_owner" ]]; then
+        fail "Port 5432 is already in use by PID $db_owner, but it is not the healthy Vrevium database container. Stop that service or process first." 6
+    fi
     if [[ "${DB_PASSWORD:-}" == "change-me" || "${DB_PASSWORD:-}" == "your_secure_password_here" ]]; then
         log "db" "DB_PASSWORD still contains the example placeholder." "WARN"
     fi
 
     log "db" "Starting PostgreSQL 17..."
-    if ! ( cd "$DATABASE_DIR" && docker compose up -d --remove-orphans ); then
+    if ! ( cd "$DATABASE_DIR" && docker compose --env-file "$ROOT_ENV" --env-file "$DB_ENV" up -d --remove-orphans ); then
         fail "docker compose up failed." 1
     fi
     log "db" "Waiting for the PostgreSQL healthcheck..."
     if ! wait_db_healthy 120; then
-        ( cd "$DATABASE_DIR" && docker compose logs --tail 60 postgres ) || true
+        ( cd "$DATABASE_DIR" && docker compose --env-file "$ROOT_ENV" --env-file "$DB_ENV" logs --tail 60 postgres ) || true
         fail "Database healthcheck timeout." 5
     fi
     log "db" "PostgreSQL 17 is healthy."
@@ -359,7 +488,7 @@ ensure_database() {
     fi
     log "db" "Waiting for the PostgreSQL healthcheck..."
     if ! wait_db_healthy 120; then
-        ( cd "$DATABASE_DIR" && docker compose logs --tail 60 postgres ) || true
+        ( cd "$DATABASE_DIR" && docker compose --env-file "$ROOT_ENV" --env-file "$DB_ENV" logs --tail 60 postgres ) || true
         fail "Database is running but not healthy." 5
     fi
 }
@@ -379,7 +508,7 @@ stop_database() {
     [[ "$state" == running* ]] || { log "db" "Database is already stopped."; return 0; }
 
     log "db" "Stopping PostgreSQL..."
-    if ! ( cd "$DATABASE_DIR" && docker compose stop ); then
+    if ! ( cd "$DATABASE_DIR" && docker compose --env-file "$ROOT_ENV" --env-file "$DB_ENV" stop ); then
         fail "docker compose stop failed." 1
     fi
     log "db" "PostgreSQL stopped."
@@ -394,7 +523,7 @@ remove_database() {
         stop_backend quiet
     fi
     log "db" "Removing the database container and volume..."
-    if ! ( cd "$DATABASE_DIR" && docker compose down -v --remove-orphans ); then
+    if ! ( cd "$DATABASE_DIR" && docker compose --env-file "$ROOT_ENV" --env-file "$DB_ENV" down -v --remove-orphans ); then
         fail "docker compose down failed." 1
     fi
     remove_pid backend
@@ -638,6 +767,7 @@ start_backend() {
     # example adding DEMO_ADMIN_PASSWORD) reach the JVM instead of using the
     # stale environment loaded when the launcher process began.
     load_env_files
+    log_billing_key_status
 
     require_env DB_URL DB_USERNAME DB_PASSWORD APP_DB_RUNTIME_USERNAME APP_DB_RUNTIME_PASSWORD JWT_SECRET
     assert_backend_startable || return 0
@@ -762,16 +892,47 @@ frontend_ready() {
     http_get 'http://localhost:5173' >/dev/null 2>&1
 }
 
+port_is_repo_frontend() {
+    local owner="$1" tracked args
+    [[ -n "$owner" ]] || return 1
+    tracked="$(load_pid frontend)"
+    [[ -n "$tracked" && "$tracked" == "$owner" ]] && return 0
+    args="$(process_args "$owner")"
+    [[ "${args,,}" == *vrevium* ]] && return 0
+    return 1
+}
+
+assert_stack_ports_available() {
+    local owner
+    owner="$(port_owner 5432)"
+    if [[ -n "$owner" ]] && ! db_healthy; then
+        fail "Port 5432 is already in use by PID $owner, but it is not the healthy Vrevium database container. Stop that service or process first." 6
+    fi
+    owner="$(port_owner 8080)"
+    if [[ -n "$owner" ]] && ! backend_healthy; then
+        fail "Port 8080 is already in use by PID $owner, but it is not a healthy Vrevium backend. Stop that service or process first." 6
+    fi
+    owner="$(port_owner 5173)"
+    if [[ -n "$owner" ]] && { ! frontend_ready || ! port_is_repo_frontend "$owner"; }; then
+        fail "Port 5173 is already in use by PID $owner, but it is not the Vrevium frontend. Stop that service or process first." 6
+    fi
+}
+
+check_ports() {
+    assert_stack_ports_available
+    log "init" "Ports 5173, 8080 and 5432 are free or owned by the Vrevium stack."
+}
+
 assert_frontend_startable() {
     local owner
     owner="$(port_owner 5173)"
     [[ -z "$owner" ]] && return 0
-    if frontend_ready; then
+    if frontend_ready && port_is_repo_frontend "$owner"; then
         save_pid frontend "$owner"
         log "web" "Frontend is already running (PID $owner)."
         return 1
     fi
-    fail "Port 5173 is already in use by PID $owner, but it is not a responding Vite server. Stop it first." 6
+    fail "Port 5173 is already in use by PID $owner, but it is not the Vrevium frontend. Stop it first." 6
 }
 
 start_frontend() {
@@ -857,6 +1018,7 @@ follow_frontend_logs() { tail -f "$(log_file frontend)"; }
 # -----------------------------------------------------------------------------
 start_all() {
     log "init" "Starting the full stack..."
+    assert_stack_ports_available
     start_database
     run_database_migrations
     start_backend
@@ -949,22 +1111,24 @@ backup_database() {
     container_path="$CONTAINER:$remote"
 
     log "db" "Backing up the database to $file ..."
-    if ! docker exec "$CONTAINER" pg_dump -U "$(owner_user)" -d "$DB_NAME" -Fc -f "$remote"; then
-        docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
+    # MSYS_NO_PATHCONV keeps Git Bash on Windows from rewriting /tmp paths
+    # into Windows paths before Docker sees them.
+    if ! MSYS_NO_PATHCONV=1 docker exec "$CONTAINER" pg_dump -U "$(owner_user)" -d "$DB_NAME" -Fc -f "$remote"; then
+        MSYS_NO_PATHCONV=1 docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
         fail "pg_dump failed." 1
     fi
 
-    if ! docker exec "$CONTAINER" pg_restore -l "$remote" >/dev/null 2>&1; then
-        docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
+    if ! MSYS_NO_PATHCONV=1 docker exec "$CONTAINER" pg_restore -l "$remote" >/dev/null 2>&1; then
+        MSYS_NO_PATHCONV=1 docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
         fail "The new dump cannot be read by pg_restore." 1
     fi
 
     if ! docker cp "$container_path" "$file"; then
-        docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
+        MSYS_NO_PATHCONV=1 docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
         rm -f "$file"
         fail "Could not copy the dump out of the container." 1
     fi
-    docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
+    MSYS_NO_PATHCONV=1 docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
 
     [[ -s "$file" ]] || { rm -f "$file"; fail "The backup file is missing or empty." 1; }
     size="$(du -h "$file" | cut -f1)"
@@ -1040,8 +1204,8 @@ restore_database() {
         fail "Could not copy the backup into the container." 1
     fi
 
-    if ! docker exec "$CONTAINER" pg_restore -l "$remote" >/dev/null 2>&1; then
-        docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
+    if ! MSYS_NO_PATHCONV=1 docker exec "$CONTAINER" pg_restore -l "$remote" >/dev/null 2>&1; then
+        MSYS_NO_PATHCONV=1 docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
         fail "Backup '$(basename "$RESTORE_FILE")' is corrupt or truncated." 1
     fi
 
@@ -1050,9 +1214,9 @@ restore_database() {
         stop_backend quiet
     fi
 
-    if ! docker exec "$CONTAINER" pg_restore -U "$(owner_user)" -d "$DB_NAME" \
+    if ! MSYS_NO_PATHCONV=1 docker exec "$CONTAINER" pg_restore -U "$(owner_user)" -d "$DB_NAME" \
         --clean --if-exists --no-owner --no-privileges --single-transaction "$remote"; then
-        docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
+        MSYS_NO_PATHCONV=1 docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
         log "db" "Restore failed; the transaction was rolled back and the database is unchanged." "ERROR"
         if [[ $backend_was_running -eq 1 ]]; then
             log "db" "Restarting the backend after the failed restore..."
@@ -1060,7 +1224,7 @@ restore_database() {
         fi
         fail "Database restore failed." 1
     fi
-    docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
+    MSYS_NO_PATHCONV=1 docker exec "$CONTAINER" rm -f "$remote" 2>/dev/null || true
 
     version="$(psql_scalar "SELECT version FROM public.flyway_schema_history WHERE success ORDER BY installed_rank DESC LIMIT 1;" || echo unknown)"
     log "db" "Restore complete: $(basename "$RESTORE_FILE") (Flyway schema version $version)"
@@ -1174,6 +1338,8 @@ run_named_action() {
         restore-db)      restore_database ;;
         migrate-db)      run_database_migrations ;;
         repair-db)       run_database_repair ;;
+        check-env)       check_env ;;
+        check-ports)     check_ports ;;
         *)               fail "Unknown action '$1'. Use --help for the action list." 2 ;;
     esac
 }
@@ -1190,7 +1356,8 @@ Actions:
   start-db, stop-db, remove-db, db-status
   start-backend, stop-backend, backend-status
   start-frontend, stop-frontend, frontend-status
-  backup-db, list-backups, restore-db, migrate-db, repair-db
+  backup-db, list-backups, restore-db, migrate-db, repair-db, check-env,
+  check-ports
 
 Options:
   --backup-file <path>   Backup used by restore-db (default: newest)

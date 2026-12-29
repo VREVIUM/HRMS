@@ -3,11 +3,8 @@ import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 import { API_BASE } from './support/env'
+import { loginAsPlatformAdmin } from './support/platform-auth'
 const PASSWORD = 'StrongPass#2026'
-const PLATFORM_EMAIL =
-  process.env.APP_PLATFORM_ADMIN_EMAIL?.trim() || 'platform.admin@vrevium.local'
-const PLATFORM_PASSWORD =
-  process.env.APP_PLATFORM_ADMIN_PASSWORD ?? ''
 const EVIDENCE_DIR = resolve(process.cwd(), '../docs/assets/phase-14')
 
 type TenantSession = { email: string; token: string }
@@ -306,12 +303,11 @@ test.describe('@evidence Phase 14 visual verification', () => {
     await expectNoPageOverflow(page)
   })
 
-  test('platform document categories tab', async ({ page }) => {
+  test('platform document categories tab', async ({ page, request }) => {
     test.setTimeout(120_000)
     await resize(page, 1440, 900)
-    await loginViaUi(page, PLATFORM_EMAIL, PLATFORM_PASSWORD, 'Platform dashboard')
-    // Platform administrators have no tenant refresh-token row, so navigate
-    // client-side rather than reloading the document.
+    await loginAsPlatformAdmin(page, request)
+    // Navigate through the platform menu to confirm the active navigation tree.
     await page.getByRole('button', { name: 'Platform', exact: true }).click()
     await page.getByRole('link', { name: 'Global Masters' }).click()
     await expect(page.getByRole('heading', { name: 'Global Masters' })).toBeVisible()

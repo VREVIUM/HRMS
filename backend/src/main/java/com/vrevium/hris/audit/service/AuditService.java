@@ -7,7 +7,10 @@ import com.vrevium.hris.common.dto.PageResponse;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.tenant.PlatformAdminTransactionCallback;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
+import com.vrevium.hris.platform.repository.PlatformUserRepository;
 import com.vrevium.hris.tenant.repository.TenantUserRepository;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.jdbc.core.JdbcTemplate;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.MDC;
@@ -44,6 +47,7 @@ import java.util.UUID;
 public class AuditService {
 
     private static final int MAX_METADATA_VALUE_LENGTH = 500;
+    private static final String PLATFORM_AUDIT_SELECT = "SELECT audit_id, tenant_id, actor_user_id, actor_type, action, entity_type, entity_id, request_id, ip_address, user_agent, safe_metadata::text AS safe_metadata, occurred_at FROM vrmhr_audit.audit_events ";
     private static final Set<String> FORBIDDEN_METADATA_KEYS = Set.of(
             "password",
             "passwordhash",
@@ -75,16 +79,22 @@ public class AuditService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final PlatformAdminTransactionCallback platformAdminCallback;
     private final TenantUserRepository tenantUserRepository;
+    private final PlatformUserRepository platformUserRepository;
+    private final JdbcTemplate jdbcTemplate;
 
     public AuditService(
             AuditEventRepository repository,
             TenantAwareTransactionCallback transactionCallback,
             PlatformAdminTransactionCallback platformAdminCallback,
-            TenantUserRepository tenantUserRepository) {
+            TenantUserRepository tenantUserRepository,
+            PlatformUserRepository platformUserRepository,
+            JdbcTemplate jdbcTemplate) {
         this.repository = repository;
         this.transactionCallback = transactionCallback;
         this.platformAdminCallback = platformAdminCallback;
         this.tenantUserRepository = tenantUserRepository;
+        this.platformUserRepository = platformUserRepository;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     /**
@@ -198,6 +208,22 @@ public class AuditService {
         });
     }
 
+    /**
+     * Records a platform-scoped event caused by a scheduled system job rather
+     * than a human platform administrator. The row is visible in the platform
+     * audit view with the System actor label.
+     */
+    public void recordPlatformSystemEvent(
+            String action,
+            String entityType,
+            UUID entityId,
+            Map<String, Object> metadata) {
+        platformAdminCallback.execute(() -> {
+            save(null, null, AuditEvent.ACTOR_SYSTEM, action, entityType, entityId, metadata);
+            return null;
+        });
+    }
+
     /** Tenant viewer: explicit tenant filter is part of the query, not only RLS. */
     public PageResponse<AuditEventResponse> tenantEvents(
             UUID tenantId,
@@ -240,28 +266,110 @@ public class AuditService {
         });
     }
 
-    /** Platform viewer: only tenant_id IS NULL rows. */
+    /** Platform viewer: only tenant_id IS NULL rows, with full filters and metadata search. */
     public PageResponse<AuditEventResponse> platformEvents(
             Instant from, Instant to, Pageable pageable) {
-        Specification<AuditEvent> specification = (root, query, builder) -> {
-            List<Predicate> predicates = new ArrayList<>();
-            predicates.add(builder.isNull(root.get("tenantId")));
-            if (from != null) {
-                predicates.add(builder.greaterThanOrEqualTo(root.get("occurredAt"), from));
-            }
-            if (to != null) {
-                predicates.add(builder.lessThanOrEqualTo(root.get("occurredAt"), to));
-            }
-            return builder.and(predicates.toArray(Predicate[]::new));
-        };
-        // The platform policy only exposes tenant_id IS NULL rows when the
-        // session opted in; a tenant session never sets this flag.
+        return platformEvents(from, to, null, null, null, null, null, null, pageable);
+    }
+
+    public PageResponse<AuditEventResponse> platformEvents(
+            Instant from, Instant to, String action, String entityType,
+            UUID entityId, UUID actorUserId, UUID tenantRef, String q,
+            Pageable pageable) {
+        StringBuilder where = new StringBuilder(" WHERE tenant_id IS NULL");
+        List<Object> args = new ArrayList<>();
+        if (from != null) {
+            where.append(" AND occurred_at >= ?");
+            args.add(java.sql.Timestamp.from(from));
+        }
+        if (to != null) {
+            where.append(" AND occurred_at <= ?");
+            args.add(java.sql.Timestamp.from(to));
+        }
+        if (hasText(action)) {
+            where.append(" AND action = ?");
+            args.add(action.trim().toUpperCase(Locale.ROOT));
+        }
+        if (hasText(entityType)) {
+            where.append(" AND entity_type = ?");
+            args.add(entityType.trim().toUpperCase(Locale.ROOT));
+        }
+        if (entityId != null) {
+            where.append(" AND entity_id = ?");
+            args.add(entityId);
+        }
+        if (actorUserId != null) {
+            where.append(" AND actor_user_id = ?");
+            args.add(actorUserId);
+        }
+        if (tenantRef != null) {
+            where.append(" AND (entity_id = ? OR safe_metadata->>'tenantId' = ?)");
+            args.add(tenantRef);
+            args.add(tenantRef.toString());
+        }
+        if (hasText(q)) {
+            String pattern = "%" + q.trim().toLowerCase(Locale.ROOT) + "%";
+            where.append(" AND (lower(action) LIKE ? OR lower(COALESCE(entity_type,'')) LIKE ? OR lower(COALESCE(actor_type,'')) LIKE ? OR lower(COALESCE(safe_metadata::text,'')) LIKE ?)");
+            args.add(pattern);
+            args.add(pattern);
+            args.add(pattern);
+            args.add(pattern);
+        }
+        String countSql = "SELECT count(*) FROM vrmhr_audit.audit_events" + where;
+        String sql = PLATFORM_AUDIT_SELECT + where + " ORDER BY occurred_at DESC LIMIT ? OFFSET ?";
+        List<Object> pageArgs = new ArrayList<>(args);
+        pageArgs.add(pageable.getPageSize());
+        pageArgs.add(pageable.getOffset());
         return platformAdminCallback.execute(() -> {
-            Page<AuditEvent> page = repository.findAll(specification, pageable);
-            return PageResponse.of(page, page.getContent().stream()
-                    .map(this::toResponse)
-                    .toList());
+            Long total = jdbcTemplate.queryForObject(countSql, Long.class, args.toArray());
+            List<AuditEventResponse> rows = jdbcTemplate.query(sql, (rs, i) -> {
+                UUID actorId = rs.getObject("actor_user_id", UUID.class);
+                String actorType = rs.getString("actor_type");
+                return new AuditEventResponse(
+                        rs.getObject("audit_id", UUID.class),
+                        rs.getObject("tenant_id", UUID.class),
+                        actorId,
+                        actorType,
+                        platformActorName(actorId, actorType),
+                        rs.getString("action"),
+                        rs.getString("entity_type"),
+                        rs.getObject("entity_id", UUID.class),
+                        rs.getString("request_id"),
+                        rs.getString("ip_address"),
+                        rs.getString("user_agent"),
+                        parseMetadata(rs.getString("safe_metadata")),
+                        rs.getTimestamp("occurred_at").toInstant());
+            }, pageArgs.toArray());
+            long safeTotal = total == null ? 0 : total;
+            return PageResponse.of(new PageImpl<>(rows, pageable, safeTotal), rows);
         });
+    }
+
+    private String platformActorName(UUID actorId, String actorType) {
+        if (AuditEvent.ACTOR_SYSTEM.equals(actorType)) {
+            return "System";
+        }
+        if (actorId != null) {
+            return platformUserRepository.findById(actorId)
+                    .map(user -> user.getDisplayName() != null && !user.getDisplayName().isBlank()
+                            ? user.getDisplayName() : user.getEmail())
+                    .orElse(AuditEvent.ACTOR_PLATFORM_ADMIN.equals(actorType)
+                            ? "Platform Administrator" : null);
+        }
+        return AuditEvent.ACTOR_PLATFORM_ADMIN.equals(actorType)
+                ? "Platform Administrator" : null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> parseMetadata(String json) {
+        if (json == null || json.isBlank() || "null".equals(json)) {
+            return Map.of();
+        }
+        try {
+            return new tools.jackson.databind.json.JsonMapper().readValue(json, Map.class);
+        } catch (Exception exception) {
+            return Map.of();
+        }
     }
 
     private void save(

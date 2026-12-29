@@ -3,6 +3,7 @@ package com.vrevium.hris.config;
 import com.vrevium.hris.emp.entity.Employee;
 import com.vrevium.hris.emp.repository.EmployeeRepository;
 import com.vrevium.hris.exception.BusinessException;
+import com.vrevium.hris.platform.service.TenantSubscriptionService;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import com.vrevium.hris.tenant.dto.RegisteredTenantResponse;
 import com.vrevium.hris.tenant.dto.RegistrationRequest;
@@ -66,6 +67,7 @@ public class DemoTenantSeeder implements ApplicationRunner {
     private final TenantAwareTransactionCallback transactionCallback;
     private final EmployeeRepository employeeRepository;
     private final DemoTenantBaselineProvisioner baselineProvisioner;
+    private final TenantSubscriptionService tenantSubscriptionService;
     private final String demoAdminPassword;
 
     public DemoTenantSeeder(
@@ -75,6 +77,7 @@ public class DemoTenantSeeder implements ApplicationRunner {
             TenantAwareTransactionCallback transactionCallback,
             EmployeeRepository employeeRepository,
             DemoTenantBaselineProvisioner baselineProvisioner,
+            TenantSubscriptionService tenantSubscriptionService,
             @Value("${app.demo.admin-password:}") String demoAdminPassword) {
         this.tenantRepository = tenantRepository;
         this.tenantUserRepository = tenantUserRepository;
@@ -82,6 +85,7 @@ public class DemoTenantSeeder implements ApplicationRunner {
         this.transactionCallback = transactionCallback;
         this.employeeRepository = employeeRepository;
         this.baselineProvisioner = baselineProvisioner;
+        this.tenantSubscriptionService = tenantSubscriptionService;
         this.demoAdminPassword = demoAdminPassword;
     }
 
@@ -136,6 +140,10 @@ public class DemoTenantSeeder implements ApplicationRunner {
     }
 
     private void seedBaseline(Tenant tenant) {
+        transactionCallback.executeInTenant(tenant.getTenantId(), () -> {
+            tenantSubscriptionService.activateDemoSubscription(tenant.getTenantId());
+            return null;
+        });
         Optional<TenantUser> adminUser = findAdminUser(tenant.getTenantId());
         if (adminUser.isEmpty()) {
             log.error("[DEMO-SEED][CRITICAL] Demo tenant {} exists but the administrator user {} "

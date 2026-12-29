@@ -13,11 +13,18 @@ import type { AuthUser, LoginResponse, MfaChallenge } from '../types/auth'
 
 type AuthStatus = 'loading' | 'authenticated' | 'anonymous'
 
+export interface MfaEnrollmentChallenge {
+  mfaEnrollmentRequired: true
+}
+
 interface AuthContextValue {
   user: AuthUser | null
   status: AuthStatus
-  login: (email: string, password: string) => Promise<AuthUser | MfaChallenge>
+  login: (email: string, password: string) => Promise<
+    AuthUser | MfaChallenge | MfaEnrollmentChallenge
+  >
   verifyMfaLogin: (challengeToken: string, code: string) => Promise<AuthUser>
+  completeMfaEnrollment: (accessToken: string) => Promise<AuthUser>
   logout: () => Promise<void>
   refreshUser: () => Promise<void>
 }
@@ -88,6 +95,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         challengeToken: response.data.mfaChallengeToken ?? '',
       }
     }
+    if (response.data.mfaEnrollmentRequired && response.data.accessToken) {
+      // PADM-005: a pending platform session can only reach MFA enrolment.
+      setAccessToken(response.data.accessToken)
+      const me = await api.get<AuthUser>('/auth/me')
+      bootstrapPromise = Promise.resolve(me.data)
+      setUser(me.data)
+      setStatus('authenticated')
+      return { mfaEnrollmentRequired: true as const }
+    }
     return establishSession(response.data.accessToken ?? '')
   }, [establishSession])
 
@@ -99,6 +115,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
       return establishSession(response.data.accessToken ?? '')
     },
+    [establishSession],
+  )
+
+  const completeMfaEnrollment = useCallback(
+    async (accessToken: string) => establishSession(accessToken),
     [establishSession],
   )
 
@@ -123,8 +144,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, status, login, verifyMfaLogin, logout, refreshUser }),
-    [user, status, login, verifyMfaLogin, logout, refreshUser]
+    () => ({ user, status, login, verifyMfaLogin, completeMfaEnrollment, logout, refreshUser }),
+    [user, status, login, verifyMfaLogin, completeMfaEnrollment, logout, refreshUser]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

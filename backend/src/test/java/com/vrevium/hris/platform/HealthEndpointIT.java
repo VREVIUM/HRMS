@@ -71,6 +71,6 @@ class HealthEndpointIT {
         Integer schemaCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name LIKE 'vrmhr_%'",
                 Integer.class);
-        assertThat(schemaCount).isEqualTo(12);
+        assertThat(schemaCount).isEqualTo(13);
     }
 }

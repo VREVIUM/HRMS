@@ -25,6 +25,9 @@ public class PlatformUser {
     @Column(name = "display_name", nullable = false, length = 150)
     private String displayName;
 
+    @Column(name = "role", nullable = false, length = 20)
+    private String role = "OWNER";
+
     @Column(name = "status", nullable = false)
     private short status;
 
@@ -61,18 +64,70 @@ public class PlatformUser {
     protected PlatformUser() {
     }
 
+    public PlatformUser(
+            String email,
+            String passwordHash,
+            String displayName,
+            String role,
+            UUID actorId) {
+        this.platformUserId = UUID.randomUUID();
+        this.email = email;
+        this.passwordHash = passwordHash;
+        this.displayName = displayName;
+        this.role = role;
+        this.status = 1;
+        this.isActive = true;
+        this.isDeleted = false;
+        this.createdBy = actorId;
+        this.createdAt = Instant.now();
+        this.updatedBy = actorId;
+        this.updatedAt = this.createdAt;
+        this.rowVersion = 1;
+    }
+
     public UUID getPlatformUserId() {
         return platformUserId;
     }
 
     public void changePasswordHash(String passwordHash) {
         this.passwordHash = passwordHash;
-        this.updatedAt = Instant.now();
-        this.rowVersion = this.rowVersion + 1;
+        touch(this.updatedBy);
+    }
+
+    public void changePasswordHash(String passwordHash, UUID actorId) {
+        this.passwordHash = passwordHash;
+        touch(actorId);
     }
 
     public void changeEmail(String email) {
         this.email = email;
+        touch(this.updatedBy);
+    }
+
+    public void changeDisplayName(String displayName, UUID actorId) {
+        this.displayName = displayName;
+        touch(actorId);
+    }
+
+    public void changeRole(String role, UUID actorId) {
+        this.role = role;
+        touch(actorId);
+    }
+
+    public void disable(UUID actorId) {
+        this.status = 0;
+        this.isActive = false;
+        touch(actorId);
+    }
+
+    public void enable(UUID actorId) {
+        this.status = 1;
+        this.isActive = true;
+        touch(actorId);
+    }
+
+    private void touch(UUID actorId) {
+        this.updatedBy = actorId;
         this.updatedAt = Instant.now();
         this.rowVersion = this.rowVersion + 1;
     }
@@ -87,6 +142,10 @@ public class PlatformUser {
 
     public String getDisplayName() {
         return displayName;
+    }
+
+    public String getRole() {
+        return role;
     }
 
     public short getStatus() {

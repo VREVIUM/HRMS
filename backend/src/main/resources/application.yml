@@ -64,6 +64,11 @@ management:
       enabled: true
 
 app:
+  platform:
+    # Task 1: require platform operators to enrol MFA before using the
+    # platform console. Tenant MFA behaviour is unchanged. APP_PLATFORM_MFA_REQUIRED=false
+    # skips forced enrolment for platform operators only and logs a startup warning.
+    mfa-required: ${APP_PLATFORM_MFA_REQUIRED:true}
   demo:
     # Non-production only. Creates the vrevium-demo tenant on startup when it
     # is missing (see DemoTenantSeeder). Default off; local start scripts turn
@@ -143,6 +148,7 @@ app:
     leave-carry-forward-cron: "${SCHEDULER_LEAVE_CARRY_FORWARD_CRON:0 45 2 1 1 *}"
     overtime-calculation-cron: "${SCHEDULER_OVERTIME_CALCULATION_CRON:0 10 1 * * *}"
     missing-punch-detection-cron: "${SCHEDULER_MISSING_PUNCH_DETECTION_CRON:0 5 1 * * *}"
+    subscription-trial-reminder-cron: "${SCHEDULER_SUBSCRIPTION_TRIAL_REMINDER_CRON:0 0 9 * * *}"
   audit:
     # DPDP retention window for tenant audit events (GAP-012). 0 disables the
     # purge job; platform-level events are not tenant data and are not purged.
@@ -156,8 +162,23 @@ app:
     breach:
       # GAP-M10-05: configurable breach notification deadlines (hours/days)
       # documented in docs/OPERATIONS.md; legal/owner review can adjust.
-      board-notification-hours: ${BREACH_BOARD_NOTIFICATION_HOURS:72}
-      detailed-report-days: ${BREACH_DETAILED_REPORT_DAYS:30}
+      board-notification-hours: ${BREACH_BOARD_NOTIFICATION_HOURS:0}
+      detailed-report-days: ${BREACH_DETAILED_REPORT_DAYS:3}
+      cert-in-hours: ${BREACH_CERT_IN_HOURS:6}
+      dpdp-detailed-hours: ${BREACH_DPDP_DETAILED_HOURS:72}
+  billing:
+    # Part A: Razorpay TEST keys come from environment variables only and are
+    # never logged or returned. Live payments are enabled only after the owner
+    # confirms the billing settings in the platform console.
+    razorpay-key-id: ${RAZORPAY_KEY_ID:}
+    razorpay-key-secret: ${RAZORPAY_KEY_SECRET:}
+    razorpay-webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
+    razorpay-api-base: ${RAZORPAY_API_BASE:https://api.razorpay.com/v1}
+    # Simulated payments are off by default and must be enabled explicitly in
+    # local/test environments. Startup refuses true in the prod profile and
+    # requires an explicit BILLING_SIMULATED_SECRET (no default secret).
+    simulation-enabled: ${BILLING_SIMULATION_ENABLED:false}
+    simulated-secret: ${BILLING_SIMULATED_SECRET:}
   leave:
     # Maximum calendar span of a single leave application.
     max-request-days: ${LEAVE_MAX_REQUEST_DAYS:30}

@@ -102,7 +102,9 @@ Phase 9 turns the security baseline into production readiness:
   refresh tokens.
 - **HTTP hardening.** `SecurityHeadersFilter` sets CSP, X-Frame-Options,
   X-Content-Type-Options, Referrer-Policy, Permissions-Policy, and (prod only)
-  HSTS. `RateLimitFilter` applies per-IP fixed windows to login (10/60s),
+  HSTS. The CSP allows Razorpay Checkout domains and Google Fonts so test/live
+  Checkout can load while keeping `default-src 'self'`, `object-src 'none'`
+  and `frame-ancestors 'none'`. `RateLimitFilter` applies per-IP fixed windows to login (10/60s),
   forgot-password (5/300s), and registration (3/3600s). The production profile
   rejects both tenant headers, disables API docs, sets secure cookies, and
   requires SMTP/TLS configuration. API TLS may terminate at the proxy or in
@@ -346,6 +348,19 @@ This is intentional: platform administration is a separate plane and does not
 grant access to tenant HR data. Platform administrators are not given
 `ORG_*` or `EMPLOYEE_*` permissions, and the tenant RLS policies cannot match
 an empty tenant setting.
+
+Platform operator MFA is controlled by `APP_PLATFORM_MFA_REQUIRED` (default
+`true`) and applies to platform operators only; tenant MFA behaviour is
+unchanged. With `true`, an operator without confirmed MFA receives only a
+pending token that can call `/api/v1/auth/mfa/*` and the UI opens `/mfa-setup`
+until enrollment is confirmed; confirming the code returns the full platform
+session and refresh cookie. Platform APIs still enforce live MFA. With
+`false`, login gives the full platform role and refresh cookie, accounts with
+enrolled MFA are still challenged, and step-up accepts the account password
+when the operator has no MFA. Startup logs a warning and writes a
+`PLATFORM_MFA_OPTIONAL` platform audit event whenever the flag is off. Platform
+operators use `/dashboard/my-profile` for their own name, email, password, MFA
+and sessions; other tenant routes redirect to the platform dashboard.
 
 ## Personal Employee Data
 
@@ -668,7 +683,8 @@ in every other environment. It is never enabled in production.
   `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `APP_DB_RUNTIME_USERNAME`,
   `APP_DB_RUNTIME_PASSWORD`, `JWT_SECRET`.
 - `APP_PLATFORM_ADMIN_EMAIL` (default `platform.admin@vrevium.local`),
-  `APP_PLATFORM_ADMIN_PASSWORD`, `FRONTEND_BASE_URL`, `MAIL_*`, and
+  `APP_PLATFORM_ADMIN_PASSWORD`, `APP_PLATFORM_MFA_REQUIRED` (default `true`),
+  `FRONTEND_BASE_URL`, `MAIL_*`, and
   `CORS_ALLOWED_ORIGINS` are configured per environment. The local stack
   requires `APP_PLATFORM_ADMIN_PASSWORD` because V82 removed the committed
   platform-admin credential; the bootstrap synchronizes the email and BCrypt
@@ -706,10 +722,11 @@ in every other environment. It is never enabled in production.
 
 - Development uses HTTP on localhost. Production requires HTTPS and sets
   `Secure` on the refresh cookie.
-- `SecurityHeadersFilter` is always active. It sets a restrictive CSP,
+- `SecurityHeadersFilter` is always active. It sets CSP (prod only; allows
+  Razorpay Checkout domains and Google Fonts with `default-src 'self'`),
   `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
-  `Referrer-Policy: no-referrer`, and a minimal `Permissions-Policy`. HSTS is
-  emitted only when the `prod` profile is active.
+  `Referrer-Policy: strict-origin-when-cross-origin`, and a minimal
+  `Permissions-Policy`. HSTS is emitted only when the `prod` profile is active.
 - TLS can terminate at the reverse proxy (recommended) or in Spring. In Spring,
   set `TLS_ENABLED=true`, `TLS_CERT_PATH`, and `TLS_KEY_PATH`; otherwise leave
   `TLS_ENABLED=false` and let the proxy set `X-Forwarded-Proto`.
@@ -784,3 +801,25 @@ in every other environment. It is never enabled in production.
 21. Never derive attendance from biometric, GPS, selfie, device, or third-party
     data; Phase 6 records only server-timed or explicitly authorized HR
     entries.
+22. Billing: Razorpay TEST keys and the webhook secret come from environment
+    variables only (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`,
+    `RAZORPAY_WEBHOOK_SECRET`) and are never logged, stored or returned. The
+    server sets every amount in integer paise; the client cannot change it
+    (`400 AMOUNT_MISMATCH`). Subscriptions activate only after server-side
+    signature and (for Razorpay) gateway payment verification. The webhook
+    path is public in SecurityConfig and is authenticated by HMAC-SHA256 over
+    the raw request body before JSON parsing; events are de-duplicated by
+    event ID. Card, bank and UPI credentials are never stored.
+23. Billing access: tenant billing uses the JWT tenant only and remains
+    reachable while locked so a tenant can pay; cross-tenant order/invoice ids
+    return `404`. Platform billing reads are limited to Owner, Billing and
+    Auditor; offline payments, refunds and reconciliation are Owner/Billing
+    with step-up on writes. Legal review sign-off is Owner-only with step-up,
+    stored append-only with a database trigger and audited.
+24. Live payments stay disabled until the Owner confirms billing settings.
+    Simulated payments are off by default, require `BILLING_SIMULATION_ENABLED=true`
+    plus an explicit `BILLING_SIMULATED_SECRET`, and are refused under `prod`.
+    Without a gateway and without simulation, tenants can pay only by offline
+    bank transfer recorded by the platform. Never invent a GSTIN, address, tax
+    rate or legal approval; with no supplier GSTIN, no tax is charged and the
+    document is not a Tax Invoice.

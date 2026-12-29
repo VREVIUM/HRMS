@@ -1,5 +1,6 @@
 package com.vrevium.hris;
 
+import com.vrevium.hris.config.LocalEnvLoader;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
@@ -18,6 +19,7 @@ public class VreviumHRISApplication {
     }
 
     public static void main(String[] args) {
+        LocalEnvLoader.load();
         SpringApplication.run(VreviumHRISApplication.class, args);
     }
 }

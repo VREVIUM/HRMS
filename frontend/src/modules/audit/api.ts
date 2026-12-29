@@ -6,6 +6,9 @@ function params(filters: AuditEventFilters) {
     action: filters.action?.trim() || undefined,
     entityType: filters.entityType?.trim() || undefined,
     entityId: filters.entityId?.trim() || undefined,
+    actorUserId: filters.actorUserId?.trim() || undefined,
+    tenantId: filters.tenantId?.trim() || undefined,
+    q: filters.q?.trim() || undefined,
     from: filters.from || undefined,
     to: filters.to || undefined,
     page: filters.page,
@@ -48,6 +51,12 @@ export async function fetchPlatformAuditEvents(
 export async function downloadPlatformAuditEvents(filters: AuditEventFilters): Promise<Blob> {
   const response = await api.get<Blob>('/platform/audit/events/export', {
     params: {
+      action: filters.action?.trim() || undefined,
+      entityType: filters.entityType?.trim() || undefined,
+      entityId: filters.entityId?.trim() || undefined,
+      actorUserId: filters.actorUserId?.trim() || undefined,
+      tenantId: filters.tenantId?.trim() || undefined,
+      q: filters.q?.trim() || undefined,
       from: filters.from || undefined,
       to: filters.to || undefined,
     },

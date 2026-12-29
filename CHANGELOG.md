@@ -7,7 +7,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **Billing security and Razorpay test mode (V141):** simulated payments are off by default and require `BILLING_SIMULATION_ENABLED=true` with an explicit secret; the default simulated secret is removed; startup refuses simulation and `rzp_live_` keys in `prod`; `rzp_test_` keys enable Checkout without confirmed settings and mark orders/documents TEST, outside real serials, MRR and the GST register; webhook events limited to `order.paid`, `payment.captured` and `payment.failed`.
+
 ### Added
+
+- **Tenant billing (Part A, V139–V140):** prepaid monthly/annual billing with
+  Razorpay Checkout (TEST keys from environment only; signed simulated flow
+  when live payments are disabled), server-calculated integer paise amounts,
+  billing profile per tenant, orders, payments, immutable GST invoices (Rule 46
+  particulars, CGST+SGST or IGST, gapless 16-character FY serials, PDF), credit
+  notes, HMAC-SHA256 webhooks with event de-duplication, out-of-order tolerance
+  and reconciliation, offline bank transfer entry with TDS, refunds with
+  step-up, GST register CSV, overdue tenants and MRR from real paid
+  subscriptions. Upgrades are pro-rated and immediate; downgrades apply at
+  period end; paid periods move to `PAST_DUE` with 7 days' grace then lock via
+  `SUBSCRIPTION_REQUIRED`, computed on request. Adds tenant
+  `/dashboard/settings/billing` and expands the platform Billing console. Live
+  Razorpay test-mode payment stays NOT VERIFIED until test keys are present;
+  e-invoicing (IRN) is not built; CA confirmations are pending.
+- **Legal review pack and Owner sign-off (PADM-018, V140):** re-checked CERT-In
+  Directions and DPDP Rules 2025 against official sources with citations;
+  corrected breach clocks to board notification without delay (0 h) and
+  detailed report within 72 hours from detectedAt; added
+  `docs/LEGAL_REVIEW_PACK.md` (duties, implementation evidence, notice
+  templates, retention periods, open questions, blank sign-off block) and an
+  Owner-only, append-only, audited legal review sign-off record in Platform →
+  Compliance (uploaded signed document, wording/clock hash; later wording or
+  clock changes return it to pending review). PADM-018 remains BLOCKED pending
+  a real signed review.
+
+- **Platform visual regression baselines (PADM-013):** adds deterministic
+  Playwright screenshot baselines for the platform dashboard, tenants, audit and
+  breach register at 1440 px. Platform API responses are fixed fixtures; the
+  sidebar clock and dashboard "As of" timestamp are masked/fixed so runs do not
+  depend on live data or time.
+- **Breach register affected tenants (PADM-017, V138):** breach incidents now
+  link one or more affected tenants through
+  `priv_breach_incident_affected_tenants` with RLS, replacing the single
+  `affected_tenant_id` column (existing values are backfilled). The API uses
+  `affectedTenantIds`; platform incidents accept zero or more validated tenant
+  ids, tenant incidents may list only their own tenant, and the platform form
+  takes a comma-separated list and displays every linked tenant.
+- **Global master broadcast coverage (PADM-020):** adds
+  `GET /api/v1/platform/masters/broadcast-capabilities` listing all global
+  master kinds, the supported flags and the reason live-reference masters have
+  no per-tenant copy. Unsupported broadcast calls return `400 VALIDATION_ERROR`
+  with that reason; the Global Masters page shows the same coverage list.
+- **Tenant announcements screen (PADM-023):** adds `/dashboard/announcements`
+  with a My Workspace sidebar link. Tenant users see only platform
+  announcements sent to their organization, in DD-MM-YYYY HH:mm IST format,
+  with loading, empty and error states.
+- **Subscription trial enforcement and plan requests (Task 2, V137):** trial
+  expiry is enforced on every request in `Asia/Kolkata`, with a central
+  `403 SUBSCRIPTION_REQUIRED` filter that keeps only login, logout, account
+  security, notifications, announcements, plan viewing/requesting, profile and
+  privacy rights available while locked. Tenant admins choose a paid plan and
+  send a request; platform Owner/Billing approve or reject after step-up, and
+  approval activates the paid plan for 30 days without any payment gateway.
+  Adds the days-remaining banner, the locked screen, 7/3/1-day email
+  reminders, scheduled-report skipping for locked tenants, audit events, and
+  the `tenant_subscription_requests` table with RLS. Existing expired trials
+  receive a 14-day notice and the demo tenant becomes `ACTIVE`.
 
 - **Sidebar navigation and RBAC hardening (Sidebar Audit):** the sidebar now
   groups links into Workspace, People, Shifts, Approvals, Time & Attendance,

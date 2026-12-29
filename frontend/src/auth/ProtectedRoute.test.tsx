@@ -18,6 +18,8 @@ function renderRoute() {
           <Route path="/private" element={<div>Private content</div>} />
         </Route>
         <Route path="/login" element={<div>Login page</div>} />
+        <Route path="/mfa-setup" element={<div>MFA setup page</div>} />
+        <Route path="/dashboard" element={<div>Platform dashboard</div>} />
       </Routes>
     </MemoryRouter>
   )
@@ -28,6 +30,7 @@ describe('ProtectedRoute', () => {
     user: null,
     login: vi.fn(),
     verifyMfaLogin: vi.fn(),
+    completeMfaEnrollment: vi.fn(),
     logout: vi.fn(),
     refreshUser: vi.fn(),
   }
@@ -55,5 +58,47 @@ describe('ProtectedRoute', () => {
     renderRoute()
 
     expect(screen.getByText('Private content')).toBeInTheDocument()
+  })
+
+  it('sends a pending platform operator to MFA setup, not access denied', () => {
+    mockedUseAuth.mockReturnValue({
+      ...baseAuth,
+      status: 'authenticated',
+      user: {
+        userId: 'u1',
+        tenantId: null,
+        tenantSlug: null,
+        email: 'ops@example.com',
+        fullName: 'Ops',
+        roles: ['PLATFORM_MFA_PENDING'],
+        permissions: [],
+        emailVerified: true,
+      },
+    })
+    renderRoute()
+
+    expect(screen.getByText('MFA setup page')).toBeInTheDocument()
+    expect(screen.queryByText('Access denied')).not.toBeInTheDocument()
+  })
+
+  it('redirects a platform operator from tenant routes to the platform dashboard', () => {
+    mockedUseAuth.mockReturnValue({
+      ...baseAuth,
+      status: 'authenticated',
+      user: {
+        userId: 'u1',
+        tenantId: null,
+        tenantSlug: null,
+        email: 'ops@example.com',
+        fullName: 'Ops',
+        roles: ['PLATFORM_ADMIN', 'PLATFORM_OWNER'],
+        permissions: [],
+        emailVerified: true,
+      },
+    })
+    renderRoute()
+
+    expect(screen.getByText('Platform dashboard')).toBeInTheDocument()
+    expect(screen.queryByText('Access denied')).not.toBeInTheDocument()
   })
 })

@@ -1,3 +1,5 @@
+import { isPlatformOperator, isPlatformPendingMfa } from '../auth/platformRoles'
+
 /**
  * Pure permission checks for sidebar navigation. Kept outside
  * DashboardLayout so the memoized filtering can be tested in isolation.
@@ -16,7 +18,7 @@ export interface SidebarAccessItem {
 }
 
 export function isTenantUser(user: SidebarAccessUser | null): boolean {
-  return !!user && !user.roles.includes('PLATFORM_ADMIN')
+  return !!user && !isPlatformOperator(user) && !isPlatformPendingMfa(user)
 }
 
 /** Every constraint on an item must pass; an item with no gate is for all signed-in users. */

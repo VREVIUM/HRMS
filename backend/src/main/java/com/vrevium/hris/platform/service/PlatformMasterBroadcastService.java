@@ -34,28 +34,73 @@ public class PlatformMasterBroadcastService {
 
     private static final int TENANT_PAGE_SIZE = 100;
 
+    /** One global master kind and whether tenant broadcast can copy it. */
+    public record BroadcastCapability(
+            String master,
+            String label,
+            boolean supported,
+            String reason) {
+    }
+
+    private static final List<BroadcastCapability> CAPABILITIES = List.of(
+            new BroadcastCapability("EMPLOYMENT_TYPES", "Employment types", true, null),
+            new BroadcastCapability("LEAVE_TYPES", "Leave categories", true, null),
+            new BroadcastCapability("COUNTRIES", "Countries", false,
+                    "Tenants reference the platform country list live; there is no per-tenant copy to seed."),
+            new BroadcastCapability("STATES", "States", false,
+                    "Tenants reference the platform state list live; there is no per-tenant copy to seed."),
+            new BroadcastCapability("CITIES", "Cities", false,
+                    "Tenants reference the platform city list live; there is no per-tenant copy to seed."),
+            new BroadcastCapability("GENDERS", "Genders", false,
+                    "Tenant employee rows reference platform genders live; there is no per-tenant copy to seed."),
+            new BroadcastCapability("MARITAL_STATUSES", "Marital statuses", false,
+                    "Tenant employee rows reference platform marital statuses live; there is no per-tenant copy to seed."),
+            new BroadcastCapability("DOCUMENT_CATEGORIES", "Document categories", false,
+                    "Tenant documents reference platform document categories live; there is no per-tenant copy to seed."),
+            new BroadcastCapability("PUNCH_TYPES", "Punch types", false,
+                    "Tenant attendance rows reference platform punch types live; there is no per-tenant copy to seed."),
+            new BroadcastCapability("ATTENDANCE_STATUSES", "Attendance statuses", false,
+                    "Attendance status is derived by the attendance engine; no per-tenant copy exists to seed."));
+
     private final TenantRepository tenantRepository;
     private final TenantAwareTransactionCallback transactionCallback;
     private final TenantMasterSeedService masterSeedService;
     private final AuditService auditService;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
     public PlatformMasterBroadcastService(
             TenantRepository tenantRepository,
             TenantAwareTransactionCallback transactionCallback,
             TenantMasterSeedService masterSeedService,
-            AuditService auditService) {
+            AuditService auditService,
+            org.springframework.jdbc.core.JdbcTemplate jdbcTemplate) {
         this.tenantRepository = tenantRepository;
         this.transactionCallback = transactionCallback;
         this.masterSeedService = masterSeedService;
         this.auditService = auditService;
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
+    public List<BroadcastCapability> capabilities() {
+        return CAPABILITIES;
     }
 
     public Map<String, Object> broadcast(String master, UUID platformAdminUserId) {
+        return broadcast(master, platformAdminUserId, false);
+    }
+
+    /**
+     * PADM-020: the dry-run reports how many tenants would be scanned and how
+     * many platform master rows exist, without changing tenant data.
+     */
+    public Map<String, Object> broadcast(
+            String master, UUID platformAdminUserId, boolean dryRun) {
         MasterKind kind = parseMaster(master);
         int tenantsScanned = 0;
         int tenantsUpdated = 0;
         int rowsInserted = 0;
         List<Map<String, Object>> failures = new ArrayList<>();
+        int platformMasterRows = platformMasterRowCount(kind);
 
         int pageNumber = 0;
         Page<Tenant> page;
@@ -67,6 +112,9 @@ public class PlatformMasterBroadcastService {
                     continue;
                 }
                 tenantsScanned++;
+                if (dryRun) {
+                    continue;
+                }
                 try {
                     SeedResult result = transactionCallback.executeInTenant(tenant.getTenantId(), () -> {
                         SeedResult seeded = masterSeedService.seedMissing(
@@ -107,25 +155,53 @@ public class PlatformMasterBroadcastService {
         summary.put("tenantsUpdated", tenantsUpdated);
         summary.put("rowsInserted", rowsInserted);
         summary.put("failures", failures);
-        auditService.record("PLATFORM_MASTER_BROADCAST", "PLATFORM_MASTER", null,
-                Map.of(
-                        "master", kind.name(),
-                        "tenantsScanned", tenantsScanned,
-                        "tenantsUpdated", tenantsUpdated,
-                        "rowsInserted", rowsInserted,
-                        "failureCount", failures.size()));
+        summary.put("dryRun", dryRun);
+        summary.put("platformMasterRows", platformMasterRows);
+        summary.put("potentialRows", dryRun ? platformMasterRows * tenantsScanned : rowsInserted);
+        if (!dryRun) {
+            auditService.record("PLATFORM_MASTER_BROADCAST", "PLATFORM_MASTER", null,
+                    Map.of(
+                            "master", kind.name(),
+                            "tenantsScanned", tenantsScanned,
+                            "tenantsUpdated", tenantsUpdated,
+                            "rowsInserted", rowsInserted,
+                            "failureCount", failures.size()));
+        }
         return summary;
+    }
+
+    private int platformMasterRowCount(MasterKind kind) {
+        if (kind == MasterKind.LEAVE_TYPES) {
+            return jdbcTemplate.queryForObject(
+                    "SELECT count(*) FROM vrmhr_sys.sys_leave_categories "
+                            + "WHERE is_deleted = FALSE AND is_active = TRUE",
+                    Integer.class);
+        }
+        return jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM vrmhr_sys.sys_employment_types "
+                        + "WHERE is_deleted = FALSE AND is_active = TRUE",
+                Integer.class);
     }
 
     private MasterKind parseMaster(String master) {
         String normalized = master == null ? "" : master.trim().toUpperCase(Locale.ROOT);
-        try {
-            return MasterKind.valueOf(normalized);
-        } catch (IllegalArgumentException exception) {
-            throw new BusinessException(
-                    HttpStatus.BAD_REQUEST,
-                    "VALIDATION_ERROR",
-                    "Unsupported master. Use EMPLOYMENT_TYPES or LEAVE_TYPES");
+        if ("LEAVE_CATEGORIES".equals(normalized)) {
+            return MasterKind.LEAVE_TYPES;
         }
+        for (BroadcastCapability capability : CAPABILITIES) {
+            if (capability.master().equals(normalized)) {
+                if (capability.supported()) {
+                    return MasterKind.valueOf(capability.master());
+                }
+                throw new BusinessException(
+                        HttpStatus.BAD_REQUEST,
+                        "VALIDATION_ERROR",
+                        "Broadcast is not supported for " + normalized + ": " + capability.reason());
+            }
+        }
+        throw new BusinessException(
+                HttpStatus.BAD_REQUEST,
+                "VALIDATION_ERROR",
+                "Unsupported master. Query /api/v1/platform/masters/broadcast-capabilities for supported kinds");
     }
 }

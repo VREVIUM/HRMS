@@ -5,7 +5,7 @@ export type DashboardKind = 'admin' | 'manager' | 'employee' | 'platform'
  * tenant admin/HR, then manager, then employee.
  */
 export function dashboardKindForRoles(roles: string[]): DashboardKind {
-  if (roles.includes('PLATFORM_ADMIN')) {
+  if (roles.some((role) => role.startsWith('PLATFORM_') && role !== 'PLATFORM_MFA_PENDING')) {
     return 'platform'
   }
   if (roles.includes('TENANT_ADMIN') || roles.includes('HR_ADMIN')) {

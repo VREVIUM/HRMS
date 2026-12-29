@@ -9,6 +9,7 @@ public record TenantStatusUpdateRequest(
         @Pattern(regexp = "ACTIVE|SUSPENDED", message = "Status must be ACTIVE or SUSPENDED")
         String status,
 
+        @NotBlank(message = "Reason is required")
         @Size(max = 1000, message = "Reason must be at most 1000 characters")
         String reason
 ) {

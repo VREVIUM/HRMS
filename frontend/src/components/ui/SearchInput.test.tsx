@@ -38,4 +38,16 @@ describe('SearchInput', () => {
     expect(onChange).toHaveBeenCalledWith('')
     expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveValue('')
   })
+
+  it('centres the search icon and clear button in the input wrapper', () => {
+    const { container } = render(
+      <SearchInput value="ama" onChange={vi.fn()} label="Search" />,
+    )
+    const wrapper = container.firstElementChild
+    expect(wrapper).toHaveClass('relative')
+    const icon = container.querySelector('svg')
+    expect(icon).toHaveClass('absolute', 'left-3', 'top-1/2', '-translate-y-1/2')
+    const clear = screen.getByRole('button', { name: 'Clear search' })
+    expect(clear).toHaveClass('absolute', 'right-2', 'top-1/2', '-translate-y-1/2')
+  })
 })

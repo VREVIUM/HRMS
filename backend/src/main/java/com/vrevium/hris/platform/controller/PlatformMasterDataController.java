@@ -1,5 +1,6 @@
 package com.vrevium.hris.platform.controller;
 
+import com.vrevium.hris.security.PlatformRoles;
 import com.vrevium.hris.common.dto.PageResponse;
 import com.vrevium.hris.platform.dto.PlatformMasterDtos.CityRequest;
 import com.vrevium.hris.platform.dto.PlatformMasterDtos.CityResponse;
@@ -47,7 +48,7 @@ import java.util.UUID;
 public class PlatformMasterDataController {
 
     private static final int MAX_PAGE_SIZE = 300;
-    private static final String PLATFORM = "hasRole('PLATFORM_ADMIN')";
+    private static final String PLATFORM = PlatformRoles.HAS_ANY_PLATFORM_ROLE;
 
     private final PlatformMasterDataService masterDataService;
 

@@ -1,5 +1,6 @@
 package com.vrevium.hris.privacy.controller;
 
+import com.vrevium.hris.security.PlatformRoles;
 import com.vrevium.hris.privacy.dto.RetentionDtos.RetentionDryRunResponse;
 import com.vrevium.hris.privacy.dto.RetentionDtos.RetentionPolicyUpdateRequest;
 import com.vrevium.hris.privacy.dto.RetentionDtos.RetentionSettingsResponse;
@@ -48,14 +49,14 @@ public class RetentionController {
     }
 
     @GetMapping("/platform/privacy/retention")
-    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+    @PreAuthorize(PlatformRoles.HAS_ANY_PLATFORM_ROLE)
     public RetentionSettingsResponse platformSettings(
             @AuthenticationPrincipal AuthenticatedUser principal) {
         return retentionService.getPlatformSettings(principal);
     }
 
     @PutMapping("/platform/privacy/retention")
-    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
+    @PreAuthorize(PlatformRoles.HAS_ANY_PLATFORM_ROLE)
     public RetentionSettingsResponse updatePlatformSettings(
             @Valid @RequestBody RetentionPolicyUpdateRequest request,
             @AuthenticationPrincipal AuthenticatedUser principal) {

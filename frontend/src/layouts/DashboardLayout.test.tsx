@@ -25,12 +25,31 @@ const emptyNotificationPage = {
   totalPages: 0,
 }
 
+const activeSubscription = {
+  locked: false,
+  status: 'ACTIVE',
+  subscriptionId: 'sub-1',
+  planCode: 'FREE',
+  planName: 'Free',
+  currentPeriodStart: '2026-12-01',
+  currentPeriodEnd: '2026-12-31',
+  trialEndsAt: null,
+  trialDaysRemaining: 0,
+  trialExpired: false,
+}
+
 function mockNotifications({
   unreadCount = 0,
   list = emptyNotificationPage,
+  status = activeSubscription,
+  plans = [],
+  requests = [],
 }: {
   unreadCount?: number
   list?: unknown
+  status?: unknown
+  plans?: unknown
+  requests?: unknown
 } = {}) {
   vi.mocked(api.get).mockImplementation((url: string) => {
     if (url === '/notifications/unread-count') {
@@ -38,6 +57,15 @@ function mockNotifications({
     }
     if (url === '/notifications') {
       return Promise.resolve({ data: list } as AxiosResponse)
+    }
+    if (url === '/tenant/subscription/status') {
+      return Promise.resolve({ data: status } as AxiosResponse)
+    }
+    if (url === '/tenant/subscription/plans') {
+      return Promise.resolve({ data: plans } as AxiosResponse)
+    }
+    if (url === '/tenant/subscription/requests') {
+      return Promise.resolve({ data: requests } as AxiosResponse)
     }
     return Promise.reject(new Error(`unexpected GET ${url}`))
   })
@@ -51,6 +79,10 @@ const authState = vi.hoisted(() => ({
 
 vi.mock('../auth/AuthContext', () => ({
   useAuth: () => ({ user: authState.user, logout: authState.logout }),
+}))
+
+vi.mock('../components/ui/toastContext', () => ({
+  useToast: () => ({ push: vi.fn() }),
 }))
 
 vi.mock('./sidebarAccess', async (importOriginal) => {
@@ -218,6 +250,87 @@ describe('DashboardLayout navigation', () => {
     authState.logout.mockReset()
     window.localStorage.clear()
     mockNotifications()
+  })
+
+  it('shows the days-remaining trial banner without blocking trial features', async () => {
+    authState.user = user({
+      roles: ['TENANT_ADMIN'],
+      permissions: TENANT_ADMIN_PERMISSIONS,
+    })
+    mockNotifications({
+      status: {
+        ...activeSubscription,
+        status: 'TRIAL',
+        planName: 'Free',
+        trialEndsAt: '2027-01-01T00:00:00Z',
+        trialDaysRemaining: 5,
+      },
+    })
+    renderLayout()
+
+    const banner = await screen.findByRole('status', { name: 'Trial status' })
+    expect(banner).toHaveTextContent(/Free trial: 5 days remaining/)
+    expect(screen.getByText('Page content')).toBeInTheDocument()
+  })
+
+  it('shows the locked screen with paid plans to a tenant admin', async () => {
+    authState.user = user({
+      roles: ['TENANT_ADMIN'],
+      permissions: TENANT_ADMIN_PERMISSIONS,
+    })
+    mockNotifications({
+      status: {
+        ...activeSubscription,
+        locked: true,
+        status: 'TRIAL',
+        trialExpired: true,
+        trialDaysRemaining: 0,
+      },
+      plans: [
+        {
+          planId: 'p1',
+          code: 'STARTER',
+          name: 'Starter',
+          description: 'Growing teams',
+          monthlyPrice: 1499,
+          annualPrice: 14990,
+          currencyCode: 'INR',
+          trialDays: 14,
+          publicPlan: true,
+          sortOrder: 20,
+          active: true,
+          features: [],
+        },
+      ],
+    })
+    renderLayout()
+
+    expect(await screen.findByTestId('subscription-locked')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Your free trial has ended' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /Starter/ })).toBeInTheDocument()
+    expect(screen.queryByText('Page content')).not.toBeInTheDocument()
+  })
+
+  it('shows the locked screen with contact-administrator guidance to other users', async () => {
+    authState.user = user({
+      roles: ['EMPLOYEE'],
+      permissions: SELF_SERVICE_PERMISSIONS,
+    })
+    mockNotifications({
+      status: {
+        ...activeSubscription,
+        locked: true,
+        status: 'TRIAL',
+        trialExpired: true,
+        trialDaysRemaining: 0,
+      },
+    })
+    renderLayout()
+
+    expect(await screen.findByTestId('subscription-locked')).toBeInTheDocument()
+    expect(screen.getByText(/Contact your administrator to choose a paid plan/)).toBeInTheDocument()
+    expect(screen.queryByText('Choose a paid plan')).not.toBeInTheDocument()
+    expect(screen.queryByText('Page content')).not.toBeInTheDocument()
   })
 
   it('shows an employee only self-service links and no audit or health', () => {
@@ -459,7 +572,10 @@ describe('DashboardLayout navigation', () => {
     renderLayout()
 
     expect(screen.queryByRole('button', { name: /^Notifications/ })).not.toBeInTheDocument()
-    expect(api.get).not.toHaveBeenCalled()
+    const notificationCalls = vi
+      .mocked(api.get)
+      .mock.calls.filter(([url]) => String(url).startsWith('/notifications'))
+    expect(notificationCalls).toHaveLength(0)
   })
 
   it('does not claim the approver is caught up before dashboard counts are loaded', async () => {
@@ -528,6 +644,7 @@ describe('DashboardLayout exact role sidebars', () => {
       'Shift Swaps',
       'My Regularizations',
       'Notifications',
+      'Announcements',
       'Privacy Notice',
       'Erasure Requests',
     ])
@@ -555,6 +672,7 @@ describe('DashboardLayout exact role sidebars', () => {
       'Shift Swaps',
       'My Regularizations',
       'Notifications',
+      'Announcements',
       'Privacy Notice',
       'Erasure Requests',
       'My Team',
@@ -597,6 +715,7 @@ describe('DashboardLayout exact role sidebars', () => {
       'Shift Swaps',
       'My Regularizations',
       'Notifications',
+      'Announcements',
       'Privacy Notice',
       'My Team',
       'Employees',
@@ -663,6 +782,7 @@ describe('DashboardLayout exact role sidebars', () => {
       'Shift Swaps',
       'My Regularizations',
       'Notifications',
+      'Announcements',
       'Privacy Notice',
       'My Team',
       'Employees',
@@ -699,6 +819,7 @@ describe('DashboardLayout exact role sidebars', () => {
       'Roles & Permissions',
       'Notification Overrides',
       'Subscription & Usage',
+      'Billing & Invoices',
       'Data Retention',
       'Labour Code Config',
       'Custom Fields',
@@ -724,6 +845,11 @@ describe('DashboardLayout exact role sidebars', () => {
     expect(visibleSidebarItems()).toEqual([
       'Dashboard',
       'Tenants',
+      'Billing Overview',
+      'Platform Settings',
+      'Feature Catalog',
+      'Privacy & Retention',
+      'Support & Announcements',
       'Global Masters',
       'Subscription Plans',
       'Notification Templates',

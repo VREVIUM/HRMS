@@ -29,10 +29,43 @@ the migrations and must not be reused for `vrevium_app`.
 
 ## Configuration
 
-Start from `backend/.env.example` and set production values in the process
-environment or a secret manager. Do not commit a real `.env`.
+The canonical environment templates are:
 
-Required production values:
+- Root `.env.example` - settings shared by the backend and database:
+  `DB_USERNAME`, `DB_PASSWORD`, `APP_DB_RUNTIME_USERNAME`,
+  `APP_DB_RUNTIME_PASSWORD` and `APP_STORAGE_ROOT`. Copy it to `.env`.
+- `backend/.env.example` - backend-only runtime settings: core, `DB_URL`,
+  auth and encryption, platform admin and MFA, mail, retention, scheduler,
+  rate limit, monitoring/TLS, billing and demo. Required variables are active
+  and empty or placeholders; optional variables are commented out with their
+  real default. Copy it to `backend/.env`.
+- `database/.env.example` - database-only and backup/restore tooling settings
+  (`PGHOST`, `PGPORT`, `PGDATABASE`, `BACKUP_DIR`, `RESTORE_STORAGE_DIR`).
+  Copy it to `database/.env`. `PGPASSWORD` and `PGUSER` are derived from the
+  shared `DB_PASSWORD` and `DB_USERNAME`; do not store copies.
+- `frontend/.env.example` - browser build variables only (`VITE_*`, no secrets).
+  Set `VITE_API_BASE_URL` to the deployed API base URL before building. Copy
+  it to `frontend/.env`.
+
+Each variable lives in exactly one file. The launchers, `LocalEnvLoader`,
+`check-env`, Docker Compose (through the launcher's `--env-file` flags),
+`database/backup.sh` and `database/restore.sh` load the root `.env` as the
+fallback. Precedence is: process environment, then the module file
+(`backend/.env`, `database/.env` or `frontend/.env`), then root `.env`.
+If a shared variable appears in two files with different values, the check
+fails and names only the variable, never its value.
+
+Copy the templates to untracked `.env` files, or supply values in
+an orchestrator/secret manager. Do not commit any real `.env` file, CSV key
+export or secret. Startup fails fast when a required variable is missing or
+invalid and names the variable without its value. Under `prod`, documented
+placeholders and the committed dev encryption key are refused for
+`JWT_SECRET`, `DB_PASSWORD`, `APP_DB_RUNTIME_PASSWORD`,
+`APP_PLATFORM_ADMIN_PASSWORD`, `MAIL_PASSWORD` and
+`APP_ENCRYPTION_MASTER_KEY`.
+
+Required production values (shared database/storage values belong in root `.env`;
+the remaining values belong in `backend/.env`):
 
 ```text
 SPRING_PROFILES_ACTIVE=prod      # required; see the SEC-005 precondition below
@@ -42,7 +75,9 @@ DB_PASSWORD=<migration-role-password>
 APP_DB_RUNTIME_USERNAME=vrevium_runtime
 APP_DB_RUNTIME_PASSWORD=<runtime-password>
 JWT_SECRET=<at-least-32-bytes-of-random-material>
+APP_ENCRYPTION_MASTER_KEY=<base64-encoded-32-byte-key>
 APP_PLATFORM_ADMIN_PASSWORD=<strong-secret>
+APP_STORAGE_ROOT=/var/lib/vrevium-hris/storage  # persistent, not empty or /tmp
 CORS_ALLOWED_ORIGINS=https://hris.example.com
 FRONTEND_BASE_URL=https://hris.example.com
 MAIL_FROM=no-reply@example.com
@@ -52,23 +87,23 @@ MAIL_USERNAME=<smtp-user>
 MAIL_PASSWORD=<smtp-password>
 ```
 
-Optional values:
+Optional values (full list and defaults in `backend/.env.example`):
 
 ```text
 TLS_ENABLED=false                 # true only when Spring terminates TLS
 TLS_CERT_PATH=/etc/vrevium/tls/fullchain.pem
 TLS_KEY_PATH=/etc/vrevium/tls/privkey.pem
 APP_PLATFORM_ADMIN_EMAIL=platform.admin@example.com  # default: platform.admin@vrevium.local
+APP_PLATFORM_ADMIN_FORCE_SYNC=false  # one-restart break-glass only: re-syncs the seeded email/password from env and audits it
+APP_PLATFORM_MFA_REQUIRED=true   # platform operators only; false skips forced MFA enrolment and logs a startup warning + PLATFORM_MFA_OPTIONAL audit event
 SCHEDULER_ENABLED=false           # enable after a verified backup
 SCHEDULER_RETENTION_CRON="0 0 3 * * *"
-AUDIT_RETENTION_DAYS=365          # audit window; 0 disables the purge
-APP_STORAGE_ROOT=/var/lib/vrevium-hris/storage  # required in prod; must be persistent (not empty or /tmp)
+AUDIT_RETENTION_DAYS=365          # audit window default; 0 disables purge; minimum positive value 180 (CERT-In floor)
 APP_STORAGE_MAX_BYTES=5242880     # max document file size in bytes (5 MB)
 OFFBOARDING_PURGE_ENABLED=false  # permanent tenant purge stays disabled unless explicitly enabled
 SCHEDULER_DOCUMENT_EXPIRY_CRON="0 0 7 * * *"
 RATE_LIMIT_ENABLED=true
 RATE_LIMIT_TRUSTED_PROXIES=       # comma-separated reverse-proxy IPs allowed to set X-Forwarded-For
-LOG_LEVEL=INFO
 MANAGEMENT_PORT=9090              # metrics listener (prod only)
 MANAGEMENT_ADDRESS=127.0.0.1      # keep loopback; see OPERATIONS.md
 ```
@@ -112,7 +147,7 @@ Serve `frontend/dist` as static files through the reverse proxy and proxy
 ## Migrations
 
 Flyway runs on application startup using the `DB_*` migration credentials.
-Migrations V1–V127 must apply in order on an empty PostgreSQL 17 database.
+Migrations V1–V141 must apply in order on an empty PostgreSQL 17 database.
 Never edit an applied migration; add a new one. Reversal is forward-fix only:
 see the expand/contract policy in [OPERATIONS.md](OPERATIONS.md#migration-reversal).
 Before V79, the `beforeMigrate.sql` callback checks for duplicate active tenant
@@ -124,9 +159,20 @@ Before the first production start:
 1. Create the database and roles.
 2. Take a baseline backup if the database is not empty.
 3. Start the backend once with `SCHEDULER_ENABLED=false`.
-4. Confirm `flyway_schema_history` shows V127 as the latest successful version.
+4. Confirm `flyway_schema_history` shows V141 as the latest successful version.
 5. Sign in as the platform administrator (email from `APP_PLATFORM_ADMIN_EMAIL`,
-   password from `APP_PLATFORM_ADMIN_PASSWORD`) and verify the platform dashboard.
+   password from `APP_PLATFORM_ADMIN_PASSWORD`). With
+   `APP_PLATFORM_MFA_REQUIRED=true` (default), mandatory MFA enrollment is
+   required before any platform API is usable: complete TOTP enrollment
+   (QR code or manual key, code confirmation, recovery codes), then verify the
+   platform dashboard. With `APP_PLATFORM_MFA_REQUIRED=false`, platform
+   operators skip forced enrollment and step-up asks for the account password
+   when no MFA is enrolled; the backend logs a startup warning and writes a
+   `PLATFORM_MFA_OPTIONAL` audit event. Tenant MFA behaviour is unchanged.
+   Subsequent restarts do
+   not overwrite a password changed in the app; use `APP_PLATFORM_ADMIN_FORCE_SYNC=true`
+   for one audited break-glass restart only when the bootstrap credential must
+   be re-synced.
 
 ## First-run checklist
 
@@ -164,6 +210,37 @@ Before the first production start:
   verified dump into a fresh database, point `DB_URL` at it, and restart.
 - Do not delete audit or job-run rows to "fix" a rollback; they are append-only
   evidence.
+
+## Billing and legal review configuration
+
+- Set Razorpay **test-mode** keys only in the environment:
+  `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`
+  (optional `RAZORPAY_API_BASE`, default `https://api.razorpay.com/v1`).
+  Never commit or log them. Placeholders are in `backend/.env.example`. The
+  launcher loads the root `.env`, `backend/.env`, `database/.env` and
+  `frontend/.env` into the process; precedence is process environment, then
+  the module file, then root `.env`. Direct runs (`java -jar`, IDE,
+  `mvn spring-boot:run`) load the optional root `.env` and `backend/.env` at
+  startup from the repository root, the `backend/` directory or a subfolder;
+  existing environment variables and system properties always win, and a
+  conflicting shared variable fails with the variable name only. Automated
+  tests do not read local `.env` files.
+- Simulated payments are disabled by default (`BILLING_SIMULATION_ENABLED=false`).
+  Set `BILLING_SIMULATION_ENABLED=true` only in local/test environments and
+  supply an explicit `BILLING_SIMULATED_SECRET` (there is no default secret).
+  Startup refuses simulation under the `prod` profile. Without gateway keys and
+  without simulation, tenants can pay only by offline bank transfer recorded
+  by the platform. `rzp_live_` keys are refused for now.
+- Live payments remain disabled until the Owner sets the billing settings
+  (`billing.gst_rate_percent`, `billing.sac_code`, `billing.supplier_*`,
+  `billing.invoice_prefix`) and `billing.settings_confirmed=true` through
+  Platform → Settings, with a CA-confirmed GSTIN, address and rate.
+- Before go-live, register `https://<api-host>/api/v1/billing/webhooks/razorpay`
+  with the webhook secret in the Razorpay dashboard.
+- PADM-018 legal sign-off is recorded in Platform → Compliance after counsel
+  review; the signed document is stored in `compliance_review_signoffs` and
+  the record is append-only. PADM-018 stays BLOCKED until that real review is
+  recorded.
 
 See [OPERATIONS.md](OPERATIONS.md) for backup, restore, scheduling, and incident
 procedures.

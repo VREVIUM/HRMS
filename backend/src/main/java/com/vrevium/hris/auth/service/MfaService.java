@@ -11,13 +11,21 @@ import com.vrevium.hris.auth.repository.AuthLookupRepository;
 import com.vrevium.hris.auth.repository.MfaCredentialRepository;
 import com.vrevium.hris.auth.repository.MfaRecoveryCodeRepository;
 import com.vrevium.hris.exception.BusinessException;
+import com.vrevium.hris.platform.entity.PlatformUser;
+import com.vrevium.hris.platform.repository.PlatformRefreshTokenRepository;
+import com.vrevium.hris.platform.repository.PlatformUserRepository;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.security.encryption.EncryptionService;
+import com.vrevium.hris.security.jwt.JwtService;
+import com.vrevium.hris.security.jwt.JwtValidationException;
 import com.vrevium.hris.tenant.PlatformAdminTransactionCallback;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
@@ -52,6 +60,11 @@ public class MfaService {
     private final AuthLoginAttemptService loginAttemptService;
     private final EmailService emailService;
     private final AuthLookupRepository authLookupRepository;
+    private final JwtService jwtService;
+    private final PlatformRefreshTokenRepository platformRefreshTokenRepository;
+    private final PlatformUserRepository platformUserRepository;
+    private final ObjectProvider<PasswordEncoder> passwordEncoderProvider;
+    private final boolean platformMfaRequired;
 
     public MfaService(
             MfaCredentialRepository credentialRepository,
@@ -62,7 +75,12 @@ public class MfaService {
             AuditService auditService,
             AuthLoginAttemptService loginAttemptService,
             EmailService emailService,
-            AuthLookupRepository authLookupRepository) {
+            AuthLookupRepository authLookupRepository,
+            JwtService jwtService,
+            PlatformRefreshTokenRepository platformRefreshTokenRepository,
+            PlatformUserRepository platformUserRepository,
+            ObjectProvider<PasswordEncoder> passwordEncoderProvider,
+            @Value("${app.platform.mfa-required:true}") boolean platformMfaRequired) {
         this.credentialRepository = credentialRepository;
         this.recoveryCodeRepository = recoveryCodeRepository;
         this.encryptionService = encryptionService;
@@ -72,6 +90,11 @@ public class MfaService {
         this.loginAttemptService = loginAttemptService;
         this.emailService = emailService;
         this.authLookupRepository = authLookupRepository;
+        this.jwtService = jwtService;
+        this.platformRefreshTokenRepository = platformRefreshTokenRepository;
+        this.platformUserRepository = platformUserRepository;
+        this.passwordEncoderProvider = passwordEncoderProvider;
+        this.platformMfaRequired = platformMfaRequired;
     }
 
     public boolean isMfaEnabled(UUID tenantId, String ownerType, UUID ownerId) {
@@ -157,10 +180,14 @@ public class MfaService {
             recoveryCodeRepository.flush();
             auditService.recordAuthEvent(tenantId, actorId, "AUTH_MFA_VERIFIED", "AUTH",
                     actorId, metadata("ENROLLMENT", principal.email()));
-            return new MfaVerifyResponse(true, recoveryCodes);
+            return new MfaVerifyResponse(true, recoveryCodes, null, List.of());
         });
         sendNoticeAfterCommit(principal.email(), "ENABLED");
         return response;
+    }
+
+    public void resetByPlatformOwner(UUID targetUserId, UUID actorId) {
+        resetPlatformUser(targetUserId, actorId);
     }
 
     public MfaStatusResponse status(AuthenticatedUser principal) {
@@ -177,8 +204,15 @@ public class MfaService {
     }
 
     public void disable(AuthenticatedUser principal, String code) {
+        disable(principal, code, null);
+    }
+
+    public void disable(AuthenticatedUser principal, String code, String stepUpToken) {
         UUID tenantId = principal.tenantId();
         UUID actorId = principal.userId();
+        if (tenantId == null) {
+            requireStepUp(actorId, stepUpToken);
+        }
         String ownerType = ownerTypeFor(tenantId);
         inScope(tenantId, () -> {
             MfaCredential credential = credentialRepository
@@ -200,11 +234,141 @@ public class MfaService {
             revokeRecoveryCodes(credential.getMfaCredentialId(), actorId);
             credential.revoke(actorId);
             credentialRepository.saveAndFlush(credential);
+            if (tenantId == null) {
+                platformRefreshTokenRepository.revokeAllForUser(actorId, Instant.now());
+            }
             auditService.recordAuthEvent(tenantId, actorId, "AUTH_MFA_DISABLED", "AUTH",
                     actorId, metadata("SELF_DISABLE", principal.email()));
             return null;
         });
         sendNoticeAfterCommit(principal.email(), "DISABLED");
+    }
+
+    /**
+     * PADM-005: verifies a fresh second factor and issues a short step-up JWT.
+     * Task 1: when platform MFA is optional and the operator has no enrolled
+     * MFA, the account password is accepted for step-up instead.
+     */
+    public String verifyStepUp(
+            AuthenticatedUser principal,
+            String code,
+            String password,
+            String ipAddress) {
+        UUID tenantId = principal.tenantId();
+        UUID actorId = principal.userId();
+        String ownerType = ownerTypeFor(tenantId);
+        if (!isMfaEnabled(tenantId, ownerType, actorId)) {
+            if (tenantId == null && !platformMfaRequired) {
+                if (password == null || password.isBlank()) {
+                    recordStepUpFailure(tenantId, actorId, principal.email(), ipAddress,
+                            "STEP_UP_PASSWORD_MISSING");
+                    throw new BusinessException(
+                            HttpStatus.BAD_REQUEST,
+                            "PASSWORD_REQUIRED",
+                            "Password is required for step-up");
+                }
+                boolean passwordValid = platformAdminCallback.execute(() -> {
+                    PlatformUser user = platformUserRepository.findById(actorId).orElse(null);
+                    return user != null
+                            && user.isActive()
+                            && !user.isDeleted()
+                            && portalUserActive(user)
+                            && passwordEncoderProvider.getObject()
+                                    .matches(password, user.getPasswordHash());
+                });
+                if (passwordValid) {
+                    auditService.recordAuthEvent(null, actorId, "AUTH_STEP_UP_SUCCESS", "AUTH",
+                            actorId, metadata("STEP_UP_PASSWORD", principal.email()));
+                    return jwtService.issueStepUpToken(actorId);
+                }
+                recordStepUpFailure(tenantId, actorId, principal.email(), ipAddress,
+                        "STEP_UP_PASSWORD_INVALID");
+                throw new BusinessException(
+                        HttpStatus.BAD_REQUEST,
+                        "INVALID_STEP_UP_PASSWORD",
+                        "Invalid password");
+            }
+            recordStepUpFailure(tenantId, actorId, principal.email(), ipAddress, "STEP_UP_INVALID");
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "INVALID_MFA_CODE",
+                    "Invalid authenticator or recovery code");
+        }
+        boolean success = inScope(tenantId, () -> {
+            MfaCredential credential = credentialRepository
+                    .findForUpdate(ownerType, actorId)
+                    .orElse(null);
+            if (credential == null || !credential.isConfirmed()) {
+                return false;
+            }
+            String secret = decodeSecret(tenantId, credential.getSecretEncrypted());
+            if (!consumeSecondFactor(credential, secret, code, actorId, Instant.now())) {
+                return false;
+            }
+            auditService.recordAuthEvent(tenantId, actorId, "AUTH_STEP_UP_SUCCESS", "AUTH",
+                    actorId, metadata("STEP_UP", principal.email()));
+            return true;
+        });
+        if (!success) {
+            recordStepUpFailure(tenantId, actorId, principal.email(), ipAddress, "STEP_UP_INVALID");
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "INVALID_MFA_CODE",
+                    "Invalid authenticator or recovery code");
+        }
+        return jwtService.issueStepUpToken(actorId);
+    }
+
+    private boolean portalUserActive(PlatformUser user) {
+        return user.getStatus() == 1;
+    }
+
+    private void recordStepUpFailure(
+            UUID tenantId, UUID actorId, String email, String ipAddress, String reason) {
+        auditService.recordAuthEvent(tenantId, actorId, "AUTH_STEP_UP_FAILED", "AUTH",
+                actorId, metadata(reason, email));
+        if (tenantId == null) {
+            loginAttemptService.recordFailure(email, ipAddress, reason);
+        }
+    }
+
+    /** PADM-004: Owner resets a named platform operator's second factor. */
+    public void resetPlatformUser(UUID targetUserId, UUID actorId) {
+        platformAdminCallback.execute(() -> {
+            MfaCredential credential = credentialRepository
+                    .findForUpdate(MfaCredential.OWNER_PLATFORM_USER, targetUserId)
+                    .orElse(null);
+            if (credential == null) {
+                return null;
+            }
+            revokeRecoveryCodes(credential.getMfaCredentialId(), actorId);
+            credential.revoke(actorId);
+            credentialRepository.saveAndFlush(credential);
+            Map<String, Object> metadata = metadata("PLATFORM_OPERATOR_RESET", null);
+            metadata.put("targetUserId", targetUserId.toString());
+            auditService.recordPlatformEvent(actorId, "AUTH_MFA_RESET", "AUTH", targetUserId, metadata);
+            return null;
+        });
+    }
+
+    private void requireStepUp(UUID actorId, String stepUpToken) {
+        if (stepUpToken == null || stepUpToken.isBlank()) {
+            throw new BusinessException(
+                    HttpStatus.FORBIDDEN,
+                    "STEP_UP_REQUIRED",
+                    "Confirm your identity with a fresh authenticator code");
+        }
+        try {
+            UUID tokenUser = jwtService.parseStepUpToken(stepUpToken);
+            if (!actorId.equals(tokenUser)) {
+                throw new JwtValidationException("Step-up token belongs to another user", null);
+            }
+        } catch (JwtValidationException ex) {
+            throw new BusinessException(
+                    HttpStatus.FORBIDDEN,
+                    "INVALID_STEP_UP_TOKEN",
+                    "Step-up confirmation is invalid or expired");
+        }
     }
 
     public void resetByAdmin(String email, AuthenticatedUser principal) {

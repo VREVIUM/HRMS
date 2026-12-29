@@ -63,7 +63,8 @@ public class AuditRetentionJob implements TenantJob {
             "PERSONAL_DATA_EXPORT_DOWNLOADED",
             "ERASURE_REQUESTED", "ERASURE_APPROVED", "ERASURE_REJECTED", "ERASURE_COMPLETED",
             "BREACH_INCIDENT_RECORDED", "BREACH_INCIDENT_UPDATED", "BREACH_INCIDENT_NOTIFIED",
-            "BREACH_INCIDENT_CLOSED", "BREACH_DEADLINE_REMINDER_SENT");
+            "BREACH_INCIDENT_CLOSED", "BREACH_DEADLINE_REMINDER_SENT",
+            "BREACH_EVIDENCE_EXPORTED");
 
     private static final String EXEMPT_SQL_LIST = EXEMPT_ACTIONS.stream()
             .map(action -> "'" + action + "'")

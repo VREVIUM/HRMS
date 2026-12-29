@@ -1,3 +1,4 @@
+import { PLATFORM_ROLES, isPlatformOperator } from '../auth/platformRoles'
 import {
   Suspense,
   useEffect,
@@ -44,6 +45,7 @@ import {
   LogOut,
   Map,
   MapPin,
+  Megaphone,
   Menu as MenuIcon,
   Network,
   Scale,
@@ -78,6 +80,8 @@ import { Tooltip } from '../components/ui/Tooltip'
 import { fetchAdminDashboard, fetchManagerDashboard } from '../modules/dashboard/api'
 import { formatTenantDateTime } from '../modules/dashboard/components/dashboardFormat'
 import { HeaderNotifications } from '../modules/notifications/HeaderNotifications'
+import { SubscriptionLockedScreen } from '../modules/subscription/SubscriptionLockedScreen'
+import { useSubscriptionStatus } from '../modules/subscription/useSubscriptionStatus'
 import { dashboardKindForRoles } from '../modules/dashboard/dashboardRoles'
 import { fetchGlobalSearch } from '../modules/search/api'
 import { canAccessItem, isTenantUser } from './sidebarAccess'
@@ -116,6 +120,22 @@ const LIGHT_FOCUS_RING =
 const ACTIVE_ITEM = 'border-brand-teal bg-white/10 text-white'
 const INACTIVE_ITEM =
   'border-transparent text-slate-300 hover:bg-white/5 hover:text-white'
+
+// Task 2: routes a tenant user can still open while the subscription is locked.
+const LOCKED_ALLOWED_PREFIXES = [
+  '/dashboard/settings/subscription',
+  '/dashboard/settings/security',
+  '/dashboard/notifications',
+  '/dashboard/announcements',
+  '/dashboard/my-profile',
+  '/dashboard/privacy',
+]
+
+function isLockedAllowedPath(pathname: string): boolean {
+  return LOCKED_ALLOWED_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  )
+}
 
 interface NavigationItem {
   name: string
@@ -207,6 +227,13 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         end: false,
         permission: 'NOTIFICATION_READ',
         icon: Bell,
+      },
+      {
+        name: 'Announcements',
+        href: '/dashboard/announcements',
+        end: false,
+        tenantOnly: true,
+        icon: Megaphone,
       },
       {
         name: 'Privacy Notice',
@@ -545,6 +572,13 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         icon: Wallet,
       },
       {
+        name: 'Billing & Invoices',
+        href: '/dashboard/settings/billing',
+        end: false,
+        permission: 'TENANT_SETTINGS_MANAGE',
+        icon: Wallet,
+      },
+      {
         name: 'Data Retention',
         href: '/dashboard/settings/retention',
         end: false,
@@ -629,63 +663,98 @@ const NAVIGATION_GROUPS: NavigationGroup[] = [
         name: 'Tenants',
         href: '/dashboard/platform/tenants',
         end: false,
-        roles: ['PLATFORM_ADMIN'],
+        roles: PLATFORM_ROLES,
         icon: Building2,
+      },
+      {
+        name: 'Billing Overview',
+        href: '/dashboard/platform/billing',
+        end: false,
+        roles: PLATFORM_ROLES,
+        icon: BarChart3,
+      },
+      {
+        name: 'Platform Settings',
+        href: '/dashboard/platform/settings',
+        end: false,
+        roles: PLATFORM_ROLES,
+        icon: Settings,
+      },
+      {
+        name: 'Feature Catalog',
+        href: '/dashboard/platform/features',
+        end: false,
+        roles: PLATFORM_ROLES,
+        icon: FileText,
+      },
+      {
+        name: 'Privacy & Retention',
+        href: '/dashboard/platform/compliance',
+        end: false,
+        roles: PLATFORM_ROLES,
+        icon: ShieldCheck,
+      },
+      {
+        name: 'Support & Announcements',
+        href: '/dashboard/platform/support',
+        end: false,
+        roles: PLATFORM_ROLES,
+        icon: Bell,
       },
       {
         name: 'Global Masters',
         href: '/dashboard/platform/masters',
         end: false,
-        roles: ['PLATFORM_ADMIN'],
+        roles: PLATFORM_ROLES,
         icon: Globe,
       },
       {
         name: 'Subscription Plans',
         href: '/dashboard/platform/plans',
         end: false,
-        roles: ['PLATFORM_ADMIN'],
+        roles: PLATFORM_ROLES,
         icon: Wallet,
       },
       {
         name: 'Notification Templates',
         href: '/dashboard/platform/notifications',
         end: false,
-        roles: ['PLATFORM_ADMIN'],
+        roles: PLATFORM_ROLES,
         icon: Bell,
       },
       {
         name: 'Workflow Templates',
         href: '/dashboard/platform/workflows',
         end: false,
-        roles: ['PLATFORM_ADMIN'],
+        roles: PLATFORM_ROLES,
         icon: GitBranch,
       },
       {
         name: 'Breach Register',
         href: '/dashboard/platform/breach-incidents',
         end: false,
-        roles: ['PLATFORM_ADMIN'],
+        roles: PLATFORM_ROLES,
         icon: Siren,
       },
       {
         name: 'Platform Audit',
         href: '/dashboard/platform/audit',
         end: false,
-        roles: ['PLATFORM_ADMIN'],
+        roles: PLATFORM_ROLES,
         icon: ScrollText,
       },
       {
         name: 'System Health',
-        href: '/dashboard/health',
+        href: '/dashboard/platform/health',
         end: false,
-        roles: ['PLATFORM_ADMIN'],
+        roles: PLATFORM_ROLES,
         icon: HeartPulse,
       },
       {
         name: 'Platform Security',
-        href: '/dashboard/settings/security',
+        href: '/dashboard/platform/security',
         end: false,
-        roles: ['PLATFORM_ADMIN'],
+        roles: PLATFORM_ROLES,
         icon: ShieldCheck,
       },
     ],
@@ -740,8 +809,11 @@ function formatSidebarDateTime(value: Date): { date: string; time: string } {
   return { date: day ?? '', time: time ?? '' }
 }
 
-function groupKeyForPath(pathname: string): string | null {
-  const group = NAVIGATION_GROUPS.find((candidate) =>
+function groupKeyForPath(
+  pathname: string,
+  groups: typeof NAVIGATION_GROUPS = NAVIGATION_GROUPS,
+): string | null {
+  const group = groups.find((candidate) =>
     candidate.items.some((item) => isHrefActive(pathname, item.href, item.end)),
   )
   return group?.key ?? null
@@ -1005,9 +1077,11 @@ interface SearchResult {
 function HeaderSearch({
   entries,
   onNavigate,
+  canSearchEmployees = false,
 }: {
   entries: SearchEntry[]
   onNavigate: (href: string) => void
+  canSearchEmployees?: boolean
 }) {
   const [query, setQuery] = useState('')
   const [debounced, setDebounced] = useState('')
@@ -1038,13 +1112,13 @@ function HeaderSearch({
   const globalSearchQuery = useQuery({
     queryKey: ['header-global-search', debounced],
     queryFn: () => fetchGlobalSearch(debounced),
-    enabled: debounced.length >= 2,
+    enabled: canSearchEmployees && debounced.length >= 2,
     staleTime: 30_000,
     retry: false,
   })
 
   const remoteResults: SearchResult[] =
-    trimmed.length >= 2
+    canSearchEmployees && trimmed.length >= 2
       ? (globalSearchQuery.data?.results ?? []).map((item) => ({
           id: `${item.type.toLowerCase()}-${item.id}`,
           name: item.title,
@@ -1136,7 +1210,7 @@ function HeaderSearch({
           showResults && results.length > 0 ? `header-search-result-${activeIndex}` : undefined
         }
         value={query}
-        placeholder="Search employees, modules, actions..."
+        placeholder={canSearchEmployees ? "Search employees, modules, actions..." : "Search modules and actions..."}
         onChange={(event) => {
           setQuery(event.target.value)
           setActiveIndex(0)
@@ -1206,6 +1280,18 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   const location = useLocation()
   const { user: authUser, logout } = useAuth()
   const user = authUser as DashboardUser | null
+  const { data: subscriptionStatus } = useSubscriptionStatus()
+  const tenantViewer = isTenantUser(authUser)
+  const subscriptionLocked = tenantViewer && !!subscriptionStatus?.locked
+  const showLockedScreen =
+    subscriptionLocked && !isLockedAllowedPath(location.pathname)
+  const showTrialBanner =
+    tenantViewer &&
+    !!subscriptionStatus &&
+    !subscriptionStatus.locked &&
+    subscriptionStatus.status === 'TRIAL'
+  const canManageSubscription =
+    user?.permissions.includes('TENANT_SETTINGS_MANAGE') ?? false
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(readCollapsed)
   const [openGroup, setOpenGroup] = useState<{ entryKey: string; key: string | null } | null>(null)
@@ -1304,7 +1390,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
   // The active route's group takes precedence; otherwise the last open group
   // stored for this user is restored.
-  const activeGroupKey = groupKeyForPath(location.pathname)
+  const activeGroupKey = groupKeyForPath(location.pathname, visibleGroups)
   const expandedGroup =
     openGroup && openGroup.entryKey === location.key
       ? openGroup.key
@@ -1407,7 +1493,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
   const accountMenuItems = user
     ? [
-        ...(user.permissions.includes('EMPLOYEE_READ_SELF')
+        ...(user.permissions.includes('EMPLOYEE_READ_SELF') || isPlatformOperator(user)
           ? [{ label: 'My profile', onSelect: () => navigate('/dashboard/my-profile') }]
           : []),
         ...(user.permissions.includes('EMPLOYEE_READ_TEAM')
@@ -1973,6 +2059,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
             <HeaderSearch
               entries={searchEntries}
+              canSearchEmployees={can('EMPLOYEE_READ')}
               onNavigate={(href) => {
                 setSidebarOpen(false)
                 navigate(href)
@@ -2085,12 +2172,48 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
         {/* 56px action row + 24px breadcrumb row keeps short pages from scrolling. */}
         <main id="main" tabIndex={-1} className="min-h-[calc(100vh-5rem)] bg-surface-bg">
+          {showTrialBanner && subscriptionStatus && (
+            <div
+              role="status"
+              aria-label="Trial status"
+              className={`border-b px-4 py-2 text-sm sm:px-6 ${
+                subscriptionStatus.trialDaysRemaining <= 3
+                  ? 'border-amber-300 bg-amber-50 text-amber-950'
+                  : 'border-blue-200 bg-blue-50 text-blue-950'
+              }`}
+            >
+              <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
+                <p>
+                  {subscriptionStatus.trialDaysRemaining <= 0
+                    ? 'Free trial ends today.'
+                    : `Free trial: ${subscriptionStatus.trialDaysRemaining} day${
+                        subscriptionStatus.trialDaysRemaining === 1 ? '' : 's'
+                      } remaining.`}{' '}
+                  Choose a paid plan to keep access after the trial.
+                </p>
+                {canManageSubscription ? (
+                  <Link
+                    to="/dashboard/settings/subscription"
+                    className="font-medium text-brand-blue hover:underline"
+                  >
+                    View plans
+                  </Link>
+                ) : (
+                  <span className="text-xs">Contact your administrator to choose a plan.</span>
+                )}
+              </div>
+            </div>
+          )}
           <div className="mx-auto w-full max-w-[1440px] p-4 sm:p-6">
-            <AppErrorBoundary>
-              {/* FE-009: route modules are lazily imported; this boundary keeps
-                  the shell and navigation visible while a page chunk loads. */}
-              <Suspense fallback={<SkeletonPage />}>{children ?? <Outlet />}</Suspense>
-            </AppErrorBoundary>
+            {showLockedScreen && subscriptionStatus ? (
+              <SubscriptionLockedScreen status={subscriptionStatus} />
+            ) : (
+              <AppErrorBoundary>
+                {/* FE-009: route modules are lazily imported; this boundary keeps
+                    the shell and navigation visible while a page chunk loads. */}
+                <Suspense fallback={<SkeletonPage />}>{children ?? <Outlet />}</Suspense>
+              </AppErrorBoundary>
+            )}
           </div>
         </main>
       </div>

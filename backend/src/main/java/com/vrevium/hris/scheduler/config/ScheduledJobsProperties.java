@@ -88,6 +88,28 @@ public class ScheduledJobsProperties {
         this.leaveEscalationCron = leaveEscalationCron;
     }
 
+    /** 00:05 daily; suspends tenants whose offboarding grace period ended. */
+    private String offboardingGraceExpiryCron = "0 5 0 * * *";
+
+    /** 09:00 IST daily; reminds tenant admins 7, 3 and 1 days before trial expiry. */
+    private String subscriptionTrialReminderCron = "0 0 9 * * *";
+
+    public String getSubscriptionTrialReminderCron() {
+        return subscriptionTrialReminderCron;
+    }
+
+    public void setSubscriptionTrialReminderCron(String subscriptionTrialReminderCron) {
+        this.subscriptionTrialReminderCron = subscriptionTrialReminderCron;
+    }
+
+    public String getOffboardingGraceExpiryCron() {
+        return offboardingGraceExpiryCron;
+    }
+
+    public void setOffboardingGraceExpiryCron(String offboardingGraceExpiryCron) {
+        this.offboardingGraceExpiryCron = offboardingGraceExpiryCron;
+    }
+
     public boolean isEnabled() {
         return enabled;
     }

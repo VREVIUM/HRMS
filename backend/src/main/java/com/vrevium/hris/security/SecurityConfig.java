@@ -1,14 +1,18 @@
 package com.vrevium.hris.security;
 
 import tools.jackson.databind.json.JsonMapper;
+import com.vrevium.hris.auth.service.MfaService;
 import com.vrevium.hris.security.jwt.JwtAuthenticationFilter;
 import com.vrevium.hris.security.jwt.JwtService;
 import com.vrevium.hris.security.jwt.TenantSessionValidator;
+import com.vrevium.hris.platform.service.TenantSubscriptionService;
+import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import com.vrevium.hris.tenant.TenantContextFilter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -46,9 +50,14 @@ public class SecurityConfig {
     private final boolean prodProfile;
     private final boolean emailCaptureEnabled;
     private final boolean metricsPublic;
+    private final boolean platformMfaRequired;
     private final JwtService jwtService;
+    private final MfaService mfaService;
     private final TenantSessionValidator tenantSessionValidator;
     private final JsonMapper objectMapper;
+    private final JdbcTemplate jdbcTemplate;
+    private final TenantAwareTransactionCallback tenantTransactionCallback;
+    private final TenantSubscriptionService tenantSubscriptionService;
 
     public SecurityConfig(
             @Value("${app.cors.allowed-origins:http://localhost:5173}") String allowedOrigins,
@@ -56,10 +65,15 @@ public class SecurityConfig {
             @Value("${app.tenant.test-header.enabled:false}") boolean testHeaderEnabled,
             @Value("${app.email.capture-enabled:false}") boolean emailCaptureEnabled,
             @Value("${app.security.metrics-public:false}") boolean metricsPublic,
+            @Value("${app.platform.mfa-required:true}") boolean platformMfaRequired,
             Environment environment,
             JwtService jwtService,
+            MfaService mfaService,
             TenantSessionValidator tenantSessionValidator,
-            JsonMapper objectMapper) {
+            JsonMapper objectMapper,
+            JdbcTemplate jdbcTemplate,
+            TenantAwareTransactionCallback tenantTransactionCallback,
+            TenantSubscriptionService tenantSubscriptionService) {
         this.allowedOrigins = Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim)
                 .filter(origin -> !origin.isEmpty())
@@ -68,10 +82,15 @@ public class SecurityConfig {
         this.testHeaderEnabled = testHeaderEnabled;
         this.emailCaptureEnabled = emailCaptureEnabled;
         this.metricsPublic = metricsPublic;
+        this.platformMfaRequired = platformMfaRequired;
         this.prodProfile = Arrays.asList(environment.getActiveProfiles()).contains("prod");
         this.jwtService = jwtService;
+        this.mfaService = mfaService;
         this.tenantSessionValidator = tenantSessionValidator;
         this.objectMapper = objectMapper;
+        this.jdbcTemplate = jdbcTemplate;
+        this.tenantTransactionCallback = tenantTransactionCallback;
+        this.tenantSubscriptionService = tenantSubscriptionService;
     }
 
     @Bean
@@ -87,6 +106,7 @@ public class SecurityConfig {
                 "/api/v1/auth/onboarding",
                 "/api/v1/auth/verify-email",
                 "/api/v1/auth/resend-verification",
+                "/api/v1/billing/webhooks/razorpay",
                 "/actuator/health",
                 "/error"
         ));
@@ -132,6 +152,14 @@ public class SecurityConfig {
         http.addFilterBefore(
                 new JwtAuthenticationFilter(jwtService, tenantSessionValidator, objectMapper),
                 UsernamePasswordAuthenticationFilter.class);
+        http.addFilterAfter(
+                new PlatformAuthorizationFilter(
+                        objectMapper, jwtService, mfaService, jdbcTemplate, platformMfaRequired),
+                JwtAuthenticationFilter.class);
+        http.addFilterAfter(
+                new SubscriptionEnforcementFilter(
+                        objectMapper, tenantTransactionCallback, tenantSubscriptionService),
+                PlatformAuthorizationFilter.class);
         if (!prodProfile) {
             http.addFilterAfter(
                     new TenantContextFilter(testHeaderEnabled, false),

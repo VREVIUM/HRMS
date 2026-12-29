@@ -4,7 +4,9 @@ import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.exception.BusinessException;
 import com.vrevium.hris.privacy.config.BreachNotificationProperties;
+import com.vrevium.hris.privacy.dto.BreachDtos.BreachEvidenceResponse;
 import com.vrevium.hris.privacy.dto.BreachDtos.BreachIncidentResponse;
+import com.vrevium.hris.privacy.dto.BreachDtos.BreachTimelineEvent;
 import com.vrevium.hris.privacy.dto.BreachDtos.CreateBreachRequest;
 import com.vrevium.hris.privacy.dto.BreachDtos.UpdateBreachRequest;
 import com.vrevium.hris.privacy.entity.BreachIncident;
@@ -21,9 +23,12 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -46,6 +51,21 @@ public class BreachRegisterService {
             "CLOSED", Set.of());
     private static final DateTimeFormatter REFERENCE_DATE =
             DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneOffset.UTC);
+    /**
+     * PADM-018 wording checked against official sources on 2026-12-28. A change
+     * here changes the compliance wording hash and returns any recorded legal
+     * sign-off to pending review.
+     */
+    public static final String LEGAL_NOTICE =
+            "Clocks checked against official sources on 28 December 2026; legal "
+            + "applicability is pending counsel sign-off. CERT-In Directions No. "
+            + "20(3)/2022-CERT-In dated 28 April 2022 (effective 60 days after issue, "
+            + "June 2022): report listed cyber incidents to CERT-In within 6 hours of "
+            + "noticing, and keep ICT logs securely for a rolling 180 days within India. "
+            + "DPDP Rules 2025, G.S.R. 846(E), notified 13 November 2025, Rule 7 (in "
+            + "force 13 May 2027): intimate the Data Protection Board and each affected "
+            + "Data Principal without delay, and send a detailed report within 72 hours. "
+            + "The 30-day detailed report default is not used.";
 
     private final BreachIncidentRepository repository;
     private final TenantAwareTransactionCallback transactionCallback;
@@ -78,7 +98,12 @@ public class BreachRegisterService {
         UUID actorId = auditActor.requireActorId();
         return transactionCallback.executeInTenant(tenantId, () -> {
             BreachIncident incident = newIncident(tenantId, request, actorId);
+            List<UUID> affected = request.affectedTenantIds() != null
+                    ? validateAffectedTenants(tenantId, request.affectedTenantIds()) : null;
             repository.saveAndFlush(incident);
+            if (affected != null) {
+                replaceAffectedTenants(incident.getIncidentId(), affected, actorId);
+            }
             auditService.record("BREACH_INCIDENT_RECORDED", "BREACH_INCIDENT",
                     incident.getIncidentId(),
                     Map.of("referenceNumber", incident.getReferenceNumber(),
@@ -114,8 +139,14 @@ public class BreachRegisterService {
         UUID actorId = auditActor.requireActorId();
         return transactionCallback.executeInTenant(tenantId, () -> {
             BreachIncident incident = requireTenantIncident(incidentId, tenantId);
-            applyUpdate(incident, request, actorId);
+            boolean affectedChanged = request != null && request.affectedTenantIds() != null;
+            List<UUID> affected = affectedChanged
+                    ? validateAffectedTenants(tenantId, request.affectedTenantIds()) : null;
+            applyUpdate(incident, request, actorId, affectedChanged);
             repository.saveAndFlush(incident);
+            if (affectedChanged) {
+                replaceAffectedTenants(incident.getIncidentId(), affected, actorId);
+            }
             recordTenantTransitionAudit(tenantId, incident, request, actorId);
             return toResponse(incident, Instant.now());
         });
@@ -126,7 +157,12 @@ public class BreachRegisterService {
         UUID actorId = principal.userId();
         return platformAdminCallback.execute(() -> {
             BreachIncident incident = newIncident(null, request, actorId);
+            List<UUID> affected = request.affectedTenantIds() != null
+                    ? validateAffectedTenants(null, request.affectedTenantIds()) : null;
             repository.saveAndFlush(incident);
+            if (affected != null) {
+                replaceAffectedTenants(incident.getIncidentId(), affected, actorId);
+            }
             auditService.recordPlatformEvent(actorId, "BREACH_INCIDENT_RECORDED",
                     "BREACH_INCIDENT", incident.getIncidentId(),
                     Map.of("referenceNumber", incident.getReferenceNumber(),
@@ -151,13 +187,50 @@ public class BreachRegisterService {
                 requirePlatformIncident(incidentId), Instant.now()));
     }
 
+    public BreachEvidenceResponse exportTenantEvidence(
+            UUID incidentId, AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        UUID actorId = auditActor.requireActorId();
+        return transactionCallback.executeInTenant(tenantId, () -> {
+            BreachIncident incident = requireTenantIncident(incidentId, tenantId);
+            Instant now = Instant.now();
+            BreachEvidenceResponse evidence = buildEvidence(incident, now);
+            auditService.record("BREACH_EVIDENCE_EXPORTED", "BREACH_INCIDENT",
+                    incident.getIncidentId(),
+                    Map.of("referenceNumber", incident.getReferenceNumber(),
+                            "format", "JSON", "scope", "TENANT"));
+            return evidence;
+        });
+    }
+
+    public BreachEvidenceResponse exportPlatformEvidence(
+            UUID incidentId, AuthenticatedUser principal) {
+        UUID actorId = principal.userId();
+        return platformAdminCallback.execute(() -> {
+            BreachIncident incident = requirePlatformIncident(incidentId);
+            Instant now = Instant.now();
+            BreachEvidenceResponse evidence = buildEvidence(incident, now);
+            auditService.recordPlatformEvent(actorId, "BREACH_EVIDENCE_EXPORTED",
+                    "BREACH_INCIDENT", incident.getIncidentId(),
+                    Map.of("referenceNumber", incident.getReferenceNumber(),
+                            "format", "JSON", "scope", "PLATFORM"));
+            return evidence;
+        });
+    }
+
     public BreachIncidentResponse updatePlatformIncident(
             UUID incidentId, UpdateBreachRequest request, AuthenticatedUser principal) {
         UUID actorId = principal.userId();
         return platformAdminCallback.execute(() -> {
             BreachIncident incident = requirePlatformIncident(incidentId);
-            applyUpdate(incident, request, actorId);
+            boolean affectedChanged = request != null && request.affectedTenantIds() != null;
+            List<UUID> affected = affectedChanged
+                    ? validateAffectedTenants(null, request.affectedTenantIds()) : null;
+            applyUpdate(incident, request, actorId, affectedChanged);
             repository.saveAndFlush(incident);
+            if (affectedChanged) {
+                replaceAffectedTenants(incident.getIncidentId(), affected, actorId);
+            }
             String action = "CLOSED".equals(incident.getStatus())
                     ? "BREACH_INCIDENT_CLOSED"
                     : "NOTIFIED".equals(incident.getStatus())
@@ -185,32 +258,73 @@ public class BreachRegisterService {
                         tenantId, "CLOSED");
         int sent = 0;
         for (BreachIncident incident : open) {
-            boolean boardDue = incident.getNotifiedBoardAt() == null
-                    && incident.getBoardNotificationDeadline() != null
-                    && !incident.getBoardNotificationDeadline()
-                    .isAfter(now.plus(Duration.ofHours(24)));
-            if (!boardDue) {
+            List<String> clocks = new ArrayList<>();
+            int level = 0;
+            level = Math.max(level, clockState(incident.getCertInDueAt(),
+                    incident.getCertInReportedAt(), now, "CERT_IN_6H", clocks));
+            level = Math.max(level, clockState(incident.getBoardNotificationDeadline(),
+                    incident.getNotifiedBoardAt(), now, "DPDP_BOARD", clocks));
+            level = Math.max(level, clockState(incident.getDpdpDetailedDueAt(),
+                    incident.getDpdpDetailedReportedAt(), now, "DPDP_DETAILED_72H", clocks));
+            if (incident.getNotifiedAffectedAt() == null) {
+                clocks.add("DPDP_AFFECTED_PENDING");
+                level = Math.max(level, 1);
+            }
+            if (level == 0) {
                 continue;
             }
-            if (incident.getLastReminderSentAt() != null
+            boolean sameLevelSuppressed = incident.getLastReminderSentAt() != null
                     && incident.getLastReminderSentAt()
-                    .isAfter(now.minus(Duration.ofHours(20)))) {
+                    .isAfter(now.minus(Duration.ofHours(20)))
+                    && level <= incident.getLastReminderLevel();
+            if (sameLevelSuppressed) {
                 continue;
             }
-            String deadlineText = incident.getBoardNotificationDeadline().toString();
+            String clockText = String.join(", ", clocks);
+            String escalation = level == 3 ? "OVERDUE" : level == 2 ? "DUE_SOON_6H" : "DUE_SOON_24H";
             notifySecurityContacts(tenantId, incident, "BREACH_DEADLINE_REMINDER",
-                    "Breach notification deadline approaching",
+                    "Breach notification escalation: " + escalation,
                     "Breach " + incident.getReferenceNumber()
-                            + " board notification is due by " + deadlineText + ".");
-            incident.markReminderSent(now);
+                            + " requires action. Clocks: " + clockText
+                            + ". CERT-In due " + incident.getCertInDueAt()
+                            + "; board due " + incident.getBoardNotificationDeadline()
+                            + "; DPDP detailed report due " + incident.getDpdpDetailedDueAt() + ".");
+            incident.markReminderSent(now, level);
             repository.saveAndFlush(incident);
+            Map<String, Object> metadata = new java.util.LinkedHashMap<>();
+            metadata.put("referenceNumber", incident.getReferenceNumber());
+            metadata.put("escalationLevel", escalation);
+            metadata.put("clocks", clockText);
+            metadata.put("certInDueAt", incident.getCertInDueAt().toString());
+            metadata.put("boardNotificationDeadline",
+                    incident.getBoardNotificationDeadline().toString());
+            metadata.put("dpdpDetailedDueAt", incident.getDpdpDetailedDueAt().toString());
             auditService.recordSystem(tenantId, "BREACH_DEADLINE_REMINDER_SENT",
-                    "BREACH_INCIDENT", incident.getIncidentId(),
-                    Map.of("referenceNumber", incident.getReferenceNumber(),
-                            "boardNotificationDeadline", deadlineText));
+                    "BREACH_INCIDENT", incident.getIncidentId(), metadata);
             sent++;
         }
         return sent;
+    }
+
+    private int clockState(Instant dueAt, Instant reportedAt, Instant now,
+            String clock, List<String> clocks) {
+        if (reportedAt != null || dueAt == null) {
+            return 0;
+        }
+        if (now.isAfter(dueAt)) {
+            clocks.add(clock + "_OVERDUE");
+            return 3;
+        }
+        Duration remaining = Duration.between(now, dueAt);
+        if (remaining.compareTo(Duration.ofHours(6)) <= 0) {
+            clocks.add(clock + "_DUE_6H");
+            return 2;
+        }
+        if (remaining.compareTo(Duration.ofHours(24)) <= 0) {
+            clocks.add(clock + "_DUE_24H");
+            return 1;
+        }
+        return 0;
     }
 
     private BreachIncident newIncident(
@@ -235,6 +349,10 @@ public class BreachRegisterService {
                 properties.getBoardNotificationHours(), ChronoUnit.HOURS);
         Instant reportDeadline = detectedAt.plus(
                 properties.getDetailedReportDays(), ChronoUnit.DAYS);
+        Instant certInDueAt = detectedAt.plus(
+                properties.getCertInHours(), ChronoUnit.HOURS);
+        Instant dpdpDetailedDueAt = detectedAt.plus(
+                properties.getDpdpDetailedHours(), ChronoUnit.HOURS);
         return new BreachIncident(
                 UUID.randomUUID(),
                 tenantId,
@@ -246,15 +364,19 @@ public class BreachRegisterService {
                 detectedAt,
                 boardDeadline,
                 reportDeadline,
+                certInDueAt,
+                dpdpDetailedDueAt,
                 actorId);
     }
 
-    private void applyUpdate(BreachIncident incident, UpdateBreachRequest request, UUID actorId) {
+    private void applyUpdate(
+            BreachIncident incident, UpdateBreachRequest request, UUID actorId,
+            boolean affectedChanged) {
         if (request == null || request.status() == null || request.status().isBlank()) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
                     "Status is required");
         }
-        boolean detailsChanged = false;
+        boolean detailsChanged = affectedChanged;
         String title = incident.getTitle();
         String description = incident.getDescription();
         String category = incident.getCategory();
@@ -297,11 +419,39 @@ public class BreachRegisterService {
             incident.updateDetails(title, description, category, severity,
                     rootCause, remediation, actorId);
         }
+        Instant flagNow = Instant.now();
+        boolean flagsChanged = false;
+        if (Boolean.TRUE.equals(request.certInReported()) && incident.getCertInReportedAt() == null) {
+            incident.markCertInReported(flagNow, actorId);
+            flagsChanged = true;
+        }
+        if (Boolean.TRUE.equals(request.dpdpInitialNotified())
+                && incident.getDpdpInitialNotifiedAt() == null) {
+            incident.markDpdpInitialNotified(flagNow, actorId);
+            flagsChanged = true;
+        }
+        if (Boolean.TRUE.equals(request.dpdpDetailedReported())
+                && incident.getDpdpDetailedReportedAt() == null) {
+            incident.markDpdpDetailedReported(flagNow, actorId);
+            flagsChanged = true;
+        }
+        if (Boolean.TRUE.equals(request.boardNotified()) && incident.getNotifiedBoardAt() == null) {
+            incident.markBoardNotified(flagNow, actorId);
+            flagsChanged = true;
+        }
+        if (Boolean.TRUE.equals(request.affectedNotified())
+                && incident.getNotifiedAffectedAt() == null) {
+            incident.markAffectedNotified(flagNow, actorId);
+            flagsChanged = true;
+        }
 
         String target = normalize(request.status(), "status");
         String current = incident.getStatus();
         if (target.equals(current)) {
-            if (!detailsChanged) {
+            if ("NOTIFIED".equals(current) && flagsChanged) {
+                return;
+            }
+            if (!detailsChanged && !flagsChanged) {
                 throw new BusinessException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
                         "No changes were supplied");
             }
@@ -330,8 +480,8 @@ public class BreachRegisterService {
                 throw new BusinessException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
                         "Record at least one notification target (board or affected persons)");
             }
-            notifiedBoardAt = Boolean.TRUE.equals(request.boardNotified()) ? now : null;
-            notifiedAffectedAt = Boolean.TRUE.equals(request.affectedNotified()) ? now : null;
+            notifiedBoardAt = incident.getNotifiedBoardAt() == null && board ? now : null;
+            notifiedAffectedAt = incident.getNotifiedAffectedAt() == null && affected ? now : null;
         } else if ("CLOSED".equals(target)) {
             closedAt = now;
         }
@@ -413,12 +563,59 @@ public class BreachRegisterService {
         }
     }
 
+    private List<UUID> validateAffectedTenants(UUID tenantId, List<UUID> requested) {
+        List<UUID> ids = requested == null ? List.of()
+                : requested.stream().filter(Objects::nonNull).distinct().toList();
+        for (UUID affected : ids) {
+            if (tenantId != null && !tenantId.equals(affected)) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                        "A tenant breach incident can only list its own tenant as affected");
+            }
+            Integer exists = jdbcTemplate.queryForObject("""
+                    SELECT count(*) FROM vrmhr_tenant.tenant_tenants
+                    WHERE tenant_id = ? AND is_deleted = FALSE
+                    """, Integer.class, affected);
+            if (exists == null || exists == 0) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                        "Unknown affected tenant: " + affected);
+            }
+        }
+        return ids;
+    }
+
+    private List<UUID> affectedTenantIds(UUID incidentId) {
+        return jdbcTemplate.query("""
+                SELECT tenant_id FROM vrmhr_priv.priv_breach_incident_affected_tenants
+                WHERE incident_id = ? ORDER BY tenant_id
+                """, (rs, rowNum) -> rs.getObject("tenant_id", UUID.class), incidentId);
+    }
+
+    private void replaceAffectedTenants(UUID incidentId, List<UUID> tenantIds, UUID actorId) {
+        jdbcTemplate.update("""
+                DELETE FROM vrmhr_priv.priv_breach_incident_affected_tenants
+                WHERE incident_id = ?
+                """, incidentId);
+        for (UUID tenantId : tenantIds) {
+            jdbcTemplate.update("""
+                    INSERT INTO vrmhr_priv.priv_breach_incident_affected_tenants
+                        (incident_id, tenant_id, created_by)
+                    VALUES (?, ?, ?)
+                    """, incidentId, tenantId, actorId);
+        }
+    }
+
     private BreachIncidentResponse toResponse(BreachIncident incident, Instant now) {
-        boolean overdue = incident.getNotifiedBoardAt() == null
-                && incident.getStatus() != null
-                && !"CLOSED".equals(incident.getStatus())
+        boolean open = incident.getStatus() != null
+                && !"CLOSED".equals(incident.getStatus());
+        boolean overdue = open && incident.getNotifiedBoardAt() == null
                 && incident.getBoardNotificationDeadline() != null
                 && now.isAfter(incident.getBoardNotificationDeadline());
+        boolean certInOverdue = open && incident.getCertInReportedAt() == null
+                && incident.getCertInDueAt() != null
+                && now.isAfter(incident.getCertInDueAt());
+        boolean dpdpDetailedOverdue = open && incident.getDpdpDetailedReportedAt() == null
+                && incident.getDpdpDetailedDueAt() != null
+                && now.isAfter(incident.getDpdpDetailedDueAt());
         return new BreachIncidentResponse(
                 incident.getIncidentId(),
                 incident.getTenantId(),
@@ -437,11 +634,47 @@ public class BreachRegisterService {
                 incident.getClosedAt(),
                 incident.getBoardNotificationDeadline(),
                 incident.getDetailedReportDeadline(),
+                incident.getCertInDueAt(),
+                incident.getCertInReportedAt(),
+                incident.getDpdpInitialNotifiedAt(),
+                incident.getDpdpDetailedDueAt(),
+                incident.getDpdpDetailedReportedAt(),
                 overdue,
+                certInOverdue,
+                dpdpDetailedOverdue,
                 incident.getRootCause(),
                 incident.getRemediation(),
+                affectedTenantIds(incident.getIncidentId()),
                 incident.getCreatedAt(),
                 incident.getUpdatedAt());
+    }
+
+    private BreachEvidenceResponse buildEvidence(BreachIncident incident, Instant now) {
+        List<BreachTimelineEvent> timeline = new ArrayList<>();
+        addTimeline(timeline, incident.getDetectedAt(), "DETECTED", "Incident detected");
+        addTimeline(timeline, incident.getAssessedAt(), "ASSESSED", "Assessment recorded");
+        addTimeline(timeline, incident.getContainedAt(), "CONTAINED", "Containment recorded");
+        addTimeline(timeline, incident.getCertInReportedAt(), "CERT_IN_REPORTED",
+                "Reported to CERT-In (6-hour clock)");
+        addTimeline(timeline, incident.getNotifiedBoardAt(), "BOARD_NOTIFIED",
+                "Board notification recorded");
+        addTimeline(timeline, incident.getDpdpInitialNotifiedAt(), "DPDP_INITIAL_NOTIFIED",
+                "DPDP initial intimation recorded (without delay)");
+        addTimeline(timeline, incident.getNotifiedAffectedAt(), "AFFECTED_NOTIFIED",
+                "Affected Data Principals notified");
+        addTimeline(timeline, incident.getDpdpDetailedReportedAt(), "DPDP_DETAILED_REPORTED",
+                "DPDP detailed report submitted (72-hour clock)");
+        addTimeline(timeline, incident.getClosedAt(), "CLOSED", "Incident closed");
+        timeline.sort(Comparator.comparing(BreachTimelineEvent::occurredAt));
+        return new BreachEvidenceResponse(toResponse(incident, now), timeline,
+                LEGAL_NOTICE, now);
+    }
+
+    private void addTimeline(List<BreachTimelineEvent> timeline, Instant at,
+            String event, String label) {
+        if (at != null) {
+            timeline.add(new BreachTimelineEvent(at, event, label));
+        }
     }
 
     private String reference(Instant detectedAt) {

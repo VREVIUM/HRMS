@@ -1,5 +1,6 @@
 package com.vrevium.hris.platform.service;
 
+import com.vrevium.hris.audit.service.AuditService;
 import com.vrevium.hris.common.persistence.CodedMasterEntity;
 import com.vrevium.hris.exception.BusinessException;
 import com.vrevium.hris.platform.dto.PlatformMasterDtos.CityRequest;
@@ -43,8 +44,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -71,6 +76,7 @@ public class PlatformMasterDataService {
     private final SysLeaveCategoryRepository leaveCategoryRepository;
     private final SysPunchTypeRepository punchTypeRepository;
     private final SysAttendanceStatusRepository attendanceStatusRepository;
+    private final AuditService auditService;
 
     public PlatformMasterDataService(
             SysCountryRepository countryRepository,
@@ -85,7 +91,8 @@ public class PlatformMasterDataService {
             SysMaritalStatusRepository maritalStatusRepository,
             SysLeaveCategoryRepository leaveCategoryRepository,
             SysPunchTypeRepository punchTypeRepository,
-            SysAttendanceStatusRepository attendanceStatusRepository) {
+            SysAttendanceStatusRepository attendanceStatusRepository,
+            AuditService auditService) {
         this.countryRepository = countryRepository;
         this.stateRepository = stateRepository;
         this.cityRepository = cityRepository;
@@ -99,6 +106,44 @@ public class PlatformMasterDataService {
         this.leaveCategoryRepository = leaveCategoryRepository;
         this.punchTypeRepository = punchTypeRepository;
         this.attendanceStatusRepository = attendanceStatusRepository;
+        this.auditService = auditService;
+    }
+
+    // ------------------------------------------------------------------
+    // PADM-020 audit helpers
+    // ------------------------------------------------------------------
+
+    private Map<String, Object> snapshot(Object... pairs) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        for (int index = 0; index + 1 < pairs.length; index += 2) {
+            values.put(pairs[index].toString(), pairs[index + 1]);
+        }
+        return values;
+    }
+
+    private void auditMaster(
+            String action,
+            String master,
+            UUID id,
+            Map<String, Object> before,
+            Map<String, Object> after) {
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("master", master);
+        metadata.put("masterId", id.toString());
+        metadata.put("code", after.get("code"));
+        metadata.put("name", after.get("name"));
+        if (before != null) {
+            List<String> changed = new ArrayList<>();
+            for (String key : after.keySet()) {
+                if (!Objects.equals(before.get(key), after.get(key))) {
+                    changed.add(key);
+                }
+            }
+            metadata.put("changedFields", changed);
+            metadata.put("before", before);
+            metadata.put("after", after);
+        }
+        auditService.record(action, "GLOBAL_MASTER", id, metadata);
     }
 
     // ------------------------------------------------------------------
@@ -136,6 +181,9 @@ public class PlatformMasterDataService {
         if (Boolean.TRUE.equals(request.isDefault())) {
             makeCountryDefault(country, actorId);
         }
+        auditMaster("PLATFORM_MASTER_CREATED", "COUNTRY", country.getCountryId(), null,
+                snapshot("code", country.getIsoCode(), "iso3Code", country.getIso3Code(),
+                        "name", country.getName(), "active", country.isActive()));
         return toCountry(country);
     }
 
@@ -144,6 +192,9 @@ public class PlatformMasterDataService {
         SysCountry country = countryRepository.findById(countryId)
                 .filter(SysCountry::isActive)
                 .orElseThrow(() -> notFound("Country"));
+        Map<String, Object> before = snapshot("code", country.getIsoCode(),
+                "iso3Code", country.getIso3Code(), "name", country.getName(),
+                "active", country.isActive());
         country.update(
                 request.isoCode().trim().toUpperCase(Locale.ROOT),
                 request.iso3Code().trim().toUpperCase(Locale.ROOT),
@@ -154,6 +205,9 @@ public class PlatformMasterDataService {
         if (Boolean.TRUE.equals(request.isDefault())) {
             makeCountryDefault(country, actorId);
         }
+        auditMaster("PLATFORM_MASTER_UPDATED", "COUNTRY", country.getCountryId(), before,
+                snapshot("code", country.getIsoCode(), "iso3Code", country.getIso3Code(),
+                        "name", country.getName(), "active", country.isActive()));
         return toCountry(country);
     }
 
@@ -206,6 +260,9 @@ public class PlatformMasterDataService {
                 normalizeStateType(request.stateType()),
                 actorId);
         stateRepository.saveAndFlush(state);
+        auditMaster("PLATFORM_MASTER_CREATED", "STATE", state.getStateId(), null,
+                snapshot("code", state.getCode(), "name", state.getName(),
+                        "stateType", state.getStateType(), "active", state.isActive()));
         return toState(state);
     }
 
@@ -213,6 +270,8 @@ public class PlatformMasterDataService {
     public StateResponse updateState(UUID stateId, StateRequest request, UUID actorId) {
         SysState state = stateRepository.findByStateIdAndIsDeletedFalse(stateId)
                 .orElseThrow(() -> notFound("State"));
+        Map<String, Object> before = snapshot("code", state.getCode(), "name", state.getName(),
+                "stateType", state.getStateType(), "active", state.isActive());
         state.update(
                 request.code().trim().toUpperCase(Locale.ROOT),
                 request.name().trim(),
@@ -220,6 +279,9 @@ public class PlatformMasterDataService {
                 true,
                 actorId);
         stateRepository.saveAndFlush(state);
+        auditMaster("PLATFORM_MASTER_UPDATED", "STATE", stateId, before,
+                snapshot("code", state.getCode(), "name", state.getName(),
+                        "stateType", state.getStateType(), "active", state.isActive()));
         return toState(state);
     }
 
@@ -251,6 +313,9 @@ public class PlatformMasterDataService {
         }
         SysCity city = new SysCity(state.getStateId(), name, normalizePin(request.pinCode()), actorId);
         cityRepository.saveAndFlush(city);
+        auditMaster("PLATFORM_MASTER_CREATED", "CITY", city.getCityId(), null,
+                snapshot("name", city.getName(), "pinCode", city.getPinCode(),
+                        "active", city.isActive()));
         return toCity(city);
     }
 
@@ -264,8 +329,13 @@ public class PlatformMasterDataService {
                 city.getStateId(), name)) {
             throw conflict("CITY_ALREADY_EXISTS", "A city with this name already exists in the state");
         }
+        Map<String, Object> before = snapshot("name", city.getName(),
+                "pinCode", city.getPinCode(), "active", city.isActive());
         city.update(name, normalizePin(request.pinCode()), city.isActive(), actorId);
         cityRepository.saveAndFlush(city);
+        auditMaster("PLATFORM_MASTER_UPDATED", "CITY", cityId, before,
+                snapshot("name", city.getName(), "pinCode", city.getPinCode(),
+                        "active", city.isActive()));
         return toCity(city);
     }
 
@@ -333,6 +403,9 @@ public class PlatformMasterDataService {
                 normalizeCode(request.code()), request.name().trim(),
                 request.description(), 100, actorId);
         employmentTypeRepository.saveAndFlush(type);
+        auditMaster("PLATFORM_MASTER_CREATED", "EMPLOYMENT_TYPES", type.getEmploymentTypeId(), null,
+                snapshot("code", type.getCode(), "name", type.getName(),
+                        "description", type.getDescription(), "active", type.isActive()));
         return toMaster(type.getEmploymentTypeId(), type, type.getDescription());
     }
 
@@ -340,9 +413,14 @@ public class PlatformMasterDataService {
     public MasterResponse updateEmploymentType(UUID id, MasterRequest request, UUID actorId) {
         SysEmploymentType type = employmentTypeRepository.findById(id)
                 .orElseThrow(() -> notFound("Employment type"));
+        Map<String, Object> before = snapshot("code", type.getCode(), "name", type.getName(),
+                "description", type.getDescription(), "active", type.isActive());
         type.update(normalizeCode(request.code()), request.name().trim(), request.description(),
                 100, request.active() == null || request.active(), actorId);
         employmentTypeRepository.saveAndFlush(type);
+        auditMaster("PLATFORM_MASTER_UPDATED", "EMPLOYMENT_TYPES", id, before,
+                snapshot("code", type.getCode(), "name", type.getName(),
+                        "description", type.getDescription(), "active", type.isActive()));
         return toMaster(type.getEmploymentTypeId(), type, type.getDescription());
     }
 
@@ -362,6 +440,10 @@ public class PlatformMasterDataService {
                 normalizeCode(request.code()), request.name().trim(),
                 request.description(), 100, actorId);
         documentCategoryRepository.saveAndFlush(category);
+        auditMaster("PLATFORM_MASTER_CREATED", "DOCUMENT_CATEGORIES",
+                category.getDocumentCategoryId(), null,
+                snapshot("code", category.getCode(), "name", category.getName(),
+                        "description", category.getDescription(), "active", category.isActive()));
         return toMaster(category.getDocumentCategoryId(), category, category.getDescription());
     }
 
@@ -369,10 +451,29 @@ public class PlatformMasterDataService {
     public MasterResponse updateDocumentCategory(UUID id, MasterRequest request, UUID actorId) {
         SysDocumentCategory category = documentCategoryRepository.findById(id)
                 .orElseThrow(() -> notFound("Document category"));
+        Map<String, Object> before = snapshot("code", category.getCode(), "name", category.getName(),
+                "description", category.getDescription(), "active", category.isActive());
         category.update(normalizeCode(request.code()), request.name().trim(),
                 request.description(), 100, request.active() == null || request.active(), actorId);
         documentCategoryRepository.saveAndFlush(category);
+        auditMaster("PLATFORM_MASTER_UPDATED", "DOCUMENT_CATEGORIES", id, before,
+                snapshot("code", category.getCode(), "name", category.getName(),
+                        "description", category.getDescription(), "active", category.isActive()));
         return toMaster(category.getDocumentCategoryId(), category, category.getDescription());
+    }
+
+    /** Dispatches a coded-master create by master kind (used by validated import). */
+    @Transactional
+    public MasterResponse createCodedMaster(String master, MasterRequest request, UUID actorId) {
+        return switch (master == null ? "" : master.trim().toUpperCase(Locale.ROOT)) {
+            case "EMPLOYMENT_TYPES" -> createEmploymentType(request, actorId);
+            case "DOCUMENT_CATEGORIES" -> createDocumentCategory(request, actorId);
+            case "GENDERS" -> createGender(request, actorId);
+            case "MARITAL_STATUSES" -> createMaritalStatus(request, actorId);
+            case "PUNCH_TYPES" -> createPunchType(request, actorId);
+            default -> throw new BusinessException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                    "Import is supported for coded masters only");
+        };
     }
 
     @Transactional(readOnly = true)
@@ -387,6 +488,9 @@ public class PlatformMasterDataService {
         requireUniqueCode(genderRepository.existsByCodeIgnoreCaseAndIsDeletedFalse(request.code()), "Gender");
         SysGender gender = new SysGender(normalizeCode(request.code()), request.name().trim(), 100, actorId);
         genderRepository.saveAndFlush(gender);
+        auditMaster("PLATFORM_MASTER_CREATED", "GENDERS", gender.getGenderId(), null,
+                snapshot("code", gender.getCode(), "name", gender.getName(),
+                        "active", gender.isActive()));
         return toMaster(gender.getGenderId(), gender, null);
     }
 
@@ -394,9 +498,14 @@ public class PlatformMasterDataService {
     public MasterResponse updateGender(UUID id, MasterRequest request, UUID actorId) {
         SysGender gender = genderRepository.findById(id)
                 .orElseThrow(() -> notFound("Gender"));
+        Map<String, Object> before = snapshot("code", gender.getCode(),
+                "name", gender.getName(), "active", gender.isActive());
         gender.update(normalizeCode(request.code()), request.name().trim(), 100,
                 request.active() == null || request.active(), actorId);
         genderRepository.saveAndFlush(gender);
+        auditMaster("PLATFORM_MASTER_UPDATED", "GENDERS", id, before,
+                snapshot("code", gender.getCode(), "name", gender.getName(),
+                        "active", gender.isActive()));
         return toMaster(gender.getGenderId(), gender, null);
     }
 
@@ -413,6 +522,9 @@ public class PlatformMasterDataService {
         SysMaritalStatus status = new SysMaritalStatus(
                 normalizeCode(request.code()), request.name().trim(), 100, actorId);
         maritalStatusRepository.saveAndFlush(status);
+        auditMaster("PLATFORM_MASTER_CREATED", "MARITAL_STATUSES", status.getMaritalStatusId(),
+                null, snapshot("code", status.getCode(), "name", status.getName(),
+                        "active", status.isActive()));
         return toMaster(status.getMaritalStatusId(), status, null);
     }
 
@@ -420,9 +532,14 @@ public class PlatformMasterDataService {
     public MasterResponse updateMaritalStatus(UUID id, MasterRequest request, UUID actorId) {
         SysMaritalStatus status = maritalStatusRepository.findById(id)
                 .orElseThrow(() -> notFound("Marital status"));
+        Map<String, Object> before = snapshot("code", status.getCode(),
+                "name", status.getName(), "active", status.isActive());
         status.update(normalizeCode(request.code()), request.name().trim(), 100,
                 request.active() == null || request.active(), actorId);
         maritalStatusRepository.saveAndFlush(status);
+        auditMaster("PLATFORM_MASTER_UPDATED", "MARITAL_STATUSES", id, before,
+                snapshot("code", status.getCode(), "name", status.getName(),
+                        "active", status.isActive()));
         return toMaster(status.getMaritalStatusId(), status, null);
     }
 
@@ -446,6 +563,10 @@ public class PlatformMasterDataService {
                 100,
                 actorId);
         leaveCategoryRepository.saveAndFlush(category);
+        auditMaster("PLATFORM_MASTER_CREATED", "LEAVE_CATEGORIES", category.getLeaveCategoryId(),
+                null, snapshot("code", category.getCode(), "name", category.getName(),
+                        "description", category.getDescription(), "paid", category.isPaid(),
+                        "statutory", category.isStatutory(), "active", category.isActive()));
         return toMaster(category.getLeaveCategoryId(), category, category.getDescription());
     }
 
@@ -453,6 +574,10 @@ public class PlatformMasterDataService {
     public MasterResponse updateLeaveCategory(UUID id, LeaveCategoryRequest request, UUID actorId) {
         SysLeaveCategory category = leaveCategoryRepository.findById(id)
                 .orElseThrow(() -> notFound("Leave category"));
+        Map<String, Object> before = snapshot("code", category.getCode(),
+                "name", category.getName(), "description", category.getDescription(),
+                "paid", category.isPaid(), "statutory", category.isStatutory(),
+                "active", category.isActive());
         category.update(
                 normalizeCode(request.code()),
                 request.name().trim(),
@@ -463,6 +588,10 @@ public class PlatformMasterDataService {
                 request.active() == null || request.active(),
                 actorId);
         leaveCategoryRepository.saveAndFlush(category);
+        auditMaster("PLATFORM_MASTER_UPDATED", "LEAVE_CATEGORIES", id, before,
+                snapshot("code", category.getCode(), "name", category.getName(),
+                        "description", category.getDescription(), "paid", category.isPaid(),
+                        "statutory", category.isStatutory(), "active", category.isActive()));
         return toMaster(category.getLeaveCategoryId(), category, category.getDescription());
     }
 
@@ -479,6 +608,9 @@ public class PlatformMasterDataService {
         SysPunchType type = new SysPunchType(
                 normalizeCode(request.code()), request.name().trim(), request.description(), 100, actorId);
         punchTypeRepository.saveAndFlush(type);
+        auditMaster("PLATFORM_MASTER_CREATED", "PUNCH_TYPES", type.getPunchTypeId(), null,
+                snapshot("code", type.getCode(), "name", type.getName(),
+                        "description", type.getDescription(), "active", type.isActive()));
         return toMaster(type.getPunchTypeId(), type, type.getDescription());
     }
 
@@ -486,9 +618,14 @@ public class PlatformMasterDataService {
     public MasterResponse updatePunchType(UUID id, MasterRequest request, UUID actorId) {
         SysPunchType type = punchTypeRepository.findById(id)
                 .orElseThrow(() -> notFound("Punch type"));
+        Map<String, Object> before = snapshot("code", type.getCode(), "name", type.getName(),
+                "description", type.getDescription(), "active", type.isActive());
         type.update(normalizeCode(request.code()), request.name().trim(), request.description(),
                 100, request.active() == null || request.active(), actorId);
         punchTypeRepository.saveAndFlush(type);
+        auditMaster("PLATFORM_MASTER_UPDATED", "PUNCH_TYPES", id, before,
+                snapshot("code", type.getCode(), "name", type.getName(),
+                        "description", type.getDescription(), "active", type.isActive()));
         return toMaster(type.getPunchTypeId(), type, type.getDescription());
     }
 

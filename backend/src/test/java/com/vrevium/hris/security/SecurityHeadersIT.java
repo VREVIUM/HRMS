@@ -19,6 +19,10 @@ class SecurityHeadersIT {
                 .isEqualTo("max-age=31536000; includeSubDomains");
         assertThat(response.getHeader("Content-Security-Policy"))
                 .contains("default-src 'self'")
+                .contains("script-src 'self' https://checkout.razorpay.com")
+                .contains("frame-src https://api.razorpay.com https://checkout.razorpay.com")
+                .contains("connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com")
+                .contains("img-src 'self' data: blob: https://*.razorpay.com")
                 .contains("frame-ancestors 'none'")
                 .contains("object-src 'none'");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");

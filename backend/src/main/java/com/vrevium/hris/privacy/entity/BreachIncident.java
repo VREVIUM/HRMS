@@ -61,6 +61,24 @@ public class BreachIncident {
     @Column(name = "detailed_report_deadline", nullable = false)
     private Instant detailedReportDeadline;
 
+    @Column(name = "cert_in_due_at", nullable = false)
+    private Instant certInDueAt;
+
+    @Column(name = "cert_in_reported_at")
+    private Instant certInReportedAt;
+
+    @Column(name = "dpdp_initial_notified_at")
+    private Instant dpdpInitialNotifiedAt;
+
+    @Column(name = "dpdp_detailed_due_at", nullable = false)
+    private Instant dpdpDetailedDueAt;
+
+    @Column(name = "dpdp_detailed_reported_at")
+    private Instant dpdpDetailedReportedAt;
+
+    @Column(name = "last_reminder_level", nullable = false)
+    private short lastReminderLevel;
+
     @Column(name = "last_reminder_sent_at")
     private Instant lastReminderSentAt;
 
@@ -102,6 +120,8 @@ public class BreachIncident {
             Instant detectedAt,
             Instant boardNotificationDeadline,
             Instant detailedReportDeadline,
+            Instant certInDueAt,
+            Instant dpdpDetailedDueAt,
             UUID actorId) {
         this.incidentId = incidentId;
         this.tenantId = tenantId;
@@ -114,6 +134,9 @@ public class BreachIncident {
         this.detectedAt = detectedAt;
         this.boardNotificationDeadline = boardNotificationDeadline;
         this.detailedReportDeadline = detailedReportDeadline;
+        this.certInDueAt = certInDueAt;
+        this.dpdpDetailedDueAt = dpdpDetailedDueAt;
+        this.lastReminderLevel = 0;
         this.isDeleted = false;
         this.createdBy = actorId;
         this.createdAt = Instant.now();
@@ -166,8 +189,44 @@ public class BreachIncident {
         touch(actorId);
     }
 
-    public void markReminderSent(Instant at) {
+    public void markCertInReported(Instant at, UUID actorId) {
+        if (this.certInReportedAt == null) {
+            this.certInReportedAt = at;
+            touch(actorId);
+        }
+    }
+
+    public void markDpdpInitialNotified(Instant at, UUID actorId) {
+        if (this.dpdpInitialNotifiedAt == null) {
+            this.dpdpInitialNotifiedAt = at;
+            touch(actorId);
+        }
+    }
+
+    public void markDpdpDetailedReported(Instant at, UUID actorId) {
+        if (this.dpdpDetailedReportedAt == null) {
+            this.dpdpDetailedReportedAt = at;
+            touch(actorId);
+        }
+    }
+
+    public void markBoardNotified(Instant at, UUID actorId) {
+        if (this.notifiedBoardAt == null) {
+            this.notifiedBoardAt = at;
+            touch(actorId);
+        }
+    }
+
+    public void markAffectedNotified(Instant at, UUID actorId) {
+        if (this.notifiedAffectedAt == null) {
+            this.notifiedAffectedAt = at;
+            touch(actorId);
+        }
+    }
+
+    public void markReminderSent(Instant at, int level) {
         this.lastReminderSentAt = at;
+        this.lastReminderLevel = (short) level;
     }
 
     private void touch(UUID actorId) {
@@ -242,6 +301,30 @@ public class BreachIncident {
 
     public Instant getLastReminderSentAt() {
         return lastReminderSentAt;
+    }
+
+    public int getLastReminderLevel() {
+        return lastReminderLevel;
+    }
+
+    public Instant getCertInDueAt() {
+        return certInDueAt;
+    }
+
+    public Instant getCertInReportedAt() {
+        return certInReportedAt;
+    }
+
+    public Instant getDpdpInitialNotifiedAt() {
+        return dpdpInitialNotifiedAt;
+    }
+
+    public Instant getDpdpDetailedDueAt() {
+        return dpdpDetailedDueAt;
+    }
+
+    public Instant getDpdpDetailedReportedAt() {
+        return dpdpDetailedReportedAt;
     }
 
     public String getRootCause() {

@@ -9,6 +9,7 @@ import com.vrevium.hris.exception.BusinessException;
 import com.vrevium.hris.org.entity.OrganizationProfile;
 import com.vrevium.hris.org.repository.OrganizationProfileRepository;
 import com.vrevium.hris.platform.service.PlatformDefaultsService;
+import com.vrevium.hris.platform.service.PlatformSettingsService;
 import com.vrevium.hris.platform.service.TenantSubscriptionService;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import com.vrevium.hris.tenant.dto.RegisteredTenantResponse;
@@ -50,6 +51,7 @@ public class TenantService {
     private final AttendancePolicyService attendancePolicyService;
     private final AuditService auditService;
     private final PlatformDefaultsService platformDefaultsService;
+    private final PlatformSettingsService platformSettingsService;
     private final TenantSubscriptionService tenantSubscriptionService;
     private final TenantMasterSeedService tenantMasterSeedService;
     private final EmployeeService employeeService;
@@ -68,6 +70,7 @@ public class TenantService {
             AttendancePolicyService attendancePolicyService,
             AuditService auditService,
             PlatformDefaultsService platformDefaultsService,
+            PlatformSettingsService platformSettingsService,
             TenantSubscriptionService tenantSubscriptionService,
             TenantMasterSeedService tenantMasterSeedService,
             EmployeeService employeeService,
@@ -84,6 +87,7 @@ public class TenantService {
         this.attendancePolicyService = attendancePolicyService;
         this.auditService = auditService;
         this.platformDefaultsService = platformDefaultsService;
+        this.platformSettingsService = platformSettingsService;
         this.tenantSubscriptionService = tenantSubscriptionService;
         this.tenantMasterSeedService = tenantMasterSeedService;
         this.employeeService = employeeService;
@@ -95,6 +99,10 @@ public class TenantService {
      * history row, and the TENANT_ADMIN role assignment in one transaction.
      */
     public RegisteredTenantResponse registerTenant(RegistrationRequest request) {
+        if (!platformSettingsService.isRegistrationOpen()) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "REGISTRATION_CLOSED",
+                    "New tenant registration is currently closed");
+        }
         String slug = request.slug().trim().toLowerCase(Locale.ROOT);
         String adminEmail = request.adminEmail().trim().toLowerCase(Locale.ROOT);
 

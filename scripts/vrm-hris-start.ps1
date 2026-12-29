@@ -130,6 +130,8 @@ $BackendDir = Join-Path $RepoRoot 'backend'
 $DatabaseDir = Join-Path $RepoRoot 'database'
 $FrontendDir = Join-Path $RepoRoot 'frontend'
 
+$ROOT_ENV = Join-Path $RepoRoot '.env'
+$ROOT_ENV_EXAMPLE = Join-Path $RepoRoot '.env.example'
 $DB_ENV = Join-Path $DatabaseDir '.env'
 $DB_ENV_EXAMPLE = Join-Path $DatabaseDir '.env.example'
 $BE_ENV = Join-Path $BackendDir '.env'
@@ -151,7 +153,9 @@ $script:DatabaseName = 'vrevium_hris'
 $script:InMenu = $false
 $script:MigrationsRan = $false
 $script:OptBackupFile = $BackupFile
-$script:DbPasswordMismatch = $false
+$script:RootEnvMissing = @()
+$script:BackendEnvMissing = @()
+$script:LoadedEnvKeys = @{}
 
 function Get-PidFile { param([string]$Name) Join-Path $PID_DIR "$Name.pid" }
 function Get-LogFile { param([string]$Name) Join-Path $LOG_DIR "$Name.log" }
@@ -241,6 +245,38 @@ function Get-ProcessCommandLine {
     } catch {
         return $null
     }
+}
+
+function Test-RepoFrontendOwner {
+    param([int]$OwnerPid)
+    if (-not $OwnerPid) { return $false }
+    $tracked = Load-Pid 'frontend'
+    if ($tracked -and [int]$tracked -eq $OwnerPid) { return $true }
+    $cmd = Get-ProcessCommandLine $OwnerPid
+    if (-not $cmd) { return $false }
+    $normalized = $cmd.ToLowerInvariant().Replace('\', '/')
+    $front = $FrontendDir.ToLowerInvariant().Replace('\', '/')
+    return ($normalized.Contains($front) -or $normalized.Contains('vrevium'))
+}
+
+function Assert-StackPortsAvailable {
+    $dbOwner = Get-PortOwnerPid 5432
+    if ($dbOwner -and -not (Test-DatabaseHealthy)) {
+        Fail-Action "Port 5432 is already in use by PID $dbOwner, but it is not the healthy Vrevium database container. Stop that service or process first." 6
+    }
+    $apiOwner = Get-PortOwnerPid 8080
+    if ($apiOwner -and -not (Test-BackendHealthy)) {
+        Fail-Action "Port 8080 is already in use by PID $apiOwner, but it is not a healthy Vrevium backend. Stop that service or process first." 6
+    }
+    $webOwner = Get-PortOwnerPid 5173
+    if ($webOwner -and (-not (Test-FrontendReady) -or -not (Test-RepoFrontendOwner $webOwner))) {
+        Fail-Action "Port 5173 is already in use by PID $webOwner, but it is not the Vrevium frontend. Stop that service or process first." 6
+    }
+}
+
+function Check-Ports {
+    Assert-StackPortsAvailable
+    Log 'init' 'Ports 5173, 8080 and 5432 are free or owned by the Vrevium stack.'
 }
 
 function Stop-TrackedProcess {
@@ -370,6 +406,14 @@ function Read-EnvFile {
 }
 
 function Load-EnvFiles {
+    if (-not (Test-Path -LiteralPath $ROOT_ENV)) {
+        if (Test-Path -LiteralPath $ROOT_ENV_EXAMPLE) {
+            Copy-Item -LiteralPath $ROOT_ENV_EXAMPLE -Destination $ROOT_ENV -Force
+            Log 'init' 'Created root .env from example - set shared database values.'
+        } else {
+            Fail-Action 'Missing root .env and .env.example.' 3
+        }
+    }
     if (-not (Test-Path -LiteralPath $BE_ENV)) {
         if (Test-Path -LiteralPath $BE_ENV_EXAMPLE) {
             Copy-Item -LiteralPath $BE_ENV_EXAMPLE -Destination $BE_ENV -Force
@@ -381,7 +425,7 @@ function Load-EnvFiles {
     if (-not (Test-Path -LiteralPath $DB_ENV)) {
         if (Test-Path -LiteralPath $DB_ENV_EXAMPLE) {
             Copy-Item -LiteralPath $DB_ENV_EXAMPLE -Destination $DB_ENV -Force
-            Log 'init' 'Created database/.env from example - set DB_PASSWORD.'
+            Log 'init' 'Created database/.env from example - review database settings.'
         } else {
             Fail-Action 'Missing database/.env and database/.env.example.' 3
         }
@@ -390,22 +434,72 @@ function Load-EnvFiles {
         Copy-Item -LiteralPath $FE_ENV_EXAMPLE -Destination $FE_ENV -Force
     }
 
+    $rootEnv = Read-EnvFile $ROOT_ENV
     $backendEnv = Read-EnvFile $BE_ENV
     $databaseEnv = Read-EnvFile $DB_ENV
     $frontendEnv = Read-EnvFile $FE_ENV
 
-    $beDbPass = if ($backendEnv.ContainsKey('DB_PASSWORD')) { $backendEnv['DB_PASSWORD'] } else { $null }
-    $dbDbPass = if ($databaseEnv.ContainsKey('DB_PASSWORD')) { $databaseEnv['DB_PASSWORD'] } else { $null }
-    if ($beDbPass -and $dbDbPass -and $beDbPass -ne $dbDbPass) {
-        $script:DbPasswordMismatch = $true
-        Log 'init' 'WARNING: DB_PASSWORD differs between backend/.env and database/.env. The initial database volume only accepts the password it was created with.' 'WARN'
+    $fileMaps = @(
+        @{ Name = '.env'; Map = $rootEnv },
+        @{ Name = 'backend/.env'; Map = $backendEnv },
+        @{ Name = 'database/.env'; Map = $databaseEnv },
+        @{ Name = 'frontend/.env'; Map = $frontendEnv }
+    )
+    $sharedKeys = @('DB_USERNAME', 'DB_PASSWORD', 'APP_DB_RUNTIME_USERNAME', 'APP_DB_RUNTIME_PASSWORD', 'APP_STORAGE_ROOT')
+    for ($i = 0; $i -lt $fileMaps.Count; $i++) {
+        for ($j = $i + 1; $j -lt $fileMaps.Count; $j++) {
+            $mapI = $fileMaps[$i].Map
+            $mapJ = $fileMaps[$j].Map
+            foreach ($key in $sharedKeys) {
+                if ($mapI.ContainsKey($key) -and $mapJ.ContainsKey($key)) {
+                    $valueI = [string]$mapI[$key]
+                    $valueJ = [string]$mapJ[$key]
+                    if ($valueI -cne $valueJ) {
+                        Fail-Action "Conflicting values for shared variable $key across env files." 3
+                    }
+                }
+            }
+        }
     }
 
-    # Backend first, database last (database/.env drives docker compose).
-    foreach ($map in @($backendEnv, $databaseEnv, $frontendEnv)) {
+    # Detect missing required entries directly in the files so a value
+    # inherited from the process environment cannot hide an incomplete file.
+    $script:RootEnvMissing = @()
+    foreach ($key in @('DB_USERNAME', 'DB_PASSWORD', 'APP_DB_RUNTIME_USERNAME', 'APP_DB_RUNTIME_PASSWORD', 'APP_STORAGE_ROOT')) {
+        if (-not $rootEnv.ContainsKey($key)) { $script:RootEnvMissing += $key }
+    }
+    $script:BackendEnvMissing = @()
+    foreach ($key in @('DB_URL', 'JWT_SECRET')) {
+        if (-not $backendEnv.ContainsKey($key)) { $script:BackendEnvMissing += $key }
+    }
+
+    # Module files first, root .env last: module values beat root values and
+    # file values replace any stale process environment value.
+    $script:LoadedEnvKeys = @{}
+    foreach ($map in @($backendEnv, $databaseEnv, $frontendEnv, $rootEnv)) {
         foreach ($key in $map.Keys) {
+            if ($script:LoadedEnvKeys.ContainsKey($key)) { continue }
             [Environment]::SetEnvironmentVariable($key, $map[$key], 'Process')
+            $script:LoadedEnvKeys[$key] = $true
         }
+    }
+}
+
+function Show-BillingKeyStatus {
+    $keyId = Get-ProcessEnv 'RAZORPAY_KEY_ID'
+    $keySecret = Get-ProcessEnv 'RAZORPAY_KEY_SECRET'
+    $webhook = Get-ProcessEnv 'RAZORPAY_WEBHOOK_SECRET'
+    if ([string]::IsNullOrWhiteSpace($keyId) -or [string]::IsNullOrWhiteSpace($keySecret)) {
+        Log 'billing' 'Razorpay keys are missing; online checkout is unavailable (offline bank transfer only).' 'WARN'
+    } elseif ($keyId.StartsWith('rzp_live_')) {
+        Log 'billing' 'Razorpay live keys (rzp_live_) are refused; startup will fail.' 'WARN'
+    } elseif ($keyId.StartsWith('rzp_test_')) {
+        Log 'billing' 'Razorpay test-mode keys loaded; orders and documents will be marked TEST.'
+    } else {
+        Log 'billing' 'RAZORPAY_KEY_ID is not a test-mode key; startup will fail.' 'WARN'
+    }
+    if ([string]::IsNullOrWhiteSpace($webhook)) {
+        Log 'billing' 'RAZORPAY_WEBHOOK_SECRET is missing; webhooks are rejected until it is set.' 'WARN'
     }
 }
 
@@ -438,7 +532,13 @@ function Assert-RequiredEnv {
 }
 
 function Assert-BackendEnv {
-    Assert-RequiredEnv @('DB_URL', 'DB_USERNAME', 'DB_PASSWORD', 'APP_DB_RUNTIME_USERNAME', 'APP_DB_RUNTIME_PASSWORD', 'JWT_SECRET')
+    if ($script:RootEnvMissing.Count -gt 0) {
+        Fail-Action "Root .env is missing required environment variables: $($script:RootEnvMissing -join ', '). Add them to .env." 3
+    }
+    if ($script:BackendEnvMissing.Count -gt 0) {
+        Fail-Action "backend/.env is missing required environment variables: $($script:BackendEnvMissing -join ', '). Add them to backend/.env." 3
+    }
+    Assert-RequiredEnv @('DB_URL', 'DB_USERNAME', 'DB_PASSWORD', 'APP_DB_RUNTIME_USERNAME', 'APP_DB_RUNTIME_PASSWORD', 'JWT_SECRET', 'APP_STORAGE_ROOT')
 
     $jwt = Get-ProcessEnv 'JWT_SECRET'
     if ([System.Text.Encoding]::UTF8.GetByteCount($jwt) -lt 32) {
@@ -457,10 +557,15 @@ function Assert-BackendEnv {
         Fail-Action "DB_USERNAME '$owner' is not a valid PostgreSQL identifier." 3
     }
 
-    $dbPass = Get-ProcessEnv 'DB_PASSWORD'
-    if ($script:DbPasswordMismatch) {
-        Fail-Action 'DB_PASSWORD in backend/.env does not match database/.env. Make them identical (or restore the password the volume was created with).' 3
+    $storageRoot = Get-ProcessEnv 'APP_STORAGE_ROOT'
+    if (-not [System.IO.Path]::IsPathRooted($storageRoot)) {
+        Fail-Action 'APP_STORAGE_ROOT must be an absolute path.' 3
     }
+}
+
+function Check-Env {
+    Assert-BackendEnv
+    Log 'init' 'Environment configuration passed all launcher checks.'
 }
 
 # ---------------------------------------------------------------------------
@@ -566,13 +671,18 @@ function Start-Database {
         return
     }
 
+    $dbOwner = Get-PortOwnerPid 5432
+    if ($dbOwner) {
+        Fail-Action "Port 5432 is already in use by PID $dbOwner, but it is not the healthy Vrevium database container. Stop that service or process first." 6
+    }
+
     $dbPassword = Get-ProcessEnv 'DB_PASSWORD'
     if ($dbPassword -in @('change-me', 'your_secure_password_here')) {
-        Log 'db' 'DB_PASSWORD still contains the example placeholder. Set a real value in database/.env.' 'WARN'
+        Log 'db' 'DB_PASSWORD still contains the example placeholder. Set a real value in root .env.' 'WARN'
     }
 
     Log 'db' 'Starting PostgreSQL 17...'
-    $result = Invoke-Docker @('compose', 'up', '-d', '--remove-orphans') $DatabaseDir
+    $result = Invoke-Docker @('compose', '--env-file', $ROOT_ENV, '--env-file', $DB_ENV, 'up', '-d', '--remove-orphans') $DatabaseDir
     if ($result.ExitCode -ne 0) {
         Show-OutputLines $result.Output 40
         Fail-Action 'docker compose up failed.' 1
@@ -581,7 +691,7 @@ function Start-Database {
     Log 'db' 'Waiting for the PostgreSQL healthcheck...'
     if (-not (Wait-DatabaseHealthy 120)) {
         Log 'db' 'PostgreSQL did not become healthy within 120 seconds.' 'ERROR'
-        $logs = Invoke-Docker @('compose', 'logs', '--tail', '60', 'postgres') $DatabaseDir
+        $logs = Invoke-Docker @('compose', '--env-file', $ROOT_ENV, '--env-file', $DB_ENV, 'logs', '--tail', '60', 'postgres') $DatabaseDir
         Show-OutputLines $logs.Output 60
         Fail-Action 'Database healthcheck timeout.' 5
     }
@@ -600,7 +710,7 @@ function Ensure-Database {
 
     Log 'db' 'Waiting for the PostgreSQL healthcheck...'
     if (-not (Wait-DatabaseHealthy 120)) {
-        $logs = Invoke-Docker @('compose', 'logs', '--tail', '60', 'postgres') $DatabaseDir
+        $logs = Invoke-Docker @('compose', '--env-file', $ROOT_ENV, '--env-file', $DB_ENV, 'logs', '--tail', '60', 'postgres') $DatabaseDir
         Show-OutputLines $logs.Output 60
         Fail-Action 'Database is running but not healthy.' 5
     }
@@ -627,7 +737,7 @@ function Stop-Database {
     }
 
     Log 'db' 'Stopping PostgreSQL...'
-    $result = Invoke-Docker @('compose', 'stop') $DatabaseDir
+    $result = Invoke-Docker @('compose', '--env-file', $ROOT_ENV, '--env-file', $DB_ENV, 'stop') $DatabaseDir
     if ($result.ExitCode -ne 0) {
         Show-OutputLines $result.Output 40
         Fail-Action 'docker compose stop failed.' 1
@@ -645,7 +755,7 @@ function Remove-Database {
     }
 
     Log 'db' 'Removing the database container and volume...'
-    $result = Invoke-Docker @('compose', 'down', '-v', '--remove-orphans') $DatabaseDir
+    $result = Invoke-Docker @('compose', '--env-file', $ROOT_ENV, '--env-file', $DB_ENV, 'down', '-v', '--remove-orphans') $DatabaseDir
     if ($result.ExitCode -ne 0) {
         Show-OutputLines $result.Output 40
         Fail-Action 'docker compose down failed.' 1
@@ -1017,6 +1127,7 @@ function Start-Backend {
     # example adding DEMO_ADMIN_PASSWORD) reach the JVM instead of using the
     # stale environment loaded when the launcher process began.
     Load-EnvFiles
+    Show-BillingKeyStatus
 
     Assert-RequiredEnv @('DB_URL', 'DB_USERNAME', 'DB_PASSWORD', 'APP_DB_RUNTIME_USERNAME', 'APP_DB_RUNTIME_PASSWORD', 'JWT_SECRET')
 
@@ -1170,13 +1281,13 @@ function Assert-FrontendStartable {
     $owner = Get-PortOwnerPid 5173
     if (-not $owner) { return $true }
 
-    if (Test-FrontendReady) {
+    if ((Test-FrontendReady) -and (Test-RepoFrontendOwner $owner)) {
         Save-Pid 'frontend' $owner
         Log 'web' "Frontend is already running (PID $owner)."
         return $false
     }
 
-    Fail-Action "Port 5173 is already in use by PID $owner, but it is not a responding Vite server. Stop it first (menu option 11 or 'stop-all')." 6
+    Fail-Action "Port 5173 is already in use by PID $owner, but it is not the Vrevium frontend. Stop it first (menu option 11 or 'stop-all')." 6
     return $false
 }
 
@@ -1285,6 +1396,7 @@ function Follow-FrontendLogs {
 # ---------------------------------------------------------------------------
 function Start-All {
     Log 'init' 'Starting the full stack...'
+    Assert-StackPortsAvailable
     Start-Database
 
     if (Test-BackendRebuildRequired) {
@@ -1653,6 +1765,8 @@ function Invoke-Action {
         'restore-db'     { Restore-Database -RequestedFile $script:OptBackupFile }
         'migrate-db'     { Run-DatabaseMigrations }
         'repair-db'      { Run-DatabaseMigrations -Repair }
+        'check-env'      { Check-Env }
+        'check-ports'    { Check-Ports }
         default          { Fail-Action "Unknown action '$Name'. Use -Help for the action list." 2 }
     }
 }
@@ -1669,7 +1783,7 @@ Actions:
   start-db, stop-db, remove-db, db-status
   start-backend, stop-backend, backend-status
   start-frontend, stop-frontend, frontend-status
-  backup-db, list-backups, restore-db, migrate-db, repair-db
+  backup-db, list-backups, restore-db, migrate-db, repair-db, check-env, check-ports
 
 Options:
   -BackupFile <path>   Backup used by restore-db (default: newest backup)

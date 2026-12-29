@@ -466,8 +466,10 @@ class AdminDashboardIT extends DashboardITSupport {
         // (now including designations and work locations). Every addition is
         // one constant query; none scales with the roster, which is what this
         // bound protects. WF-DASH-004 adds four constant work-queue counts
-        // (overtime, missing punches, probation due, open exits).
-        assertThat(withOneEmployee).isLessThan(24);
+        // (overtime, missing punches, probation due, open exits). Task 2 adds
+        // two constant queries per tenant request for subscription enforcement
+        // (the live subscription row and its plan); neither scales with the roster.
+        assertThat(withOneEmployee).isLessThan(26);
     }
 
     @Test

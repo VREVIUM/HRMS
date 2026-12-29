@@ -22,8 +22,16 @@ import java.util.Arrays;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class SecurityHeadersFilter extends OncePerRequestFilter {
 
-    private static final String CSP_PROD =
-            "default-src 'self'; frame-ancestors 'none'; object-src 'none'";
+    // Razorpay Checkout loads checkout.js, renders an api.razorpay.com iframe
+    // and calls api/lumberjack endpoints. Google Fonts are part of the app shell.
+    private static final String CSP_PROD = "default-src 'self'; "
+            + "script-src 'self' https://checkout.razorpay.com https://api.razorpay.com; "
+            + "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://checkout.razorpay.com; "
+            + "font-src 'self' data: https://fonts.gstatic.com https://checkout.razorpay.com; "
+            + "img-src 'self' data: blob: https://*.razorpay.com https://api.razorpay.com https://checkout.razorpay.com; "
+            + "connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://checkout.razorpay.com; "
+            + "frame-src https://api.razorpay.com https://checkout.razorpay.com; "
+            + "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'";
 
     private final boolean prodProfile;
 

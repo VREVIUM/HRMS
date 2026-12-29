@@ -261,9 +261,12 @@ Set-Cookie: refresh_token=<opaque>; HttpOnly; SameSite=Strict; Path=/api/v1/auth
 minutes. Refresh tokens are valid for 7 days and are rotated on every refresh.
 
 Platform administrators use the same endpoint. Their login is checked against
-`sys_platform_users` first, the response has `tenantId: null` and
-`roles: ["PLATFORM_ADMIN"]`, and no refresh cookie is issued. Platform admin
-access tokens are short-lived and require a new login after 15 minutes.
+`sys_platform_users` first, the response has `tenantId: null` and platform role
+claims. Operators without confirmed MFA get a pending token and no refresh
+cookie until enrollment; after completed MFA login the same rotating
+`refresh_token` HttpOnly SameSite=Strict cookie is issued and stored in
+`vrmhr_sys.sys_platform_refresh_tokens`. Access tokens stay short-lived
+(15 minutes).
 
 Login is locked after **5 failed attempts in 15 minutes**. The lock lasts 30
 minutes and is keyed by normalized email; IP addresses are recorded for audit
@@ -2906,7 +2909,10 @@ Both endpoints are idempotent and write `ORG_EMPLOYMENT_TYPES_IMPORTED` /
 
 | Method | Path | Permission | Notes |
 | --- | --- | --- | --- |
-| POST | `/platform/masters/{master}/broadcast` | `PLATFORM_ADMIN` | `master` = `EMPLOYMENT_TYPES` or `LEAVE_TYPES`; processes live tenants page by page |
+| GET | `/platform/masters/broadcast-capabilities` | any platform role | Lists every global master kind with `master`, `label`, `supported` and a `reason` when broadcast is not supported (PADM-020) |
+| POST | `/platform/masters/{master}/broadcast` | `PLATFORM_ADMIN` (step-up) | `master` = `EMPLOYMENT_TYPES` or `LEAVE_TYPES` (`LEAVE_CATEGORIES` is accepted as an alias). Other kinds return `400 VALIDATION_ERROR` with the capability reason. Processes live tenants page by page; optional `?dryRun=true` reports counts without writing (PADM-020) |
+| POST | `/platform/masters/{master}/deactivate` | `PLATFORM_ADMIN` | Body `{ "id": uuid }`. Returns `409 MASTER_IN_USE` when tenant records reference the row; audits `PLATFORM_MASTER_DEACTIVATED` |
+| POST | `/platform/masters/{master}/import` | `PLATFORM_ADMIN` | Body `{ "rows": [{ "code", "name", "description" }], "dryRun": false }`. Validates every row first; any error rejects the whole file (`committed: false`, `inserted: 0`, `errors`) |
 
 Response:
 
@@ -2916,7 +2922,10 @@ Response:
   "tenantsScanned": 12,
   "tenantsUpdated": 3,
   "rowsInserted": 9,
-  "failures": []
+  "failures": [],
+  "dryRun": false,
+  "platformMasterRows": 4,
+  "potentialRows": 9
 }
 ```
 
@@ -3367,7 +3376,10 @@ for `TENANT_ADMIN` and `HR_ADMIN`); platform endpoints require
 (`DETECTED`/`ASSESSED`/`CONTAINED`/`NOTIFIED`/`CLOSED`), timestamps and
 computed `boardNotificationDeadline` / `detailedReportDeadline`. Deadlines are
 configurable with `BREACH_BOARD_NOTIFICATION_HOURS` (default 72) and
-`BREACH_DETAILED_REPORT_DAYS` (default 30).
+`BREACH_DETAILED_REPORT_DAYS` (default 30). `affectedTenantIds` is a list of
+one or more tenant ids on platform incidents (empty means platform-wide);
+tenant incidents may list only their own tenant. Unknown or cross-tenant ids
+return `400 VALIDATION_ERROR`.
 
 | Method | Path | Permission | Notes |
 | --- | --- | --- | --- |
@@ -3375,10 +3387,12 @@ configurable with `BREACH_BOARD_NOTIFICATION_HOURS` (default 72) and
 | `GET` | `/api/v1/privacy/breach-incidents` | `BREACH_REGISTER_MANAGE` | List own tenant incidents, newest first. |
 | `GET` | `/api/v1/privacy/breach-incidents/{id}` | `BREACH_REGISTER_MANAGE` | Own tenant incident; another tenant's id returns `404 BREACH_INCIDENT_NOT_FOUND`. |
 | `PATCH` | `/api/v1/privacy/breach-incidents/{id}` | `BREACH_REGISTER_MANAGE` | Update details and/or `status`. Valid transitions: `DETECTED -> ASSESSED|CONTAINED`, `ASSESSED -> CONTAINED|NOTIFIED`, `CONTAINED -> NOTIFIED|CLOSED`, `NOTIFIED -> CLOSED`. Invalid transitions return `409 INVALID_BREACH_STATUS_TRANSITION`. `NOTIFIED` requires `boardNotified` or `affectedNotified` true; sets notification timestamps. Audits `BREACH_INCIDENT_UPDATED`, `BREACH_INCIDENT_NOTIFIED` or `BREACH_INCIDENT_CLOSED`. |
-| `POST` | `/api/v1/platform/privacy/breach-incidents` | `PLATFORM_ADMIN` | Record a platform-scope incident (`tenantId` null). |
+| `POST` | `/api/v1/platform/privacy/breach-incidents` | `PLATFORM_ADMIN` | Record a platform-scope incident (`tenantId` null) with optional `affectedTenantIds` array. |
 | `GET` | `/api/v1/platform/privacy/breach-incidents` | `PLATFORM_ADMIN` | List all incidents for platform oversight. |
 | `GET` | `/api/v1/platform/privacy/breach-incidents/{id}` | `PLATFORM_ADMIN` | Platform incident only; tenant incidents return `404` on platform route. |
-| `PATCH` | `/api/v1/platform/privacy/breach-incidents/{id}` | `PLATFORM_ADMIN` | Update a platform incident; same transitions. Audited as platform events. |
+| `PATCH` | `/api/v1/platform/privacy/breach-incidents/{id}` | `PLATFORM_ADMIN` | Update a platform incident or replace its `affectedTenantIds`; same transitions. Audited as platform events. |
+| `GET` | `/api/v1/privacy/breach-incidents/{id}/evidence` | `BREACH_REGISTER_MANAGE` | Own-tenant audited evidence export (`BreachEvidenceResponse`: incident, timeline, legal notice, export timestamp). Audits `BREACH_EVIDENCE_EXPORTED`. |
+| `GET` | `/api/v1/platform/privacy/breach-incidents/{id}/evidence` | `PLATFORM_ADMIN` | Platform incident audited evidence export; tenant incidents return `404` on the platform route. Audits `BREACH_EVIDENCE_EXPORTED`. |
 
 `POST /api/v1/scheduler/jobs/BREACH_DEADLINE_REMINDER/run` (daily 08:00)
 sends one `BREACH_DEADLINE_REMINDER` notification to tenant security contacts
@@ -3486,29 +3500,59 @@ shared export helper and audits `AUDIT_EXPORTED`. UI routes:
 
 ### Platform subscription changes and offboarding (V112–V114, GAP-M2-02 / M2-03 / M2-04)
 
+- `POST /api/v1/platform/tenants/{tenantId}/subscription` — create-only initial
+  assignment (PADM-006 / D5): validates an active plan and status, rejects a
+  live subscription with `409 SUBSCRIPTION_ALREADY_EXISTS`, writes one
+  `PLAN_ASSIGNED` history row and audited events.
 - `POST /api/v1/platform/tenants/{tenantId}/subscription/change` — platform
   administrator changes a tenant's plan immediately (`planCode`, `reason`).
-  Returns `409 PLAN_DOWNGRADE_BLOCKED` when live usage exceeds the target plan;
-  writes a subscription history row, tenant and platform audit events
+  Returns `409 PLAN_DOWNGRADE_BLOCKED` when live usage exceeds the target plan
+  (employee or branch limit); both write paths serialize on a row lock, write a
+  subscription history row, tenant and platform audit events
   (`SUBSCRIPTION_PLAN_CHANGED`) and a tenant admin notification.
 - `GET /api/v1/platform/tenants/{tenantId}/subscription/history` — platform
   administrator lists subscription plan changes (newest first).
 - Retired features: `API_ACCESS`, `API_CALLS_PER_MONTH` and `ADVANCED_REPORTS`
   are inactive and unpublished from plans; subscription responses list only
   active features and usage sync soft-deletes stale meters.
-- `POST /api/v1/platform/tenants/{tenantId}/offboard` — schedules offboarding,
-  suspends the tenant, records `TENANT_OFFBOARD_SCHEDULED` and bumps session
-  epoch. `GET .../offboarding` lists the tenant's requests.
+- `POST /api/v1/platform/tenants/{tenantId}/offboard` — schedules offboarding
+  and keeps the tenant ACTIVE during the grace period so it can export its own
+  data (PADM-001 / D11); records `TENANT_OFFBOARD_SCHEDULED`. The
+  `OFFBOARDING_GRACE_EXPIRY` job suspends the tenant when the grace period ends.
+  `GET .../offboarding` lists the tenant's requests.
 - `POST /api/v1/platform/tenants/{tenantId}/offboarding/archive` — after the
-  grace period, writes a row-capped `TENANT_EXPORT` archive file and marks the
-  request `ARCHIVED` (`TENANT_OFFBOARD_ARCHIVED`).
+  grace period, writes a metadata-only `TENANT_OFFBOARD_MANIFEST` archive file
+  (schema version, row counts, checksums, non-personal file metadata and a
+  tenant-owned export reference) and marks the request `ARCHIVED`
+  (`TENANT_OFFBOARD_ARCHIVED`).
 - `POST /api/v1/platform/tenants/{tenantId}/offboarding/purge` — permanent
   purge; returns `409 PURGE_DISABLED` unless `OFFBOARDING_PURGE_ENABLED=true`.
 - `GET /api/v1/platform/tenants/{tenantId}/export` — platform administrator
-  exports a tenant's data as a CSV archive document.
+  downloads a metadata-only manifest (`schemaVersion: platform-manifest/v1`,
+  `purpose: METADATA_ONLY`, `counts`, `checksums`, `files`, `tenantExport`). It
+  never returns employee, attendance, leave or document content.
 - `POST /api/v1/tenant/export` — tenant administrator exports the caller's own
-  tenant data as a CSV archive document; audits `TENANT_EXPORT_REQUESTED` and
-  `TENANT_EXPORT_COMPLETED`.
+  tenant data and stores a `TENANT_SELF_EXPORT` reference file; audits
+  `TENANT_EXPORT_REQUESTED` and `TENANT_EXPORT_COMPLETED`.
+- `POST /api/v1/scheduler/jobs/OFFBOARDING_GRACE_EXPIRY/run` — suspends the
+  calling tenant when its offboarding grace period has ended.
+
+### Platform admin safety (PADM-011 / 016 / 020 / 024)
+
+- `PATCH /api/v1/platform/tenants/{tenantId}/status` requires a non-blank
+  `reason`. A call that repeats the current status is an idempotent no-op: no
+  history row and no audit event. A real change records the reason in history
+  and in audit metadata. The UI requires a reason and typed tenant name to
+  confirm.
+- Platform workflow templates accept and list only `LEAVE_REQUEST`;
+  `ATTENDANCE_REGULARIZATION` is rejected with `400`.
+- Global master create/update/deactivate/import actions emit
+  `PLATFORM_MASTER_CREATED`, `PLATFORM_MASTER_UPDATED` (with
+  `changedFields`, `before`, `after`), `PLATFORM_MASTER_DEACTIVATED` and
+  `PLATFORM_MASTER_IMPORTED`.
+- `/api/v1/platform/**` requires a platform role before request validation:
+  anonymous callers get `401`, non-platform roles get `403`; shared read-only
+  master list endpoints remain available to tenants.
 
 ### Change password, custom fields, roster and approval inbox (V116, GAP-M1-03 / M3-03 / M7-01 / M8-02)
 
@@ -3697,10 +3741,190 @@ shared export helper and audits `AUDIT_EXPORTED`. UI routes:
   user of the same tenant. Runs render the report, enqueue `notif_outbox` rows
   and audit `REPORT_SCHEDULE_RUN`; the hourly `REPORT_SCHEDULE_RUN` job runs
   due schedules.
-- Migration head V127: V120 adds notification preferences and future audit
+- Migration history: V120 adds notification preferences and future audit
   actions; V121 adds `uq_iam_roles_tenant_code`; V122 extends `sys_files`
   `owner_type` with `ORG_LOGO`; V123 adds `EMPLOYEE_PHOTO`; V124 adds
   `org_work_locations.ip_allowlist`; V125 adds optional holidays; V126 adds
   `COMP_OFF_ADJUSTED`; V127 adds `sys_report_schedules`, `REPORT_SCHEDULE_RUN`
   and report schedule audit actions.
 
+
+
+### Platform operator security contract (PADM-002 to PADM-005)
+
+- Platform login (`POST /api/v1/auth/login`) returns either a normal MFA
+  challenge (`mfaRequired=true`) or, for an operator without confirmed MFA, a
+  pending token with `mfaEnrollmentRequired=true` and
+  `roles=["PLATFORM_MFA_PENDING"]`; no refresh cookie is set in the pending
+  case. Enrolling requires `POST /api/v1/auth/mfa/enroll` then
+  `POST /api/v1/auth/mfa/verify` with the pending bearer token.
+- Completed platform login (`POST /api/v1/auth/mfa/challenge`) sets the
+  rotating `refresh_token` HttpOnly SameSite=Strict cookie and returns
+  role claims (`PLATFORM_ADMIN` + `PLATFORM_OWNER` for Owner, or
+  `PLATFORM_<ROLE>` for the other roles).
+- `POST /api/v1/auth/refresh`, `/logout`, `/change-password`,
+  `/sessions`, `/sessions/{id}` and `/sessions/revoke-all` support both tenant
+  users and platform operators. Platform session rotation and reuse detection
+  use `vrmhr_sys.sys_platform_refresh_tokens`; reuse audits
+  `AUTH_REFRESH_REUSED`.
+- `POST /api/v1/auth/step-up` accepts `{code}` (TOTP or recovery code) and
+  returns `{stepUpToken, expiresInSeconds}`. Platform mutations listed in the
+  audit report §5.3 require header `X-Step-Up-Token`. Step-up success/failure
+  audit `AUTH_STEP_UP_SUCCESS` / `AUTH_STEP_UP_FAILED`.
+- Owner-only operator API under `/api/v1/platform/operator-users`:
+  list, create (`201`), patch role/display name, disable, enable,
+  reset-password, reset-mfa and unlock (`204` for actions). Errors:
+  `409 LAST_OWNER`, `409 OPERATOR_EMAIL_EXISTS`, `400 SELF_DISABLE_NOT_ALLOWED`,
+  `400 SELF_RESET_NOT_ALLOWED`, `404 OPERATOR_NOT_FOUND`.
+- The platform authorization filter returns `403 MFA_REQUIRED` for pending or
+  MFA-disabled operators, `403 FORBIDDEN` for a role outside the §5.3 matrix
+  and `403 STEP_UP_REQUIRED` / `403 INVALID_STEP_UP_TOKEN` for missing or bad
+  step-up confirmation.
+- Migration V131: `sys_platform_users.role`, `sys_platform_refresh_tokens`
+  and new audit actions (`AUTH_STEP_UP_SUCCESS`, `AUTH_STEP_UP_FAILED`,
+  `AUTH_REFRESH_REUSED`, `PLATFORM_OPERATOR_INVITED/UPDATED/DISABLED/ENABLED/
+  PASSWORD_RESET/UNLOCKED`).
+
+- Migration V135: RLS policies for platform announcement deliveries, contact log, support requests and support request notes (platform flag for operators, tenant-scoped reads for tenants).
+- Migration V136: `PLATFORM_MFA_OPTIONAL` platform audit action recorded at startup when `APP_PLATFORM_MFA_REQUIRED=false`; no API shape change.
+- Migration V137: subscription trial enforcement adds `tenant_subscription_requests`, `trial_reminder_stage`, `trial_expiry_recorded`, subscription audit actions and the `SUBSCRIPTION_TRIAL_REMINDER` job.
+- Migration head V141: V139 adds tenant billing endpoints (`/api/v1/tenant/billing/**`, `/api/v1/platform/billing/**`, public `/api/v1/billing/webhooks/razorpay`); V140 adds Owner-only legal review sign-off endpoints (`/api/v1/platform/compliance/reviews/**`) and corrected breach clocks (board notification without delay, detailed report within 72 hours); V141 adds `test_mode` to billing orders, invoices, credit notes and subscriptions, TEST document serial sequences and TEST document titles. Earlier V138 breach incidents link one or more affected tenants through `priv_breach_incident_affected_tenants`; API fields change from `affectedTenantId` to `affectedTenantIds`.
+- Migration V134: platform IP allowlist settings (`security.ip_allowlist_enabled` default false, `security.ip_allowlist` comma-separated IP/CIDR; empty list or lookup error fails safe to avoid lockout; blocked requests return `403 IP_NOT_ALLOWED`).
+- Migration V133: breach regulatory clocks (CERT-In 6 h, DPDP initial/72 h), escalation reminder level, audited evidence export and `BREACH_EVIDENCE_EXPORTED` audit action.
+- Migration V132: platform settings seeds, announcements/delivery/contact-log/support-request tables, breach affected-tenant column, and audit actions for settings, announcements, contact log, support requests and compliance clocks.
+
+
+### Platform settings, support, health and compliance APIs (PADM-007, 009, 010, 012, 019, 021, 023)
+
+- `GET/PUT /api/v1/platform/settings` reads/updates allow-listed settings;
+  `PUT` requires Owner + `X-Step-Up-Token`. Returns current values, masked
+  secret status, allow-listed keys and a pending-legal-review notice.
+- `GET /api/v1/platform/tenants` accepts `q`, `status`, `planCode`, `page`
+  and `size`; each row adds `planCode`, `planStatus`, `trialEndsAt`,
+  `trialDaysRemaining` and `onboardingStatus`. `GET /api/v1/platform/tenants/{id}`
+  returns metadata-only tenant 360 (`tenant`, `subscription`, `usage`,
+  `offboarding`).
+- `GET /api/v1/platform/dashboard/billing` returns `byStatus` and `byPlan`
+  separately plus explicit `activeTenantCount` and `suspendedTenantCount`;
+  `GET /api/v1/platform/dashboard` adds trial/past-due counts, trials
+  expiring within 7 days, near-limit features, failed jobs, open incidents,
+  onboarding-incomplete count and an `actionsNeeded` list.
+- `GET /api/v1/platform/audit/events` and `/export` accept `from`, `to`,
+  `action`, `entityType`, `entityId`, `actorUserId`, `tenantId`, `q`.
+- `GET/POST /api/v1/platform/announcements`, `POST /{id}/send`,
+  `GET /api/v1/tenant/announcements`; `GET/POST /api/v1/platform/contact-log`;
+  `GET/POST/PATCH /api/v1/platform/support-requests` and `POST /{id}/notes`;
+  `GET/POST /api/v1/tenant/support-requests`. All carry the personal-data
+  warning.
+- `GET /api/v1/platform/health` and `/operations` return metadata-only
+  component, scheduler, mail outbox, failed-job and incident health.
+- `PUT /api/v1/platform/privacy/retention` remains the retention-floor API;
+  `GET/POST /api/v1/platform/features` and `/features/{id}` remain the
+  feature catalog API; `GET /api/v1/platform/masters/broadcast-capabilities`
+  lists all global master kinds with supported flags and reasons; `POST
+  /api/v1/platform/masters/{master}/broadcast` supports the two Pattern A
+  masters (`EMPLOYMENT_TYPES`, `LEAVE_TYPES`/`LEAVE_CATEGORIES`), returns a
+  reason for unsupported live-reference masters, supports `dryRun=true`
+  preview and returns scanned/updated/inserted/failure results.
+
+### Subscription trial enforcement and plan requests (Task 2, V137)
+
+- `GET /api/v1/tenant/subscription/status` returns `locked`, `status`,
+  `planCode`, `planName`, period dates, `trialEndsAt`, `trialDaysRemaining`
+  and `trialExpired`. Any authenticated tenant user may read it. Trial expiry
+  is evaluated on every request in IST (`Asia/Kolkata`); an expired trial with
+  no `ACTIVE` subscription locks the tenant. The first blocked request records
+  `SUBSCRIPTION_TRIAL_EXPIRED` once and leaves all tenant data intact.
+- While locked, only login, logout, account security, notifications,
+  announcements, viewing/requesting a plan, profile and privacy data export or
+  erasure rights remain available. All other tenant API routes return
+  `403 SUBSCRIPTION_REQUIRED`.
+- `GET /api/v1/tenant/subscription/plans` lists paid plans available for
+  request (`TENANT_SETTINGS_MANAGE`). `GET/POST
+  /api/v1/tenant/subscription/requests` lists and creates a plan request
+  (`201`; `409 SUBSCRIPTION_REQUEST_PENDING` while one is pending,
+  `400 PLAN_NOT_AVAILABLE` for an unknown plan, `400 PLAN_NOT_SUBSCRIBEABLE` for a
+  non-paid plan).
+- `GET /api/v1/platform/subscription-requests` lists tenant requests for
+  platform Owner/Billing, optionally filtered by `status` and `tenantId`.
+  `POST /api/v1/platform/subscription-requests/{requestId}/approve` activates
+  the requested paid plan for 30 days and requires step-up; `POST
+  /api/v1/platform/subscription-requests/{requestId}/reject` closes the
+  request. Approval and rejection write tenant and platform audit events and
+  notify the tenant administrators.
+- The `SUBSCRIPTION_TRIAL_REMINDER` job sends 7/3/1-day reminders once per
+  stage. Scheduled reports are skipped for locked tenants.
+
+## Billing and Legal Review Endpoints (V139–V141)
+
+All money is integer paise and every amount is calculated on the server.
+Billing is prepaid (monthly or annual); `RAZORPAY_KEY_ID`,
+`RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` are environment-only.
+Live payments stay disabled until `billing.settings_confirmed=true` and the
+supplier settings are complete. Razorpay test-mode keys (`rzp_test_`) enable
+Razorpay Checkout without `billing.settings_confirmed` or CA/supplier details in
+non-prod environments; test-mode orders and documents are marked `testMode`
+and `TEST` (test serials, TEST titles), and stay out of real invoice serials,
+MRR and the GST register. Test mode and `rzp_live_` keys are refused at startup;
+`rzp_live_` keys are refused in every profile for now. Simulated payments are
+off by default and are allowed only when `BILLING_SIMULATION_ENABLED=true` with
+an explicit `BILLING_SIMULATED_SECRET` (no default secret); startup refuses
+simulation in `prod`. Without a gateway and without explicit simulation the
+gateway mode is `NONE`: online orders are refused and the tenant can pay only
+by offline bank transfer recorded by the platform.
+
+### Tenant endpoints (`TENANT_SETTINGS_MANAGE`; allowed while locked)
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/api/v1/tenant/billing/config` | Tax enabled, gateway mode (`RAZORPAY`, `SIMULATED` or `NONE`), `simulationEnabled`, `testMode`, live-payment flag and supplier settings (never keys) |
+| GET/PUT | `/api/v1/tenant/billing/profile` | Billing profile: legal name, address, state, optional GSTIN; audited `BILLING_PROFILE_UPDATED` |
+| POST | `/api/v1/tenant/billing/quote` | Server quote for `planCode` + `billingCycle` (`MONTHLY`/`ANNUAL`), pro-rated upgrade, downgrade date |
+| POST | `/api/v1/tenant/billing/orders` | Creates a pending order (`testMode=true` with test keys); rejects tampered `amountPaise` with `400 AMOUNT_MISMATCH`; a downgrade returns `orderStatus=SCHEDULED`; without a gateway returns `409 ONLINE_PAYMENT_UNAVAILABLE` (offline payment only) |
+| POST | `/api/v1/tenant/billing/orders/{orderId}/verify` | Verifies HMAC-SHA256 `order|payment` signature (Razorpay key secret, or simulated secret only when simulation is explicitly enabled) and, for Razorpay, the captured payment via the gateway API; audited `BILLING_PAYMENT_CAPTURED` |
+| POST | `/api/v1/tenant/billing/orders/{orderId}/simulate` | Simulated payment; refuses with `403 SIMULATION_DISABLED` unless `BILLING_SIMULATION_ENABLED=true` (default false), and `403 LIVE_PAYMENTS_ENABLED` while live payments are enabled |
+| GET | `/api/v1/tenant/billing/payments` | Payment history |
+| GET | `/api/v1/tenant/billing/invoices`, `/invoices/{id}`, `/invoices/{id}/pdf` | Invoices and PDF download; another tenant's id returns `404 INVOICE_NOT_FOUND` |
+| GET | `/api/v1/tenant/billing/credit-notes` | Credit notes issued against refunds |
+
+### Public webhook
+
+- `POST /api/v1/billing/webhooks/razorpay` — no bearer token; the
+  `X-Razorpay-Signature` HMAC-SHA256 is checked over the raw body before JSON
+  parsing. Events are de-duplicated by `(gateway, event_id)` in
+  `vrmhr_sys.billing_webhook_events`, tolerate out-of-order delivery and are
+  acknowledged (`200`) even when ignored or failed so the gateway does not
+  retry forever. The handler processes `order.paid` and `payment.captured`
+  (activate the subscription exactly once; duplicates and out-of-order events
+  are ignored) and `payment.failed` (failure audit only; a later capture still
+  works). All other events are recorded and ignored. Invalid signatures return
+  `400 INVALID_SIGNATURE` and audit `BILLING_WEBHOOK_REJECTED`.
+
+### Platform endpoints (`/api/v1/platform/billing`, `/api/v1/platform/compliance/reviews`)
+
+- Read (`OWNER`, `BILLING`, `AUDITOR`): `GET /platform/billing/summary`
+  (MRR from real paid ACTIVE subscriptions; annual price / 12),
+  `GET /payments`, `GET /invoices`, `GET /credit-notes`, `GET /overdue`,
+  `GET /gst-register` (CSV of real invoices and credit notes; TEST documents are
+excluded). MRR also excludes test-mode subscriptions.
+- Write (`OWNER`, `BILLING`, step-up required):
+  `POST /platform/billing/offline-payments` (reference, paidOn, optional net
+  amount and TDS; invoice total = net + TDS), `POST /platform/billing/refunds`
+  (partial or full; creates an immutable credit note), `POST
+  /platform/billing/reconcile` (checks pending Razorpay orders via the
+  gateway API; reports honestly when keys are absent).
+- Legal review sign-off: read by `OWNER`, `COMPLIANCE`, `AUDITOR` — `GET
+  /platform/compliance/reviews/status` returns `NO_SIGNOFF`,
+  `SIGNED_CURRENT` or `PENDING_REVIEW`, the current wording hash and the
+  append-only history; `GET /{signoffId}/document` downloads the signed
+  document. `POST /platform/compliance/reviews` (multipart: reviewerName,
+  organisation, reviewDate, versionReviewed, document) is **Owner-only** with
+  step-up, stores the document, audits `COMPLIANCE_REVIEW_SIGNED` and returns
+  the record. A later change to the legal notice wording or breach-clock
+  settings changes the hash and returns the status to `PENDING_REVIEW`.
+- Lock/lifecycle: an ACTIVE paid subscription stays unlocked until
+  `currentPeriodEnd` (IST), then evaluates as `PAST_DUE` with 7 days' grace and
+  locks with `403 SUBSCRIPTION_REQUIRED` after grace. The state is computed on
+  each request; scheduled downgrades are applied on the first request at or
+  after the effective date. Paid-period reminders at 7/3/1 days use the
+  existing `SUBSCRIPTION_TRIAL_REMINDER` job (`SUBSCRIPTION_PAYMENT_REMINDER_{n}`).

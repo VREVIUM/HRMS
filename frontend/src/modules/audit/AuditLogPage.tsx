@@ -4,10 +4,22 @@ import { useAuth } from '../../auth/AuthContext'
 import { Pagination } from '../../components/Pagination'
 import { DataTable, type Column } from '../../components/ui/DataTable'
 import { PageHeader } from '../../components/ui/PageHeader'
+import { formatPlatformDateTime } from '../platform/format'
 import { downloadAuditEvents, downloadPlatformAuditEvents, fetchAuditEvents, fetchPlatformAuditEvents } from './api'
 import type { AuditEvent, AuditEventPage } from './types'
 
 const PAGE_SIZE = 20
+
+function humanise(value: string | null | undefined): string | null {
+  if (!value) {
+    return null
+  }
+  return value
+    .toLowerCase()
+    .split('_')
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ')
+}
 
 function toInstant(value: string, endOfDay: boolean): string | undefined {
   if (!value) {
@@ -23,7 +35,7 @@ function AuditTable({ page }: { page: AuditEventPage }) {
       key: 'occurred',
       header: 'Occurred',
       render: (event) => (
-        <span className="whitespace-nowrap">{new Date(event.occurredAt).toLocaleString()}</span>
+        <span className="whitespace-nowrap">{formatPlatformDateTime(event.occurredAt)}</span>
       ),
     },
     {
@@ -37,7 +49,11 @@ function AuditTable({ page }: { page: AuditEventPage }) {
       render: (event) => (
         <>
           {event.entityType ?? '—'}
-          {event.entityId && <span className="block text-xs text-text-muted">{event.entityId}</span>}
+          {event.entityId && (
+            <span className="block text-xs text-text-muted" title={event.entityId}>
+              {event.entityId.slice(0, 8)}…
+            </span>
+          )}
         </>
       ),
     },
@@ -59,13 +75,25 @@ function AuditTable({ page }: { page: AuditEventPage }) {
     {
       key: 'metadata',
       header: 'Metadata',
-      render: (event) => (
-        <span className="block max-w-xs text-xs">
-          {event.safeMetadata && Object.keys(event.safeMetadata).length > 0
-            ? JSON.stringify(event.safeMetadata)
-            : '—'}
-        </span>
-      ),
+      render: (event) => {
+        const entries = Object.entries(event.safeMetadata ?? {})
+        if (entries.length === 0) {
+          return <span className="text-text-muted">—</span>
+        }
+        return (
+          <span className="flex max-w-md flex-wrap gap-1 text-xs">
+            {entries.map(([key, value]) => (
+              <span
+                key={key}
+                className="rounded bg-surface-muted px-1.5 py-0.5 text-text-secondary"
+              >
+                <span className="font-medium">{humanise(key)}:</span>{' '}
+                {typeof value === 'object' ? JSON.stringify(value) : String(value)}
+              </span>
+            ))}
+          </span>
+        )
+      },
     },
   ]
 
@@ -89,6 +117,9 @@ interface AuditPageProps {
     action?: string
     entityType?: string
     entityId?: string
+    actorUserId?: string
+    tenantId?: string
+    q?: string
     from?: string
     to?: string
     page: number
@@ -98,12 +129,16 @@ interface AuditPageProps {
     action?: string
     entityType?: string
     entityId?: string
+    actorUserId?: string
+    tenantId?: string
+    q?: string
     from?: string
     to?: string
     page: number
     size: number
   }) => Promise<Blob>
   extra?: ReactNode
+  platformFilters?: boolean
 }
 
 export function AuditEventsView({
@@ -114,15 +149,24 @@ export function AuditEventsView({
   load,
   exportEvents,
   extra,
+  platformFilters = false,
 }: AuditPageProps) {
   const [action, setAction] = useState('')
   const [entityType, setEntityType] = useState('')
+  const [entityId, setEntityId] = useState('')
+  const [actorUserId, setActorUserId] = useState('')
+  const [tenantId, setTenantId] = useState('')
+  const [q, setQ] = useState('')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [page, setPage] = useState(0)
   const [applied, setApplied] = useState({
     action: '',
     entityType: '',
+    entityId: '',
+    actorUserId: '',
+    tenantId: '',
+    q: '',
     from: '',
     to: '',
   })
@@ -130,6 +174,10 @@ export function AuditEventsView({
   const filters = {
     action: applied.action,
     entityType: applied.entityType,
+    entityId: applied.entityId,
+    actorUserId: applied.actorUserId,
+    tenantId: applied.tenantId,
+    q: applied.q,
     from: toInstant(applied.from, false),
     to: toInstant(applied.to, true),
     page,
@@ -148,6 +196,10 @@ export function AuditEventsView({
       exportEvents!({
         action: applied.action,
         entityType: applied.entityType,
+        entityId: applied.entityId,
+        actorUserId: applied.actorUserId,
+        tenantId: applied.tenantId,
+        q: applied.q,
         from: toInstant(applied.from, false),
         to: toInstant(applied.to, true),
         page: 0,
@@ -183,7 +235,16 @@ export function AuditEventsView({
         onSubmit={(event) => {
           event.preventDefault()
           setPage(0)
-          setApplied({ action, entityType, from, to })
+          setApplied({
+            action,
+            entityType,
+            entityId,
+            actorUserId,
+            tenantId,
+            q,
+            from,
+            to,
+          })
         }}
       >
         <label className="text-sm font-medium text-text-secondary">
@@ -204,6 +265,46 @@ export function AuditEventsView({
             className="mt-1 block w-44 rounded-lg border border-border-default px-3 py-2 text-sm"
           />
         </label>
+        {platformFilters && (
+          <>
+            <label className="text-sm font-medium text-text-secondary">
+              Tenant ID
+              <input
+                value={tenantId}
+                onChange={(event) => setTenantId(event.target.value)}
+                placeholder="UUID"
+                className="mt-1 block w-44 rounded-lg border border-border-default px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="text-sm font-medium text-text-secondary">
+              Actor user ID
+              <input
+                value={actorUserId}
+                onChange={(event) => setActorUserId(event.target.value)}
+                placeholder="UUID"
+                className="mt-1 block w-44 rounded-lg border border-border-default px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="text-sm font-medium text-text-secondary">
+              Entity ID
+              <input
+                value={entityId}
+                onChange={(event) => setEntityId(event.target.value)}
+                placeholder="UUID"
+                className="mt-1 block w-44 rounded-lg border border-border-default px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="text-sm font-medium text-text-secondary">
+              Search
+              <input
+                value={q}
+                onChange={(event) => setQ(event.target.value)}
+                placeholder="Action, entity or metadata"
+                className="mt-1 block w-56 rounded-lg border border-border-default px-3 py-2 text-sm"
+              />
+            </label>
+          </>
+        )}
         <label className="text-sm font-medium text-text-secondary">
           From
           <input
@@ -307,6 +408,7 @@ export function PlatformAuditPage() {
       deniedMessage="Only platform administrators can view platform audit events."
       load={fetchPlatformAuditEvents}
       exportEvents={downloadPlatformAuditEvents}
+      platformFilters
     />
   )
 }

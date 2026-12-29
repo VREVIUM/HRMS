@@ -2032,3 +2032,113 @@ runtime grants. Extends `ck_sys_job_runs_job_name` with `REPORT_SCHEDULE_RUN`,
 seeds the `REPORT_SCHEDULE_DELIVERED` email template, and extends
 `ck_audit_events_action` with `REPORT_SCHEDULE_CREATED`,
 `REPORT_SCHEDULE_UPDATED`, `REPORT_SCHEDULE_DELETED` and `REPORT_SCHEDULE_RUN`.
+
+
+### V132 platform settings, support and compliance
+
+- Seeds allow-listed platform settings in `vrmhr_sys.sys_app_settings`
+  (registration, branding/support, maintenance, compliance clock defaults).
+- Adds `platform_announcements`, `platform_announcement_deliveries`,
+  `platform_tenant_contact_log`, `platform_support_requests` and
+  `platform_support_request_notes` under `vrmhr_sys`, with runtime grants.
+- Adds `vrmhr_priv.priv_breach_incidents.affected_tenant_id`.
+- Rebuilds `ck_audit_events_action` as a superset of V131, adding
+  `PLATFORM_SETTINGS_UPDATED`, announcement/contact/support actions,
+  `COMPLIANCE_CLOCK_UPDATED` and `PLATFORM_BREACH_CONFIG_UPDATED`.
+
+
+### V133 breach regulatory clocks and evidence
+
+- `vrmhr_priv.priv_breach_incidents` adds independent clock columns:
+  `cert_in_due_at` (detected + 6 h default), `cert_in_reported_at`,
+  `dpdp_initial_notified_at`, `dpdp_detailed_due_at` (detected + 72 h
+  default), `dpdp_detailed_reported_at` and `last_reminder_level`.
+  Existing rows are backfilled from `detected_at` and `notified_board_at`.
+- Audit check constraint is rebuilt as a superset of V132 and adds
+  `BREACH_EVIDENCE_EXPORTED`. Migration is forward-only.
+
+
+### V134 platform IP allowlist settings
+
+Seeds `security.ip_allowlist_enabled` (`false`) and `security.ip_allowlist`
+(`""`) in `vrmhr_sys.sys_app_settings`. Both are allow-listed in the platform
+settings API; the platform authorization filter enforces the optional list
+with lockout protection.
+
+### V135 platform support RLS
+
+Enables and forces row-level security on `platform_announcement_deliveries`,
+`platform_tenant_contact_log`, `platform_support_requests` and
+`platform_support_request_notes`. Platform operators access rows through the
+transaction-local `app.is_platform_admin` flag; tenants can read only their
+own delivery, request and note rows and can insert their own request rows.
+The migration is forward-only.
+
+### V136 platform optional MFA audit action
+
+Rebuilds `ck_audit_events_action` as a superset of V133 and adds
+`PLATFORM_MFA_OPTIONAL`. The application writes this platform event at startup
+when `APP_PLATFORM_MFA_REQUIRED=false`, alongside a startup warning. No table
+or row data is changed; the migration is forward-only.
+
+### V137 subscription trial enforcement
+
+Adds `trial_reminder_stage` (`0`–`3`) and `trial_expiry_recorded` to
+`vrmhr_tenant.tenant_subscriptions`. Existing expired `TRIAL` subscriptions
+are moved to a 14-day notice window from the migration date in
+`Asia/Kolkata`; the `vrevium-demo` tenant becomes a permanent `ACTIVE` Free
+tenant. Creates `vrmhr_tenant.tenant_subscription_requests` for tenant plan
+requests with platform and tenant RLS policies and runtime grants. Rebuilds
+`ck_sys_job_runs_job_name` to add `SUBSCRIPTION_TRIAL_REMINDER` and rebuilds
+`ck_audit_events_action` as a superset of V136 with
+`SUBSCRIPTION_REQUESTED`, `SUBSCRIPTION_REQUEST_APPROVED`,
+`SUBSCRIPTION_REQUEST_REJECTED`, `SUBSCRIPTION_REQUEST_CANCELLED`,
+`SUBSCRIPTION_ACTIVATED`, `SUBSCRIPTION_TRIAL_EXPIRED` and
+`SUBSCRIPTION_TRIAL_REMINDER_SENT`. The migration is forward-only.
+
+### V138 multi-tenant breach links
+
+Creates `vrmhr_priv.priv_breach_incident_affected_tenants` (`incident_id`,
+`tenant_id`, `created_by`, `created_at`; primary key on incident + tenant) and
+backfills existing `affected_tenant_id` values before dropping that column from
+`priv_breach_incidents`. Row-level security lets platform operators manage all
+links and lets tenants read or write links for their own tenant; runtime grants
+cover select, insert, update and delete. The migration is forward-only.
+
+### V139 tenant billing
+
+Creates schema `vrmhr_billing` with RLS on `billing_profiles`, `billing_orders`,
+`billing_payments`, `billing_invoices` and `billing_credit_notes`
+(platform_admin OR tenant scope), and `vrmhr_sys.billing_document_sequences` and
+`vrmhr_sys.billing_webhook_events`. `billing_invoices` is unique per order and
+number, limited to 16-character serials, and protected by an immutability
+trigger; `billing_credit_notes` is immutable and unique per number; captured
+payments are unique per order and gateway payment id. `tenant_subscriptions`
+gains `billing_cycle`, scheduled downgrade columns, `past_due_recorded` and
+`period_reminder_stage`. Seeds billing settings (`billing.gst_rate_percent`,
+`billing.sac_code`, `billing.supplier_legal_name/address/state/gstin`,
+`billing.invoice_prefix`, `billing.settings_confirmed=false`) and extends the
+audit action CHECK with billing actions. Money is integer paise everywhere.
+Forward-only.
+
+### V140 compliance review sign-off
+
+Creates `vrmhr_sys.compliance_review_signoffs` (reviewer name, organisation,
+review date, version reviewed, wording hash, document metadata, `BYTEA` signed
+document, created_by/at) with an append-only trigger blocking UPDATE/DELETE.
+Corrects the breach clock settings after the official-source re-check:
+`compliance.breach_board_notification_hours=0` (without delay),
+`compliance.breach_detailed_report_days=3` (72 hours) and
+`compliance.clock_source=OFFICIAL_SOURCES_VERIFIED_2026-12-28_PENDING_COUNSEL`.
+Adds audit action `COMPLIANCE_REVIEW_SIGNED`. Forward-only.
+
+### V141 billing test mode
+
+Adds `test_mode BOOLEAN NOT NULL DEFAULT FALSE` to
+`vrmhr_billing.billing_orders`, `billing_invoices`, `billing_credit_notes` and
+`vrmhr_tenant.tenant_subscriptions`. Extends `ck_billing_document_sequences_type`
+with `TEST_INVOICE` and `TEST_CREDIT_NOTE` (all existing values kept) and
+`ck_billing_invoices_title` with `TEST Tax Invoice` and `TEST Invoice` (all
+existing values kept). Test documents use separate TEST serial sequences and
+are excluded from MRR and the GST register. Forward-only.
+

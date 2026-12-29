@@ -9,6 +9,7 @@ import com.vrevium.hris.auth.service.EmailCaptureService;
 import com.vrevium.hris.config.JwtProperties;
 import com.vrevium.hris.security.jwt.JwtService;
 import com.vrevium.hris.support.AbstractPostgresIT;
+import com.vrevium.hris.support.PlatformAuthTestHelper;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
@@ -505,17 +506,16 @@ class AuthFlowIT extends AbstractPostgresIT {
                 });
         assertThat(forbidden.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
 
-        ResponseEntity<LoginResponse> platformLogin =
-                login("platform.admin@vrevium.local", platformAdminPassword);
-        assertThat(platformLogin.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(platformLogin.getBody().tenantId()).isNull();
-        assertThat(platformLogin.getBody().roles()).containsExactly("PLATFORM_ADMIN");
-        assertThat(platformLogin.getHeaders().get(HttpHeaders.SET_COOKIE)).isNull();
-        String platformToken = platformLogin.getBody().accessToken();
+        // PADM-005: platform login requires real MFA enrolment + TOTP code.
+        String platformToken = PlatformAuthTestHelper.platformAdminToken(
+                restTemplate, platformAdminPassword);
 
         ResponseEntity<Map<String, Object>> me = getMe(platformToken, null);
         assertThat(me.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(me.getBody().get("tenantId")).isNull();
+        assertThat(me.getBody().get("roles").toString())
+                .contains("PLATFORM_ADMIN")
+                .contains("PLATFORM_OWNER");
 
         ResponseEntity<Map<String, Object>> tenants = restTemplate.exchange(
                 "/api/v1/platform/tenants?page=0&size=5",
@@ -742,10 +742,14 @@ class AuthFlowIT extends AbstractPostgresIT {
 
     private ResponseEntity<Map<String, Object>> updateTenantStatus(
             UUID tenantId, String status, String accessToken) {
+        HttpHeaders requestHeaders = headers(accessToken, null);
+        requestHeaders.set("X-Step-Up-Token",
+                PlatformAuthTestHelper.stepUpToken(restTemplate, platformAdminPassword));
         return restTemplate.exchange(
                 "/api/v1/platform/tenants/" + tenantId + "/status",
                 HttpMethod.PATCH,
-                new HttpEntity<>(Map.of("status", status), headers(accessToken, null)),
+                new HttpEntity<>(Map.of("status", status,
+                        "reason", "Auth flow lifecycle reason"), requestHeaders),
                 new ParameterizedTypeReference<>() {
                 });
     }

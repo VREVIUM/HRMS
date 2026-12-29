@@ -8,7 +8,7 @@ and [OPERATIONS.md](docs/OPERATIONS.md).
 ## 1. Repository and build gate
 
 - [ ] Working tree is clean; the release commit is on the release branch
-  (current remediation branch: `fix/gap-remediation`) and nothing is pushed yet.
+  (current branch: `feat/frontend-design-overhaul`) and nothing is pushed yet.
 - [ ] `cd backend && mvn test` — BUILD SUCCESS, 0 failures, 0 errors, 0 skipped.
 - [ ] `cd frontend && npx tsc -b` (or `npm run build`, which runs `tsc -b`)
   — exit 0.
@@ -20,20 +20,37 @@ and [OPERATIONS.md](docs/OPERATIONS.md).
   committed contract". Any API change ships with a `docs/API_DESIGN.md`
   edit in the same commit.
 - [ ] `README.md` differs from the pre-Phase-10 baseline (`096ec07`) only for
-  owner decision 2 and documentation links; historical phase reports were
+  the owner-decision 2 scope amendments, disposable-stack Playwright test
+  instructions and documentation links; historical phase reports were
   consolidated into `docs/MASTER_DEVELOPMENT.md` "Historical phase record
   (consolidated)" and the archive was removed. Current gaps and closure status
   are tracked in `docs/audit/GAP_AUDIT_AND_FIX_PLAN.md`.
-- [ ] No secrets, `.env` files, dumps or build output are staged.
+- [ ] No secrets, `.env` files, CSV key files, dumps or build output are staged.
+- [ ] `EnvironmentTemplateGuardTest` passes: templates match code/script reads,
+  list no unused variables and contain no real-looking keys or passwords.
 
 ## 2. Environment variables
 
+The canonical templates are `.env.example` (shared backend/database values),
+`backend/.env.example`, `database/.env.example` and `frontend/.env.example`.
+Each variable lives in exactly one file: root `.env` holds `DB_USERNAME`,
+`DB_PASSWORD`, `APP_DB_RUNTIME_USERNAME`, `APP_DB_RUNTIME_PASSWORD` and
+`APP_STORAGE_ROOT`; `backend/.env` holds backend-only settings;
+`database/.env` holds database-only and backup settings; `frontend/.env` holds
+`VITE_*` only. Precedence is process environment, then module `.env`, then
+root `.env`. If a shared variable appears in two files with different values,
+startup or `check-env` fails and names only the variable. `PGPASSWORD` and
+`PGUSER` are derived from `DB_PASSWORD` and `DB_USERNAME`; do not store copies.
+Never commit a real `.env` file or CSV key file. Missing or invalid required
+values fail startup with a message naming the variable, never its value.
+
 Required at startup (startup fails fast when one is missing):
 
-- [ ] `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` — migration/owner credentials.
-- [ ] `APP_DB_RUNTIME_USERNAME=vrevium_runtime`,
-  `APP_DB_RUNTIME_PASSWORD` — NOBYPASSRLS runtime role.
+- [ ] `DB_URL` in `backend/.env`; `DB_USERNAME`, `DB_PASSWORD`,
+  `APP_DB_RUNTIME_USERNAME=vrevium_runtime`, `APP_DB_RUNTIME_PASSWORD` and
+  `APP_STORAGE_ROOT` in root `.env` — owner and NOBYPASSRLS runtime credentials.
 - [ ] `JWT_SECRET` — at least 32 bytes of random material.
+- [ ] `APP_ENCRYPTION_MASTER_KEY` — base64-encoded 32-byte key outside dev.
 - [ ] `APP_PLATFORM_ADMIN_PASSWORD` — strong, not the documented placeholder.
 - [ ] `CORS_ALLOWED_ORIGINS`, `FRONTEND_BASE_URL`.
 - [ ] `EMAIL_VERIFICATION_REQUIRED` is dev-only: in dev it defaults to `false`
@@ -47,6 +64,10 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
   profile/SSL/secure-cookie assertion.
 - [ ] `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`
   are set and SMTP delivers a test message.
+- [ ] `APP_STORAGE_ROOT` is a persistent path (not empty or under `/tmp`).
+- [ ] Placeholder values are not used for `JWT_SECRET`, `DB_PASSWORD`,
+  `APP_DB_RUNTIME_PASSWORD`, `APP_PLATFORM_ADMIN_PASSWORD`, `MAIL_PASSWORD`
+  or `APP_ENCRYPTION_MASTER_KEY`; prod startup refuses them.
 - [ ] `RATE_LIMIT_ENABLED=true`.
 - [ ] `MANAGEMENT_ADDRESS` stays loopback (`127.0.0.1`) and
   `MANAGEMENT_PORT` is not published by the proxy.
@@ -55,12 +76,19 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
 - [ ] Optional, recorded decisions: `SCHEDULER_ENABLED=false`,
   `AUDIT_RETENTION_DAYS=365`, `SCHEDULER_*_CRON` overrides,
   `LEAVE_ALLOW_SELF_APPROVAL=false`.
+- [ ] Frontend build uses `VITE_API_BASE_URL` set to the deployed API URL; no
+  secret is placed in any `VITE_*` variable.
+- [ ] Database backup/restore variables are set: `PGPASSWORD` and `PGUSER`
+  are derived from the shared `DB_PASSWORD` and `DB_USERNAME` (do not store
+  copies), `APP_STORAGE_ROOT` comes from root `.env`, and `PGHOST`, `PGPORT`,
+  `PGDATABASE`, `BACKUP_DIR`, `RESTORE_STORAGE_DIR` are reviewed (defaults in
+  `database/.env.example`).
 
 ## 3. Database and migrations
 
 - [ ] A baseline backup exists if the target database is not empty.
-- [ ] Flyway applies all migrations V1–V127 in order on an empty PostgreSQL 17
-  database; `flyway_schema_history` shows **V127** as the latest successful
+- [ ] Flyway applies all migrations V1–V141 in order on an empty PostgreSQL 17
+  database; `flyway_schema_history` shows **V141** as the latest successful
   version. Verify with `SELECT version FROM flyway_schema_history WHERE success
   ORDER BY installed_rank DESC LIMIT 1;` (do not cast versions with `.1`
   suffixes to integer).
@@ -69,11 +97,12 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
 - [ ] V30 baseline checks still pass: `ck_sys_job_runs_job_name` includes
   `AUDIT_RETENTION`, `ck_audit_events_action` includes `AUDIT_RETENTION_PURGE`,
   and the append-only audit trigger is present.
-- [ ] Latest schema checks pass: `ck_sys_job_runs_job_name` includes all twelve
+- [ ] Latest schema checks pass: `ck_sys_job_runs_job_name` includes all fourteen
   job types (`AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL`, `AUDIT_RETENTION`,
   `DATA_RETENTION`, `BREACH_DEADLINE_REMINDER`, `LEAVE_CARRY_FORWARD`,
   `OVERTIME_CALCULATION`, `MISSING_PUNCH_DETECTION`, `NOTIFICATION_RETRY`,
-  `DOCUMENT_EXPIRY_ALERTS`, `LEAVE_ESCALATION_SCAN`, `REPORT_SCHEDULE_RUN`); V103 retention-policy tables, V104 breach-register
+  `DOCUMENT_EXPIRY_ALERTS`, `LEAVE_ESCALATION_SCAN`, `REPORT_SCHEDULE_RUN`,
+  `OFFBOARDING_GRACE_EXPIRY`, `SUBSCRIPTION_TRIAL_REMINDER`); V103 retention-policy tables, V104 breach-register
   tables, V105 employee category/establishment-type master tables, V106
   holiday-scope columns, the V107 MFA audit-action constraint, the V108
   employee-import tables, the V109 workflow-notification templates, the V110
@@ -87,8 +116,19 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
   owner type and `EMPLOYEE_PHOTO_UPDATED` action, V124
   `org_work_locations.ip_allowlist`, V125 holiday types and
   `att_optional_holiday_selections`, V126 `COMP_OFF_ADJUSTED` action and
-  notification templates, V127 `sys_report_schedules`, `REPORT_SCHEDULE_RUN`
-  job and `REPORT_SCHEDULE_*` audit actions exist with RLS/constraints.
+  notification templates, V127 `sys_report_schedules`, `REPORT_SCHEDULE_RUN`, V128 platform export manifest/offboarding, V129 platform master audit actions, V130 subscription assignment history type, V131 platform operator roles/refresh tokens, V132 platform settings/support/compliance tables, V133 breach regulatory clocks/evidence, V134 platform IP allowlist settings, V135 platform support RLS policies, V136 `PLATFORM_MFA_OPTIONAL` audit action,
+  V137 subscription trial enforcement (`tenant_subscription_requests` with RLS,
+  trial reminder/expiry columns, subscription audit actions and
+  `SUBSCRIPTION_TRIAL_REMINDER` job), V138 multi-tenant breach links
+  (`priv_breach_incident_affected_tenants` with RLS and backfill), V139 tenant
+  billing (`vrmhr_billing` profiles/orders/payments/invoices/credit notes with
+  RLS and immutable invoice/credit-note triggers, sequence and webhook-event
+  tables, subscription billing columns, billing settings and audit actions)
+  V140 compliance review sign-off (`compliance_review_signoffs` append-only
+  with signed document and wording hash, corrected breach clocks, audit
+  action) and V141 billing test-mode marking (`test_mode` on orders,
+  invoices, credit notes and subscriptions, TEST document sequences/titles,
+  existing CHECK values kept) exist with RLS/constraints.
 - [ ] No applied migration was edited; reversal is forward-fix only
   (expand → backfill → switch → contract).
 
@@ -116,7 +156,7 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
   environment, with row-count, schema and functional checks recorded
   (`OPERATIONS.md` "Executed drill").
 - [ ] If enabling: all enablement preconditions in `OPERATIONS.md`
-  "Enabling the scheduler" are satisfied, all twelve job types in the
+  "Enabling the scheduler" are satisfied, all fourteen job types in the
   "Scheduled jobs" table have been run manually for a pilot tenant, and
   monitoring alerts on `FAILED` runs and a `DOWN` health component.
 
@@ -147,3 +187,26 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
   code and correlation id.
 - [ ] `/dashboard/audit-log` shows the smoke changes.
 - [ ] No 5xx in the first-hour logs; no unexpected `FAILED` job runs.
+
+## Billing and legal review (Part A / PADM-018)
+
+- [ ] Billing settings are confirmed by the Owner with CA-agreed GST rate, SAC
+  code, supplier legal name, address, state, GSTIN and invoice prefix; a CA
+  confirms the statutory invoice/payment retention period and whether
+  e-invoicing (IRN) applies by turnover (not built in the app).
+- [ ] Razorpay configuration: `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` are
+  test-mode keys (`rzp_test_`) in the environment only, `RAZORPAY_WEBHOOK_SECRET`
+  is set, the webhook URL is registered and one real Razorpay test-mode payment
+  is completed end to end (otherwise record it as NOT VERIFIED). `rzp_live_`
+  keys are refused for now, and prod refuses test-mode keys and simulation.
+- [ ] Tenant billing screen (`/dashboard/settings/billing`) shows plan,
+  renewal date, billing profile, pay/renew/change plan, payment history and
+  invoices; a locked tenant can still reach it and pay.
+- [ ] Platform billing console shows payments, offline entry with TDS,
+  invoices, refunds with step-up and credit note, overdue tenants, GST
+  register CSV export, MRR from real paid subscriptions, and reconciliation.
+- [ ] PADM-018: counsel has reviewed `docs/LEGAL_REVIEW_PACK.md`; the Owner has
+  recorded the real signed review in Platform → Compliance; the audit report
+  still shows PADM-018 BLOCKED until that record exists.
+- [ ] Invoices and payment records remain after tenant offboarding, erasure
+  and purge.

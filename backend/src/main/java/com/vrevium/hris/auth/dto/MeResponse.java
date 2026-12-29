@@ -12,6 +12,7 @@ public record MeResponse(
         String fullName,
         List<String> roles,
         List<String> permissions,
-        boolean emailVerified
+        boolean emailVerified,
+        boolean mfaEnabled
 ) {
 }
