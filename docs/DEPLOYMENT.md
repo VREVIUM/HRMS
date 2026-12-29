@@ -31,24 +31,31 @@ the migrations and must not be reused for `vrevium_app`.
 
 The canonical environment templates are:
 
-- `backend/.env.example` - backend runtime: core, database, auth and encryption,
-  platform admin and MFA, mail, storage, retention, scheduler, rate limit,
-  monitoring/TLS, billing and demo. Required variables are active and empty or
-  placeholders; optional variables are commented out with their real default.
-- `database/.env.example` - Docker Compose and backup/restore tooling. Copy it
-  to `database/.env` and set strong values. `DB_PASSWORD` and
-  `APP_DB_RUNTIME_PASSWORD` must match the same variables in `backend/.env`;
-  `PGPASSWORD` must match `DB_PASSWORD`; `APP_STORAGE_ROOT` must match
-  `backend/.env`.
+- Root `.env.example` - settings shared by the backend and database:
+  `DB_USERNAME`, `DB_PASSWORD`, `APP_DB_RUNTIME_USERNAME`,
+  `APP_DB_RUNTIME_PASSWORD` and `APP_STORAGE_ROOT`. Copy it to `.env`.
+- `backend/.env.example` - backend-only runtime settings: core, `DB_URL`,
+  auth and encryption, platform admin and MFA, mail, retention, scheduler,
+  rate limit, monitoring/TLS, billing and demo. Required variables are active
+  and empty or placeholders; optional variables are commented out with their
+  real default. Copy it to `backend/.env`.
+- `database/.env.example` - database-only and backup/restore tooling settings
+  (`PGHOST`, `PGPORT`, `PGDATABASE`, `BACKUP_DIR`, `RESTORE_STORAGE_DIR`).
+  Copy it to `database/.env`. `PGPASSWORD` and `PGUSER` are derived from the
+  shared `DB_PASSWORD` and `DB_USERNAME`; do not store copies.
 - `frontend/.env.example` - browser build variables only (`VITE_*`, no secrets).
-  Set `VITE_API_BASE_URL` to the deployed API base URL before building.
-- Root `.env.example` is only a pointer to these templates. The root `.env`
-  file is not read by the launcher or the backend and should not exist.
-  Backend settings come only from `backend/.env` or the process environment.
-  Docker Compose uses `database/.env` or the process environment; the backup
-  and restore scripts use the process environment.
+  Set `VITE_API_BASE_URL` to the deployed API base URL before building. Copy
+  it to `frontend/.env`.
 
-Copy the templates to untracked `.env` files, or supply the backend values in
+Each variable lives in exactly one file. The launchers, `LocalEnvLoader`,
+`check-env`, Docker Compose (through the launcher's `--env-file` flags),
+`database/backup.sh` and `database/restore.sh` load the root `.env` as the
+fallback. Precedence is: process environment, then the module file
+(`backend/.env`, `database/.env` or `frontend/.env`), then root `.env`.
+If a shared variable appears in two files with different values, the check
+fails and names only the variable, never its value.
+
+Copy the templates to untracked `.env` files, or supply values in
 an orchestrator/secret manager. Do not commit any real `.env` file, CSV key
 export or secret. Startup fails fast when a required variable is missing or
 invalid and names the variable without its value. Under `prod`, documented
@@ -57,7 +64,8 @@ placeholders and the committed dev encryption key are refused for
 `APP_PLATFORM_ADMIN_PASSWORD`, `MAIL_PASSWORD` and
 `APP_ENCRYPTION_MASTER_KEY`.
 
-Required production values:
+Required production values (shared database/storage values belong in root `.env`;
+the remaining values belong in `backend/.env`):
 
 ```text
 SPRING_PROFILES_ACTIVE=prod      # required; see the SEC-005 precondition below
@@ -209,12 +217,14 @@ Before the first production start:
   `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`
   (optional `RAZORPAY_API_BASE`, default `https://api.razorpay.com/v1`).
   Never commit or log them. Placeholders are in `backend/.env.example`. The
-  launcher loads `backend/.env` into the backend process; the root `.env` is
-  not read, and the root `.env.example` only points to the canonical templates.
-  Direct runs (`java -jar`, IDE, `mvn spring-boot:run`) load the optional
-  `backend/.env` at startup from the repository root or the `backend/` working
-  directory; existing environment variables and system properties always win,
-  and automated tests do not read local `.env` files.
+  launcher loads the root `.env`, `backend/.env`, `database/.env` and
+  `frontend/.env` into the process; precedence is process environment, then
+  the module file, then root `.env`. Direct runs (`java -jar`, IDE,
+  `mvn spring-boot:run`) load the optional root `.env` and `backend/.env` at
+  startup from the repository root, the `backend/` directory or a subfolder;
+  existing environment variables and system properties always win, and a
+  conflicting shared variable fails with the variable name only. Automated
+  tests do not read local `.env` files.
 - Simulated payments are disabled by default (`BILLING_SIMULATION_ENABLED=false`).
   Set `BILLING_SIMULATION_ENABLED=true` only in local/test environments and
   supply an explicit `BILLING_SIMULATED_SECRET` (there is no default secret).

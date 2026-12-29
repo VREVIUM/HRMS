@@ -64,6 +64,8 @@ BACKEND_DIR="$REPO_ROOT/backend"
 DATABASE_DIR="$REPO_ROOT/database"
 FRONTEND_DIR="$REPO_ROOT/frontend"
 
+ROOT_ENV="$REPO_ROOT/.env"
+ROOT_ENV_EXAMPLE="$REPO_ROOT/.env.example"
 DB_ENV="$DATABASE_DIR/.env"
 DB_ENV_EXAMPLE="$DATABASE_DIR/.env.example"
 BE_ENV="$BACKEND_DIR/.env"
@@ -80,12 +82,13 @@ CONTAINER="vrevium-hris-postgres"
 DB_NAME="vrevium_hris"
 IN_MENU=0
 MIGRATIONS_RAN=0
-DB_PASSWORD_MISMATCH=0
-RUNTIME_PASSWORD_MISMATCH=0
-PGPASSWORD_MISMATCH=0
-STORAGE_ROOT_MISMATCH=0
+MISSING_ROOT_KEYS=()
 MISSING_BACKEND_KEYS=()
-MISSING_DATABASE_KEYS=()
+declare -A PROCESS_ENV_KEYS=()
+declare -A LOADED_FILE_KEYS=()
+while IFS= read -r __env_key; do
+    PROCESS_ENV_KEYS["$__env_key"]=1
+done < <(compgen -e || true)
 OPT_BACKUP_FILE=""
 BACKEND_JAR=""
 RESTORE_FILE=""
@@ -202,7 +205,9 @@ stop_port_owner() {
 # -----------------------------------------------------------------------------
 # Environment loading
 # -----------------------------------------------------------------------------
-read_env_file() {
+# Export one env file. Process environment wins; module files are loaded
+# before the root .env so the module file wins over the root fallback.
+export_env_file() {
     local file="$1" line key value
     [[ -f "$file" ]] || return 0
     while IFS= read -r line || [[ -n "$line" ]]; do
@@ -223,8 +228,34 @@ read_env_file() {
             value="${value%"${value##*[![:space:]]}"}"
         fi
         [[ -n "$key" && -n "$value" ]] || continue
+        [[ -z "${PROCESS_ENV_KEYS[$key]:-}" ]] || continue
+        [[ -z "${LOADED_FILE_KEYS[$key]:-}" ]] || continue
         export "$key=$value"
+        LOADED_FILE_KEYS["$key"]=1
     done < "$file"
+}
+
+check_env_conflicts() {
+    local files=("$ROOT_ENV" "$BE_ENV" "$DB_ENV" "$FE_ENV")
+    local shared=(DB_USERNAME DB_PASSWORD APP_DB_RUNTIME_USERNAME APP_DB_RUNTIME_PASSWORD APP_STORAGE_ROOT)
+    local i j file_i file_j key value_i value_j
+    local count=${#files[@]}
+    for key in "${shared[@]}"; do
+        for ((i = 0; i < count; i++)); do
+            file_i="${files[$i]}"
+            [[ -f "$file_i" ]] || continue
+            value_i="$(read_env_value "$file_i" "$key")"
+            [[ -n "$value_i" ]] || continue
+            for ((j = i + 1; j < count; j++)); do
+                file_j="${files[$j]}"
+                [[ -f "$file_j" ]] || continue
+                value_j="$(read_env_value "$file_j" "$key")"
+                if [[ -n "$value_j" && "$value_i" != "$value_j" ]]; then
+                    fail "Conflicting values for shared variable $key across env files." 3
+                fi
+            done
+        done
+    done
 }
 
 # Return one value from an env file without exporting or logging it.
@@ -261,6 +292,11 @@ env_file_defines() {
 }
 
 load_env_files() {
+    if [[ ! -f "$ROOT_ENV" ]]; then
+        [[ -f "$ROOT_ENV_EXAMPLE" ]] || fail "Missing root .env and .env.example." 3
+        cp "$ROOT_ENV_EXAMPLE" "$ROOT_ENV"
+        log "init" "Created root .env from example - set shared database values."
+    fi
     if [[ ! -f "$BE_ENV" ]]; then
         [[ -f "$BE_ENV_EXAMPLE" ]] || fail "Missing backend/.env and backend/.env.example." 3
         cp "$BE_ENV_EXAMPLE" "$BE_ENV"
@@ -269,55 +305,33 @@ load_env_files() {
     if [[ ! -f "$DB_ENV" ]]; then
         [[ -f "$DB_ENV_EXAMPLE" ]] || fail "Missing database/.env and database/.env.example." 3
         cp "$DB_ENV_EXAMPLE" "$DB_ENV"
-        log "init" "Created database/.env from example - set DB_PASSWORD."
+        log "init" "Created database/.env from example - review database settings."
     fi
     if [[ ! -f "$FE_ENV" && -f "$FE_ENV_EXAMPLE" ]]; then
         cp "$FE_ENV_EXAMPLE" "$FE_ENV"
     fi
 
-    local be_pass db_pass be_runtime db_runtime
-    read_env_file "$BE_ENV"
-    be_pass="${DB_PASSWORD:-}"
-    be_runtime="${APP_DB_RUNTIME_PASSWORD:-}"
-    read_env_file "$DB_ENV"
-    db_pass="${DB_PASSWORD:-}"
-    db_runtime="${APP_DB_RUNTIME_PASSWORD:-}"
-    if [[ -n "$be_pass" && -n "$db_pass" && "$be_pass" != "$db_pass" ]]; then
-        DB_PASSWORD_MISMATCH=1
-        log "init" "WARNING: DB_PASSWORD differs between backend/.env and database/.env. The volume only accepts the password it was created with." "WARN"
-    fi
-    if [[ -n "$be_runtime" && -n "$db_runtime" && "$be_runtime" != "$db_runtime" ]]; then
-        RUNTIME_PASSWORD_MISMATCH=1
-        log "init" "WARNING: APP_DB_RUNTIME_PASSWORD differs between backend/.env and database/.env." "WARN"
-    fi
+    check_env_conflicts
 
-    # Detect missing required entries directly in the two files so a value
+    # Detect missing required entries directly in the files so a value
     # inherited from the process environment cannot hide an incomplete file.
+    MISSING_ROOT_KEYS=()
     MISSING_BACKEND_KEYS=()
-    MISSING_DATABASE_KEYS=()
     local key
-    for key in DB_URL DB_USERNAME DB_PASSWORD APP_DB_RUNTIME_USERNAME APP_DB_RUNTIME_PASSWORD JWT_SECRET APP_STORAGE_ROOT; do
+    for key in DB_USERNAME DB_PASSWORD APP_DB_RUNTIME_USERNAME APP_DB_RUNTIME_PASSWORD APP_STORAGE_ROOT; do
+        env_file_defines "$ROOT_ENV" "$key" || MISSING_ROOT_KEYS+=("$key")
+    done
+    for key in DB_URL JWT_SECRET; do
         env_file_defines "$BE_ENV" "$key" || MISSING_BACKEND_KEYS+=("$key")
     done
-    for key in DB_PASSWORD APP_DB_RUNTIME_PASSWORD PGPASSWORD APP_STORAGE_ROOT; do
-        env_file_defines "$DB_ENV" "$key" || MISSING_DATABASE_KEYS+=("$key")
-    done
 
-    local be_storage db_storage db_pgpass db_password
-    be_storage="$(read_env_value "$BE_ENV" APP_STORAGE_ROOT)"
-    db_storage="$(read_env_value "$DB_ENV" APP_STORAGE_ROOT)"
-    STORAGE_ROOT_MISMATCH=0
-    if [[ -n "$be_storage" && -n "$db_storage" && "$be_storage" != "$db_storage" ]]; then
-        STORAGE_ROOT_MISMATCH=1
-    fi
-    db_pgpass="$(read_env_value "$DB_ENV" PGPASSWORD)"
-    db_password="$(read_env_value "$DB_ENV" DB_PASSWORD)"
-    PGPASSWORD_MISMATCH=0
-    if [[ -n "$db_pgpass" && -n "$db_password" && "$db_pgpass" != "$db_password" ]]; then
-        PGPASSWORD_MISMATCH=1
-    fi
-
-    read_env_file "$FE_ENV"
+    # Module files first, root .env last: module values beat root values and
+    # process environment values beat both.
+    LOADED_FILE_KEYS=()
+    export_env_file "$BE_ENV"
+    export_env_file "$DB_ENV"
+    export_env_file "$FE_ENV"
+    export_env_file "$ROOT_ENV"
 }
 
 log_billing_key_status() {
@@ -342,7 +356,7 @@ require_env() {
         [[ -n "${!name:-}" ]] || missing+=("$name")
     done
     if [[ ${#missing[@]} -gt 0 ]]; then
-        fail "Missing required environment variables: ${missing[*]}. Edit backend/.env and database/.env." 3
+        fail "Missing required environment variables: ${missing[*]}. Edit .env, backend/.env and database/.env." 3
     fi
 }
 
@@ -350,14 +364,13 @@ owner_user() { printf '%s' "${DB_USERNAME:-vrevium_app}"; }
 runtime_user() { printf '%s' "${APP_DB_RUNTIME_USERNAME:-vrevium_runtime}"; }
 
 assert_backend_env() {
-    require_env DB_URL DB_USERNAME DB_PASSWORD APP_DB_RUNTIME_USERNAME APP_DB_RUNTIME_PASSWORD JWT_SECRET APP_STORAGE_ROOT
-
+    if [[ ${#MISSING_ROOT_KEYS[@]} -gt 0 ]]; then
+        fail "Root .env is missing required environment variables: ${MISSING_ROOT_KEYS[*]}. Add them to .env." 3
+    fi
     if [[ ${#MISSING_BACKEND_KEYS[@]} -gt 0 ]]; then
         fail "backend/.env is missing required environment variables: ${MISSING_BACKEND_KEYS[*]}. Add them to backend/.env." 3
     fi
-    if [[ ${#MISSING_DATABASE_KEYS[@]} -gt 0 ]]; then
-        fail "database/.env is missing required environment variables: ${MISSING_DATABASE_KEYS[*]}. Add them to database/.env." 3
-    fi
+    require_env DB_URL DB_USERNAME DB_PASSWORD APP_DB_RUNTIME_USERNAME APP_DB_RUNTIME_PASSWORD JWT_SECRET APP_STORAGE_ROOT
 
     local jwt_len
     jwt_len=$(printf '%s' "$JWT_SECRET" | wc -c | tr -d ' ')
@@ -369,10 +382,6 @@ assert_backend_env() {
     [[ "$owner" != "$runtime" ]] || fail "SECURITY: DB_USERNAME and APP_DB_RUNTIME_USERNAME must differ." 3
     [[ "$owner" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || fail "DB_USERNAME '$owner' is not a valid PostgreSQL identifier." 3
     [[ "$runtime" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || fail "APP_DB_RUNTIME_USERNAME '$runtime' is not a valid PostgreSQL identifier." 3
-    [[ $DB_PASSWORD_MISMATCH -eq 0 ]] || fail "DB_PASSWORD in backend/.env does not match database/.env. Make them identical." 3
-    [[ $RUNTIME_PASSWORD_MISMATCH -eq 0 ]] || fail "APP_DB_RUNTIME_PASSWORD in backend/.env does not match database/.env. Make them identical." 3
-    [[ $PGPASSWORD_MISMATCH -eq 0 ]] || fail "PGPASSWORD in database/.env must equal DB_PASSWORD." 3
-    [[ $STORAGE_ROOT_MISMATCH -eq 0 ]] || fail "APP_STORAGE_ROOT differs between backend/.env and database/.env. Make them identical." 3
     [[ "$APP_STORAGE_ROOT" == /* || "$APP_STORAGE_ROOT" =~ ^[A-Za-z]:[\\/] ]] || fail "APP_STORAGE_ROOT must be an absolute path." 3
 }
 
@@ -440,12 +449,12 @@ start_database() {
     fi
 
     log "db" "Starting PostgreSQL 17..."
-    if ! ( cd "$DATABASE_DIR" && docker compose up -d --remove-orphans ); then
+    if ! ( cd "$DATABASE_DIR" && docker compose --env-file "$ROOT_ENV" --env-file "$DB_ENV" up -d --remove-orphans ); then
         fail "docker compose up failed." 1
     fi
     log "db" "Waiting for the PostgreSQL healthcheck..."
     if ! wait_db_healthy 120; then
-        ( cd "$DATABASE_DIR" && docker compose logs --tail 60 postgres ) || true
+        ( cd "$DATABASE_DIR" && docker compose --env-file "$ROOT_ENV" --env-file "$DB_ENV" logs --tail 60 postgres ) || true
         fail "Database healthcheck timeout." 5
     fi
     log "db" "PostgreSQL 17 is healthy."
@@ -462,7 +471,7 @@ ensure_database() {
     fi
     log "db" "Waiting for the PostgreSQL healthcheck..."
     if ! wait_db_healthy 120; then
-        ( cd "$DATABASE_DIR" && docker compose logs --tail 60 postgres ) || true
+        ( cd "$DATABASE_DIR" && docker compose --env-file "$ROOT_ENV" --env-file "$DB_ENV" logs --tail 60 postgres ) || true
         fail "Database is running but not healthy." 5
     fi
 }
@@ -482,7 +491,7 @@ stop_database() {
     [[ "$state" == running* ]] || { log "db" "Database is already stopped."; return 0; }
 
     log "db" "Stopping PostgreSQL..."
-    if ! ( cd "$DATABASE_DIR" && docker compose stop ); then
+    if ! ( cd "$DATABASE_DIR" && docker compose --env-file "$ROOT_ENV" --env-file "$DB_ENV" stop ); then
         fail "docker compose stop failed." 1
     fi
     log "db" "PostgreSQL stopped."
@@ -497,7 +506,7 @@ remove_database() {
         stop_backend quiet
     fi
     log "db" "Removing the database container and volume..."
-    if ! ( cd "$DATABASE_DIR" && docker compose down -v --remove-orphans ); then
+    if ! ( cd "$DATABASE_DIR" && docker compose --env-file "$ROOT_ENV" --env-file "$DB_ENV" down -v --remove-orphans ); then
         fail "docker compose down failed." 1
     fi
     remove_pid backend

@@ -31,19 +31,24 @@ and [OPERATIONS.md](docs/OPERATIONS.md).
 
 ## 2. Environment variables
 
-The canonical templates are `backend/.env.example`, `database/.env.example`
-and `frontend/.env.example`. The root `.env.example` only points to them; the
-root `.env` is not read and should not exist. Backend settings come only from
-`backend/.env` or the process environment. Never commit a real `.env` file or
-CSV key file. Missing or invalid required values fail startup with a message
-naming the variable, never its value.
+The canonical templates are `.env.example` (shared backend/database values),
+`backend/.env.example`, `database/.env.example` and `frontend/.env.example`.
+Each variable lives in exactly one file: root `.env` holds `DB_USERNAME`,
+`DB_PASSWORD`, `APP_DB_RUNTIME_USERNAME`, `APP_DB_RUNTIME_PASSWORD` and
+`APP_STORAGE_ROOT`; `backend/.env` holds backend-only settings;
+`database/.env` holds database-only and backup settings; `frontend/.env` holds
+`VITE_*` only. Precedence is process environment, then module `.env`, then
+root `.env`. If a shared variable appears in two files with different values,
+startup or `check-env` fails and names only the variable. `PGPASSWORD` and
+`PGUSER` are derived from `DB_PASSWORD` and `DB_USERNAME`; do not store copies.
+Never commit a real `.env` file or CSV key file. Missing or invalid required
+values fail startup with a message naming the variable, never its value.
 
 Required at startup (startup fails fast when one is missing):
 
-- [ ] `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` — migration/owner credentials.
-- [ ] `APP_DB_RUNTIME_USERNAME=vrevium_runtime`,
-  `APP_DB_RUNTIME_PASSWORD` — NOBYPASSRLS runtime role. `DB_PASSWORD` and
-  `APP_DB_RUNTIME_PASSWORD` match `database/.env.example` values.
+- [ ] `DB_URL` in `backend/.env`; `DB_USERNAME`, `DB_PASSWORD`,
+  `APP_DB_RUNTIME_USERNAME=vrevium_runtime`, `APP_DB_RUNTIME_PASSWORD` and
+  `APP_STORAGE_ROOT` in root `.env` — owner and NOBYPASSRLS runtime credentials.
 - [ ] `JWT_SECRET` — at least 32 bytes of random material.
 - [ ] `APP_ENCRYPTION_MASTER_KEY` — base64-encoded 32-byte key outside dev.
 - [ ] `APP_PLATFORM_ADMIN_PASSWORD` — strong, not the documented placeholder.
@@ -73,10 +78,11 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
   `LEAVE_ALLOW_SELF_APPROVAL=false`.
 - [ ] Frontend build uses `VITE_API_BASE_URL` set to the deployed API URL; no
   secret is placed in any `VITE_*` variable.
-- [ ] Database backup/restore variables are set: `PGPASSWORD` matches
-  `DB_PASSWORD`, `APP_STORAGE_ROOT` matches `backend/.env`, and `PGHOST`,
-  `PGPORT`, `PGDATABASE`, `PGUSER`, `BACKUP_DIR`, `RESTORE_STORAGE_DIR` are
-  reviewed (defaults in `database/.env.example`).
+- [ ] Database backup/restore variables are set: `PGPASSWORD` and `PGUSER`
+  are derived from the shared `DB_PASSWORD` and `DB_USERNAME` (do not store
+  copies), `APP_STORAGE_ROOT` comes from root `.env`, and `PGHOST`, `PGPORT`,
+  `PGDATABASE`, `BACKUP_DIR`, `RESTORE_STORAGE_DIR` are reviewed (defaults in
+  `database/.env.example`).
 
 ## 3. Database and migrations
 

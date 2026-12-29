@@ -6,9 +6,11 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -42,6 +44,18 @@ class EnvironmentTemplateGuardTest {
     private static final Pattern SECRET_VARIABLE_NAME = Pattern.compile(
             ".*(PASSWORD|PASSWD|SECRET|TOKEN|JWT|CREDENTIAL|PRIVATE_KEY|API_KEY|ACCESS_KEY|MASTER_KEY).*");
 
+    private static final Set<String> SHARED_VARIABLES = Set.of(
+            "DB_USERNAME",
+            "DB_PASSWORD",
+            "APP_DB_RUNTIME_USERNAME",
+            "APP_DB_RUNTIME_PASSWORD",
+            "APP_STORAGE_ROOT");
+
+    // Derived by the database scripts from the shared variables; never stored.
+    private static final Set<String> DERIVED_DATABASE_VARIABLES = Set.of(
+            "PGPASSWORD",
+            "PGUSER");
+
     private static final List<Pattern> HARD_SECRET_PATTERNS = List.of(
             Pattern.compile("rzp_(?:live|test)_[A-Za-z0-9]{8,}"),
             Pattern.compile("AKIA[0-9A-Z]{16}"),
@@ -54,15 +68,20 @@ class EnvironmentTemplateGuardTest {
     );
 
     @Test
-    void backendTemplateListsExactlyTheVariablesReadByBackendAndLauncher() throws IOException {
+    void backendTemplateListsExactlyTheBackendOnlyVariablesReadByBackendAndLauncher() throws IOException {
         Path root = repoRoot();
-        assertTemplateMatches(root.resolve("backend/.env.example"), backendCodeVariables(root));
+        Set<String> expected = new LinkedHashSet<>(backendCodeVariables(root));
+        expected.removeAll(SHARED_VARIABLES);
+        assertTemplateMatches(root.resolve("backend/.env.example"), expected);
     }
 
     @Test
-    void databaseTemplateListsExactlyTheVariablesReadByDatabaseTooling() throws IOException {
+    void databaseTemplateListsExactlyTheDatabaseOnlyVariablesReadByDatabaseTooling() throws IOException {
         Path root = repoRoot();
-        assertTemplateMatches(root.resolve("database/.env.example"), databaseCodeVariables(root));
+        Set<String> expected = new LinkedHashSet<>(databaseCodeVariables(root));
+        expected.removeAll(SHARED_VARIABLES);
+        expected.removeAll(DERIVED_DATABASE_VARIABLES);
+        assertTemplateMatches(root.resolve("database/.env.example"), expected);
     }
 
     @Test
@@ -76,12 +95,27 @@ class EnvironmentTemplateGuardTest {
     }
 
     @Test
-    void rootTemplateHasNoAssignments() throws IOException {
+    void rootTemplateListsExactlyTheSharedVariables() throws IOException {
         Path root = repoRoot();
         Set<String> template = templateVariables(root.resolve(".env.example"));
         assertThat(template)
-                .as("root .env.example must not define settings; root .env is not read")
-                .isEmpty();
+                .as("root .env.example must list exactly the shared backend/database variables")
+                .containsExactlyInAnyOrderElementsOf(SHARED_VARIABLES);
+    }
+
+    @Test
+    void templatesDefineEachVariableInExactlyOneFile() throws IOException {
+        Path root = repoRoot();
+        Map<String, String> owners = new LinkedHashMap<>();
+        for (String relative : List.of(".env.example", "backend/.env.example",
+                "database/.env.example", "frontend/.env.example")) {
+            for (String name : templateVariables(root.resolve(relative))) {
+                assertThat(owners)
+                        .as(name + " is listed in both " + owners.get(name) + " and " + relative)
+                        .doesNotContainKey(name);
+                owners.put(name, relative);
+            }
+        }
     }
 
     @Test
@@ -216,8 +250,6 @@ class EnvironmentTemplateGuardTest {
                 addMatches(names, Files.readString(file, StandardCharsets.UTF_8), SH_BRACED_VAR);
             }
         }
-        // Required by the launcher/Flyway runtime-role contract and the database template.
-        names.add("APP_DB_RUNTIME_PASSWORD");
         return names;
     }
 

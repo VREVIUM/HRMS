@@ -130,6 +130,8 @@ $BackendDir = Join-Path $RepoRoot 'backend'
 $DatabaseDir = Join-Path $RepoRoot 'database'
 $FrontendDir = Join-Path $RepoRoot 'frontend'
 
+$ROOT_ENV = Join-Path $RepoRoot '.env'
+$ROOT_ENV_EXAMPLE = Join-Path $RepoRoot '.env.example'
 $DB_ENV = Join-Path $DatabaseDir '.env'
 $DB_ENV_EXAMPLE = Join-Path $DatabaseDir '.env.example'
 $BE_ENV = Join-Path $BackendDir '.env'
@@ -151,12 +153,13 @@ $script:DatabaseName = 'vrevium_hris'
 $script:InMenu = $false
 $script:MigrationsRan = $false
 $script:OptBackupFile = $BackupFile
-$script:DbPasswordMismatch = $false
-$script:RuntimePasswordMismatch = $false
-$script:PgPasswordMismatch = $false
-$script:StorageRootMismatch = $false
+$script:RootEnvMissing = @()
 $script:BackendEnvMissing = @()
-$script:DatabaseEnvMissing = @()
+$script:ProcessEnvKeys = @{}
+foreach ($envKey in [Environment]::GetEnvironmentVariables('Process').Keys) {
+    $script:ProcessEnvKeys[[string]$envKey] = $true
+}
+$script:LoadedEnvKeys = @{}
 
 function Get-PidFile { param([string]$Name) Join-Path $PID_DIR "$Name.pid" }
 function Get-LogFile { param([string]$Name) Join-Path $LOG_DIR "$Name.log" }
@@ -375,6 +378,14 @@ function Read-EnvFile {
 }
 
 function Load-EnvFiles {
+    if (-not (Test-Path -LiteralPath $ROOT_ENV)) {
+        if (Test-Path -LiteralPath $ROOT_ENV_EXAMPLE) {
+            Copy-Item -LiteralPath $ROOT_ENV_EXAMPLE -Destination $ROOT_ENV -Force
+            Log 'init' 'Created root .env from example - set shared database values.'
+        } else {
+            Fail-Action 'Missing root .env and .env.example.' 3
+        }
+    }
     if (-not (Test-Path -LiteralPath $BE_ENV)) {
         if (Test-Path -LiteralPath $BE_ENV_EXAMPLE) {
             Copy-Item -LiteralPath $BE_ENV_EXAMPLE -Destination $BE_ENV -Force
@@ -386,7 +397,7 @@ function Load-EnvFiles {
     if (-not (Test-Path -LiteralPath $DB_ENV)) {
         if (Test-Path -LiteralPath $DB_ENV_EXAMPLE) {
             Copy-Item -LiteralPath $DB_ENV_EXAMPLE -Destination $DB_ENV -Force
-            Log 'init' 'Created database/.env from example - set DB_PASSWORD.'
+            Log 'init' 'Created database/.env from example - review database settings.'
         } else {
             Fail-Action 'Missing database/.env and database/.env.example.' 3
         }
@@ -395,51 +406,54 @@ function Load-EnvFiles {
         Copy-Item -LiteralPath $FE_ENV_EXAMPLE -Destination $FE_ENV -Force
     }
 
+    $rootEnv = Read-EnvFile $ROOT_ENV
     $backendEnv = Read-EnvFile $BE_ENV
     $databaseEnv = Read-EnvFile $DB_ENV
     $frontendEnv = Read-EnvFile $FE_ENV
 
-    $beDbPass = if ($backendEnv.ContainsKey('DB_PASSWORD')) { $backendEnv['DB_PASSWORD'] } else { $null }
-    $dbDbPass = if ($databaseEnv.ContainsKey('DB_PASSWORD')) { $databaseEnv['DB_PASSWORD'] } else { $null }
-    if ($beDbPass -and $dbDbPass -and $beDbPass -ne $dbDbPass) {
-        $script:DbPasswordMismatch = $true
-        Log 'init' 'WARNING: DB_PASSWORD differs between backend/.env and database/.env. The initial database volume only accepts the password it was created with.' 'WARN'
-    }
-    $beRuntimePass = if ($backendEnv.ContainsKey('APP_DB_RUNTIME_PASSWORD')) { $backendEnv['APP_DB_RUNTIME_PASSWORD'] } else { $null }
-    $dbRuntimePass = if ($databaseEnv.ContainsKey('APP_DB_RUNTIME_PASSWORD')) { $databaseEnv['APP_DB_RUNTIME_PASSWORD'] } else { $null }
-    if ($beRuntimePass -and $dbRuntimePass -and $beRuntimePass -ne $dbRuntimePass) {
-        $script:RuntimePasswordMismatch = $true
-        Log 'init' 'WARNING: APP_DB_RUNTIME_PASSWORD differs between backend/.env and database/.env.' 'WARN'
+    $fileMaps = @(
+        @{ Name = '.env'; Map = $rootEnv },
+        @{ Name = 'backend/.env'; Map = $backendEnv },
+        @{ Name = 'database/.env'; Map = $databaseEnv },
+        @{ Name = 'frontend/.env'; Map = $frontendEnv }
+    )
+    $sharedKeys = @('DB_USERNAME', 'DB_PASSWORD', 'APP_DB_RUNTIME_USERNAME', 'APP_DB_RUNTIME_PASSWORD', 'APP_STORAGE_ROOT')
+    for ($i = 0; $i -lt $fileMaps.Count; $i++) {
+        for ($j = $i + 1; $j -lt $fileMaps.Count; $j++) {
+            $mapI = $fileMaps[$i].Map
+            $mapJ = $fileMaps[$j].Map
+            foreach ($key in $sharedKeys) {
+                if ($mapI.ContainsKey($key) -and $mapJ.ContainsKey($key)) {
+                    $valueI = [string]$mapI[$key]
+                    $valueJ = [string]$mapJ[$key]
+                    if ($valueI -cne $valueJ) {
+                        Fail-Action "Conflicting values for shared variable $key across env files." 3
+                    }
+                }
+            }
+        }
     }
 
-    # Detect missing required entries directly in the two files so a value
+    # Detect missing required entries directly in the files so a value
     # inherited from the process environment cannot hide an incomplete file.
+    $script:RootEnvMissing = @()
+    foreach ($key in @('DB_USERNAME', 'DB_PASSWORD', 'APP_DB_RUNTIME_USERNAME', 'APP_DB_RUNTIME_PASSWORD', 'APP_STORAGE_ROOT')) {
+        if (-not $rootEnv.ContainsKey($key)) { $script:RootEnvMissing += $key }
+    }
     $script:BackendEnvMissing = @()
-    foreach ($key in @('DB_URL', 'DB_USERNAME', 'DB_PASSWORD', 'APP_DB_RUNTIME_USERNAME', 'APP_DB_RUNTIME_PASSWORD', 'JWT_SECRET', 'APP_STORAGE_ROOT')) {
+    foreach ($key in @('DB_URL', 'JWT_SECRET')) {
         if (-not $backendEnv.ContainsKey($key)) { $script:BackendEnvMissing += $key }
     }
-    $script:DatabaseEnvMissing = @()
-    foreach ($key in @('DB_PASSWORD', 'APP_DB_RUNTIME_PASSWORD', 'PGPASSWORD', 'APP_STORAGE_ROOT')) {
-        if (-not $databaseEnv.ContainsKey($key)) { $script:DatabaseEnvMissing += $key }
-    }
 
-    $beStorage = if ($backendEnv.ContainsKey('APP_STORAGE_ROOT')) { $backendEnv['APP_STORAGE_ROOT'] } else { $null }
-    $dbStorage = if ($databaseEnv.ContainsKey('APP_STORAGE_ROOT')) { $databaseEnv['APP_STORAGE_ROOT'] } else { $null }
-    $script:StorageRootMismatch = [bool]($beStorage -and $dbStorage -and $beStorage -ne $dbStorage)
-    $dbPgPass = if ($databaseEnv.ContainsKey('PGPASSWORD')) { $databaseEnv['PGPASSWORD'] } else { $null }
-    $dbDbPassForPg = if ($databaseEnv.ContainsKey('DB_PASSWORD')) { $databaseEnv['DB_PASSWORD'] } else { $null }
-    $script:PgPasswordMismatch = [bool]($dbPgPass -and $dbDbPassForPg -and $dbPgPass -ne $dbDbPassForPg)
-    if ($script:StorageRootMismatch) {
-        Log 'init' 'WARNING: APP_STORAGE_ROOT differs between backend/.env and database/.env.' 'WARN'
-    }
-    if ($script:PgPasswordMismatch) {
-        Log 'init' 'WARNING: PGPASSWORD in database/.env differs from DB_PASSWORD.' 'WARN'
-    }
-
-    # Backend first, database last (database/.env drives docker compose).
-    foreach ($map in @($backendEnv, $databaseEnv, $frontendEnv)) {
+    # Module files first, root .env last: module values beat root values and
+    # process environment values beat both.
+    $script:LoadedEnvKeys = @{}
+    foreach ($map in @($backendEnv, $databaseEnv, $frontendEnv, $rootEnv)) {
         foreach ($key in $map.Keys) {
+            if ($script:ProcessEnvKeys.ContainsKey($key)) { continue }
+            if ($script:LoadedEnvKeys.ContainsKey($key)) { continue }
             [Environment]::SetEnvironmentVariable($key, $map[$key], 'Process')
+            $script:LoadedEnvKeys[$key] = $true
         }
     }
 }
@@ -491,14 +505,13 @@ function Assert-RequiredEnv {
 }
 
 function Assert-BackendEnv {
-    Assert-RequiredEnv @('DB_URL', 'DB_USERNAME', 'DB_PASSWORD', 'APP_DB_RUNTIME_USERNAME', 'APP_DB_RUNTIME_PASSWORD', 'JWT_SECRET', 'APP_STORAGE_ROOT')
-
+    if ($script:RootEnvMissing.Count -gt 0) {
+        Fail-Action "Root .env is missing required environment variables: $($script:RootEnvMissing -join ', '). Add them to .env." 3
+    }
     if ($script:BackendEnvMissing.Count -gt 0) {
         Fail-Action "backend/.env is missing required environment variables: $($script:BackendEnvMissing -join ', '). Add them to backend/.env." 3
     }
-    if ($script:DatabaseEnvMissing.Count -gt 0) {
-        Fail-Action "database/.env is missing required environment variables: $($script:DatabaseEnvMissing -join ', '). Add them to database/.env." 3
-    }
+    Assert-RequiredEnv @('DB_URL', 'DB_USERNAME', 'DB_PASSWORD', 'APP_DB_RUNTIME_USERNAME', 'APP_DB_RUNTIME_PASSWORD', 'JWT_SECRET', 'APP_STORAGE_ROOT')
 
     $jwt = Get-ProcessEnv 'JWT_SECRET'
     if ([System.Text.Encoding]::UTF8.GetByteCount($jwt) -lt 32) {
@@ -517,19 +530,6 @@ function Assert-BackendEnv {
         Fail-Action "DB_USERNAME '$owner' is not a valid PostgreSQL identifier." 3
     }
 
-    $dbPass = Get-ProcessEnv 'DB_PASSWORD'
-    if ($script:DbPasswordMismatch) {
-        Fail-Action 'DB_PASSWORD in backend/.env does not match database/.env. Make them identical (or restore the password the volume was created with).' 3
-    }
-    if ($script:RuntimePasswordMismatch) {
-        Fail-Action 'APP_DB_RUNTIME_PASSWORD in backend/.env does not match database/.env. Make them identical.' 3
-    }
-    if ($script:PgPasswordMismatch) {
-        Fail-Action 'PGPASSWORD in database/.env must equal DB_PASSWORD.' 3
-    }
-    if ($script:StorageRootMismatch) {
-        Fail-Action 'APP_STORAGE_ROOT differs between backend/.env and database/.env. Make them identical.' 3
-    }
     $storageRoot = Get-ProcessEnv 'APP_STORAGE_ROOT'
     if (-not [System.IO.Path]::IsPathRooted($storageRoot)) {
         Fail-Action 'APP_STORAGE_ROOT must be an absolute path.' 3
@@ -646,11 +646,11 @@ function Start-Database {
 
     $dbPassword = Get-ProcessEnv 'DB_PASSWORD'
     if ($dbPassword -in @('change-me', 'your_secure_password_here')) {
-        Log 'db' 'DB_PASSWORD still contains the example placeholder. Set a real value in database/.env.' 'WARN'
+        Log 'db' 'DB_PASSWORD still contains the example placeholder. Set a real value in root .env.' 'WARN'
     }
 
     Log 'db' 'Starting PostgreSQL 17...'
-    $result = Invoke-Docker @('compose', 'up', '-d', '--remove-orphans') $DatabaseDir
+    $result = Invoke-Docker @('compose', '--env-file', $ROOT_ENV, '--env-file', $DB_ENV, 'up', '-d', '--remove-orphans') $DatabaseDir
     if ($result.ExitCode -ne 0) {
         Show-OutputLines $result.Output 40
         Fail-Action 'docker compose up failed.' 1
@@ -659,7 +659,7 @@ function Start-Database {
     Log 'db' 'Waiting for the PostgreSQL healthcheck...'
     if (-not (Wait-DatabaseHealthy 120)) {
         Log 'db' 'PostgreSQL did not become healthy within 120 seconds.' 'ERROR'
-        $logs = Invoke-Docker @('compose', 'logs', '--tail', '60', 'postgres') $DatabaseDir
+        $logs = Invoke-Docker @('compose', '--env-file', $ROOT_ENV, '--env-file', $DB_ENV, 'logs', '--tail', '60', 'postgres') $DatabaseDir
         Show-OutputLines $logs.Output 60
         Fail-Action 'Database healthcheck timeout.' 5
     }
@@ -678,7 +678,7 @@ function Ensure-Database {
 
     Log 'db' 'Waiting for the PostgreSQL healthcheck...'
     if (-not (Wait-DatabaseHealthy 120)) {
-        $logs = Invoke-Docker @('compose', 'logs', '--tail', '60', 'postgres') $DatabaseDir
+        $logs = Invoke-Docker @('compose', '--env-file', $ROOT_ENV, '--env-file', $DB_ENV, 'logs', '--tail', '60', 'postgres') $DatabaseDir
         Show-OutputLines $logs.Output 60
         Fail-Action 'Database is running but not healthy.' 5
     }
@@ -705,7 +705,7 @@ function Stop-Database {
     }
 
     Log 'db' 'Stopping PostgreSQL...'
-    $result = Invoke-Docker @('compose', 'stop') $DatabaseDir
+    $result = Invoke-Docker @('compose', '--env-file', $ROOT_ENV, '--env-file', $DB_ENV, 'stop') $DatabaseDir
     if ($result.ExitCode -ne 0) {
         Show-OutputLines $result.Output 40
         Fail-Action 'docker compose stop failed.' 1
@@ -723,7 +723,7 @@ function Remove-Database {
     }
 
     Log 'db' 'Removing the database container and volume...'
-    $result = Invoke-Docker @('compose', 'down', '-v', '--remove-orphans') $DatabaseDir
+    $result = Invoke-Docker @('compose', '--env-file', $ROOT_ENV, '--env-file', $DB_ENV, 'down', '-v', '--remove-orphans') $DatabaseDir
     if ($result.ExitCode -ne 0) {
         Show-OutputLines $result.Output 40
         Fail-Action 'docker compose down failed.' 1

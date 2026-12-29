@@ -197,14 +197,16 @@ Do not update terminal job-run rows; the database trigger rejects it.
 `database/backup.sh` writes a compressed custom-format database dump, verifies
 it with `pg_restore --list`, and archives `APP_STORAGE_ROOT` to
 `storage-<timestamp>.tar.gz` so employee document files are recoverable too.
-Both `PGPASSWORD` and an existing `APP_STORAGE_ROOT` are required.
+`DB_PASSWORD` (or an explicit `PGPASSWORD`) and an existing `APP_STORAGE_ROOT`
+are required. The script loads `database/.env` and root `.env` as fallback
+(precedence: process environment, then `database/.env`, then root `.env`), so
+it works from any subfolder. `PGPASSWORD` is derived from `DB_PASSWORD` and
+`PGUSER` from `DB_USERNAME`; do not store copies in `database/.env`.
 
 ```bash
 export PGHOST=db.internal
 export PGPORT=5432
 export PGDATABASE=vrevium_hris
-export PGUSER=vrevium_app
-export PGPASSWORD='<secret>'
 export BACKUP_DIR=/var/backups/vrevium
 export APP_STORAGE_ROOT=/var/lib/vrevium-hris/storage
 ./database/backup.sh
@@ -218,12 +220,11 @@ off host. The script does not encrypt, upload, or rotate files.
 `database/restore.sh` restores into a fresh database, runs a smoke query, and
 restores stored files into an empty `RESTORE_STORAGE_DIR` when the storage
 archive is supplied. Never point `RESTORE_STORAGE_DIR` at the live
-`APP_STORAGE_ROOT`.
+`APP_STORAGE_ROOT`. It uses the same env loading and derived `PGUSER` /
+`PGPASSWORD` rules as `backup.sh`.
 
 ```bash
 export PGHOST=db.internal
-export PGUSER=vrevium_app
-export PGPASSWORD='<secret>'
 export RESTORE_STORAGE_DIR=/var/restore/vrevium-storage
 ./database/restore.sh /var/backups/vrevium/backup-YYYYMMDD-HHMMSS.dump vrevium_hris_restore /var/backups/vrevium/storage-YYYYMMDD-HHMMSS.tar.gz
 ```
@@ -441,8 +442,8 @@ Procedure:
 
    The launcher invokes the repository's standalone migrator through the
    backend JAR (`com.vrevium.hris.platform.tools.FlywayMigrator repair` with
-   `PropertiesLauncher`). It loads `backend/.env` and requires `DB_URL`,
-   `DB_USERNAME`, `DB_PASSWORD` and `APP_DB_RUNTIME_PASSWORD`. Inspect the
+   `PropertiesLauncher`). It loads root `.env` and `backend/.env` and requires
+   `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` and `APP_DB_RUNTIME_PASSWORD`. Inspect the
    `[flyway] Repair actions:` output; do not edit `flyway_schema_history` by
    hand.
 
@@ -862,9 +863,11 @@ statutory timelines.
   disposable local stack with Razorpay TEST keys in `backend/.env`
   (  `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) and the
   backend running at `http://localhost:8080` (adjust the port if different).
-  The templates are `backend/.env.example`, `database/.env.example` and
-  `frontend/.env.example`. The root `.env` is not read; put settings only in
-  these files (or the process environment), and do not create a root `.env`.
+  The templates are `.env.example` (shared backend/database values),
+  `backend/.env.example`, `database/.env.example` and
+  `frontend/.env.example`. Each variable lives in exactly one file;
+  process environment values beat module files, and module files beat root
+  `.env`. `PGPASSWORD` and `PGUSER` are derived, not stored.
   1. Install `cloudflared` and open a new PowerShell window.
   2. Start a quick tunnel to the local backend:
      ```powershell

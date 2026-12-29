@@ -17,9 +17,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Runs the real launcher environment checks against temporary env files.
- * It catches gaps that previously allowed incomplete env files: missing
- * database/.env entries, missing app storage roots, mismatched backup
- * passwords and ignored root .env files.
+ * It catches gaps that previously allowed incomplete env files: missing root
+ * shared settings, missing backend settings, conflicting shared values,
+ * subfolder launches and precedence of the process environment.
  */
 class LauncherEnvChecksTest {
 
@@ -39,94 +39,80 @@ class LauncherEnvChecksTest {
     }
 
     @Test
-    void bashRejectsMissingDatabaseRuntimePassword(@TempDir Path temp) throws Exception {
+    void bashRejectsMissingRootRuntimePassword(@TempDir Path temp) throws Exception {
         assumeBash();
         Files.createDirectories(temp.resolve("storage"));
         Map<String, String> files = validEnvFiles(temp, STORAGE_SUFFIX);
-        files.put("database/.env", removeLine(files.get("database/.env"), "APP_DB_RUNTIME_PASSWORD"));
+        files.put(".env", removeLine(files.get(".env"), "APP_DB_RUNTIME_PASSWORD"));
         Path repo = createRepo(temp, files);
         ProcessResult result = runBash(repo);
         assertThat(result.exitCode()).isEqualTo(3);
         assertThat(result.output())
-                .contains("database/.env is missing required environment variables")
+                .contains("Root .env is missing required environment variables")
                 .contains("APP_DB_RUNTIME_PASSWORD");
     }
 
     @Test
-    void bashRejectsMissingBackendStorageRoot(@TempDir Path temp) throws Exception {
+    void bashRejectsMissingBackendJwtSecret(@TempDir Path temp) throws Exception {
         assumeBash();
         Files.createDirectories(temp.resolve("storage"));
         Map<String, String> files = validEnvFiles(temp, STORAGE_SUFFIX);
-        files.put("backend/.env", removeLine(files.get("backend/.env"), "APP_STORAGE_ROOT"));
+        files.put("backend/.env", removeLine(files.get("backend/.env"), "JWT_SECRET"));
         Path repo = createRepo(temp, files);
         ProcessResult result = runBash(repo);
         assertThat(result.exitCode()).isEqualTo(3);
         assertThat(result.output())
                 .contains("backend/.env is missing required environment variables")
-                .contains("APP_STORAGE_ROOT");
+                .contains("JWT_SECRET");
     }
 
     @Test
-    void bashRejectsMissingDatabaseStorageRootAndPgPassword(@TempDir Path temp) throws Exception {
+    void bashRejectsSharedConflictWithVariableNameOnly(@TempDir Path temp) throws Exception {
         assumeBash();
         Files.createDirectories(temp.resolve("storage"));
         Map<String, String> files = validEnvFiles(temp, STORAGE_SUFFIX);
-        String dbEnv = removeLine(files.get("database/.env"), "APP_STORAGE_ROOT");
-        dbEnv = removeLine(dbEnv, "PGPASSWORD");
-        files.put("database/.env", dbEnv);
+        String conflicting = "conflicting-backend-password-value";
+        files.put("backend/.env", files.get("backend/.env") + "\nDB_PASSWORD=" + conflicting);
         Path repo = createRepo(temp, files);
         ProcessResult result = runBash(repo);
         assertThat(result.exitCode()).isEqualTo(3);
         assertThat(result.output())
-                .contains("APP_STORAGE_ROOT")
-                .contains("PGPASSWORD");
+                .contains("DB_PASSWORD")
+                .doesNotContain(DB_PASSWORD)
+                .doesNotContain(conflicting);
     }
 
     @Test
-    void bashRejectsPgPasswordMismatchAndStorageRootMismatch(@TempDir Path temp) throws Exception {
+    void bashWorksWhenRunFromSubfolder(@TempDir Path temp) throws Exception {
         assumeBash();
         Files.createDirectories(temp.resolve("storage"));
-        Map<String, String> files = validEnvFiles(temp, STORAGE_SUFFIX);
-        files.put("database/.env", replaceValue(files.get("database/.env"), "PGPASSWORD", "different-pg-password"));
-        Path repo = createRepo(temp, files);
-        ProcessResult result = runBash(repo);
-        assertThat(result.exitCode()).isEqualTo(3);
-        assertThat(result.output()).contains("PGPASSWORD in database/.env must equal DB_PASSWORD.");
-
-        Path mismatchDir = temp.resolve("mismatch-storage");
-        Files.createDirectories(mismatchDir.resolve("storage"));
-        Map<String, String> files2 = validEnvFiles(mismatchDir, "/storage");
-        String otherStorage = mismatchDir.toAbsolutePath().normalize().toString().replace('\\', '/')
-                + "/other-storage";
-        files2.put("database/.env", replaceValue(files2.get("database/.env"),
-                "APP_STORAGE_ROOT", otherStorage));
-        Path repo2 = createRepo(mismatchDir, files2);
-        ProcessResult result2 = runBash(repo2);
-        assertThat(result2.exitCode()).isEqualTo(3);
-        assertThat(result2.output()).contains("APP_STORAGE_ROOT differs between backend/.env and database/.env.");
-    }
-
-    @Test
-    void bashIgnoresRootEnv(@TempDir Path temp) throws Exception {
-        assumeBash();
-        Files.createDirectories(temp.resolve("storage"));
-        Map<String, String> files = validEnvFiles(temp, STORAGE_SUFFIX);
-        files.put(".env", "# ignored\nDB_PASSWORD=root-only-password\nRAZORPAY_WEBHOOK_SECRET=root-only-webhook\n");
-        Path repo = createRepo(temp, files);
-        ProcessResult result = runBash(repo);
+        Path repo = createRepo(temp, validEnvFiles(temp, STORAGE_SUFFIX));
+        Path subfolder = repo.resolve("scripts");
+        ProcessResult result = run(repo,
+                List.of("bash", "vrm-hris-start.sh", "--no-menu", "--action", "check-env"),
+                subfolder, Map.of());
         assertThat(result.exitCode()).as(result.output()).isZero();
-        assertThat(result.output())
-                .contains("Environment configuration passed all launcher checks.")
-                .doesNotContain("root-only-password")
-                .doesNotContain("root-only-webhook");
+        assertThat(result.output()).contains("Environment configuration passed all launcher checks.");
+    }
+
+    @Test
+    void bashProcessEnvironmentBeatsRootEnv(@TempDir Path temp) throws Exception {
+        assumeBash();
+        Files.createDirectories(temp.resolve("storage"));
+        Path repo = createRepo(temp, validEnvFiles(temp, STORAGE_SUFFIX));
+        ProcessResult result = run(repo,
+                List.of("bash", "-c",
+                        "APP_STORAGE_ROOT=relative-override bash scripts/vrm-hris-start.sh --no-menu --action check-env"),
+                repo, Map.of());
+        assertThat(result.exitCode()).isEqualTo(3);
+        assertThat(result.output()).contains("APP_STORAGE_ROOT must be an absolute path.");
     }
 
     @Test
     void bashRejectsRelativeStorageRoot(@TempDir Path temp) throws Exception {
         assumeBash();
         Map<String, String> files = validEnvFiles(temp, "storage");
-        files.put("backend/.env", replaceValue(files.get("backend/.env"), "APP_STORAGE_ROOT", "storage"));
-        files.put("database/.env", replaceValue(files.get("database/.env"), "APP_STORAGE_ROOT", "storage"));
+        files.put(".env", replaceValue(files.get(".env"), "APP_STORAGE_ROOT", "storage"));
         Path repo = createRepo(temp, files);
         ProcessResult result = runBash(repo);
         assertThat(result.exitCode()).isEqualTo(3);
@@ -144,53 +130,79 @@ class LauncherEnvChecksTest {
     }
 
     @Test
-    void powershellRejectsMissingDatabaseRuntimePassword(@TempDir Path temp) throws Exception {
+    void powershellRejectsMissingRootRuntimePassword(@TempDir Path temp) throws Exception {
         String shell = assumePowerShell();
         Files.createDirectories(temp.resolve("storage"));
         Map<String, String> files = validEnvFiles(temp, STORAGE_SUFFIX);
-        files.put("database/.env", removeLine(files.get("database/.env"), "APP_DB_RUNTIME_PASSWORD"));
+        files.put(".env", removeLine(files.get(".env"), "APP_DB_RUNTIME_PASSWORD"));
         Path repo = createRepo(temp, files);
         ProcessResult result = runPowerShell(shell, repo);
         assertThat(result.exitCode()).isEqualTo(3);
         assertThat(result.output())
-                .contains("database/.env is missing required environment variables")
+                .contains("Root .env is missing required environment variables")
                 .contains("APP_DB_RUNTIME_PASSWORD");
     }
 
     @Test
-    void powershellIgnoresRootEnv(@TempDir Path temp) throws Exception {
+    void powershellRejectsSharedConflictWithVariableNameOnly(@TempDir Path temp) throws Exception {
         String shell = assumePowerShell();
         Files.createDirectories(temp.resolve("storage"));
         Map<String, String> files = validEnvFiles(temp, STORAGE_SUFFIX);
-        files.put(".env", "# ignored\nDB_PASSWORD=root-only-password\nRAZORPAY_WEBHOOK_SECRET=root-only-webhook\n");
+        String conflicting = "conflicting-backend-password-value";
+        files.put("backend/.env", files.get("backend/.env") + "\nDB_PASSWORD=" + conflicting);
         Path repo = createRepo(temp, files);
         ProcessResult result = runPowerShell(shell, repo);
-        assertThat(result.exitCode()).as(result.output()).isZero();
+        assertThat(result.exitCode()).isEqualTo(3);
         assertThat(result.output())
-                .contains("Environment configuration passed all launcher checks.")
-                .doesNotContain("root-only-password")
-                .doesNotContain("root-only-webhook");
+                .contains("DB_PASSWORD")
+                .doesNotContain(DB_PASSWORD)
+                .doesNotContain(conflicting);
+    }
+
+    @Test
+    void powershellWorksWhenRunFromSubfolder(@TempDir Path temp) throws Exception {
+        String shell = assumePowerShell();
+        Files.createDirectories(temp.resolve("storage"));
+        Path repo = createRepo(temp, validEnvFiles(temp, STORAGE_SUFFIX));
+        Path subfolder = repo.resolve("scripts");
+        ProcessResult result = run(repo,
+                List.of(shell, "-NoProfile", "-ExecutionPolicy", "Bypass",
+                        "-File", "vrm-hris-start.ps1",
+                        "-NoMenu", "-Action", "check-env"),
+                subfolder, Map.of());
+        assertThat(result.exitCode()).as(result.output()).isZero();
+        assertThat(result.output()).contains("Environment configuration passed all launcher checks.");
+    }
+
+    @Test
+    void powershellProcessEnvironmentBeatsRootEnv(@TempDir Path temp) throws Exception {
+        String shell = assumePowerShell();
+        Files.createDirectories(temp.resolve("storage"));
+        Path repo = createRepo(temp, validEnvFiles(temp, STORAGE_SUFFIX));
+        ProcessResult result = run(repo,
+                List.of(shell, "-NoProfile", "-ExecutionPolicy", "Bypass",
+                        "-File", "scripts/vrm-hris-start.ps1", "-NoMenu", "-Action", "check-env"),
+                repo, Map.of("APP_STORAGE_ROOT", "relative-override"));
+        assertThat(result.exitCode()).isEqualTo(3);
+        assertThat(result.output()).contains("APP_STORAGE_ROOT must be an absolute path.");
     }
 
     private static Map<String, String> validEnvFiles(Path temp, String storageSuffix) {
         String storage = temp.toAbsolutePath().normalize().toString().replace('\\', '/') + storageSuffix;
         Map<String, String> files = new LinkedHashMap<>();
-        files.put("backend/.env", String.join("\n",
-                "DB_URL=jdbc:postgresql://localhost:5432/vrevium_hris",
+        files.put(".env", String.join("\n",
                 "DB_USERNAME=vrevium_app",
                 "DB_PASSWORD=" + DB_PASSWORD,
                 "APP_DB_RUNTIME_USERNAME=vrevium_runtime",
                 "APP_DB_RUNTIME_PASSWORD=" + RUNTIME_PASSWORD,
+                "APP_STORAGE_ROOT=" + storage));
+        files.put("backend/.env", String.join("\n",
+                "DB_URL=jdbc:postgresql://localhost:5432/vrevium_hris",
                 "JWT_SECRET=" + JWT_SECRET,
-                "APP_STORAGE_ROOT=" + storage,
                 "APP_ENCRYPTION_MASTER_KEY=",
                 "SPRING_PROFILES_ACTIVE=dev",
                 "RAZORPAY_WEBHOOK_SECRET=test-webhook-secret-0123456789"));
-        files.put("database/.env", String.join("\n",
-                "DB_PASSWORD=" + DB_PASSWORD,
-                "APP_DB_RUNTIME_PASSWORD=" + RUNTIME_PASSWORD,
-                "PGPASSWORD=" + DB_PASSWORD,
-                "APP_STORAGE_ROOT=" + storage));
+        files.put("database/.env", "# database-only settings\nPGHOST=localhost\n");
         files.put("frontend/.env", "VITE_API_BASE_URL=http://localhost:8080/api/v1");
         return files;
     }
@@ -213,17 +225,22 @@ class LauncherEnvChecksTest {
     }
 
     private static ProcessResult runBash(Path repo) throws Exception {
-        return run(repo, List.of("bash", "scripts/vrm-hris-start.sh", "--no-menu", "--action", "check-env"));
+        return run(repo,
+                List.of("bash", "scripts/vrm-hris-start.sh", "--no-menu", "--action", "check-env"),
+                repo, Map.of());
     }
 
     private static ProcessResult runPowerShell(String shell, Path repo) throws Exception {
-        return run(repo, List.of(shell, "-NoProfile", "-ExecutionPolicy", "Bypass",
-                "-File", "scripts/vrm-hris-start.ps1", "-NoMenu", "-Action", "check-env"));
+        return run(repo,
+                List.of(shell, "-NoProfile", "-ExecutionPolicy", "Bypass",
+                        "-File", "scripts/vrm-hris-start.ps1", "-NoMenu", "-Action", "check-env"),
+                repo, Map.of());
     }
 
-    private static ProcessResult run(Path repo, List<String> command) throws Exception {
+    private static ProcessResult run(Path repo, List<String> command, Path cwd,
+                                     Map<String, String> extraEnv) throws Exception {
         ProcessBuilder builder = new ProcessBuilder(command);
-        builder.directory(repo.toFile());
+        builder.directory(cwd.toFile());
         builder.redirectErrorStream(true);
         Map<String, String> env = builder.environment();
         for (String key : new ArrayList<>(env.keySet())) {
@@ -233,6 +250,7 @@ class LauncherEnvChecksTest {
                 env.remove(key);
             }
         }
+        env.putAll(extraEnv);
         Process process = builder.start();
         String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         int exitCode = process.waitFor();

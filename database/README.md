@@ -13,30 +13,43 @@ dependencies instead.
 
 ### Environment Variables
 
-Copy the example environment file and set a local password:
+Shared database settings (`DB_USERNAME`, `DB_PASSWORD`,
+`APP_DB_RUNTIME_USERNAME`, `APP_DB_RUNTIME_PASSWORD`, `APP_STORAGE_ROOT`) live
+only in the root `.env`. Copy its template from the repository root:
+
+```bash
+cd ..
+cp .env.example .env
+# Edit root .env with the shared database values
+```
+
+`database/.env` holds database-only and backup settings
+(`PGHOST`, `PGPORT`, `PGDATABASE`, `BACKUP_DIR`, `RESTORE_STORAGE_DIR`):
 
 ```bash
 cd database
 cp .env.example .env
-# Edit .env with your DB_PASSWORD
 ```
 
-The Compose file reads `DB_PASSWORD` from `database/.env` or the process
-environment. The file is ignored by Git. `backup.sh` and `restore.sh` read
-their `PG*` and `APP_STORAGE_ROOT` values from the process environment. None of
-these files read the repository root `.env`.
+Both `.env` files are ignored by Git. Precedence is process environment, then
+`database/.env`, then root `.env`. The launcher passes both files to Compose
+with `--env-file ../.env --env-file .env`. If you run Compose directly from
+this folder, pass the same flags (shown below). `backup.sh` and `restore.sh`
+load `database/.env` and root `.env` as fallback from any subfolder; they
+derive `PGPASSWORD` from `DB_PASSWORD` and `PGUSER` from `DB_USERNAME`, so do
+not store copies.
 
 ### Starting the Database
 
 ```bash
 cd database
-docker compose up -d
+docker compose --env-file ../.env --env-file .env up -d
 ```
 
 ### Verifying the Database is Healthy
 
 ```bash
-docker compose ps
+docker compose --env-file ../.env --env-file .env ps
 docker exec vrevium-hris-postgres psql -U vrevium_app -d vrevium_hris -c "select version();"
 ```
 
@@ -55,7 +68,7 @@ Phase 1 creates the module schemas only; it does not create HR business tables.
 
 ```bash
 cd database
-docker compose down
+docker compose --env-file ../.env --env-file .env down
 ```
 
 ### Data Persistence

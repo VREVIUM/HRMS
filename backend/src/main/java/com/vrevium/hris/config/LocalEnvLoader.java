@@ -9,15 +9,26 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 
 /**
- * Loads the untracked backend/.env file into system properties for direct runs
- * (IDE, mvn spring-boot:run, java -jar). Process environment variables and
- * existing system properties always take precedence. The root .env is never
- * read. Automated tests do not call the application main method, so they never
- * read a developer's .env.
+ * Loads the untracked backend/.env and root .env files into system properties
+ * for direct runs (IDE, mvn spring-boot:run, java -jar). Precedence is process
+ * environment (or an existing system property), then backend/.env, then the
+ * root .env. If a variable appears in both files with different values, loading
+ * fails and names only the variable. The working directory may be the
+ * repository root, the backend directory, or a subfolder of either. Automated
+ * tests do not call the application main method, so they never read a
+ * developer's .env.
  */
 public final class LocalEnvLoader {
+
+    private static final Set<String> SHARED_VARIABLES = Set.of(
+            "DB_USERNAME",
+            "DB_PASSWORD",
+            "APP_DB_RUNTIME_USERNAME",
+            "APP_DB_RUNTIME_PASSWORD",
+            "APP_STORAGE_ROOT");
 
     private LocalEnvLoader() {
     }
@@ -32,9 +43,64 @@ public final class LocalEnvLoader {
     }
 
     static Map<String, String> read(Path workingDir) {
-        Properties properties = new Properties();
-        loadFile(resolveBackendEnv(workingDir), properties);
+        Path repoRoot = findRepoRoot(workingDir.toAbsolutePath().normalize());
+        Path rootEnv = repoRoot.resolve(".env");
+        Path backendEnv = repoRoot.resolve("backend").resolve(".env");
+
+        Map<String, String> rootValues = loadFile(rootEnv);
+        Map<String, String> backendValues = loadFile(backendEnv);
+        assertNoConflicts(rootValues, backendValues);
+
+        Map<String, String> values = new LinkedHashMap<>(rootValues);
+        values.putAll(backendValues);
+        return values;
+    }
+
+    private static Path findRepoRoot(Path workingDir) {
+        Path current = workingDir;
+        while (current != null) {
+            Path backend = current.resolve("backend");
+            if (Files.isRegularFile(backend.resolve("pom.xml"))
+                    || (Files.isDirectory(backend)
+                    && (Files.isRegularFile(backend.resolve(".env"))
+                    || Files.isRegularFile(backend.resolve(".env.example"))))) {
+                return current;
+            }
+            current = current.getParent();
+        }
+        // Fallback for a standalone backend directory without a parent marker.
+        if (workingDir.getFileName() != null
+                && "backend".equals(workingDir.getFileName().toString())
+                && workingDir.getParent() != null) {
+            return workingDir.getParent();
+        }
+        return workingDir;
+    }
+
+    private static void assertNoConflicts(Map<String, String> rootValues,
+                                          Map<String, String> backendValues) {
+        for (String key : SHARED_VARIABLES) {
+            String rootValue = rootValues.get(key);
+            String backendValue = backendValues.get(key);
+            if (rootValue != null && backendValue != null && !rootValue.equals(backendValue)) {
+                throw new IllegalStateException(
+                        "Conflicting values for shared variable " + key
+                                + " in .env and backend/.env");
+            }
+        }
+    }
+
+    private static Map<String, String> loadFile(Path path) {
         Map<String, String> values = new LinkedHashMap<>();
+        if (!Files.isRegularFile(path)) {
+            return values;
+        }
+        Properties properties = new Properties();
+        try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+            properties.load(reader);
+        } catch (IOException ex) {
+            throw new UncheckedIOException("Unable to read local env file " + path, ex);
+        }
         for (String name : properties.stringPropertyNames()) {
             String value = properties.getProperty(name);
             // Blank entries mean "use the application default", matching the
@@ -45,32 +111,5 @@ public final class LocalEnvLoader {
             }
         }
         return values;
-    }
-
-    private static Path resolveBackendEnv(Path workingDir) {
-        Path dir = workingDir.toAbsolutePath().normalize();
-        Path fromRepoRoot = dir.resolve("backend").resolve(".env");
-        if (Files.isRegularFile(fromRepoRoot)) {
-            return fromRepoRoot;
-        }
-        // Launchers and IDEs can start the backend with backend/ as the
-        // working directory; that directory's .env is backend/.env.
-        if (dir.getFileName() != null
-                && "backend".equals(dir.getFileName().toString())
-                && Files.isRegularFile(dir.resolve("pom.xml"))) {
-            return dir.resolve(".env");
-        }
-        return fromRepoRoot;
-    }
-
-    private static void loadFile(Path path, Properties target) {
-        if (!Files.isRegularFile(path)) {
-            return;
-        }
-        try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
-            target.load(reader);
-        } catch (IOException ex) {
-            throw new UncheckedIOException("Unable to read local env file " + path, ex);
-        }
     }
 }
