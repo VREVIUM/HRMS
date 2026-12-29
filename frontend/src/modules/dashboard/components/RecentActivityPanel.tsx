@@ -39,17 +39,20 @@ function activityText(activity: RecentActivity): string {
   return activity.actorName ? `${activity.actorName} ${verb}` : `A user ${verb}`
 }
 
-function activityLink(activity: RecentActivity): string | null {
+function activityLink(activity: RecentActivity, permissions: string[]): string | null {
   if (!activity.referenceId) {
     return null
   }
+  const can = (permission: string) => permissions.includes(permission)
   switch (activity.referenceType) {
     case 'EMPLOYEE':
-      return `/dashboard/employees/${activity.referenceId}`
+      return can('EMPLOYEE_READ') ? `/dashboard/employees/${activity.referenceId}` : null
     case 'ATTENDANCE':
-      return `/dashboard/attendance/records/${activity.referenceId}`
+      return can('ATTENDANCE_READ') || can('ATTENDANCE_TEAM_READ')
+        ? `/dashboard/attendance/records/${activity.referenceId}`
+        : null
     case 'LEAVE_REQUEST':
-      return '/dashboard/leave/approvals'
+      return can('LEAVE_REQUEST_APPROVE') ? '/dashboard/leave/approvals' : null
     default:
       return null
   }
@@ -62,16 +65,19 @@ function activityLink(activity: RecentActivity): string | null {
 export function RecentActivityPanel({
   activities,
   canReadAuditLog,
+  permissions = [],
   timezone,
 }: {
   activities: RecentActivity[] | null
   canReadAuditLog: boolean
+  /** Caller permissions; a record link renders only when the caller can open it. */
+  permissions?: string[]
   timezone?: string | null
 }) {
   const visible = activities?.slice(0, 8) ?? []
 
   return (
-    <Card className="min-w-0">
+    <Card className="flex min-w-0 flex-col">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-50 text-sky-600">
@@ -89,7 +95,7 @@ export function RecentActivityPanel({
         )}
       </div>
 
-      <div className="mt-4">
+      <div className="mt-3 flex-1">
         {!activities ? (
           <EmptyState title="Recent activity is not available for your role." />
         ) : visible.length === 0 ? (
@@ -97,7 +103,7 @@ export function RecentActivityPanel({
         ) : (
           <ol className="space-y-3">
             {visible.map((activity) => {
-              const link = activityLink(activity)
+              const link = activityLink(activity, permissions)
               return (
                 <li
                   key={`${activity.eventType}-${activity.referenceId}-${activity.occurredAt}`}

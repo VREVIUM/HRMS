@@ -11,6 +11,7 @@ export interface ChartCardProps {
   emptyMessage?: string
   /** Text alternative describing the chart for screen readers. */
   summary: string
+  className?: string
   children: ReactNode
 }
 
@@ -26,10 +27,11 @@ export function ChartCard({
   empty = false,
   emptyMessage = 'No data for this period yet.',
   summary,
+  className,
   children,
 }: ChartCardProps) {
   return (
-    <Card>
+    <Card className={className ? `flex h-full min-w-0 flex-col ${className}` : undefined}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="text-base font-semibold text-text-primary">{title}</h2>
@@ -37,7 +39,7 @@ export function ChartCard({
         </div>
         {action}
       </div>
-      <div className="mt-3" style={{ minHeight: height }}>
+      <div className="mt-3 flex-1" style={{ minHeight: height }}>
         {empty ? <EmptyState title={emptyMessage} /> : children}
       </div>
       {!empty && <p className="sr-only">{summary}</p>}

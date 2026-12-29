@@ -281,6 +281,7 @@ describe('AdminDashboard', () => {
       await screen.findByText('Attendance trend · last 7 days')
     ).toBeInTheDocument()
     expect(screen.getByText('Leave by type · this month')).toBeInTheDocument()
+    expect(screen.getByText('100.0%')).toBeInTheDocument()
     expect(screen.getAllByText('Casual Leave').length).toBeGreaterThan(0)
     expect(screen.getByText('6 days · 4 requests')).toBeInTheDocument()
   })
@@ -396,7 +397,9 @@ describe('AdminDashboard', () => {
     vi.mocked(api.get).mockResolvedValue({ data: fullDashboard } as AxiosResponse)
     renderPage()
 
-    expect(await screen.findByRole('heading', { name: /Welcome, Hana Hr!/ })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: /Good (morning|afternoon|evening), Hana Hr!/ })
+    ).toBeInTheDocument()
     expect(screen.getByText(/Tenant: Acme Pvt Ltd/)).toBeInTheDocument()
     expect(screen.getByText(/8 employees/)).toBeInTheDocument()
 
@@ -482,6 +485,69 @@ describe('AdminDashboard', () => {
     expect(screen.getByText('Department overview is not available for your role.')).toBeInTheDocument()
     expect(screen.getByText('Upcoming leave is not available for your role.')).toBeInTheDocument()
     expect(screen.getByText('Recent activity is not available for your role.')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'View record' })).not.toBeInTheDocument()
+    expect(screen.getByText('HR alerts are not available for your role.')).toBeInTheDocument()
+  })
+
+  it('renders the main column, right rail and internal widget grid', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: fullDashboard } as AxiosResponse)
+    const { container } = renderPage()
+
+    await screen.findByText('Total employees')
+    const root = container.firstElementChild as HTMLElement
+    expect(root.className).toContain('xl:grid-cols-[minmax(0,1fr)_288px]')
+    expect(container.querySelector('.md\\:grid-cols-12')).not.toBeNull()
+
+    const welcome = screen.getByRole('region', { name: /Good (morning|afternoon|evening), Hana Hr!/ })
+    expect(welcome.className).toContain('h-auto')
+    expect(welcome.className).not.toContain('h-full')
+
+    const rail = screen.getByRole('complementary', {
+      name: 'Dashboard shortcuts and activity',
+    })
+    expect(within(rail).getByRole('heading', { name: 'Quick Actions' })).toBeInTheDocument()
+    expect(within(rail).getByRole('heading', { name: 'Recent Activity' })).toBeInTheDocument()
+    expect(rail.className).toContain('xl:self-start')
+
+    expect(screen.getByRole('region', { name: 'HR operational metrics' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Pending overtime/ })).toHaveAttribute(
+      'href',
+      '/dashboard/attendance/overtime'
+    )
+    expect(screen.getByRole('link', { name: /Missing punches/ })).toHaveAttribute(
+      'href',
+      '/dashboard/attendance/missing-punches'
+    )
+    expect(screen.getByRole('link', { name: /Probation due/ })).toHaveAttribute(
+      'href',
+      '/dashboard/employees'
+    )
+    expect(screen.getByRole('link', { name: /Open exits/ })).toHaveAttribute(
+      'href',
+      '/dashboard/employees'
+    )
+
+    expect(screen.getByRole('heading', { name: 'HR Alerts' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: /3 leave requests pending approval/ })
+    ).toHaveAttribute('href', '/dashboard/leave/approvals')
+    expect(
+      screen.getByRole('link', { name: /2 attendance regularizations pending review/ })
+    ).toHaveAttribute('href', '/dashboard/attendance/regularization/review')
+    expect(
+      screen.getByRole('link', { name: /1 overtime entry pending review/ })
+    ).toHaveAttribute('href', '/dashboard/attendance/overtime')
+    expect(screen.getByRole('link', { name: /2 missing punches to review/ })).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: /1 open exit case awaiting clearance/ })
+    ).toHaveAttribute('href', '/dashboard/employees')
+  })
+
+  it('shows the all-clear HR alerts state when permitted counts are zero', async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: emptyDashboard } as AxiosResponse)
+    renderPage()
+
+    expect(await screen.findByText('No pending HR alerts right now.')).toBeInTheDocument()
   })
 
   it('shows every permitted quick action for a full administrator', async () => {

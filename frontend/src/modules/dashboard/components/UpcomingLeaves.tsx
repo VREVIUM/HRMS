@@ -33,7 +33,7 @@ export function UpcomingLeaves({
   viewAllTo?: string
 }) {
   return (
-    <Card className="min-w-0">
+    <Card className="flex h-full min-w-0 flex-col">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600">

@@ -16,6 +16,29 @@ function safeZone(timezone?: string | null): string | undefined {
   }
 }
 
+/** Time-appropriate greeting using the tenant's local hour. */
+export function formatTenantGreeting(date: Date, timezone?: string | null): string {
+  let hour = date.getHours()
+  try {
+    hour = Number(
+      new Intl.DateTimeFormat('en-US', {
+        hour: 'numeric',
+        hourCycle: 'h23',
+        timeZone: safeZone(timezone),
+      }).format(date)
+    )
+  } catch {
+    hour = date.getHours()
+  }
+  if (hour < 12) {
+    return 'Good morning'
+  }
+  if (hour < 17) {
+    return 'Good afternoon'
+  }
+  return 'Good evening'
+}
+
 export function formatTenantDate(date: Date, timezone?: string | null): string {
   return new Intl.DateTimeFormat('en-GB', {
     weekday: 'short',

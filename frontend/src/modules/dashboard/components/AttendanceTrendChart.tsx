@@ -47,6 +47,7 @@ export function AttendanceTrendChart({ points }: { points: AttendanceTrendPoint[
       title="Attendance trend · last 7 days"
       description="Stacked daily totals: present, absent, on leave, not marked."
       height={180}
+      className="h-full"
       empty={empty}
       emptyMessage="No attendance recorded in the last seven days."
       summary={summary}
