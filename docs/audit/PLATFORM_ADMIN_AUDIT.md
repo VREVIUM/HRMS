@@ -1403,3 +1403,114 @@ commit).
 - Before production, confirm the operator sets all `prod` values named in 14.3,
   uses real secrets (placeholder values are refused), and never copies the
   committed dev-only local encryption key.
+
+## 15. Real environment correction
+
+This section records the autonomous correction of the four untracked real env
+files and the checks added so the same problems cannot recur. No secret value is
+recorded here; variable names and non-secret paths only. A temporary backup of
+the four files was made outside the repository before editing and deleted after
+verification passed.
+
+### 15.1 Per-file corrections
+
+| File | Variable names changed | Why |
+| --- | --- | --- |
+| Root `.env` | Removed legacy `DB_PASSWORD`, `DB_USERNAME`, `DB_URL`, `VITE_API_BASE_URL`; replaced the file with pointer-only comments (same as `.env.example`) | `DB_PASSWORD` in root did not equal `backend/.env`; `DB_URL` lacked `stringtype=unspecified&TimeZone=Asia%2FKolkata`; `DB_USERNAME` and `VITE_API_BASE_URL` already matched their proper files. The legacy duplicates were stale and misleading. No needed value was lost. |
+| `backend/.env` | Added `APP_ENCRYPTION_MASTER_KEY` (empty in dev), `APP_STORAGE_ROOT` (absolute persistent path), `RAZORPAY_WEBHOOK_SECRET` (generated strong random value, not printed) | `APP_ENCRYPTION_MASTER_KEY` was absent. Existing encrypted rows decrypt with the documented dev-only default key in `application-dev.yml`; that was proven before changing anything, so no new key was invented and the variable is left empty in dev so the dev default applies. `APP_STORAGE_ROOT` was absent, which caused uploads to land in the system temp folder. `RAZORPAY_WEBHOOK_SECRET` was empty; a strong 43-character URL-safe value was written directly to the ignored file. |
+| `database/.env` | Added `APP_DB_RUNTIME_PASSWORD`, `PGPASSWORD`, `APP_STORAGE_ROOT`; kept `DB_PASSWORD` | `APP_DB_RUNTIME_PASSWORD` matches `backend/.env` and was verified by logging in as `vrevium_runtime`. `PGPASSWORD` matches `DB_PASSWORD` and was verified by `database/backup.sh`. `APP_STORAGE_ROOT` matches `backend/.env`. No `ALTER ROLE` was needed. |
+| `frontend/.env` | Unchanged | `VITE_API_BASE_URL` matches the frontend template and the value used by the running frontend. The single line without a trailing newline parses correctly in Vite. |
+
+Kept working values: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`,
+`APP_DB_RUNTIME_USERNAME`, `APP_DB_RUNTIME_PASSWORD`, `CORS_ALLOWED_ORIGINS`,
+`SPRING_PROFILES_ACTIVE`, `JWT_SECRET`, `RATE_LIMIT_ENABLED`,
+`APP_PLATFORM_ADMIN_EMAIL`, `APP_PLATFORM_ADMIN_PASSWORD`,
+`DEMO_ADMIN_PASSWORD`, `DEMO_SEED_ENABLED`, `RAZORPAY_KEY_ID` (test mode),
+`RAZORPAY_KEY_SECRET` and `BILLING_SIMULATION_ENABLED` were retained. No fake
+`MAIL_*` values were added; local dev uses the logging mail provider.
+
+### 15.2 Database roles, encryption and stored files
+
+- Both database roles connect on `localhost:5432` / `vrevium_hris`:
+  `vrevium_app` (owner/migration role, superuser and `BYPASSRLS`) with
+  `backend/.env` and `database/.env` `DB_PASSWORD`, and `vrevium_runtime`
+  (`NOSUPERUSER NOBYPASSRLS`) with `backend/.env` and `database/.env`
+  `APP_DB_RUNTIME_PASSWORD`. No role password was changed.
+- Existing encryption data: one wrapped tenant DEK in
+  `vrmhr_emp.emp_tenant_data_keys` and two active MFA credentials
+  (`vrmhr_auth.auth_mfa_credentials.secret_encrypted`). A read probe using the
+  documented dev-only master key default from `application-dev.yml` unwrapped
+  the 32-byte DEK and decrypted both MFA secrets (platform and tenant) without
+  printing plaintext. No employee bank/statutory/family encrypted field currently
+  has a non-null value, so those rows were not part of the read test. The
+  platform MFA secret was also decrypted live during the platform login below.
+- Existing stored files were under the system temp folder
+  `C:\Users\Rajata Swain\AppData\Local\Temp\vrevium-hris-storage` (176 files;
+  the database references two: an employee document of 648 bytes and an
+  employee photo of 1,542,477 bytes). All 176 files were copied to
+  `D:/VREVIUM/HRIS/storage`; every copied file matched the source SHA-256 and
+  size. The original temp files were kept. `APP_STORAGE_ROOT` is now the same
+  absolute path in `backend/.env` and `database/.env`; `storage/` was added to
+  `.gitignore`.
+
+### 15.3 Code and check changes
+
+- `LocalEnvLoader` now ignores blank `.env` values (matching both launchers), so
+  an empty `APP_ENCRYPTION_MASTER_KEY=` line does not override the dev default.
+  This was found during verification: the first launcher start failed with
+  `APP_ENCRYPTION_MASTER_KEY is required` because the empty value became an
+  empty system property. Added `LocalEnvLoaderTest` coverage.
+- `StartupConfigValidator` now validates `APP_ENCRYPTION_MASTER_KEY` when set
+  (base64, exactly 32 bytes), fails when it is blank in `prod`, warns when it is
+  blank in non-prod, warns when `APP_STORAGE_ROOT` is blank in non-prod, and
+  refuses an explicit system-temp storage path in every profile. Error messages
+  name variables only. Tests added in `StartupConfigValidatorTest`.
+- Both launchers (`scripts/vrm-hris-start.sh` and `.ps1`) now check the env
+  files directly for required backend/database entries, `DB_PASSWORD` and
+  `APP_DB_RUNTIME_PASSWORD` matches, `PGPASSWORD = DB_PASSWORD`, matching
+  absolute `APP_STORAGE_ROOT`, and reject active legacy keys in root `.env`.
+  Added the `check-env` action. New `LauncherEnvChecksTest` runs the real bash
+  and PowerShell launchers against temporary env copies (10 cases, including
+  missing keys, mismatches, relative path and root duplicates).
+- `backend/.env.example` storage comment now states the launcher and prod
+  requirement. No template variable was added or removed; `EnvironmentTemplateGuardTest`
+  still passes.
+
+### 15.4 Verification results
+
+| Check | Result |
+| --- | --- |
+| Normal launcher with real files (`scripts/vrm-hris-start.sh --no-menu --action start-all`) | **PASS** on second run after the blank-value loader fix. PostgreSQL healthy; Flyway applied V141 (`Current schema version: 141`); runtime role password valid; backend started and health passed; Vite ready on 5173. |
+| Health endpoints | **PASS** — `/api/v1/health` returned `{"status":"UP","service":"vrevium-hris","disposable":"false"}`; `/actuator/health` returned `UP`. |
+| Platform login | **PASS** — password + MFA challenge with a one-time code from the decrypted existing secret returned 200 and roles `PLATFORM_ADMIN`, `PLATFORM_OWNER`; `/auth/me` confirmed the platform email. This is also a live read of an encrypted field (`secret_encrypted`). |
+| Demo login | **PASS** — `asha.rao@vrevium.org` login returned 200 (`TENANT_ADMIN`, tenant `vrevium-demo`); `/auth/me` returned `vrevium-demo`. Demo admin MFA credential is unconfirmed, so password login succeeded. |
+| Uploaded file open | **PASS** — employee document download returned 200 with 648 bytes and matching database SHA-256; employee photo returned 200 with 1,542,477 bytes; both served from the new persistent storage root. |
+| Billing screen test mode | **PASS** — `/tenant/billing/config` returned `testMode: true`, `gatewayMode: RAZORPAY`, `razorpayConfigured: true`, `webhookConfigured: true`, `simulationEnabled: false`; headless browser on `/dashboard/settings/billing` showed `Test mode: Razorpay Checkout uses test keys. Payments and invoices are marked TEST and are not real.` with 0 page errors. |
+| `database/backup.sh` | **PASS** — owner backup dump created and verified readable; stored-file archive created from `D:/VREVIUM/HRIS/storage` and verified (`tmp/section15-backups/`). |
+| Template/guard/config/launcher tests | **PASS** — 45 tests, 0 failures, 0 errors, 0 skipped: `EnvironmentTemplateGuardTest` 5, `LauncherEnvChecksTest` 10, `LocalEnvLoaderTest` 3, `StartupConfigValidatorTest` 27. Backend `mvn -DskipTests package` passed. |
+| Git env check | **PASS** — `git status` lists no `.env` files; `.env`, `backend/.env`, `database/.env`, `frontend/.env` and `storage/` are ignored; only `.env.example` templates are tracked. |
+
+### 15.5 What the owner must still do
+
+- **Production secrets/values (not added here):** set real
+  `APP_ENCRYPTION_MASTER_KEY` (base64 32-byte key; do not reuse the committed
+  dev-only default and do not reuse it for existing dev data), `MAIL_FROM`,
+  `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, production
+  `APP_STORAGE_ROOT` (persistent path outside temp), `SPRING_PROFILES_ACTIVE=prod`,
+  `CORS_ALLOWED_ORIGINS`, `FRONTEND_BASE_URL`, and production
+  `DB_URL`/`DB_USERNAME`/`DB_PASSWORD`/`APP_DB_RUNTIME_USERNAME`/`APP_DB_RUNTIME_PASSWORD`/`JWT_SECRET`/`APP_PLATFORM_ADMIN_PASSWORD`.
+  The prod profile refuses documented placeholders.
+- **Weak or reused passwords:** `APP_PLATFORM_ADMIN_PASSWORD` and
+  `DEMO_ADMIN_PASSWORD` are currently the same 14-character value (not a
+  documented placeholder, but shared between two accounts). They were kept
+  unchanged. Replace them with separate stronger values before sharing the
+  stack. Changing the admin password in env does not change the seeded admin
+  without one restart using `APP_PLATFORM_ADMIN_FORCE_SYNC=true`; that flag was
+  not enabled and must be used only on your explicit approval.
+- **Still NOT VERIFIED:** production-profile startup with real production
+  secrets; live SMTP delivery (local dev intentionally uses the logging mail
+  provider); real Razorpay dashboard webhook delivery through a public URL
+  (`RAZORPAY_WEBHOOK_SECRET` is now set in the ignored `backend/.env`, and local
+  signed webhook handling was verified in §14, but no public tunnel or dashboard
+  registration was used here); employee bank/statutory/family encrypted field
+  reads (no non-null rows exist in the current database).
