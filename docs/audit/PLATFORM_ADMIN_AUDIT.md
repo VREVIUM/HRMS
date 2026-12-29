@@ -1123,7 +1123,7 @@ Date: 2026-12-28. Branch `feat/frontend-design-overhaul`, from a clean tree at `
 
 1. **Simulation blocker.** `BillingSimulationDisabledIT` first failed before the fix: `/orders/{id}/simulate` returned `200 OK`, expected `403 FORBIDDEN` (`tmp/task1-failing-test.log`). `BillingProperties` now defaults simulation off and has no default simulated secret. Simulation requires `BILLING_SIMULATION_ENABLED=true` and a non-blank `BILLING_SIMULATED_SECRET`; `StartupConfigValidator` refuses simulation under `prod`. `/simulate` and simulated `/verify` return `403 SIMULATION_DISABLED` unless enabled. With no gateway, gateway mode is `NONE` and the screen offers offline bank transfer only. Existing SIMULATED paid orders were reported read-only from the persistent dev database `vrevium-hris-postgres` and nothing was deleted: 1 PAID order (`65b601a7-f12e-4ec9-a764-4cff2ccbe502`, tenant `cb6e1a61-65c1-4768-8dbf-5c7efb382f8a`, `STARTER`/`MONTHLY`, 140229 paise, 2026-12-28 12:18:08 UTC) and 1 SIMULATED captured payment.
 2. **Razorpay test mode.** V141 adds `test_mode` to billing orders, invoices, credit notes and subscriptions, plus TEST document sequences and titles (`TEST Invoice`, `TEST Tax Invoice`) without changing existing CHECK values. `rzp_test_` keys enable Checkout without `billing.settings_confirmed` or CA/supplier details. Orders, payments and documents are marked TEST; test invoices and credit notes use TEST serials and stay out of real invoice sequences, MRR and the GST register. The `prod` profile refuses test keys and simulation; `rzp_live_` and other non-test keys are refused. `BillingTestModeIT` covers checkout/verify activation, TEST marking, refund credit note, MRR/GST exclusion and reconciliation without a webhook; `StartupConfigValidatorTest` covers the startup rules.
-3. **Configuration.** Root `.env.example` and `backend/.env.example` contain `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `BILLING_SIMULATION_ENABLED=false` and the commented simulated-secret placeholder. The start scripts load `backend/.env` into the backend process and fall back to missing billing keys in the root `.env`; key status is logged by name only, never by value. `LocalEnvLoader` loads optional `./.env` and `./backend/.env` at application startup so direct runs work without overriding existing environment variables, and automated tests never read local `.env` files (`LocalEnvLoaderTest`). The tenant billing screen says clearly when gateway keys are missing and hides the pay button for offline-only mode (`TenantBillingPage.test.tsx`).
+3. **Configuration.** Root `.env.example` and `backend/.env.example` contain `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `BILLING_SIMULATION_ENABLED=false` and the commented simulated-secret placeholder. The start scripts load `backend/.env` into the backend process; key status is logged by name only, never by value. `LocalEnvLoader` loads only optional `backend/.env` at application startup so direct runs work without overriding existing environment variables, and automated tests never read local `.env` files (`LocalEnvLoaderTest`). The root `.env` is not read (§16). The tenant billing screen says clearly when gateway keys are missing and hides the pay button for offline-only mode (`TenantBillingPage.test.tsx`).
 4. **Webhook.** `POST /api/v1/billing/webhooks/razorpay` requires no login and verifies HMAC-SHA256 over the raw request body before JSON parsing. The handler processes `order.paid` and `payment.captured` (activate once; duplicate event IDs return `DUPLICATE`; late captures are ignored), `payment.failed` (failure audit only; a stale failure after payment is ignored because PAID is checked first), and records all other events as ignored. Checkout verification (`/orders/{id}/verify`) and reconciliation both activate without a webhook; `BillingTestModeIT` and `BillingIT` cover these paths.
 5. **CSP.** The production API CSP keeps `default-src 'self'`, `frame-ancestors 'none'` and `object-src 'none'` while allowing `checkout.razorpay.com` scripts, the `api.razorpay.com` frame, `api.razorpay.com`/`lumberjack.razorpay.com` connections, `*.razorpay.com` images and Google Fonts (`SecurityHeadersIT`). The Vite production build injects the same meta CSP into `dist/index.html` (dev keeps HMR unrestricted). The tenant billing frontend test opens mocked Razorpay Checkout and verifies the payment to show the TEST invoice.
 6. **Runbook.** `docs/OPERATIONS.md` has a Windows PowerShell cloudflared walkthrough with the quick-tunnel command, webhook URL path `https://<random>.trycloudflare.com/api/v1/billing/webhooks/razorpay`, the three subscribed events, and a warning to stop the tunnel with Ctrl+C and close the window.
@@ -1179,7 +1179,7 @@ plus this report-only commit.
 | Backend template (`backend/.env.example`) | **DONE** | 64 variables in 12 groups. Required entries are active and empty or use a `change-me` placeholder; optional entries are commented with their real default. Every template variable has a consumer; `EnvironmentTemplateGuardTest` fails on drift. |
 | Database and backup template (`database/.env.example`) | **DONE** | 10 variables for Docker Compose, the launcher and backup/restore. It states the match rules against `backend/.env`. |
 | Frontend template (`frontend/.env.example`) | **DONE** | One variable, `VITE_API_BASE_URL`. No non-`VITE_` variable is allowed. |
-| Root template (`.env.example`) | **DONE** | Comments only, no assignments. It points to the three canonical templates and records that the launcher reads root `.env` only as a legacy fallback for the five billing keys. |
+| Root template (`.env.example`) | **DONE** | Comments only, no assignments. It points to the three canonical templates and states that the root `.env` is not read (§16). |
 | Startup fail-fast and prod placeholder refusal | **DONE** | Missing required values fail with variable names only. `prod` refuses placeholders for `JWT_SECRET`, `DB_PASSWORD`, `APP_DB_RUNTIME_PASSWORD`, `APP_PLATFORM_ADMIN_PASSWORD`, `MAIL_PASSWORD` and `APP_ENCRYPTION_MASTER_KEY` (including the committed dev-only local key). Encryption errors name `APP_ENCRYPTION_MASTER_KEY`. |
 | Launcher match checks | **DONE** | `scripts/vrm-hris-start.sh` and `.ps1` fail when `DB_PASSWORD` or `APP_DB_RUNTIME_PASSWORD` differs between `backend/.env` and `database/.env`. |
 | Guard automation | **DONE** | `EnvironmentTemplateGuardTest` runs in `mvn test`. It checks missing and unused variables, duplicate entries, frontend `VITE_` naming, real-looking secret patterns and root-template scope. `StartupConfigValidatorTest` covers missing/short JWT messages, prod placeholder refusal and dev allowance. |
@@ -1314,7 +1314,7 @@ Rules that apply across groups:
 | Variable | Consumer | Rule |
 | --- | --- | --- |
 | `DB_PASSWORD`, `APP_DB_RUNTIME_PASSWORD`, `APP_DB_RUNTIME_USERNAME`, `DB_URL`, `DB_USERNAME`, `JWT_SECRET`, `APP_PLATFORM_ADMIN_EMAIL`, `APP_PLATFORM_ADMIN_PASSWORD`, `DEMO_ADMIN_PASSWORD`, `DEMO_SEED_ENABLED`, `CORS_ALLOWED_ORIGINS`, `SPRING_PROFILES_ACTIVE`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `BILLING_SIMULATION_ENABLED` | `scripts/vrm-hris-start.sh` and `.ps1` | Launchers load `backend/.env`, `database/.env` and `frontend/.env`; they check required values, both password matches, prod placeholder refusal via backend startup, and log billing key status by name only. |
-| Root `.env` fallback: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `BILLING_SIMULATION_ENABLED`, `BILLING_SIMULATED_SECRET` | Launcher legacy fallback; direct backend `LocalEnvLoader` loads root `.env` before `backend/.env` | Root `.env` is legacy. Do not put application settings there; `backend/.env` wins on direct runs. The root template has no assignments. |
+| Root `.env` (removed in §16) | None; never read | Not a configuration source. Do not create a root `.env`; use `backend/.env`, `database/.env`, `frontend/.env` or the process environment. The root template has no assignments. |
 | `SPRING_PROFILES_ACTIVE`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `APP_DB_RUNTIME_USERNAME`, `APP_DB_RUNTIME_PASSWORD`, `JWT_SECRET`, `APP_PLATFORM_ADMIN_EMAIL`, `APP_PLATFORM_ADMIN_PASSWORD`, `APP_STORAGE_ROOT`, `EMAIL_VERIFICATION_REQUIRED`, `DEMO_SEED_ENABLED`, `DEMO_ADMIN_PASSWORD`, `RATE_LIMIT_ENABLED`, `CI` | `.github/workflows/ci.yml` and `e2e.yml` | CI uses `dev` profile and `ci-only...` placeholders only; CI placeholders are refused by the new prod check. |
 | `OPENAPI_BASE_REF`, `OPENAPI_PUSH_BEFORE`, `GIT_CONFIG_GLOBAL`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | CI and `scripts/check-openapi-contract.sh` | CI/helper metadata only; not application runtime settings. `scripts/check-openapi-contract.sh` also uses dev defaults for `SPRING_PROFILES_ACTIVE`, `JWT_SECRET` and `APP_PLATFORM_ADMIN_PASSWORD` when not set. |
 
@@ -1325,7 +1325,7 @@ name; no values are recorded.
 
 | File | Variables present | Missing or should change |
 | --- | --- | --- |
-| Root `.env` | `DB_PASSWORD`, `DB_USERNAME`, `DB_URL`, `VITE_API_BASE_URL` | Legacy duplicates. Remove or stop using the root file for these settings; they belong in `backend/.env`, `database/.env` and `frontend/.env`. Root `.env` is read only as the legacy fallback for the five billing keys. |
+| Root `.env` (removed in §16) | Legacy duplicates (before cleanup): `DB_PASSWORD`, `DB_USERNAME`, `DB_URL`, `VITE_API_BASE_URL` | Removed. Root `.env` is not read; these settings belong in `backend/.env`, `database/.env` and `frontend/.env` or the process environment. |
 | `backend/.env` | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `APP_DB_RUNTIME_USERNAME`, `APP_DB_RUNTIME_PASSWORD`, `CORS_ALLOWED_ORIGINS`, `SPRING_PROFILES_ACTIVE`, `JWT_SECRET`, `RATE_LIMIT_ENABLED`, `APP_PLATFORM_ADMIN_PASSWORD`, `APP_PLATFORM_ADMIN_EMAIL`, `DEMO_ADMIN_PASSWORD`, `DEMO_SEED_ENABLED`, `RAZORPAY_KEY_ID` (test key confirmed), `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` (empty), `BILLING_SIMULATION_ENABLED` | For production, add real `APP_ENCRYPTION_MASTER_KEY`, `APP_STORAGE_ROOT`, `MAIL_FROM`, `MAIL_HOST`, `MAIL_USERNAME` and `MAIL_PASSWORD`. Set `RAZORPAY_WEBHOOK_SECRET` before real webhook delivery. The six required startup variables are present; dev defaults cover encryption, storage and logging mail. Optional retention, scheduler, management and TLS variables are not set; defaults apply. |
 | `database/.env` | `DB_PASSWORD` | Add `APP_DB_RUNTIME_PASSWORD` (must match `backend/.env`), `PGPASSWORD` (must equal `DB_PASSWORD`) and `APP_STORAGE_ROOT` (must match `backend/.env`) for backup/restore. `DB_PASSWORD` must match `backend/.env`; the launcher checks both password pairs. Optional `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `BACKUP_DIR` and `RESTORE_STORAGE_DIR` use defaults. |
 | `frontend/.env` | `VITE_API_BASE_URL` | No missing or changed variable. Keep secrets out of this file. |
@@ -1416,7 +1416,7 @@ verification passed.
 
 | File | Variable names changed | Why |
 | --- | --- | --- |
-| Root `.env` | Removed legacy `DB_PASSWORD`, `DB_USERNAME`, `DB_URL`, `VITE_API_BASE_URL`; replaced the file with pointer-only comments (same as `.env.example`) | `DB_PASSWORD` in root did not equal `backend/.env`; `DB_URL` lacked `stringtype=unspecified&TimeZone=Asia%2FKolkata`; `DB_USERNAME` and `VITE_API_BASE_URL` already matched their proper files. The legacy duplicates were stale and misleading. No needed value was lost. |
+| Root `.env` | Removed legacy `DB_PASSWORD`, `DB_USERNAME`, `DB_URL`, `VITE_API_BASE_URL`; replaced the file with pointer-only comments (same as `.env.example`); deleted in §16 after confirming it had no `KEY=value` lines | `DB_PASSWORD` in root did not equal `backend/.env`; `DB_URL` lacked `stringtype=unspecified&TimeZone=Asia%2FKolkata`; `DB_USERNAME` and `VITE_API_BASE_URL` already matched their proper files. The legacy duplicates were stale and misleading. No needed value was lost. |
 | `backend/.env` | Added `APP_ENCRYPTION_MASTER_KEY` (empty in dev), `APP_STORAGE_ROOT` (absolute persistent path), `RAZORPAY_WEBHOOK_SECRET` (generated strong random value, not printed) | `APP_ENCRYPTION_MASTER_KEY` was absent. Existing encrypted rows decrypt with the documented dev-only default key in `application-dev.yml`; that was proven before changing anything, so no new key was invented and the variable is left empty in dev so the dev default applies. `APP_STORAGE_ROOT` was absent, which caused uploads to land in the system temp folder. `RAZORPAY_WEBHOOK_SECRET` was empty; a strong 43-character URL-safe value was written directly to the ignored file. |
 | `database/.env` | Added `APP_DB_RUNTIME_PASSWORD`, `PGPASSWORD`, `APP_STORAGE_ROOT`; kept `DB_PASSWORD` | `APP_DB_RUNTIME_PASSWORD` matches `backend/.env` and was verified by logging in as `vrevium_runtime`. `PGPASSWORD` matches `DB_PASSWORD` and was verified by `database/backup.sh`. `APP_STORAGE_ROOT` matches `backend/.env`. No `ALTER ROLE` was needed. |
 | `frontend/.env` | Unchanged | `VITE_API_BASE_URL` matches the frontend template and the value used by the running frontend. The single line without a trailing newline parses correctly in Vite. |
@@ -1468,10 +1468,11 @@ Kept working values: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`,
 - Both launchers (`scripts/vrm-hris-start.sh` and `.ps1`) now check the env
   files directly for required backend/database entries, `DB_PASSWORD` and
   `APP_DB_RUNTIME_PASSWORD` matches, `PGPASSWORD = DB_PASSWORD`, matching
-  absolute `APP_STORAGE_ROOT`, and reject active legacy keys in root `.env`.
-  Added the `check-env` action. New `LauncherEnvChecksTest` runs the real bash
-  and PowerShell launchers against temporary env copies (10 cases, including
-  missing keys, mismatches, relative path and root duplicates).
+  absolute `APP_STORAGE_ROOT`. Added the `check-env` action. Root `.env`
+  legacy rejection was later superseded by §16, which ignores and deletes root
+  `.env`. New `LauncherEnvChecksTest` runs the real bash and PowerShell
+  launchers against temporary env copies (10 cases, including missing keys,
+  mismatches, relative path and ignored root `.env`).
 - `backend/.env.example` storage comment now states the launcher and prod
   requirement. No template variable was added or removed; `EnvironmentTemplateGuardTest`
   still passes.
@@ -1514,3 +1515,59 @@ Kept working values: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`,
   signed webhook handling was verified in §14, but no public tunnel or dashboard
   registration was used here); employee bank/statutory/family encrypted field
   reads (no non-null rows exist in the current database).
+
+## 16. Root .env reading removed
+
+Date: 2026-12-29. Branch: `feat/frontend-design-overhaul`.
+
+### 16.1 Changes
+
+- **Root `.env`:** deleted after confirming it had no `KEY=value` lines
+  (comments only; 0 assignments). Root `.env.example` now states that root
+  `.env` is not read and must not be created; it contains no assignments.
+- **`LocalEnvLoader`:** reads only `backend/.env`. It resolves `backend/.env`
+  from the repository root, or `backend/.env` when the backend starts with
+  `backend/` as the working directory and that directory has `pom.xml`. The
+  root `.env` is never read. Process environment variables and existing system
+  properties still take precedence; blank values are still ignored.
+- **Launchers (`scripts/vrm-hris-start.sh`, `.ps1`):** removed `ROOT_ENV`, the
+  root billing-key fallback, and root legacy-key rejection. They load only
+  `backend/.env`, `database/.env` and `frontend/.env`; any root `.env` is
+  ignored. Backend settings now come only from `backend/.env` or the process
+  environment.
+- **Docker Compose and database scripts:** checked with no changes needed.
+  `database/docker-compose.yml` uses `${DB_PASSWORD}` from the process
+  environment or `database/.env` in its project directory; it has no
+  `env_file` or root `.env` path. `database/backup.sh` and `restore.sh` read
+  `PG*` and `APP_STORAGE_ROOT` from the process environment and do not read
+  `database/.env` or root `.env`. `database/README.md` now records this.
+- **Tests:**
+  - `LocalEnvLoaderTest` (5 tests) proves that a conflicting root `.env` is
+    ignored, that a root-only `.env` yields no values, and that `backend/.env`
+    loads from both the repository root and the `backend/` working directory.
+  - `LauncherEnvChecksTest` (10 tests) proves both real launchers pass with a
+    conflicting root `.env` present and do not print its values.
+  - `EnvironmentTemplateGuardTest` (5 tests) now fails if root `.env.example`
+    defines any assignment.
+- **Docs updated:** `.env.example`, `docs/DEPLOYMENT.md`, `docs/OPERATIONS.md`,
+  `RELEASE_CHECKLIST.md`, `scripts/README.md`, `database/README.md` and earlier
+  root `.env` statements in this audit file.
+
+### 16.2 Verification
+
+| Check | Result |
+| --- | --- |
+| Guard, loader and launcher tests | **PASS** — 20 tests, 0 failures, 0 errors, 0 skipped: `EnvironmentTemplateGuardTest` 5, `LauncherEnvChecksTest` 10, `LocalEnvLoaderTest` 5. |
+| Backend package | **PASS** — `mvn -B -ntp -DskipTests clean package` finished `BUILD SUCCESS` after stopping the locked JAR. |
+| Real-env launcher check | **PASS** — `check-env` passed in bash and PowerShell with root `.env` absent. |
+| Normal launcher start | **PASS** — `vrm-hris-start.sh --no-menu --action start-all` reached `STACK READY`: database healthy, Flyway at 141 (0 new migrations), backend health passed, Vite ready on 5173. |
+| Live health | **PASS** — `GET http://localhost:8080/api/v1/health` returned `{"status":"UP","service":"vrevium-hris","disposable":"false"}`. |
+| Root `.env` deletion | **PASS** — root `.env` is absent; no `.env` file appears in `git status`. |
+
+### 16.3 Notes
+
+- The first package attempt failed with `spring-boot:repackage` unable to rename
+  the JAR because the running backend locked it on Windows. The backend and
+  frontend were stopped through the launcher, a leftover Vite listener on 5173
+  (PID 15796) was stopped, and `mvn clean package` then passed. No database data
+  or volumes were changed.

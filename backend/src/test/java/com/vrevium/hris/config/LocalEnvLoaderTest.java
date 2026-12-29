@@ -13,19 +13,44 @@ import static org.assertj.core.api.Assertions.assertThat;
 class LocalEnvLoaderTest {
 
     @Test
-    void readsRootAndBackendEnvWithBackendTakingPrecedence(@TempDir Path root) throws IOException {
+    void readsOnlyBackendEnvAndIgnoresRootEnv(@TempDir Path root) throws IOException {
         Files.writeString(root.resolve(".env"),
-                "RAZORPAY_KEY_ID=rzp_test_root\nRAZORPAY_WEBHOOK_SECRET=root_webhook\n");
+                "RAZORPAY_KEY_ID=rzp_test_root\n"
+                        + "RAZORPAY_WEBHOOK_SECRET=root_webhook\n"
+                        + "DB_PASSWORD=root_password\n");
         Files.createDirectories(root.resolve("backend"));
         Files.writeString(root.resolve("backend").resolve(".env"),
-                "RAZORPAY_KEY_ID=rzp_test_backend\nRAZORPAY_KEY_SECRET=backend_secret\n");
+                "RAZORPAY_KEY_ID=rzp_test_backend\n"
+                        + "RAZORPAY_KEY_SECRET=backend_secret\n");
 
         Map<String, String> values = LocalEnvLoader.read(root);
 
         assertThat(values)
                 .containsEntry("RAZORPAY_KEY_ID", "rzp_test_backend")
                 .containsEntry("RAZORPAY_KEY_SECRET", "backend_secret")
-                .containsEntry("RAZORPAY_WEBHOOK_SECRET", "root_webhook");
+                .doesNotContainKeys("RAZORPAY_WEBHOOK_SECRET", "DB_PASSWORD");
+    }
+
+    @Test
+    void readsBackendEnvWhenStartedFromBackendDirectory(@TempDir Path root) throws IOException {
+        Path backend = root.resolve("backend");
+        Files.createDirectories(backend);
+        Files.writeString(root.resolve(".env"), "DB_PASSWORD=root_password\n");
+        Files.writeString(backend.resolve("pom.xml"), "<project/>\n");
+        Files.writeString(backend.resolve(".env"), "DB_PASSWORD=backend_password\n");
+
+        Map<String, String> values = LocalEnvLoader.read(backend);
+
+        assertThat(values)
+                .containsEntry("DB_PASSWORD", "backend_password")
+                .hasSize(1);
+    }
+
+    @Test
+    void rootEnvOnlyIsIgnored(@TempDir Path root) throws IOException {
+        Files.writeString(root.resolve(".env"), "DB_PASSWORD=root_password\n");
+
+        assertThat(LocalEnvLoader.read(root)).isEmpty();
     }
 
     @Test

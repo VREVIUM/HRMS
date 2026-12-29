@@ -19,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Runs the real launcher environment checks against temporary env files.
  * It catches gaps that previously allowed incomplete env files: missing
  * database/.env entries, missing app storage roots, mismatched backup
- * passwords and legacy root .env duplicates.
+ * passwords and ignored root .env files.
  */
 class LauncherEnvChecksTest {
 
@@ -107,18 +107,18 @@ class LauncherEnvChecksTest {
     }
 
     @Test
-    void bashRejectsLegacyRootDuplicates(@TempDir Path temp) throws Exception {
+    void bashIgnoresRootEnv(@TempDir Path temp) throws Exception {
         assumeBash();
         Files.createDirectories(temp.resolve("storage"));
         Map<String, String> files = validEnvFiles(temp, STORAGE_SUFFIX);
-        files.put(".env", "# legacy\nDB_PASSWORD=legacy-password\n");
+        files.put(".env", "# ignored\nDB_PASSWORD=root-only-password\nRAZORPAY_WEBHOOK_SECRET=root-only-webhook\n");
         Path repo = createRepo(temp, files);
         ProcessResult result = runBash(repo);
-        assertThat(result.exitCode()).isEqualTo(3);
+        assertThat(result.exitCode()).as(result.output()).isZero();
         assertThat(result.output())
-                .contains("Root .env contains legacy settings")
-                .contains("DB_PASSWORD")
-                .doesNotContain("legacy-password");
+                .contains("Environment configuration passed all launcher checks.")
+                .doesNotContain("root-only-password")
+                .doesNotContain("root-only-webhook");
     }
 
     @Test
@@ -158,18 +158,18 @@ class LauncherEnvChecksTest {
     }
 
     @Test
-    void powershellRejectsLegacyRootDuplicates(@TempDir Path temp) throws Exception {
+    void powershellIgnoresRootEnv(@TempDir Path temp) throws Exception {
         String shell = assumePowerShell();
         Files.createDirectories(temp.resolve("storage"));
         Map<String, String> files = validEnvFiles(temp, STORAGE_SUFFIX);
-        files.put(".env", "# legacy\nDB_PASSWORD=legacy-password\n");
+        files.put(".env", "# ignored\nDB_PASSWORD=root-only-password\nRAZORPAY_WEBHOOK_SECRET=root-only-webhook\n");
         Path repo = createRepo(temp, files);
         ProcessResult result = runPowerShell(shell, repo);
-        assertThat(result.exitCode()).isEqualTo(3);
+        assertThat(result.exitCode()).as(result.output()).isZero();
         assertThat(result.output())
-                .contains("Root .env contains legacy settings")
-                .contains("DB_PASSWORD")
-                .doesNotContain("legacy-password");
+                .contains("Environment configuration passed all launcher checks.")
+                .doesNotContain("root-only-password")
+                .doesNotContain("root-only-webhook");
     }
 
     private static Map<String, String> validEnvFiles(Path temp, String storageSuffix) {
@@ -192,7 +192,6 @@ class LauncherEnvChecksTest {
                 "PGPASSWORD=" + DB_PASSWORD,
                 "APP_STORAGE_ROOT=" + storage));
         files.put("frontend/.env", "VITE_API_BASE_URL=http://localhost:8080/api/v1");
-        files.put(".env", "# Pointer-only legacy root file.\n");
         return files;
     }
 

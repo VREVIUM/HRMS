@@ -136,7 +136,6 @@ $BE_ENV = Join-Path $BackendDir '.env'
 $BE_ENV_EXAMPLE = Join-Path $BackendDir '.env.example'
 $FE_ENV = Join-Path $FrontendDir '.env'
 $FE_ENV_EXAMPLE = Join-Path $FrontendDir '.env.example'
-$ROOT_ENV = Join-Path $RepoRoot '.env'
 
 $PID_DIR = Join-Path $RepoRoot 'tmp\pids'
 $LOG_DIR = Join-Path $RepoRoot 'tmp\logs'
@@ -158,7 +157,6 @@ $script:PgPasswordMismatch = $false
 $script:StorageRootMismatch = $false
 $script:BackendEnvMissing = @()
 $script:DatabaseEnvMissing = @()
-$script:RootLegacyKeys = @()
 
 function Get-PidFile { param([string]$Name) Join-Path $PID_DIR "$Name.pid" }
 function Get-LogFile { param([string]$Name) Join-Path $LOG_DIR "$Name.log" }
@@ -444,24 +442,6 @@ function Load-EnvFiles {
             [Environment]::SetEnvironmentVariable($key, $map[$key], 'Process')
         }
     }
-
-    # The legacy root .env is optional. Fill only missing billing keys from it
-    # so backend/.env always has priority; values are never logged. Any other
-    # active setting is a legacy duplicate and is reported by name.
-    $script:RootLegacyKeys = @()
-    if (Test-Path -LiteralPath $ROOT_ENV) {
-        $rootEnv = Read-EnvFile $ROOT_ENV
-        $allowedRootKeys = @('RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET', 'BILLING_SIMULATION_ENABLED', 'BILLING_SIMULATED_SECRET')
-        foreach ($key in $rootEnv.Keys) {
-            if ($allowedRootKeys -notcontains $key) { $script:RootLegacyKeys += $key }
-        }
-        foreach ($key in $allowedRootKeys) {
-            if (-not $rootEnv.ContainsKey($key)) { continue }
-            if ([string]::IsNullOrWhiteSpace((Get-ProcessEnv $key))) {
-                [Environment]::SetEnvironmentVariable($key, $rootEnv[$key], 'Process')
-            }
-        }
-    }
 }
 
 function Show-BillingKeyStatus {
@@ -518,9 +498,6 @@ function Assert-BackendEnv {
     }
     if ($script:DatabaseEnvMissing.Count -gt 0) {
         Fail-Action "database/.env is missing required environment variables: $($script:DatabaseEnvMissing -join ', '). Add them to database/.env." 3
-    }
-    if ($script:RootLegacyKeys.Count -gt 0) {
-        Fail-Action "Root .env contains legacy settings: $($script:RootLegacyKeys -join ', '). Move them to backend/.env, database/.env or frontend/.env and remove them from root .env." 3
     }
 
     $jwt = Get-ProcessEnv 'JWT_SECRET'

@@ -70,7 +70,6 @@ BE_ENV="$BACKEND_DIR/.env"
 BE_ENV_EXAMPLE="$BACKEND_DIR/.env.example"
 FE_ENV="$FRONTEND_DIR/.env"
 FE_ENV_EXAMPLE="$FRONTEND_DIR/.env.example"
-ROOT_ENV="$REPO_ROOT/.env"
 
 PID_DIR="$REPO_ROOT/tmp/pids"
 LOG_DIR="$REPO_ROOT/tmp/logs"
@@ -87,7 +86,6 @@ PGPASSWORD_MISMATCH=0
 STORAGE_ROOT_MISMATCH=0
 MISSING_BACKEND_KEYS=()
 MISSING_DATABASE_KEYS=()
-ROOT_LEGACY_KEYS=()
 OPT_BACKUP_FILE=""
 BACKEND_JAR=""
 RESTORE_FILE=""
@@ -320,38 +318,6 @@ load_env_files() {
     fi
 
     read_env_file "$FE_ENV"
-    # The legacy root .env is optional. Fill only missing billing keys from it
-    # so backend/.env always has priority; values are never logged. Any other
-    # active setting is a legacy duplicate and is reported by name.
-    ROOT_LEGACY_KEYS=()
-    if [[ -f "$ROOT_ENV" ]]; then
-        local line key value
-        while IFS= read -r line || [[ -n "$line" ]]; do
-            line="${line%$'\r'}"
-            line="${line#"${line%%[![:space:]]*}"}"
-            [[ -z "$line" || "$line" == \#* ]] && continue
-            [[ "$line" =~ ^(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=(.*)$ ]] || continue
-            key="${BASH_REMATCH[2]}"
-            case "$key" in
-                RAZORPAY_KEY_ID|RAZORPAY_KEY_SECRET|RAZORPAY_WEBHOOK_SECRET|BILLING_SIMULATION_ENABLED|BILLING_SIMULATED_SECRET) ;;
-                *) ROOT_LEGACY_KEYS+=("$key"); continue ;;
-            esac
-            value="${BASH_REMATCH[3]}"
-            value="${value#"${value%%[![:space:]]*}"}"
-            value="${value%"${value##*[![:space:]]}"}"
-            if [[ "$value" == \"*\" && ${#value} -ge 2 ]]; then
-                value="${value:1:${#value}-2}"
-            elif [[ "$value" == \'*\' && ${#value} -ge 2 ]]; then
-                value="${value:1:${#value}-2}"
-            else
-                value="${value%%[[:space:]]#*}"
-                value="${value%"${value##*[![:space:]]}"}"
-            fi
-            if [[ -n "$value" && -z "${!key:-}" ]]; then
-                export "$key=$value"
-            fi
-        done < "$ROOT_ENV"
-    fi
 }
 
 log_billing_key_status() {
@@ -391,9 +357,6 @@ assert_backend_env() {
     fi
     if [[ ${#MISSING_DATABASE_KEYS[@]} -gt 0 ]]; then
         fail "database/.env is missing required environment variables: ${MISSING_DATABASE_KEYS[*]}. Add them to database/.env." 3
-    fi
-    if [[ ${#ROOT_LEGACY_KEYS[@]} -gt 0 ]]; then
-        fail "Root .env contains legacy settings: ${ROOT_LEGACY_KEYS[*]}. Move them to backend/.env, database/.env or frontend/.env and remove them from root .env." 3
     fi
 
     local jwt_len

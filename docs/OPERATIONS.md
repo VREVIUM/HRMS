@@ -863,7 +863,8 @@ statutory timelines.
   (  `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) and the
   backend running at `http://localhost:8080` (adjust the port if different).
   The templates are `backend/.env.example`, `database/.env.example` and
-  `frontend/.env.example`; do not duplicate secrets in the legacy root `.env`.
+  `frontend/.env.example`. The root `.env` is not read; put settings only in
+  these files (or the process environment), and do not create a root `.env`.
   1. Install `cloudflared` and open a new PowerShell window.
   2. Start a quick tunnel to the local backend:
      ```powershell

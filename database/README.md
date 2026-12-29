@@ -21,7 +21,10 @@ cp .env.example .env
 # Edit .env with your DB_PASSWORD
 ```
 
-The Compose file reads `DB_PASSWORD` from `database/.env`. The file is ignored by Git.
+The Compose file reads `DB_PASSWORD` from `database/.env` or the process
+environment. The file is ignored by Git. `backup.sh` and `restore.sh` read
+their `PG*` and `APP_STORAGE_ROOT` values from the process environment. None of
+these files read the repository root `.env`.
 
 ### Starting the Database
 

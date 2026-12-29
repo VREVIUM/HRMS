@@ -33,9 +33,10 @@ and [OPERATIONS.md](docs/OPERATIONS.md).
 
 The canonical templates are `backend/.env.example`, `database/.env.example`
 and `frontend/.env.example`. The root `.env.example` only points to them; the
-legacy root `.env` is only a fallback for five billing keys. Never commit a
-real `.env` file or CSV key file. Missing or invalid required values fail
-startup with a message naming the variable, never its value.
+root `.env` is not read and should not exist. Backend settings come only from
+`backend/.env` or the process environment. Never commit a real `.env` file or
+CSV key file. Missing or invalid required values fail startup with a message
+naming the variable, never its value.
 
 Required at startup (startup fails fast when one is missing):
 

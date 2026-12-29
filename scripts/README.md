@@ -80,6 +80,11 @@ cp .env.example .env
 
 `DB_PASSWORD` in `backend/.env` must match `DB_PASSWORD` in `database/.env`.
 
+The launcher and backend do not read a root `.env`. Backend settings come only
+from `backend/.env` or the process environment. Docker Compose uses
+`database/.env` (or the process environment), and the frontend uses
+`frontend/.env`.
+
 ### 3. Frontend Configuration (optional)
 ```bash
 cd frontend

@@ -76,18 +76,12 @@ class EnvironmentTemplateGuardTest {
     }
 
     @Test
-    void rootTemplateOnlyMentionsTheLegacyBillingFallbackKeys() throws IOException {
+    void rootTemplateHasNoAssignments() throws IOException {
         Path root = repoRoot();
         Set<String> template = templateVariables(root.resolve(".env.example"));
-        Set<String> allowed = Set.of(
-                "RAZORPAY_KEY_ID",
-                "RAZORPAY_KEY_SECRET",
-                "RAZORPAY_WEBHOOK_SECRET",
-                "BILLING_SIMULATION_ENABLED",
-                "BILLING_SIMULATED_SECRET");
         assertThat(template)
-                .as("root .env.example must not duplicate non-billing settings")
-                .isSubsetOf(allowed);
+                .as("root .env.example must not define settings; root .env is not read")
+                .isEmpty();
     }
 
     @Test

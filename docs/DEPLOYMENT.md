@@ -43,8 +43,10 @@ The canonical environment templates are:
 - `frontend/.env.example` - browser build variables only (`VITE_*`, no secrets).
   Set `VITE_API_BASE_URL` to the deployed API base URL before building.
 - Root `.env.example` is only a pointer to these templates. The root `.env`
-  file is legacy and optional: the launcher reads it only as a fallback for
-  five billing keys. Do not duplicate other settings there.
+  file is not read by the launcher or the backend and should not exist.
+  Backend settings come only from `backend/.env` or the process environment.
+  Docker Compose uses `database/.env` or the process environment; the backup
+  and restore scripts use the process environment.
 
 Copy the templates to untracked `.env` files, or supply the backend values in
 an orchestrator/secret manager. Do not commit any real `.env` file, CSV key
@@ -207,13 +209,12 @@ Before the first production start:
   `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`
   (optional `RAZORPAY_API_BASE`, default `https://api.razorpay.com/v1`).
   Never commit or log them. Placeholders are in `backend/.env.example`. The
-  launcher loads `backend/.env` into the backend process and falls back to
-  missing billing keys in the legacy root `.env`; the root `.env.example`
-  contains only a pointer to the canonical templates. Direct runs (`java -jar`,
-  IDE, `mvn spring-boot:run`) load the same optional `./.env` and
-  `./backend/.env` files at startup; `backend/.env` wins, existing environment
-  variables and system properties always win, and automated tests do not read
-  local `.env` files.
+  launcher loads `backend/.env` into the backend process; the root `.env` is
+  not read, and the root `.env.example` only points to the canonical templates.
+  Direct runs (`java -jar`, IDE, `mvn spring-boot:run`) load the optional
+  `backend/.env` at startup from the repository root or the `backend/` working
+  directory; existing environment variables and system properties always win,
+  and automated tests do not read local `.env` files.
 - Simulated payments are disabled by default (`BILLING_SIMULATION_ENABLED=false`).
   Set `BILLING_SIMULATION_ENABLED=true` only in local/test environments and
   supply an explicit `BILLING_SIMULATED_SECRET` (there is no default secret).

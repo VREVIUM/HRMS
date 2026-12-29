@@ -11,10 +11,11 @@ import java.util.Map;
 import java.util.Properties;
 
 /**
- * Loads untracked local .env files into system properties for direct runs
+ * Loads the untracked backend/.env file into system properties for direct runs
  * (IDE, mvn spring-boot:run, java -jar). Process environment variables and
- * existing system properties always take precedence. Automated tests do not
- * call the application main method, so they never read a developer's .env.
+ * existing system properties always take precedence. The root .env is never
+ * read. Automated tests do not call the application main method, so they never
+ * read a developer's .env.
  */
 public final class LocalEnvLoader {
 
@@ -30,12 +31,9 @@ public final class LocalEnvLoader {
         }
     }
 
-    static Map<String, String> read(Path root) {
+    static Map<String, String> read(Path workingDir) {
         Properties properties = new Properties();
-        loadFile(root.resolve(".env"), properties);
-        // When started from the repository root, backend/.env wins over the
-        // root .env, matching the launcher order.
-        loadFile(root.resolve("backend").resolve(".env"), properties);
+        loadFile(resolveBackendEnv(workingDir), properties);
         Map<String, String> values = new LinkedHashMap<>();
         for (String name : properties.stringPropertyNames()) {
             String value = properties.getProperty(name);
@@ -47,6 +45,22 @@ public final class LocalEnvLoader {
             }
         }
         return values;
+    }
+
+    private static Path resolveBackendEnv(Path workingDir) {
+        Path dir = workingDir.toAbsolutePath().normalize();
+        Path fromRepoRoot = dir.resolve("backend").resolve(".env");
+        if (Files.isRegularFile(fromRepoRoot)) {
+            return fromRepoRoot;
+        }
+        // Launchers and IDEs can start the backend with backend/ as the
+        // working directory; that directory's .env is backend/.env.
+        if (dir.getFileName() != null
+                && "backend".equals(dir.getFileName().toString())
+                && Files.isRegularFile(dir.resolve("pom.xml"))) {
+            return dir.resolve(".env");
+        }
+        return fromRepoRoot;
     }
 
     private static void loadFile(Path path, Properties target) {
