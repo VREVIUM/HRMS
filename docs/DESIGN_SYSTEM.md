@@ -267,19 +267,19 @@ font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont,
   'Segoe UI', sans-serif;
 ```
 
-Typography standards:
+Typography standards (compact density, 100% browser zoom):
 
-| Element         | Size | Weight | Usage                 |
-| --------------- | ---: | -----: | --------------------- |
-| Page Heading    | 24px |    600 | Main page title       |
-| Section Heading | 18px |    600 | Page sections         |
-| Card Heading    | 16px |    600 | Card titles           |
-| Body Text       | 14px |    400 | General content       |
-| Supporting Text | 13px |    400 | Descriptions          |
-| Table Header    | 12px |    600 | Column headings       |
-| Metadata        | 12px |    400 | Secondary information |
-| Button Text     | 14px |    500 | Actions               |
-| Form Label      | 14px |    500 | Input labels          |
+| Element         | Size   | Weight | Usage                 |
+| --------------- | -----: | -----: | --------------------- |
+| Page Heading    | 19px   |    600 | Main page title       |
+| Section Heading | 15px   |    600 | Page sections         |
+| Card Heading    | 13px   |    600 | Card titles           |
+| Body Text       | 13px   |    400 | General content       |
+| Supporting Text | 12px   |    400 | Descriptions          |
+| Table Header    | 11px   |    600 | Column headings       |
+| Metadata        | 11px   |    400 | Secondary information |
+| Button Text     | 12px   |    500 | Actions               |
+| Form Label      | 12px   |    500 | Input labels          |
 
 Typography rules:
 
@@ -289,29 +289,55 @@ Typography rules:
 4. Use muted colors for secondary information.
 5. Maintain comfortable line heights.
 6. Use tabular numbers for financial or numerical summaries where appropriate.
+7. Never shrink meaningful text below 10px; the shared scale stops at 11px (`text-xs`).
+
+The Tailwind font-size scale in `frontend/tailwind.config.js` is the single
+source for these sizes (`text-xs` 11px, `text-sm` 12px, `text-base` 13px,
+`text-lg` 14px, `text-xl` 15px, `text-2xl` 19px, `text-3xl` 22px,
+`text-4xl` 28px). Global base headings in `src/styles/typography.css` match.
 
 ## 3.6 Spacing System
 
-Use a consistent 4px-based spacing system.
+Use a consistent compact spacing system. One Tailwind spacing unit is 3.2px
+(0.8x the Tailwind default), so every spacing utility renders at compact
+density without page-level overrides or a CSS `zoom`/`transform: scale` hack.
 
 | Token        | Value |
 | ------------ | ----: |
-| `space-1`  |   4px |
-| `space-2`  |   8px |
-| `space-3`  |  12px |
-| `space-4`  |  16px |
-| `space-5`  |  20px |
-| `space-6`  |  24px |
-| `space-8`  |  32px |
-| `space-10` |  40px |
-| `space-12` |  48px |
-| `space-16` |  64px |
+| `space-1`  |  3.2px |
+| `space-2`  |  6.4px |
+| `space-3`  |  9.6px |
+| `space-4`  | 12.8px |
+| `space-5`  |   16px |
+| `space-6`  | 19.2px |
+| `space-8`  | 25.6px |
+| `space-10` |   32px |
+| `space-12` | 38.4px |
+| `space-16` | 51.2px |
 
 Standard page spacing:
 
-- Desktop: 24px.
-- Tablet: 20px.
-- Mobile: 16px.
+- Desktop: 16px (`sm:p-5`).
+- Tablet: 14px.
+- Mobile: 12px (`p-4`).
+
+### Compact Density Contract
+
+The application is tuned so that 100% browser zoom has the density of the
+original interface at 80% zoom. All values live in the Tailwind theme and CSS
+tokens; do not use `zoom` or `transform: scale` on `body`/`#root`.
+
+- Page padding: 16px desktop, 14px tablet, 12px mobile.
+- Card padding: 12-14px (`p-4` = 12.8px); card gaps 9.6-12.8px.
+- Form rhythm: field gaps ~10-12px; label to input ~5px (`mb-1`).
+- Controls: buttons and inputs about 32px tall; table rows about 36-40px.
+- Sidebar expanded 208px, collapsed 64px; nav item height about 34-38px.
+- Header top row 52px plus the compact breadcrumb row.
+- Main content max-width 1800px (`--content-max-width`), which matches the
+  former 1440px layout at 80% zoom.
+- Dashboard right rail 272px on wide screens; KPI grids stay 5-column at `lg`.
+- KPI/stat values 20-22px bold; icon bubbles about 29px; chart minimum
+  heights 180-220px; Drawers/Modals use compact 12-16px padding.
 
 Avoid arbitrary spacing unless a genuine layout requirement exists.
 
@@ -367,8 +393,8 @@ The sidebar is the primary navigation component.
 | Property          | Standard             |
 | ----------------- | -------------------- |
 | Background        | `#0B132B`          |
-| Expanded Width    | 256px                |
-| Collapsed Width   | 80px                 |
+| Expanded Width    | 208px                |
+| Collapsed Width   | 64px                 |
 | Text              | Slate 300            |
 | Active Text       | White                |
 | Active Background | White / 10%          |
@@ -434,7 +460,7 @@ Do not expose platform-level functionality to tenant users.
 
 ## 4.3 Header
 
-Standard header height: 64px.
+Standard header height: 52px (plus the compact breadcrumb row).
 
 Visual standards:
 
@@ -472,7 +498,7 @@ Recommended implementation:
 
 ```tsx
 <main className="min-h-screen bg-surface-bg">
-  <div className="mx-auto w-full max-w-[1440px] p-6">
+  <div className="mx-auto w-full max-w-[1800px] p-4 sm:p-5">
     {/* Page Content */}
   </div>
 </main>
@@ -480,8 +506,8 @@ Recommended implementation:
 
 Rules:
 
-- Maintain consistent page padding.
-- Use a maximum content width of approximately 1440px.
+- Maintain consistent page padding (16px desktop, 14px tablet, 12px mobile).
+- Use a maximum content width of 1800px (1440px at the former 80% zoom).
 - Avoid unnecessarily narrow layouts.
 - Allow wide tables to use available horizontal space.
 - Keep important actions visible.
@@ -849,8 +875,10 @@ hover:bg-surface-hover transition-colors
 ### Table Cells
 
 ```tsx
-px-4 py-3 text-sm text-text-primary
+px-3 py-2 text-[12.5px] text-text-primary
 ```
+
+Table headers use 11px uppercase text; rows are about 36-40px tall (compact density).
 
 ### Table Requirements
 

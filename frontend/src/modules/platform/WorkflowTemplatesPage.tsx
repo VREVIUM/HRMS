@@ -239,7 +239,7 @@ function WorkflowTemplateModal({
           error={fieldErrors.steps}
           onChange={setSteps}
         />
-        <div className="flex flex-wrap gap-6">
+        <div className="flex flex-wrap gap-4">
           <label className="flex items-center gap-2 text-sm text-text-secondary">
             <input
               type="checkbox"

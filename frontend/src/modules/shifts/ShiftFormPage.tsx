@@ -192,13 +192,13 @@ export function ShiftFormPage() {
         <PageHeader title="{isEdit ? 'Edit shift' : 'New shift'}" description="Times are wall-clock values in the organization timezone. An end time at or before the start time marks an overnight shift." />
 
         {shiftQuery.isLoading && (
-          <Card className="p-6 text-text-secondary" padded={false}>
+          <Card className="p-4 text-text-secondary" padded={false}>
             Loading shift...
           </Card>
         )}
 
         {shiftQuery.isError && (
-          <Card className="p-6" padded={false}>
+          <Card className="p-4" padded={false}>
             <p className="text-red-700 text-sm">Unable to load this shift.</p>
             <button
               type="button"
@@ -213,7 +213,7 @@ export function ShiftFormPage() {
         {(!isEdit || shiftQuery.data) && (
           <Card as="form"
             onSubmit={handleSubmit(onSubmit)}
-            className="p-6 space-y-4" padded={false}
+            className="p-4 space-y-4" padded={false}
             noValidate
           >
             {submitError && (

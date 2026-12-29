@@ -81,7 +81,7 @@ export function Menu({
   const panelClasses = [
     'absolute z-50 overflow-hidden rounded-lg border border-border-default bg-white py-0.5 shadow-lg',
     panelClassName ?? 'w-52',
-    placement === 'top' ? 'bottom-full mb-2' : 'top-full mt-2',
+    placement === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5',
     align === 'right' ? 'right-0' : 'left-0',
   ].join(' ')
 
@@ -141,7 +141,7 @@ export function Menu({
                   item.onSelect()
                   close()
                 }}
-                className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue ${
+                className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue ${
                   item.destructive ? 'text-red-700' : 'text-text-primary'
                 } ${item.className ?? ''}`}
               >

@@ -23,7 +23,7 @@ export function LeaveByTypeChart({ items }: { items: LeaveByType[] }) {
     <ChartCard
       title="Leave by type · this month"
       description="Approved requests that start this month."
-      height={220}
+      height={180}
       empty={items.length === 0}
       emptyMessage="No approved leave this month."
       summary={summary}

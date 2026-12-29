@@ -18,7 +18,7 @@ export function PageHeader({ title, description, actions, meta }: PageHeaderProp
       <div className="min-w-0">
         <h1 className="text-2xl font-semibold text-text-primary">{title}</h1>
         {description && <p className="mt-1 text-sm text-text-secondary">{description}</p>}
-        {meta && <div className="mt-2 text-xs text-text-muted">{meta}</div>}
+        {meta && <div className="mt-1.5 text-xs text-text-muted">{meta}</div>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>

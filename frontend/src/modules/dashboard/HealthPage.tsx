@@ -18,7 +18,7 @@ export function HealthPage() {
     return (
       <div className="space-y-4">
         {pageHeader}
-        <Card className="p-6" padded={false}>
+        <Card className="p-4" padded={false}>
           <div className="flex items-center space-x-3">
             <svg
               className="animate-spin h-6 w-6 text-brand-blue"
@@ -50,7 +50,7 @@ export function HealthPage() {
     return (
       <div className="space-y-4">
         {pageHeader}
-        <Card className="p-6" padded={false}>
+        <Card className="p-4" padded={false}>
           <div className="flex items-center space-x-3 text-red-600">
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path
@@ -79,7 +79,7 @@ export function HealthPage() {
   return (
     <div className="space-y-4">
       {pageHeader}
-      <Card className="p-6" padded={false}>
+      <Card className="p-4" padded={false}>
         <div className="flex items-center space-x-3 text-green-700">
           <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path

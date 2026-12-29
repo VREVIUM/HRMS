@@ -54,7 +54,7 @@ export function SkeletonTable({ rows = 5, columns }: { rows?: number; columns: n
  */
 export function SkeletonPage() {
   return (
-    <div className="space-y-6" aria-busy="true" role="status">
+    <div className="space-y-4" aria-busy="true" role="status">
       <div className="space-y-2">
         <Skeleton className="h-7 w-56" />
         <Skeleton className="h-4 w-80" />

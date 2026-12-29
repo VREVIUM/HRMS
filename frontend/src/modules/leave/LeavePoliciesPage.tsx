@@ -688,13 +688,13 @@ export function LeavePoliciesPage() {
         )}
 
         {policiesQuery.isLoading && (
-          <Card className="p-6 text-sm text-text-secondary" padded={false}>
+          <Card className="p-4 text-sm text-text-secondary" padded={false}>
             Loading leave policies...
           </Card>
         )}
 
         {policiesQuery.isError && (
-          <Card className="p-6" padded={false}>
+          <Card className="p-4" padded={false}>
             <p className="text-sm text-red-700">Unable to load leave policies.</p>
             <button
               type="button"

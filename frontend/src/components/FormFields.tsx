@@ -11,7 +11,7 @@ interface FieldShellProps {
 function FieldShell({ label, htmlFor, error, children }: FieldShellProps) {
   return (
     <div>
-      <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-medium text-text-secondary">
+      <label htmlFor={htmlFor} className="mb-1 block text-sm font-medium text-text-secondary">
         {label}
       </label>
       {children}

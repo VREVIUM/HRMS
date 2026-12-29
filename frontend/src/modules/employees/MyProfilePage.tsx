@@ -81,13 +81,13 @@ export function MyProfilePage() {
         {user?.tenantId && <SessionsSection />}
 
         {profileQuery.isLoading && (
-          <Card className="p-6 text-text-secondary" padded={false}>
+          <Card className="p-4 text-text-secondary" padded={false}>
             Loading your employee profile...
           </Card>
         )}
 
         {notLinked && (
-          <Card className="p-6" padded={false}>
+          <Card className="p-4" padded={false}>
             <p className="text-text-secondary text-sm">
               {isHrRole
                 ? 'No employee profile is linked to your account yet. Create your employee record from the Employees page so self-service pages can use it.'
@@ -97,7 +97,7 @@ export function MyProfilePage() {
         )}
 
         {profileQuery.isError && !notLinked && (
-          <Card className="p-6" padded={false}>
+          <Card className="p-4" padded={false}>
             <p className="text-red-700 text-sm">Unable to load your employee profile.</p>
             <button
               type="button"

@@ -71,7 +71,7 @@ export function EmployeeHistoryTimeline({ employeeId }: { employeeId: string }) 
   return (
     <Card as="section"
       aria-label="Employee history"
-      className="p-6 space-y-4" padded={false}
+      className="p-4 space-y-4" padded={false}
     >
       <div>
         <h2 className="text-lg font-semibold text-text-primary">History</h2>

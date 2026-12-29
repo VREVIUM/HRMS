@@ -272,7 +272,7 @@ export function CustomFieldsPage() {
             value={form.sectionName}
             onChange={(event) => setForm({ ...form, sectionName: event.target.value })}
           />
-          <div className="flex flex-wrap items-center gap-6">
+          <div className="flex flex-wrap items-center gap-4">
             <label className="flex items-center gap-2 text-sm text-text-secondary">
               <input
                 type="checkbox"

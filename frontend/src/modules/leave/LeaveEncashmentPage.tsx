@@ -245,7 +245,7 @@ export function LeaveEncashmentPage() {
       </div>
 
       <Card padded={false}>
-        <div className="flex items-center justify-between p-5">
+        <div className="flex items-center justify-between p-4">
           <CardHeader
             title="Encashment policies"
             description="One policy per leave type."

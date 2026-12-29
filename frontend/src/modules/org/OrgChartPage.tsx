@@ -100,10 +100,10 @@ export function OrgChartPage() {
         />
 
         {chartQuery.isLoading && (
-          <Card padded={false} className="p-6" role="status" aria-busy="true">
-            <div className="flex flex-col items-center gap-6">
+          <Card padded={false} className="p-4" role="status" aria-busy="true">
+            <div className="flex flex-col items-center gap-4">
               <Skeleton className="h-32 w-52 rounded-xl" />
-              <div className="flex flex-wrap justify-center gap-4 sm:gap-6">
+              <div className="flex flex-wrap justify-center gap-4 sm:gap-4">
                 <Skeleton className="h-36 w-44 rounded-xl" />
                 <Skeleton className="h-36 w-44 rounded-xl" />
                 <Skeleton className="h-36 w-44 rounded-xl" />
@@ -114,7 +114,7 @@ export function OrgChartPage() {
         )}
 
         {chartQuery.isError && (
-          <Card className="p-6" padded={false}>
+          <Card className="p-4" padded={false}>
             <ErrorState
               error={chartQuery.error}
               fallback="Unable to load the organization chart. Try again in a moment."
@@ -124,7 +124,7 @@ export function OrgChartPage() {
         )}
 
         {chartQuery.data && chartQuery.data.length === 0 && (
-          <Card className="p-6" padded={false}>
+          <Card className="p-4" padded={false}>
             <EmptyState
               title="No reporting lines yet"
               description="Assign a reporting manager to employees and the chart will build itself."
@@ -193,7 +193,7 @@ export function OrgChartPage() {
             </Card>
 
             {filtered.length === 0 ? (
-              <Card className="p-6" padded={false}>
+              <Card className="p-4" padded={false}>
                 <EmptyState
                   title="No matching employees"
                   description={`Nobody in the chart matches “${search.trim()}”. Try a different name or employee code.`}

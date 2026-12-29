@@ -65,13 +65,13 @@ export function WelcomeBanner({
   return (
     <section
       aria-labelledby="dashboard-welcome-title"
-      className="relative overflow-hidden rounded-xl border border-blue-100 bg-sky-50 p-5 shadow-sm sm:p-6"
+      className="relative overflow-hidden rounded-xl border border-blue-100 bg-sky-50 p-4 shadow-sm"
     >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <h1
             id="dashboard-welcome-title"
-            className="text-2xl font-bold tracking-tight text-text-primary sm:text-3xl"
+            className="text-2xl font-bold tracking-tight text-text-primary"
           >
             Welcome, <span className="text-brand-blue">{displayName}</span>!
           </h1>

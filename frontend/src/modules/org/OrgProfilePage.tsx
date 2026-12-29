@@ -297,7 +297,7 @@ export function OrgProfilePage() {
         )}
 
         {profileQuery.isLoading && (
-          <Card className="p-6" padded={false}>
+          <Card className="p-4" padded={false}>
             <div role="status" aria-busy="true">
               <SkeletonText lines={10} />
               <span className="sr-only">Loading organization profile…</span>
@@ -318,7 +318,7 @@ export function OrgProfilePage() {
           <Card as="form"
             onSubmit={onSubmit}
             aria-label="Organization profile"
-            className="p-6 space-y-6" padded={false}
+            className="p-4 space-y-4" padded={false}
           >
             {saved && (
               <div role="status" className="p-3 bg-green-50 border border-green-200 rounded-lg">

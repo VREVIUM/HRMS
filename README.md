@@ -1063,6 +1063,7 @@ frontend/
 
 - TypeScript strict mode.
 - Reusable UI components.
+- Compact enterprise density through the shared Tailwind scale and tokens in `docs/DESIGN_SYSTEM.md`.
 - Responsive layouts.
 - Centralized API client.
 - Centralized error handling.
@@ -1806,4 +1807,4 @@ This README is the product specification (sections 1–26). Status is tracked on
 
 - [Master development document](docs/MASTER_DEVELOPMENT.md): all phases, what was built, what is next
 - [Gap audit and fix plan](docs/audit/GAP_AUDIT_AND_FIX_PLAN.md): current gaps, old-report closure ledger and the ordered fix plan
-- [API design](docs/API_DESIGN.md), [architecture](docs/ARCHITECTURE.md), [database design](docs/DATABASE_DESIGN.md), [security](docs/SECURITY.md), [deployment](docs/DEPLOYMENT.md), [operations](docs/OPERATIONS.md)
+- [API design](docs/API_DESIGN.md), [architecture](docs/ARCHITECTURE.md), [database design](docs/DATABASE_DESIGN.md), [security](docs/SECURITY.md), [deployment](docs/DEPLOYMENT.md), [operations](docs/OPERATIONS.md), [design system](docs/DESIGN_SYSTEM.md)

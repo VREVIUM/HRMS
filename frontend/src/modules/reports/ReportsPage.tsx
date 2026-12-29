@@ -144,7 +144,7 @@ export function ReportsPage() {
       />
 
       {catalogue.isLoading && (
-        <div className="rounded-lg border border-border-default bg-white p-6 text-text-secondary">
+        <div className="rounded-lg border border-border-default bg-white p-4 text-text-secondary">
           Loading reports...
         </div>
       )}
@@ -244,7 +244,7 @@ export function ReportsPage() {
       </form>
 
       {report.isLoading && (
-        <div className="rounded-lg border border-border-default bg-white p-6 text-text-secondary">
+        <div className="rounded-lg border border-border-default bg-white p-4 text-text-secondary">
           Loading report...
         </div>
       )}

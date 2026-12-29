@@ -40,7 +40,7 @@ export function StatCard({
       {loading ? (
         <Skeleton className="mt-2 h-7 w-12" />
       ) : (
-        <p className={`mt-1 text-2xl font-bold ${TONE_CLASSES[tone]}`}>{value}</p>
+        <p className={`mt-1 text-[20px] font-bold leading-tight ${TONE_CLASSES[tone]}`}>{value}</p>
       )}
       {hint && <p className="mt-1 text-xs text-text-muted">{hint}</p>}
     </>

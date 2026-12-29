@@ -190,7 +190,7 @@ function WorkflowEditor({
 
       <div className="mt-4 space-y-4">
         {groups.length === 0 && (
-          <div className="rounded-lg border border-dashed border-border-default p-6 text-center">
+          <div className="rounded-lg border border-dashed border-border-default p-4 text-center">
             <p className="text-sm font-medium text-text-primary">
               No approval stages yet.
             </p>

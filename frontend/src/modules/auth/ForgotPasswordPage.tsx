@@ -34,7 +34,7 @@ export function ForgotPasswordPage() {
     return (
       <div>
         <div className="mb-6">
-          <h1 className="text-2xl font-bold leading-tight tracking-tight text-text-primary sm:text-3xl">
+          <h1 className="text-2xl font-bold leading-tight tracking-tight text-text-primary">
             Check your email
           </h1>
           <p className="mt-2 text-sm text-text-secondary">
@@ -43,7 +43,7 @@ export function ForgotPasswordPage() {
           </p>
         </div>
 
-        <div className="rounded-xl border border-border-default bg-surface-white p-5 shadow-sm sm:p-6">
+        <div className="rounded-xl border border-border-default bg-surface-white p-4 shadow-sm">
           <div className="flex flex-col items-center text-center">
             <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-green-100 text-green-700">
               <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
@@ -67,7 +67,7 @@ export function ForgotPasswordPage() {
   return (
     <div>
       <div className="mb-6">
-        <h1 className="text-2xl font-bold leading-tight tracking-tight text-text-primary sm:text-3xl">
+        <h1 className="text-2xl font-bold leading-tight tracking-tight text-text-primary">
           Reset your password
         </h1>
         <p className="mt-2 text-sm text-text-secondary">
@@ -75,7 +75,7 @@ export function ForgotPasswordPage() {
         </p>
       </div>
 
-      <div className="rounded-xl border border-border-default bg-surface-white p-5 shadow-sm sm:p-6">
+      <div className="rounded-xl border border-border-default bg-surface-white p-4 shadow-sm">
         <form
           onSubmit={handleSubmit(async (data) => {
             await mutation.mutateAsync(data)

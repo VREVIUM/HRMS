@@ -157,7 +157,7 @@ export function RegistrationForm() {
     return (
       <div>
         <div className="mb-6">
-          <h1 className="text-2xl font-bold leading-tight tracking-tight text-text-primary sm:text-3xl">
+          <h1 className="text-2xl font-bold leading-tight tracking-tight text-text-primary">
             Registration Successful!
           </h1>
           <p className="mt-2 text-sm text-text-secondary">
@@ -165,7 +165,7 @@ export function RegistrationForm() {
           </p>
         </div>
 
-        <div className="rounded-xl border border-border-default bg-surface-white p-5 shadow-sm sm:p-6">
+        <div className="rounded-xl border border-border-default bg-surface-white p-4 shadow-sm">
           <div className="flex flex-col items-center text-center">
             <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-green-100 text-green-700">
               <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
@@ -221,7 +221,7 @@ export function RegistrationForm() {
   return (
     <div>
       <div className="mb-6">
-        <h1 className="text-2xl font-bold leading-tight tracking-tight text-text-primary sm:text-3xl">
+        <h1 className="text-2xl font-bold leading-tight tracking-tight text-text-primary">
           Create your organization
         </h1>
         <p className="mt-2 text-sm text-text-secondary">
@@ -229,8 +229,8 @@ export function RegistrationForm() {
         </p>
       </div>
 
-      <div className="rounded-xl border border-border-default bg-surface-white p-5 shadow-sm sm:p-6">
-        <form onSubmit={onSubmit} className="space-y-6" noValidate>
+      <div className="rounded-xl border border-border-default bg-surface-white p-4 shadow-sm">
+        <form onSubmit={onSubmit} className="space-y-4" noValidate>
           <section>
             <h2 className="auth-section-title">Organization Details</h2>
             <div className="space-y-4">

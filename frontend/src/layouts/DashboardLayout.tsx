@@ -998,7 +998,7 @@ function SidebarFlyout({
       role="group"
       aria-labelledby={titleId}
       style={{ top, left: 'var(--sidebar-width-collapsed)' }}
-      className="sidebar-scrollbar fixed z-50 max-h-[calc(100vh-1rem)] w-56 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-lg border border-white/10 bg-brand-navy p-1.5 shadow-xl ring-1 ring-black/30"
+      className="sidebar-scrollbar fixed z-50 max-h-[calc(100vh-1rem)] w-60 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-lg border border-white/10 bg-brand-navy p-1.5 shadow-xl ring-1 ring-black/30"
       onMouseEnter={() => onHoverChange(true)}
       onMouseLeave={() => onHoverChange(false)}
       onKeyDown={handleKeyDown}
@@ -1193,7 +1193,7 @@ function HeaderSearch({
   }
 
   return (
-    <div className="relative hidden w-full max-w-md md:block">
+    <div className="relative hidden w-full max-w-[360px] md:block">
       <Search
         className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted"
         aria-hidden="true"
@@ -1219,7 +1219,7 @@ function HeaderSearch({
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onKeyDown={handleKeyDown}
-        className="h-9 w-full rounded-full border border-border-default bg-surface-muted pl-9 pr-16 text-sm text-text-primary placeholder:text-text-muted transition-colors focus:border-brand-blue/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-blue/15"
+        className="h-10 w-full rounded-full border border-border-default bg-surface-muted pl-9 pr-16 text-sm text-text-primary placeholder:text-text-muted transition-colors focus:border-brand-blue/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-blue/15"
       />
       <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-border-default bg-white px-1.5 py-0.5 text-[10px] font-medium leading-none text-text-muted lg:block">
         Ctrl K
@@ -1729,7 +1729,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                     end={DASHBOARD_ITEM.end}
                     aria-label={DASHBOARD_ITEM.name}
                     className={({ isActive }) =>
-                      `flex h-10 w-full items-center justify-center rounded-lg border-l-4 transition-colors motion-reduce:transition-none ${FOCUS_RING} ${
+                      `flex h-11 w-full items-center justify-center rounded-lg border-l-4 transition-colors motion-reduce:transition-none ${FOCUS_RING} ${
                         isActive ? ACTIVE_ITEM : INACTIVE_ITEM
                       }`
                     }
@@ -1796,7 +1796,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                             event.currentTarget.getBoundingClientRect().top,
                           )
                         }}
-                        className={`relative flex h-10 w-full items-center justify-center rounded-lg border-l-4 transition-colors motion-reduce:transition-none ${FOCUS_RING} ${
+                        className={`relative flex h-11 w-full items-center justify-center rounded-lg border-l-4 transition-colors motion-reduce:transition-none ${FOCUS_RING} ${
                           isOpen || groupActive ? ACTIVE_ITEM : INACTIVE_ITEM
                         }`}
                       >
@@ -1827,7 +1827,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                   end={DASHBOARD_ITEM.end}
                   onClick={closeDrawer}
                   className={({ isActive }) =>
-                    `flex items-center gap-2 rounded-lg border-l-4 py-2 pl-2.5 pr-2 text-[13px] font-medium transition-colors motion-reduce:transition-none ${FOCUS_RING} ${
+                    `flex items-center gap-2 rounded-lg border-l-4 py-2.5 pl-2.5 pr-2 text-[13px] font-medium transition-colors motion-reduce:transition-none ${FOCUS_RING} ${
                       isActive ? ACTIVE_ITEM : INACTIVE_ITEM
                     }`
                   }
@@ -1862,7 +1862,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                           setStoredOpenGroup(next)
                           writeOpenGroup(user?.userId, next)
                         }}
-                        className={`flex w-full items-center gap-2 rounded-lg border-l-4 py-2 pl-2.5 pr-2 text-[13px] font-medium transition-colors motion-reduce:transition-none ${FOCUS_RING} ${
+                        className={`flex w-full items-center gap-2 rounded-lg border-l-4 py-2.5 pl-2.5 pr-2 text-[13px] font-medium transition-colors motion-reduce:transition-none ${FOCUS_RING} ${
                           isOpen || groupActive ? ACTIVE_ITEM : INACTIVE_ITEM
                         }`}
                       >
@@ -2031,7 +2031,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
         }`}
       >
         <header className="sticky top-0 z-30 border-b border-border-default bg-white">
-          <div className="flex h-14 items-center gap-2 py-0 px-4 sm:gap-3 sm:px-6">
+          <div className="flex h-[52px] items-center gap-2 py-0 px-3 sm:gap-2.5 sm:px-4">
             <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
@@ -2135,7 +2135,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             </div>
           </div>
 
-          <div className="flex h-6 items-center gap-2 border-t border-border-subtle px-4 sm:px-6">
+          <div className="flex h-5 items-center gap-2 border-t border-border-subtle px-3 sm:px-4">
             <nav aria-label="Breadcrumb" className="min-w-0">
               <ol className="flex items-center gap-1 text-[11px] leading-none">
                 <li className="min-w-0">
@@ -2182,7 +2182,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                   : 'border-blue-200 bg-blue-50 text-blue-950'
               }`}
             >
-              <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
+              <div className="mx-auto flex max-w-[1800px] flex-wrap items-center justify-between gap-2">
                 <p>
                   {subscriptionStatus.trialDaysRemaining <= 0
                     ? 'Free trial ends today.'
@@ -2204,7 +2204,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
               </div>
             </div>
           )}
-          <div className="mx-auto w-full max-w-[1440px] p-4 sm:p-6">
+          <div className="mx-auto w-full max-w-[1800px] p-4 sm:p-5">
             {showLockedScreen && subscriptionStatus ? (
               <SubscriptionLockedScreen status={subscriptionStatus} />
             ) : (

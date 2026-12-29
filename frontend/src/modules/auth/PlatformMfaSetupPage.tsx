@@ -110,7 +110,7 @@ export function PlatformMfaSetupPage() {
     return (
       <div>
         <div className="mb-6">
-          <h1 className="text-2xl font-bold leading-tight tracking-tight text-text-primary sm:text-3xl">
+          <h1 className="text-2xl font-bold leading-tight tracking-tight text-text-primary">
             Save your recovery codes
           </h1>
           <p className="mt-2 text-sm text-text-secondary">
@@ -118,7 +118,7 @@ export function PlatformMfaSetupPage() {
             authenticator app. Store them somewhere safe.
           </p>
         </div>
-        <Card className="p-5 sm:p-6">
+        <Card className="p-4">
           <ul
             aria-label="Recovery codes"
             className="grid grid-cols-2 gap-2 font-mono text-sm text-text-primary"
@@ -156,7 +156,7 @@ export function PlatformMfaSetupPage() {
   if (enrollmentQuery.isLoading) {
     return (
       <div>
-        <h1 className="text-2xl font-bold leading-tight tracking-tight text-text-primary sm:text-3xl">
+        <h1 className="text-2xl font-bold leading-tight tracking-tight text-text-primary">
           Set up two-factor authentication
         </h1>
         <p className="mt-3 text-sm text-text-secondary">Loading your setup key...</p>
@@ -167,7 +167,7 @@ export function PlatformMfaSetupPage() {
   if (enrollmentQuery.isError || !enrollmentQuery.data) {
     return (
       <div>
-        <h1 className="text-2xl font-bold leading-tight tracking-tight text-text-primary sm:text-3xl">
+        <h1 className="text-2xl font-bold leading-tight tracking-tight text-text-primary">
           Set up two-factor authentication
         </h1>
         <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4">
@@ -195,7 +195,7 @@ export function PlatformMfaSetupPage() {
   return (
     <div>
       <div className="mb-6">
-        <h1 className="text-2xl font-bold leading-tight tracking-tight text-text-primary sm:text-3xl">
+        <h1 className="text-2xl font-bold leading-tight tracking-tight text-text-primary">
           Set up two-factor authentication
         </h1>
         <p className="mt-2 text-sm text-text-secondary">
@@ -204,7 +204,7 @@ export function PlatformMfaSetupPage() {
         </p>
       </div>
 
-      <Card className="space-y-5 p-5 sm:p-6">
+      <Card className="space-y-5 p-4">
         <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-start">
           {qrDataUrl ? (
             <img

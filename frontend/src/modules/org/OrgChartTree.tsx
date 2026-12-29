@@ -43,7 +43,7 @@ function OrgChartNodeCard({
         'group flex flex-col items-center rounded-xl border bg-surface-white p-3 text-center shadow-sm transition-all',
         'hover:-translate-y-0.5 hover:border-brand-blue/50 hover:shadow-md',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue focus-visible:ring-offset-2',
-        isRoot ? 'w-48 sm:w-60 sm:p-4' : 'w-48 sm:w-56',
+        isRoot ? 'w-48 sm:w-60' : 'w-48 sm:w-56',
         matched
           ? 'border-brand-blue bg-blue-50/50 ring-2 ring-brand-blue/30'
           : isRoot

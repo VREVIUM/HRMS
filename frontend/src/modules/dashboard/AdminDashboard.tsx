@@ -25,7 +25,7 @@ import { WelcomeBanner } from './components/WelcomeBanner'
 function DashboardSkeleton({ name }: { name: string }) {
   return (
     <div className="space-y-4" aria-busy="true" role="status">
-      <div className="rounded-xl border border-blue-100 bg-sky-50/60 p-5">
+      <div className="rounded-xl border border-blue-100 bg-sky-50/60 p-4">
         <Skeleton className="h-7 w-64" />
         <Skeleton className="mt-3 h-4 w-80" />
         <Skeleton className="mt-3 h-3 w-56" />
@@ -45,21 +45,21 @@ function DashboardSkeleton({ name }: { name: string }) {
           </div>
         ))}
       </div>
-      <div className="grid grid-cols-1 gap-4 min-[1400px]:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid grid-cols-1 gap-4 min-[1400px]:grid-cols-[minmax(0,1fr)_272px]">
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-            <div className="h-72 rounded-xl border border-border-default bg-white p-5">
+            <div className="h-72 rounded-xl border border-border-default bg-white p-4">
               <Skeleton className="h-5 w-40" />
               <Skeleton className="mt-4 h-52 w-full" />
             </div>
-            <div className="h-72 rounded-xl border border-border-default bg-white p-5">
+            <div className="h-72 rounded-xl border border-border-default bg-white p-4">
               <Skeleton className="h-5 w-36" />
               <Skeleton className="mt-4 h-52 w-full" />
             </div>
           </div>
         </div>
         <div className="space-y-4">
-          <div className="h-56 rounded-xl border border-border-default bg-white p-5">
+          <div className="h-56 rounded-xl border border-border-default bg-white p-4">
             <Skeleton className="h-5 w-28" />
             <Skeleton className="mt-4 h-36 w-full" />
           </div>
@@ -152,7 +152,7 @@ export function AdminDashboard() {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-4 min-[1400px]:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid grid-cols-1 gap-4 min-[1400px]:grid-cols-[minmax(0,1fr)_272px]">
         <div className="min-w-0 space-y-4">
           <WelcomeBanner
             dashboard={dashboard}

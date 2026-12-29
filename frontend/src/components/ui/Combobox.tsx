@@ -98,7 +98,7 @@ export function Combobox({
 
   return (
     <div ref={containerRef}>
-      <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-text-secondary">
+      <label htmlFor={id} className="mb-1 block text-sm font-medium text-text-secondary">
         {label}
       </label>
       <div className="relative">
@@ -190,7 +190,7 @@ export function Combobox({
                         aria-selected={isSelected}
                         onClick={() => commit(option)}
                         onMouseEnter={() => setActiveIndex(index)}
-                        className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm ${
+                        className={`flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-sm ${
                           index === activeIndex ? 'bg-surface-hover' : ''
                         } ${isSelected ? 'font-medium text-text-primary' : 'text-text-secondary'}`}
                       >

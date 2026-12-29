@@ -8,7 +8,7 @@ const SERIES = [
   { key: 'notMarked', label: 'Not marked', className: 'bg-slate-300' },
 ] as const
 
-const BAR_HEIGHT = 140
+const BAR_HEIGHT = 112
 
 function shortDate(iso: string): string {
   const [year, month, day] = iso.split('-').map(Number)
@@ -46,7 +46,7 @@ export function AttendanceTrendChart({ points }: { points: AttendanceTrendPoint[
     <ChartCard
       title="Attendance trend · last 7 days"
       description="Stacked daily totals: present, absent, on leave, not marked."
-      height={220}
+      height={180}
       empty={empty}
       emptyMessage="No attendance recorded in the last seven days."
       summary={summary}
