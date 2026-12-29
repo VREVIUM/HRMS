@@ -247,6 +247,38 @@ function Get-ProcessCommandLine {
     }
 }
 
+function Test-RepoFrontendOwner {
+    param([int]$OwnerPid)
+    if (-not $OwnerPid) { return $false }
+    $tracked = Load-Pid 'frontend'
+    if ($tracked -and [int]$tracked -eq $OwnerPid) { return $true }
+    $cmd = Get-ProcessCommandLine $OwnerPid
+    if (-not $cmd) { return $false }
+    $normalized = $cmd.ToLowerInvariant().Replace('\', '/')
+    $front = $FrontendDir.ToLowerInvariant().Replace('\', '/')
+    return ($normalized.Contains($front) -or $normalized.Contains('vrevium'))
+}
+
+function Assert-StackPortsAvailable {
+    $dbOwner = Get-PortOwnerPid 5432
+    if ($dbOwner -and -not (Test-DatabaseHealthy)) {
+        Fail-Action "Port 5432 is already in use by PID $dbOwner, but it is not the healthy Vrevium database container. Stop that service or process first." 6
+    }
+    $apiOwner = Get-PortOwnerPid 8080
+    if ($apiOwner -and -not (Test-BackendHealthy)) {
+        Fail-Action "Port 8080 is already in use by PID $apiOwner, but it is not a healthy Vrevium backend. Stop that service or process first." 6
+    }
+    $webOwner = Get-PortOwnerPid 5173
+    if ($webOwner -and (-not (Test-FrontendReady) -or -not (Test-RepoFrontendOwner $webOwner))) {
+        Fail-Action "Port 5173 is already in use by PID $webOwner, but it is not the Vrevium frontend. Stop that service or process first." 6
+    }
+}
+
+function Check-Ports {
+    Assert-StackPortsAvailable
+    Log 'init' 'Ports 5173, 8080 and 5432 are free or owned by the Vrevium stack.'
+}
+
 function Stop-TrackedProcess {
     param([string]$Name)
     $processId = Load-Pid $Name
@@ -637,6 +669,11 @@ function Start-Database {
     if (Test-DatabaseHealthy) {
         Log 'db' 'PostgreSQL is already running and healthy.'
         return
+    }
+
+    $dbOwner = Get-PortOwnerPid 5432
+    if ($dbOwner) {
+        Fail-Action "Port 5432 is already in use by PID $dbOwner, but it is not the healthy Vrevium database container. Stop that service or process first." 6
     }
 
     $dbPassword = Get-ProcessEnv 'DB_PASSWORD'
@@ -1244,13 +1281,13 @@ function Assert-FrontendStartable {
     $owner = Get-PortOwnerPid 5173
     if (-not $owner) { return $true }
 
-    if (Test-FrontendReady) {
+    if ((Test-FrontendReady) -and (Test-RepoFrontendOwner $owner)) {
         Save-Pid 'frontend' $owner
         Log 'web' "Frontend is already running (PID $owner)."
         return $false
     }
 
-    Fail-Action "Port 5173 is already in use by PID $owner, but it is not a responding Vite server. Stop it first (menu option 11 or 'stop-all')." 6
+    Fail-Action "Port 5173 is already in use by PID $owner, but it is not the Vrevium frontend. Stop it first (menu option 11 or 'stop-all')." 6
     return $false
 }
 
@@ -1359,6 +1396,7 @@ function Follow-FrontendLogs {
 # ---------------------------------------------------------------------------
 function Start-All {
     Log 'init' 'Starting the full stack...'
+    Assert-StackPortsAvailable
     Start-Database
 
     if (Test-BackendRebuildRequired) {
@@ -1728,6 +1766,7 @@ function Invoke-Action {
         'migrate-db'     { Run-DatabaseMigrations }
         'repair-db'      { Run-DatabaseMigrations -Repair }
         'check-env'      { Check-Env }
+        'check-ports'    { Check-Ports }
         default          { Fail-Action "Unknown action '$Name'. Use -Help for the action list." 2 }
     }
 }
@@ -1744,7 +1783,7 @@ Actions:
   start-db, stop-db, remove-db, db-status
   start-backend, stop-backend, backend-status
   start-frontend, stop-frontend, frontend-status
-  backup-db, list-backups, restore-db, migrate-db, repair-db, check-env
+  backup-db, list-backups, restore-db, migrate-db, repair-db, check-env, check-ports
 
 Options:
   -BackupFile <path>   Backup used by restore-db (default: newest backup)

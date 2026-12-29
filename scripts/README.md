@@ -147,6 +147,7 @@ Shared database/storage variables belong in root `.env`; `DB_URL` and
 | `restore-db` | Restore from a backup (latest by default; use `-BackupFile`/`--backup-file` to choose) |
 | `migrate-db` | Run pending Flyway migrations without starting the web server |
 | `repair-db` | Explicitly run Flyway repair to realign schema-history checksums (backup and verify first; then run `migrate-db`) |
+| `check-ports` | Fail with exit code 6 when port 5173, 8080 or 5432 is held by a process that is not the Vrevium stack |
 
 ### Database backups
 

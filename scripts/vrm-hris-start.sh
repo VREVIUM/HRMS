@@ -138,6 +138,22 @@ port_owner() {
     if [[ -z "$pid" ]] && command -v fuser >/dev/null 2>&1; then
         pid="$(fuser -n tcp "$port" 2>/dev/null | tr -dc '0-9' || true)"
     fi
+    local netstat_bin=""
+    if command -v netstat >/dev/null 2>&1; then
+        netstat_bin="netstat"
+    elif [[ -x /c/windows/system32/netstat ]]; then
+        netstat_bin="/c/windows/system32/netstat"
+    elif [[ -n "${WINDIR:-}" && -x "${WINDIR//\\//}/System32/netstat.exe" ]]; then
+        netstat_bin="${WINDIR//\\//}/System32/netstat.exe"
+    fi
+    if [[ -z "$pid" && -n "$netstat_bin" ]]; then
+        # Windows/Git Bash netstat format: TCP addr:port addr:0 LISTENING pid
+        pid="$("$netstat_bin" -ano 2>/dev/null | awk -v p=":$port" '$1 == "TCP" && $4 == "LISTENING" { n = split($2, a, ":"); if (a[n] == substr(p, 2)) { print $5; exit } }' || true)"
+        if [[ -z "$pid" ]]; then
+            # Linux netstat format: tcp ... addr:port ... LISTEN pid/name
+            pid="$("$netstat_bin" -ltnp 2>/dev/null | awk -v p=":$port" '$6 == "LISTEN" { n = split($4, a, ":"); if (a[n] == substr(p, 2)) { split($7, b, "/"); print b[1]; exit } }' || true)"
+        fi
+    fi
     printf '%s' "$pid"
 }
 
@@ -439,6 +455,11 @@ start_database() {
     if db_healthy; then
         log "db" "PostgreSQL is already running and healthy."
         return 0
+    fi
+    local db_owner
+    db_owner="$(port_owner 5432)"
+    if [[ -n "$db_owner" ]]; then
+        fail "Port 5432 is already in use by PID $db_owner, but it is not the healthy Vrevium database container. Stop that service or process first." 6
     fi
     if [[ "${DB_PASSWORD:-}" == "change-me" || "${DB_PASSWORD:-}" == "your_secure_password_here" ]]; then
         log "db" "DB_PASSWORD still contains the example placeholder." "WARN"
@@ -871,16 +892,47 @@ frontend_ready() {
     http_get 'http://localhost:5173' >/dev/null 2>&1
 }
 
+port_is_repo_frontend() {
+    local owner="$1" tracked args
+    [[ -n "$owner" ]] || return 1
+    tracked="$(load_pid frontend)"
+    [[ -n "$tracked" && "$tracked" == "$owner" ]] && return 0
+    args="$(process_args "$owner")"
+    [[ "${args,,}" == *vrevium* ]] && return 0
+    return 1
+}
+
+assert_stack_ports_available() {
+    local owner
+    owner="$(port_owner 5432)"
+    if [[ -n "$owner" ]] && ! db_healthy; then
+        fail "Port 5432 is already in use by PID $owner, but it is not the healthy Vrevium database container. Stop that service or process first." 6
+    fi
+    owner="$(port_owner 8080)"
+    if [[ -n "$owner" ]] && ! backend_healthy; then
+        fail "Port 8080 is already in use by PID $owner, but it is not a healthy Vrevium backend. Stop that service or process first." 6
+    fi
+    owner="$(port_owner 5173)"
+    if [[ -n "$owner" ]] && { ! frontend_ready || ! port_is_repo_frontend "$owner"; }; then
+        fail "Port 5173 is already in use by PID $owner, but it is not the Vrevium frontend. Stop that service or process first." 6
+    fi
+}
+
+check_ports() {
+    assert_stack_ports_available
+    log "init" "Ports 5173, 8080 and 5432 are free or owned by the Vrevium stack."
+}
+
 assert_frontend_startable() {
     local owner
     owner="$(port_owner 5173)"
     [[ -z "$owner" ]] && return 0
-    if frontend_ready; then
+    if frontend_ready && port_is_repo_frontend "$owner"; then
         save_pid frontend "$owner"
         log "web" "Frontend is already running (PID $owner)."
         return 1
     fi
-    fail "Port 5173 is already in use by PID $owner, but it is not a responding Vite server. Stop it first." 6
+    fail "Port 5173 is already in use by PID $owner, but it is not the Vrevium frontend. Stop it first." 6
 }
 
 start_frontend() {
@@ -966,6 +1018,7 @@ follow_frontend_logs() { tail -f "$(log_file frontend)"; }
 # -----------------------------------------------------------------------------
 start_all() {
     log "init" "Starting the full stack..."
+    assert_stack_ports_available
     start_database
     run_database_migrations
     start_backend
@@ -1286,6 +1339,7 @@ run_named_action() {
         migrate-db)      run_database_migrations ;;
         repair-db)       run_database_repair ;;
         check-env)       check_env ;;
+        check-ports)     check_ports ;;
         *)               fail "Unknown action '$1'. Use --help for the action list." 2 ;;
     esac
 }
@@ -1302,7 +1356,8 @@ Actions:
   start-db, stop-db, remove-db, db-status
   start-backend, stop-backend, backend-status
   start-frontend, stop-frontend, frontend-status
-  backup-db, list-backups, restore-db, migrate-db, repair-db, check-env
+  backup-db, list-backups, restore-db, migrate-db, repair-db, check-env,
+  check-ports
 
 Options:
   --backup-file <path>   Backup used by restore-db (default: newest)

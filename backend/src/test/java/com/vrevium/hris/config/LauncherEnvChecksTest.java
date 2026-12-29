@@ -5,6 +5,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -89,7 +92,7 @@ class LauncherEnvChecksTest {
         Path repo = createRepo(temp, validEnvFiles(temp, STORAGE_SUFFIX));
         Path subfolder = repo.resolve("scripts");
         ProcessResult result = run(repo,
-                List.of("bash", "vrm-hris-start.sh", "--no-menu", "--action", "check-env"),
+                List.of(bashExecutable(), "vrm-hris-start.sh", "--no-menu", "--action", "check-env"),
                 subfolder, Map.of());
         assertThat(result.exitCode()).as(result.output()).isZero();
         assertThat(result.output()).contains("Environment configuration passed all launcher checks.");
@@ -101,7 +104,7 @@ class LauncherEnvChecksTest {
         Files.createDirectories(temp.resolve("storage"));
         Path repo = createRepo(temp, validEnvFiles(temp, STORAGE_SUFFIX));
         ProcessResult result = run(repo,
-                List.of("bash", "-c",
+                List.of(bashExecutable(), "-c",
                         "APP_STORAGE_ROOT=relative-override JWT_SECRET=short "
                                 + "DB_PASSWORD=stale-process-password "
                                 + "bash scripts/vrm-hris-start.sh --no-menu --action check-env"),
@@ -119,6 +122,115 @@ class LauncherEnvChecksTest {
         ProcessResult result = runBash(repo);
         assertThat(result.exitCode()).isEqualTo(3);
         assertThat(result.output()).contains("APP_STORAGE_ROOT must be an absolute path.");
+    }
+
+    @Test
+    void frontendViteConfigUsesFixedPort5173() throws IOException {
+        String config = Files.readString(repoRoot().resolve("frontend/vite.config.ts"));
+        assertThat(config)
+                .contains("server: {")
+                .contains("port: 5173")
+                .contains("strictPort: true");
+    }
+
+    @Test
+    void bashCheckPortsPassesWhenStackPortsAreFree(@TempDir Path temp) throws Exception {
+        assumeBash();
+        assumePortsFree(5173, 8080, 5432);
+        Files.createDirectories(temp.resolve("storage"));
+        Path repo = createRepo(temp, validEnvFiles(temp, STORAGE_SUFFIX));
+        ProcessResult result = runBashAction(repo, "check-ports");
+        assertThat(result.exitCode()).as(result.output()).isZero();
+        assertThat(result.output()).contains("Ports 5173, 8080 and 5432 are free or owned by the Vrevium stack.");
+    }
+
+    @Test
+    void bashCheckPortsRejectsForeignFrontendPort(@TempDir Path temp) throws Exception {
+        assumeBash();
+        assumePortsFree(5173, 8080, 5432);
+        Files.createDirectories(temp.resolve("storage"));
+        Path repo = createRepo(temp, validEnvFiles(temp, STORAGE_SUFFIX));
+        try (ServerSocket ignored = bindPort(5173)) {
+            ProcessResult result = runBashAction(repo, "check-ports");
+            assertThat(result.exitCode()).as(result.output()).isEqualTo(6);
+            assertThat(result.output()).contains("Port 5173 is already in use");
+        }
+    }
+
+    @Test
+    void bashCheckPortsRejectsForeignApiPort(@TempDir Path temp) throws Exception {
+        assumeBash();
+        assumePortsFree(5173, 8080, 5432);
+        Files.createDirectories(temp.resolve("storage"));
+        Path repo = createRepo(temp, validEnvFiles(temp, STORAGE_SUFFIX));
+        try (ServerSocket ignored = bindPort(8080)) {
+            ProcessResult result = runBashAction(repo, "check-ports");
+            assertThat(result.exitCode()).as(result.output()).isEqualTo(6);
+            assertThat(result.output()).contains("Port 8080 is already in use");
+        }
+    }
+
+    @Test
+    void bashCheckPortsRejectsForeignDatabasePort(@TempDir Path temp) throws Exception {
+        assumeBash();
+        assumePortsFree(5173, 8080, 5432);
+        Files.createDirectories(temp.resolve("storage"));
+        Path repo = createRepo(temp, validEnvFiles(temp, STORAGE_SUFFIX));
+        try (ServerSocket ignored = bindPort(5432)) {
+            ProcessResult result = runBashAction(repo, "check-ports");
+            assertThat(result.exitCode()).as(result.output()).isEqualTo(6);
+            assertThat(result.output()).contains("Port 5432 is already in use");
+        }
+    }
+
+    @Test
+    void powershellCheckPortsPassesWhenStackPortsAreFree(@TempDir Path temp) throws Exception {
+        String shell = assumePowerShell();
+        assumePortsFree(5173, 8080, 5432);
+        Files.createDirectories(temp.resolve("storage"));
+        Path repo = createRepo(temp, validEnvFiles(temp, STORAGE_SUFFIX));
+        ProcessResult result = runPowerShellAction(shell, repo, "check-ports");
+        assertThat(result.exitCode()).as(result.output()).isZero();
+        assertThat(result.output()).contains("Ports 5173, 8080 and 5432 are free or owned by the Vrevium stack.");
+    }
+
+    @Test
+    void powershellCheckPortsRejectsForeignFrontendPort(@TempDir Path temp) throws Exception {
+        String shell = assumePowerShell();
+        assumePortsFree(5173, 8080, 5432);
+        Files.createDirectories(temp.resolve("storage"));
+        Path repo = createRepo(temp, validEnvFiles(temp, STORAGE_SUFFIX));
+        try (ServerSocket ignored = bindPort(5173)) {
+            ProcessResult result = runPowerShellAction(shell, repo, "check-ports");
+            assertThat(result.exitCode()).as(result.output()).isEqualTo(6);
+            assertThat(result.output()).contains("Port 5173 is already in use");
+        }
+    }
+
+    @Test
+    void powershellCheckPortsRejectsForeignApiPort(@TempDir Path temp) throws Exception {
+        String shell = assumePowerShell();
+        assumePortsFree(5173, 8080, 5432);
+        Files.createDirectories(temp.resolve("storage"));
+        Path repo = createRepo(temp, validEnvFiles(temp, STORAGE_SUFFIX));
+        try (ServerSocket ignored = bindPort(8080)) {
+            ProcessResult result = runPowerShellAction(shell, repo, "check-ports");
+            assertThat(result.exitCode()).as(result.output()).isEqualTo(6);
+            assertThat(result.output()).contains("Port 8080 is already in use");
+        }
+    }
+
+    @Test
+    void powershellCheckPortsRejectsForeignDatabasePort(@TempDir Path temp) throws Exception {
+        String shell = assumePowerShell();
+        assumePortsFree(5173, 8080, 5432);
+        Files.createDirectories(temp.resolve("storage"));
+        Path repo = createRepo(temp, validEnvFiles(temp, STORAGE_SUFFIX));
+        try (ServerSocket ignored = bindPort(5432)) {
+            ProcessResult result = runPowerShellAction(shell, repo, "check-ports");
+            assertThat(result.exitCode()).as(result.output()).isEqualTo(6);
+            assertThat(result.output()).contains("Port 5432 is already in use");
+        }
     }
 
     @Test
@@ -229,16 +341,51 @@ class LauncherEnvChecksTest {
     }
 
     private static ProcessResult runBash(Path repo) throws Exception {
+        return runBashAction(repo, "check-env");
+    }
+
+    private static ProcessResult runBashAction(Path repo, String action) throws Exception {
         return run(repo,
-                List.of("bash", "scripts/vrm-hris-start.sh", "--no-menu", "--action", "check-env"),
+                List.of(bashExecutable(), "scripts/vrm-hris-start.sh", "--no-menu", "--action", action),
                 repo, Map.of());
     }
 
     private static ProcessResult runPowerShell(String shell, Path repo) throws Exception {
+        return runPowerShellAction(shell, repo, "check-env");
+    }
+
+    private static ProcessResult runPowerShellAction(String shell, Path repo, String action) throws Exception {
         return run(repo,
                 List.of(shell, "-NoProfile", "-ExecutionPolicy", "Bypass",
-                        "-File", "scripts/vrm-hris-start.ps1", "-NoMenu", "-Action", "check-env"),
+                        "-File", "scripts/vrm-hris-start.ps1", "-NoMenu", "-Action", action),
                 repo, Map.of());
+    }
+
+    private static ServerSocket bindPort(int port) {
+        try {
+            return new ServerSocket(port);
+        } catch (IOException exception) {
+            Assumptions.assumeTrue(false, "Port " + port + " is not free: " + exception.getMessage());
+            return null;
+        }
+    }
+
+    private static void assumePortsFree(int... ports) {
+        for (int port : ports) {
+            Assumptions.assumeFalse(isPortListening(port), "Port " + port + " is already listening");
+        }
+    }
+
+    private static boolean isPortListening(int port) {
+        for (String host : List.of("127.0.0.1", "::1")) {
+            try (Socket socket = new Socket()) {
+                socket.connect(new InetSocketAddress(host, port), 200);
+                return true;
+            } catch (IOException ignored) {
+                // try the next loopback address
+            }
+        }
+        return false;
     }
 
     private static ProcessResult run(Path repo, List<String> command, Path cwd,
@@ -280,10 +427,23 @@ class LauncherEnvChecksTest {
         return String.join("\n", replaced);
     }
 
+    private static String bashExecutable() {
+        if (System.getProperty("os.name", "").toLowerCase().contains("win")) {
+            for (String candidate : List.of(
+                    "C:\\Program Files\\Git\\bin\\bash.exe",
+                    "C:\\Program Files\\Git\\usr\\bin\\bash.exe")) {
+                if (Files.isExecutable(Path.of(candidate))) {
+                    return candidate;
+                }
+            }
+        }
+        return "bash";
+    }
+
     private static void assumeBash() {
         boolean available;
         try {
-            Process p = new ProcessBuilder("bash", "-c", "exit 0").start();
+            Process p = new ProcessBuilder(bashExecutable(), "-c", "exit 0").start();
             available = p.waitFor() == 0;
         } catch (Exception exception) {
             available = false;

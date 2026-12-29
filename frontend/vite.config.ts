@@ -36,6 +36,10 @@ function cspPlugin(): Plugin {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), cspPlugin()],
+  server: {
+    port: 5173,
+    strictPort: true,
+  },
   build: {
     rolldownOptions: {
       output: {
