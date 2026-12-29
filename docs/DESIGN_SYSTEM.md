@@ -427,40 +427,42 @@ border-l-4 border-brand-teal
 - Expanded brand logo: use `vrevium-hris-logo-transparent.png` sized to the
   sidebar content width (`w-full max-w-[164px] h-auto object-contain`) with
   clear space, preserving the original aspect ratio; never crop, squish or
-  recreate the logo. The tenant name sits below it, centered and truncating.
+  recreate the logo. No tenant name text is shown in the brand header; the
+  logo goes straight to the Date/Time block.
 - Collapsed brand logo: use `vrevium-hris-icon.png` centered at
-  `h-10 w-10 object-contain`.
+  `h-10 w-auto object-contain`.
 - Live clock: reuse the shared tenant formatters with the tenant timezone
-  (Indian default `Asia/Kolkata`). Tick at minute alignment (timeout to the
-  next minute boundary, then a 60s interval) and clean up the timer on unmount.
+  (Indian default `Asia/Kolkata`). Tick at each second boundary (timeout to the
+  next second, then a 1s interval) and clean up both timers on unmount.
   Do not announce ticks with an `aria-live` region.
-- Expanded clock: two compact iconized lines at `text-sm` (11px) with
-  `tabular-nums`, each with a 11-12px Lucide icon in `brand-teal`:
+- Expanded clock: a centered block (`flex flex-col items-center
+  justify-center text-center gap-1`) placed `mt-3` below the logo. Two
+  centered iconized rows (`inline-flex items-center justify-center gap-1.5
+  whitespace-nowrap`) with uniform `text-[12px] font-medium text-slate-100
+  tabular-nums` and 10px Lucide icons in `text-slate-300`:
   - Line 1: `Calendar` + `Thu, 24 Dec 2026` (`weekday, DD Mon YYYY`).
-  - Line 2: `Clock` + `11:21 AM` (12-hour with AM/PM).
+  - Line 2: `Clock` + `11:21:05 AM` (12-hour with seconds and AM/PM).
   - Add a `title` tooltip with the full date and time.
 - Collapsed clock: center the logo icon and every date/time element
-  horizontally. Show two centered, non-wrapping lines at 10px with
-  `tabular-nums` and tight leading; never let a date wrap inside a token
-  (for example `29-12-` on one line):
-  - Line 1: `DD-MM-YYYY` (for example `29-12-2026`).
-  - Line 2: `hh:mm AM/PM` (for example `07:19 PM`).
-  - Each line uses `text-center whitespace-nowrap`; add a `title` tooltip
-    with the full date and time for hover and assistive access.
-  - If the collapsed width cannot fit the text legibly, hide it in collapsed
-    mode and show it in a tooltip instead; never allow an awkward wrap.
+  horizontally. Show centered, non-wrapping lines with `tabular-nums` and
+  tight leading; never let a token wrap:
+  - Line 1: `DD-MM-YY` at 10px (for example `29-12-26`).
+  - Line 2: `hh:mm:ss` at 10px (for example `11:21:05`), live every second.
+  - Line 3: `AM`/`PM` at 9px.
+  - Each line uses `block w-full text-center whitespace-nowrap`; add a
+    `title` tooltip with the full date and time for hover and assistive access.
 - Preserve the collapsed state across modules and page reloads through
   `localStorage` (`vrevium.sidebar.collapsed`).
 
 ### Header Sidebar Toggle
 
-- Use a panel toggle icon, not a bare chevron: Lucide `PanelLeftClose` while
-  expanded and `PanelLeftOpen` while collapsed.
+- Use Lucide `Menu` (three horizontal bars) for the header sidebar toggle in
+  both expanded and collapsed states.
 - Keep it an accessible icon button: `aria-label` and `title` of
   `Collapse sidebar` / `Expand sidebar`, `aria-expanded` reflecting the
   expanded state, a visible `brand-blue` focus ring on light surfaces, hover
-  state and about a 32-36px hit area. On mobile it is replaced by the
-  `Menu` drawer trigger labelled `Open navigation`.
+  state and about a 32-36px hit area. On mobile the same `Menu` icon is the
+  drawer trigger labelled `Open navigation`.
 
 ### Navigation Sections
 

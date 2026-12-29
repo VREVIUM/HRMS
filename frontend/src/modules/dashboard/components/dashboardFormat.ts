@@ -60,6 +60,18 @@ export function formatTenantClock(date: Date, timezone?: string | null): string 
     .toUpperCase()
 }
 
+export function formatTenantClockSeconds(date: Date, timezone?: string | null): string {
+  return new Intl.DateTimeFormat('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+    timeZone: safeZone(timezone),
+  })
+    .format(date)
+    .toUpperCase()
+}
+
 export function formatTenantDateTime(date: Date, timezone?: string | null): string {
   const parts = new Intl.DateTimeFormat('en-GB', {
     day: '2-digit',

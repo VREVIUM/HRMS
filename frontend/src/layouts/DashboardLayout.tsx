@@ -48,8 +48,6 @@ import {
   Megaphone,
   Menu as MenuIcon,
   Network,
-  PanelLeftClose,
-  PanelLeftOpen,
   Scale,
   ScrollText,
   Search,
@@ -81,7 +79,7 @@ import { SkeletonPage } from '../components/ui/Skeleton'
 import { Tooltip } from '../components/ui/Tooltip'
 import { fetchAdminDashboard, fetchManagerDashboard } from '../modules/dashboard/api'
 import {
-  formatTenantClock,
+  formatTenantClockSeconds,
   formatTenantDate,
   formatTenantDateTime,
 } from '../modules/dashboard/components/dashboardFormat'
@@ -812,14 +810,25 @@ function isHrefActive(pathname: string, href: string, end: boolean): boolean {
 function formatSidebarDateTime(
   value: Date,
   timezone?: string | null,
-): { date: string; time: string; compactDate: string } {
-  // Shared dashboard date utilities: readable weekday date, 12-hour AM/PM
-  // clock and the compact DD-MM-YYYY date for the collapsed rail.
-  const [, compactDate] = formatTenantDateTime(value, timezone).split(', ')
+): {
+  date: string
+  time: string
+  compactDate: string
+  compactTime: string
+  period: string
+} {
+  // Shared dashboard date utilities: readable weekday date, live 12-hour
+  // clock with seconds and the compact DD-MM-YY date for the collapsed rail.
+  const [, compactFull] = formatTenantDateTime(value, timezone).split(', ')
+  const [day = '', month = '', year = ''] = (compactFull ?? '').split('-')
+  const time = formatTenantClockSeconds(value, timezone)
+  const [clock = '', period = ''] = time.split(' ')
   return {
     date: formatTenantDate(value, timezone),
-    time: formatTenantClock(value, timezone),
-    compactDate: compactDate ?? '',
+    time,
+    compactDate: `${day}-${month}-${year.slice(-2)}`,
+    compactTime: clock,
+    period,
   }
 }
 
@@ -834,9 +843,9 @@ function groupKeyForPath(
 }
 
 /**
- * Isolated minute clock so the shell does not re-render every second. The time
- * is not announced by a live region: it changes every minute and would spam
- * screen readers; the visible text stays readable on demand.
+ * Isolated live clock. It ticks at each second boundary and is not announced by
+ * a live region: per-second changes would spam screen readers; the visible
+ * text stays readable on demand.
  */
 function SidebarClock({ collapsed, timezone }: { collapsed: boolean; timezone: string }) {
   const [now, setNow] = useState<Date>(() => new Date())
@@ -845,8 +854,8 @@ function SidebarClock({ collapsed, timezone }: { collapsed: boolean; timezone: s
     let intervalId: number | undefined
     const timeoutId = window.setTimeout(() => {
       setNow(new Date())
-      intervalId = window.setInterval(() => setNow(new Date()), 60_000)
-    }, 60_000 - (Date.now() % 60_000))
+      intervalId = window.setInterval(() => setNow(new Date()), 1000)
+    }, 1000 - (Date.now() % 1000))
     return () => {
       window.clearTimeout(timeoutId)
       if (intervalId !== undefined) {
@@ -859,30 +868,33 @@ function SidebarClock({ collapsed, timezone }: { collapsed: boolean; timezone: s
   if (collapsed) {
     return (
       <div
-        className="flex w-full flex-col items-center gap-0.5 overflow-hidden text-center text-[10px] font-medium leading-[1.15] text-white/65 tabular-nums"
-        title={`${clock.compactDate} ${clock.time}`}
+        className="flex w-full flex-col items-center gap-0.5 overflow-hidden text-center font-medium leading-[1.15] text-slate-100 tabular-nums"
+        title={`${clock.date}, ${clock.time}`}
       >
-        <span className="block w-full whitespace-nowrap text-center tabular-nums">
+        <span className="block w-full whitespace-nowrap text-center text-[10px] tabular-nums">
           {clock.compactDate}
         </span>
-        <span className="block w-full whitespace-nowrap text-center tabular-nums text-white/80">
-          {clock.time}
+        <span className="block w-full whitespace-nowrap text-center text-[10px] tabular-nums">
+          {clock.compactTime}
+        </span>
+        <span className="block w-full whitespace-nowrap text-center text-[9px] uppercase tabular-nums">
+          {clock.period}
         </span>
       </div>
     )
   }
   return (
     <div
-      className="mx-auto flex w-full max-w-[164px] flex-col gap-0.5 text-left text-sm leading-tight text-white/70 tabular-nums"
+      className="flex flex-col items-center justify-center gap-1 text-center text-[12px] font-medium leading-tight text-slate-100 tabular-nums"
       title={`${clock.date}, ${clock.time}`}
     >
-      <span className="flex items-center gap-1.5 whitespace-nowrap">
-        <Calendar className="h-4 w-4 shrink-0 text-brand-teal" aria-hidden="true" />
+      <span className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+        <Calendar className="h-3.5 w-3.5 shrink-0 text-slate-300" aria-hidden="true" />
         <span className="tabular-nums">{clock.date}</span>
       </span>
-      <span className="flex items-center gap-1.5 whitespace-nowrap">
-        <Clock className="h-4 w-4 shrink-0 text-brand-teal" aria-hidden="true" />
-        <span className="font-medium tabular-nums text-white/90">{clock.time}</span>
+      <span className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+        <Clock className="h-3.5 w-3.5 shrink-0 text-slate-300" aria-hidden="true" />
+        <span className="tabular-nums">{clock.time}</span>
       </span>
     </div>
   )
@@ -1522,7 +1534,6 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     navigate('/login', { replace: true })
   }
 
-  const isTenant = isTenantUser(user)
   const tenantContextName = user?.tenantDisplayName ?? user?.tenantSlug ?? null
   const tenantLabel = tenantContextName ?? 'Platform Administration'
   const displayName = user?.fullName || user?.email || 'User'
@@ -1729,15 +1740,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
-            {isTenant && tenantContextName && (
-              <p
-                className="mt-1 max-w-full truncate text-center text-[10px] font-medium leading-snug text-white/75"
-                title={tenantContextName}
-              >
-                {tenantContextName}
-              </p>
-            )}
-            <div className="mt-1.5 flex justify-center">
+            <div className="mt-3 flex justify-center">
               <SidebarClock collapsed={false} timezone={tenantTimezone} />
             </div>
           </div>
@@ -2092,11 +2095,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                 aria-expanded={!collapsed}
                 title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
               >
-                {collapsed ? (
-                  <PanelLeftOpen className="h-5 w-5" aria-hidden="true" />
-                ) : (
-                  <PanelLeftClose className="h-5 w-5" aria-hidden="true" />
-                )}
+                <MenuIcon className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
 

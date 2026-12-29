@@ -1039,9 +1039,26 @@ describe('DashboardLayout exact role sidebars', () => {
     expect(logo.className).toContain('w-full')
     expect(logo.className).toContain('max-w-[164px]')
     expect(logo.className).toContain('object-contain')
-    expect(within(sidebar).getByText(/\w{3}, \d{2} \w{3} \d{4}/)).toBeInTheDocument()
-    expect(within(sidebar).getByText(/\d{2}:\d{2} (AM|PM)/)).toBeInTheDocument()
-    expect(within(sidebar).getByText('Acme Pvt Ltd')).toBeInTheDocument()
+    expect(within(sidebar).queryByText('Acme Pvt Ltd')).not.toBeInTheDocument()
+    expect(within(sidebar).queryByText('Vrevium Demo')).not.toBeInTheDocument()
+    const rows = Array.from(sidebar.querySelectorAll<HTMLElement>('span.inline-flex'))
+      .filter((row) => row.querySelector('.tabular-nums') && row.closest('nav') === null)
+    expect(rows).toHaveLength(2)
+    const dateText = rows[0]!.querySelector('.tabular-nums')!
+    const timeText = rows[1]!.querySelector('.tabular-nums')!
+    expect(dateText.textContent).toMatch(/^\w{3}, \d{2} \w{3} \d{4}$/)
+    expect(timeText.textContent).toMatch(/^\d{2}:\d{2}:\d{2} (AM|PM)$/)
+    for (const row of rows) {
+      expect(row.className).toContain('items-center')
+      expect(row.className).toContain('justify-center')
+      expect(row.className).toContain('whitespace-nowrap')
+      expect(row.parentElement?.className).toContain('items-center')
+      expect(row.parentElement?.className).toContain('justify-center')
+      expect(row.parentElement?.className).toContain('text-center')
+    }
+    expect(dateText.className).toBe(timeText.className)
+    expect(dateText.parentElement?.className).toBe(timeText.parentElement?.className)
+    expect(dateText.parentElement?.parentElement?.className).toContain('text-[12px]')
     expect(sidebar.querySelector('.lucide-calendar')).not.toBeNull()
     expect(sidebar.querySelector('.lucide-clock')).not.toBeNull()
   })
@@ -1055,28 +1072,86 @@ describe('DashboardLayout exact role sidebars', () => {
     const icon = within(sidebar).getByAltText('VREVIUM HRIS')
     expect(icon).toHaveAttribute('src', '/brand/vrevium-hris-icon.png')
     expect(icon.className).toContain('object-contain')
-    const date = within(sidebar).getByText(/\d{2}-\d{2}-\d{4}/)
-    const time = within(sidebar).getByText(/\d{2}:\d{2} (AM|PM)/)
-    expect(date.className).toContain('whitespace-nowrap')
-    expect(date.className).toContain('text-center')
-    expect(time.className).toContain('whitespace-nowrap')
-    expect(time.className).toContain('text-center')
+    const date = within(sidebar).getByText(/^\d{2}-\d{2}-\d{2}$/)
+    const time = within(sidebar).getByText(/^\d{2}:\d{2}:\d{2}$/)
+    const period = within(sidebar).getByText(/^(AM|PM)$/)
+    for (const line of [date, time, period]) {
+      expect(line.className).toContain('whitespace-nowrap')
+      expect(line.className).toContain('text-center')
+      expect(line.parentElement?.className).toContain('items-center')
+      expect(line.parentElement?.className).toContain('text-center')
+      expect(line.parentElement?.getAttribute('title')).toMatch(
+        /\w{3}, \d{2} \w{3} \d{4}, \d{2}:\d{2}:\d{2} (AM|PM)/,
+      )
+    }
+    expect(date.parentElement).toBe(time.parentElement)
+    expect(time.parentElement).toBe(period.parentElement)
   })
 
-  it('updates the expanded sidebar clock at the minute boundary in the tenant timezone', () => {
+  it('updates the expanded sidebar clock every second in the tenant timezone', () => {
     authState.user = user({ roles: ['EMPLOYEE'], permissions: SELF_SERVICE_PERMISSIONS })
     vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-12-24T05:51:20Z'))
+    vi.setSystemTime(new Date('2026-12-24T05:51:05.500Z'))
     try {
       renderLayout()
       const sidebar = screen.getByRole('complementary', { name: 'Primary sidebar' })
       expect(within(sidebar).getByText('Thu, 24 Dec 2026')).toBeInTheDocument()
-      expect(within(sidebar).getByText('11:21 AM')).toBeInTheDocument()
+      expect(within(sidebar).getByText('11:21:05 AM')).toBeInTheDocument()
       act(() => {
-        vi.advanceTimersByTime(40_000)
+        vi.advanceTimersByTime(500)
       })
-      expect(within(sidebar).getByText('11:22 AM')).toBeInTheDocument()
+      expect(within(sidebar).getByText('11:21:06 AM')).toBeInTheDocument()
+      act(() => {
+        vi.advanceTimersByTime(1000)
+      })
+      expect(within(sidebar).getByText('11:21:07 AM')).toBeInTheDocument()
     } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('ticks seconds in the collapsed sidebar as well', () => {
+    authState.user = user({ roles: ['EMPLOYEE'], permissions: SELF_SERVICE_PERMISSIONS })
+    window.localStorage.setItem('vrevium.sidebar.collapsed', 'true')
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-24T05:51:05.500Z'))
+    try {
+      renderLayout()
+      const sidebar = screen.getByRole('complementary', { name: 'Primary sidebar' })
+      expect(within(sidebar).getByText('24-12-26')).toBeInTheDocument()
+      expect(within(sidebar).getByText('11:21:05')).toBeInTheDocument()
+      expect(within(sidebar).getByText('AM')).toBeInTheDocument()
+      act(() => {
+        vi.advanceTimersByTime(500)
+      })
+      expect(within(sidebar).getByText('11:21:06')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('clears the sidebar clock timers on unmount', () => {
+    authState.user = user({ roles: ['EMPLOYEE'], permissions: SELF_SERVICE_PERMISSIONS })
+    vi.useFakeTimers()
+    const setIntervalSpy = vi.spyOn(window, 'setInterval')
+    const clearIntervalSpy = vi.spyOn(window, 'clearInterval')
+    try {
+      const { unmount } = renderLayout()
+      act(() => {
+        vi.advanceTimersByTime(1000)
+      })
+      const clockIds = setIntervalSpy.mock.calls
+        .map((call, index) => ({ delay: call[1], id: setIntervalSpy.mock.results[index]?.value }))
+        .filter((entry) => entry.delay === 1000)
+        .map((entry) => entry.id)
+      expect(clockIds.length).toBeGreaterThan(0)
+      unmount()
+      for (const id of clockIds) {
+        expect(clearIntervalSpy).toHaveBeenCalledWith(id)
+      }
+    } finally {
+      setIntervalSpy.mockRestore()
+      clearIntervalSpy.mockRestore()
       vi.useRealTimers()
     }
   })
@@ -1096,13 +1171,13 @@ describe('DashboardLayout exact role sidebars', () => {
       )
       const sidebar = screen.getByRole('complementary', { name: 'Primary sidebar' })
       expect(within(sidebar).getByText('Thu, 24 Dec 2026')).toBeInTheDocument()
-      expect(within(sidebar).getByText('12:51 AM')).toBeInTheDocument()
+      expect(within(sidebar).getByText('12:51:00 AM')).toBeInTheDocument()
     } finally {
       vi.useRealTimers()
     }
   })
 
-  it('uses a panel-left toggle icon that switches between collapse and expand', async () => {
+  it('uses a Menu three-bar toggle icon that switches between collapse and expand', async () => {
     authState.user = user({ roles: ['TENANT_ADMIN'], permissions: TENANT_ADMIN_PERMISSIONS })
     const actor = userEvent.setup()
     renderLayout()
@@ -1110,13 +1185,13 @@ describe('DashboardLayout exact role sidebars', () => {
     const collapse = screen.getByRole('button', { name: 'Collapse sidebar' })
     expect(collapse).toHaveAttribute('aria-expanded', 'true')
     expect(collapse).toHaveAttribute('title', 'Collapse sidebar')
-    expect(collapse.querySelector('.lucide-panel-left-close')).not.toBeNull()
+    expect(collapse.querySelector('.lucide-menu')).not.toBeNull()
 
     await actor.click(collapse)
     const expand = screen.getByRole('button', { name: 'Expand sidebar' })
     expect(expand).toHaveAttribute('aria-expanded', 'false')
     expect(expand).toHaveAttribute('title', 'Expand sidebar')
-    expect(expand.querySelector('.lucide-panel-left-open')).not.toBeNull()
+    expect(expand.querySelector('.lucide-menu')).not.toBeNull()
   })
 
   it('uses brand-blue focus rings on light header controls and keeps teal on the navy sidebar', () => {
@@ -1255,28 +1330,28 @@ describe('DashboardLayout exact role sidebars', () => {
     }
   })
 
-  it('ticks the sidebar clock at minute cadence, not once per second', () => {
+  it('ticks the sidebar clock once per second, not per minute', () => {
     authState.user = user({ roles: ['EMPLOYEE'], permissions: SELF_SERVICE_PERMISSIONS })
     vi.useFakeTimers()
     const intervalSpy = vi.spyOn(window, 'setInterval')
     try {
       renderLayout()
       act(() => {
-        vi.advanceTimersByTime(60_000)
+        vi.advanceTimersByTime(2000)
       })
-      expect(intervalSpy).toHaveBeenCalledWith(expect.any(Function), 60_000)
-      expect(intervalSpy).not.toHaveBeenCalledWith(expect.any(Function), 1000)
+      expect(intervalSpy).toHaveBeenCalledWith(expect.any(Function), 1000)
+      expect(intervalSpy).not.toHaveBeenCalledWith(expect.any(Function), 60_000)
     } finally {
       intervalSpy.mockRestore()
       vi.useRealTimers()
     }
   })
 
-  it('shows the tenant name in the expanded sidebar top block and falls back to the slug', () => {
+  it('does not show the tenant name in the sidebar brand header', () => {
     authState.user = user({ roles: ['EMPLOYEE'], permissions: SELF_SERVICE_PERMISSIONS })
     const company = renderLayout()
     const sidebar = screen.getByRole('complementary', { name: 'Primary sidebar' })
-    expect(within(sidebar).getByText('Acme Pvt Ltd')).toHaveAttribute('title', 'Acme Pvt Ltd')
+    expect(within(sidebar).queryByText('Acme Pvt Ltd')).not.toBeInTheDocument()
     company.unmount()
 
     authState.user = user({
@@ -1286,7 +1361,7 @@ describe('DashboardLayout exact role sidebars', () => {
     })
     renderLayout()
     const fallbackSidebar = screen.getByRole('complementary', { name: 'Primary sidebar' })
-    expect(within(fallbackSidebar).getByText('acme')).toBeInTheDocument()
+    expect(within(fallbackSidebar).queryByText('acme')).not.toBeInTheDocument()
   })
 
   it('does not recompute permission filtering on unrelated re-renders', async () => {
