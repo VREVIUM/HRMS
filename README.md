@@ -1063,7 +1063,7 @@ frontend/
 
 - TypeScript strict mode.
 - Reusable UI components.
-- Compact enterprise density through the shared Tailwind scale and tokens in `docs/DESIGN_SYSTEM.md`.
+- Compact enterprise density through the shared Tailwind scale and tokens in `docs/DESIGN_SYSTEM.md` (recalibrated so 100% browser zoom matches the prior compact pass at ~90% browser zoom; collapsed sidebar shows a centered, non-wrapping `DD-MM-YYYY` / `hh:mm AM/PM` clock).
 - Responsive layouts.
 - Centralized API client.
 - Centralized error handling.

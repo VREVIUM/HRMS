@@ -71,7 +71,7 @@ export function AttendanceTrendChart({ points }: { points: AttendanceTrendPoint[
                   ) : null
                 })}
               </div>
-              <span className="mt-2 w-full truncate text-center text-[11px] text-text-muted">
+              <span className="mt-2 w-full truncate text-center text-[10px] text-text-muted">
                 {shortDate(point.date)}
               </span>
             </div>

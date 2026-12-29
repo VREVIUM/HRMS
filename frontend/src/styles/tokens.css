@@ -33,14 +33,14 @@
 
   /* Compact density layout tokens (docs/DESIGN_SYSTEM.md, Section 3.6). */
   --content-max-width: 1800px;
-  --control-height: 32px;
-  --row-height: 38px;
-  --page-padding-desktop: 16px;
-  --page-padding-tablet: 14px;
-  --page-padding-mobile: 12px;
+  --control-height: 29px;
+  --row-height: 34px;
+  --page-padding-desktop: 14px;
+  --page-padding-tablet: 13px;
+  --page-padding-mobile: 11px;
 
   /* Sidebar layout and accent tokens (at most six group colours). */
-  --sidebar-width-expanded: 208px;
+  --sidebar-width-expanded: 188px;
   --sidebar-width-collapsed: 64px;
   --sidebar-accent-teal: #00d2ff;
   --sidebar-accent-blue: #60a5fa;

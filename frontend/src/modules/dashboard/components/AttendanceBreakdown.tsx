@@ -38,7 +38,7 @@ export function AttendanceBreakdown({ counts }: { counts: AttendanceCounts }) {
             className="rounded-lg border border-border-subtle bg-surface-bg/40 p-3"
           >
             <Badge tone={item.tone}>{item.label}</Badge>
-            <p className="mt-1.5 text-[20px] font-semibold leading-tight text-text-primary">
+            <p className="mt-1.5 text-[18px] font-semibold leading-tight text-text-primary">
               {counts[item.key]}
             </p>
             <p className="text-xs text-text-muted">

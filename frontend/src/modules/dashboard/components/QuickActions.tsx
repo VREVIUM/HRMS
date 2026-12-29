@@ -177,7 +177,7 @@ export function QuickActions() {
                     <span className="block truncate text-sm font-medium text-text-primary">
                       {action.label}
                     </span>
-                    <span className="block truncate text-[11px] text-text-muted">
+                    <span className="block truncate text-[10px] text-text-muted">
                       {action.description}
                     </span>
                   </span>

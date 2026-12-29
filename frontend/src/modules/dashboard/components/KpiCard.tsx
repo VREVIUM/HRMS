@@ -29,14 +29,14 @@ export function KpiCard({ label, value, icon: Icon, tone, hint, to }: KpiCardPro
   const content = (
     <>
       <div className="flex items-start justify-between gap-2">
-        <p className="text-[13px] font-medium leading-snug text-text-secondary">{label}</p>
+        <p className="text-[12px] font-medium leading-snug text-text-secondary">{label}</p>
         <span
           className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${toneClasses.icon}`}
         >
           <Icon className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
         </span>
       </div>
-      <p className="mt-1.5 text-[22px] font-bold leading-none tracking-tight text-text-primary">
+      <p className="mt-1.5 text-[20px] font-bold leading-none tracking-tight text-text-primary">
         {value === null ? '—' : value}
       </p>
       <div className="mt-2 flex items-center gap-2">
@@ -47,7 +47,7 @@ export function KpiCard({ label, value, icon: Icon, tone, hint, to }: KpiCardPro
   )
 
   const className =
-    'flex min-h-[92px] flex-col justify-between rounded-xl border border-border-default bg-surface-white p-4 shadow-sm transition-colors'
+    'flex min-h-[84px] flex-col justify-between rounded-xl border border-border-default bg-surface-white p-4 shadow-sm transition-colors'
 
   if (to) {
     return (

@@ -840,16 +840,23 @@ function SidebarClock({ collapsed }: { collapsed: boolean }) {
   const clock = formatSidebarDateTime(now)
   if (collapsed) {
     return (
-      <div className="flex flex-col items-center leading-tight text-[10px] font-medium text-white/60 tabular-nums">
-        <span>{clock.date}</span>
-        <span className="text-white/75">{clock.time}</span>
+      <div
+        className="flex w-full flex-col items-center gap-0.5 overflow-hidden text-center text-[10px] font-medium leading-[1.15] text-white/65 tabular-nums"
+        title={`${clock.date} ${clock.time}`}
+      >
+        <span className="block w-full whitespace-nowrap text-center tabular-nums">
+          {clock.date}
+        </span>
+        <span className="block w-full whitespace-nowrap text-center tabular-nums text-white/80">
+          {clock.time}
+        </span>
       </div>
     )
   }
   return (
-    <div className="flex items-center justify-center gap-2 text-[11px] font-medium text-white/70 tabular-nums">
-      <span>{clock.date}</span>
-      <span className="text-white/85">{clock.time}</span>
+    <div className="flex items-center justify-center gap-1.5 whitespace-nowrap text-[10px] font-medium text-white/70 tabular-nums">
+      <span className="whitespace-nowrap tabular-nums">{clock.date}</span>
+      <span className="whitespace-nowrap tabular-nums text-white/85">{clock.time}</span>
     </div>
   )
 }
@@ -1026,7 +1033,7 @@ function SidebarFlyout({
                 aria-label={count > 0 ? item.name : undefined}
                 onClick={onNavigate}
                 className={({ isActive }) =>
-                  `flex items-center gap-2 rounded-md border-l-4 py-2 pl-2.5 pr-2 text-[13px] font-medium transition-colors motion-reduce:transition-none ${FOCUS_RING} ${
+                  `flex items-center gap-2 rounded-md border-l-4 py-2 pl-2.5 pr-2 text-[12px] font-medium transition-colors motion-reduce:transition-none ${FOCUS_RING} ${
                     isActive ? ACTIVE_ITEM : INACTIVE_ITEM
                   }`
                 }
@@ -1193,7 +1200,7 @@ function HeaderSearch({
   }
 
   return (
-    <div className="relative hidden w-full max-w-[360px] md:block">
+    <div className="relative hidden w-full max-w-[328px] md:block">
       <Search
         className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted"
         aria-hidden="true"
@@ -1649,7 +1656,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     return (
       <>
         {isCollapsed ? (
-          <div className="flex shrink-0 flex-col items-center gap-1 border-b border-white/10 px-2 py-2">
+          <div className="flex shrink-0 flex-col items-center gap-1 overflow-hidden border-b border-white/10 px-0.5 py-1.5">
             <Link
               to="/dashboard"
               aria-label="VREVIUM HRIS dashboard"
@@ -1689,7 +1696,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             </div>
             {isTenant && tenantContextName && (
               <p
-                className="mt-1 truncate text-center text-[11px] font-medium text-white/75"
+                className="mt-1 max-w-full truncate text-center text-[10px] font-medium leading-snug text-white/75"
                 title={tenantContextName}
               >
                 {tenantContextName}
@@ -1827,7 +1834,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                   end={DASHBOARD_ITEM.end}
                   onClick={closeDrawer}
                   className={({ isActive }) =>
-                    `flex items-center gap-2 rounded-lg border-l-4 py-2.5 pl-2.5 pr-2 text-[13px] font-medium transition-colors motion-reduce:transition-none ${FOCUS_RING} ${
+                    `flex items-center gap-2 rounded-lg border-l-4 py-2.5 pl-2.5 pr-2 text-[12px] font-medium transition-colors motion-reduce:transition-none ${FOCUS_RING} ${
                       isActive ? ACTIVE_ITEM : INACTIVE_ITEM
                     }`
                   }
@@ -1862,7 +1869,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                           setStoredOpenGroup(next)
                           writeOpenGroup(user?.userId, next)
                         }}
-                        className={`flex w-full items-center gap-2 rounded-lg border-l-4 py-2.5 pl-2.5 pr-2 text-[13px] font-medium transition-colors motion-reduce:transition-none ${FOCUS_RING} ${
+                        className={`flex w-full items-center gap-2 rounded-lg border-l-4 py-2.5 pl-2.5 pr-2 text-[12px] font-medium transition-colors motion-reduce:transition-none ${FOCUS_RING} ${
                           isOpen || groupActive ? ACTIVE_ITEM : INACTIVE_ITEM
                         }`}
                       >
@@ -2031,7 +2038,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
         }`}
       >
         <header className="sticky top-0 z-30 border-b border-border-default bg-white">
-          <div className="flex h-[52px] items-center gap-2 py-0 px-3 sm:gap-2.5 sm:px-4">
+          <div className="flex h-[48px] items-center gap-2 py-0 px-3 sm:gap-2.5 sm:px-4">
             <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"

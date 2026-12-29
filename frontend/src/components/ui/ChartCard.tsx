@@ -22,7 +22,7 @@ export function ChartCard({
   title,
   description,
   action,
-  height = 180,
+  height = 162,
   empty = false,
   emptyMessage = 'No data for this period yet.',
   summary,

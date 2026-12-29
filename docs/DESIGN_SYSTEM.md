@@ -271,15 +271,15 @@ Typography standards (compact density, 100% browser zoom):
 
 | Element         | Size   | Weight | Usage                 |
 | --------------- | -----: | -----: | --------------------- |
-| Page Heading    | 19px   |    600 | Main page title       |
-| Section Heading | 15px   |    600 | Page sections         |
-| Card Heading    | 13px   |    600 | Card titles           |
-| Body Text       | 13px   |    400 | General content       |
-| Supporting Text | 12px   |    400 | Descriptions          |
-| Table Header    | 11px   |    600 | Column headings       |
-| Metadata        | 11px   |    400 | Secondary information |
-| Button Text     | 12px   |    500 | Actions               |
-| Form Label      | 12px   |    500 | Input labels          |
+| Page Heading    | 17px   |    600 | Main page title       |
+| Section Heading | 14px   |    600 | Page sections         |
+| Card Heading    | 12px   |    600 | Card titles           |
+| Body Text       | 12px   |    400 | General content       |
+| Supporting Text | 11px   |    400 | Descriptions          |
+| Table Header    | 10px   |    600 | Column headings       |
+| Metadata        | 10px   |    400 | Secondary information |
+| Button Text     | 11px   |    500 | Actions               |
+| Form Label      | 11px   |    500 | Input labels          |
 
 Typography rules:
 
@@ -289,55 +289,58 @@ Typography rules:
 4. Use muted colors for secondary information.
 5. Maintain comfortable line heights.
 6. Use tabular numbers for financial or numerical summaries where appropriate.
-7. Never shrink meaningful text below 10px; the shared scale stops at 11px (`text-xs`).
+7. Never shrink meaningful text below 10px; the shared scale stops at 10px (`text-xs`).
 
 The Tailwind font-size scale in `frontend/tailwind.config.js` is the single
-source for these sizes (`text-xs` 11px, `text-sm` 12px, `text-base` 13px,
-`text-lg` 14px, `text-xl` 15px, `text-2xl` 19px, `text-3xl` 22px,
-`text-4xl` 28px). Global base headings in `src/styles/typography.css` match.
+source for these sizes (`text-xs` 10px, `text-sm` 11px, `text-base` 12px,
+`text-lg` 13px, `text-xl` 14px, `text-2xl` 17px, `text-3xl` 20px,
+`text-4xl` 25px). Global base headings in `src/styles/typography.css` match.
 
 ## 3.6 Spacing System
 
-Use a consistent compact spacing system. One Tailwind spacing unit is 3.2px
-(0.8x the Tailwind default), so every spacing utility renders at compact
-density without page-level overrides or a CSS `zoom`/`transform: scale` hack.
+Use a consistent compact spacing system. One Tailwind spacing unit is 2.88px
+(0.72x the Tailwind default), which is 0.9x of the earlier 0.8x compact pass,
+so every spacing utility renders at compact density without page-level
+overrides or a CSS `zoom`/`transform: scale` hack.
 
 | Token        | Value |
 | ------------ | ----: |
-| `space-1`  |  3.2px |
-| `space-2`  |  6.4px |
-| `space-3`  |  9.6px |
-| `space-4`  | 12.8px |
-| `space-5`  |   16px |
-| `space-6`  | 19.2px |
-| `space-8`  | 25.6px |
-| `space-10` |   32px |
-| `space-12` | 38.4px |
-| `space-16` | 51.2px |
+| `space-1`  |  2.88px |
+| `space-2`  |  5.76px |
+| `space-3`  |  8.64px |
+| `space-4`  | 11.52px |
+| `space-5`  | 14.4px |
+| `space-6`  | 17.28px |
+| `space-8`  | 23.04px |
+| `space-10` |  28.8px |
+| `space-12` | 34.56px |
+| `space-16` | 46.08px |
 
 Standard page spacing:
 
-- Desktop: 16px (`sm:p-5`).
-- Tablet: 14px.
-- Mobile: 12px (`p-4`).
+- Desktop: 14px (`sm:p-5`).
+- Tablet: 13px.
+- Mobile: 11px (`p-4`).
 
 ### Compact Density Contract
 
-The application is tuned so that 100% browser zoom has the density of the
-original interface at 80% zoom. All values live in the Tailwind theme and CSS
-tokens; do not use `zoom` or `transform: scale` on `body`/`#root`.
+The application is tuned so that 100% browser zoom matches the density of the
+previous compact pass viewed at 90% browser zoom (the 0.9x refinement of the
+0.8x scale, i.e. 0.72x of the original Tailwind scale). All values live in the
+Tailwind theme and CSS tokens; do not use `zoom` or `transform: scale` on
+`body`/`#root`.
 
-- Page padding: 16px desktop, 14px tablet, 12px mobile.
-- Card padding: 12-14px (`p-4` = 12.8px); card gaps 9.6-12.8px.
-- Form rhythm: field gaps ~10-12px; label to input ~5px (`mb-1`).
-- Controls: buttons and inputs about 32px tall; table rows about 36-40px.
-- Sidebar expanded 208px, collapsed 64px; nav item height about 34-38px.
-- Header top row 52px plus the compact breadcrumb row.
-- Main content max-width 1800px (`--content-max-width`), which matches the
-  former 1440px layout at 80% zoom.
-- Dashboard right rail 272px on wide screens; KPI grids stay 5-column at `lg`.
-- KPI/stat values 20-22px bold; icon bubbles about 29px; chart minimum
-  heights 180-220px; Drawers/Modals use compact 12-16px padding.
+- Page padding: 14px desktop, 13px tablet, 11px mobile.
+- Card padding: 10-12px (`p-4` = 11.52px); card gaps 8.6-11.5px.
+- Form rhythm: field gaps ~9-11px; label to input ~4.3px (`mb-1`).
+- Controls: buttons and inputs about 29px tall; table rows about 34-36px.
+- Sidebar expanded 188px, collapsed 64px; nav item height about 31-34px.
+- Header top row 48px plus the compact breadcrumb row.
+- Main content max-width 1800px (`--content-max-width`).
+- Dashboard right rail 248px on wide screens; KPI grids stay 5-column at `lg`.
+- KPI/stat values 18-20px bold; icon bubbles about 26px; chart minimum
+  heights 162-198px; Drawers/Modals use compact 10-14px padding.
+- Typography uses the 0.9x scale above; small labels stop at 10px.
 
 Avoid arbitrary spacing unless a genuine layout requirement exists.
 
@@ -393,7 +396,7 @@ The sidebar is the primary navigation component.
 | Property          | Standard             |
 | ----------------- | -------------------- |
 | Background        | `#0B132B`          |
-| Expanded Width    | 208px                |
+| Expanded Width    | 188px                |
 | Collapsed Width   | 64px                 |
 | Text              | Slate 300            |
 | Active Text       | White                |
@@ -418,6 +421,23 @@ border-l-4 border-brand-teal
 6. Navigation must support keyboard interaction.
 7. Sidebar must become a drawer on mobile devices.
 8. Navigation labels must remain consistent across modules.
+
+### Collapsed Sidebar Header and Date/Time
+
+- Center the logo icon and every header/tenant/date-time element horizontally.
+- Never let a date wrap inside a token (for example `29-12-` on one line).
+- Show the clock as two centered, non-wrapping lines at 10px with
+  `tabular-nums` and tight leading:
+  - Line 1: `DD-MM-YYYY` (for example `29-12-2026`).
+  - Line 2: `hh:mm AM/PM` (for example `07:19 PM`).
+- Each line uses `text-center whitespace-nowrap`; add a `title` tooltip with
+  the full date and time for hover and assistive access.
+- If the collapsed width cannot fit the text legibly, hide it in collapsed
+  mode and show it in a tooltip instead; never allow an awkward wrap.
+- In the expanded sidebar, keep the tenant name truncating and the clock
+  centered on one non-wrapping line.
+- Preserve the collapsed state across modules and page reloads through
+  `localStorage` (`vrevium.sidebar.collapsed`).
 
 ### Navigation Sections
 
@@ -460,7 +480,7 @@ Do not expose platform-level functionality to tenant users.
 
 ## 4.3 Header
 
-Standard header height: 52px (plus the compact breadcrumb row).
+Standard header height: 48px (plus the compact breadcrumb row).
 
 Visual standards:
 
@@ -506,7 +526,7 @@ Recommended implementation:
 
 Rules:
 
-- Maintain consistent page padding (16px desktop, 14px tablet, 12px mobile).
+- Maintain consistent page padding (14px desktop, 13px tablet, 11px mobile).
 - Use a maximum content width of 1800px (1440px at the former 80% zoom).
 - Avoid unnecessarily narrow layouts.
 - Allow wide tables to use available horizontal space.

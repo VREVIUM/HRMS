@@ -114,7 +114,7 @@ export function EmployeeStatusDonut({
             })}
           </svg>
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-[20px] font-bold leading-none text-text-primary">{total}</span>
+            <span className="text-[18px] font-bold leading-none text-text-primary">{total}</span>
             <span className="mt-1 text-xs text-text-muted">Total</span>
           </div>
         </div>

@@ -45,7 +45,7 @@ function DashboardSkeleton({ name }: { name: string }) {
           </div>
         ))}
       </div>
-      <div className="grid grid-cols-1 gap-4 min-[1400px]:grid-cols-[minmax(0,1fr)_272px]">
+      <div className="grid grid-cols-1 gap-4 min-[1400px]:grid-cols-[minmax(0,1fr)_248px]">
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
             <div className="h-72 rounded-xl border border-border-default bg-white p-4">
@@ -152,7 +152,7 @@ export function AdminDashboard() {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-4 min-[1400px]:grid-cols-[minmax(0,1fr)_272px]">
+      <div className="grid grid-cols-1 gap-4 min-[1400px]:grid-cols-[minmax(0,1fr)_248px]">
         <div className="min-w-0 space-y-4">
           <WelcomeBanner
             dashboard={dashboard}
