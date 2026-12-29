@@ -38,7 +38,13 @@ public final class LocalEnvLoader {
         loadFile(root.resolve("backend").resolve(".env"), properties);
         Map<String, String> values = new LinkedHashMap<>();
         for (String name : properties.stringPropertyNames()) {
-            values.put(name, properties.getProperty(name));
+            String value = properties.getProperty(name);
+            // Blank entries mean "use the application default", matching the
+            // launchers. Setting an empty system property would otherwise
+            // override Spring placeholders such as ${APP_ENCRYPTION_MASTER_KEY:default}.
+            if (value != null && !value.isBlank()) {
+                values.put(name, value);
+            }
         }
         return values;
     }

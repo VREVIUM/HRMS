@@ -154,6 +154,11 @@ $script:MigrationsRan = $false
 $script:OptBackupFile = $BackupFile
 $script:DbPasswordMismatch = $false
 $script:RuntimePasswordMismatch = $false
+$script:PgPasswordMismatch = $false
+$script:StorageRootMismatch = $false
+$script:BackendEnvMissing = @()
+$script:DatabaseEnvMissing = @()
+$script:RootLegacyKeys = @()
 
 function Get-PidFile { param([string]$Name) Join-Path $PID_DIR "$Name.pid" }
 function Get-LogFile { param([string]$Name) Join-Path $LOG_DIR "$Name.log" }
@@ -409,6 +414,30 @@ function Load-EnvFiles {
         Log 'init' 'WARNING: APP_DB_RUNTIME_PASSWORD differs between backend/.env and database/.env.' 'WARN'
     }
 
+    # Detect missing required entries directly in the two files so a value
+    # inherited from the process environment cannot hide an incomplete file.
+    $script:BackendEnvMissing = @()
+    foreach ($key in @('DB_URL', 'DB_USERNAME', 'DB_PASSWORD', 'APP_DB_RUNTIME_USERNAME', 'APP_DB_RUNTIME_PASSWORD', 'JWT_SECRET', 'APP_STORAGE_ROOT')) {
+        if (-not $backendEnv.ContainsKey($key)) { $script:BackendEnvMissing += $key }
+    }
+    $script:DatabaseEnvMissing = @()
+    foreach ($key in @('DB_PASSWORD', 'APP_DB_RUNTIME_PASSWORD', 'PGPASSWORD', 'APP_STORAGE_ROOT')) {
+        if (-not $databaseEnv.ContainsKey($key)) { $script:DatabaseEnvMissing += $key }
+    }
+
+    $beStorage = if ($backendEnv.ContainsKey('APP_STORAGE_ROOT')) { $backendEnv['APP_STORAGE_ROOT'] } else { $null }
+    $dbStorage = if ($databaseEnv.ContainsKey('APP_STORAGE_ROOT')) { $databaseEnv['APP_STORAGE_ROOT'] } else { $null }
+    $script:StorageRootMismatch = [bool]($beStorage -and $dbStorage -and $beStorage -ne $dbStorage)
+    $dbPgPass = if ($databaseEnv.ContainsKey('PGPASSWORD')) { $databaseEnv['PGPASSWORD'] } else { $null }
+    $dbDbPassForPg = if ($databaseEnv.ContainsKey('DB_PASSWORD')) { $databaseEnv['DB_PASSWORD'] } else { $null }
+    $script:PgPasswordMismatch = [bool]($dbPgPass -and $dbDbPassForPg -and $dbPgPass -ne $dbDbPassForPg)
+    if ($script:StorageRootMismatch) {
+        Log 'init' 'WARNING: APP_STORAGE_ROOT differs between backend/.env and database/.env.' 'WARN'
+    }
+    if ($script:PgPasswordMismatch) {
+        Log 'init' 'WARNING: PGPASSWORD in database/.env differs from DB_PASSWORD.' 'WARN'
+    }
+
     # Backend first, database last (database/.env drives docker compose).
     foreach ($map in @($backendEnv, $databaseEnv, $frontendEnv)) {
         foreach ($key in $map.Keys) {
@@ -417,10 +446,16 @@ function Load-EnvFiles {
     }
 
     # The legacy root .env is optional. Fill only missing billing keys from it
-    # so backend/.env always has priority; values are never logged.
+    # so backend/.env always has priority; values are never logged. Any other
+    # active setting is a legacy duplicate and is reported by name.
+    $script:RootLegacyKeys = @()
     if (Test-Path -LiteralPath $ROOT_ENV) {
         $rootEnv = Read-EnvFile $ROOT_ENV
-        foreach ($key in @('RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET', 'BILLING_SIMULATION_ENABLED', 'BILLING_SIMULATED_SECRET')) {
+        $allowedRootKeys = @('RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET', 'BILLING_SIMULATION_ENABLED', 'BILLING_SIMULATED_SECRET')
+        foreach ($key in $rootEnv.Keys) {
+            if ($allowedRootKeys -notcontains $key) { $script:RootLegacyKeys += $key }
+        }
+        foreach ($key in $allowedRootKeys) {
             if (-not $rootEnv.ContainsKey($key)) { continue }
             if ([string]::IsNullOrWhiteSpace((Get-ProcessEnv $key))) {
                 [Environment]::SetEnvironmentVariable($key, $rootEnv[$key], 'Process')
@@ -476,7 +511,17 @@ function Assert-RequiredEnv {
 }
 
 function Assert-BackendEnv {
-    Assert-RequiredEnv @('DB_URL', 'DB_USERNAME', 'DB_PASSWORD', 'APP_DB_RUNTIME_USERNAME', 'APP_DB_RUNTIME_PASSWORD', 'JWT_SECRET')
+    Assert-RequiredEnv @('DB_URL', 'DB_USERNAME', 'DB_PASSWORD', 'APP_DB_RUNTIME_USERNAME', 'APP_DB_RUNTIME_PASSWORD', 'JWT_SECRET', 'APP_STORAGE_ROOT')
+
+    if ($script:BackendEnvMissing.Count -gt 0) {
+        Fail-Action "backend/.env is missing required environment variables: $($script:BackendEnvMissing -join ', '). Add them to backend/.env." 3
+    }
+    if ($script:DatabaseEnvMissing.Count -gt 0) {
+        Fail-Action "database/.env is missing required environment variables: $($script:DatabaseEnvMissing -join ', '). Add them to database/.env." 3
+    }
+    if ($script:RootLegacyKeys.Count -gt 0) {
+        Fail-Action "Root .env contains legacy settings: $($script:RootLegacyKeys -join ', '). Move them to backend/.env, database/.env or frontend/.env and remove them from root .env." 3
+    }
 
     $jwt = Get-ProcessEnv 'JWT_SECRET'
     if ([System.Text.Encoding]::UTF8.GetByteCount($jwt) -lt 32) {
@@ -502,6 +547,21 @@ function Assert-BackendEnv {
     if ($script:RuntimePasswordMismatch) {
         Fail-Action 'APP_DB_RUNTIME_PASSWORD in backend/.env does not match database/.env. Make them identical.' 3
     }
+    if ($script:PgPasswordMismatch) {
+        Fail-Action 'PGPASSWORD in database/.env must equal DB_PASSWORD.' 3
+    }
+    if ($script:StorageRootMismatch) {
+        Fail-Action 'APP_STORAGE_ROOT differs between backend/.env and database/.env. Make them identical.' 3
+    }
+    $storageRoot = Get-ProcessEnv 'APP_STORAGE_ROOT'
+    if (-not [System.IO.Path]::IsPathRooted($storageRoot)) {
+        Fail-Action 'APP_STORAGE_ROOT must be an absolute path.' 3
+    }
+}
+
+function Check-Env {
+    Assert-BackendEnv
+    Log 'init' 'Environment configuration passed all launcher checks.'
 }
 
 # ---------------------------------------------------------------------------
@@ -1695,6 +1755,7 @@ function Invoke-Action {
         'restore-db'     { Restore-Database -RequestedFile $script:OptBackupFile }
         'migrate-db'     { Run-DatabaseMigrations }
         'repair-db'      { Run-DatabaseMigrations -Repair }
+        'check-env'      { Check-Env }
         default          { Fail-Action "Unknown action '$Name'. Use -Help for the action list." 2 }
     }
 }
@@ -1711,7 +1772,7 @@ Actions:
   start-db, stop-db, remove-db, db-status
   start-backend, stop-backend, backend-status
   start-frontend, stop-frontend, frontend-status
-  backup-db, list-backups, restore-db, migrate-db, repair-db
+  backup-db, list-backups, restore-db, migrate-db, repair-db, check-env
 
 Options:
   -BackupFile <path>   Backup used by restore-db (default: newest backup)

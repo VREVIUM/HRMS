@@ -96,6 +96,7 @@ logs/
 # -----------------------------------------------------------------------------
 database/backups/
 backups/
+storage/
 pgdata/
 *.dump
 *.sql.gz

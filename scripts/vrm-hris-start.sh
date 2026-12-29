@@ -83,6 +83,11 @@ IN_MENU=0
 MIGRATIONS_RAN=0
 DB_PASSWORD_MISMATCH=0
 RUNTIME_PASSWORD_MISMATCH=0
+PGPASSWORD_MISMATCH=0
+STORAGE_ROOT_MISMATCH=0
+MISSING_BACKEND_KEYS=()
+MISSING_DATABASE_KEYS=()
+ROOT_LEGACY_KEYS=()
 OPT_BACKUP_FILE=""
 BACKEND_JAR=""
 RESTORE_FILE=""
@@ -224,6 +229,39 @@ read_env_file() {
     done < "$file"
 }
 
+# Return one value from an env file without exporting or logging it.
+read_env_value() {
+    local file="$1" key="$2" line
+    [[ -f "$file" ]] || return 0
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        line="${line%$'\r'}"
+        line="${line#"${line%%[![:space:]]*}"}"
+        [[ -z "$line" || "$line" == \#* ]] && continue
+        [[ "$line" =~ ^(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=(.*)$ ]] || continue
+        [[ "${BASH_REMATCH[2]}" == "$key" ]] || continue
+        local value="${BASH_REMATCH[3]}"
+        value="${value#"${value%%[![:space:]]*}"}"
+        value="${value%"${value##*[![:space:]]}"}"
+        if [[ "$value" == \"*\" && ${#value} -ge 2 ]]; then
+            value="${value:1:${#value}-2}"
+        elif [[ "$value" == \'*\' && ${#value} -ge 2 ]]; then
+            value="${value:1:${#value}-2}"
+        else
+            value="${value%%[[:space:]]#*}"
+            value="${value%"${value##*[![:space:]]}"}"
+        fi
+        printf '%s' "$value"
+        return 0
+    done < "$file"
+    return 0
+}
+
+env_file_defines() {
+    local value
+    value="$(read_env_value "$1" "$2")"
+    [[ -n "$value" ]]
+}
+
 load_env_files() {
     if [[ ! -f "$BE_ENV" ]]; then
         [[ -f "$BE_ENV_EXAMPLE" ]] || fail "Missing backend/.env and backend/.env.example." 3
@@ -254,9 +292,38 @@ load_env_files() {
         RUNTIME_PASSWORD_MISMATCH=1
         log "init" "WARNING: APP_DB_RUNTIME_PASSWORD differs between backend/.env and database/.env." "WARN"
     fi
+
+    # Detect missing required entries directly in the two files so a value
+    # inherited from the process environment cannot hide an incomplete file.
+    MISSING_BACKEND_KEYS=()
+    MISSING_DATABASE_KEYS=()
+    local key
+    for key in DB_URL DB_USERNAME DB_PASSWORD APP_DB_RUNTIME_USERNAME APP_DB_RUNTIME_PASSWORD JWT_SECRET APP_STORAGE_ROOT; do
+        env_file_defines "$BE_ENV" "$key" || MISSING_BACKEND_KEYS+=("$key")
+    done
+    for key in DB_PASSWORD APP_DB_RUNTIME_PASSWORD PGPASSWORD APP_STORAGE_ROOT; do
+        env_file_defines "$DB_ENV" "$key" || MISSING_DATABASE_KEYS+=("$key")
+    done
+
+    local be_storage db_storage db_pgpass db_password
+    be_storage="$(read_env_value "$BE_ENV" APP_STORAGE_ROOT)"
+    db_storage="$(read_env_value "$DB_ENV" APP_STORAGE_ROOT)"
+    STORAGE_ROOT_MISMATCH=0
+    if [[ -n "$be_storage" && -n "$db_storage" && "$be_storage" != "$db_storage" ]]; then
+        STORAGE_ROOT_MISMATCH=1
+    fi
+    db_pgpass="$(read_env_value "$DB_ENV" PGPASSWORD)"
+    db_password="$(read_env_value "$DB_ENV" DB_PASSWORD)"
+    PGPASSWORD_MISMATCH=0
+    if [[ -n "$db_pgpass" && -n "$db_password" && "$db_pgpass" != "$db_password" ]]; then
+        PGPASSWORD_MISMATCH=1
+    fi
+
     read_env_file "$FE_ENV"
     # The legacy root .env is optional. Fill only missing billing keys from it
-    # so backend/.env always has priority; values are never logged.
+    # so backend/.env always has priority; values are never logged. Any other
+    # active setting is a legacy duplicate and is reported by name.
+    ROOT_LEGACY_KEYS=()
     if [[ -f "$ROOT_ENV" ]]; then
         local line key value
         while IFS= read -r line || [[ -n "$line" ]]; do
@@ -267,7 +334,7 @@ load_env_files() {
             key="${BASH_REMATCH[2]}"
             case "$key" in
                 RAZORPAY_KEY_ID|RAZORPAY_KEY_SECRET|RAZORPAY_WEBHOOK_SECRET|BILLING_SIMULATION_ENABLED|BILLING_SIMULATED_SECRET) ;;
-                *) continue ;;
+                *) ROOT_LEGACY_KEYS+=("$key"); continue ;;
             esac
             value="${BASH_REMATCH[3]}"
             value="${value#"${value%%[![:space:]]*}"}"
@@ -317,7 +384,17 @@ owner_user() { printf '%s' "${DB_USERNAME:-vrevium_app}"; }
 runtime_user() { printf '%s' "${APP_DB_RUNTIME_USERNAME:-vrevium_runtime}"; }
 
 assert_backend_env() {
-    require_env DB_URL DB_USERNAME DB_PASSWORD APP_DB_RUNTIME_USERNAME APP_DB_RUNTIME_PASSWORD JWT_SECRET
+    require_env DB_URL DB_USERNAME DB_PASSWORD APP_DB_RUNTIME_USERNAME APP_DB_RUNTIME_PASSWORD JWT_SECRET APP_STORAGE_ROOT
+
+    if [[ ${#MISSING_BACKEND_KEYS[@]} -gt 0 ]]; then
+        fail "backend/.env is missing required environment variables: ${MISSING_BACKEND_KEYS[*]}. Add them to backend/.env." 3
+    fi
+    if [[ ${#MISSING_DATABASE_KEYS[@]} -gt 0 ]]; then
+        fail "database/.env is missing required environment variables: ${MISSING_DATABASE_KEYS[*]}. Add them to database/.env." 3
+    fi
+    if [[ ${#ROOT_LEGACY_KEYS[@]} -gt 0 ]]; then
+        fail "Root .env contains legacy settings: ${ROOT_LEGACY_KEYS[*]}. Move them to backend/.env, database/.env or frontend/.env and remove them from root .env." 3
+    fi
 
     local jwt_len
     jwt_len=$(printf '%s' "$JWT_SECRET" | wc -c | tr -d ' ')
@@ -331,6 +408,14 @@ assert_backend_env() {
     [[ "$runtime" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || fail "APP_DB_RUNTIME_USERNAME '$runtime' is not a valid PostgreSQL identifier." 3
     [[ $DB_PASSWORD_MISMATCH -eq 0 ]] || fail "DB_PASSWORD in backend/.env does not match database/.env. Make them identical." 3
     [[ $RUNTIME_PASSWORD_MISMATCH -eq 0 ]] || fail "APP_DB_RUNTIME_PASSWORD in backend/.env does not match database/.env. Make them identical." 3
+    [[ $PGPASSWORD_MISMATCH -eq 0 ]] || fail "PGPASSWORD in database/.env must equal DB_PASSWORD." 3
+    [[ $STORAGE_ROOT_MISMATCH -eq 0 ]] || fail "APP_STORAGE_ROOT differs between backend/.env and database/.env. Make them identical." 3
+    [[ "$APP_STORAGE_ROOT" == /* || "$APP_STORAGE_ROOT" =~ ^[A-Za-z]:[\\/] ]] || fail "APP_STORAGE_ROOT must be an absolute path." 3
+}
+
+check_env() {
+    assert_backend_env
+    log "init" "Environment configuration passed all launcher checks."
 }
 
 # -----------------------------------------------------------------------------
@@ -1230,6 +1315,7 @@ run_named_action() {
         restore-db)      restore_database ;;
         migrate-db)      run_database_migrations ;;
         repair-db)       run_database_repair ;;
+        check-env)       check_env ;;
         *)               fail "Unknown action '$1'. Use --help for the action list." 2 ;;
     esac
 }
@@ -1246,7 +1332,7 @@ Actions:
   start-db, stop-db, remove-db, db-status
   start-backend, stop-backend, backend-status
   start-frontend, stop-frontend, frontend-status
-  backup-db, list-backups, restore-db, migrate-db, repair-db
+  backup-db, list-backups, restore-db, migrate-db, repair-db, check-env
 
 Options:
   --backup-file <path>   Backup used by restore-db (default: newest)

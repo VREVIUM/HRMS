@@ -1,8 +1,11 @@
 package com.vrevium.hris.config;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.env.MockEnvironment;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -11,6 +14,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * SEC-005: production-only flags must not be enabled under a non-prod profile.
  */
+@ExtendWith(OutputCaptureExtension.class)
 class StartupConfigValidatorTest {
 
     @Test
@@ -217,12 +221,75 @@ class StartupConfigValidatorTest {
     }
 
     @Test
-    void nonProdProfileAllowsDefaultStorageRoot() {
+    void nonProdProfileWarnsWhenStorageRootIsBlank(CapturedOutput output) {
         MockEnvironment environment = new MockEnvironment();
         environment.setActiveProfiles("dev");
 
         assertThatCode(() -> StartupConfigValidator.assertStorageRoot(environment))
                 .doesNotThrowAnyException();
+        org.assertj.core.api.Assertions.assertThat(output.getAll())
+                .contains("APP_STORAGE_ROOT is not set");
+    }
+
+    @Test
+    void nonProdProfileRejectsTemporaryStorageRoot() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("dev");
+        environment.setProperty("APP_STORAGE_ROOT",
+                java.nio.file.Paths.get(System.getProperty("java.io.tmpdir"), "vrevium-hris-storage")
+                        .toString());
+
+        assertThatThrownBy(() -> StartupConfigValidator.assertStorageRoot(environment))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("APP_STORAGE_ROOT")
+                .hasMessageContaining("temporary directory");
+    }
+
+    @Test
+    void nonProdProfileWarnsWhenEncryptionKeyIsBlank(CapturedOutput output) {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("dev");
+
+        assertThatCode(() -> StartupConfigValidator.assertEncryptionKey(environment))
+                .doesNotThrowAnyException();
+        org.assertj.core.api.Assertions.assertThat(output.getAll())
+                .contains("APP_ENCRYPTION_MASTER_KEY is not set");
+    }
+
+    @Test
+    void invalidEncryptionKeyFailsNamingVariableOnly() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("dev");
+        environment.setProperty("APP_ENCRYPTION_MASTER_KEY", "not-a-base64-key-value");
+
+        assertThatThrownBy(() -> StartupConfigValidator.assertEncryptionKey(environment))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("APP_ENCRYPTION_MASTER_KEY")
+                .hasMessageNotContaining("not-a-base64-key-value");
+    }
+
+    @Test
+    void encryptionKeyWithWrongDecodedLengthFails() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("dev");
+        environment.setProperty("APP_ENCRYPTION_MASTER_KEY", "c2hvcnQ=" );
+
+        assertThatThrownBy(() -> StartupConfigValidator.assertEncryptionKey(environment))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("APP_ENCRYPTION_MASTER_KEY")
+                .hasMessageContaining("32 bytes")
+                .hasMessageNotContaining("c2hvcnQ=");
+    }
+
+    @Test
+    void prodProfileRejectsBlankEncryptionKey() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("prod");
+
+        assertThatThrownBy(() -> StartupConfigValidator.assertEncryptionKey(environment))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("APP_ENCRYPTION_MASTER_KEY")
+                .hasMessageContaining("prod");
     }
 
     @Test
