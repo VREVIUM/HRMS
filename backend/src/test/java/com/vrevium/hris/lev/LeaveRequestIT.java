@@ -37,6 +37,12 @@ class LeaveRequestIT extends LeaveITSupport {
     void applyCreatesPendingRequestWithWorkingDayCount() {
         Scenario scenario = setupScenario(POSTGRES, "req-apply", true);
         LocalDate monday = nextWorkingDay();
+        if (monday.plusDays(1).getYear() != monday.getYear()) {
+            monday = LocalDate.of(monday.getYear() + 1, 1, 1);
+            while (monday.getDayOfWeek() != DayOfWeek.MONDAY) {
+                monday = monday.plusDays(1);
+            }
+        }
         if (monday.getDayOfWeek() == DayOfWeek.FRIDAY) {
             monday = monday.plusDays(3);
         }

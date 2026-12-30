@@ -3857,7 +3857,7 @@ shared export helper and audits `AUDIT_EXPORTED`. UI routes:
 - The `SUBSCRIPTION_TRIAL_REMINDER` job sends 7/3/1-day reminders once per
   stage. Scheduled reports are skipped for locked tenants.
 
-## Billing and Legal Review Endpoints (V139–V141)
+## Billing and Legal Review Endpoints (V139–V143)
 
 All money is integer paise and every amount is calculated on the server.
 Billing is prepaid (monthly or annual); `RAZORPAY_KEY_ID`,
@@ -3888,6 +3888,10 @@ by offline bank transfer recorded by the platform.
 | GET | `/api/v1/tenant/billing/payments` | Payment history |
 | GET | `/api/v1/tenant/billing/invoices`, `/invoices/{id}`, `/invoices/{id}/pdf` | Invoices and PDF download; another tenant's id returns `404 INVOICE_NOT_FOUND` |
 | GET | `/api/v1/tenant/billing/credit-notes` | Credit notes issued against refunds |
+| GET | `/api/v1/tenant/billing/payment-attempts` | Failed payment attempts for the tenant |
+| POST | `/api/v1/tenant/billing/cancel` | Schedules cancellation at period end with a reason; audited `SUBSCRIPTION_CANCELLATION_SCHEDULED` |
+| POST | `/api/v1/tenant/billing/invoices/{invoiceId}/email` | Emails the invoice to the billing profile email; audited `BILLING_INVOICE_EMAILED` |
+| GET | `/api/v1/tenant/billing/ledger`, `/ledger/export` | Tenant ledger summary (trial balance, deferred revenue, AR ageing, cash position) and CSV export; DEMO exports are marked `DEMO - NOT A TAX INVOICE` |
 
 ### Public webhook
 
@@ -3909,12 +3913,24 @@ by offline bank transfer recorded by the platform.
   `GET /payments`, `GET /invoices`, `GET /credit-notes`, `GET /overdue`,
   `GET /gst-register` (CSV of real invoices and credit notes; TEST documents are
 excluded). MRR also excludes test-mode subscriptions.
+  `GET /platform/billing/ledger` (trial balance, deferred revenue, AR ageing,
+  MRR movement, cash position for `bookMode=DEMO|LIVE`), `GET /ledger/export`,
+  `GET /payment-attempts`, `GET /gst-register`, `GET /gstr-1`, `GET /gstr-3b`
+  (CSV summaries marked DEMO in DEMO mode), `GET /e-invoice/status` (disabled
+  extension point), `GET /events` (outbox queue, optional `status`, `tenantId`)
+  and `GET /alerts` (open billing alerts).
 - Write (`OWNER`, `BILLING`, step-up required):
   `POST /platform/billing/offline-payments` (reference, paidOn, optional net
   amount and TDS; invoice total = net + TDS), `POST /platform/billing/refunds`
   (partial or full; creates an immutable credit note), `POST
   /platform/billing/reconcile` (checks pending Razorpay orders via the
-  gateway API; reports honestly when keys are absent).
+  gateway API; reports honestly when keys are absent),
+  `POST /platform/billing/tenants/{tenantId}/cancel` (period-end cancellation
+  with reason), `POST /platform/billing/events/{eventId}/replay`,
+  `POST /platform/billing/events/process`, `POST /platform/billing/alerts/{alertId}/ack`,
+  `POST /platform/billing/invoices/{invoiceId}/email`, `POST
+  /platform/billing/ledger/recognize`, `/ledger/period-close`,
+  `/ledger/backfill`, `/settlements` and `/write-offs`.
 - Legal review sign-off: read by `OWNER`, `COMPLIANCE`, `AUDITOR` — `GET
   /platform/compliance/reviews/status` returns `NO_SIGNOFF`,
   `SIGNED_CURRENT` or `PENDING_REVIEW`, the current wording hash and the

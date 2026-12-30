@@ -50,7 +50,7 @@ class SchedulerTenantIsolationIT extends Phase9ITSupport {
                 HttpMethod.GET, "/api/v1/scheduler/jobs", null, admin.token());
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode jobs = response.getBody();
-        assertThat(jobs.size()).isEqualTo(14);
+        assertThat(jobs.size()).isEqualTo(15);
 
         JsonNode autoAbsent = null;
         JsonNode accrual = null;

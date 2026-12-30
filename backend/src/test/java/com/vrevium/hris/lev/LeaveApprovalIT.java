@@ -409,6 +409,12 @@ class LeaveApprovalIT extends LeaveITSupport {
     void managerApprovalDeductsBalanceAndMarksAttendance() {
         Scenario scenario = setupTeamScenario(POSTGRES, "appr-manager", true);
         LocalDate monday = nextWorkingDay();
+        if (monday.plusDays(1).getYear() != monday.getYear()) {
+            monday = LocalDate.of(monday.getYear() + 1, 1, 1);
+            while (monday.getDayOfWeek() != DayOfWeek.MONDAY) {
+                monday = monday.plusDays(1);
+            }
+        }
         if (monday.getDayOfWeek() == DayOfWeek.FRIDAY) {
             monday = monday.plusDays(3);
         }
