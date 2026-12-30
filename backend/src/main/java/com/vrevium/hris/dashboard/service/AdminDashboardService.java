@@ -36,6 +36,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
@@ -155,8 +156,8 @@ public class AdminDashboardService {
                     employeeRead ? departmentOverview() : null,
                     attendanceRead ? attendanceToday(today, activeWorkforce) : null,
                     attendanceRead ? attendanceTrend(today, activeWorkforce) : null,
-                    leaveRead ? leaveSummary(today) : null,
-                    leaveRead ? leaveByType(today) : null,
+                    leaveRead ? leaveSummary(today, zone) : null,
+                    leaveRead ? leaveByType(today, zone) : null,
                     leaveRead ? upcomingLeaves(today) : null,
                     attendanceRead ? upcomingHolidays(today) : null,
                     regularizationRead
@@ -361,15 +362,17 @@ public class AdminDashboardService {
     }
 
     /**
-     * DASH-006: approved leave starting in the current month, grouped by leave
-     * type. The same month window as {@code leave.approvedThisMonth} keeps the
-     * chart total equal to that card.
+     * DASH-006: leave requests approved in the current tenant-local month,
+     * grouped by leave type. The window uses the approval timestamp
+     * ({@code reviewedAt}) so approving a request today shows it immediately,
+     * even when the leave itself starts in a later month. The same window as
+     * {@code leave.approvedThisMonth} keeps the chart total equal to that card.
      */
-    private List<LeaveByType> leaveByType(LocalDate today) {
-        LocalDate monthStart = today.withDayOfMonth(1);
-        LocalDate monthEnd = today.withDayOfMonth(today.lengthOfMonth());
+    private List<LeaveByType> leaveByType(LocalDate today, ZoneId zone) {
+        Instant monthStart = monthStartInstant(today, zone);
+        Instant nextMonthStart = monthStartInstant(today.withDayOfMonth(1).plusMonths(1), zone);
         List<Object[]> rows = leaveRequestRepository
-                .countApprovedByLeaveTypeBetween(monthStart, monthEnd);
+                .countApprovedByLeaveTypeReviewedBetween(monthStart, nextMonthStart);
         if (rows.isEmpty()) {
             return List.of();
         }
@@ -394,13 +397,18 @@ public class AdminDashboardService {
                 .toList();
     }
 
-    private LeaveSummary leaveSummary(LocalDate today) {
-        LocalDate monthStart = today.withDayOfMonth(1);
-        LocalDate monthEnd = today.withDayOfMonth(today.lengthOfMonth());
+    private LeaveSummary leaveSummary(LocalDate today, ZoneId zone) {
+        Instant monthStart = monthStartInstant(today, zone);
+        Instant nextMonthStart = monthStartInstant(today.withDayOfMonth(1).plusMonths(1), zone);
         return new LeaveSummary(
                 leaveRequestRepository.countByRequestStatusAndIsDeletedFalse(PENDING),
-                leaveRequestRepository.countApprovedStartingBetween(monthStart, monthEnd),
+                leaveRequestRepository.countApprovedReviewedBetween(monthStart, nextMonthStart),
                 leaveRequestRepository.countEmployeesOnLeaveOn(today));
+    }
+
+    /** Start of a tenant-local calendar month as an instant. */
+    private static Instant monthStartInstant(LocalDate date, ZoneId zone) {
+        return date.withDayOfMonth(1).atStartOfDay(zone).toInstant();
     }
 
     private List<UpcomingHoliday> upcomingHolidays(LocalDate today) {

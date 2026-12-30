@@ -272,7 +272,7 @@ export function PlatformTenantsPage() {
 
   if (!isPlatformOperatorUser) {
     return (
-      <Card className="max-w-2xl mx-auto p-6" padded={false}>
+      <Card className="max-w-2xl mx-auto p-4" padded={false}>
         <h1 className="text-lg font-semibold text-text-primary">Access denied</h1>
         <p className="text-sm text-text-secondary mt-2">
           This area requires a platform operator role.

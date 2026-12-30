@@ -85,7 +85,7 @@ export function EmployeeTrendChart({ points }: { points: EmployeeTrendPoint[] | 
           .join('; ')}.`
 
   return (
-    <Card className="min-w-0">
+    <Card className="flex h-full min-w-0 flex-col">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
@@ -139,7 +139,7 @@ export function EmployeeTrendChart({ points }: { points: EmployeeTrendPoint[] | 
         </>
       )}
 
-      <div className="relative mt-2">
+      <div className="relative mt-2 flex-1">
         {unavailable ? (
           <EmptyState title="Employee trend is not available for your role." />
         ) : empty ? (

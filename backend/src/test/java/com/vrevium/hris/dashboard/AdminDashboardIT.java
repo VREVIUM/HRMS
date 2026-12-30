@@ -13,6 +13,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -172,6 +173,12 @@ class AdminDashboardIT extends DashboardITSupport {
         for (JsonNode row : leaveByType) {
             requestsByType += row.get("requests").asLong();
         }
+        // The leave approved in this test starts three weeks from now (which may
+        // be next month); it still counts because it was approved this month.
+        assertThat(leaveByType).hasSize(1);
+        assertThat(leaveByType.get(0).get("leaveTypeName").asString()).isEqualTo("Casual Leave");
+        assertThat(leaveByType.get(0).get("requests").asLong()).isEqualTo(1);
+        assertThat(leaveByType.get(0).get("days").decimalValue()).isEqualByComparingTo("1");
         assertThat(requestsByType).isEqualTo(dashboard.get("leave").get("approvedThisMonth").asLong());
 
         JsonNode leave = dashboard.get("leave");
@@ -179,7 +186,9 @@ class AdminDashboardIT extends DashboardITSupport {
                 .isEqualTo(pendingLeaveCount(admin.tenantId()));
         assertThat(leave.get("pendingApprovals").asLong()).isEqualTo(1);
         assertThat(leave.get("approvedThisMonth").asLong())
-                .isEqualTo(approvedLeaveStartingInMonthCount(admin.tenantId(), today));
+                .isEqualTo(approvedLeaveReviewedInMonthCount(
+                        admin.tenantId(), today, dashboard.get("timezone").asString()));
+        assertThat(leave.get("approvedThisMonth").asLong()).isEqualTo(1);
         assertThat(leave.get("employeesOnLeaveToday").asLong())
                 .isEqualTo(employeesOnLeaveTodayCount(admin.tenantId(), today));
 
@@ -200,6 +209,105 @@ class AdminDashboardIT extends DashboardITSupport {
             assertThat(activity.get(index - 1).get("occurredAt").asString())
                     .isGreaterThanOrEqualTo(activity.get(index).get("occurredAt").asString());
         }
+    }
+
+    @Test
+    void leaveByTypeUsesApprovalMonthAndTenantTimezoneBoundary() {
+        Session admin = registerAndLogin("dash-leave-by-type");
+        Session employee = createTenantUserWithRole(
+                POSTGRES, admin, "dash-leave-type-emp-" + admin.slug() + "@example.com",
+                "EMPLOYEE", "Lea", "Type");
+        JsonNode casualType = createLeaveType(admin, "CL", "Casual Leave", true);
+        String casualId = casualType.get("leaveTypeId").asString();
+        createLeavePolicy(admin, casualId, new java.math.BigDecimal("12.00"), true, null, null);
+        JsonNode sickType = createLeaveType(admin, "SL", "Sick Leave", true);
+        String sickId = sickType.get("leaveTypeId").asString();
+        createLeavePolicy(admin, sickId, new java.math.BigDecimal("12.00"), true, null, null);
+
+        // Both requests start in a later month; they qualify because they are
+        // approved in the current tenant-local month.
+        LocalDate first = firstWorkingDayOfNextMonth();
+        ResponseEntity<JsonNode> casual = applyLeave(
+                employee, casualId, first, first, false, null, "Next month casual leave");
+        assertThat(casual.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(approveLeave(admin, requestId(casual), "Approved").getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        LocalDate second = nextWorkingDayAfter(first);
+        ResponseEntity<JsonNode> sick = applyLeave(
+                employee, sickId, second, second, false, null, "Next month sick leave");
+        assertThat(sick.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(approveLeave(admin, requestId(sick), "Approved").getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        // A pending request is excluded even when it starts in the current month.
+        LocalDate currentMonthDay = nextWorkingDay();
+        if (currentMonthDay.getMonthValue() != LocalDate.now().getMonthValue()) {
+            currentMonthDay = LocalDate.now().withDayOfMonth(1);
+            while (currentMonthDay.getDayOfWeek() == DayOfWeek.SATURDAY
+                    || currentMonthDay.getDayOfWeek() == DayOfWeek.SUNDAY) {
+                currentMonthDay = currentMonthDay.plusDays(1);
+            }
+            if (currentMonthDay.getMonthValue() != LocalDate.now().getMonthValue()
+                    || currentMonthDay.isBefore(LocalDate.now())) {
+                currentMonthDay = null;
+            }
+        }
+        if (currentMonthDay != null) {
+            ResponseEntity<JsonNode> pending = applyLeave(
+                    employee, casualId, currentMonthDay, currentMonthDay,
+                    false, null, "Pending current month leave");
+            assertThat(pending.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        }
+
+        JsonNode dashboard = adminDashboard(admin);
+        assertThat(dashboard.get("leave").get("approvedThisMonth").asLong()).isEqualTo(2);
+        JsonNode rows = dashboard.get("leaveByType");
+        assertThat(rows).hasSize(2);
+        long requestSum = 0;
+        for (JsonNode row : rows) {
+            requestSum += row.get("requests").asLong();
+            assertThat(row.get("days").decimalValue()).isEqualByComparingTo("1");
+            assertThat(row.get("requests").asLong()).isEqualTo(1);
+            assertThat(row.get("leaveTypeName").asString()).isIn("Casual Leave", "Sick Leave");
+        }
+        assertThat(requestSum).isEqualTo(2);
+
+        // Approval timestamp just before the tenant-local month start is excluded.
+        String timezone = dashboard.get("timezone").asString();
+        String sickRequestId = requestId(sick);
+        ownerJdbcTemplate(POSTGRES).update("""
+                UPDATE vrmhr_lev.lev_leave_requests
+                SET reviewed_at = ((date_trunc('month', now() AT TIME ZONE ?) - interval '1 second')
+                                   AT TIME ZONE ?)
+                WHERE leave_request_id = ?::uuid
+                """, timezone, timezone, sickRequestId);
+        JsonNode beforeBoundary = adminDashboard(admin);
+        assertThat(beforeBoundary.get("leave").get("approvedThisMonth").asLong()).isEqualTo(1);
+        assertThat(beforeBoundary.get("leaveByType")).hasSize(1);
+
+        // Exactly at the tenant-local month start is included.
+        ownerJdbcTemplate(POSTGRES).update("""
+                UPDATE vrmhr_lev.lev_leave_requests
+                SET reviewed_at = (date_trunc('month', now() AT TIME ZONE ?) AT TIME ZONE ?)
+                WHERE leave_request_id = ?::uuid
+                """, timezone, timezone, sickRequestId);
+        JsonNode atBoundary = adminDashboard(admin);
+        assertThat(atBoundary.get("leave").get("approvedThisMonth").asLong()).isEqualTo(2);
+        assertThat(atBoundary.get("leaveByType")).hasSize(2);
+    }
+
+    private static LocalDate firstWorkingDayOfNextMonth() {
+        LocalDate date = LocalDate.now().plusMonths(1).withDayOfMonth(1);
+        return nextWorkingDayAfter(date.minusDays(1));
+    }
+
+    private static LocalDate nextWorkingDayAfter(LocalDate date) {
+        LocalDate next = date.plusDays(1);
+        while (next.getDayOfWeek() == DayOfWeek.SATURDAY
+                || next.getDayOfWeek() == DayOfWeek.SUNDAY) {
+            next = next.plusDays(1);
+        }
+        return next;
     }
 
     @Test

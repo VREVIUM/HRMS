@@ -108,7 +108,7 @@ export function Modal({
         aria-describedby={description ? descriptionId : undefined}
         className={`relative flex max-h-[90vh] w-full flex-col rounded-xl border border-border-default bg-surface-white shadow-2xl ${SIZE_CLASSES[size]}`}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-border-subtle px-5 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-border-subtle px-4 py-3">
           <div className="min-w-0">
             <h2 id={titleId} className="text-base font-semibold text-text-primary">
               {title}
@@ -128,9 +128,9 @@ export function Modal({
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">{children}</div>
         {footer && (
-          <div className="flex justify-end gap-2 border-t border-border-subtle px-5 py-3">{footer}</div>
+          <div className="flex justify-end gap-2 border-t border-border-subtle px-4 py-2.5">{footer}</div>
         )}
       </div>
     </div>

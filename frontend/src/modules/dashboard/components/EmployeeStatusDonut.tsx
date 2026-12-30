@@ -28,7 +28,7 @@ export function EmployeeStatusDonut({
 }) {
   if (!employees) {
     return (
-      <Card className="min-w-0">
+      <Card className="flex h-full min-w-0 flex-col">
         <StatusHeader />
         <div className="mt-4">
           <EmptyState title="Employee status is not available for your role." />
@@ -40,7 +40,7 @@ export function EmployeeStatusDonut({
   const total = employees.totalEmployees
   if (total === 0) {
     return (
-      <Card className="min-w-0">
+      <Card className="flex h-full min-w-0 flex-col">
         <StatusHeader />
         <div className="mt-4">
           <EmptyState title="No employees yet." />
@@ -76,7 +76,7 @@ export function EmployeeStatusDonut({
     .join(', ')}. Total ${total}.`
 
   return (
-    <Card className="min-w-0">
+    <Card className="flex h-full min-w-0 flex-col">
       <StatusHeader />
       <div className="mt-4 flex flex-col items-center gap-4">
         <div className="relative h-36 w-36 shrink-0">
@@ -114,7 +114,7 @@ export function EmployeeStatusDonut({
             })}
           </svg>
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-2xl font-bold leading-none text-text-primary">{total}</span>
+            <span className="text-[18px] font-bold leading-none text-text-primary">{total}</span>
             <span className="mt-1 text-xs text-text-muted">Total</span>
           </div>
         </div>

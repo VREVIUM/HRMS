@@ -24,7 +24,7 @@ export function Card<T extends ElementType = 'div'>({
   const Component = (as ?? 'div') as ElementType
   return (
     <Component
-      className={[cardClassName, padded ? 'p-5' : '', className]
+      className={[cardClassName, padded ? 'p-4' : '', className]
         .filter(Boolean)
         .join(' ')}
       {...props}

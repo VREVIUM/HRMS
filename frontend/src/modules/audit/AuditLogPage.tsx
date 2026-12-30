@@ -347,7 +347,7 @@ export function AuditEventsView({
       )}
 
       {query.isLoading && (
-        <div className="rounded-lg border border-border-default bg-white p-6 text-text-secondary">
+        <div className="rounded-lg border border-border-default bg-white p-4 text-text-secondary">
           Loading audit events...
         </div>
       )}

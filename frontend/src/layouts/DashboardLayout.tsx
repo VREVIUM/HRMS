@@ -21,13 +21,13 @@ import {
   Briefcase,
   Building,
   Building2,
+  Calendar,
   CalendarCheck,
   CalendarClock,
   CalendarDays,
   CheckCheck,
   CheckSquare,
   ChevronDown,
-  ChevronLeft,
   ChevronRight,
   ClipboardCheck,
   ClipboardList,
@@ -78,7 +78,11 @@ import { Menu } from '../components/ui/Menu'
 import { SkeletonPage } from '../components/ui/Skeleton'
 import { Tooltip } from '../components/ui/Tooltip'
 import { fetchAdminDashboard, fetchManagerDashboard } from '../modules/dashboard/api'
-import { formatTenantDateTime } from '../modules/dashboard/components/dashboardFormat'
+import {
+  formatTenantClockSeconds,
+  formatTenantDate,
+  formatTenantDateTime,
+} from '../modules/dashboard/components/dashboardFormat'
 import { HeaderNotifications } from '../modules/notifications/HeaderNotifications'
 import { SubscriptionLockedScreen } from '../modules/subscription/SubscriptionLockedScreen'
 import { useSubscriptionStatus } from '../modules/subscription/useSubscriptionStatus'
@@ -803,10 +807,29 @@ function isHrefActive(pathname: string, href: string, end: boolean): boolean {
   return end ? pathname === href : pathname === href || pathname.startsWith(`${href}/`)
 }
 
-function formatSidebarDateTime(value: Date): { date: string; time: string } {
-  // Shared dashboard date utility: 12-hour AM/PM time and DD-MM-YYYY date.
-  const [time, day] = formatTenantDateTime(value).split(', ')
-  return { date: day ?? '', time: time ?? '' }
+function formatSidebarDateTime(
+  value: Date,
+  timezone?: string | null,
+): {
+  date: string
+  time: string
+  compactDate: string
+  compactTime: string
+  period: string
+} {
+  // Shared dashboard date utilities: readable weekday date, live 12-hour
+  // clock with seconds and the compact DD-MM-YY date for the collapsed rail.
+  const [, compactFull] = formatTenantDateTime(value, timezone).split(', ')
+  const [day = '', month = '', year = ''] = (compactFull ?? '').split('-')
+  const time = formatTenantClockSeconds(value, timezone)
+  const [clock = '', period = ''] = time.split(' ')
+  return {
+    date: formatTenantDate(value, timezone),
+    time,
+    compactDate: `${day}-${month}-${year.slice(-2)}`,
+    compactTime: clock,
+    period,
+  }
 }
 
 function groupKeyForPath(
@@ -819,16 +842,20 @@ function groupKeyForPath(
   return group?.key ?? null
 }
 
-/** Isolated minute clock so the shell does not re-render every second. */
-function SidebarClock({ collapsed }: { collapsed: boolean }) {
+/**
+ * Isolated live clock. It ticks at each second boundary and is not announced by
+ * a live region: per-second changes would spam screen readers; the visible
+ * text stays readable on demand.
+ */
+function SidebarClock({ collapsed, timezone }: { collapsed: boolean; timezone: string }) {
   const [now, setNow] = useState<Date>(() => new Date())
 
   useEffect(() => {
     let intervalId: number | undefined
     const timeoutId = window.setTimeout(() => {
       setNow(new Date())
-      intervalId = window.setInterval(() => setNow(new Date()), 60_000)
-    }, 60_000 - (Date.now() % 60_000))
+      intervalId = window.setInterval(() => setNow(new Date()), 1000)
+    }, 1000 - (Date.now() % 1000))
     return () => {
       window.clearTimeout(timeoutId)
       if (intervalId !== undefined) {
@@ -837,19 +864,38 @@ function SidebarClock({ collapsed }: { collapsed: boolean }) {
     }
   }, [])
 
-  const clock = formatSidebarDateTime(now)
+  const clock = formatSidebarDateTime(now, timezone)
   if (collapsed) {
     return (
-      <div className="flex flex-col items-center leading-tight text-[10px] font-medium text-white/60 tabular-nums">
-        <span>{clock.date}</span>
-        <span className="text-white/75">{clock.time}</span>
+      <div
+        className="flex w-full flex-col items-center gap-0.5 overflow-hidden text-center font-medium leading-[1.15] text-slate-100 tabular-nums"
+        title={`${clock.date}, ${clock.time}`}
+      >
+        <span className="block w-full whitespace-nowrap text-center text-[10px] tabular-nums">
+          {clock.compactDate}
+        </span>
+        <span className="block w-full whitespace-nowrap text-center text-[10px] tabular-nums">
+          {clock.compactTime}
+        </span>
+        <span className="block w-full whitespace-nowrap text-center text-[9px] uppercase tabular-nums">
+          {clock.period}
+        </span>
       </div>
     )
   }
   return (
-    <div className="flex items-center justify-center gap-2 text-[11px] font-medium text-white/70 tabular-nums">
-      <span>{clock.date}</span>
-      <span className="text-white/85">{clock.time}</span>
+    <div
+      className="flex flex-col items-center justify-center gap-1 text-center text-[12px] font-medium leading-tight text-slate-100 tabular-nums"
+      title={`${clock.date}, ${clock.time}`}
+    >
+      <span className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+        <Calendar className="h-3.5 w-3.5 shrink-0 text-slate-300" aria-hidden="true" />
+        <span className="tabular-nums">{clock.date}</span>
+      </span>
+      <span className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+        <Clock className="h-3.5 w-3.5 shrink-0 text-slate-300" aria-hidden="true" />
+        <span className="tabular-nums">{clock.time}</span>
+      </span>
     </div>
   )
 }
@@ -998,7 +1044,7 @@ function SidebarFlyout({
       role="group"
       aria-labelledby={titleId}
       style={{ top, left: 'var(--sidebar-width-collapsed)' }}
-      className="sidebar-scrollbar fixed z-50 max-h-[calc(100vh-1rem)] w-56 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-lg border border-white/10 bg-brand-navy p-1.5 shadow-xl ring-1 ring-black/30"
+      className="sidebar-scrollbar fixed z-50 max-h-[calc(100vh-1rem)] w-60 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-lg border border-white/10 bg-brand-navy p-1.5 shadow-xl ring-1 ring-black/30"
       onMouseEnter={() => onHoverChange(true)}
       onMouseLeave={() => onHoverChange(false)}
       onKeyDown={handleKeyDown}
@@ -1026,7 +1072,7 @@ function SidebarFlyout({
                 aria-label={count > 0 ? item.name : undefined}
                 onClick={onNavigate}
                 className={({ isActive }) =>
-                  `flex items-center gap-2 rounded-md border-l-4 py-2 pl-2.5 pr-2 text-[13px] font-medium transition-colors motion-reduce:transition-none ${FOCUS_RING} ${
+                  `flex items-center gap-2 rounded-md border-l-4 py-2 pl-2.5 pr-2 text-[12px] font-medium transition-colors motion-reduce:transition-none ${FOCUS_RING} ${
                     isActive ? ACTIVE_ITEM : INACTIVE_ITEM
                   }`
                 }
@@ -1193,7 +1239,7 @@ function HeaderSearch({
   }
 
   return (
-    <div className="relative hidden w-full max-w-md md:block">
+    <div className="relative hidden w-full max-w-[328px] md:block">
       <Search
         className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted"
         aria-hidden="true"
@@ -1219,7 +1265,7 @@ function HeaderSearch({
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onKeyDown={handleKeyDown}
-        className="h-9 w-full rounded-full border border-border-default bg-surface-muted pl-9 pr-16 text-sm text-text-primary placeholder:text-text-muted transition-colors focus:border-brand-blue/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-blue/15"
+        className="h-10 w-full rounded-full border border-border-default bg-surface-muted pl-9 pr-16 text-sm text-text-primary placeholder:text-text-muted transition-colors focus:border-brand-blue/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-blue/15"
       />
       <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-border-default bg-white px-1.5 py-0.5 text-[10px] font-medium leading-none text-text-muted lg:block">
         Ctrl K
@@ -1333,6 +1379,8 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   const badgeQueryData = isManagerDashboard
     ? managerBadgeQuery.data
     : adminBadgeQuery.data
+  // Tenant timezone from the cached admin dashboard; Indian default otherwise.
+  const tenantTimezone = (!isManagerDashboard && adminBadgeQuery.data?.timezone) || 'Asia/Kolkata'
   const pendingLeaveCount = canApproveLeave
     ? isManagerDashboard
       ? (managerBadgeQuery.data?.pendingTeamApprovals?.leaveRequests ?? 0)
@@ -1486,7 +1534,6 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     navigate('/login', { replace: true })
   }
 
-  const isTenant = isTenantUser(user)
   const tenantContextName = user?.tenantDisplayName ?? user?.tenantSlug ?? null
   const tenantLabel = tenantContextName ?? 'Platform Administration'
   const displayName = user?.fullName || user?.email || 'User'
@@ -1649,7 +1696,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     return (
       <>
         {isCollapsed ? (
-          <div className="flex shrink-0 flex-col items-center gap-1 border-b border-white/10 px-2 py-2">
+          <div className="flex shrink-0 flex-col items-center gap-1 overflow-hidden border-b border-white/10 px-0.5 py-1.5">
             <Link
               to="/dashboard"
               aria-label="VREVIUM HRIS dashboard"
@@ -1658,24 +1705,30 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
               <img
                 src="/brand/vrevium-hris-icon.png"
                 alt="VREVIUM HRIS"
-                className="h-8 w-8 rounded-lg object-contain"
+                className="h-10 w-auto rounded-lg object-contain"
               />
             </Link>
-            <SidebarClock collapsed />
+            <SidebarClock collapsed timezone={tenantTimezone} />
           </div>
         ) : (
           <div className="shrink-0 border-b border-white/10 px-3 py-2.5">
-            <div className="relative flex w-full items-center justify-center">
+            <div
+              className={`relative flex w-full items-center justify-center ${
+                closeOnNavigate ? 'pr-7' : ''
+              }`}
+            >
               <Link
                 to="/dashboard"
-                className={`flex min-w-0 items-center justify-center rounded-lg ${FOCUS_RING}`}
+                className={`flex min-w-0 w-full items-center justify-center rounded-lg ${FOCUS_RING}`}
                 aria-label="VREVIUM HRIS dashboard"
                 onClick={closeDrawer}
               >
                 <img
                   src="/brand/vrevium-hris-logo-transparent.png"
                   alt="VREVIUM HRIS"
-                  className="h-8 w-auto object-contain"
+                  className={`h-auto w-full object-contain ${
+                    closeOnNavigate ? 'max-w-[140px]' : 'max-w-[164px]'
+                  }`}
                 />
               </Link>
               <button
@@ -1687,16 +1740,8 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
-            {isTenant && tenantContextName && (
-              <p
-                className="mt-1 truncate text-center text-[11px] font-medium text-white/75"
-                title={tenantContextName}
-              >
-                {tenantContextName}
-              </p>
-            )}
-            <div className="mt-1">
-              <SidebarClock collapsed={false} />
+            <div className="mt-3 flex justify-center">
+              <SidebarClock collapsed={false} timezone={tenantTimezone} />
             </div>
           </div>
         )}
@@ -1729,7 +1774,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                     end={DASHBOARD_ITEM.end}
                     aria-label={DASHBOARD_ITEM.name}
                     className={({ isActive }) =>
-                      `flex h-10 w-full items-center justify-center rounded-lg border-l-4 transition-colors motion-reduce:transition-none ${FOCUS_RING} ${
+                      `flex h-11 w-full items-center justify-center rounded-lg border-l-4 transition-colors motion-reduce:transition-none ${FOCUS_RING} ${
                         isActive ? ACTIVE_ITEM : INACTIVE_ITEM
                       }`
                     }
@@ -1796,7 +1841,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                             event.currentTarget.getBoundingClientRect().top,
                           )
                         }}
-                        className={`relative flex h-10 w-full items-center justify-center rounded-lg border-l-4 transition-colors motion-reduce:transition-none ${FOCUS_RING} ${
+                        className={`relative flex h-11 w-full items-center justify-center rounded-lg border-l-4 transition-colors motion-reduce:transition-none ${FOCUS_RING} ${
                           isOpen || groupActive ? ACTIVE_ITEM : INACTIVE_ITEM
                         }`}
                       >
@@ -1827,7 +1872,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                   end={DASHBOARD_ITEM.end}
                   onClick={closeDrawer}
                   className={({ isActive }) =>
-                    `flex items-center gap-2 rounded-lg border-l-4 py-2 pl-2.5 pr-2 text-[13px] font-medium transition-colors motion-reduce:transition-none ${FOCUS_RING} ${
+                    `flex items-center gap-2 rounded-lg border-l-4 py-2.5 pl-2.5 pr-2 text-[12px] font-medium transition-colors motion-reduce:transition-none ${FOCUS_RING} ${
                       isActive ? ACTIVE_ITEM : INACTIVE_ITEM
                     }`
                   }
@@ -1862,7 +1907,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                           setStoredOpenGroup(next)
                           writeOpenGroup(user?.userId, next)
                         }}
-                        className={`flex w-full items-center gap-2 rounded-lg border-l-4 py-2 pl-2.5 pr-2 text-[13px] font-medium transition-colors motion-reduce:transition-none ${FOCUS_RING} ${
+                        className={`flex w-full items-center gap-2 rounded-lg border-l-4 py-2.5 pl-2.5 pr-2 text-[12px] font-medium transition-colors motion-reduce:transition-none ${FOCUS_RING} ${
                           isOpen || groupActive ? ACTIVE_ITEM : INACTIVE_ITEM
                         }`}
                       >
@@ -2031,7 +2076,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
         }`}
       >
         <header className="sticky top-0 z-30 border-b border-border-default bg-white">
-          <div className="flex h-14 items-center gap-2 py-0 px-4 sm:gap-3 sm:px-6">
+          <div className="flex h-[48px] items-center gap-2 py-0 px-3 sm:gap-2.5 sm:px-4">
             <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
@@ -2048,12 +2093,9 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                 onClick={() => setCollapsed((value) => !value)}
                 aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
                 aria-expanded={!collapsed}
+                title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
               >
-                {collapsed ? (
-                  <ChevronRight className="h-5 w-5" aria-hidden="true" />
-                ) : (
-                  <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-                )}
+                <MenuIcon className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
 
@@ -2135,7 +2177,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             </div>
           </div>
 
-          <div className="flex h-6 items-center gap-2 border-t border-border-subtle px-4 sm:px-6">
+          <div className="flex h-5 items-center gap-2 border-t border-border-subtle px-3 sm:px-4">
             <nav aria-label="Breadcrumb" className="min-w-0">
               <ol className="flex items-center gap-1 text-[11px] leading-none">
                 <li className="min-w-0">
@@ -2182,7 +2224,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                   : 'border-blue-200 bg-blue-50 text-blue-950'
               }`}
             >
-              <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
+              <div className="mx-auto flex max-w-[1800px] flex-wrap items-center justify-between gap-2">
                 <p>
                   {subscriptionStatus.trialDaysRemaining <= 0
                     ? 'Free trial ends today.'
@@ -2204,7 +2246,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
               </div>
             </div>
           )}
-          <div className="mx-auto w-full max-w-[1440px] p-4 sm:p-6">
+          <div className="mx-auto w-full max-w-[1800px] p-4 sm:p-5">
             {showLockedScreen && subscriptionStatus ? (
               <SubscriptionLockedScreen status={subscriptionStatus} />
             ) : (

@@ -94,7 +94,7 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby="confirm-dialog-title"
         aria-describedby="confirm-dialog-description"
-        className="relative w-full max-w-md rounded-xl border border-border-default bg-white p-6 shadow-xl"
+        className="relative w-full max-w-md rounded-xl border border-border-default bg-white p-5 shadow-xl"
       >
         <div className="flex gap-3">
           {tone === 'destructive' && (
@@ -104,12 +104,12 @@ export function ConfirmDialog({
             <h2 id="confirm-dialog-title" className="text-base font-semibold text-text-primary">
               {title}
             </h2>
-            <div id="confirm-dialog-description" className="mt-2 text-sm text-text-secondary">
+            <div id="confirm-dialog-description" className="mt-1.5 text-sm text-text-secondary">
               {description}
             </div>
           </div>
         </div>
-        <div className="mt-6 flex justify-end gap-2">
+        <div className="mt-4 flex justify-end gap-2">
           <Button ref={cancelRef} variant="secondary" onClick={onCancel} disabled={loading}>
             {cancelLabel}
           </Button>

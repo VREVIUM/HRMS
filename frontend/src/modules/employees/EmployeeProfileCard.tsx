@@ -19,7 +19,7 @@ export function EmployeeProfileCard({ employee }: { employee: EmployeeDetail }) 
     .join(' ')
 
   return (
-    <Card className="p-6 space-y-6" padded={false}>
+    <Card className="p-4 space-y-4" padded={false}>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-2xl font-semibold text-text-primary">{fullName}</h2>

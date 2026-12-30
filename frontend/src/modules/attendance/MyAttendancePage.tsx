@@ -163,13 +163,13 @@ export function MyAttendancePage() {
         )}
 
         {attendanceQuery.isLoading && (
-          <Card className="p-6 text-text-secondary" padded={false}>
+          <Card className="p-4 text-text-secondary" padded={false}>
             Loading your attendance...
           </Card>
         )}
 
         {attendanceQuery.isError && (
-          <Card className="p-6" padded={false}>
+          <Card className="p-4" padded={false}>
             <p className="text-red-700 text-sm">Unable to load your attendance.</p>
             <button
               type="button"

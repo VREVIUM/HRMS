@@ -129,7 +129,7 @@ export function EmployeeLifecycleSection({
   ]
 
   return (
-    <Card className="space-y-4 p-6" padded={false}>
+    <Card className="space-y-4 p-4" padded={false}>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-lg font-semibold text-text-primary">Lifecycle</h2>
@@ -333,7 +333,7 @@ export function EmployeeExitSection({
 
   if (query.isLoading) {
     return (
-      <Card className="p-6 text-sm text-text-secondary" padded={false}>
+      <Card className="p-4 text-sm text-text-secondary" padded={false}>
         Loading exit information…
       </Card>
     )
@@ -341,7 +341,7 @@ export function EmployeeExitSection({
 
   if (query.isError) {
     return (
-      <Card className="p-6" padded={false}>
+      <Card className="p-4" padded={false}>
         <p role="alert" className="text-sm text-red-700">
           {apiErrorMessage(query.error, 'Unable to load the exit process.')}
         </p>
@@ -412,7 +412,7 @@ export function EmployeeExitSection({
   ]
 
   return (
-    <Card className="space-y-4 p-6" padded={false}>
+    <Card className="space-y-4 p-4" padded={false}>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-lg font-semibold text-text-primary">Exit Process</h2>

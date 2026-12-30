@@ -57,14 +57,14 @@ export function ErrorState({
   }
 
   return (
-    <div role="alert" className="rounded-xl border border-red-200 bg-white p-6 shadow-sm">
+    <div role="alert" className="rounded-xl border border-red-200 bg-white p-4 shadow-sm">
       <div className="flex gap-3">
         <AlertTriangle className="h-5 w-5 shrink-0 text-red-600" aria-hidden="true" />
         <div className="min-w-0">
           <p className="text-sm font-medium text-red-800">{message}</p>
           {details && <p className="mt-1 font-mono text-xs text-text-muted">{details}</p>}
           {onRetry && (
-            <Button variant="secondary" size="sm" className="mt-3" onClick={onRetry}>
+            <Button variant="secondary" size="sm" className="mt-2" onClick={onRetry}>
               <RotateCw className="h-4 w-4" aria-hidden="true" />
               Retry
             </Button>

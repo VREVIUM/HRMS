@@ -346,7 +346,7 @@ export function EmployeeFormPage() {
 
   if (isEdit && employeeQuery.isLoading) {
     return (
-      <Card className="p-6" padded={false}>
+      <Card className="p-4" padded={false}>
         <div role="status" aria-busy="true">
           <SkeletonText lines={8} />
           <span className="sr-only">Loading employee…</span>
@@ -396,7 +396,7 @@ export function EmployeeFormPage() {
         <Card as="form"
           onSubmit={onSubmit}
           aria-label={isEdit ? 'Edit employee' : 'New employee'}
-          className="p-6 space-y-6" padded={false}
+          className="p-4 space-y-4" padded={false}
         >
           <section className="space-y-4">
             <h2 className="text-lg font-semibold text-text-primary">Personal</h2>

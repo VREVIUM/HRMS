@@ -144,14 +144,14 @@ export function LoginPage() {
     return (
       <div>
         <div className="mb-6">
-          <h1 className="text-2xl font-bold leading-tight tracking-tight text-text-primary sm:text-3xl">
+          <h1 className="text-2xl font-bold leading-tight tracking-tight text-text-primary">
             Two-factor authentication
           </h1>
           <p className="mt-2 text-sm text-text-secondary">
             Enter the 6-digit code from your authenticator app or one of your recovery codes.
           </p>
         </div>
-        <div className="rounded-xl border border-border-default bg-surface-white p-5 shadow-sm sm:p-6">
+        <div className="rounded-xl border border-border-default bg-surface-white p-4 shadow-sm">
           <form onSubmit={onVerifyMfa} className="space-y-4" noValidate>
             <div>
               <label
@@ -203,7 +203,7 @@ export function LoginPage() {
   return (
     <div>
       <div className="mb-6">
-        <h1 className="text-2xl font-bold leading-tight tracking-tight text-text-primary sm:text-3xl">
+        <h1 className="text-2xl font-bold leading-tight tracking-tight text-text-primary">
           Sign in to your workspace
         </h1>
         <p className="mt-2 text-sm text-text-secondary">
@@ -211,7 +211,7 @@ export function LoginPage() {
         </p>
       </div>
 
-      <div className="rounded-xl border border-border-default bg-surface-white p-5 shadow-sm sm:p-6">
+      <div className="rounded-xl border border-border-default bg-surface-white p-4 shadow-sm">
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
           <div>
             <label

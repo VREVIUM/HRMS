@@ -154,7 +154,7 @@ function StatutoryForm({
             setPostDeliveryWeeks(Number(event.target.value))
           }
         />
-        <div className="flex flex-wrap items-center gap-6 border-t border-border-subtle pt-4 sm:col-span-2">
+        <div className="flex flex-wrap items-center gap-4 border-t border-border-subtle pt-4 sm:col-span-2">
           <label className="flex items-center gap-2 text-sm text-text-secondary">
             <input
               type="checkbox"

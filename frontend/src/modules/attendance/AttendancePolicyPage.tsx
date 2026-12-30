@@ -194,13 +194,13 @@ export function AttendancePolicyPage() {
         <PageHeader title="Attendance Policy" description="Organization-wide working hours, grace periods, thresholds, and weekly offs." />
 
         {policyQuery.isLoading && (
-          <Card className="p-6 text-text-secondary" padded={false}>
+          <Card className="p-4 text-text-secondary" padded={false}>
             Loading attendance policy...
           </Card>
         )}
 
         {policyQuery.isError && (
-          <Card className="p-6" padded={false}>
+          <Card className="p-4" padded={false}>
             <p className="text-sm text-red-700">Unable to load the attendance policy.</p>
             <button
               type="button"
@@ -215,7 +215,7 @@ export function AttendancePolicyPage() {
         {policyQuery.data && (
           <Card as="form"
             onSubmit={handleSubmit((values) => mutation.mutate(values))}
-            className="p-6 space-y-4" padded={false}
+            className="p-4 space-y-4" padded={false}
             noValidate
           >
             <label className="block text-sm font-medium text-text-secondary">

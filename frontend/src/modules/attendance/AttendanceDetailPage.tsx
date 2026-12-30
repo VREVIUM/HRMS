@@ -216,13 +216,13 @@ export function AttendanceDetailPage() {
         </div>
 
         {recordQuery.isLoading && (
-          <Card className="p-6 text-text-secondary" padded={false}>
+          <Card className="p-4 text-text-secondary" padded={false}>
             Loading attendance record...
           </Card>
         )}
 
         {recordQuery.isError && (
-          <Card className="p-6" padded={false}>
+          <Card className="p-4" padded={false}>
             <p className="text-sm text-red-700">Unable to load this attendance record.</p>
             <button
               type="button"

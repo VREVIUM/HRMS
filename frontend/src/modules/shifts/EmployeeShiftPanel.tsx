@@ -22,7 +22,7 @@ interface EmployeeShiftPanelProps {
   employeeWorkLocationName?: string | null
 }
 
-const cardClasses = `${cardClassName} p-6 space-y-4`
+const cardClasses = `${cardClassName} p-4 space-y-4`
 const inputClasses =
   'mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm text-text-primary shadow-sm focus:border-transparent focus:outline-none focus:ring-1 focus:ring-brand-blue'
 

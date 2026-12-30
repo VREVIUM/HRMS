@@ -1063,6 +1063,9 @@ frontend/
 
 - TypeScript strict mode.
 - Reusable UI components.
+- Compact enterprise density through the shared Tailwind scale and tokens in `docs/DESIGN_SYSTEM.md` (recalibrated so 100% browser zoom matches the prior compact pass at ~90% browser zoom; the sidebar brand header shows the logo only with no tenant name, followed by a centered iconized tenant date and live `hh:mm:ss AM/PM` clock ticking every second, the collapsed sidebar shows the centered icon with a non-wrapping `DD-MM-YY` / `hh:mm:ss` / `AM`/`PM` live clock, and the header uses a Lucide `Menu` three-bar collapse/expand toggle).
+- Tenant Admin / HR Manager dashboard uses a top section with a main column plus a 288px right rail from `xl` (see `docs/DESIGN_SYSTEM.md` §6.1), with a content-height Welcome banner, five KPI cards directly below it, a bounded right rail that ends at the Employee Trend + Employee Status row, a full-width lower widget grid, and backend-driven data only.
+- Dashboard widgets (see `docs/DESIGN_SYSTEM.md` §6.4): `Attendance Today` shows eight equal compact semantic-icon tiles and a real `X of Y Accounted` summary; `Attendance Trend – Last 7 Days` uses y-axis ticks, horizontal gridlines and a right-side vertical legend limited to the four backend trend fields; `Leave by Type – This Month` uses a donut with the approved-day total in the centre and a right-side legend with days, percentage and request count.
 - Responsive layouts.
 - Centralized API client.
 - Centralized error handling.
@@ -1806,4 +1809,4 @@ This README is the product specification (sections 1–26). Status is tracked on
 
 - [Master development document](docs/MASTER_DEVELOPMENT.md): all phases, what was built, what is next
 - [Gap audit and fix plan](docs/audit/GAP_AUDIT_AND_FIX_PLAN.md): current gaps, old-report closure ledger and the ordered fix plan
-- [API design](docs/API_DESIGN.md), [architecture](docs/ARCHITECTURE.md), [database design](docs/DATABASE_DESIGN.md), [security](docs/SECURITY.md), [deployment](docs/DEPLOYMENT.md), [operations](docs/OPERATIONS.md)
+- [API design](docs/API_DESIGN.md), [architecture](docs/ARCHITECTURE.md), [database design](docs/DATABASE_DESIGN.md), [security](docs/SECURITY.md), [deployment](docs/DEPLOYMENT.md), [operations](docs/OPERATIONS.md), [design system](docs/DESIGN_SYSTEM.md)

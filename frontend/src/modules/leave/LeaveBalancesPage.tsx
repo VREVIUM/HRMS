@@ -397,13 +397,13 @@ export function LeaveBalancesPage() {
         )}
 
         {balancesQuery.isLoading && (
-          <Card className="p-6 text-sm text-text-secondary" padded={false}>
+          <Card className="p-4 text-sm text-text-secondary" padded={false}>
             Loading leave balances...
           </Card>
         )}
 
         {balancesQuery.isError && (
-          <Card className="p-6" padded={false}>
+          <Card className="p-4" padded={false}>
             <p className="text-sm text-red-700">Unable to load leave balances.</p>
             <button
               type="button"

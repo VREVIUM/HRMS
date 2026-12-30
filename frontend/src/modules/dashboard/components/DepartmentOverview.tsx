@@ -19,7 +19,7 @@ export function DepartmentOverview({
   const max = Math.max(1, ...(items ?? []).map((item) => item.employeeCount))
 
   return (
-    <Card className="min-w-0">
+    <Card className="flex h-full min-w-0 flex-col">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex items-start gap-2">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">

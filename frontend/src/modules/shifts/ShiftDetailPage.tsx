@@ -112,13 +112,13 @@ export function ShiftDetailPage() {
         </div>
 
         {shiftQuery.isLoading && (
-          <Card className="p-6 text-text-secondary" padded={false}>
+          <Card className="p-4 text-text-secondary" padded={false}>
             Loading shift...
           </Card>
         )}
 
         {shiftQuery.isError && (
-          <Card className="p-6" padded={false}>
+          <Card className="p-4" padded={false}>
             <p className="text-red-700 text-sm">Unable to load this shift.</p>
             <button
               type="button"
@@ -220,7 +220,7 @@ export function ShiftDetailPage() {
             />
 
             {activeTab === 'overview' && (
-            <Card className="p-6" padded={false}>
+            <Card className="p-4" padded={false}>
               <dl className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <dt className="text-xs font-semibold uppercase tracking-wider text-text-muted">
@@ -276,7 +276,7 @@ export function ShiftDetailPage() {
             )}
 
             {activeTab === 'assignments' && canReadAssignments && (
-              <Card className="p-6 space-y-3" padded={false}>
+              <Card className="p-4 space-y-3" padded={false}>
                 <div>
                   <h2 className="text-lg font-semibold text-text-primary">Assignments</h2>
                   <p className="text-sm text-text-secondary">

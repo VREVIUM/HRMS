@@ -186,7 +186,7 @@ const isDeletableStatus = (status: string) =>
         </div>
 
         {employeeQuery.isLoading && (
-          <Card className="p-6" padded={false}>
+          <Card className="p-4" padded={false}>
             <div role="status" aria-busy="true">
               <SkeletonText lines={8} />
               <span className="sr-only">Loading employee…</span>

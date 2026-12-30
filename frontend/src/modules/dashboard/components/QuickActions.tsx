@@ -149,7 +149,7 @@ export function QuickActions() {
   ]
 
   return (
-    <Card padded={false} className="overflow-hidden">
+    <Card padded={false} className="flex min-w-0 flex-col overflow-hidden">
       <div className="flex items-center gap-2 bg-brand-blue px-4 py-3 text-white">
         <Zap className="h-4 w-4" aria-hidden="true" />
         <h2 className="text-sm font-semibold">Quick Actions</h2>
@@ -159,7 +159,7 @@ export function QuickActions() {
           <EmptyState title="No quick actions are available for your role." />
         </div>
       ) : (
-        <ul className="divide-y divide-border-subtle">
+        <ul className="flex-1 divide-y divide-border-subtle">
           {actions.map((action) => {
             const Icon = action.icon
             return (
@@ -177,7 +177,7 @@ export function QuickActions() {
                     <span className="block truncate text-sm font-medium text-text-primary">
                       {action.label}
                     </span>
-                    <span className="block truncate text-[11px] text-text-muted">
+                    <span className="block truncate text-[10px] text-text-muted">
                       {action.description}
                     </span>
                   </span>

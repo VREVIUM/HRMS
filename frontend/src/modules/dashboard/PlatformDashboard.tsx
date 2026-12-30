@@ -78,7 +78,7 @@ export function PlatformDashboard() {
     return (
       <div className="space-y-4">
         {header}
-        <div role="alert" className="rounded-xl border border-red-200 p-6">
+        <div role="alert" className="rounded-xl border border-red-200 p-4">
           <p className="text-sm text-red-700">Unable to load the platform dashboard.</p>
           <Button variant="secondary" size="sm" className="mt-3" onClick={() => query.refetch()}>
             <RotateCw className="h-4 w-4" aria-hidden="true" />

@@ -42,13 +42,13 @@ export function MyShiftPage() {
         <PageHeader title="My Shift" description="Your current schedule and shift assignment history." />
 
         {shiftQuery.isLoading && (
-          <Card className="p-6 text-text-secondary" padded={false}>
+          <Card className="p-4 text-text-secondary" padded={false}>
             Loading your shift...
           </Card>
         )}
 
         {notLinked && (
-          <Card className="p-6" padded={false}>
+          <Card className="p-4" padded={false}>
             <p className="text-text-secondary text-sm">
               Your account is not linked to an employee profile yet. Contact HR to
               complete the setup.
@@ -57,7 +57,7 @@ export function MyShiftPage() {
         )}
 
         {shiftQuery.isError && !notLinked && (
-          <Card className="p-6" padded={false}>
+          <Card className="p-4" padded={false}>
             <p className="text-red-700 text-sm">Unable to load your shift.</p>
             <button
               type="button"
@@ -71,7 +71,7 @@ export function MyShiftPage() {
 
         {shiftQuery.data && (
           <>
-            <Card className="p-6" padded={false}>
+            <Card className="p-4" padded={false}>
               <p className="text-xs font-semibold uppercase tracking-wider text-text-muted">
                 Employee
               </p>
@@ -83,7 +83,7 @@ export function MyShiftPage() {
               </p>
             </Card>
 
-            <Card className="p-6 space-y-3" padded={false}>
+            <Card className="p-4 space-y-3" padded={false}>
               <h2 className="text-lg font-semibold text-text-primary">Current shift</h2>
               {!shiftQuery.data.current ? (
                 <div className="rounded-lg border border-dashed border-border-default p-4">
@@ -136,7 +136,7 @@ export function MyShiftPage() {
               )}
             </Card>
 
-            <Card className="p-6 space-y-3" padded={false}>
+            <Card className="p-4 space-y-3" padded={false}>
               <h2 className="text-lg font-semibold text-text-primary">Assignment history</h2>
               <DataTable
                 data={shiftQuery.data.history}

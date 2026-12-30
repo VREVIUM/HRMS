@@ -267,19 +267,19 @@ font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont,
   'Segoe UI', sans-serif;
 ```
 
-Typography standards:
+Typography standards (compact density, 100% browser zoom):
 
-| Element         | Size | Weight | Usage                 |
-| --------------- | ---: | -----: | --------------------- |
-| Page Heading    | 24px |    600 | Main page title       |
-| Section Heading | 18px |    600 | Page sections         |
-| Card Heading    | 16px |    600 | Card titles           |
-| Body Text       | 14px |    400 | General content       |
-| Supporting Text | 13px |    400 | Descriptions          |
-| Table Header    | 12px |    600 | Column headings       |
-| Metadata        | 12px |    400 | Secondary information |
-| Button Text     | 14px |    500 | Actions               |
-| Form Label      | 14px |    500 | Input labels          |
+| Element         | Size   | Weight | Usage                 |
+| --------------- | -----: | -----: | --------------------- |
+| Page Heading    | 17px   |    600 | Main page title       |
+| Section Heading | 14px   |    600 | Page sections         |
+| Card Heading    | 12px   |    600 | Card titles           |
+| Body Text       | 12px   |    400 | General content       |
+| Supporting Text | 11px   |    400 | Descriptions          |
+| Table Header    | 10px   |    600 | Column headings       |
+| Metadata        | 10px   |    400 | Secondary information |
+| Button Text     | 11px   |    500 | Actions               |
+| Form Label      | 11px   |    500 | Input labels          |
 
 Typography rules:
 
@@ -289,29 +289,58 @@ Typography rules:
 4. Use muted colors for secondary information.
 5. Maintain comfortable line heights.
 6. Use tabular numbers for financial or numerical summaries where appropriate.
+7. Never shrink meaningful text below 10px; the shared scale stops at 10px (`text-xs`).
+
+The Tailwind font-size scale in `frontend/tailwind.config.js` is the single
+source for these sizes (`text-xs` 10px, `text-sm` 11px, `text-base` 12px,
+`text-lg` 13px, `text-xl` 14px, `text-2xl` 17px, `text-3xl` 20px,
+`text-4xl` 25px). Global base headings in `src/styles/typography.css` match.
 
 ## 3.6 Spacing System
 
-Use a consistent 4px-based spacing system.
+Use a consistent compact spacing system. One Tailwind spacing unit is 2.88px
+(0.72x the Tailwind default), which is 0.9x of the earlier 0.8x compact pass,
+so every spacing utility renders at compact density without page-level
+overrides or a CSS `zoom`/`transform: scale` hack.
 
 | Token        | Value |
 | ------------ | ----: |
-| `space-1`  |   4px |
-| `space-2`  |   8px |
-| `space-3`  |  12px |
-| `space-4`  |  16px |
-| `space-5`  |  20px |
-| `space-6`  |  24px |
-| `space-8`  |  32px |
-| `space-10` |  40px |
-| `space-12` |  48px |
-| `space-16` |  64px |
+| `space-1`  |  2.88px |
+| `space-2`  |  5.76px |
+| `space-3`  |  8.64px |
+| `space-4`  | 11.52px |
+| `space-5`  | 14.4px |
+| `space-6`  | 17.28px |
+| `space-8`  | 23.04px |
+| `space-10` |  28.8px |
+| `space-12` | 34.56px |
+| `space-16` | 46.08px |
 
 Standard page spacing:
 
-- Desktop: 24px.
-- Tablet: 20px.
-- Mobile: 16px.
+- Desktop: 14px (`sm:p-5`).
+- Tablet: 13px.
+- Mobile: 11px (`p-4`).
+
+### Compact Density Contract
+
+The application is tuned so that 100% browser zoom matches the density of the
+previous compact pass viewed at 90% browser zoom (the 0.9x refinement of the
+0.8x scale, i.e. 0.72x of the original Tailwind scale). All values live in the
+Tailwind theme and CSS tokens; do not use `zoom` or `transform: scale` on
+`body`/`#root`.
+
+- Page padding: 14px desktop, 13px tablet, 11px mobile.
+- Card padding: 10-12px (`p-4` = 11.52px); card gaps 8.6-11.5px.
+- Form rhythm: field gaps ~9-11px; label to input ~4.3px (`mb-1`).
+- Controls: buttons and inputs about 29px tall; table rows about 34-36px.
+- Sidebar expanded 188px, collapsed 64px; nav item height about 31-34px.
+- Header top row 48px plus the compact breadcrumb row.
+- Main content max-width 1800px (`--content-max-width`).
+- Dashboard uses a 12-column grid from `xl`; KPI grids stay 5-column at `lg`.
+- KPI/stat values 18-20px bold; icon bubbles about 26px; chart minimum
+  heights 162-198px; Drawers/Modals use compact 10-14px padding.
+- Typography uses the 0.9x scale above; small labels stop at 10px.
 
 Avoid arbitrary spacing unless a genuine layout requirement exists.
 
@@ -367,8 +396,8 @@ The sidebar is the primary navigation component.
 | Property          | Standard             |
 | ----------------- | -------------------- |
 | Background        | `#0B132B`          |
-| Expanded Width    | 256px                |
-| Collapsed Width   | 80px                 |
+| Expanded Width    | 188px                |
+| Collapsed Width   | 64px                 |
 | Text              | Slate 300            |
 | Active Text       | White                |
 | Active Background | White / 10%          |
@@ -392,6 +421,48 @@ border-l-4 border-brand-teal
 6. Navigation must support keyboard interaction.
 7. Sidebar must become a drawer on mobile devices.
 8. Navigation labels must remain consistent across modules.
+
+### Sidebar Brand Header and Date/Time
+
+- Expanded brand logo: use `vrevium-hris-logo-transparent.png` sized to the
+  sidebar content width (`w-full max-w-[164px] h-auto object-contain`) with
+  clear space, preserving the original aspect ratio; never crop, squish or
+  recreate the logo. No tenant name text is shown in the brand header; the
+  logo goes straight to the Date/Time block.
+- Collapsed brand logo: use `vrevium-hris-icon.png` centered at
+  `h-10 w-auto object-contain`.
+- Live clock: reuse the shared tenant formatters with the tenant timezone
+  (Indian default `Asia/Kolkata`). Tick at each second boundary (timeout to the
+  next second, then a 1s interval) and clean up both timers on unmount.
+  Do not announce ticks with an `aria-live` region.
+- Expanded clock: a centered block (`flex flex-col items-center
+  justify-center text-center gap-1`) placed `mt-3` below the logo. Two
+  centered iconized rows (`inline-flex items-center justify-center gap-1.5
+  whitespace-nowrap`) with uniform `text-[12px] font-medium text-slate-100
+  tabular-nums` and 10px Lucide icons in `text-slate-300`:
+  - Line 1: `Calendar` + `Thu, 24 Dec 2026` (`weekday, DD Mon YYYY`).
+  - Line 2: `Clock` + `11:21:05 AM` (12-hour with seconds and AM/PM).
+  - Add a `title` tooltip with the full date and time.
+- Collapsed clock: center the logo icon and every date/time element
+  horizontally. Show centered, non-wrapping lines with `tabular-nums` and
+  tight leading; never let a token wrap:
+  - Line 1: `DD-MM-YY` at 10px (for example `29-12-26`).
+  - Line 2: `hh:mm:ss` at 10px (for example `11:21:05`), live every second.
+  - Line 3: `AM`/`PM` at 9px.
+  - Each line uses `block w-full text-center whitespace-nowrap`; add a
+    `title` tooltip with the full date and time for hover and assistive access.
+- Preserve the collapsed state across modules and page reloads through
+  `localStorage` (`vrevium.sidebar.collapsed`).
+
+### Header Sidebar Toggle
+
+- Use Lucide `Menu` (three horizontal bars) for the header sidebar toggle in
+  both expanded and collapsed states.
+- Keep it an accessible icon button: `aria-label` and `title` of
+  `Collapse sidebar` / `Expand sidebar`, `aria-expanded` reflecting the
+  expanded state, a visible `brand-blue` focus ring on light surfaces, hover
+  state and about a 32-36px hit area. On mobile the same `Menu` icon is the
+  drawer trigger labelled `Open navigation`.
 
 ### Navigation Sections
 
@@ -434,7 +505,7 @@ Do not expose platform-level functionality to tenant users.
 
 ## 4.3 Header
 
-Standard header height: 64px.
+Standard header height: 48px (plus the compact breadcrumb row).
 
 Visual standards:
 
@@ -472,7 +543,7 @@ Recommended implementation:
 
 ```tsx
 <main className="min-h-screen bg-surface-bg">
-  <div className="mx-auto w-full max-w-[1440px] p-6">
+  <div className="mx-auto w-full max-w-[1800px] p-4 sm:p-5">
     {/* Page Content */}
   </div>
 </main>
@@ -480,8 +551,8 @@ Recommended implementation:
 
 Rules:
 
-- Maintain consistent page padding.
-- Use a maximum content width of approximately 1440px.
+- Maintain consistent page padding (14px desktop, 13px tablet, 11px mobile).
+- Use a maximum content width of 1800px (1440px at the former 80% zoom).
 - Avoid unnecessarily narrow layouts.
 - Allow wide tables to use available horizontal space.
 - Keep important actions visible.
@@ -581,6 +652,52 @@ Dashboards must communicate useful business information without overwhelming use
 Dashboard content must be based on actual backend data and authenticated user permissions.
 
 ## 6.1 Tenant Administrator Dashboard
+
+### Main Column + Right Rail Dashboard Layout
+
+- Desktop (`xl`, >=1280px): the top section is a two-column layout with a
+  `minmax(0, 1fr)` main column and a 288px right rail. The rail is bounded to the
+  top section (Welcome, KPI rows, operational strip and the Employee Trend +
+  Employee Status chart row). It never crosses into the lower dashboard rows.
+- Left main column, from top to bottom:
+  1. Compact Welcome banner sized to its content (`h-auto`, no `h-full` or row
+     stretch). Target height about 90-120px on desktop.
+  2. Five primary KPI cards directly below the Welcome banner in one row
+     (`grid-cols-1 sm:grid-cols-2 lg:grid-cols-5`), inside the main column.
+  3. Secondary HR operational metric strip.
+  4. Employee Trend 7 + Employee Status 5 in a 12-column grid (the top chart
+     row).
+- Right rail: Quick Actions at top, Recent Activity directly below it. The rail
+  starts at the same top edge as the Welcome banner and does not force the
+  Welcome banner or the KPI row down. Recent Activity fills the remaining rail
+  height and scrolls its list internally when items exceed it, so its bottom
+  aligns with the bottom of the Employee Trend + Employee Status row.
+- Lower dashboard section (full width, no persistent right column or gutter):
+  1. Optional setup checklist.
+  2. Full-width 3-column row (`grid-cols-1 md:grid-cols-3`): Department
+     Overview, Upcoming Leaves, HR Alerts.
+  3. Attendance Today (full width, Title Case). A compact blue calendar icon
+     tile and the title sit in the card header. Eight compact status tiles
+     (`grid-cols-2 sm:grid-cols-4 xl:grid-cols-8`, equal-width `w-full` items)
+     each show a semantic Lucide icon tile, a Title Case label and a bold count:
+     Present (green user-check), Work from Home (blue home), Half Day (amber
+     sun), Absent (red X), On Leave (blue umbrella), Weekly Off (grey
+     calendar-off), Holiday (violet gift) and Not Marked (grey help). Helper
+     captions appear only for real derived values (`includes N WFH`, `subset of
+     present`). A right-side green check summary block shows `X of Y Accounted`
+     from real marked vs total counts plus `N not marked`; never fabricate
+     accounted values.
+  4. Attendance Trend 7 + Leave by Type 5 in a full-width 12-column grid. Both
+     widgets follow the compact widget standards in §6.4.
+  5. Review links and Upcoming Holidays (full width).
+- Cards in the same row share a row height; chart containers shrink without
+  page-level horizontal overflow.
+- Below `xl`: single column. The rail stacks after the Welcome banner, primary
+  KPI cards and operational strip, before the chart row; all lower sections
+  stack in one column.
+- At 390px there must be no page-level horizontal overflow.
+- Quick Actions and Recent Activity appear once each; do not repeat them as
+  full-width blocks at the bottom of the page.
 
 Recommended sections:
 
@@ -697,6 +814,31 @@ Rules:
 8. Do not misrepresent unavailable data as zero.
 9. Use actual backend statistics.
 10. Provide accessible labels or equivalent summaries.
+
+### Compact Dashboard Widget Standards
+
+- **Attendance Today**: compact icon-tile status strip as described in §6.1.
+  Use semantic Lucide icons only, no emoji. The accounted summary is derived
+  from the payload (`present + halfDays + absent + onLeave + weeklyOff +
+  holiday` of `total = marked + notMarked`); show real values only.
+- **Attendance Trend – Last 7 Days**: Title Case card title. Left-side y-axis
+  tick labels with subtle horizontal gridlines; the axis ceiling is the data
+  maximum rounded up to four equal integer intervals. Stacked daily bars for
+  the seven tenant-local days with compact x-axis labels (`Thu, 18 Dec`). A
+  vertical legend sits on the right inside the card at `sm` and above, and
+  wraps below the chart on mobile. The backend trend payload returns `present`,
+  `absent`, `onLeave` and `notMarked` only, so the legend and bars show only
+  those categories (Present green, Absent red, On Leave blue, Not Marked
+  grey); do not invent a Half Day series. Every bar carries an accessible
+  label and the card keeps its screen-reader summary.
+- **Leave by Type – This Month**: Title Case card title with a compact blue
+  leave icon tile. Left-side SVG donut with the approved leave day total in the
+  centre; right-side vertical legend with a coloured dot, real leave type name,
+  right-aligned days and percentage (for example `6 (100.0%)`) and the real
+  request count. Handle zero total days, single-category 100%, half-day
+  decimals and long names (truncate) without breaking layout. Show the existing
+  `No approved leave this month.` empty state when there are no items. Data
+  keeps the approval-month semantics in `docs/API_DESIGN.md`.
 
 ---
 
@@ -849,8 +991,10 @@ hover:bg-surface-hover transition-colors
 ### Table Cells
 
 ```tsx
-px-4 py-3 text-sm text-text-primary
+px-3 py-2 text-[12.5px] text-text-primary
 ```
+
+Table headers use 11px uppercase text; rows are about 36-40px tall (compact density).
 
 ### Table Requirements
 

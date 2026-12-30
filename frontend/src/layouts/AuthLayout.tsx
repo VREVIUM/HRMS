@@ -156,13 +156,13 @@ export function AuthLayout({ children }: AuthLayoutProps) {
 
         {/* Screen-specific marketing copy */}
         <div className="relative z-10 mt-12">
-          <h2 className="max-w-[480px] text-4xl font-bold leading-[1.12] tracking-tight text-white xl:text-[44px]">
+          <h2 className="max-w-[480px] text-4xl font-bold leading-[1.12] tracking-tight text-white">
             {content.title}{' '}
             {content.highlight && (
               <span className="text-brand-teal">{content.highlight}</span>
             )}
           </h2>
-          <p className="mt-4 max-w-md text-[15px] leading-relaxed text-white/75">
+          <p className="mt-4 max-w-md text-sm leading-relaxed text-white/75">
             {content.subtitle}
           </p>
 
