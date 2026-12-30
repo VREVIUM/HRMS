@@ -3,6 +3,7 @@ package com.vrevium.hris.billing;
 import com.vrevium.hris.billing.BillingDtos.BillingConfigResponse;
 import com.vrevium.hris.billing.BillingDtos.BillingProfileRequest;
 import com.vrevium.hris.billing.BillingDtos.BillingProfileResponse;
+import com.vrevium.hris.billing.BillingDtos.CancelRequest;
 import com.vrevium.hris.billing.BillingDtos.CreateOrderRequest;
 import com.vrevium.hris.billing.BillingDtos.CreditNoteResponse;
 import com.vrevium.hris.billing.BillingDtos.InvoiceResponse;
@@ -13,6 +14,7 @@ import com.vrevium.hris.billing.BillingDtos.QuoteRequest;
 import com.vrevium.hris.billing.BillingDtos.QuoteResponse;
 import com.vrevium.hris.billing.BillingDtos.VerifyPaymentRequest;
 import com.vrevium.hris.common.audit.AuditActor;
+import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.TenantSubscriptionResponse;
 import com.vrevium.hris.security.AuthenticatedUser;
 import jakarta.validation.Valid;
 import org.springframework.http.ContentDisposition;
@@ -33,6 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -47,10 +50,13 @@ public class TenantBillingController {
 
     private final BillingService billingService;
     private final AuditActor auditActor;
+    private final BillingLedgerService ledgerService;
 
-    public TenantBillingController(BillingService billingService, AuditActor auditActor) {
+    public TenantBillingController(BillingService billingService, AuditActor auditActor,
+                                   BillingLedgerService ledgerService) {
         this.billingService = billingService;
         this.auditActor = auditActor;
+        this.ledgerService = ledgerService;
     }
 
     @GetMapping("/config")
@@ -130,6 +136,28 @@ public class TenantBillingController {
         return billingService.listTenantCreditNotes(auditActor.requireTenantId(principal));
     }
 
+    @GetMapping("/ledger")
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public java.util.Map<String, Object> ledger(
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String bookMode,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return ledgerService.tenantLedger(auditActor.requireTenantId(principal), bookMode);
+    }
+
+    @GetMapping("/ledger/export")
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public ResponseEntity<String> ledgerExport(
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String bookMode,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        String csv = ledgerService.exportCsv(bookMode, tenantId);
+        return ResponseEntity.ok()
+                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment().filename("ledger.csv").build().toString())
+                .body(csv);
+    }
+
     @GetMapping("/invoices/{invoiceId}")
     @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
     public InvoiceResponse invoice(
@@ -153,5 +181,30 @@ public class TenantBillingController {
                                 StandardCharsets.UTF_8)
                         .build().toString())
                 .body(pdf);
+    }
+
+    @PostMapping("/cancel")
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public TenantSubscriptionResponse cancel(
+            @Valid @RequestBody CancelRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return billingService.cancelSubscription(
+                auditActor.requireTenantId(principal), request.reason(), principal.userId());
+    }
+
+    @GetMapping("/payment-attempts")
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public List<Map<String, Object>> paymentAttempts(
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return billingService.listPaymentAttempts(auditActor.requireTenantId(principal));
+    }
+
+    @PostMapping("/invoices/{invoiceId}/email")
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public Map<String, Object> emailInvoice(
+            @PathVariable UUID invoiceId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return billingService.emailTenantInvoice(
+                auditActor.requireTenantId(principal), invoiceId, principal.userId());
     }
 }

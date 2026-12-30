@@ -9,20 +9,27 @@ import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { useAuth } from '../../auth/AuthContext'
 import { fetchSubscriptionStatus, fetchTenantPlans } from '../platform/api'
 import {
+  cancelTenantSubscription,
   createBillingOrder,
   downloadTenantInvoicePdf,
+  emailTenantInvoice,
+  exportTenantLedger,
   fetchBillingConfig,
   fetchBillingProfile,
   fetchBillingQuote,
   fetchTenantCreditNotes,
   fetchTenantInvoices,
+  fetchTenantLedger,
+  fetchTenantPaymentAttempts,
   fetchTenantPayments,
   formatBillingDate,
   formatPaise,
   saveBillingProfile,
   simulateBillingOrder,
+  triggerDownload,
   verifyBillingPayment,
   type BillingConfig,
+  type BillingInvoice,
   type BillingOrder,
   type BillingProfile,
   type BillingProfileInput,
@@ -79,6 +86,7 @@ function BillingProfileForm({ profile, pending, onSave }: BillingProfileFormProp
   const [address, setAddress] = useState(profile?.address ?? '')
   const [state, setState] = useState(profile?.state ?? '')
   const [gstin, setGstin] = useState(profile?.gstin ?? '')
+  const [billingEmail, setBillingEmail] = useState(profile?.billingEmail ?? '')
 
   return (
     <>
@@ -121,6 +129,16 @@ function BillingProfileForm({ profile, pending, onSave }: BillingProfileFormProp
             className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm uppercase"
           />
         </label>
+        <label className="text-sm font-medium text-text-secondary">
+          Billing email (optional)
+          <input
+            aria-label="Billing email"
+            value={billingEmail}
+            maxLength={200}
+            onChange={(event) => setBillingEmail(event.target.value)}
+            className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm"
+          />
+        </label>
       </div>
       <Button
         loading={pending}
@@ -131,6 +149,7 @@ function BillingProfileForm({ profile, pending, onSave }: BillingProfileFormProp
             address,
             state,
             gstin: gstin.trim() ? gstin : undefined,
+            billingEmail: billingEmail.trim() ? billingEmail : undefined,
           })}
       >
         Save billing profile
@@ -192,11 +211,25 @@ export function TenantBillingPage() {
     enabled: canManage,
     retry: false,
   })
+  const attemptsQuery = useQuery({
+    queryKey: ['tenant-billing-payment-attempts'],
+    queryFn: fetchTenantPaymentAttempts,
+    enabled: canManage,
+    retry: false,
+  })
+  const ledgerQuery = useQuery({
+    queryKey: ['tenant-billing-ledger'],
+    queryFn: () => fetchTenantLedger(),
+    enabled: canManage,
+    retry: false,
+  })
 
   const [planCode, setPlanCode] = useState('')
   const [billingCycle, setBillingCycle] = useState<'MONTHLY' | 'ANNUAL'>('MONTHLY')
   const [quote, setQuote] = useState<BillingQuote | null>(null)
   const [lastResult, setLastResult] = useState<PaymentResult | null>(null)
+  const [cancelReason, setCancelReason] = useState('')
+  const [cancelPrompt, setCancelPrompt] = useState(false)
 
   const invalidateBilling = async () => {
     await Promise.all([
@@ -205,6 +238,8 @@ export function TenantBillingPage() {
       queryClient.invalidateQueries({ queryKey: ['tenant-billing-payments'] }),
       queryClient.invalidateQueries({ queryKey: ['tenant-billing-invoices'] }),
       queryClient.invalidateQueries({ queryKey: ['tenant-billing-credit-notes'] }),
+      queryClient.invalidateQueries({ queryKey: ['tenant-billing-payment-attempts'] }),
+      queryClient.invalidateQueries({ queryKey: ['tenant-billing-ledger'] }),
     ])
   }
 
@@ -331,6 +366,54 @@ export function TenantBillingPage() {
       }),
   })
 
+  const emailMutation = useMutation({
+    mutationFn: (invoice: BillingInvoice) => emailTenantInvoice(invoice.invoiceId),
+    onSuccess: (_, invoice) =>
+      push({
+        tone: 'success',
+        title: `Invoice ${invoice.invoiceNumber} sent to the billing email.`,
+      }),
+    onError: (error) =>
+      push({
+        tone: 'error',
+        title: 'Unable to email the invoice',
+        description: apiErrorMessage(error, 'Add a billing email in the billing profile first.'),
+      }),
+  })
+
+  const cancelMutation = useMutation({
+    mutationFn: () => cancelTenantSubscription(cancelReason),
+    onSuccess: async () => {
+      push({
+        tone: 'success',
+        title: 'Cancellation scheduled. Access continues until the end of the paid period.',
+      })
+      setCancelPrompt(false)
+      setCancelReason('')
+      await invalidateBilling()
+    },
+    onError: (error) =>
+      push({
+        tone: 'error',
+        title: 'Unable to cancel the subscription',
+        description: apiErrorMessage(error, 'Give a cancellation reason and try again.'),
+      }),
+  })
+
+  const ledgerExportMutation = useMutation({
+    mutationFn: () => exportTenantLedger(),
+    onSuccess: (blob) => {
+      triggerDownload(blob, 'tenant-ledger.csv')
+      push({ tone: 'success', title: 'Ledger export downloaded.' })
+    },
+    onError: (error) =>
+      push({
+        tone: 'error',
+        title: 'Unable to export the ledger',
+        description: apiErrorMessage(error, 'The ledger export could not be generated.'),
+      }),
+  })
+
   if (!canManage) {
     return (
       <Card className="mx-auto max-w-2xl space-y-2" padded={false}>
@@ -349,6 +432,9 @@ export function TenantBillingPage() {
   const payments = paymentsQuery.data ?? []
   const invoices = invoicesQuery.data ?? []
   const creditNotes = creditsQuery.data ?? []
+  const attempts = Array.isArray(attemptsQuery.data) ? attemptsQuery.data : []
+  const ledger = ledgerQuery.data
+  const ledgerAccounts = ledger?.trialBalance?.accounts ?? ledger?.trialBalance?.rows ?? []
 
   const startQuote = (code: string, cycle: 'MONTHLY' | 'ANNUAL') => {
     setPlanCode(code)
@@ -407,11 +493,76 @@ export function TenantBillingPage() {
               <dd className="text-text-primary">{formatBillingDate(status.trialEndsAt)}</dd>
             </div>
           </dl>
+          {status.cancelAtPeriodEnd && (
+            <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+              Cancellation is scheduled for {formatBillingDate(status.currentPeriodEnd)}. Access
+              continues until then. No automatic refund applies; contact the platform owner for a
+              goodwill refund.
+            </p>
+          )}
+          {status.scheduledPlanCode && (
+            <p className="rounded-lg bg-blue-50 p-3 text-sm text-blue-900">
+              A change to {status.scheduledPlanName ?? status.scheduledPlanCode}
+              {status.scheduledBillingCycle ? ` (${status.scheduledBillingCycle})` : ''} is scheduled
+              for {formatBillingDate(status.scheduledPlanEffectiveDate ?? status.currentPeriodEnd)}.
+            </p>
+          )}
+          {status.dunningStage ? (
+            <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+              Payment reminders sent: {status.dunningStage}. Renew below to avoid a lock.
+            </p>
+          ) : null}
           {status.locked && (
             <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
               Your workspace is locked because the paid period ended. You can still renew below to
               restore access immediately.
             </p>
+          )}
+          {status.status === 'ACTIVE' && !status.cancelAtPeriodEnd && (
+            <div className="border-t border-border-subtle pt-3">
+              {!cancelPrompt ? (
+                <Button size="sm" variant="secondary" onClick={() => setCancelPrompt(true)}>
+                  Cancel subscription
+                </Button>
+              ) : (
+                <div className="space-y-2">
+                  <label className="block text-sm font-medium text-text-secondary">
+                    Cancellation reason
+                    <input
+                      aria-label="Cancellation reason"
+                      value={cancelReason}
+                      onChange={(event) => setCancelReason(event.target.value)}
+                      maxLength={500}
+                      className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <p className="text-xs text-text-secondary">
+                    The plan ends on {formatBillingDate(status.currentPeriodEnd)}. No automatic
+                    refund applies.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      loading={cancelMutation.isPending}
+                      disabled={!cancelReason.trim()}
+                      onClick={() => cancelMutation.mutate()}
+                    >
+                      Confirm cancellation
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setCancelPrompt(false)
+                        setCancelReason('')
+                      }}
+                    >
+                      Keep subscription
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
           )}
         </Card>
       )}
@@ -620,6 +771,18 @@ export function TenantBillingPage() {
             </table>
           </div>
         )}
+        {attempts.length > 0 && (
+          <div className="pt-2">
+            <h3 className="text-sm font-semibold text-text-primary">Failed payment attempts</h3>
+            <ul className="mt-2 space-y-1 text-sm">
+              {attempts.map((attempt) => (
+                <li key={attempt.attemptId} className="text-text-secondary">
+                  {formatBillingDate(attempt.createdAt)} · {attempt.reason} · {attempt.status}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </Card>
 
       <Card className="space-y-3">
@@ -643,6 +806,7 @@ export function TenantBillingPage() {
                   <th className="py-2 pr-4">Plan</th>
                   <th className="py-2 pr-4">Total</th>
                   <th className="py-2 pr-4">PDF</th>
+                  <th className="py-2 pr-4">Email</th>
                 </tr>
               </thead>
               <tbody>
@@ -660,6 +824,17 @@ export function TenantBillingPage() {
                         onClick={() => pdfMutation.mutate(invoice)}
                       >
                         Download PDF
+                      </Button>
+                    </td>
+                    <td className="py-2 pr-4">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        loading={emailMutation.isPending}
+                        disabled={!profileQuery.data?.billingEmail}
+                        onClick={() => emailMutation.mutate(invoice)}
+                      >
+                        Email invoice
                       </Button>
                     </td>
                   </tr>
@@ -681,6 +856,79 @@ export function TenantBillingPage() {
               ))}
             </ul>
           </div>
+        )}
+      </Card>
+
+      <Card className="space-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-text-primary">Ledger summary</h2>
+            <p className="text-sm text-text-secondary">
+              System of record for your account. Figures are from the in-app double-entry ledger.
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant="secondary"
+            loading={ledgerExportMutation.isPending}
+            onClick={() => ledgerExportMutation.mutate()}
+          >
+            Export ledger CSV
+          </Button>
+        </div>
+        {ledgerQuery.isError && (
+          <p role="alert" className="text-sm text-red-700">
+            Unable to load the ledger summary.
+          </p>
+        )}
+        {ledger && (
+          <>
+            <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+              <div>
+                <dt className="text-xs text-text-secondary">Book</dt>
+                <dd>{ledger.bookMode}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-text-secondary">Trial balance difference</dt>
+                <dd>
+                  {formatPaise(ledger.trialBalance?.differencePaise ?? 0)}{' '}
+                  {ledger.trialBalance?.balanced === false ? '(not balanced)' : '(balanced)'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-text-secondary">Deferred revenue</dt>
+                <dd>{formatPaise(ledger.deferredRevenue?.deferredRevenuePaise ?? 0)}</dd>
+              </div>
+            </dl>
+            {ledgerAccounts.length > 0 && (
+              <div className="overflow-x-auto">
+                <table className="min-w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-border-default text-xs uppercase text-text-muted">
+                      <th className="py-2 pr-4">Code</th>
+                      <th className="py-2 pr-4">Account</th>
+                      <th className="py-2 pr-4">Debit</th>
+                      <th className="py-2 pr-4">Credit</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ledgerAccounts.map((account) => (
+                      <tr key={account.accountCode} className="border-b border-border-default/60">
+                        <td className="py-2 pr-4 font-mono text-xs">{account.accountCode}</td>
+                        <td className="py-2 pr-4">{account.accountName}</td>
+                        <td className="py-2 pr-4 tabular-nums">
+                          {formatPaise(account.debitPaise)}
+                        </td>
+                        <td className="py-2 pr-4 tabular-nums">
+                          {formatPaise(account.creditPaise)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
         )}
       </Card>
     </div>

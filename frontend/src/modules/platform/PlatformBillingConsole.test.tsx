@@ -168,6 +168,33 @@ function mockBillingConsoleGets() {
         },
       } as AxiosResponse)
     }
+    if (url === '/platform/billing/ledger') {
+      return Promise.resolve({
+        data: {
+          bookMode: 'DEMO',
+          trialBalance: {
+            accounts: [],
+            totalDebitPaise: 0,
+            totalCreditPaise: 0,
+            balanced: true,
+            differencePaise: 0,
+          },
+          deferredRevenue: { deferredRevenuePaise: 0 },
+        },
+      } as AxiosResponse)
+    }
+    if (url === '/platform/billing/events') {
+      return Promise.resolve({ data: [] } as AxiosResponse)
+    }
+    if (url === '/platform/billing/alerts') {
+      return Promise.resolve({ data: [] } as AxiosResponse)
+    }
+    if (url === '/platform/billing/payment-attempts') {
+      return Promise.resolve({ data: [] } as AxiosResponse)
+    }
+    if (url === '/platform/billing/e-invoice/status') {
+      return Promise.resolve({ data: { enabled: false } } as AxiosResponse)
+    }
     if (url === '/platform/compliance/reviews/status') {
       return Promise.resolve({ data: undefined } as AxiosResponse)
     }

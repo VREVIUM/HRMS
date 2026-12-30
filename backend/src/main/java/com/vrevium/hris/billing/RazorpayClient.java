@@ -33,6 +33,11 @@ public class RazorpayClient {
     }
 
     public String createOrder(UUID localOrderId, long amountPaise, String notesPlanCode) {
+        return createOrder(localOrderId, amountPaise, notesPlanCode, null);
+    }
+
+    public String createOrder(UUID localOrderId, long amountPaise, String notesPlanCode,
+                              String bookMode) {
         if (!properties.razorpayConfigured()) {
             throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "GATEWAY_NOT_CONFIGURED",
                     "Payment gateway keys are not configured");
@@ -41,7 +46,12 @@ public class RazorpayClient {
         payload.put("amount", amountPaise);
         payload.put("currency", "INR");
         payload.put("receipt", localOrderId.toString().replace("-", "").substring(0, 30));
-        payload.put("notes", Map.of("planCode", notesPlanCode == null ? "" : notesPlanCode));
+        Map<String, Object> notes = new LinkedHashMap<>();
+        notes.put("planCode", notesPlanCode == null ? "" : notesPlanCode);
+        if (bookMode != null && !bookMode.isBlank()) {
+            notes.put("book_mode", bookMode);
+        }
+        payload.put("notes", notes);
         try {
             Map<?, ?> response = client().post()
                     .uri("/orders")
@@ -121,19 +131,27 @@ public class RazorpayClient {
     }
 
     public void refundPayment(String paymentId, long amountPaise) {
+        refundPayment(paymentId, amountPaise, null);
+    }
+
+    /** Idempotent gateway refund. Returns the gateway refund id when configured. */
+    public String refundPayment(String paymentId, long amountPaise, String idempotencyKey) {
         if (!properties.razorpayConfigured()) {
-            return;
+            return null;
         }
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("amount", amountPaise);
         payload.put("speed", "normal");
         try {
-            client().post()
+            var request = client().post()
                     .uri("/payments/{id}/refund", paymentId)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(payload)
-                    .retrieve()
-                    .toBodilessEntity();
+                    .contentType(MediaType.APPLICATION_JSON);
+            if (idempotencyKey != null && !idempotencyKey.isBlank()) {
+                request = request.header("X-Razorpay-Idempotency-Key", idempotencyKey);
+            }
+            Map<?, ?> response = request.body(payload).retrieve().body(Map.class);
+            Object id = response == null ? null : response.get("id");
+            return id == null ? null : id.toString();
         } catch (Exception ex) {
             log.warn("Razorpay refund failed: {}", ex.getClass().getSimpleName());
             throw new BusinessException(HttpStatus.BAD_GATEWAY, "GATEWAY_REFUND_FAILED",

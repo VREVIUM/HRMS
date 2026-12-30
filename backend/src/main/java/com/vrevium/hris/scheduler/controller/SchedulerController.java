@@ -46,7 +46,8 @@ public class SchedulerController {
             JobRun.LEAVE_ESCALATION_SCAN,
             JobRun.REPORT_SCHEDULE_RUN,
             JobRun.OFFBOARDING_GRACE_EXPIRY,
-            JobRun.SUBSCRIPTION_TRIAL_REMINDER);
+            JobRun.SUBSCRIPTION_TRIAL_REMINDER,
+            JobRun.BILLING_RECONCILE);
 
     private static final Map<String, String> JOB_DESCRIPTIONS = Map.ofEntries(
             Map.entry(JobRun.AUTO_ABSENT_MARKER,
@@ -76,7 +77,9 @@ public class SchedulerController {
             Map.entry(JobRun.OFFBOARDING_GRACE_EXPIRY,
                     "Suspends tenants whose offboarding grace period has ended."),
             Map.entry(JobRun.SUBSCRIPTION_TRIAL_REMINDER,
-                    "Reminds tenant admins 7, 3 and 1 days before trial expiry."));
+                    "Reminds tenant admins 7, 3 and 1 days before trial expiry."),
+            Map.entry(JobRun.BILLING_RECONCILE,
+                    "Expires stale orders, retries billing events and reconciles payments."));
 
     private final TenantJobRunner runner;
     private final JobRunRepository jobRunRepository;

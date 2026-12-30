@@ -16,6 +16,74 @@ export interface BillingConfig {
   supplierGstin: string
   invoicePrefix: string
   settingsConfirmed: boolean
+  bookMode?: 'DEMO' | 'LIVE' | 'UNCLASSIFIED'
+  supplierCin?: string | null
+  creditNotePrefix?: string
+  ownerLiveSwitch?: boolean
+}
+
+export interface BillingPaymentAttempt {
+  attemptId: string
+  tenantId?: string
+  orderId: string
+  gatewayPaymentId: string | null
+  reason: string
+  status: string
+  createdAt: string
+}
+
+export interface BillingEvent {
+  eventId: string
+  eventKey: string
+  eventType: string
+  tenantId: string | null
+  aggregateId: string | null
+  bookMode: string
+  status: string
+  attempts: number
+  maxAttempts: number
+  lastError: string | null
+  nextAttemptAt: string | null
+  createdAt: string
+  processedAt: string | null
+}
+
+export interface BillingAlert {
+  alertId: string
+  alertType: string
+  severity: string
+  tenantId: string | null
+  message: string
+  status: string
+  createdAt: string
+  acknowledgedBy: string | null
+  acknowledgedAt: string | null
+}
+
+export interface LedgerAccountRow {
+  accountCode: string
+  accountName: string
+  accountType: string
+  debitPaise: number
+  creditPaise: number
+  netDebitPaise?: number
+}
+
+export interface LedgerReport {
+  bookMode: string
+  generatedAt?: string
+  trialBalance: {
+    rows?: LedgerAccountRow[]
+    accounts?: LedgerAccountRow[]
+    totalDebitPaise?: number
+    totalCreditPaise?: number
+    differencePaise?: number
+    balanced?: boolean
+  }
+  deferredRevenue: { balancePaise?: number; deferredRevenuePaise?: number }
+  arAgeing?: Array<Record<string, unknown>>
+  mrrMovement?: Record<string, unknown>
+  cashPosition?: Record<string, unknown>
 }
 
 export interface BillingProfile {
@@ -24,7 +92,9 @@ export interface BillingProfile {
   legalName: string
   address: string
   state: string
+  stateCode?: string
   gstin: string | null
+  billingEmail?: string | null
   updatedAt: string
 }
 
@@ -33,13 +103,14 @@ export interface BillingProfileInput {
   address: string
   state: string
   gstin?: string
+  billingEmail?: string
 }
 
 export interface BillingQuote {
   planCode: string
   planName: string
   billingCycle: 'MONTHLY' | 'ANNUAL'
-  orderKind: 'NEW' | 'RENEWAL' | 'UPGRADE' | 'DOWNGRADE'
+  orderKind: 'NEW' | 'RENEWAL' | 'UPGRADE' | 'DOWNGRADE' | 'CYCLE_CHANGE'
   downgradeScheduled: boolean
   effectiveDate: string | null
   periodStart: string
@@ -284,6 +355,9 @@ export async function saveBillingProfile(input: BillingProfileInput): Promise<Bi
   if (input.gstin?.trim()) {
     body.gstin = input.gstin.trim().toUpperCase()
   }
+  if (input.billingEmail?.trim()) {
+    body.billingEmail = input.billingEmail.trim().toLowerCase()
+  }
   return (await api.put<BillingProfile>('/tenant/billing/profile', body)).data
 }
 
@@ -410,9 +484,191 @@ export async function refundPlatformPayment(
   ).data
 }
 
-export async function exportGstRegister(): Promise<Blob> {
-  const response = await api.get<Blob>('/platform/billing/gst-register', { responseType: 'blob' })
+function csvParams(from?: string, to?: string, bookMode?: string) {
+  const params: Record<string, string> = {}
+  if (from) params.from = from
+  if (to) params.to = to
+  if (bookMode) params.bookMode = bookMode
+  return Object.keys(params).length > 0 ? params : undefined
+}
+
+export async function exportGstRegister(
+  from?: string,
+  to?: string,
+  bookMode?: string,
+): Promise<Blob> {
+  const response = await api.get<Blob>('/platform/billing/gst-register', {
+    responseType: 'blob',
+    params: csvParams(from, to, bookMode),
+  })
   return response.data
+}
+
+export async function exportGstr1(from?: string, to?: string, bookMode?: string): Promise<Blob> {
+  const response = await api.get<Blob>('/platform/billing/gstr-1', {
+    responseType: 'blob',
+    params: csvParams(from, to, bookMode),
+  })
+  return response.data
+}
+
+export async function exportGstr3b(from?: string, to?: string, bookMode?: string): Promise<Blob> {
+  const response = await api.get<Blob>('/platform/billing/gstr-3b', {
+    responseType: 'blob',
+    params: csvParams(from, to, bookMode),
+  })
+  return response.data
+}
+
+export async function fetchEInvoiceStatus(): Promise<Record<string, unknown>> {
+  return (await api.get<Record<string, unknown>>('/platform/billing/e-invoice/status')).data
+}
+
+export async function fetchTenantPaymentAttempts(): Promise<BillingPaymentAttempt[]> {
+  return (await api.get<BillingPaymentAttempt[]>('/tenant/billing/payment-attempts')).data
+}
+
+export async function fetchPlatformPaymentAttempts(
+  tenantId?: string,
+): Promise<BillingPaymentAttempt[]> {
+  return (
+    await api.get<BillingPaymentAttempt[]>('/platform/billing/payment-attempts', {
+      params: tenantId ? { tenantId } : undefined,
+    })
+  ).data
+}
+
+export async function cancelTenantSubscription(
+  reason: string,
+): Promise<Record<string, unknown>> {
+  return (await api.post('/tenant/billing/cancel', { reason: reason.trim() })).data
+}
+
+export async function cancelPlatformSubscription(
+  tenantId: string,
+  reason: string,
+  stepUpToken: string,
+): Promise<Record<string, unknown>> {
+  return (
+    await api.post(
+      `/platform/billing/tenants/${tenantId}/cancel`,
+      { reason: reason.trim() },
+      { headers: { 'X-Step-Up-Token': stepUpToken } },
+    )
+  ).data
+}
+
+export async function emailTenantInvoice(invoiceId: string): Promise<Record<string, unknown>> {
+  return (await api.post(`/tenant/billing/invoices/${invoiceId}/email`, {})).data
+}
+
+export async function emailPlatformInvoice(
+  invoiceId: string,
+  stepUpToken: string,
+): Promise<Record<string, unknown>> {
+  return (
+    await api.post(
+      `/platform/billing/invoices/${invoiceId}/email`,
+      {},
+      { headers: { 'X-Step-Up-Token': stepUpToken } },
+    )
+  ).data
+}
+
+export async function fetchTenantLedger(bookMode?: string): Promise<LedgerReport> {
+  return (
+    await api.get<LedgerReport>('/tenant/billing/ledger', {
+      params: bookMode ? { bookMode } : undefined,
+    })
+  ).data
+}
+
+export async function exportTenantLedger(bookMode?: string): Promise<Blob> {
+  return (
+    await api.get<Blob>('/tenant/billing/ledger/export', {
+      responseType: 'blob',
+      params: bookMode ? { bookMode } : undefined,
+    })
+  ).data
+}
+
+export async function fetchPlatformLedger(bookMode?: string): Promise<LedgerReport> {
+  return (
+    await api.get<LedgerReport>('/platform/billing/ledger', {
+      params: bookMode ? { bookMode } : undefined,
+    })
+  ).data
+}
+
+export async function exportPlatformLedger(bookMode?: string): Promise<Blob> {
+  return (
+    await api.get<Blob>('/platform/billing/ledger/export', {
+      responseType: 'blob',
+      params: bookMode ? { bookMode } : undefined,
+    })
+  ).data
+}
+
+export async function fetchPlatformEvents(
+  status?: string,
+  tenantId?: string,
+): Promise<BillingEvent[]> {
+  const params: Record<string, string> = {}
+  if (status) params.status = status
+  if (tenantId) params.tenantId = tenantId
+  return (
+    await api.get<BillingEvent[]>('/platform/billing/events', {
+      params: Object.keys(params).length > 0 ? params : undefined,
+    })
+  ).data
+}
+
+export async function replayPlatformEvent(
+  eventId: string,
+  stepUpToken: string,
+): Promise<BillingEvent> {
+  return (
+    await api.post<BillingEvent>(
+      `/platform/billing/events/${eventId}/replay`,
+      {},
+      { headers: { 'X-Step-Up-Token': stepUpToken } },
+    )
+  ).data
+}
+
+export async function processPlatformEvents(
+  stepUpToken: string,
+): Promise<{ processed: number }> {
+  return (
+    await api.post<{ processed: number }>(
+      '/platform/billing/events/process',
+      {},
+      { headers: { 'X-Step-Up-Token': stepUpToken } },
+    )
+  ).data
+}
+
+export async function fetchPlatformAlerts(
+  includeAcknowledged = false,
+): Promise<BillingAlert[]> {
+  return (
+    await api.get<BillingAlert[]>('/platform/billing/alerts', {
+      params: { includeAcknowledged },
+    })
+  ).data
+}
+
+export async function acknowledgePlatformAlert(
+  alertId: string,
+  stepUpToken: string,
+): Promise<BillingAlert> {
+  return (
+    await api.post<BillingAlert>(
+      `/platform/billing/alerts/${alertId}/ack`,
+      {},
+      { headers: { 'X-Step-Up-Token': stepUpToken } },
+    )
+  ).data
 }
 
 export async function reconcileBilling(): Promise<{

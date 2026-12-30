@@ -18,7 +18,7 @@ One place for what has been built, in which phase, and what comes next.
 Rules: behaviour changes update the README in the same PR. Do not create new per-phase report files; add an entry here. If code and docs disagree, record it in the audit and resolve it.
 
 **Current state (2026-12-29).** Branch `feat/frontend-compact-ui-density-80pct`; compact UI density baseline; latest migration
-**V141** (billing security, Razorpay test mode and legal review sign-off). The remediation prompt and ordered backlog are in
+**V143** (billing and accounting foundation, ledger, events, reconcile job; V141 added billing security, Razorpay test mode and legal review sign-off). The remediation prompt and ordered backlog are in
 `audit/GAP_AUDIT_AND_FIX_PLAN.md` §9. The latest job catalog has fourteen types
 (`AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL`, `AUDIT_RETENTION`, `DATA_RETENTION`,
 `BREACH_DEADLINE_REMINDER`, `LEAVE_CARRY_FORWARD`, `OVERTIME_CALCULATION`,

@@ -46,7 +46,7 @@ and common incidents.
 ## Scheduled jobs
 
 Fourteen tenant job types exist (constraint `ck_sys_job_runs_job_name`, latest
-updated by V141; V116–V126 add no job; paid-period reminders reuse
+updated by V143; V116–V126 add no job; paid-period reminders reuse
 `SUBSCRIPTION_TRIAL_REMINDER`):
 
 | Job | Default cron (tenant-local) | Purpose |
@@ -247,7 +247,7 @@ only after a drill passes.
 This transcript was produced locally against PostgreSQL 17.12 in Docker
 (`postgres:17`, host port `55432`). The application ran with its normal
 default profile, so Flyway applied the then-current 30 migrations before any
-data was written (the current head is V141; rerun this drill on the current
+data was written (the current head is V143; rerun this drill on the current
 schema before enabling the scheduler).
 
 | Step | Command / check | Result |
@@ -325,7 +325,7 @@ needed.
 ## Migration reversal
 
 Flyway Community is forward-only: there are no `U*` undo scripts, and an
-applied migration is never edited (current chain V1–V141). The policy is **expand/contract**
+applied migration is never edited (current chain V1–V143). The policy is **expand/contract**
 with a compensating migration, not a rollback.
 
 1. **Expand** — ship additive DDL only: new tables, new nullable columns, new
@@ -903,6 +903,37 @@ statutory timelines.
   date. Offboarding, erasure and purge keep invoices and payment records.
 - **MRR:** Platform → Billing summary uses real paid ACTIVE subscriptions
   (monthly price, or annual price / 12); trials and free plans contribute zero.
+- **DEMO and LIVE books:** `billing.mode` (`DEMO` default, `LIVE` refused until the
+  owner switch and all real legal fields are set) keeps DEMO and LIVE orders,
+  payments, invoices, credit notes and ledger journals in separate books. DEMO
+  documents and exports say `DEMO - NOT A TAX INVOICE`. Do not mix books in one
+  export or report.
+- **In-app ledger:** the double-entry ledger is the system of record. Use
+  Platform → Billing → **Export ledger CSV** for the accountant. Issued invoices
+  are never rewritten: refunds create credit notes and reversing journals.
+  Revenue recognition, period close, settlement import, write-offs and backfill
+  are in `PlatformBillingController` (`/platform/billing/ledger/*`,
+  `/settlements`, `/write-offs`) and require step-up where marked.
+- **Billing event queue:** money events are written to the outbox and retried
+  with backoff. `BILLING_RECONCILE` runs every 15 minutes. Failed or dead events
+  appear in Platform → Billing → **Event queue**; after fixing the cause, enter
+  the step-up code and use **Replay event**. **Process due events** runs the
+  queue on demand.
+- **Billing alerts:** open alerts (failed webhook bursts, dead events, reconcile
+  mismatch, job failure) appear in Platform → Billing → **Billing alerts**.
+  Acknowledge with step-up after triage. Alerts do not replace the operational
+  dashboards or job-run evidence.
+- **GST returns and e-invoicing:** Platform → Billing exports the GST register,
+  GSTR-1 summary and GSTR-3B summary as CSVs marked DEMO where applicable. The
+  e-invoicing provider is a disabled extension point; no IRN is generated.
+  Confirm applicability, retention and filing with the CA before LIVE.
+- **Backup and retention for billing and ledger:** include the billing, ledger,
+  audit and outbox schemas in every scheduled `database/backup.sh` dump and
+  restore drill. Keep invoices, credit notes, payments, journals and audit
+  evidence for the statutory period confirmed by the CA; do not delete or
+  rewrite them through offboarding or retention purge. Retain backups and
+  restore evidence for the same period. Re-run the migration and restore drill
+  before any LIVE switch.
 
 ## Legal review sign-off (PADM-018)
 

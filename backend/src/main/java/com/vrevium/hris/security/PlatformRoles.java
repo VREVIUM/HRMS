@@ -161,6 +161,9 @@ public final class PlatformRoles {
 
     /** Destructive platform actions that require a fresh second factor. */
     public static boolean stepUpRequired(String method, String path) {
+        if (path != null && path.contains("?")) {
+            path = path.substring(0, path.indexOf('?'));
+        }
         if ("GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method)
                 || "OPTIONS".equalsIgnoreCase(method)) {
             return false;
@@ -177,6 +180,16 @@ public final class PlatformRoles {
         }
         if (path.equals("/api/v1/platform/billing/refunds")
                 || path.equals("/api/v1/platform/billing/offline-payments")
+                || path.equals("/api/v1/platform/billing/settlements")
+                || path.equals("/api/v1/platform/billing/write-offs")
+                || path.equals("/api/v1/platform/billing/ledger/period-close")
+                || path.equals("/api/v1/platform/billing/ledger/backfill")
+                || path.equals("/api/v1/platform/billing/ledger/recognize")
+                || path.equals("/api/v1/platform/billing/events/process")
+                || path.startsWith("/api/v1/platform/billing/events/")
+                || path.startsWith("/api/v1/platform/billing/alerts/")
+                || path.startsWith("/api/v1/platform/billing/invoices/")
+                || path.startsWith("/api/v1/platform/billing/tenants/")
                 || path.equals("/api/v1/platform/compliance/reviews")) {
             return true;
         }

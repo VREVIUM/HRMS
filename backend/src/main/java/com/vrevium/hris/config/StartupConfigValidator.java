@@ -150,27 +150,34 @@ public class StartupConfigValidator {
 
     /**
      * Billing safety: simulation is opt-in, has no default secret and is refused
-     * in prod. Live Razorpay keys (rzp_live_) are refused for now.
+     * in prod. Live Razorpay keys (rzp_live_) need the prod profile, the owner
+     * switch app.billing.live-enabled=true, and (at runtime) LIVE mode with
+     * confirmed real supplier fields and no dummy values.
      */
     static void assertBillingSafety(Environment environment) {
         boolean prodProfile = Arrays.asList(environment.getActiveProfiles())
                 .contains(PROD_PROFILE);
         boolean simulationEnabled = Boolean.parseBoolean(environment.getProperty(
                 "app.billing.simulation-enabled", "false"));
+        boolean liveEnabled = Boolean.parseBoolean(environment.getProperty(
+                "app.billing.live-enabled", "false"));
         String keyId = trim(environment.getProperty("app.billing.razorpay-key-id", ""));
         String keySecret = trim(environment.getProperty("app.billing.razorpay-key-secret", ""));
         String simulatedSecret = trim(environment.getProperty(
                 "app.billing.simulated-secret", ""));
 
-        if (keyId.startsWith("rzp_live_")) {
-            throw new IllegalStateException(
-                    "Live Razorpay keys (RAZORPAY_KEY_ID starting with rzp_live_) are refused for now. "
-                            + "Use Razorpay test-mode keys (rzp_test_) or leave the keys empty.");
+        if (keyId.startsWith("rzp_live_") || keySecret.startsWith("rzp_live_")) {
+            if (!prodProfile || !liveEnabled) {
+                throw new IllegalStateException(
+                        "Live Razorpay keys (rzp_live_) are refused unless the 'prod' profile is active "
+                                + "and the owner switch app.billing.live-enabled=true is set. "
+                                + "Use Razorpay test-mode keys (rzp_test_) or leave the keys empty.");
+            }
         }
-        if (!keyId.isEmpty() && !keyId.startsWith("rzp_test_")) {
+        if (!keyId.isEmpty() && !keyId.startsWith("rzp_test_") && !keyId.startsWith("rzp_live_")) {
             throw new IllegalStateException(
-                    "RAZORPAY_KEY_ID must be a Razorpay test-mode key starting with rzp_test_ "
-                            + "or left empty.");
+                    "RAZORPAY_KEY_ID must be a Razorpay test-mode key (rzp_test_) or a live key "
+                            + "(rzp_live_) with the owner switch, or left empty.");
         }
         if (prodProfile && simulationEnabled) {
             throw new IllegalStateException(

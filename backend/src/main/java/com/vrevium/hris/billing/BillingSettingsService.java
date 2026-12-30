@@ -30,6 +30,12 @@ public class BillingSettingsService {
         this.prodProfile = Arrays.asList(environment.getActiveProfiles()).contains("prod");
     }
 
+    public static final String MODE_DEMO = "DEMO";
+    public static final String MODE_LIVE = "LIVE";
+    public static final String DEMO_LEGAL_NAME = "VREVIUM Demo (Unregistered Concept)";
+    public static final String DEMO_ADDRESS = "Demo Address, Hyderabad, Telangana 500001";
+    public static final String DEMO_SAC = "998314";
+
     public BillingSettings load() {
         Map<String, Object> values = platformSettings.getSettings().values();
         BigDecimal gstRate = decimal(values.get("billing.gst_rate_percent"), new BigDecimal("18"));
@@ -39,26 +45,46 @@ public class BillingSettingsService {
         String state = text(values.get("billing.supplier_state"));
         String gstin = text(values.get("billing.supplier_gstin")).toUpperCase();
         String prefix = text(values.get("billing.invoice_prefix"));
+        String creditPrefix = text(values.get("billing.credit_note_prefix"));
+        String cin = text(values.get("billing.supplier_cin"));
+        String mode = text(values.get("billing.mode")).toUpperCase();
+        if (!MODE_LIVE.equals(mode)) {
+            mode = MODE_DEMO;
+        }
+        boolean ownerLiveSwitch = Boolean.TRUE.equals(values.get("billing.live_enabled"));
         boolean confirmed = Boolean.TRUE.equals(values.get("billing.settings_confirmed"));
+        int windowMonths = intValue(values.get("billing.credit_note_window_months"), 12);
+        int noticeDays = intValue(values.get("billing.price_notice_days"), 30);
         boolean supplierComplete = !legalName.isBlank() && !address.isBlank()
                 && !state.isBlank() && !sac.isBlank();
-        boolean live = confirmed && supplierComplete;
-        // Test-mode keys enable Razorpay Checkout without settings_confirmed or
-        // CA/supplier details. Test mode is refused in prod (startup guard and
-        // this runtime guard).
-        boolean testMode = properties.testModeConfigured() && !prodProfile;
+        boolean gstinOk = !gstin.isBlank()
+                && (Pricing.isDummySupplierGstin(gstin) || Pricing.gstinChecksumValid(gstin));
+        boolean dummyAbsent = !DEMO_LEGAL_NAME.equalsIgnoreCase(legalName)
+                && !DEMO_ADDRESS.equalsIgnoreCase(address)
+                && !Pricing.isDummySupplierGstin(gstin)
+                && !Pricing.DUMMY_SUPPLIER_CIN.equalsIgnoreCase(cin)
+                && !DEMO_SAC.equals(sac);
+        boolean liveReady = MODE_LIVE.equals(mode) && ownerLiveSwitch && confirmed
+                && supplierComplete && gstinOk && dummyAbsent && properties.isLiveEnabled()
+                && properties.liveConfigured() && prodProfile;
+        // DEMO mode never uses live keys. Test keys or simulation are the only
+        // online options and are refused in prod.
+        boolean testMode = !MODE_LIVE.equals(mode) && properties.testModeConfigured() && !prodProfile;
         String gatewayMode;
-        if (testMode) {
+        if (liveReady) {
             gatewayMode = "RAZORPAY";
-        } else if (properties.isSimulationEnabled() && !live && !prodProfile) {
+        } else if (testMode) {
+            gatewayMode = "RAZORPAY";
+        } else if (!MODE_LIVE.equals(mode) && properties.isSimulationEnabled() && !prodProfile) {
             gatewayMode = "SIMULATED";
         } else {
             gatewayMode = "NONE";
         }
         boolean taxEnabled = !gstin.isBlank();
-        return new BillingSettings(confirmed, live, supplierComplete, gstRate, sac,
+        return new BillingSettings(confirmed, liveReady, supplierComplete, gstRate, sac,
                 legalName, address, state, gstin, prefix.isBlank() ? "INV" : prefix,
-                taxEnabled, gatewayMode, testMode);
+                taxEnabled, gatewayMode, testMode, mode, ownerLiveSwitch, creditPrefix.isBlank() ? "CRN" : creditPrefix,
+                cin, windowMonths, noticeDays, liveReady && properties.liveConfigured(), liveReady);
     }
 
     public BillingConfigResponse config() {
@@ -78,7 +104,22 @@ public class BillingSettingsService {
                 s.supplierState(),
                 s.supplierGstin(),
                 s.invoicePrefix(),
-                s.settingsConfirmed());
+                s.settingsConfirmed(),
+                s.mode(),
+                s.supplierCin(),
+                s.creditNotePrefix(),
+                s.ownerLiveSwitch());
+    }
+
+    private static int intValue(Object value, int fallback) {
+        if (value instanceof Number number) {
+            return number.intValue();
+        }
+        try {
+            return value == null ? fallback : Integer.parseInt(value.toString().trim());
+        } catch (RuntimeException ex) {
+            return fallback;
+        }
     }
 
     private static String text(Object value) {
@@ -109,10 +150,22 @@ public class BillingSettingsService {
             String invoicePrefix,
             boolean taxEnabled,
             String gatewayMode,
-            boolean testMode) {
+            boolean testMode,
+            String mode,
+            boolean ownerLiveSwitch,
+            String creditNotePrefix,
+            String supplierCin,
+            int creditNoteWindowMonths,
+            int priceNoticeDays,
+            boolean liveKeysActive,
+            boolean liveReady) {
 
         public boolean supplierHasGstin() {
             return !supplierGstin.isBlank();
+        }
+
+        public boolean isDemo() {
+            return MODE_DEMO.equals(mode);
         }
     }
 }

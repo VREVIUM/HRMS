@@ -111,7 +111,8 @@ public final class PlatformSubscriptionDtos {
 
     public record PlanChangeRequest(
             @NotBlank @Size(max = 40) String planCode,
-            @Size(max = 500) String reason) {
+            @Size(max = 500) String reason,
+            LocalDate endDate) {
     }
 
     public record SubscriptionHistoryResponse(

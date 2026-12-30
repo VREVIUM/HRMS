@@ -198,11 +198,15 @@ public class TenantSubscriptionService {
             LocalDate graceEnd = subscription.getCurrentPeriodEnd().plusDays(GRACE_DAYS);
             locked = !today.isBefore(graceEnd);
             pastDueNeedsRecord = !subscription.isPastDueRecorded();
-        } else if (TenantSubscription.STATUS_ACTIVE.equals(storedStatus)) {
+        } else         if (TenantSubscription.STATUS_ACTIVE.equals(storedStatus)) {
             LocalDate periodEnd = subscription.getCurrentPeriodEnd();
             if (today.isBefore(periodEnd)) {
                 effectiveStatus = TenantSubscription.STATUS_ACTIVE;
                 locked = false;
+            } else if (subscription.isCancelAtPeriodEnd()) {
+                effectiveStatus = TenantSubscription.STATUS_CANCELLED;
+                locked = true;
+                scheduledChangeDue = true;
             } else {
                 // Part A owner decision: after the paid period the subscription
                 // becomes PAST_DUE with 7 days' grace, then locks with the
@@ -249,44 +253,24 @@ public class TenantSubscriptionService {
         TenantSubscription subscription = live.get(0);
         LocalDate today = LocalDate.now(BILLING_ZONE);
         boolean changed = false;
-        if (subscription.getScheduledPlanId() != null
-                && subscription.getScheduledPlanEffectiveDate() != null
-                && !today.isBefore(subscription.getScheduledPlanEffectiveDate())) {
-            SysSubscriptionPlan scheduledPlan = planRepository
-                    .findById(subscription.getScheduledPlanId()).orElse(null);
-            if (scheduledPlan != null) {
-                SysSubscriptionPlan previousPlan = planRepository
-                        .findById(subscription.getPlanId()).orElse(null);
-                UUID previousPlanId = previousPlan == null ? null : previousPlan.getPlanId();
-                String previousPlanCode = previousPlan == null ? null : previousPlan.getCode();
-                String previousStatus = subscription.getSubscriptionStatus();
-                LocalDate effective = subscription.getScheduledPlanEffectiveDate();
-                LocalDate periodEnd = "ANNUAL".equals(subscription.getBillingCycle())
-                        ? effective.plusYears(1) : effective.plusMonths(1);
-                subscription.applyScheduledPlan(scheduledPlan.getPlanId(), effective, periodEnd, SYSTEM_ACTOR);
-                subscriptionRepository.saveAndFlush(subscription);
-                syncUsage(tenantId, scheduledPlan.getPlanId(), SYSTEM_ACTOR);
-                jdbc.update("""
-                        INSERT INTO vrmhr_tenant.tenant_subscription_history
-                            (history_id, tenant_id, subscription_id, from_plan_id, from_plan_code,
-                             from_status, to_plan_id, to_plan_code, to_status, change_type,
-                             reason, effective_date, changed_by)
-                        VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, ?, ?, ?, 'PLAN_CHANGE',
-                                'Scheduled downgrade applied at period end', ?, ?)
-                        """, tenantId, subscription.getSubscriptionId(),
-                        previousPlanId, previousPlanCode, previousStatus,
-                        scheduledPlan.getPlanId(), scheduledPlan.getCode(),
-                        TenantSubscription.STATUS_ACTIVE, effective, SYSTEM_ACTOR);
-                Map<String, Object> meta = new LinkedHashMap<>();
-                meta.put("tenantId", tenantId.toString());
-                meta.put("planCode", scheduledPlan.getCode());
-                meta.put("effectiveDate", effective.toString());
-                auditService.recordSystem(tenantId, "BILLING_PLAN_DOWNGRADE_APPLIED",
-                        "TENANT", tenantId, meta);
-                auditService.recordPlatformSystemEvent("BILLING_PLAN_DOWNGRADE_APPLIED",
-                        "TENANT", tenantId, meta);
-                changed = true;
-            }
+        // Approved rule: scheduled downgrades and cycle changes apply at period
+        // end only after payment (or an audited comp). No free ACTIVE period is
+        // created here. At period end the normal PAST_DUE + grace flow applies;
+        // paying a renewal for the target plan/cycle activates it.
+        if (TenantSubscription.STATUS_ACTIVE.equals(subscription.getSubscriptionStatus())
+                && subscription.isCancelAtPeriodEnd()
+                && !today.isBefore(subscription.getCurrentPeriodEnd())) {
+            String reason = subscription.getCancellationReason() == null
+                    ? "Cancellation at period end" : subscription.getCancellationReason();
+            subscription.cancel(reason, Instant.now(), SYSTEM_ACTOR);
+            subscriptionRepository.saveAndFlush(subscription);
+            Map<String, Object> meta = new LinkedHashMap<>();
+            meta.put("tenantId", tenantId.toString());
+            meta.put("reason", reason);
+            meta.put("periodEnd", subscription.getCurrentPeriodEnd().toString());
+            auditService.recordSystem(tenantId, "SUBSCRIPTION_CANCELLED", "TENANT", tenantId, meta);
+            auditService.recordPlatformSystemEvent("SUBSCRIPTION_CANCELLED", "TENANT", tenantId, meta);
+            changed = true;
         }
         if (TenantSubscription.STATUS_TRIAL.equals(subscription.getSubscriptionStatus())
                 && !subscription.isTrialExpiryRecorded()
@@ -377,6 +361,14 @@ public class TenantSubscriptionService {
         requireCapacityFor(tenantId, featureCode, 1);
     }
 
+    public long countForFeature(UUID tenantId, String featureCode) {
+        return switch (featureCode) {
+            case "MAX_EMPLOYEES" -> billableEmployeeCount(tenantId);
+            case "MAX_BRANCHES" -> countRows("vrmhr_org.org_branches");
+            default -> 0;
+        };
+    }
+
     /**
      * Checks that the tenant can add {@code additional} records of the metered
      * feature before a bulk operation writes any row.
@@ -393,11 +385,7 @@ public class TenantSubscriptionService {
         if (feature == null || feature.limit() == null) {
             return;
         }
-        long currentValue = switch (featureCode) {
-            case "MAX_EMPLOYEES" -> countRows("vrmhr_emp.emp_employees");
-            case "MAX_BRANCHES" -> countRows("vrmhr_org.org_branches");
-            default -> 0;
-        };
+        long currentValue = countForFeature(tenantId, featureCode);
         if (currentValue + Math.max(additional, 1) > feature.limit()) {
             throw new BusinessException(
                     HttpStatus.CONFLICT,
@@ -444,7 +432,7 @@ public class TenantSubscriptionService {
         Map<String, TenantFeatureUsage> byCode = new LinkedHashMap<>();
         stored.forEach(usage -> byCode.put(usage.getFeatureCode(), usage));
 
-        long employeeCount = countRows("vrmhr_emp.emp_employees");
+        long employeeCount = billableEmployeeCount(tenantId);
         long branchCount = countRows("vrmhr_org.org_branches");
 
         List<UsageResponse> responses = new ArrayList<>();
@@ -477,6 +465,23 @@ public class TenantSubscriptionService {
                 .getSingleResult();
         return ((Number) result).longValue();
     }
+
+    /**
+     * Approved employee limit rule: ACTIVE and ON_NOTICE employees count,
+     * including probation and leave (which are not employment statuses).
+     * INACTIVE, TERMINATED and deleted employees do not consume a seat.
+     */
+    public long billableEmployeeCount(UUID tenantId) {
+        Object result = entityManager.createNativeQuery("""
+                SELECT count(*) FROM vrmhr_emp.emp_employees
+                WHERE tenant_id = ?1 AND is_deleted = FALSE
+                  AND employment_status IN ('ACTIVE', 'ON_NOTICE')
+                """)
+                .setParameter(1, tenantId)
+                .getSingleResult();
+        return ((Number) result).longValue();
+    }
+
 
     private record PlanFeature(String name, Long limit) {
     }

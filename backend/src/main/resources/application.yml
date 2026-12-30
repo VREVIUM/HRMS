@@ -179,6 +179,10 @@ app:
     # requires an explicit BILLING_SIMULATED_SECRET (no default secret).
     simulation-enabled: ${BILLING_SIMULATION_ENABLED:false}
     simulated-secret: ${BILLING_SIMULATED_SECRET:}
+    # Owner switch for live Razorpay keys. Off by default; LIVE also requires
+    # the platform setting billing.mode=LIVE, billing.live_enabled=true, real
+    # confirmed supplier fields and no dummy values.
+    live-enabled: ${BILLING_LIVE_ENABLED:false}
   leave:
     # Maximum calendar span of a single leave application.
     max-request-days: ${LEAVE_MAX_REQUEST_DAYS:30}

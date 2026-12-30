@@ -57,7 +57,13 @@ public class PlatformSettingsService {
             "billing.supplier_state",
             "billing.supplier_gstin",
             "billing.invoice_prefix",
-            "billing.settings_confirmed");
+            "billing.settings_confirmed",
+            "billing.mode",
+            "billing.live_enabled",
+            "billing.supplier_cin",
+            "billing.credit_note_prefix",
+            "billing.credit_note_window_months",
+            "billing.price_notice_days");
     private static final Map<String, Object> DEFAULTS = defaultValues();
     private static final String LEGAL_NOTICE =
             "Compliance clocks are configuration defaults and are pending legal review. "
@@ -110,6 +116,12 @@ public class PlatformSettingsService {
         values.put("billing.supplier_gstin", "");
         values.put("billing.invoice_prefix", "INV");
         values.put("billing.settings_confirmed", false);
+        values.put("billing.mode", "DEMO");
+        values.put("billing.live_enabled", false);
+        values.put("billing.supplier_cin", "U00000TG0000PTC000000");
+        values.put("billing.credit_note_prefix", "CRN");
+        values.put("billing.credit_note_window_months", 12);
+        values.put("billing.price_notice_days", 30);
         return values;
     }
 
@@ -218,7 +230,8 @@ public class PlatformSettingsService {
                 if (!PLAN.matcher(v).matches()) throw bad("Default plan code is invalid");
                 yield v;
             }
-            case "registration.open", "maintenance.mode", "security.ip_allowlist_enabled" -> bool(key, raw);
+            case "registration.open", "maintenance.mode", "security.ip_allowlist_enabled",
+                 "billing.live_enabled", "billing.settings_confirmed" -> bool(key, raw);
             case "security.ip_allowlist" -> ipAllowlist(raw);
             case "branding.support_email" -> {
                 String v = raw.toString().trim();
@@ -232,13 +245,23 @@ public class PlatformSettingsService {
             case "compliance.log_retention_years" -> intRange(key, raw, 1, 20);
             case "compliance.clock_source" -> text(key, raw, 2, 80);
             case "billing.gst_rate_percent" -> gstRate(raw);
-            case "billing.sac_code" -> text(key, raw, 0, 20);
+            case "billing.sac_code" -> sacCode(raw);
             case "billing.supplier_legal_name" -> text(key, raw, 0, 200);
             case "billing.supplier_address" -> text(key, raw, 0, 500);
-            case "billing.supplier_state" -> text(key, raw, 0, 100);
+            case "billing.supplier_state" -> supplierState(raw);
             case "billing.supplier_gstin" -> gstin(raw);
             case "billing.invoice_prefix" -> invoicePrefix(raw);
-            case "billing.settings_confirmed" -> bool(key, raw);
+            case "billing.mode" -> {
+                String v = raw.toString().trim().toUpperCase();
+                if (!List.of("DEMO", "LIVE").contains(v)) {
+                    throw bad("billing.mode must be DEMO or LIVE");
+                }
+                yield v;
+            }
+            case "billing.supplier_cin" -> cin(raw);
+            case "billing.credit_note_prefix" -> invoicePrefix(raw);
+            case "billing.credit_note_window_months" -> intRange(key, raw, 1, 120);
+            case "billing.price_notice_days" -> intRange(key, raw, 0, 365);
             default -> throw bad("Unknown setting: " + key);
         };
     }
@@ -297,6 +320,50 @@ public class PlatformSettingsService {
         }
         if (!value.matches("^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$")) {
             throw bad("billing.supplier_gstin must be a valid 15-character GSTIN");
+        }
+        // The seeded DEMO supplier dummy skips the checksum; real GSTINs must pass it.
+        if (!com.vrevium.hris.billing.Pricing.isDummySupplierGstin(value)
+                && !com.vrevium.hris.billing.Pricing.gstinChecksumValid(value)) {
+            throw bad("billing.supplier_gstin checksum is invalid");
+        }
+        return value;
+    }
+
+    private String sacCode(Object raw) {
+        String value = raw.toString().trim();
+        if (value.isEmpty()) {
+            return value;
+        }
+        if (!value.matches("^[0-9]{6}$")) {
+            throw bad("billing.sac_code must be a 6-digit SAC code");
+        }
+        return value;
+    }
+
+    private String supplierState(Object raw) {
+        String value = raw.toString().trim();
+        if (value.isEmpty()) {
+            return value;
+        }
+        if (value.length() > 100) {
+            throw bad("billing.supplier_state must be at most 100 characters");
+        }
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM vrmhr_sys.sys_gst_states WHERE lower(state_name) = lower(?)",
+                Integer.class, value);
+        if (count == null || count == 0) {
+            throw bad("billing.supplier_state must be an Indian state or union territory name");
+        }
+        return value;
+    }
+
+    private String cin(Object raw) {
+        String value = raw.toString().trim().toUpperCase();
+        if (value.isEmpty()) {
+            return value;
+        }
+        if (!value.matches("^[A-Z0-9]{21}$")) {
+            throw bad("billing.supplier_cin must be 21 letters or digits");
         }
         return value;
     }

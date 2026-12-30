@@ -146,6 +146,29 @@ class SubscriptionPlanChangeIT extends Phase9ITSupport {
     }
 
     @Test
+    void unsoldFeatureLimitsAreRejected() {
+        String platformToken = platformAdminToken();
+        String code = "UNS_" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+        ResponseEntity<JsonNode> created = exchange(
+                HttpMethod.POST,
+                "/api/v1/platform/subscription-plans",
+                Map.of(
+                        "code", code,
+                        "name", "Plan " + code,
+                        "monthlyPrice", 100,
+                        "annualPrice", 1000,
+                        "currencyCode", "INR",
+                        "trialDays", 14,
+                        "publicPlan", true,
+                        "sortOrder", 901,
+                        "active", true,
+                        "featureLimits", Map.of("API_ACCESS", 1L)),
+                platformToken);
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(created.getBody().get("code").asString()).isEqualTo("FEATURE_NOT_SOLD");
+    }
+
+    @Test
     void planFeatureLimitsAreEnforcedAfterPlanChange() {
         String platformToken = platformAdminToken();
         String code = "BRZ_" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();

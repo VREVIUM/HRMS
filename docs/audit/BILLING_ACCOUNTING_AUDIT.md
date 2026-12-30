@@ -247,3 +247,62 @@ Unanswered business decisions recorded as assumptions: supplier GST rate 18%, SA
 ### Deliverable check
 - Exactly one report file created: `docs/BILLING_ACCOUNTING_AUDIT.md`.
 - No application code, migration, configuration or data changed; temporary test removed; git status clean.
+
+---
+
+## 9. Implementation status (2026-12-30)
+
+All gaps G-01 to G-22 were implemented on branch `feat/billing-accounting-fixes` in six commits. Migrations are additive: V142 adds the billing/accounting foundation and seeds, V143 adds the `BILLING_RECONCILE` scheduled job. No applied migration was edited; V142 was extended before production apply. Issued invoices are never rewritten; refunds create credit notes and reversing journals.
+
+### Gap status
+
+| Gap | Status | What was built |
+|---|---|---|
+| G-01 | Fixed | DEMO is the default (`billing.mode=DEMO`). LIVE keys are accepted only when `BILLING_LIVE_ENABLED=true` and all legal fields are real confirmed values; dummy supplier values block LIVE. LIVE mode was not turned on. Billing settings and safe defaults are in V142 and `.env.example`. |
+| G-02 | Fixed | Upgrade credit and charge use the same remaining window and target cycle. A paid upgrade cannot total zero, and cycle changes are scheduled at period end. |
+| G-03 | Fixed | A downgrade takes effect only after a paid renewal for the target plan. No unpaid ACTIVE period is created. Over-limit downgrades are blocked. |
+| G-04 | Fixed | In-app double-entry ledger (`vrmhr_gl`): chart of accounts, append-only journals and lines, revenue recognition, deferred revenue, AR ageing, cash position, MRR/ARR movement, settlement import, write-offs, period close, DEMO CSV export and repeatable backfill. |
+| G-05 | Fixed | Billing outbox event queue with retry, dead-letter state, replay API and alerts. `BILLING_RECONCILE` runs every 15 minutes. Order idempotency, order expiry, refund idempotency API and dashboard refund webhook sync are included. |
+| G-06 | Fixed | State-code lookup, GSTIN checksum (skipped only for the seeded DEMO supplier dummy), credit-note prefix and window, stored invoice PDF with SHA-256, GSTR-1 and GSTR-3B summary exports marked DEMO, and an e-invoicing provider interface with a disabled provider. Legal values remain DEMO placeholders. |
+| G-07 | Fixed | Comp or manual paid-plan assignment requires a reason and end date, writes an audited zero-value comp order and memo journal, and creates no revenue or tax invoice. |
+| G-08 | Fixed | Employee limit counts currently employed staff (ACTIVE and ON_NOTICE, including probation and leave) and excludes INACTIVE, TERMINATED and deleted records. It is enforced on create, import, rehire/reactivate and restore, and on the downgrade guard. |
+| G-09 | Fixed | Offline payment uses the same proration and downgrade rules as online payment. Bank reference is unique to prevent duplicate entry. |
+| G-10 | Fixed | Failed payment writes an attempt, audits and notifies the tenant. Dunning reminders run at day 1, 3 and 7 with notification and audit records. |
+| G-11 | Deferred by rule | Approved rule: manual renewal with reminders first. Automatic mandate or auto-debit is not built; the Razorpay mandate work needs RBI pre-debit and AFA review. |
+| G-12 | Fixed | Tenant and platform cancellation schedule cancellation at period end with a reason. No automatic refund applies; goodwill refunds use credit notes. Offboarding closes the subscription as CANCELLED with reason and audit. |
+| G-13 | Fixed | Plan price changes insert a versioned row with notice days and effective date. Existing subscriptions keep the old price until period end. Tenants get a price-change notice and audit. MRR uses the stored subscription value. |
+| G-14 | Fixed | Cycle changes are scheduled at period end and charged on renewal. Upgrades stay immediate and pro-rated. |
+| G-15 | Fixed | Order creation supports an idempotency key and replays the same order. Stale PENDING orders are expired by the billing job. Gateway failures are audited and do not activate anything. |
+| G-16 | Fixed | Configurable credit-note prefix, structured billing profile with state code and billing email, stored immutable invoice PDF with hash, and invoice email endpoints for tenant and platform. |
+| G-17 | Fixed | Refund API is idempotent and stores the gateway refund id when Razorpay is configured. Refund webhook events sync status. Refund never edits the issued invoice; a credit note reverses it. |
+| G-18 | Fixed | Webhook processing rejects a mode mismatch, caps payload size at 256 KB, and raises an alert after an invalid-signature burst. Signature HMAC and dedupe remain in place. |
+| G-19 | Fixed | Only employee and branch limits are sold in plans. Other feature codes are rejected with `FEATURE_NOT_SOLD`. No usage pricing or metering was added. |
+| G-20 | Fixed | Tenant screen shows scheduled plan or cycle change, cancellation at period end, dunning stage, failed payment attempts, billing email, invoice email and ledger summary. Platform screen shows ledger, billing alerts, event queue with replay, failed attempts, GSTR exports, e-invoicing status, cancellation and step-up actions. UI was not visually reviewed in a browser. |
+| G-21 | Fixed | Billing alerts, event replay and on-demand processing, scheduled reconcile, step-up guards, role checks, and a billing backup/retention/replay runbook in `docs/OPERATIONS.md`. Backup and restore were not executed in a deployed environment. |
+| G-22 | Fixed | Ledger postings keep trial balance equal to the paise (`balanced=true`, `differencePaise=0`). DEMO and LIVE books are separate and never mix. The journey test checks the balanced trial balance and an empty LIVE book. |
+
+### Test evidence
+
+- New end-to-end journey: `BillingJourneyIT` — 1 test passed. Covers trial, purchase, failed payment attempt, upgrade, renewal, downgrade, offline TDS, refund with credit note, period-end cancellation, revenue recognition, month close, balanced trial balance to the paise, empty LIVE book and tenant isolation.
+- Billing suites passed: `BillingIT` (9), `BillingTestModeIT` (4), `BillingSimulationDisabledIT` (1), `BillingRevenueLeakIT` (5), `BillingLedgerIT` (1), `BillingPaymentsIT` (4), `BillingTaxDocumentsIT` (1), `BillingLifecycleIT` (4), `SubscriptionPlanChangeIT` (6).
+- Migration coverage: `EmptyUpgradeIT` migrates an empty database to V143. `V83UpgradeIT` migrates an existing-style V83 database with seeded tenant, user and employee rows to V143 without data loss. `AuditActionUpgradeIT` and `DuplicateEmailUpgradeIT` also reach V143.
+- Guard tests updated and passing: `MigrationHeadDocsTest`, `MigrationConstraintGuardTest`, `EnvironmentTemplateGuardTest`, `PersonalDataClassificationTest`, `HealthEndpointIT`, `SchedulerTenantIsolationIT`, `OpenApiContractIT`.
+- Frontend: full `npm test -- --run` passed — 97 test files, 423 tests. `npm run build` passed.
+- Backend full suite: first full run had 562 tests and 8 failures (migration-head expectations, one env template entry, one schema count, one privacy classification, one job count and two year-boundary leave test dates). All causes were fixed. Final full run: `mvn test` passed — 562 tests, 0 failures, 0 errors, 8 skipped, BUILD SUCCESS (45 min, local Testcontainers Postgres 17).
+- Not run: live Razorpay keys or live webhook delivery, deployed backup and restore, browser or responsive visual review, GST portal filing, mandate/auto-debit.
+
+### What a CA or lawyer must confirm before LIVE
+
+- GST rate, SAC 998314, place-of-supply and state-code handling, credit-note time window, and invoice/credit-note wording and signatory.
+- Real supplier legal name, address, GSTIN, CIN, state, bank details and whether tax invoices are allowed under the chosen registration.
+- E-invoicing applicability and IRN provider, GSTR-1/3B fields and filing process, and retention periods for invoices, credit notes, journals, audit events and backups.
+- Whether DEMO accounting entries and reports match the accountant's chart of accounts and Tally/Zoho export needs.
+- RBI e-mandate, pre-debit notification and AFA requirements if automatic renewal is added later.
+- Contract terms for cancellation, no-refund default, goodwill refunds, price-change notice and comp grants.
+
+### Rule compliance
+
+- `billing.mode=LIVE` was never enabled. All tests use DEMO, simulation or test keys only.
+- No `.env`, production dump or live key was read. All database tests used disposable Testcontainers Postgres 17 with synthetic data.
+- Issued invoices are immutable; corrections use credit notes and reversing journals.
+- Existing tests were changed only where a new approved rule changed behaviour: migration head V141 to V143, job count 14 to 15 for `BILLING_RECONCILE`, privacy classification of new tables, schema count 13 to 14 for `vrmhr_gl`, the new env variable, and two year-boundary leave test date choices.

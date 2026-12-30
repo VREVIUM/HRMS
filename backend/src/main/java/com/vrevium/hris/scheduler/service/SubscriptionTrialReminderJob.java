@@ -63,6 +63,9 @@ public class SubscriptionTrialReminderJob implements TenantJob {
                 && access.planId() != null) {
             return paymentReminder(tenantId, access);
         }
+        if (TenantSubscription.STATUS_PAST_DUE.equals(access.status())) {
+            return dunningReminder(tenantId, access);
+        }
         if (!TenantSubscription.STATUS_TRIAL.equals(access.status()) || access.locked()) {
             return 0;
         }
@@ -160,6 +163,60 @@ public class SubscriptionTrialReminderJob implements TenantJob {
         metadata.put("periodEnd", subscription.getCurrentPeriodEnd().toString());
         auditService.recordSystem(tenantId, "SUBSCRIPTION_PAYMENT_REMINDER_SENT",
                 "TENANT", tenantId, metadata);
+        return inserted;
+    }
+
+    /**
+     * G-10: dunning reminders after a paid period ends (day 1, 3 and 7 of the
+     * 7-day grace window). Sends in-app notices to tenant admins and advances
+     * the stored dunning stage.
+     */
+    private int dunningReminder(UUID tenantId, SubscriptionAccess access) {
+        LocalDate today = LocalDate.now(TenantSubscriptionService.BILLING_ZONE);
+        long daysPast = ChronoUnit.DAYS.between(access.currentPeriodEnd(), today);
+        if (daysPast < 0) {
+            return 0;
+        }
+        int threshold = daysPast >= 7 ? 7 : (daysPast >= 3 ? 3 : 1);
+        int stage = threshold == 7 ? 3 : (threshold == 3 ? 2 : 1);
+        List<TenantSubscription> live = subscriptionRepository.findLiveForUpdate(
+                tenantId, List.of(TenantSubscription.STATUS_PAST_DUE));
+        if (live.isEmpty()) {
+            return 0;
+        }
+        TenantSubscription subscription = live.get(0);
+        if (subscription.getDunningStage() >= stage) {
+            return 0;
+        }
+        String templateCode = "BILLING_DUNNING_DAY_" + threshold;
+        String title = threshold == 7 ? "Subscription locked"
+                : (threshold == 3 ? "Payment overdue - 3 days" : "Payment overdue");
+        String body = threshold == 7
+                ? "Your grace period has ended. Renew from Billing to restore access."
+                : (threshold == 3
+                        ? "Your subscription is 3 days overdue. Renew to keep access after the grace period."
+                        : "Your paid period has ended. Renew within the 7-day grace period to avoid a lock.");
+        int inserted = 0;
+        for (UUID adminId : adminIds(tenantId)) {
+            inserted += jdbcTemplate.update("""
+                    INSERT INTO vrmhr_notif.notif_notifications
+                        (notification_id, tenant_id, user_id, template_code, title, body,
+                         entity_type, entity_id, action_url, is_read, created_at)
+                    VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, 'SUBSCRIPTION',
+                            ?, '/dashboard/settings/subscription', FALSE, CURRENT_TIMESTAMP)
+                    ON CONFLICT DO NOTHING
+                    """, tenantId, adminId, templateCode, title, body,
+                    subscription.getSubscriptionId());
+        }
+        subscription.advanceDunningStage(stage, SYSTEM_ACTOR);
+        subscriptionRepository.saveAndFlush(subscription);
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("subscriptionId", subscription.getSubscriptionId().toString());
+        metadata.put("templateCode", templateCode);
+        metadata.put("dunningStage", stage);
+        metadata.put("daysPastDue", daysPast);
+        metadata.put("periodEnd", subscription.getCurrentPeriodEnd().toString());
+        auditService.recordSystem(tenantId, "BILLING_DUNNING_SENT", "TENANT", tenantId, metadata);
         return inserted;
     }
 

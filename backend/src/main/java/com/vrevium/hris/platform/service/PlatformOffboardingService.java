@@ -344,6 +344,26 @@ public class PlatformOffboardingService {
             metadata.put("offboardingId", ((UUID) due.get(0).get("offboarding_id")).toString());
             auditService.recordSystem(tenantId, "TENANT_SUSPENDED", "TENANT", tenantId, metadata);
             auditService.recordPlatformSystemEvent("TENANT_SUSPENDED", "TENANT", tenantId, metadata);
+            // G-12: offboarding closes the billing subscription and records the reason.
+            int cancelled = jdbcTemplate.update("""
+                    UPDATE vrmhr_tenant.tenant_subscriptions
+                    SET subscription_status = 'CANCELLED', cancel_at_period_end = TRUE,
+                        cancellation_reason = ?, cancelled_at = CURRENT_TIMESTAMP,
+                        updated_by = ?, updated_at = CURRENT_TIMESTAMP,
+                        row_version = row_version + 1
+                    WHERE tenant_id = ? AND is_deleted = FALSE
+                      AND subscription_status IN ('TRIAL', 'ACTIVE', 'PAST_DUE')
+                    """, "Offboarding grace period ended", system, tenantId);
+            if (cancelled > 0) {
+                Map<String, Object> cancelMeta = new LinkedHashMap<>();
+                cancelMeta.put("tenantId", tenantId.toString());
+                cancelMeta.put("reason", "OFFBOARDING_GRACE_EXPIRED");
+                cancelMeta.put("offboardingId", ((UUID) due.get(0).get("offboarding_id")).toString());
+                auditService.recordSystem(tenantId, "SUBSCRIPTION_CANCELLED", "TENANT",
+                        tenantId, cancelMeta);
+                auditService.recordPlatformSystemEvent("SUBSCRIPTION_CANCELLED", "TENANT",
+                        tenantId, cancelMeta);
+            }
             notifyAdmins(tenantId, "TENANT_SUSPENDED",
                     "Tenant suspended",
                     "The offboarding grace period for your tenant has ended. Access has been suspended.",

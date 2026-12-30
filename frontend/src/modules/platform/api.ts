@@ -129,6 +129,14 @@ export interface SubscriptionStatus {
   trialEndsAt: string | null
   trialDaysRemaining: number
   trialExpired: boolean
+  scheduledPlanCode?: string | null
+  scheduledPlanName?: string | null
+  scheduledBillingCycle?: string | null
+  scheduledPlanEffectiveDate?: string | null
+  cancelAtPeriodEnd?: boolean
+  cancellationReason?: string | null
+  dunningStage?: number | null
+  subscriptionPricePaise?: number | null
 }
 
 export interface TenantAnnouncement {

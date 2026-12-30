@@ -72,6 +72,24 @@ public class TenantSubscription extends BaseTenantEntity {
     @Column(name = "test_mode", nullable = false)
     private boolean testMode;
 
+    @Column(name = "scheduled_billing_cycle", length = 10)
+    private String scheduledBillingCycle;
+
+    @Column(name = "cancel_at_period_end", nullable = false)
+    private boolean cancelAtPeriodEnd;
+
+    @Column(name = "cancellation_reason", length = 500)
+    private String cancellationReason;
+
+    @Column(name = "cancellation_requested_at")
+    private Instant cancellationRequestedAt;
+
+    @Column(name = "subscription_price_paise")
+    private Long subscriptionPricePaise;
+
+    @Column(name = "dunning_stage", nullable = false)
+    private short dunningStage;
+
     protected TenantSubscription() {
     }
 
@@ -100,6 +118,12 @@ public class TenantSubscription extends BaseTenantEntity {
         this.periodReminderStage = 0;
         this.scheduledPlanId = null;
         this.scheduledPlanEffectiveDate = null;
+        this.scheduledBillingCycle = null;
+        this.cancelAtPeriodEnd = false;
+        this.cancellationReason = null;
+        this.cancellationRequestedAt = null;
+        this.cancelledAt = null;
+        this.dunningStage = 0;
         touch(actorId);
     }
 
@@ -115,13 +139,67 @@ public class TenantSubscription extends BaseTenantEntity {
         this.periodReminderStage = 0;
         this.scheduledPlanId = null;
         this.scheduledPlanEffectiveDate = null;
+        this.scheduledBillingCycle = null;
         touch(actorId);
     }
 
-    public void schedulePlanChange(UUID planId, LocalDate effectiveDate, UUID actorId) {
+    public void schedulePlanChange(UUID planId, String billingCycle, LocalDate effectiveDate, UUID actorId) {
         this.scheduledPlanId = planId;
+        this.scheduledBillingCycle = billingCycle;
         this.scheduledPlanEffectiveDate = effectiveDate;
         touch(actorId);
+    }
+
+    public void requestCancellation(String reason, UUID actorId) {
+        this.cancelAtPeriodEnd = true;
+        this.cancellationReason = reason;
+        this.cancellationRequestedAt = Instant.now();
+        touch(actorId);
+    }
+
+    public void cancel(String reason, Instant when, UUID actorId) {
+        this.subscriptionStatus = STATUS_CANCELLED;
+        this.cancelledAt = when;
+        if (reason != null) {
+            this.cancellationReason = reason;
+        }
+        this.scheduledPlanId = null;
+        this.scheduledPlanEffectiveDate = null;
+        this.scheduledBillingCycle = null;
+        touch(actorId);
+    }
+
+    public void setSubscriptionPricePaise(Long subscriptionPricePaise) {
+        this.subscriptionPricePaise = subscriptionPricePaise;
+    }
+
+    public void advanceDunningStage(int stage, UUID actorId) {
+        this.dunningStage = (short) stage;
+        touch(actorId);
+    }
+
+    public String getScheduledBillingCycle() {
+        return scheduledBillingCycle;
+    }
+
+    public boolean isCancelAtPeriodEnd() {
+        return cancelAtPeriodEnd;
+    }
+
+    public String getCancellationReason() {
+        return cancellationReason;
+    }
+
+    public Instant getCancellationRequestedAt() {
+        return cancellationRequestedAt;
+    }
+
+    public Long getSubscriptionPricePaise() {
+        return subscriptionPricePaise;
+    }
+
+    public int getDunningStage() {
+        return dunningStage;
     }
 
     public void recordPastDue(UUID actorId) {

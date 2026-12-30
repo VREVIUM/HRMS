@@ -136,7 +136,7 @@ class BillingTestModeIT extends Phase9ITSupport {
         // Checkout verification activates the plan without any webhook.
         Long testInvoiceBefore = new JdbcTemplateHolder(ownerJdbcTemplate(POSTGRES))
                 .query("SELECT next_serial FROM vrmhr_sys.billing_document_sequences"
-                        + " WHERE doc_type = 'TEST_INVOICE'", Long.class);
+                        + " WHERE doc_type = 'DEMO_INVOICE'", Long.class);
         String paymentId = "pay_test_verify";
         PAYMENTS.put(paymentId, paymentMap(paymentId, gatewayOrderId, total, "captured"));
         String signature = BillingService.hmacHex(
@@ -154,19 +154,22 @@ class BillingTestModeIT extends Phase9ITSupport {
         JsonNode invoice = verified.getBody().get("invoice");
         String invoiceNumber = invoice.get("invoiceNumber").asString();
         assertThat(invoice.get("testMode").asBoolean()).isTrue();
-        assertThat(invoiceNumber).startsWith("TEST").hasSizeLessThanOrEqualTo(16);
-        assertThat(invoice.get("documentTitle").asString()).isEqualTo("TEST Invoice");
+        assertThat(invoiceNumber).startsWith("INV").hasSizeLessThanOrEqualTo(16);
+        assertThat(invoice.get("documentTitle").asString())
+                .isEqualTo("DEMO - NOT A TAX INVOICE");
         UUID paymentUuid = UUID.fromString(verified.getBody().get("payment")
                 .get("paymentId").asString());
 
-        // Test documents use the TEST sequence only; the real INVOICE sequence
-        // is untouched.
+        // DEMO documents use the separate DEMO sequence only; the LIVE INVOICE
+        // sequence is untouched.
         JdbcTemplateHolder jdbc = new JdbcTemplateHolder(ownerJdbcTemplate(POSTGRES));
         assertThat(jdbc.query("SELECT next_serial FROM vrmhr_sys.billing_document_sequences"
-                + " WHERE doc_type = 'TEST_INVOICE'", Long.class))
+                + " WHERE doc_type = 'DEMO_INVOICE'", Long.class))
                 .isEqualTo(testInvoiceBefore == null ? 2L : testInvoiceBefore + 1);
         assertThat(jdbc.query("SELECT next_serial FROM vrmhr_sys.billing_document_sequences"
                 + " WHERE doc_type = 'INVOICE'", Long.class)).isNull();
+        assertThat(jdbc.query("SELECT next_serial FROM vrmhr_sys.billing_document_sequences"
+                + " WHERE doc_type = 'TEST_INVOICE'", Long.class)).isNull();
         assertThat(jdbc.query("SELECT test_mode FROM vrmhr_tenant.tenant_subscriptions"
                 + " WHERE tenant_id = ? AND is_deleted = FALSE", Boolean.class, tenant.tenantId()))
                 .isTrue();
@@ -192,7 +195,7 @@ class BillingTestModeIT extends Phase9ITSupport {
         // A refund on a test payment produces a marked TEST credit note that is
         // also kept out of the GST register.
         Long testCreditBefore = jdbc.query("SELECT next_serial FROM"
-                + " vrmhr_sys.billing_document_sequences WHERE doc_type = 'TEST_CREDIT_NOTE'",
+                + " vrmhr_sys.billing_document_sequences WHERE doc_type = 'DEMO_CREDIT_NOTE'",
                 Long.class);
         ResponseEntity<JsonNode> refund = platformExchange(HttpMethod.POST,
                 "/api/v1/platform/billing/refunds",
@@ -201,14 +204,16 @@ class BillingTestModeIT extends Phase9ITSupport {
                 ownerToken);
         assertThat(refund.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(refund.getBody().get("creditNote").get("testMode").asBoolean()).isTrue();
+        assertThat(refund.getBody().get("creditNote").get("documentTitle").asString())
+                .isEqualTo("DEMO - NOT A TAX INVOICE");
         assertThat(refund.getBody().get("creditNote").get("creditNoteNumber").asString())
-                .startsWith("TEST").hasSizeLessThanOrEqualTo(16);
+                .startsWith("CRN").hasSizeLessThanOrEqualTo(16);
         ResponseEntity<String> registerAfterRefund = restTemplate.exchange(
                 "/api/v1/platform/billing/gst-register",
                 HttpMethod.GET, new HttpEntity<>(csvHeaders), String.class);
         assertThat(registerAfterRefund.getBody()).doesNotContain("CREDIT_NOTE");
         assertThat(jdbc.query("SELECT next_serial FROM vrmhr_sys.billing_document_sequences"
-                + " WHERE doc_type = 'TEST_CREDIT_NOTE'", Long.class))
+                + " WHERE doc_type = 'DEMO_CREDIT_NOTE'", Long.class))
                 .isEqualTo(testCreditBefore == null ? 2L : testCreditBefore + 1);
         assertThat(jdbc.query("SELECT next_serial FROM vrmhr_sys.billing_document_sequences"
                 + " WHERE doc_type = 'CREDIT_NOTE'", Long.class)).isNull();
@@ -240,7 +245,29 @@ class BillingTestModeIT extends Phase9ITSupport {
         assertThat(invoices.getBody().size()).isEqualTo(1);
         assertThat(invoices.getBody().get(0).get("testMode").asBoolean()).isTrue();
         assertThat(invoices.getBody().get(0).get("invoiceNumber").asString())
-                .startsWith("TEST");
+                .startsWith("INV");
+    }
+
+    @Test
+    void scheduledReconcileJobActivatesCapturedTestOrderWithoutWebhook() {
+        Session tenant = registerAndLogin("bill-job-reconcile");
+        saveProfile(tenant.token(), tenant.slug());
+        JsonNode order = createOrder(tenant.token(), "STARTER", "MONTHLY");
+        String gatewayOrderId = order.get("gatewayOrderId").asString();
+        long total = order.get("totalPaise").asLong();
+        String paymentId = "pay_job_reconcile";
+        PAYMENTS.put(paymentId, paymentMap(paymentId, gatewayOrderId, total, "captured"));
+
+        JsonNode job = triggerJob(tenant, "BILLING_RECONCILE");
+        assertThat(job.get("status").asString()).isEqualTo("COMPLETED");
+        ResponseEntity<JsonNode> status = exchange(HttpMethod.GET,
+                "/api/v1/tenant/subscription/status", null, tenant.token());
+        assertThat(status.getBody().get("status").asString()).isEqualTo("ACTIVE");
+        ResponseEntity<JsonNode> invoices = exchange(HttpMethod.GET,
+                "/api/v1/tenant/billing/invoices", null, tenant.token());
+        assertThat(invoices.getBody().size()).isEqualTo(1);
+        assertThat(invoices.getBody().get(0).get("invoiceNumber").asString())
+                .startsWith("INV");
     }
 
     @Test
@@ -284,7 +311,7 @@ class BillingTestModeIT extends Phase9ITSupport {
         assertThat(invoices.getBody().size()).isEqualTo(1);
         assertThat(invoices.getBody().get(0).get("testMode").asBoolean()).isTrue();
         assertThat(invoices.getBody().get(0).get("invoiceNumber").asString())
-                .startsWith("TEST");
+                .startsWith("INV");
 
         // Duplicate event id is ignored.
         ResponseEntity<JsonNode> duplicate = postWebhook(orderPaid, sign(orderPaid));

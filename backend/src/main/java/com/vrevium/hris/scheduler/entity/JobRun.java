@@ -36,6 +36,7 @@ public class JobRun {
     public static final String REPORT_SCHEDULE_RUN = "REPORT_SCHEDULE_RUN";
     public static final String OFFBOARDING_GRACE_EXPIRY = "OFFBOARDING_GRACE_EXPIRY";
     public static final String SUBSCRIPTION_TRIAL_REMINDER = "SUBSCRIPTION_TRIAL_REMINDER";
+    public static final String BILLING_RECONCILE = "BILLING_RECONCILE";
 
     /** Actor recorded for job runs started without a human caller. */
     public static final UUID SYSTEM_ACTOR =

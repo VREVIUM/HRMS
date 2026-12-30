@@ -14,19 +14,35 @@ import { isPlatformOwner } from '../../auth/platformRoles'
 import type { SubscriptionRequest } from './api'
 import { stepUpFieldLabel, stepUpPayload, stepUpRequirement } from './stepUp'
 import {
+  acknowledgePlatformAlert,
+  cancelPlatformSubscription,
   exportGstRegister,
+  exportGstr1,
+  exportGstr3b,
+  exportPlatformLedger,
+  fetchEInvoiceStatus,
   fetchOverdueTenants,
+  fetchPlatformAlerts,
   fetchPlatformBillingSummary,
+  fetchPlatformEvents,
   fetchPlatformInvoices,
+  fetchPlatformLedger,
+  fetchPlatformPaymentAttempts,
   fetchPlatformPayments,
   formatBillingDate,
   formatPaise,
+  processPlatformEvents,
   reconcileBilling,
   recordOfflinePayment,
   refundPlatformPayment,
+  replayPlatformEvent,
   triggerDownload,
+  type BillingAlert,
+  type BillingEvent,
   type BillingInvoice,
   type BillingPayment,
+  type BillingPaymentAttempt,
+  type LedgerReport,
   type OverdueTenant,
 } from '../billing/api'
 import type { PageResponse } from './api'
@@ -159,6 +175,7 @@ function PlatformBillingConsole() {
     notes: '',
   })
   const [refund, setRefund] = useState({ paymentId: '', amountRupees: '', reason: '' })
+  const [cancelForm, setCancelForm] = useState({ tenantId: '', reason: '' })
   const [reconcileMessage, setReconcileMessage] = useState<string | null>(null)
 
   const summaryQuery = useQuery({
@@ -196,6 +213,36 @@ function PlatformBillingConsole() {
     enabled: canWrite,
     retry: false,
   })
+  const ledgerQuery = useQuery({
+    queryKey: ['platform-billing-console-ledger'],
+    queryFn: () => fetchPlatformLedger(),
+    enabled: canReadBilling,
+    retry: false,
+  })
+  const eventsQuery = useQuery({
+    queryKey: ['platform-billing-console-events'],
+    queryFn: () => fetchPlatformEvents(),
+    enabled: canReadBilling,
+    retry: false,
+  })
+  const alertsQuery = useQuery({
+    queryKey: ['platform-billing-console-alerts'],
+    queryFn: () => fetchPlatformAlerts(),
+    enabled: canReadBilling,
+    retry: false,
+  })
+  const attemptsQuery = useQuery({
+    queryKey: ['platform-billing-console-attempts'],
+    queryFn: () => fetchPlatformPaymentAttempts(),
+    enabled: canReadBilling,
+    retry: false,
+  })
+  const eInvoiceQuery = useQuery({
+    queryKey: ['platform-billing-console-einvoice'],
+    queryFn: fetchEInvoiceStatus,
+    enabled: canReadBilling,
+    retry: false,
+  })
 
   const invalidate = async () => {
     await Promise.all([
@@ -204,6 +251,10 @@ function PlatformBillingConsole() {
       queryClient.invalidateQueries({ queryKey: ['platform-billing-console-payments'] }),
       queryClient.invalidateQueries({ queryKey: ['platform-billing-console-invoices'] }),
       queryClient.invalidateQueries({ queryKey: ['platform-billing-console-overdue'] }),
+      queryClient.invalidateQueries({ queryKey: ['platform-billing-console-ledger'] }),
+      queryClient.invalidateQueries({ queryKey: ['platform-billing-console-events'] }),
+      queryClient.invalidateQueries({ queryKey: ['platform-billing-console-alerts'] }),
+      queryClient.invalidateQueries({ queryKey: ['platform-billing-console-attempts'] }),
       queryClient.invalidateQueries({ queryKey: ['platform-subscription-requests', 'PENDING'] }),
     ])
   }
@@ -285,7 +336,7 @@ function PlatformBillingConsole() {
   })
 
   const exportMutation = useMutation({
-    mutationFn: exportGstRegister,
+    mutationFn: () => exportGstRegister(),
     onSuccess: (blob) => {
       triggerDownload(blob, 'gst-register.csv')
       push({ tone: 'success', title: 'GST register exported.' })
@@ -312,6 +363,120 @@ function PlatformBillingConsole() {
       }),
   })
 
+  const gstr1Mutation = useMutation({
+    mutationFn: () => exportGstr1(),
+    onSuccess: (blob) => {
+      triggerDownload(blob, 'gstr-1-summary.csv')
+      push({ tone: 'success', title: 'GSTR-1 summary exported (DEMO marked).' })
+    },
+    onError: (error) =>
+      push({
+        tone: 'error',
+        title: 'Unable to export GSTR-1 summary',
+        description: apiErrorMessage(error, 'The GSTR-1 summary could not be exported.'),
+      }),
+  })
+
+  const gstr3bMutation = useMutation({
+    mutationFn: () => exportGstr3b(),
+    onSuccess: (blob) => {
+      triggerDownload(blob, 'gstr-3b-summary.csv')
+      push({ tone: 'success', title: 'GSTR-3B summary exported (DEMO marked).' })
+    },
+    onError: (error) =>
+      push({
+        tone: 'error',
+        title: 'Unable to export GSTR-3B summary',
+        description: apiErrorMessage(error, 'The GSTR-3B summary could not be exported.'),
+      }),
+  })
+
+  const ledgerExportMutation = useMutation({
+    mutationFn: () => exportPlatformLedger(),
+    onSuccess: (blob) => {
+      triggerDownload(blob, 'platform-ledger.csv')
+      push({ tone: 'success', title: 'Ledger exported.' })
+    },
+    onError: (error) =>
+      push({
+        tone: 'error',
+        title: 'Unable to export the ledger',
+        description: apiErrorMessage(error, 'The ledger could not be exported.'),
+      }),
+  })
+
+  const replayMutation = useMutation({
+    mutationFn: async (eventId: string) => {
+      const token = await stepUp()
+      return replayPlatformEvent(eventId, token)
+    },
+    onSuccess: async () => {
+      push({ tone: 'success', title: 'Event queued for replay.' })
+      await invalidate()
+    },
+    onError: (error) =>
+      push({
+        tone: 'error',
+        title: 'Unable to replay the event',
+        description: apiErrorMessage(error, 'Enter the step-up code and try again.'),
+      }),
+  })
+
+  const processEventsMutation = useMutation({
+    mutationFn: async () => {
+      const token = await stepUp()
+      return processPlatformEvents(token)
+    },
+    onSuccess: async (result) => {
+      push({ tone: 'success', title: `Processed ${result.processed} due billing events.` })
+      await invalidate()
+    },
+    onError: (error) =>
+      push({
+        tone: 'error',
+        title: 'Unable to process billing events',
+        description: apiErrorMessage(error, 'Enter the step-up code and try again.'),
+      }),
+  })
+
+  const alertAckMutation = useMutation({
+    mutationFn: async (alertId: string) => {
+      const token = await stepUp()
+      return acknowledgePlatformAlert(alertId, token)
+    },
+    onSuccess: async () => {
+      push({ tone: 'success', title: 'Alert acknowledged.' })
+      await invalidate()
+    },
+    onError: (error) =>
+      push({
+        tone: 'error',
+        title: 'Unable to acknowledge the alert',
+        description: apiErrorMessage(error, 'Enter the step-up code and try again.'),
+      }),
+  })
+
+  const cancelMutation = useMutation({
+    mutationFn: async () => {
+      const token = await stepUp()
+      return cancelPlatformSubscription(cancelForm.tenantId, cancelForm.reason, token)
+    },
+    onSuccess: async () => {
+      push({
+        tone: 'success',
+        title: 'Subscription cancellation scheduled for the end of the paid period.',
+      })
+      setCancelForm({ tenantId: '', reason: '' })
+      await invalidate()
+    },
+    onError: (error) =>
+      push({
+        tone: 'error',
+        title: 'Unable to cancel the subscription',
+        description: apiErrorMessage(error, 'Check the tenant, reason and step-up code.'),
+      }),
+  })
+
   if (!canReadBilling) {
     return null
   }
@@ -324,6 +489,11 @@ function PlatformBillingConsole() {
   const refundable = payments.filter(
     (payment) => payment.amountPaise - payment.refundedPaise > 0,
   )
+  const ledger: LedgerReport | undefined = ledgerQuery.data
+  const ledgerAccounts = ledger?.trialBalance?.accounts ?? ledger?.trialBalance?.rows ?? []
+  const events = Array.isArray(eventsQuery.data) ? eventsQuery.data : []
+  const alerts = Array.isArray(alertsQuery.data) ? alertsQuery.data : []
+  const attempts = Array.isArray(attemptsQuery.data) ? attemptsQuery.data : []
 
   return (
     <Card className="space-y-4" padded={false}>
@@ -342,6 +512,30 @@ function PlatformBillingConsole() {
             onClick={() => exportMutation.mutate()}
           >
             Export GST register
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            loading={gstr1Mutation.isPending}
+            onClick={() => gstr1Mutation.mutate()}
+          >
+            Export GSTR-1 summary
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            loading={gstr3bMutation.isPending}
+            onClick={() => gstr3bMutation.mutate()}
+          >
+            Export GSTR-3B summary
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            loading={ledgerExportMutation.isPending}
+            onClick={() => ledgerExportMutation.mutate()}
+          >
+            Export ledger CSV
           </Button>
           {canWrite && (
             <Button
@@ -717,6 +911,220 @@ function PlatformBillingConsole() {
             </div>
           )}
         </div>
+
+        <div>
+          <h3 className="text-sm font-semibold text-text-primary">Ledger (system of record)</h3>
+          {ledgerQuery.isError && (
+            <p role="alert" className="mt-1 text-sm text-red-700">
+              Unable to load the ledger.
+            </p>
+          )}
+          {ledger && (
+            <div className="mt-2 space-y-2 text-sm">
+              <p className="text-text-secondary">
+                Book: {ledger.bookMode} · Trial balance difference:{' '}
+                {formatPaise(ledger.trialBalance?.differencePaise ?? 0)} · Deferred revenue:{' '}
+                {formatPaise(ledger.deferredRevenue?.deferredRevenuePaise ?? 0)}
+              </p>
+              {ledgerAccounts.length > 0 && (
+                <div className="overflow-x-auto">
+                  <table className="min-w-full text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-border-default text-xs uppercase text-text-muted">
+                        <th className="py-2 pr-4">Code</th>
+                        <th className="py-2 pr-4">Account</th>
+                        <th className="py-2 pr-4">Debit</th>
+                        <th className="py-2 pr-4">Credit</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {ledgerAccounts.map((account) => (
+                        <tr key={account.accountCode} className="border-b border-border-default/60">
+                          <td className="py-2 pr-4 font-mono text-xs">{account.accountCode}</td>
+                          <td className="py-2 pr-4">{account.accountName}</td>
+                          <td className="py-2 pr-4 tabular-nums">
+                            {formatPaise(account.debitPaise)}
+                          </td>
+                          <td className="py-2 pr-4 tabular-nums">
+                            {formatPaise(account.creditPaise)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div>
+          <h3 className="text-sm font-semibold text-text-primary">Billing alerts</h3>
+          {alerts.length === 0 ? (
+            <p className="mt-1 text-sm text-text-secondary">No open billing alerts.</p>
+          ) : (
+            <ul className="mt-2 space-y-2 text-sm">
+              {alerts.map((alert: BillingAlert) => (
+                <li
+                  key={alert.alertId}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle p-2"
+                >
+                  <span>
+                    <Badge tone={alert.severity === 'CRITICAL' ? 'error' : 'warning'}>
+                      {alert.severity}
+                    </Badge>{' '}
+                    {alert.alertType}: {alert.message}
+                  </span>
+                  {canWrite && alert.status === 'OPEN' && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      loading={alertAckMutation.isPending}
+                      disabled={!credential.trim()}
+                      onClick={() => alertAckMutation.mutate(alert.alertId)}
+                    >
+                      Acknowledge alert
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-text-primary">Event queue</h3>
+            {canWrite && (
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={processEventsMutation.isPending}
+                disabled={!credential.trim()}
+                onClick={() => processEventsMutation.mutate()}
+              >
+                Process due events
+              </Button>
+            )}
+          </div>
+          {events.length === 0 ? (
+            <p className="mt-1 text-sm text-text-secondary">No billing events recorded.</p>
+          ) : (
+            <div className="mt-2 overflow-x-auto">
+              <table className="min-w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-border-default text-xs uppercase text-text-muted">
+                    <th className="py-2 pr-4">Type</th>
+                    <th className="py-2 pr-4">Status</th>
+                    <th className="py-2 pr-4">Attempts</th>
+                    <th className="py-2 pr-4">Last error</th>
+                    <th className="py-2 pr-4">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {events.map((event: BillingEvent) => (
+                    <tr key={event.eventId} className="border-b border-border-default/60">
+                      <td className="py-2 pr-4">{event.eventType}</td>
+                      <td className="py-2 pr-4">{event.status}</td>
+                      <td className="py-2 pr-4 tabular-nums">
+                        {event.attempts}/{event.maxAttempts}
+                      </td>
+                      <td className="py-2 pr-4 text-xs">{event.lastError ?? '—'}</td>
+                      <td className="py-2 pr-4">
+                        {canWrite && (event.status === 'FAILED' || event.status === 'DEAD') && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            loading={replayMutation.isPending}
+                            disabled={!credential.trim()}
+                            onClick={() => replayMutation.mutate(event.eventId)}
+                          >
+                            Replay event
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <div>
+          <h3 className="text-sm font-semibold text-text-primary">Failed payment attempts</h3>
+          {attempts.length === 0 ? (
+            <p className="mt-1 text-sm text-text-secondary">No failed payment attempts.</p>
+          ) : (
+            <ul className="mt-2 space-y-1 text-sm text-text-secondary">
+              {attempts.map((attempt: BillingPaymentAttempt) => (
+                <li key={attempt.attemptId}>
+                  {formatBillingDate(attempt.createdAt)} · {attempt.reason} · {attempt.status}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="rounded-lg bg-surface-muted p-3 text-sm text-text-secondary">
+          <h3 className="text-sm font-semibold text-text-primary">E-invoicing</h3>
+          <p className="mt-1">
+            Extension point only. E-invoicing is{' '}
+            {eInvoiceQuery.data?.enabled === true ? 'enabled' : 'disabled'} in this build.
+          </p>
+        </div>
+
+        {canWrite && (
+          <div className="space-y-2 rounded-lg border border-border-subtle p-3">
+            <h3 className="text-sm font-semibold text-text-primary">Cancel tenant subscription</h3>
+            <p className="text-xs text-text-secondary">
+              Cancellation applies at the end of the paid period. No automatic refund applies;
+              use a credit note for a goodwill refund. Step-up is required.
+            </p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <label className="block text-xs font-medium text-text-secondary">
+                Tenant
+                <select
+                  aria-label="Cancel subscription tenant"
+                  value={cancelForm.tenantId}
+                  onChange={(event) =>
+                    setCancelForm((prev) => ({ ...prev, tenantId: event.target.value }))
+                  }
+                  className="mt-1 block w-full rounded-lg border border-border-default bg-surface px-3 py-2 text-sm"
+                >
+                  <option value="">Select a tenant</option>
+                  {tenants.map((tenant) => (
+                    <option key={tenant.tenantId} value={tenant.tenantId}>
+                      {tenant.displayName} ({tenant.slug})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-xs font-medium text-text-secondary">
+                Cancellation reason
+                <input
+                  aria-label="Platform cancellation reason"
+                  value={cancelForm.reason}
+                  onChange={(event) =>
+                    setCancelForm((prev) => ({ ...prev, reason: event.target.value }))
+                  }
+                  maxLength={500}
+                  className="mt-1 block w-full rounded-lg border border-border-default bg-surface px-3 py-2 text-sm"
+                />
+              </label>
+            </div>
+            <Button
+              size="sm"
+              loading={cancelMutation.isPending}
+              disabled={
+                !cancelForm.tenantId || !cancelForm.reason.trim() || !credential.trim()
+              }
+              onClick={() => cancelMutation.mutate()}
+            >
+              Schedule cancellation
+            </Button>
+          </div>
+        )}
       </div>
     </Card>
   )
