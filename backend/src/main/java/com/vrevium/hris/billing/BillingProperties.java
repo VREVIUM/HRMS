@@ -18,6 +18,8 @@ public class BillingProperties {
     private String razorpayApiBase = "https://api.razorpay.com/v1";
     private boolean simulationEnabled = false;
     private String simulatedSecret = "";
+    /** Owner-controlled live-key switch. Off by default and never auto-enabled. */
+    private boolean liveEnabled = false;
 
     public String getRazorpayKeyId() {
         return razorpayKeyId;
@@ -67,14 +69,29 @@ public class BillingProperties {
         this.simulatedSecret = simulatedSecret;
     }
 
-    /** Razorpay test-mode keys only; live keys are refused at startup. */
+    public boolean isLiveEnabled() {
+        return liveEnabled;
+    }
+
+    public void setLiveEnabled(boolean liveEnabled) {
+        this.liveEnabled = liveEnabled;
+    }
+
+    /** Razorpay test-mode keys only. */
     public boolean testModeConfigured() {
         return razorpayKeyId != null && razorpayKeyId.startsWith("rzp_test_")
                 && razorpayKeySecret != null && !razorpayKeySecret.isBlank();
     }
 
+    /** Razorpay live-mode keys, allowed only when the owner switch is on. */
+    public boolean liveConfigured() {
+        return liveEnabled
+                && razorpayKeyId != null && razorpayKeyId.startsWith("rzp_live_")
+                && razorpayKeySecret != null && !razorpayKeySecret.isBlank();
+    }
+
     public boolean razorpayConfigured() {
-        return testModeConfigured();
+        return testModeConfigured() || liveConfigured();
     }
 
     public boolean webhookConfigured() {

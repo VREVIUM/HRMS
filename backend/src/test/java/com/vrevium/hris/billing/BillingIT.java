@@ -53,8 +53,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class BillingIT extends Phase9ITSupport {
 
     private static final String WEBHOOK_SECRET = "test_razorpay_webhook_secret";
-    private static final String SUPPLIER_GSTIN = "29ABCDE1234F1Z5";
-    private static final String RECIPIENT_GSTIN = "27ABCDE1234F1Z5";
+    private static final String SUPPLIER_GSTIN = "29ABCDE1234F1ZW";
+    private static final String RECIPIENT_GSTIN = "27ABCDE1234F1Z0";
 
     @Container
     protected static final PostgreSQLContainer<?> POSTGRES =
@@ -99,6 +99,8 @@ class BillingIT extends Phase9ITSupport {
         values.put("billing.supplier_gstin", "");
         values.put("billing.invoice_prefix", "INV");
         values.put("billing.settings_confirmed", false);
+        values.put("billing.mode", "DEMO");
+        values.put("billing.live_enabled", false);
         ResponseEntity<JsonNode> response = platformExchange(HttpMethod.PUT,
                 "/api/v1/platform/settings", Map.of("values", values), ownerToken);
         assertThat(response.getStatusCode()).as("reset billing settings")
@@ -127,7 +129,8 @@ class BillingIT extends Phase9ITSupport {
         assertThat(quote.getBody().get("cgstPaise").asLong()).isEqualTo(13_491);
         assertThat(quote.getBody().get("sgstPaise").asLong()).isEqualTo(13_491);
         assertThat(quote.getBody().get("totalPaise").asLong()).isEqualTo(176_882);
-        assertThat(quote.getBody().get("documentTitle").asString()).isEqualTo("Tax Invoice");
+        assertThat(quote.getBody().get("documentTitle").asString())
+                .isEqualTo("DEMO - NOT A TAX INVOICE");
 
         // Amount tampering is rejected: the server sets every amount.
         ResponseEntity<JsonNode> tampered = exchange(HttpMethod.POST,
@@ -159,7 +162,8 @@ class BillingIT extends Phase9ITSupport {
         JsonNode invoice = paid.getBody().get("invoice");
         String invoiceNumber = invoice.get("invoiceNumber").asString();
         assertThat(invoiceNumber).hasSizeLessThanOrEqualTo(16);
-        assertThat(invoice.get("documentTitle").asString()).isEqualTo("Tax Invoice");
+        assertThat(invoice.get("documentTitle").asString())
+                .isEqualTo("DEMO - NOT A TAX INVOICE");
         assertThat(invoice.get("taxApplied").asBoolean()).isTrue();
         assertThat(invoice.get("totalPaise").asLong()).isEqualTo(176_882);
         assertThat(invoice.get("authorisedSignatory").asString()).isNotBlank();
@@ -202,7 +206,7 @@ class BillingIT extends Phase9ITSupport {
         assertThat(pdf.getHeaders().getContentType().toString()).contains("application/pdf");
         String pdfText = new String(pdf.getBody(), StandardCharsets.ISO_8859_1);
         assertThat(pdfText).startsWith("%PDF")
-                .contains("Tax Invoice").contains(invoiceNumber)
+                .contains("DEMO - NOT A TAX INVOICE").contains(invoiceNumber)
                 .contains("Authorised signature");
 
         // Renewal quote starts at the current period end and continues the
@@ -249,7 +253,7 @@ class BillingIT extends Phase9ITSupport {
                 null, otherState.token());
         assertThat(paid.getBody().get("invoice").get("igstPaise").asLong()).isEqualTo(269_820);
         assertThat(paid.getBody().get("invoice").get("documentTitle").asString())
-                .isEqualTo("Tax Invoice");
+                .isEqualTo("DEMO - NOT A TAX INVOICE");
 
         // No supplier GSTIN: no tax and the document is not a Tax Invoice.
         configureSupplier(false, false);
@@ -260,13 +264,15 @@ class BillingIT extends Phase9ITSupport {
                 Map.of("planCode", "STARTER", "billingCycle", "MONTHLY"), noTax.token());
         assertThat(quote.getBody().get("taxApplied").asBoolean()).isFalse();
         assertThat(quote.getBody().get("totalPaise").asLong()).isEqualTo(149_900);
-        assertThat(quote.getBody().get("documentTitle").asString()).isEqualTo("Invoice");
+        assertThat(quote.getBody().get("documentTitle").asString())
+                .isEqualTo("DEMO - NOT A TAX INVOICE");
         JsonNode orderNoTax = createOrder(noTax, "STARTER", "MONTHLY");
         ResponseEntity<JsonNode> paidNoTax = exchange(HttpMethod.POST,
                 "/api/v1/tenant/billing/orders/" + orderNoTax.get("orderId").asString()
                         + "/simulate", null, noTax.token());
         JsonNode invoice = paidNoTax.getBody().get("invoice");
-        assertThat(invoice.get("documentTitle").asString()).isEqualTo("Invoice");
+        assertThat(invoice.get("documentTitle").asString())
+                .isEqualTo("DEMO - NOT A TAX INVOICE");
         assertThat(invoice.get("taxApplied").asBoolean()).isFalse();
         assertThat(invoice.get("cgstPaise").asLong()).isZero();
         assertThat(invoice.get("totalPaise").asLong()).isEqualTo(149_900);
@@ -351,25 +357,36 @@ class BillingIT extends Phase9ITSupport {
     }
 
     @Test
-    void livePaymentsStayDisabledUntilSettingsConfirmedAndGatewayKeysExist() {
+    void demoModeKeepsLiveOffAndRefusesLiveUntilRealFieldsAreConfirmed() {
         configureSupplier(true, true);
         Session tenant = registerAndLogin("bill-live");
         saveProfile(tenant, "Karnataka", null);
         ResponseEntity<JsonNode> config = exchange(HttpMethod.GET,
                 "/api/v1/tenant/billing/config", null, tenant.token());
-        assertThat(config.getBody().get("livePaymentsEnabled").asBoolean()).isTrue();
-        assertThat(config.getBody().get("razorpayConfigured").asBoolean()).isFalse();
-        ResponseEntity<JsonNode> order = exchange(HttpMethod.POST,
+        assertThat(config.getBody().get("mode").asString()).isEqualTo("DEMO");
+        // Approved rule: LIVE stays refused in DEMO even when settings are
+        // confirmed, because dummy legal values are still present.
+        assertThat(config.getBody().get("livePaymentsEnabled").asBoolean()).isFalse();
+        JsonNode simulated = createOrder(tenant, "STARTER", "MONTHLY");
+        assertThat(simulated.get("gateway").asString()).isEqualTo("SIMULATED");
+
+        // Turning the owner switch and mode to LIVE with dummy legal values
+        // still refuses LIVE and blocks online payment.
+        Map<String, Object> liveValues = new LinkedHashMap<>();
+        liveValues.put("billing.mode", "LIVE");
+        liveValues.put("billing.live_enabled", true);
+        liveValues.put("billing.settings_confirmed", true);
+        ResponseEntity<JsonNode> switched = platformExchange(HttpMethod.PUT,
+                "/api/v1/platform/settings", Map.of("values", liveValues), ownerToken);
+        assertThat(switched.getStatusCode()).isEqualTo(HttpStatus.OK);
+        ResponseEntity<JsonNode> liveConfig = exchange(HttpMethod.GET,
+                "/api/v1/tenant/billing/config", null, tenant.token());
+        assertThat(liveConfig.getBody().get("livePaymentsEnabled").asBoolean()).isFalse();
+        ResponseEntity<JsonNode> refused = exchange(HttpMethod.POST,
                 "/api/v1/tenant/billing/orders",
                 Map.of("planCode", "STARTER", "billingCycle", "MONTHLY"), tenant.token());
-        assertThat(order.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
-        assertThat(order.getBody().get("code").asString()).isEqualTo("GATEWAY_NOT_CONFIGURED");
-
-        // Simulated payment is refused while live payments are enabled.
-        configureSupplier(true, false);
-        JsonNode simulated = createOrder(tenant, "STARTER", "MONTHLY");
-        // Simulated mode is allowed again once live payments are disabled.
-        assertThat(simulated.get("gateway").asString()).isEqualTo("SIMULATED");
+        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(refused.getBody().get("code").asString()).isEqualTo("LIVE_MODE_NOT_READY");
     }
 
     @Test

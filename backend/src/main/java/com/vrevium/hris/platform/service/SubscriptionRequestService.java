@@ -1,6 +1,7 @@
 package com.vrevium.hris.platform.service;
 
 import com.vrevium.hris.audit.service.AuditService;
+import com.vrevium.hris.billing.BillingService;
 import com.vrevium.hris.exception.BusinessException;
 import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.PlanResponse;
 import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.TenantSubscriptionResponse;
@@ -62,6 +63,7 @@ public class SubscriptionRequestService {
     private final PlatformAdminTransactionCallback platformAdminCallback;
     private final AuditService auditService;
     private final JdbcTemplate jdbcTemplate;
+    private final BillingService billingService;
 
     public SubscriptionRequestService(
             TenantSubscriptionRequestRepository requestRepository,
@@ -73,7 +75,8 @@ public class SubscriptionRequestService {
             TenantAwareTransactionCallback transactionCallback,
             PlatformAdminTransactionCallback platformAdminCallback,
             AuditService auditService,
-            JdbcTemplate jdbcTemplate) {
+            JdbcTemplate jdbcTemplate,
+            BillingService billingService) {
         this.requestRepository = requestRepository;
         this.subscriptionRepository = subscriptionRepository;
         this.planRepository = planRepository;
@@ -84,6 +87,7 @@ public class SubscriptionRequestService {
         this.platformAdminCallback = platformAdminCallback;
         this.auditService = auditService;
         this.jdbcTemplate = jdbcTemplate;
+        this.billingService = billingService;
     }
 
     // ------------------------------------------------------------------
@@ -97,6 +101,22 @@ public class SubscriptionRequestService {
                     || (access.locked() && access.trialExpired())) {
                 access = tenantSubscriptionService.settleLifecycle(tenantId);
             }
+            TenantSubscription live = subscriptionRepository
+                    .findFirstByTenantIdAndSubscriptionStatusInAndIsDeletedFalseOrderByCreatedAtDesc(
+                            tenantId, LIVE_STATUSES).orElse(null);
+            String scheduledPlanCode = null;
+            String cancelReason = null;
+            String dunningStage = null;
+            boolean cancelAtPeriodEnd = false;
+            if (live != null) {
+                if (live.getScheduledPlanId() != null) {
+                    scheduledPlanCode = planRepository.findById(live.getScheduledPlanId())
+                            .map(SysSubscriptionPlan::getCode).orElse(null);
+                }
+                cancelAtPeriodEnd = live.isCancelAtPeriodEnd();
+                cancelReason = live.getCancellationReason();
+                dunningStage = String.valueOf(live.getDunningStage());
+            }
             return new SubscriptionStatusResponse(
                     access.locked(),
                     access.status(),
@@ -107,7 +127,15 @@ public class SubscriptionRequestService {
                     access.currentPeriodEnd(),
                     access.trialEndsAt(),
                     access.trialDaysRemaining(),
-                    access.trialExpired());
+                    access.trialExpired(),
+                    live == null ? null : live.getScheduledPlanId(),
+                    scheduledPlanCode,
+                    live == null ? null : live.getScheduledBillingCycle(),
+                    live == null ? null : live.getScheduledPlanEffectiveDate(),
+                    cancelAtPeriodEnd,
+                    cancelReason,
+                    live == null ? null : live.getSubscriptionPricePaise(),
+                    dunningStage);
         });
     }
 
@@ -267,6 +295,11 @@ public class SubscriptionRequestService {
 
     private SubscriptionRequestResponse approveInternal(
             UUID requestId, UUID tenantId, String decisionNote, UUID actorId) {
+        if (decisionNote == null || decisionNote.isBlank()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "COMP_REASON_REQUIRED",
+                    "A decision note is required to approve. The approval creates a comp plan "
+                            + "grant with no revenue and must record the reason.");
+        }
         TenantSubscriptionRequest request = requirePendingRequest(requestId, tenantId);
         SysSubscriptionPlan plan = planRepository.findByPlanIdAndIsDeletedFalse(request.getPlanId())
                 .orElseThrow(() -> new BusinessException(
@@ -279,77 +312,21 @@ public class SubscriptionRequestService {
         }
         LocalDate today = LocalDate.now(BILLING_ZONE);
         LocalDate periodEnd = today.plusDays(30);
-                    List<TenantSubscription> live = subscriptionRepository
-                    .findLiveForUpdate(tenantId, LIVE_STATUSES);
-            String previousStatus;
-            String previousPlanCode = null;
-            UUID previousPlanId = null;
-            TenantSubscription subscription;
-            String historyType;
-            if (live.isEmpty()) {
-                previousStatus = null;
-                historyType = "ASSIGNMENT";
-                subscription = new TenantSubscription(
-                        tenantId, plan.getPlanId(), TenantSubscription.STATUS_ACTIVE,
-                        today, periodEnd, null, actorId);
-                subscriptionRepository.saveAndFlush(subscription);
-            } else {
-                subscription = live.get(0);
-                previousStatus = subscription.getSubscriptionStatus();
-                SysSubscriptionPlan previousPlan = planRepository
-                        .findById(subscription.getPlanId()).orElse(null);
-                if (previousPlan != null) {
-                    previousPlanId = previousPlan.getPlanId();
-                    previousPlanCode = previousPlan.getCode();
-                }
-                historyType = "PLAN_CHANGE";
-                subscription.markActive(plan.getPlanId(), today, periodEnd, actorId);
-                subscription.setBillingCycle("MONTHLY");
-                subscriptionRepository.saveAndFlush(subscription);
-            }
-        tenantSubscriptionService.syncUsage(tenantId, plan.getPlanId(), actorId);
-        request.approve(actorId, decisionNote, subscription.getSubscriptionId());
+        platformSubscriptionService.requireDowngradeFits(tenantId, plan);
+        UUID subscriptionId = billingService.grantCompActivation(
+                tenantId, plan, "MONTHLY", today, periodEnd, decisionNote.trim(), actorId);
+        request.approve(actorId, decisionNote.trim(), subscriptionId);
         requestRepository.saveAndFlush(request);
-
-        String reason = decisionNote == null ? "Subscription request approved" : decisionNote;
-        jdbcTemplate.update("""
-                INSERT INTO vrmhr_tenant.tenant_subscription_history
-                    (history_id, tenant_id, subscription_id, from_plan_id, from_plan_code,
-                     from_status, to_plan_id, to_plan_code, to_status, change_type,
-                     reason, effective_date, changed_by)
-                VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, tenantId, subscription.getSubscriptionId(),
-                previousPlanId, previousPlanCode, previousStatus,
-                plan.getPlanId(), plan.getCode(), TenantSubscription.STATUS_ACTIVE,
-                historyType, reason, today, actorId);
 
         Map<String, Object> requestMeta = new LinkedHashMap<>();
         requestMeta.put("requestId", requestId.toString());
         requestMeta.put("planCode", plan.getCode());
-        if (decisionNote != null) {
-            requestMeta.put("note", decisionNote);
-        }
+        requestMeta.put("note", decisionNote.trim());
+        requestMeta.put("compEndDate", periodEnd.toString());
         auditService.recordSystem(tenantId, "SUBSCRIPTION_REQUEST_APPROVED",
                 "SUBSCRIPTION_REQUEST", requestId, requestMeta);
         auditService.recordPlatformEvent(actorId, "SUBSCRIPTION_REQUEST_APPROVED",
                 "SUBSCRIPTION_REQUEST", requestId, requestMeta);
-
-        Map<String, Object> activatedMeta = new LinkedHashMap<>();
-        activatedMeta.put("tenantId", tenantId.toString());
-        activatedMeta.put("subscriptionId", subscription.getSubscriptionId().toString());
-        activatedMeta.put("planCode", plan.getCode());
-        activatedMeta.put("requestId", requestId.toString());
-        auditService.recordSystem(tenantId, "SUBSCRIPTION_ACTIVATED", "TENANT",
-                tenantId, activatedMeta);
-        auditService.recordPlatformEvent(actorId, "SUBSCRIPTION_ACTIVATED", "TENANT",
-                tenantId, activatedMeta);
-        notifyAdmins(tenantId,
-                "SUBSCRIPTION_ACTIVATED",
-                "Subscription activated",
-                "Your subscription to " + plan.getName() + " is now active.",
-                subscription.getSubscriptionId(),
-                "/dashboard/settings/subscription");
-
         Tenant tenant = tenantRepository.findById(tenantId).orElse(null);
         return toResponse(request, plan, tenant);
     }

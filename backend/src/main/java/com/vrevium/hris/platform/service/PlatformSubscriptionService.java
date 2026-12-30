@@ -1,6 +1,7 @@
 package com.vrevium.hris.platform.service;
 
 import com.vrevium.hris.audit.service.AuditService;
+import com.vrevium.hris.billing.BillingService;
 import com.vrevium.hris.exception.BusinessException;
 import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.AssignSubscriptionRequest;
 import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.FeatureRequest;
@@ -61,6 +62,7 @@ public class PlatformSubscriptionService {
     private final AuditService auditService;
     private final EntityManager entityManager;
     private final JdbcTemplate jdbcTemplate;
+    private final BillingService billingService;
 
     public PlatformSubscriptionService(
             SysFeatureRepository featureRepository,
@@ -72,7 +74,8 @@ public class PlatformSubscriptionService {
             PlatformAdminTransactionCallback platformAdminCallback,
             AuditService auditService,
             EntityManager entityManager,
-            JdbcTemplate jdbcTemplate) {
+            JdbcTemplate jdbcTemplate,
+            BillingService billingService) {
         this.featureRepository = featureRepository;
         this.planRepository = planRepository;
         this.subscriptionRepository = subscriptionRepository;
@@ -83,6 +86,7 @@ public class PlatformSubscriptionService {
         this.auditService = auditService;
         this.entityManager = entityManager;
         this.jdbcTemplate = jdbcTemplate;
+        this.billingService = billingService;
     }
 
     // ------------------------------------------------------------------
@@ -251,25 +255,23 @@ public class PlatformSubscriptionService {
             throw new BusinessException(
                     HttpStatus.BAD_REQUEST, "PLAN_INACTIVE", "The target plan is inactive");
         }
-
+        String reason = request.reason() == null || request.reason().isBlank()
+                ? null : request.reason().trim();
         String status = request.status() == null
                 ? TenantSubscription.STATUS_ACTIVE
                 : request.status().trim().toUpperCase(Locale.ROOT);
-        if (!LIVE_STATUSES.contains(status)) {
-            throw new BusinessException(
-                    HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Unsupported subscription status");
+        if (!TenantSubscription.STATUS_ACTIVE.equals(status)
+                && !TenantSubscription.STATUS_PAST_DUE.equals(status)) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                    "Manual assignment creates an audited comp subscription with status ACTIVE");
         }
-        LocalDate periodStart = request.periodStart() == null ? LocalDate.now() : request.periodStart();
+        LocalDate periodStart = request.periodStart() == null
+                ? LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")) : request.periodStart();
         int periodDays = request.periodDays() == null ? 30 : request.periodDays();
         LocalDate periodEnd = periodStart.plusDays(periodDays);
-        String reason = request.reason() == null || request.reason().isBlank()
-                ? null
-                : request.reason().trim();
-
         if (tenantRepository.findById(tenantId).isEmpty()) {
             throw notFound("Tenant");
         }
-
         return transactionCallback.executeInTenant(tenantId, () -> {
             List<TenantSubscription> live = subscriptionRepository
                     .findLiveForUpdate(tenantId, LIVE_STATUSES);
@@ -279,32 +281,23 @@ public class PlatformSubscriptionService {
                         "SUBSCRIPTION_ALREADY_EXISTS",
                         "This tenant already has a live subscription; use the plan change endpoint");
             }
+            if (reason == null) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "COMP_REASON_REQUIRED",
+                        "A reason is required for a manual or comp plan assignment");
+            }
             requireDowngradeFits(tenantId, plan);
-            TenantSubscription subscription = new TenantSubscription(
-                    tenantId, plan.getPlanId(), status, periodStart, periodEnd, null, actorId);
-            subscriptionRepository.saveAndFlush(subscription);
-            tenantSubscriptionService.syncUsage(tenantId, plan.getPlanId(), actorId);
-            jdbcTemplate.update("""
-                    INSERT INTO vrmhr_tenant.tenant_subscription_history
-                        (history_id, tenant_id, subscription_id, from_plan_id, from_plan_code,
-                         from_status, to_plan_id, to_plan_code, to_status, change_type,
-                         reason, effective_date, changed_by)
-                    VALUES (gen_random_uuid(), ?, ?, NULL, NULL, NULL, ?, ?, ?,
-                            'PLAN_ASSIGNED', ?, ?, ?)
-                    """, tenantId, subscription.getSubscriptionId(), plan.getPlanId(),
-                    plan.getCode(), status, reason, periodStart, actorId);
+            UUID subscriptionId = billingService.grantCompActivation(
+                    tenantId, plan, "MONTHLY", periodStart, periodEnd, reason, actorId);
             Map<String, Object> metadata = new LinkedHashMap<>();
             metadata.put("tenantId", tenantId.toString());
             metadata.put("planCode", plan.getCode());
-            metadata.put("status", status);
-            if (reason != null) {
-                metadata.put("reason", reason);
-            }
+            metadata.put("status", TenantSubscription.STATUS_ACTIVE);
+            metadata.put("reason", reason);
+            metadata.put("endDate", periodEnd.toString());
             auditService.recordSystem(tenantId, "PLATFORM_SUBSCRIPTION_ASSIGNED", "TENANT",
                     tenantId, metadata);
             auditService.recordPlatformEvent(actorId,
                     "PLATFORM_SUBSCRIPTION_ASSIGNED", "TENANT", tenantId, metadata);
-            notifyPlanChange(tenantId, plan);
             return tenantSubscriptionService.getSubscription(tenantId);
         });
     }
@@ -325,10 +318,19 @@ public class PlatformSubscriptionService {
                     HttpStatus.BAD_REQUEST, "PLAN_INACTIVE", "The target plan is inactive");
         }
         String reason = request.reason() == null || request.reason().isBlank()
-                ? null
-                : request.reason().trim();
+                ? null : request.reason().trim();
+        if (reason == null) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "COMP_REASON_REQUIRED",
+                    "A reason is required for a manual or comp plan change");
+        }
         if (tenantRepository.findById(tenantId).isEmpty()) {
             throw notFound("Tenant");
+        }
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
+        LocalDate endDate = request.endDate() == null ? today.plusDays(30) : request.endDate();
+        if (!endDate.isAfter(today)) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                    "Comp end date must be after today");
         }
         return transactionCallback.executeInTenant(tenantId, () -> {
             List<TenantSubscription> live = subscriptionRepository
@@ -350,42 +352,22 @@ public class PlatformSubscriptionService {
                     .findById(subscription.getPlanId())
                     .orElse(null);
             requireDowngradeFits(tenantId, targetPlan);
-            LocalDate today = LocalDate.now();
-            LocalDate periodEnd = subscription.getCurrentPeriodEnd() != null
-                    && subscription.getCurrentPeriodEnd().isAfter(today)
-                    ? subscription.getCurrentPeriodEnd()
-                    : today.plusDays(30);
-            String previousStatus = subscription.getSubscriptionStatus();
-            subscription.changePlan(
-                    targetPlan.getPlanId(), today, periodEnd,
-                    TenantSubscription.STATUS_ACTIVE, null, actorId);
-            subscriptionRepository.saveAndFlush(subscription);
-            tenantSubscriptionService.syncUsage(tenantId, targetPlan.getPlanId(), actorId);
-            jdbcTemplate.update("""
-                    INSERT INTO vrmhr_tenant.tenant_subscription_history
-                        (history_id, tenant_id, subscription_id, from_plan_id, from_plan_code,
-                         from_status, to_plan_id, to_plan_code, to_status, change_type,
-                         reason, effective_date, changed_by)
-                    VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, ?, ?, ?, 'PLAN_CHANGE', ?, ?, ?)
-                    """, tenantId, subscription.getSubscriptionId(),
-                    currentPlan == null ? null : currentPlan.getPlanId(),
-                    currentPlan == null ? null : currentPlan.getCode(), previousStatus,
-                    targetPlan.getPlanId(), targetPlan.getCode(),
-                    TenantSubscription.STATUS_ACTIVE, reason, today, actorId);
+            String cycle = subscription.getBillingCycle() == null
+                    ? "MONTHLY" : subscription.getBillingCycle();
+            billingService.grantCompActivation(tenantId, targetPlan, cycle, today, endDate,
+                    reason, actorId);
             Map<String, Object> metadata = new LinkedHashMap<>();
             metadata.put("tenantId", tenantId.toString());
             if (currentPlan != null) {
                 metadata.put("fromPlanCode", currentPlan.getCode());
             }
             metadata.put("toPlanCode", targetPlan.getCode());
-            if (reason != null) {
-                metadata.put("reason", reason);
-            }
+            metadata.put("reason", reason);
+            metadata.put("endDate", endDate.toString());
             auditService.recordSystem(tenantId, "SUBSCRIPTION_PLAN_CHANGED", "TENANT",
                     tenantId, metadata);
             auditService.recordPlatformEvent(actorId, "SUBSCRIPTION_PLAN_CHANGED", "TENANT",
                     tenantId, metadata);
-            notifyPlanChange(tenantId, targetPlan);
             return tenantSubscriptionService.getSubscription(tenantId);
         });
     }
@@ -418,32 +400,29 @@ public class PlatformSubscriptionService {
                         tenantId));
     }
 
-    private void requireDowngradeFits(UUID tenantId, SysSubscriptionPlan targetPlan) {
-        List<?> rows = entityManager.createNativeQuery("""
+    public void requireDowngradeFits(UUID tenantId, SysSubscriptionPlan targetPlan) {
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                 SELECT f.feature_code, pf.limit_value
                 FROM vrmhr_sys.sys_plan_features pf
                 JOIN vrmhr_sys.sys_features f ON f.feature_id = pf.feature_id
-                WHERE pf.plan_id = ?1 AND f.is_active = TRUE AND pf.limit_value IS NOT NULL
-                """)
-                .setParameter(1, targetPlan.getPlanId())
-                .getResultList();
-        for (Object row : rows) {
-            Object[] columns = (Object[]) row;
-            String featureCode = columns[0].toString();
-            long limit = ((Number) columns[1]).longValue();
-            long liveUsage = switch (featureCode) {
-                case "MAX_EMPLOYEES" -> countTenantRows(
-                        "vrmhr_emp.emp_employees", tenantId);
-                case "MAX_BRANCHES" -> countTenantRows(
-                        "vrmhr_org.org_branches", tenantId);
-                default -> 0;
-            };
+                WHERE pf.plan_id = ? AND f.is_active = TRUE AND pf.limit_value IS NOT NULL
+                """, targetPlan.getPlanId());
+        for (Map<String, Object> row : rows) {
+            String featureCode = row.get("feature_code").toString();
+            if (!"MAX_EMPLOYEES".equals(featureCode) && !"MAX_BRANCHES".equals(featureCode)) {
+                continue;
+            }
+            long limit = ((Number) row.get("limit_value")).longValue();
+            long liveUsage = "MAX_EMPLOYEES".equals(featureCode)
+                    ? tenantSubscriptionService.countForFeature(tenantId, "MAX_EMPLOYEES")
+                    : countTenantRows("vrmhr_org.org_branches", tenantId);
             if (liveUsage > limit) {
                 throw new BusinessException(
                         HttpStatus.CONFLICT,
                         "PLAN_DOWNGRADE_BLOCKED",
                         "Current usage of " + featureCode + " (" + liveUsage
-                                + ") exceeds the target plan limit of " + limit);
+                                + ") exceeds the target plan limit of " + limit
+                                + ". Reduce usage before changing to this plan.");
             }
         }
     }
@@ -526,7 +505,7 @@ public class PlatformSubscriptionService {
 
             List<?> rows = entityManager.createNativeQuery("""
                     SELECT s.subscription_status, p.code, p.monthly_price, p.annual_price,
-                           s.billing_cycle
+                           s.billing_cycle, s.subscription_price_paise
                     FROM vrmhr_tenant.tenant_subscriptions s
                     JOIN vrmhr_sys.sys_subscription_plans p ON p.plan_id = s.plan_id
                     JOIN vrmhr_tenant.tenant_tenants t ON t.tenant_id = s.tenant_id
@@ -548,6 +527,17 @@ public class PlatformSubscriptionService {
                 BigDecimal annualPrice =
                         columns[3] == null ? BigDecimal.ZERO : (BigDecimal) columns[3];
                 String billingCycle = columns[4] == null ? "MONTHLY" : columns[4].toString();
+                Long storedPricePaise = columns[5] == null ? null : ((Number) columns[5]).longValue();
+                if (storedPricePaise != null) {
+                    BigDecimal stored = BigDecimal.valueOf(storedPricePaise, 2);
+                    monthlyPrice = "ANNUAL".equalsIgnoreCase(billingCycle)
+                            ? stored.divide(BigDecimal.valueOf(12), 2,
+                                    java.math.RoundingMode.HALF_UP)
+                            : stored;
+                    annualPrice = "ANNUAL".equalsIgnoreCase(billingCycle)
+                            ? stored
+                            : stored.multiply(BigDecimal.valueOf(12));
+                }
 
                 planDistribution.merge(status, 1L, Long::sum);
                 planDistribution.merge(planCode, 1L, Long::sum);

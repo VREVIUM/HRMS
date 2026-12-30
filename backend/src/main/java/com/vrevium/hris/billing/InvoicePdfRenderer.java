@@ -19,6 +19,11 @@ public final class InvoicePdfRenderer {
 
     public static byte[] render(InvoiceResponse invoice) {
         List<String> lines = new ArrayList<>();
+        boolean demo = invoice.documentTitle() != null
+                && invoice.documentTitle().contains("DEMO");
+        if (demo) {
+            lines.add("DEMO - NOT A TAX INVOICE");
+        }
         lines.add(invoice.documentTitle());
         lines.add("Invoice No: " + invoice.invoiceNumber());
         lines.add("Invoice Date: " + invoice.invoiceDate());
@@ -26,14 +31,19 @@ public final class InvoicePdfRenderer {
         lines.add("");
         lines.add("Supplier: " + invoice.supplierLegalName());
         lines.add("Address: " + invoice.supplierAddress());
-        lines.add("State: " + invoice.supplierState());
+        lines.add("State: " + invoice.supplierState()
+                + (invoice.supplierStateCode() == null ? "" : " (" + invoice.supplierStateCode() + ")"));
         lines.add("GSTIN: " + (invoice.supplierGstin() == null ? "-" : invoice.supplierGstin()));
+        lines.add("CIN: " + (invoice.supplierCin() == null || invoice.supplierCin().isBlank()
+                ? "-" : invoice.supplierCin()));
         lines.add("");
         lines.add("Recipient: " + invoice.recipientLegalName());
         lines.add("Address: " + invoice.recipientAddress());
-        lines.add("State: " + invoice.recipientState());
+        lines.add("State: " + invoice.recipientState()
+                + (invoice.recipientStateCode() == null ? "" : " (" + invoice.recipientStateCode() + ")"));
         lines.add("GSTIN: " + (invoice.recipientGstin() == null ? "-" : invoice.recipientGstin()));
-        lines.add("Place of supply: " + invoice.placeOfSupplyState());
+        lines.add("Place of supply: " + invoice.placeOfSupplyState()
+                + (invoice.placeOfSupplyStateCode() == null ? "" : " (" + invoice.placeOfSupplyStateCode() + ")"));
         lines.add("");
         lines.add("Plan: " + invoice.planName() + " (" + invoice.planCode() + ")");
         lines.add("Billing cycle: " + invoice.billingCycle());
@@ -55,6 +65,9 @@ public final class InvoicePdfRenderer {
         lines.add("");
         lines.add("Authorised signature: " + invoice.authorisedSignatory());
         lines.add("____________________________");
+        if (demo) {
+            lines.add("DEMO - NOT A TAX INVOICE");
+        }
         return buildPdf(lines);
     }
 

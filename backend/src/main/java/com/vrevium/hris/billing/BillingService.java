@@ -133,10 +133,16 @@ public class BillingService {
         String state = request.state().trim();
         String gstin = request.gstin() == null || request.gstin().isBlank()
                 ? null : request.gstin().trim().toUpperCase(Locale.ROOT);
-        if (gstin != null && !gstin.matches(GSTIN_PATTERN)) {
-            throw bad("GSTIN must be a valid 15-character GSTIN");
+        if (gstin != null && (!gstin.matches(GSTIN_PATTERN) || !Pricing.gstinChecksumValid(gstin))) {
+            throw bad("GSTIN must be a valid 15-character GSTIN with a valid checksum");
+        }
+        String billingEmail = request.billingEmail() == null || request.billingEmail().isBlank()
+                ? null : request.billingEmail().trim().toLowerCase(Locale.ROOT);
+        if (billingEmail != null && !billingEmail.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) {
+            throw bad("Billing email is invalid");
         }
         return tenantTx.executeInTenant(tenantId, () -> {
+            String stateCode = requireStateCode(state);
             Map<String, Object> existing = queryOne("""
                     SELECT billing_profile_id FROM vrmhr_billing.billing_profiles
                     WHERE tenant_id = ? AND is_deleted = FALSE FOR UPDATE
@@ -144,18 +150,19 @@ public class BillingService {
             if (existing == null) {
                 jdbc.update("""
                         INSERT INTO vrmhr_billing.billing_profiles
-                            (tenant_id, legal_name, address, state, gstin,
+                            (tenant_id, legal_name, address, state, state_code, gstin, billing_email,
                              created_by, updated_by)
-                        VALUES (?, ?, ?, ?, ?, ?, ?)
-                        """, tenantId, legalName, address, state, gstin, actorId, actorId);
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """, tenantId, legalName, address, state, stateCode, gstin, billingEmail,
+                        actorId, actorId);
             } else {
                 jdbc.update("""
                         UPDATE vrmhr_billing.billing_profiles
-                        SET legal_name = ?, address = ?, state = ?, gstin = ?,
-                            updated_by = ?, updated_at = CURRENT_TIMESTAMP,
+                        SET legal_name = ?, address = ?, state = ?, state_code = ?, gstin = ?,
+                            billing_email = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP,
                             row_version = row_version + 1
                         WHERE tenant_id = ? AND is_deleted = FALSE
-                        """, legalName, address, state, gstin, actorId, tenantId);
+                        """, legalName, address, state, stateCode, gstin, billingEmail, actorId, tenantId);
             }
             Map<String, Object> meta = new LinkedHashMap<>();
             meta.put("state", state);
@@ -167,7 +174,8 @@ public class BillingService {
 
     private BillingProfileResponse loadProfile(UUID tenantId) {
         Map<String, Object> row = queryOne("""
-                SELECT billing_profile_id, tenant_id, legal_name, address, state, gstin, updated_at
+                SELECT billing_profile_id, tenant_id, legal_name, address, state, state_code,
+                       gstin, billing_email, updated_at
                 FROM vrmhr_billing.billing_profiles
                 WHERE tenant_id = ? AND is_deleted = FALSE
                 """, tenantId);
@@ -180,8 +188,23 @@ public class BillingService {
                 str(row.get("legal_name")),
                 str(row.get("address")),
                 str(row.get("state")),
+                str(row.get("state_code")),
                 str(row.get("gstin")),
+                str(row.get("billing_email")),
                 instant(row.get("updated_at")));
+    }
+
+    private String requireStateCode(String state) {
+        if (state == null || state.isBlank()) {
+            throw bad("State is required");
+        }
+        List<String> codes = jdbc.query(
+                "SELECT state_code FROM vrmhr_sys.sys_gst_states WHERE lower(state_name) = lower(?)",
+                (rs, rowNum) -> rs.getString(1), state.trim());
+        if (codes.isEmpty()) {
+            throw bad("State must be an Indian state or union territory name");
+        }
+        return codes.get(0);
     }
 
     // ------------------------------------------------------------------
@@ -195,7 +218,22 @@ public class BillingService {
 
     public OrderResponse createOrder(UUID tenantId, CreateOrderRequest request, UUID actorId) {
         return tenantTx.executeInTenant(tenantId, () -> {
-            Quote quote = computeQuote(tenantId, request.planCode(), request.billingCycle());
+            String idemKey = request.idempotencyKey() == null || request.idempotencyKey().isBlank()
+                    ? null : request.idempotencyKey().trim();
+            if (idemKey != null) {
+                Map<String, Object> existing = queryOne("""
+                        SELECT * FROM vrmhr_billing.billing_orders
+                        WHERE tenant_id = ? AND idempotency_key = ? AND is_deleted = FALSE
+                        """, tenantId, idemKey);
+                if (existing != null) {
+                    audit(tenantId, actorId, "BILLING_ORDER_IDEMPOTENT_REPLAY",
+                            uuid(existing.get("order_id")),
+                            Map.of("orderId", uuid(existing.get("order_id")).toString()));
+                    return toOrderResponse(existing);
+                }
+            }
+            Quote quote = computeQuoteAt(tenantId, request.planCode(), request.billingCycle(),
+                    LocalDate.now(Pricing.IST));
             if (request.amountPaise() != null && request.amountPaise() != quote.totalPaise()) {
                 throw new BusinessException(HttpStatus.BAD_REQUEST, "AMOUNT_MISMATCH",
                         "The amount sent does not match the server-calculated amount");
@@ -205,39 +243,54 @@ public class BillingService {
                         .findLiveForUpdate(tenantId, LIVE_STATUSES);
                 if (live.isEmpty()) {
                     throw new BusinessException(HttpStatus.CONFLICT, "SUBSCRIPTION_NOT_FOUND",
-                            "No paid subscription is active to downgrade");
+                            "No paid subscription is active to change");
                 }
                 TenantSubscription subscription = live.get(0);
-                subscription.schedulePlanChange(quote.planId(), quote.effectiveDate(), actorId);
+                subscription.schedulePlanChange(quote.planId(), quote.billingCycle(),
+                        quote.effectiveDate(), actorId);
                 subscriptionRepository.saveAndFlush(subscription);
                 Map<String, Object> meta = new LinkedHashMap<>();
                 meta.put("tenantId", tenantId.toString());
                 meta.put("planCode", quote.planCode());
+                meta.put("billingCycle", quote.billingCycle());
                 meta.put("effectiveDate", quote.effectiveDate().toString());
-                audit(tenantId, actorId, "BILLING_PLAN_DOWNGRADE_SCHEDULED", tenantId, meta);
+                audit(tenantId, actorId,
+                        "CYCLE_CHANGE".equals(quote.orderKind())
+                                ? "BILLING_PLAN_CYCLE_CHANGE_SCHEDULED"
+                                : "BILLING_PLAN_DOWNGRADE_SCHEDULED",
+                        tenantId, meta);
                 return new OrderResponse(null, tenantId, quote.planCode(), quote.planName(),
-                        quote.billingCycle(), "DOWNGRADE", quote.periodStart(), quote.periodEnd(),
+                        quote.billingCycle(), quote.orderKind(), quote.periodStart(), quote.periodEnd(),
                         quote.baseAmountPaise(), quote.prorationCreditPaise(), quote.taxablePaise(),
                         quote.taxRateBp(), quote.cgstPaise(), quote.sgstPaise(), quote.igstPaise(),
                         quote.totalPaise(), quote.taxApplied(), quote.currency(), "SCHEDULED",
                         "NONE", null, null, true, quote.effectiveDate(), Instant.now(), false);
             }
-            String gateway = quote.settings().gatewayMode();
+            BillingSettings settings = quote.settings();
+            String gateway = settings.gatewayMode();
             if ("NONE".equals(gateway)) {
-                if (quote.settings().livePaymentsEnabled()) {
-                    throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "GATEWAY_NOT_CONFIGURED",
-                            "Live payments are enabled but the payment gateway keys are not configured");
+                if (BillingSettingsService.MODE_LIVE.equals(settings.mode())) {
+                    throw new BusinessException(HttpStatus.CONFLICT, "LIVE_MODE_NOT_READY",
+                            "LIVE billing is refused until the owner switch is on, real legal fields "
+                                    + "are confirmed and dummy values are removed");
                 }
                 throw new BusinessException(HttpStatus.CONFLICT, "ONLINE_PAYMENT_UNAVAILABLE",
-                        "Online payment is not available. Pay by bank transfer; the platform owner records the offline payment.");
+                        "Online payment is not available. Pay by bank transfer; the platform owner "
+                                + "records the offline payment.");
             }
-            if ("RAZORPAY".equals(gateway) && !properties.razorpayConfigured()) {
+            boolean testMode = "RAZORPAY".equals(gateway) && settings.testMode();
+            if ("RAZORPAY".equals(gateway) && !testMode && !properties.liveConfigured()) {
                 throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "GATEWAY_NOT_CONFIGURED",
-                        "Payment gateway keys are not configured");
+                        "Live payment gateway keys are not configured");
             }
+            if ("RAZORPAY".equals(gateway) && testMode && !properties.testModeConfigured()) {
+                throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "GATEWAY_NOT_CONFIGURED",
+                        "Test payment gateway keys are not configured");
+            }
+            String bookMode = settings.mode();
             UUID orderId = UUID.randomUUID();
             String gatewayOrderId = "order_" + orderId.toString().replace("-", "");
-            boolean testMode = "RAZORPAY".equals(gateway) && properties.testModeConfigured();
+            Timestamp expiresAt = Timestamp.from(Instant.now().plus(7, ChronoUnit.DAYS));
             jdbc.update("""
                     INSERT INTO vrmhr_billing.billing_orders
                         (order_id, tenant_id, plan_id, plan_code, plan_name, billing_cycle,
@@ -245,18 +298,32 @@ public class BillingService {
                          proration_credit_paise, taxable_paise, tax_rate_bp, cgst_paise,
                          sgst_paise, igst_paise, total_paise, currency, place_of_supply_state,
                          tax_applied, order_status, gateway, gateway_order_id, test_mode,
+                         book_mode, gateway_mode, idempotency_key, expires_at, list_price_paise,
                          created_by, updated_by)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING',
-                            ?, ?, ?, ?, ?)
+                            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, orderId, tenantId, quote.planId(), quote.planCode(), quote.planName(),
                     quote.billingCycle(), quote.orderKind(), quote.periodStart(), quote.periodEnd(),
                     quote.baseAmountPaise(), quote.prorationCreditPaise(), quote.taxablePaise(),
                     quote.taxRateBp(), quote.cgstPaise(), quote.sgstPaise(), quote.igstPaise(),
                     quote.totalPaise(), "INR", quote.recipientState(), quote.taxApplied(),
-                    gateway, "RAZORPAY".equals(gateway) ? null : gatewayOrderId,
-                    testMode, actorId, actorId);
+                    gateway, "RAZORPAY".equals(gateway) ? null : gatewayOrderId, testMode,
+                    bookMode, bookMode, idemKey, expiresAt, quote.listPricePaise(),
+                    actorId, actorId);
             if ("RAZORPAY".equals(gateway)) {
-                gatewayOrderId = razorpay.createOrder(orderId, quote.totalPaise(), quote.planCode());
+                try {
+                    gatewayOrderId = razorpay.createOrder(orderId, quote.totalPaise(), quote.planCode());
+                } catch (RuntimeException ex) {
+                    jdbc.update("""
+                            UPDATE vrmhr_billing.billing_orders
+                            SET order_status = 'CANCELLED', updated_by = ?,
+                                updated_at = CURRENT_TIMESTAMP, row_version = row_version + 1
+                            WHERE order_id = ?
+                            """, actorId, orderId);
+                    audit(tenantId, actorId, "BILLING_ORDER_CANCELLED", orderId,
+                            Map.of("orderId", orderId.toString(), "reason", "GATEWAY_ORDER_FAILED"));
+                    throw ex;
+                }
                 jdbc.update("""
                         UPDATE vrmhr_billing.billing_orders
                         SET gateway_order_id = ?, updated_at = CURRENT_TIMESTAMP,
@@ -271,17 +338,43 @@ public class BillingService {
             meta.put("totalPaise", quote.totalPaise());
             meta.put("gateway", gateway);
             audit(tenantId, actorId, "BILLING_ORDER_CREATED", orderId, meta);
-            return new OrderResponse(orderId, tenantId, quote.planCode(), quote.planName(),
-                    quote.billingCycle(), quote.orderKind(), quote.periodStart(), quote.periodEnd(),
-                    quote.baseAmountPaise(), quote.prorationCreditPaise(), quote.taxablePaise(),
-                    quote.taxRateBp(), quote.cgstPaise(), quote.sgstPaise(), quote.igstPaise(),
-                    quote.totalPaise(), quote.taxApplied(), "INR", "PENDING", gateway,
-                    gatewayOrderId, "RAZORPAY".equals(gateway) ? properties.getRazorpayKeyId() : null,
-                    false, null, Instant.now(), testMode);
+            return toOrderResponse(lockOrder(orderId));
         });
     }
 
+    private OrderResponse toOrderResponse(Map<String, Object> row) {
+        String gateway = str(row.get("gateway"));
+        boolean razorpay = "RAZORPAY".equals(gateway);
+        return new OrderResponse(
+                uuid(row.get("order_id")), uuid(row.get("tenant_id")),
+                str(row.get("plan_code")), str(row.get("plan_name")),
+                str(row.get("billing_cycle")), str(row.get("order_kind")),
+                date(row.get("period_start")), date(row.get("period_end")),
+                longValue(row.get("base_amount_paise")), longValue(row.get("proration_credit_paise")),
+                longValue(row.get("taxable_paise")), (int) longValue(row.get("tax_rate_bp")),
+                longValue(row.get("cgst_paise")), longValue(row.get("sgst_paise")),
+                longValue(row.get("igst_paise")), longValue(row.get("total_paise")),
+                Boolean.TRUE.equals(row.get("tax_applied")), str(row.get("currency")),
+                str(row.get("order_status")), gateway, str(row.get("gateway_order_id")),
+                razorpay ? properties.getRazorpayKeyId() : null, false, null,
+                instant(row.get("created_at")), Boolean.TRUE.equals(row.get("test_mode")));
+    }
+
     private Quote computeQuote(UUID tenantId, String planCode, String billingCycleRaw) {
+        return computeQuoteAt(tenantId, planCode, billingCycleRaw, LocalDate.now(Pricing.IST));
+    }
+
+    /**
+     * Approved pricing rules:
+     *  - upgrade: immediate, same billing cycle, positive difference for the
+     *    remaining days (never zero for a paid plan);
+     *  - downgrade and cycle change: scheduled at period end, activated only
+     *    after payment (or an audited comp);
+     *  - renewal: starts at the current period end when still inside a paid
+     *    period, otherwise today.
+     */
+    private Quote computeQuoteAt(UUID tenantId, String planCode, String billingCycleRaw,
+                                 LocalDate today) {
         String code = normalizeCode(planCode);
         String cycle = normalizeCycle(billingCycleRaw);
         SysSubscriptionPlan target = planRepository.findByCodeAndIsDeletedFalse(code)
@@ -301,73 +394,113 @@ public class BillingService {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "BILLING_PROFILE_REQUIRED",
                     "Save the billing profile before choosing a paid plan");
         }
-        if (profile.gstin() != null && !profile.gstin().matches(GSTIN_PATTERN)) {
+        if (profile.gstin() != null && (!profile.gstin().matches(GSTIN_PATTERN)
+                || !Pricing.gstinChecksumValid(profile.gstin()))) {
             throw bad("The billing profile GSTIN is invalid");
         }
-        LocalDate today = LocalDate.now(Pricing.IST);
-        long targetPrice = Pricing.toPaise("ANNUAL".equals(cycle)
-                ? target.getAnnualPrice() : target.getMonthlyPrice());
-        long targetFullDays = Pricing.periodDays(today,
-                "ANNUAL".equals(cycle) ? today.plusYears(1) : today.plusMonths(1));
         LocalDate periodStart = today;
-        LocalDate periodEnd = "ANNUAL".equals(cycle) ? today.plusYears(1) : today.plusMonths(1);
+        LocalDate periodEnd = Pricing.cycleEnd(today, cycle);
         String orderKind = "NEW";
-        long baseAmount = targetPrice;
+        long baseAmount = priceFor(target, cycle, today);
+        long listPrice = baseAmount;
         long credit = 0;
-        boolean downgrade = false;
+        boolean scheduled = false;
         LocalDate effectiveDate = null;
+        long targetPriceNow = baseAmount;
 
         TenantSubscription live = subscriptionRepository
                 .findFirstByTenantIdAndSubscriptionStatusInAndIsDeletedFalseOrderByCreatedAtDesc(
                         tenantId, LIVE_STATUSES).orElse(null);
-        if (live != null && TenantSubscription.STATUS_ACTIVE.equals(live.getSubscriptionStatus())
-                && today.isBefore(live.getCurrentPeriodEnd())) {
+        boolean inPaidPeriod = live != null
+                && TenantSubscription.STATUS_ACTIVE.equals(live.getSubscriptionStatus())
+                && today.isBefore(live.getCurrentPeriodEnd());
+        if (inPaidPeriod) {
             SysSubscriptionPlan currentPlan = planRepository.findById(live.getPlanId()).orElse(null);
-            if (currentPlan != null && !currentPlan.getPlanId().equals(target.getPlanId())) {
-                String currentCycle = live.getBillingCycle() == null ? "MONTHLY" : live.getBillingCycle();
-                long currentPrice = Pricing.toPaise("ANNUAL".equals(currentCycle)
-                        ? currentPlan.getAnnualPrice() : currentPlan.getMonthlyPrice());
-                long currentFullDays = Math.max(1, Pricing.periodDays(
-                        live.getCurrentPeriodStart(), live.getCurrentPeriodEnd()));
-                BigDecimal targetDaily = BigDecimal.valueOf(targetPrice)
-                        .divide(BigDecimal.valueOf(Math.max(1, targetFullDays)), 8, RoundingMode.HALF_UP);
-                BigDecimal currentDaily = BigDecimal.valueOf(currentPrice)
-                        .divide(BigDecimal.valueOf(currentFullDays), 8, RoundingMode.HALF_UP);
-                if (targetDaily.compareTo(currentDaily) > 0) {
-                    orderKind = "UPGRADE";
-                    long remaining = Math.max(1, ChronoUnit.DAYS.between(today, live.getCurrentPeriodEnd()));
-                    periodStart = today;
-                    periodEnd = live.getCurrentPeriodEnd();
-                    baseAmount = Pricing.prorate(targetPrice, remaining, targetFullDays);
-                    credit = Math.min(baseAmount,
-                            Pricing.prorate(currentPrice, remaining, currentFullDays));
+            String currentCycle = live.getBillingCycle() == null ? "MONTHLY" : live.getBillingCycle();
+            if (currentPlan != null && currentPlan.getPlanId().equals(target.getPlanId())) {
+                if (cycle.equals(currentCycle)) {
+                    orderKind = "RENEWAL";
+                    periodStart = live.getCurrentPeriodEnd();
+                    periodEnd = Pricing.cycleEnd(periodStart, cycle);
+                    baseAmount = priceFor(target, cycle, periodStart);
+                    listPrice = baseAmount;
                 } else {
-                    downgrade = true;
-                    orderKind = "DOWNGRADE";
+                    orderKind = "CYCLE_CHANGE";
+                    scheduled = true;
                     effectiveDate = live.getCurrentPeriodEnd();
+                    periodStart = effectiveDate;
+                    periodEnd = Pricing.cycleEnd(periodStart, cycle);
                     baseAmount = 0;
-                    credit = 0;
+                    listPrice = 0;
                 }
             } else if (currentPlan != null) {
-                orderKind = "RENEWAL";
-                periodStart = live.getCurrentPeriodEnd();
-                periodEnd = "ANNUAL".equals(cycle) ? periodStart.plusYears(1) : periodStart.plusMonths(1);
+                boolean upgrade = isUpgrade(currentPlan, target, today);
+                if (upgrade && cycle.equals(currentCycle)) {
+                    orderKind = "UPGRADE";
+                    long remaining = Math.max(1,
+                            ChronoUnit.DAYS.between(today, live.getCurrentPeriodEnd()));
+                    long targetFull = Math.max(1, fullCycleDays(today, cycle));
+                    long currentFull = Math.max(1, Pricing.periodDays(
+                            live.getCurrentPeriodStart(), live.getCurrentPeriodEnd()));
+                    long targetPrice = priceFor(target, cycle, today);
+                    long currentPrice = live.getSubscriptionPricePaise() != null
+                            ? live.getSubscriptionPricePaise()
+                            : priceFor(currentPlan, currentCycle, live.getCurrentPeriodStart());
+                    periodStart = today;
+                    periodEnd = live.getCurrentPeriodEnd();
+                    baseAmount = Pricing.prorate(targetPrice, remaining, targetFull);
+                    credit = Pricing.prorate(currentPrice, remaining, currentFull);
+                    // Paid upgrades must never total zero or less.
+                    if (credit >= baseAmount) {
+                        if (baseAmount > 0) {
+                            credit = baseAmount - 1;
+                        } else {
+                            baseAmount = 1;
+                            credit = 0;
+                        }
+                    }
+                    listPrice = targetPrice;
+                } else {
+                    if (!upgrade) {
+                        requireFits(tenantId, target);
+                    }
+                    orderKind = upgrade ? "CYCLE_CHANGE" : "DOWNGRADE";
+                    scheduled = true;
+                    effectiveDate = live.getCurrentPeriodEnd();
+                    periodStart = effectiveDate;
+                    periodEnd = Pricing.cycleEnd(periodStart, cycle);
+                    baseAmount = 0;
+                    credit = 0;
+                    listPrice = 0;
+                }
             }
+        } else if (live != null && !TenantSubscription.STATUS_TRIAL.equals(live.getSubscriptionStatus())) {
+            SysSubscriptionPlan currentPlan = planRepository.findById(live.getPlanId()).orElse(null);
+            if (currentPlan != null && !isUpgrade(currentPlan, target, today)) {
+                requireFits(tenantId, target);
+            }
+            orderKind = "RENEWAL";
+            periodStart = today;
+            periodEnd = Pricing.cycleEnd(today, cycle);
+            baseAmount = priceFor(target, cycle, today);
+            listPrice = baseAmount;
         }
-        long taxable = downgrade ? 0 : Math.max(0, baseAmount - credit);
+        long taxable = scheduled ? 0 : Math.max(0, baseAmount - credit);
         TaxBreakup tax = Pricing.tax(
                 taxable,
                 settings.supplierHasGstin(),
                 settings.gstRatePercent(),
                 settings.supplierState(),
                 profile.state());
-        String documentTitle = tax.taxApplied() ? "Tax Invoice" : "Invoice";
+        String documentTitle = settings.isDemo()
+                ? "DEMO - NOT A TAX INVOICE"
+                : (tax.taxApplied() ? "Tax Invoice" : "Invoice");
         return new Quote(
                 target.getPlanId(), target.getCode(), target.getName(), cycle, orderKind,
-                downgrade, effectiveDate, periodStart, periodEnd, baseAmount, credit,
+                scheduled, effectiveDate, periodStart, periodEnd, baseAmount, credit,
                 tax.taxablePaise(), tax.taxRateBp(), tax.cgstPaise(), tax.sgstPaise(),
                 tax.igstPaise(), tax.totalPaise(), tax.taxApplied(), tax.interState(),
-                documentTitle, "INR", profile.state(), settings, target);
+                documentTitle, "INR", profile.state(), settings, target, listPrice);
     }
 
     private QuoteResponse toQuoteResponse(Quote q) {
@@ -379,6 +512,59 @@ public class BillingService {
                 q.interState(), q.documentTitle(), q.currency(),
                 q.settings().livePaymentsEnabled(), properties.razorpayConfigured(),
                 q.settings().gatewayMode(), q.settings().testMode());
+    }
+
+    private long fullCycleDays(LocalDate start, String cycle) {
+        return Math.max(1, Pricing.periodDays(start, Pricing.cycleEnd(start, cycle)));
+    }
+
+    private boolean isUpgrade(SysSubscriptionPlan current, SysSubscriptionPlan target, LocalDate today) {
+        long currentMonthly = priceFor(current, "MONTHLY", today);
+        long targetMonthly = priceFor(target, "MONTHLY", today);
+        if (currentMonthly > 0 || targetMonthly > 0) {
+            return targetMonthly > currentMonthly;
+        }
+        return priceFor(target, "ANNUAL", today) > priceFor(current, "ANNUAL", today);
+    }
+
+    private long priceFor(SysSubscriptionPlan plan, String cycle, LocalDate date) {
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT monthly_price, annual_price FROM vrmhr_sys.sys_plan_price_versions
+                WHERE plan_id = ? AND effective_from <= ?
+                ORDER BY effective_from DESC LIMIT 1
+                """, plan.getPlanId(), java.sql.Date.valueOf(date));
+        if (!rows.isEmpty()) {
+            Map<String, Object> row = rows.get(0);
+            Object monthly = "ANNUAL".equals(cycle) ? row.get("annual_price") : row.get("monthly_price");
+            if (monthly instanceof BigDecimal value) {
+                return Pricing.toPaise(value);
+            }
+        }
+        return Pricing.toPaise("ANNUAL".equals(cycle)
+                ? plan.getAnnualPrice() : plan.getMonthlyPrice());
+    }
+
+    private void requireFits(UUID tenantId, SysSubscriptionPlan target) {
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT f.feature_code, pf.limit_value
+                FROM vrmhr_sys.sys_plan_features pf
+                JOIN vrmhr_sys.sys_features f ON f.feature_id = pf.feature_id
+                WHERE pf.plan_id = ? AND f.is_active = TRUE AND pf.limit_value IS NOT NULL
+                """, target.getPlanId());
+        for (Map<String, Object> row : rows) {
+            String featureCode = str(row.get("feature_code"));
+            if (!"MAX_EMPLOYEES".equals(featureCode) && !"MAX_BRANCHES".equals(featureCode)) {
+                continue;
+            }
+            long limit = longValue(row.get("limit_value"));
+            long usage = subscriptionService.countForFeature(tenantId, featureCode);
+            if (usage > limit) {
+                throw new BusinessException(HttpStatus.CONFLICT, "PLAN_DOWNGRADE_BLOCKED",
+                        "Current usage of " + featureCode + " (" + usage
+                                + ") exceeds the target plan limit of " + limit
+                                + ". Reduce usage before changing to this plan.");
+            }
+        }
     }
 
     // ------------------------------------------------------------------
@@ -644,14 +830,19 @@ public class BillingService {
         }
         long totalPaise = longValue(order.get("total_paise"));
         UUID paymentId = UUID.randomUUID();
+        String orderBookMode = str(order.get("book_mode"));
+        if (orderBookMode == null || "UNCLASSIFIED".equals(orderBookMode)) {
+            orderBookMode = settingsService.load().mode();
+        }
         jdbc.update("""
                 INSERT INTO vrmhr_billing.billing_payments
                     (payment_id, tenant_id, order_id, amount_paise, tds_paise, gross_paise,
                      currency, payment_status, gateway, gateway_payment_id, paid_at,
-                     created_by, updated_by)
-                VALUES (?, ?, ?, ?, 0, ?, ?, 'CAPTURED', ?, ?, CURRENT_TIMESTAMP, ?, ?)
+                     book_mode, created_by, updated_by)
+                VALUES (?, ?, ?, ?, 0, ?, ?, 'CAPTURED', ?, ?, CURRENT_TIMESTAMP, ?, ?, ?)
                 """, paymentId, tenantId, orderId, totalPaise, totalPaise,
-                str(order.get("currency")), gateway, gatewayPaymentId, actorId, actorId);
+                str(order.get("currency")), gateway, gatewayPaymentId, orderBookMode,
+                actorId, actorId);
         jdbc.update("""
                 UPDATE vrmhr_billing.billing_orders
                 SET order_status = 'PAID', updated_by = ?, updated_at = CURRENT_TIMESTAMP,
@@ -692,7 +883,8 @@ public class BillingService {
         UUID orderId = uuid(order.get("order_id"));
         BillingSettings settings = settingsService.load();
         Map<String, Object> profile = queryOne("""
-                SELECT legal_name, address, state, gstin FROM vrmhr_billing.billing_profiles
+                SELECT legal_name, address, state, state_code, gstin, billing_email
+                FROM vrmhr_billing.billing_profiles
                 WHERE tenant_id = ? AND is_deleted = FALSE
                 """, tenantId);
         if (profile == null) {
@@ -701,34 +893,54 @@ public class BillingService {
         }
         LocalDate invoiceDate = LocalDate.now(Pricing.IST);
         String fy = Pricing.financialYear(invoiceDate);
+        boolean demo = settings.isDemo();
+        String bookMode = str(order.get("book_mode"));
+        if (bookMode == null || "UNCLASSIFIED".equals(bookMode)) {
+            bookMode = settings.mode();
+        }
+        if ("DEMO".equals(bookMode)) {
+            demo = true;
+        }
         boolean testMode = Boolean.TRUE.equals(order.get("test_mode"));
-        String prefix = testMode ? "TEST" : settings.invoicePrefix();
-        long serial = nextSerial(testMode ? "TEST_INVOICE" : "INVOICE", fy, prefix);
+        String docType = demo ? "DEMO_INVOICE" : (testMode ? "TEST_INVOICE" : "INVOICE");
+        String prefix = demo ? settings.invoicePrefix() : (testMode ? "TEST" : settings.invoicePrefix());
+        long serial = nextSerial(docType, fy, prefix);
         String invoiceNumber = Pricing.serial(prefix, invoiceDate, serial);
         boolean taxApplied = Boolean.TRUE.equals(order.get("tax_applied"));
-        String documentTitle = testMode
-                ? (taxApplied ? "TEST Tax Invoice" : "TEST Invoice")
-                : (taxApplied ? "Tax Invoice" : "Invoice");
+        String documentTitle = demo ? "DEMO - NOT A TAX INVOICE"
+                : (testMode ? (taxApplied ? "TEST Tax Invoice" : "TEST Invoice")
+                : (taxApplied ? "Tax Invoice" : "Invoice"));
+        String supplierStateCode = settings.supplierState() == null
+                || settings.supplierState().isBlank()
+                ? null : requireStateCode(settings.supplierState());
+        String recipientStateCode = profile.get("state_code") == null
+                ? requireStateCode(str(profile.get("state")))
+                : str(profile.get("state_code"));
         UUID invoiceId = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO vrmhr_billing.billing_invoices
                     (invoice_id, tenant_id, order_id, payment_id, invoice_number, financial_year,
                      document_title, invoice_date, supplier_legal_name, supplier_address,
-                     supplier_state, supplier_gstin, recipient_legal_name, recipient_address,
-                     recipient_state, recipient_gstin, place_of_supply_state, sac_code,
+                     supplier_state, supplier_gstin, supplier_cin, supplier_state_code,
+                     recipient_legal_name, recipient_address, recipient_state,
+                     recipient_state_code, recipient_gstin, recipient_billing_email,
+                     place_of_supply_state, place_of_supply_state_code, sac_code,
                      plan_code, plan_name, billing_cycle, period_start, period_end,
                      base_amount_paise, proration_credit_paise, taxable_paise, tax_rate_bp,
                      cgst_paise, sgst_paise, igst_paise, total_paise, currency, tax_applied,
-                     test_mode, authorised_signatory, created_by)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     test_mode, book_mode, authorised_signatory, created_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, invoiceId, tenantId, orderId, paymentId, invoiceNumber, fy,
                 documentTitle, invoiceDate, settings.supplierLegalName(), settings.supplierAddress(),
                 settings.supplierState(),
                 settings.supplierHasGstin() ? settings.supplierGstin() : null,
+                settings.supplierCin(), supplierStateCode,
                 str(profile.get("legal_name")), str(profile.get("address")),
-                str(profile.get("state")), profile.get("gstin") == null ? null : str(profile.get("gstin")),
-                str(order.get("place_of_supply_state")),
+                str(profile.get("state")), recipientStateCode,
+                profile.get("gstin") == null ? null : str(profile.get("gstin")),
+                str(profile.get("billing_email")),
+                str(order.get("place_of_supply_state")), recipientStateCode,
                 settings.sacCode().isBlank() ? null : settings.sacCode(),
                 str(order.get("plan_code")), str(order.get("plan_name")),
                 str(order.get("billing_cycle")), order.get("period_start"), order.get("period_end"),
@@ -736,8 +948,19 @@ public class BillingService {
                 longValue(order.get("taxable_paise")), (int) longValue(order.get("tax_rate_bp")),
                 longValue(order.get("cgst_paise")), longValue(order.get("sgst_paise")),
                 longValue(order.get("igst_paise")), longValue(order.get("total_paise")),
-                str(order.get("currency")), taxApplied, testMode, "Authorised Signatory", actorId);
-        return queryOne("SELECT * FROM vrmhr_billing.billing_invoices WHERE invoice_id = ?", invoiceId);
+                str(order.get("currency")), taxApplied, testMode, bookMode,
+                "Authorised Signatory", actorId);
+        Map<String, Object> row = queryOne(
+                "SELECT * FROM vrmhr_billing.billing_invoices WHERE invoice_id = ?", invoiceId);
+        byte[] pdf = InvoicePdfRenderer.render(mapInvoice(row));
+        String sha = sha256Hex(pdf);
+        jdbc.update("""
+                INSERT INTO vrmhr_billing.billing_invoice_pdfs
+                    (invoice_id, sha256, byte_size, pdf_bytes)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT (invoice_id) DO NOTHING
+                """, invoiceId, sha, pdf.length, pdf);
+        return row;
     }
 
     private long nextSerial(String docType, String financialYear, String prefix) {
@@ -760,9 +983,15 @@ public class BillingService {
         return serial;
     }
 
-    private void activateSubscription(
+    private TenantSubscription activateSubscription(
             Map<String, Object> order, UUID actorId, String gatewayPaymentId,
             String gateway, boolean reconciled) {
+        return activateSubscription(order, actorId, gatewayPaymentId, gateway, reconciled, null);
+    }
+
+    private TenantSubscription activateSubscription(
+            Map<String, Object> order, UUID actorId, String gatewayPaymentId,
+            String gateway, boolean reconciled, String reasonOverride) {
         UUID tenantId = uuid(order.get("tenant_id"));
         UUID planId = uuid(order.get("plan_id"));
         String planCode = str(order.get("plan_code"));
@@ -777,12 +1006,14 @@ public class BillingService {
         UUID previousPlanId = null;
         String previousPlanCode = null;
         boolean testMode = Boolean.TRUE.equals(order.get("test_mode"));
+        long listPrice = longValue(order.get("list_price_paise"));
         TenantSubscription subscription;
         if (live.isEmpty()) {
             subscription = new TenantSubscription(tenantId, planId, TenantSubscription.STATUS_ACTIVE,
                     periodStart, periodEnd, null, actorId);
             subscription.setBillingCycle(cycle);
             subscription.setTestMode(testMode);
+            subscription.setSubscriptionPricePaise(listPrice);
             subscriptionRepository.saveAndFlush(subscription);
         } else {
             subscription = live.get(0);
@@ -796,10 +1027,14 @@ public class BillingService {
             subscription.markActive(planId, periodStart, periodEnd, actorId);
             subscription.setBillingCycle(cycle);
             subscription.setTestMode(testMode);
+            subscription.setSubscriptionPricePaise(listPrice);
             subscriptionRepository.saveAndFlush(subscription);
         }
         subscriptionService.syncUsage(tenantId, planId, actorId);
-        String reason = "UPGRADE".equals(kind) ? "Pro-rata plan upgrade paid"
+        String reason = reasonOverride != null && !reasonOverride.isBlank()
+                ? reasonOverride.trim()
+                : "UPGRADE".equals(kind) ? "Pro-rata plan upgrade paid"
+                : "COMP".equals(gateway) ? "Audited comp grant"
                 : "OFFLINE".equals(gateway) ? "Offline bank transfer"
                 : "RENEWAL".equals(kind) ? "Plan renewal paid" : "Paid plan activated";
         jdbc.update("""
@@ -830,6 +1065,70 @@ public class BillingService {
         notifyAdmins(tenantId, "SUBSCRIPTION_ACTIVATED", "Subscription activated",
                 "Your " + planName + " plan is active until " + periodEnd + ".",
                 "/dashboard/settings/subscription");
+        return subscription;
+    }
+
+    /**
+     * Approved rule 7: free/manual plan assignment only with a reason, actor,
+     * end date, audit and ledger memo entry. A comp creates no revenue and no
+     * tax invoice. Must run inside the tenant transaction.
+     */
+    public UUID grantCompActivation(UUID tenantId, SysSubscriptionPlan plan, String billingCycle,
+                                    LocalDate periodStart, LocalDate periodEnd,
+                                    String reason, UUID actorId) {
+        if (reason == null || reason.isBlank()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "COMP_REASON_REQUIRED",
+                    "A reason is required for a manual or comp plan assignment");
+        }
+        if (periodEnd == null || !periodEnd.isAfter(periodStart)) {
+            throw bad("Comp end date must be after the start date");
+        }
+        String cycle = normalizeCycle(billingCycle);
+        BillingSettings settings = settingsService.load();
+        String bookMode = settings.mode();
+        String state = null;
+        Map<String, Object> profile = queryOne("""
+                SELECT state FROM vrmhr_billing.billing_profiles
+                WHERE tenant_id = ? AND is_deleted = FALSE
+                """, tenantId);
+        if (profile != null) {
+            state = str(profile.get("state"));
+        }
+        UUID orderId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO vrmhr_billing.billing_orders
+                    (order_id, tenant_id, plan_id, plan_code, plan_name, billing_cycle,
+                     order_kind, period_start, period_end, base_amount_paise,
+                     proration_credit_paise, taxable_paise, tax_rate_bp, cgst_paise,
+                     sgst_paise, igst_paise, total_paise, currency, place_of_supply_state,
+                     tax_applied, order_status, gateway, gateway_order_id, test_mode,
+                     book_mode, gateway_mode, list_price_paise, comp_reason, comp_approved_by,
+                     comp_end_date, created_by, updated_by)
+                VALUES (?, ?, ?, ?, ?, ?, 'COMP', ?, ?, 0, 0, 0, 0, 0, 0, 0, 0, 'INR', ?, FALSE,
+                        'PAID', 'COMP', NULL, FALSE, ?, ?, 0, ?, ?, ?, ?, ?)
+                """, orderId, tenantId, plan.getPlanId(), plan.getCode(), plan.getName(),
+                cycle, periodStart, periodEnd, state, bookMode, bookMode,
+                reason.trim(), actorId, periodEnd, actorId, actorId);
+        jdbc.update("""
+                INSERT INTO vrmhr_gl.gl_journals
+                    (book_mode, journal_date, source_type, source_id, source_key, tenant_id,
+                     memo, created_by)
+                VALUES (?, ?, 'COMP', ?, ?, ?, ?, ?)
+                ON CONFLICT (book_mode, source_key) DO NOTHING
+                """, bookMode, LocalDate.now(Pricing.IST), orderId, "COMP:" + orderId, tenantId,
+                "Comp grant (no revenue): " + reason.trim(), actorId);
+        Map<String, Object> meta = new LinkedHashMap<>();
+        meta.put("tenantId", tenantId.toString());
+        meta.put("orderId", orderId.toString());
+        meta.put("planCode", plan.getCode());
+        meta.put("billingCycle", cycle);
+        meta.put("reason", reason.trim());
+        meta.put("endDate", periodEnd.toString());
+        meta.put("actor", actorId.toString());
+        audit(tenantId, actorId, "BILLING_COMP_GRANTED", orderId, meta);
+        TenantSubscription subscription = activateSubscription(lockOrder(orderId), actorId,
+                null, "COMP", false, reason.trim());
+        return subscription.getSubscriptionId();
     }
 
     // ------------------------------------------------------------------
@@ -840,39 +1139,26 @@ public class BillingService {
         return platformTx.execute(() -> {
             requireTenant(request.tenantId());
             return tenantTx.executeInTenant(request.tenantId(), () -> {
-                String code = normalizeCode(request.planCode());
-                String cycle = normalizeCycle(request.billingCycle());
-                SysSubscriptionPlan plan = planRepository.findByCodeAndIsDeletedFalse(code)
-                        .orElseThrow(() -> bad("Unknown plan code"));
-                if (!plan.isActive() || "FREE".equalsIgnoreCase(code)
-                        || (plan.getMonthlyPrice().signum() <= 0 && plan.getAnnualPrice().signum() <= 0)) {
-                    throw new BusinessException(HttpStatus.BAD_REQUEST, "PLAN_NOT_AVAILABLE",
-                            "This plan is not available for paid billing");
+                LocalDate paidOn = request.paidOn();
+                Quote quote = computeQuoteAt(request.tenantId(), request.planCode(),
+                        request.billingCycle(), paidOn);
+                if (quote.downgradeScheduled()) {
+                    throw new BusinessException(HttpStatus.CONFLICT, "DOWNGRADE_SCHEDULE_REQUIRED",
+                            "This plan/cycle change applies at period end. Schedule it first; "
+                                    + "record the offline payment when the new period starts.");
                 }
-                BillingSettings settings = settingsService.load();
-                BillingProfileResponse profile = loadProfile(request.tenantId());
-                if (profile == null) {
-                    throw new BusinessException(HttpStatus.BAD_REQUEST, "BILLING_PROFILE_REQUIRED",
-                            "Save the tenant billing profile first");
+                BillingSettings settings = quote.settings();
+                String existingRef = null;
+                List<Map<String, Object>> dup = jdbc.queryForList("""
+                        SELECT payment_id FROM vrmhr_billing.billing_payments
+                        WHERE tenant_id = ? AND gateway = 'OFFLINE' AND payment_reference = ?
+                          AND is_deleted = FALSE
+                        """, request.tenantId(), request.reference().trim());
+                if (!dup.isEmpty()) {
+                    throw new BusinessException(HttpStatus.CONFLICT, "DUPLICATE_REFERENCE",
+                            "This offline payment reference is already recorded");
                 }
-                LocalDate today = LocalDate.now(Pricing.IST);
-                LocalDate periodStart = today;
-                LocalDate periodEnd = "ANNUAL".equals(cycle) ? today.plusYears(1) : today.plusMonths(1);
-                TenantSubscription live = subscriptionRepository
-                        .findFirstByTenantIdAndSubscriptionStatusInAndIsDeletedFalseOrderByCreatedAtDesc(
-                                request.tenantId(), LIVE_STATUSES).orElse(null);
-                if (live != null && TenantSubscription.STATUS_ACTIVE.equals(live.getSubscriptionStatus())
-                        && live.getPlanId().equals(plan.getPlanId())
-                        && today.isBefore(live.getCurrentPeriodEnd())) {
-                    periodStart = live.getCurrentPeriodEnd();
-                    periodEnd = "ANNUAL".equals(cycle)
-                            ? periodStart.plusYears(1) : periodStart.plusMonths(1);
-                }
-                long baseAmount = Pricing.toPaise("ANNUAL".equals(cycle)
-                        ? plan.getAnnualPrice() : plan.getMonthlyPrice());
-                TaxBreakup tax = Pricing.tax(baseAmount, settings.supplierHasGstin(),
-                        settings.gstRatePercent(), settings.supplierState(), profile.state());
-                long gross = tax.totalPaise();
+                long gross = quote.totalPaise();
                 long tds = request.tdsPaise() == null ? 0 : request.tdsPaise();
                 if (tds < 0 || tds > gross) {
                     throw bad("TDS cannot be negative or greater than the invoice total");
@@ -882,31 +1168,37 @@ public class BillingService {
                     throw new BusinessException(HttpStatus.BAD_REQUEST, "AMOUNT_MISMATCH",
                             "The recorded amount plus TDS does not match the server-calculated total");
                 }
+                SysSubscriptionPlan plan = quote.plan();
                 UUID orderId = UUID.randomUUID();
+                String bookMode = settings.mode();
                 jdbc.update("""
                         INSERT INTO vrmhr_billing.billing_orders
                             (order_id, tenant_id, plan_id, plan_code, plan_name, billing_cycle,
                              order_kind, period_start, period_end, base_amount_paise,
                              proration_credit_paise, taxable_paise, tax_rate_bp, cgst_paise,
                              sgst_paise, igst_paise, total_paise, currency, place_of_supply_state,
-                             tax_applied, order_status, gateway, gateway_order_id, created_by, updated_by)
-                        VALUES (?, ?, ?, ?, ?, ?, 'OFFLINE', ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, 'INR',
-                                ?, ?, 'PAID', 'OFFLINE', NULL, ?, ?)
+                             tax_applied, order_status, gateway, gateway_order_id, test_mode,
+                             book_mode, gateway_mode, list_price_paise, created_by, updated_by)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'INR', ?, ?, 'PAID',
+                                'OFFLINE', NULL, FALSE, ?, ?, ?, ?, ?)
                         """, orderId, request.tenantId(), plan.getPlanId(), plan.getCode(),
-                        plan.getName(), cycle, periodStart, periodEnd, baseAmount,
-                        tax.taxablePaise(), tax.taxRateBp(), tax.cgstPaise(), tax.sgstPaise(),
-                        tax.igstPaise(), gross, profile.state(), tax.taxApplied(), actorId, actorId);
+                        plan.getName(), quote.billingCycle(), quote.orderKind(),
+                        quote.periodStart(), quote.periodEnd(), quote.baseAmountPaise(),
+                        quote.prorationCreditPaise(), quote.taxablePaise(), quote.taxRateBp(),
+                        quote.cgstPaise(), quote.sgstPaise(), quote.igstPaise(), gross,
+                        quote.recipientState(), quote.taxApplied(), bookMode, bookMode,
+                        quote.listPricePaise(), actorId, actorId);
                 Map<String, Object> order = lockOrder(orderId);
                 UUID paymentId = UUID.randomUUID();
                 jdbc.update("""
                         INSERT INTO vrmhr_billing.billing_payments
                             (payment_id, tenant_id, order_id, amount_paise, tds_paise, gross_paise,
                              currency, payment_status, gateway, payment_reference, payment_date,
-                             paid_at, notes, created_by, updated_by)
+                             paid_at, notes, book_mode, created_by, updated_by)
                         VALUES (?, ?, ?, ?, ?, ?, 'INR', 'CAPTURED', 'OFFLINE', ?, ?, CURRENT_TIMESTAMP,
-                                ?, ?, ?)
+                                ?, ?, ?, ?)
                         """, paymentId, request.tenantId(), orderId, expectedNet, tds, gross,
-                        request.reference().trim(), request.paidOn(), request.notes(),
+                        request.reference().trim(), paidOn, request.notes(), bookMode,
                         actorId, actorId);
                 Map<String, Object> invoiceRow = issueInvoice(order, paymentId, actorId);
                 activateSubscription(order, actorId, null, "OFFLINE", false);
@@ -916,7 +1208,7 @@ public class BillingService {
                 meta.put("paymentId", paymentId.toString());
                 meta.put("planCode", plan.getCode());
                 meta.put("reference", request.reference().trim());
-                meta.put("paidOn", request.paidOn().toString());
+                meta.put("paidOn", paidOn.toString());
                 meta.put("amountPaise", expectedNet);
                 meta.put("tdsPaise", tds);
                 meta.put("grossPaise", gross);
@@ -951,6 +1243,21 @@ public class BillingService {
             }
             UUID tenantId = uuid(paymentLookup.get("tenant_id"));
             return tenantTx.executeInTenant(tenantId, () -> {
+                String idemKey = request.idempotencyKey() == null || request.idempotencyKey().isBlank()
+                        ? null : request.idempotencyKey().trim();
+                if (idemKey != null) {
+                    Map<String, Object> existing = queryOne("""
+                            SELECT * FROM vrmhr_billing.billing_credit_notes
+                            WHERE tenant_id = ? AND idempotency_key = ?
+                            """, tenantId, idemKey);
+                    if (existing != null) {
+                        Map<String, Object> existingPayment = queryOne(
+                                "SELECT * FROM vrmhr_billing.billing_payments WHERE payment_id = ?",
+                                request.paymentId());
+                        return new RefundResponse(mapPayment(existingPayment),
+                                mapCreditNote(existing), false);
+                    }
+                }
                 Map<String, Object> payment = queryOne("""
                         SELECT * FROM vrmhr_billing.billing_payments
                         WHERE payment_id = ? AND is_deleted = FALSE FOR UPDATE
@@ -975,10 +1282,27 @@ public class BillingService {
                     throw new BusinessException(HttpStatus.CONFLICT, "INVOICE_NOT_FOUND",
                             "The invoice for this payment was not found");
                 }
+                BillingSettings settings = settingsService.load();
+                LocalDate today = LocalDate.now(Pricing.IST);
+                LocalDate invoiceDate = date(invoice.get("invoice_date"));
+                int windowMonths = settings.creditNoteWindowMonths();
+                if (invoiceDate != null && today.isAfter(invoiceDate.plusMonths(windowMonths))) {
+                    audit(tenantId, actorId, "BILLING_CREDIT_NOTE_WINDOW_REJECTED",
+                            request.paymentId(),
+                            Map.of("paymentId", request.paymentId().toString(),
+                                    "invoiceDate", invoiceDate.toString(),
+                                    "windowMonths", String.valueOf(windowMonths)));
+                    throw new BusinessException(HttpStatus.CONFLICT, "CREDIT_NOTE_WINDOW_EXCEEDED",
+                            "The credit note window of " + windowMonths
+                                    + " months from the invoice date has passed. Confirm the legal "
+                                    + "position with a CA before issuing a credit note.");
+                }
+                String gatewayRefundId = null;
                 if ("RAZORPAY".equals(str(payment.get("gateway")))
                         && payment.get("gateway_payment_id") != null
                         && properties.razorpayConfigured()) {
-                    razorpay.refundPayment(str(payment.get("gateway_payment_id")), amount);
+                    gatewayRefundId = razorpay.refundPayment(
+                            str(payment.get("gateway_payment_id")), amount, idemKey);
                 }
                 long refundedAfter = longValue(payment.get("refunded_paise")) + amount;
                 String newStatus = refundedAfter >= longValue(payment.get("amount_paise"))
@@ -989,12 +1313,17 @@ public class BillingService {
                             updated_at = CURRENT_TIMESTAMP, row_version = row_version + 1
                         WHERE payment_id = ?
                         """, refundedAfter, newStatus, actorId, request.paymentId());
-                LocalDate today = LocalDate.now(Pricing.IST);
                 String fy = Pricing.financialYear(today);
                 boolean testMode = Boolean.TRUE.equals(invoice.get("test_mode"));
-                long serial = nextSerial(testMode ? "TEST_CREDIT_NOTE" : "CREDIT_NOTE",
-                        fy, testMode ? "TEST" : "CRN");
-                String creditNoteNumber = Pricing.serial(testMode ? "TEST" : "CRN", today, serial);
+                String bookMode = str(invoice.get("book_mode"));
+                boolean demo = settings.isDemo() || "DEMO".equals(bookMode);
+                String docType = demo ? "DEMO_CREDIT_NOTE"
+                        : (testMode ? "TEST_CREDIT_NOTE" : "CREDIT_NOTE");
+                String prefix = demo ? settings.creditNotePrefix()
+                        : (testMode ? "TEST" : settings.creditNotePrefix());
+                long serial = nextSerial(docType, fy, prefix);
+                String creditNoteNumber = Pricing.serial(prefix, today, serial);
+                String documentTitle = demo ? "DEMO - NOT A TAX INVOICE" : "Credit Note";
                 long invoiceTotal = Math.max(1, longValue(invoice.get("total_paise")));
                 long taxableReversal = BigDecimal.valueOf(longValue(invoice.get("taxable_paise")))
                         .multiply(BigDecimal.valueOf(amount))
@@ -1015,20 +1344,33 @@ public class BillingService {
                             .multiply(BigDecimal.valueOf(taxReversal))
                             .divide(BigDecimal.valueOf(invoiceTax), 0, RoundingMode.HALF_UP)
                             .longValueExact();
+                    if (cgst + igst > taxReversal) {
+                        long excess = cgst + igst - taxReversal;
+                        if (igst >= excess) {
+                            igst -= excess;
+                        } else {
+                            cgst -= excess - igst;
+                            igst = 0;
+                        }
+                    }
                     sgst = taxReversal - cgst - igst;
                 }
                 UUID creditNoteId = UUID.randomUUID();
                 jdbc.update("""
                         INSERT INTO vrmhr_billing.billing_credit_notes
                             (credit_note_id, tenant_id, invoice_id, payment_id, credit_note_number,
-                             financial_year, credit_note_date, reason, amount_paise,
+                             financial_year, credit_note_date, document_title, reason, amount_paise,
                              taxable_reversal_paise, cgst_paise, sgst_paise, igst_paise,
-                             total_paise, currency, test_mode, created_by)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                             total_paise, currency, test_mode, book_mode, gateway_refund_id,
+                             gateway_status, idempotency_key, created_by)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """, creditNoteId, tenantId, uuid(invoice.get("invoice_id")),
-                        request.paymentId(), creditNoteNumber, fy, today, request.reason().trim(),
-                        amount, taxableReversal, cgst, sgst, igst, amount,
-                        str(invoice.get("currency")), testMode, actorId);
+                        request.paymentId(), creditNoteNumber, fy, today, documentTitle,
+                        request.reason().trim(), amount, taxableReversal, cgst, sgst, igst, amount,
+                        str(invoice.get("currency")), testMode, bookMode, gatewayRefundId,
+                        "RAZORPAY".equals(str(payment.get("gateway")))
+                                ? (gatewayRefundId == null ? "RECORDED" : "PROCESSED") : "RECORDED",
+                        idemKey, actorId);
                 Map<String, Object> creditRow = queryOne("""
                         SELECT * FROM vrmhr_billing.billing_credit_notes WHERE credit_note_id = ?
                         """, creditNoteId);
@@ -1038,6 +1380,9 @@ public class BillingService {
                 refundMeta.put("amountPaise", amount);
                 refundMeta.put("reason", request.reason().trim());
                 refundMeta.put("creditNoteNumber", creditNoteNumber);
+                if (gatewayRefundId != null) {
+                    refundMeta.put("gatewayRefundId", gatewayRefundId);
+                }
                 audit(tenantId, actorId, "BILLING_REFUND_PROCESSED", request.paymentId(), refundMeta);
                 audit(tenantId, actorId, "BILLING_CREDIT_NOTE_ISSUED", creditNoteId, refundMeta);
                 Map<String, Object> refreshed = queryOne("""
@@ -1114,7 +1459,22 @@ public class BillingService {
     }
 
     public byte[] getTenantInvoicePdf(UUID tenantId, UUID invoiceId) {
-        return InvoicePdfRenderer.render(getTenantInvoice(tenantId, invoiceId));
+        InvoiceResponse invoice = getTenantInvoice(tenantId, invoiceId);
+        return tenantTx.executeInTenant(tenantId, () -> {
+            Map<String, Object> stored = queryOne("""
+                    SELECT pdf_bytes FROM vrmhr_billing.billing_invoice_pdfs WHERE invoice_id = ?
+                    """, invoiceId);
+            if (stored != null && stored.get("pdf_bytes") != null) {
+                return (byte[]) stored.get("pdf_bytes");
+            }
+            byte[] pdf = InvoicePdfRenderer.render(invoice);
+            jdbc.update("""
+                    INSERT INTO vrmhr_billing.billing_invoice_pdfs
+                        (invoice_id, sha256, byte_size, pdf_bytes)
+                    VALUES (?, ?, ?, ?) ON CONFLICT (invoice_id) DO NOTHING
+                    """, invoiceId, sha256Hex(pdf), pdf.length, pdf);
+            return pdf;
+        });
     }
 
     public List<OverdueTenantResponse> listOverdueTenants() {
@@ -1390,45 +1750,60 @@ public class BillingService {
         if (row == null) {
             return null;
         }
+        UUID invoiceId = uuid(row.get("invoice_id"));
+        Map<String, Object> pdf = queryOne(
+                "SELECT sha256 FROM vrmhr_billing.billing_invoice_pdfs WHERE invoice_id = ?", invoiceId);
         return new InvoiceResponse(
-                uuid(row.get("invoice_id")), uuid(row.get("tenant_id")), uuid(row.get("order_id")),
+                invoiceId, uuid(row.get("tenant_id")), uuid(row.get("order_id")),
                 uuid(row.get("payment_id")), str(row.get("invoice_number")),
                 str(row.get("financial_year")), str(row.get("document_title")),
                 date(row.get("invoice_date")), str(row.get("supplier_legal_name")),
                 str(row.get("supplier_address")), str(row.get("supplier_state")),
-                str(row.get("supplier_gstin")), str(row.get("recipient_legal_name")),
+                str(row.get("supplier_gstin")), str(row.get("supplier_cin")),
+                str(row.get("supplier_state_code")), str(row.get("recipient_legal_name")),
                 str(row.get("recipient_address")), str(row.get("recipient_state")),
-                str(row.get("recipient_gstin")), str(row.get("place_of_supply_state")),
-                str(row.get("sac_code")), str(row.get("plan_code")), str(row.get("plan_name")),
+                str(row.get("recipient_state_code")), str(row.get("recipient_gstin")),
+                str(row.get("recipient_billing_email")), str(row.get("place_of_supply_state")),
+                str(row.get("place_of_supply_state_code")), str(row.get("sac_code")),
+                str(row.get("plan_code")), str(row.get("plan_name")),
                 str(row.get("billing_cycle")), date(row.get("period_start")),
                 date(row.get("period_end")), longValue(row.get("base_amount_paise")),
                 longValue(row.get("proration_credit_paise")), longValue(row.get("taxable_paise")),
                 (int) longValue(row.get("tax_rate_bp")), longValue(row.get("cgst_paise")),
                 longValue(row.get("sgst_paise")), longValue(row.get("igst_paise")),
-                longValue(row.get("total_paise")),                 str(row.get("currency")),
+                longValue(row.get("total_paise")), str(row.get("currency")),
                 Boolean.TRUE.equals(row.get("tax_applied")), str(row.get("authorised_signatory")),
-                instant(row.get("created_at")), Boolean.TRUE.equals(row.get("test_mode")));
+                instant(row.get("created_at")), Boolean.TRUE.equals(row.get("test_mode")),
+                str(row.get("book_mode")), pdf == null ? null : str(pdf.get("sha256")));
     }
 
     private InvoiceResponse mapInvoiceRow(java.sql.ResultSet rs) throws java.sql.SQLException {
+        UUID invoiceId = rs.getObject("invoice_id", UUID.class);
         return new InvoiceResponse(
-                rs.getObject("invoice_id", UUID.class), rs.getObject("tenant_id", UUID.class),
+                invoiceId, rs.getObject("tenant_id", UUID.class),
                 rs.getObject("order_id", UUID.class), rs.getObject("payment_id", UUID.class),
                 rs.getString("invoice_number"), rs.getString("financial_year"),
                 rs.getString("document_title"), rs.getDate("invoice_date").toLocalDate(),
                 rs.getString("supplier_legal_name"), rs.getString("supplier_address"),
                 rs.getString("supplier_state"), rs.getString("supplier_gstin"),
+                rs.getString("supplier_cin"), rs.getString("supplier_state_code"),
                 rs.getString("recipient_legal_name"), rs.getString("recipient_address"),
-                rs.getString("recipient_state"), rs.getString("recipient_gstin"),
-                rs.getString("place_of_supply_state"), rs.getString("sac_code"),
-                rs.getString("plan_code"), rs.getString("plan_name"),
+                rs.getString("recipient_state"), rs.getString("recipient_state_code"),
+                rs.getString("recipient_gstin"), rs.getString("recipient_billing_email"),
+                rs.getString("place_of_supply_state"), rs.getString("place_of_supply_state_code"),
+                rs.getString("sac_code"), rs.getString("plan_code"), rs.getString("plan_name"),
                 rs.getString("billing_cycle"), rs.getDate("period_start").toLocalDate(),
                 rs.getDate("period_end").toLocalDate(), rs.getLong("base_amount_paise"),
                 rs.getLong("proration_credit_paise"), rs.getLong("taxable_paise"),
                 rs.getInt("tax_rate_bp"), rs.getLong("cgst_paise"), rs.getLong("sgst_paise"),
                 rs.getLong("igst_paise"), rs.getLong("total_paise"), rs.getString("currency"),
                 rs.getBoolean("tax_applied"), rs.getString("authorised_signatory"),
-                rs.getTimestamp("created_at").toInstant(), rs.getBoolean("test_mode"));
+                rs.getTimestamp("created_at").toInstant(), rs.getBoolean("test_mode"),
+                rs.getString("book_mode"),
+                queryOne("SELECT sha256 FROM vrmhr_billing.billing_invoice_pdfs WHERE invoice_id = ?",
+                        invoiceId) == null ? null
+                        : str(queryOne("SELECT sha256 FROM vrmhr_billing.billing_invoice_pdfs WHERE invoice_id = ?",
+                        invoiceId).get("sha256")));
     }
 
     private CreditNoteResponse mapCreditNote(Map<String, Object> row) {
@@ -1439,12 +1814,14 @@ public class BillingService {
                 uuid(row.get("credit_note_id")), uuid(row.get("tenant_id")),
                 uuid(row.get("invoice_id")), uuid(row.get("payment_id")),
                 str(row.get("credit_note_number")), str(row.get("financial_year")),
-                date(row.get("credit_note_date")), str(row.get("reason")),
+                date(row.get("credit_note_date")), str(row.get("document_title")),
+                str(row.get("reason")),
                 longValue(row.get("amount_paise")), longValue(row.get("taxable_reversal_paise")),
                 longValue(row.get("cgst_paise")), longValue(row.get("sgst_paise")),
                 longValue(row.get("igst_paise")), longValue(row.get("total_paise")),
                 str(row.get("currency")), instant(row.get("created_at")),
-                Boolean.TRUE.equals(row.get("test_mode")));
+                Boolean.TRUE.equals(row.get("test_mode")), str(row.get("book_mode")),
+                str(row.get("gateway_refund_id")), str(row.get("gateway_status")));
     }
 
     private CreditNoteResponse mapCreditNoteRow(java.sql.ResultSet rs) throws java.sql.SQLException {
@@ -1452,11 +1829,14 @@ public class BillingService {
                 rs.getObject("credit_note_id", UUID.class), rs.getObject("tenant_id", UUID.class),
                 rs.getObject("invoice_id", UUID.class), rs.getObject("payment_id", UUID.class),
                 rs.getString("credit_note_number"), rs.getString("financial_year"),
-                rs.getDate("credit_note_date").toLocalDate(), rs.getString("reason"),
+                rs.getDate("credit_note_date").toLocalDate(), rs.getString("document_title"),
+                rs.getString("reason"),
                 rs.getLong("amount_paise"), rs.getLong("taxable_reversal_paise"),
                 rs.getLong("cgst_paise"), rs.getLong("sgst_paise"), rs.getLong("igst_paise"),
                 rs.getLong("total_paise"), rs.getString("currency"),
-                rs.getTimestamp("created_at").toInstant(), rs.getBoolean("test_mode"));
+                rs.getTimestamp("created_at").toInstant(), rs.getBoolean("test_mode"),
+                rs.getString("book_mode"), rs.getString("gateway_refund_id"),
+                rs.getString("gateway_status"));
     }
 
     public static String hmacHex(String data, String secret) {
@@ -1600,6 +1980,7 @@ public class BillingService {
             String currency,
             String recipientState,
             BillingSettings settings,
-            SysSubscriptionPlan plan) {
+            SysSubscriptionPlan plan,
+            long listPricePaise) {
     }
 }

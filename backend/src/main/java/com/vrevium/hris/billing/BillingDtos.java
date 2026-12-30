@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** Part A billing request and response shapes. All money is integer paise. */
@@ -30,14 +31,19 @@ public final class BillingDtos {
             String supplierState,
             String supplierGstin,
             String invoicePrefix,
-            boolean settingsConfirmed) {
+            boolean settingsConfirmed,
+            String mode,
+            String supplierCin,
+            String creditNotePrefix,
+            boolean liveEnabledSwitch) {
     }
 
     public record BillingProfileRequest(
             @NotBlank @Size(max = 200) String legalName,
             @NotBlank @Size(max = 500) String address,
             @NotBlank @Size(max = 100) String state,
-            @Size(max = 15) String gstin) {
+            @Size(max = 15) String gstin,
+            @Size(max = 200) String billingEmail) {
     }
 
     public record BillingProfileResponse(
@@ -46,7 +52,9 @@ public final class BillingDtos {
             String legalName,
             String address,
             String state,
+            String stateCode,
             String gstin,
+            String billingEmail,
             Instant updatedAt) {
     }
 
@@ -85,7 +93,8 @@ public final class BillingDtos {
     public record CreateOrderRequest(
             @NotBlank @Size(max = 40) String planCode,
             @Size(max = 10) String billingCycle,
-            Long amountPaise) {
+            Long amountPaise,
+            @Size(max = 120) String idempotencyKey) {
     }
 
     public record OrderResponse(
@@ -154,11 +163,16 @@ public final class BillingDtos {
             String supplierAddress,
             String supplierState,
             String supplierGstin,
+            String supplierCin,
+            String supplierStateCode,
             String recipientLegalName,
             String recipientAddress,
             String recipientState,
+            String recipientStateCode,
             String recipientGstin,
+            String recipientBillingEmail,
             String placeOfSupplyState,
+            String placeOfSupplyStateCode,
             String sacCode,
             String planCode,
             String planName,
@@ -177,7 +191,9 @@ public final class BillingDtos {
             boolean taxApplied,
             String authorisedSignatory,
             Instant createdAt,
-            boolean testMode) {
+            boolean testMode,
+            String bookMode,
+            String pdfSha256) {
     }
 
     public record CreditNoteResponse(
@@ -188,6 +204,7 @@ public final class BillingDtos {
             String creditNoteNumber,
             String financialYear,
             LocalDate creditNoteDate,
+            String documentTitle,
             String reason,
             long amountPaise,
             long taxableReversalPaise,
@@ -197,7 +214,10 @@ public final class BillingDtos {
             long totalPaise,
             String currency,
             Instant createdAt,
-            boolean testMode) {
+            boolean testMode,
+            String bookMode,
+            String gatewayRefundId,
+            String gatewayStatus) {
     }
 
     public record PaymentResultResponse(
@@ -222,7 +242,20 @@ public final class BillingDtos {
     public record RefundRequest(
             @NotNull UUID paymentId,
             @NotNull Long amountPaise,
+            @NotBlank @Size(max = 500) String reason,
+            @Size(max = 120) String idempotencyKey) {
+    }
+
+    public record CancelRequest(
             @NotBlank @Size(max = 500) String reason) {
+    }
+
+    public record LedgerReportResponse(
+            Map<String, Object> trialBalance,
+            Map<String, Object> deferredRevenue,
+            List<Map<String, Object>> arAgeing,
+            Map<String, Object> mrrMovement,
+            Map<String, Object> cashPosition) {
     }
 
     public record RefundResponse(

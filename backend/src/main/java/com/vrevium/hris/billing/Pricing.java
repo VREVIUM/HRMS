@@ -131,4 +131,40 @@ public final class Pricing {
     public static long periodDays(LocalDate start, LocalDate end) {
         return Math.max(0, ChronoUnit.DAYS.between(start, end));
     }
+
+    public static LocalDate cycleEnd(LocalDate start, String billingCycle) {
+        return "ANNUAL".equalsIgnoreCase(billingCycle) ? start.plusYears(1) : start.plusMonths(1);
+    }
+
+    public static final String DUMMY_SUPPLIER_GSTIN = "36AAAAA0000A1Z5";
+    public static final String DUMMY_SUPPLIER_CIN = "U00000TG0000PTC000000";
+
+    public static boolean isDummySupplierGstin(String gstin) {
+        return gstin != null && DUMMY_SUPPLIER_GSTIN.equalsIgnoreCase(gstin.trim());
+    }
+
+    /**
+     * Standard GSTIN check digit: 14-character base with weighted mod-36 sum.
+     * The seeded supplier dummy is skipped only by the supplier validator.
+     */
+    public static boolean gstinChecksumValid(String gstin) {
+        if (gstin == null) {
+            return false;
+        }
+        String value = gstin.trim().toUpperCase();
+        if (!value.matches("^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$")) {
+            return false;
+        }
+        String chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        int sum = 0;
+        for (int i = 0; i < 14; i++) {
+            int v = chars.indexOf(value.charAt(i));
+            int factor = (i % 2) + 1;
+            int p = v * factor;
+            sum += p / 36 + p % 36;
+        }
+        int remainder = sum % 36;
+        char expected = chars.charAt((36 - remainder) % 36);
+        return value.charAt(14) == expected;
+    }
 }

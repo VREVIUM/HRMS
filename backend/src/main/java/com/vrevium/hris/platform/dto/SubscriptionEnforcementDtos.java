@@ -25,7 +25,15 @@ public final class SubscriptionEnforcementDtos {
             LocalDate currentPeriodEnd,
             Instant trialEndsAt,
             long trialDaysRemaining,
-            boolean trialExpired) {
+            boolean trialExpired,
+            UUID scheduledPlanId,
+            String scheduledPlanCode,
+            String scheduledBillingCycle,
+            LocalDate scheduledChangeEffectiveDate,
+            boolean cancelAtPeriodEnd,
+            String cancellationReason,
+            Long subscriptionPricePaise,
+            String dunningStage) {
     }
 
     public record SubscriptionRequestCreate(

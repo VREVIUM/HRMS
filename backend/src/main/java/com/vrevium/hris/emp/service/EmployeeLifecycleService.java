@@ -54,6 +54,7 @@ public class EmployeeLifecycleService {
     private final TenantAwareTransactionCallback transactionCallback;
     private final AuditActor auditActor;
     private final AuditService auditService;
+    private final com.vrevium.hris.platform.service.TenantSubscriptionService subscriptionService;
 
     @Autowired
     private WorkflowNotifier workflowNotifier;
@@ -69,7 +70,8 @@ public class EmployeeLifecycleService {
                                     EmployeeAccessGuard accessGuard,
                                     TenantAwareTransactionCallback transactionCallback,
                                     AuditActor auditActor,
-                                    AuditService auditService) {
+                                    AuditService auditService,
+                                    com.vrevium.hris.platform.service.TenantSubscriptionService subscriptionService) {
         this.lifecycleRepository = lifecycleRepository;
         this.employeeRepository = employeeRepository;
         this.employmentTypeRepository = employmentTypeRepository;
@@ -82,6 +84,7 @@ public class EmployeeLifecycleService {
         this.transactionCallback = transactionCallback;
         this.auditActor = auditActor;
         this.auditService = auditService;
+        this.subscriptionService = subscriptionService;
     }
 
     public List<LifecycleEventResponse> list(UUID employeeId, AuthenticatedUser principal) {
@@ -211,6 +214,7 @@ public class EmployeeLifecycleService {
                             "INVALID_STATUS_TRANSITION",
                             "Only a terminated employee can be rehired");
                 }
+                subscriptionService.requireCapacity(employee.getTenantId(), "MAX_EMPLOYEES");
                 employmentStatus = Employee.STATUS_ACTIVE;
                 applied.add("employmentStatus");
             }

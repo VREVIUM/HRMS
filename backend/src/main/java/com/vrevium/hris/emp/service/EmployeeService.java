@@ -373,6 +373,13 @@ public class EmployeeService {
             Employee employee = loadActive(employeeId);
             EmpValidation.validateStatusTransition(
                     employee.getEmploymentStatus(), requestedStatus);
+            boolean reactivating = List.of(Employee.STATUS_INACTIVE, Employee.STATUS_TERMINATED)
+                    .contains(employee.getEmploymentStatus())
+                    && List.of(Employee.STATUS_ACTIVE, Employee.STATUS_ON_NOTICE)
+                    .contains(requestedStatus);
+            if (reactivating) {
+                subscriptionService.requireCapacity(tenantId, "MAX_EMPLOYEES");
+            }
             EmployeeHistoryRecorder.Snapshot before = historyRecorder.snapshot(employee);
             employee.changeEmploymentStatus(requestedStatus, actorId);
             employeeRepository.saveAndFlush(employee);
