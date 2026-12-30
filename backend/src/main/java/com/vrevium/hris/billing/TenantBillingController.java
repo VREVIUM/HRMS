@@ -47,10 +47,13 @@ public class TenantBillingController {
 
     private final BillingService billingService;
     private final AuditActor auditActor;
+    private final BillingLedgerService ledgerService;
 
-    public TenantBillingController(BillingService billingService, AuditActor auditActor) {
+    public TenantBillingController(BillingService billingService, AuditActor auditActor,
+                                   BillingLedgerService ledgerService) {
         this.billingService = billingService;
         this.auditActor = auditActor;
+        this.ledgerService = ledgerService;
     }
 
     @GetMapping("/config")
@@ -128,6 +131,28 @@ public class TenantBillingController {
     public List<CreditNoteResponse> creditNotes(
             @AuthenticationPrincipal AuthenticatedUser principal) {
         return billingService.listTenantCreditNotes(auditActor.requireTenantId(principal));
+    }
+
+    @GetMapping("/ledger")
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public java.util.Map<String, Object> ledger(
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String bookMode,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return ledgerService.tenantLedger(auditActor.requireTenantId(principal), bookMode);
+    }
+
+    @GetMapping("/ledger/export")
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public ResponseEntity<String> ledgerExport(
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String bookMode,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        UUID tenantId = auditActor.requireTenantId(principal);
+        String csv = ledgerService.exportCsv(bookMode, tenantId);
+        return ResponseEntity.ok()
+                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment().filename("ledger.csv").build().toString())
+                .body(csv);
     }
 
     @GetMapping("/invoices/{invoiceId}")

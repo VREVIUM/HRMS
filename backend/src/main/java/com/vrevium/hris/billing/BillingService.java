@@ -86,6 +86,7 @@ public class BillingService {
     private final TenantSubscriptionRepository subscriptionRepository;
     private final SysSubscriptionPlanRepository planRepository;
     private final TenantRepository tenantRepository;
+    private final BillingLedgerService ledgerService;
 
     public BillingService(
             JdbcTemplate jdbc,
@@ -99,7 +100,8 @@ public class BillingService {
             TenantSubscriptionService subscriptionService,
             TenantSubscriptionRepository subscriptionRepository,
             SysSubscriptionPlanRepository planRepository,
-            TenantRepository tenantRepository) {
+            TenantRepository tenantRepository,
+            BillingLedgerService ledgerService) {
         this.jdbc = jdbc;
         this.objectMapper = objectMapper;
         this.settingsService = settingsService;
@@ -112,6 +114,7 @@ public class BillingService {
         this.subscriptionRepository = subscriptionRepository;
         this.planRepository = planRepository;
         this.tenantRepository = tenantRepository;
+        this.ledgerService = ledgerService;
     }
 
     public BillingConfigResponse getConfig() {
@@ -960,6 +963,7 @@ public class BillingService {
                 VALUES (?, ?, ?, ?)
                 ON CONFLICT (invoice_id) DO NOTHING
                 """, invoiceId, sha, pdf.length, pdf);
+        ledgerService.postInvoice(tenantId, bookMode, row, actorId);
         return row;
     }
 
@@ -1383,6 +1387,7 @@ public class BillingService {
                 if (gatewayRefundId != null) {
                     refundMeta.put("gatewayRefundId", gatewayRefundId);
                 }
+                ledgerService.postCreditNote(tenantId, bookMode, creditRow, actorId);
                 audit(tenantId, actorId, "BILLING_REFUND_PROCESSED", request.paymentId(), refundMeta);
                 audit(tenantId, actorId, "BILLING_CREDIT_NOTE_ISSUED", creditNoteId, refundMeta);
                 Map<String, Object> refreshed = queryOne("""

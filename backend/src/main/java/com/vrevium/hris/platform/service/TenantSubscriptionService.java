@@ -481,13 +481,6 @@ public class TenantSubscriptionService {
         return ((Number) result).longValue();
     }
 
-    private long countForFeature(UUID tenantId, String featureCode) {
-        return switch (featureCode) {
-            case "MAX_EMPLOYEES" -> billableEmployeeCount(tenantId);
-            case "MAX_BRANCHES" -> countRows("vrmhr_org.org_branches");
-            default -> 0;
-        };
-    }
 
     private record PlanFeature(String name, Long limit) {
     }
