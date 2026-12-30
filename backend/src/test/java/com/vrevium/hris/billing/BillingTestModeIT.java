@@ -249,6 +249,28 @@ class BillingTestModeIT extends Phase9ITSupport {
     }
 
     @Test
+    void scheduledReconcileJobActivatesCapturedTestOrderWithoutWebhook() {
+        Session tenant = registerAndLogin("bill-job-reconcile");
+        saveProfile(tenant.token(), tenant.slug());
+        JsonNode order = createOrder(tenant.token(), "STARTER", "MONTHLY");
+        String gatewayOrderId = order.get("gatewayOrderId").asString();
+        long total = order.get("totalPaise").asLong();
+        String paymentId = "pay_job_reconcile";
+        PAYMENTS.put(paymentId, paymentMap(paymentId, gatewayOrderId, total, "captured"));
+
+        JsonNode job = triggerJob(tenant, "BILLING_RECONCILE");
+        assertThat(job.get("status").asString()).isEqualTo("COMPLETED");
+        ResponseEntity<JsonNode> status = exchange(HttpMethod.GET,
+                "/api/v1/tenant/subscription/status", null, tenant.token());
+        assertThat(status.getBody().get("status").asString()).isEqualTo("ACTIVE");
+        ResponseEntity<JsonNode> invoices = exchange(HttpMethod.GET,
+                "/api/v1/tenant/billing/invoices", null, tenant.token());
+        assertThat(invoices.getBody().size()).isEqualTo(1);
+        assertThat(invoices.getBody().get(0).get("invoiceNumber").asString())
+                .startsWith("INV");
+    }
+
+    @Test
     void webhookProcessesOrderPaidPaymentFailedAndIgnoresOtherEvents() {
         Session tenant = registerAndLogin("bill-webhook");
         saveProfile(tenant.token(), tenant.slug());

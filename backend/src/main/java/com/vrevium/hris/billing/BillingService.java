@@ -87,6 +87,7 @@ public class BillingService {
     private final SysSubscriptionPlanRepository planRepository;
     private final TenantRepository tenantRepository;
     private final BillingLedgerService ledgerService;
+    private final BillingEventService eventService;
 
     public BillingService(
             JdbcTemplate jdbc,
@@ -101,7 +102,8 @@ public class BillingService {
             TenantSubscriptionRepository subscriptionRepository,
             SysSubscriptionPlanRepository planRepository,
             TenantRepository tenantRepository,
-            BillingLedgerService ledgerService) {
+            BillingLedgerService ledgerService,
+            BillingEventService eventService) {
         this.jdbc = jdbc;
         this.objectMapper = objectMapper;
         this.settingsService = settingsService;
@@ -115,6 +117,7 @@ public class BillingService {
         this.planRepository = planRepository;
         this.tenantRepository = tenantRepository;
         this.ledgerService = ledgerService;
+        this.eventService = eventService;
     }
 
     public BillingConfigResponse getConfig() {
@@ -315,7 +318,7 @@ public class BillingService {
                     actorId, actorId);
             if ("RAZORPAY".equals(gateway)) {
                 try {
-                    gatewayOrderId = razorpay.createOrder(orderId, quote.totalPaise(), quote.planCode());
+                    gatewayOrderId = razorpay.createOrder(orderId, quote.totalPaise(), quote.planCode(), bookMode);
                 } catch (RuntimeException ex) {
                     jdbc.update("""
                             UPDATE vrmhr_billing.billing_orders
@@ -652,6 +655,18 @@ public class BillingService {
     }
 
     public WebhookResult handleWebhook(byte[] rawBody, String signature, String headerEventId) {
+        if (rawBody != null && rawBody.length > 256 * 1024) {
+            platformTx.execute(() -> {
+                auditService.recordPlatformSystemEvent("BILLING_WEBHOOK_TOO_LARGE", "BILLING_WEBHOOK",
+                        null, Map.of("bytes", String.valueOf(rawBody.length)));
+                eventService.raiseAlert("WEBHOOK_TOO_LARGE", "WARNING", null,
+                        "Rejected a Razorpay webhook larger than 256 KB",
+                        Map.of("bytes", rawBody.length));
+                return null;
+            });
+            throw new BusinessException(HttpStatus.PAYLOAD_TOO_LARGE, "WEBHOOK_TOO_LARGE",
+                    "Webhook body is too large");
+        }
         if (!properties.webhookConfigured()) {
             throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "WEBHOOK_NOT_CONFIGURED",
                     "The payment webhook secret is not configured");
@@ -661,6 +676,25 @@ public class BillingService {
             platformTx.execute(() -> {
                 auditService.recordPlatformSystemEvent("BILLING_WEBHOOK_REJECTED", "BILLING_WEBHOOK",
                         null, Map.of("reason", "INVALID_SIGNATURE"));
+                jdbc.update("""
+                        INSERT INTO vrmhr_sys.billing_events
+                            (event_key, event_type, tenant_id, payload, book_mode, event_status,
+                             processed_at)
+                        VALUES (?, 'WEBHOOK_INVALID_SIGNATURE', NULL, '{}'::jsonb, 'DEMO', 'DONE',
+                                CURRENT_TIMESTAMP)
+                        ON CONFLICT (event_key) DO NOTHING
+                        """, "WEBHOOK_INVALID_SIGNATURE:" + UUID.randomUUID());
+                Long recent = jdbc.queryForObject("""
+                        SELECT count(*) FROM vrmhr_sys.billing_events
+                        WHERE event_type = 'WEBHOOK_INVALID_SIGNATURE'
+                          AND created_at > CURRENT_TIMESTAMP - INTERVAL '5 minutes'
+                        """, Long.class);
+                if (recent != null && recent >= 5
+                        && !eventService.alertExistsOpen("INVALID_WEBHOOK_SIGNATURE_BURST")) {
+                    eventService.raiseAlert("INVALID_WEBHOOK_SIGNATURE_BURST", "ERROR", null,
+                            "Repeated invalid Razorpay webhook signatures detected",
+                            Map.of("recentRejections", recent));
+                }
                 return null;
             });
             throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_SIGNATURE",
@@ -671,6 +705,30 @@ public class BillingService {
             root = objectMapper.readTree(new String(rawBody, StandardCharsets.UTF_8));
         } catch (RuntimeException ex) {
             throw bad("Webhook body is not valid JSON");
+        }
+        // G-18: reject a webhook whose book mode does not match the current mode.
+        String incomingBook = textOrNull(root.path("payload").path("payment").path("entity")
+                .path("notes").path("book_mode"));
+        if (incomingBook == null) {
+            incomingBook = textOrNull(root.path("payload").path("order").path("entity")
+                    .path("notes").path("book_mode"));
+        }
+        if (incomingBook != null) {
+            String currentMode = settingsService.load().mode();
+            if (!currentMode.equalsIgnoreCase(incomingBook)) {
+                final String mismatch = incomingBook;
+                platformTx.execute(() -> {
+                    auditService.recordPlatformSystemEvent("BILLING_WEBHOOK_MODE_REJECTED",
+                            "BILLING_WEBHOOK", null,
+                            Map.of("incomingMode", mismatch, "currentMode", currentMode));
+                    eventService.raiseAlert("WEBHOOK_MODE_MISMATCH", "ERROR", null,
+                            "Rejected webhook for book " + mismatch + " while mode is " + currentMode,
+                            Map.of("incomingMode", mismatch, "currentMode", currentMode));
+                    return null;
+                });
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "WEBHOOK_MODE_REJECTED",
+                        "Webhook book mode does not match the current billing mode");
+            }
         }
         String eventId = root.hasNonNull("id") ? root.get("id").asString() : headerEventId;
         if (eventId == null || eventId.isBlank()) {
@@ -690,9 +748,9 @@ public class BillingService {
             if (inserted == 0) {
                 return new WebhookResult("DUPLICATE", eventType, null);
             }
-            // Only these events are processed: payment.captured and order.paid
-            // activate the order once; payment.failed records a failure audit.
-            // All other Razorpay events are recorded and ignored.
+            if (eventType.startsWith("refund.")) {
+                return processRefundWebhook(root, stableEventId, eventType);
+            }
             boolean captureEvent = "payment.captured".equals(eventType)
                     || "order.paid".equals(eventType);
             boolean failedEvent = "payment.failed".equals(eventType);
@@ -736,8 +794,6 @@ public class BillingService {
                     WHERE gateway_order_id = ? AND is_deleted = FALSE
                     """, eventGatewayOrderId);
             if (orderRow == null) {
-                // Out-of-order or unknown order: acknowledge so the gateway does
-                // not retry forever; reconciliation can recover it later.
                 jdbc.update("""
                         UPDATE vrmhr_sys.billing_webhook_events
                         SET process_status = 'IGNORED', error_message = 'Unknown order',
@@ -756,8 +812,6 @@ public class BillingService {
                     UUID orderId = uuid(order.get("order_id"));
                     String orderStatus = str(order.get("order_status"));
                     if ("PAID".equals(orderStatus)) {
-                        // Covers duplicate capture events and out-of-order
-                        // failure/capture events arriving after payment.
                         markEvent(stableEventId, "IGNORED", "Order already paid");
                         return new WebhookResult("IGNORED", eventType, orderId);
                     }
@@ -766,6 +820,14 @@ public class BillingService {
                         meta.put("orderId", orderId.toString());
                         meta.put("gatewayPaymentId", eventPaymentId);
                         audit(tenantId, SYSTEM_ACTOR, "BILLING_PAYMENT_FAILED", orderId, meta);
+                        jdbc.update("""
+                                INSERT INTO vrmhr_billing.billing_payment_attempts
+                                    (tenant_id, order_id, gateway_payment_id, reason, attempt_status)
+                                VALUES (?, ?, ?, 'PAYMENT_FAILED_WEBHOOK', 'FAILED')
+                                """, tenantId, orderId, eventPaymentId);
+                        eventService.enqueue("PAYMENT_FAILED",
+                                "PAYMENT_FAILED:" + stableEventId, tenantId, orderId, meta,
+                                str(order.get("book_mode")));
                         markEvent(stableEventId, "IGNORED", "Payment failed event");
                         return new WebhookResult("IGNORED", eventType, orderId);
                     }
@@ -775,10 +837,22 @@ public class BillingService {
                     }
                     if (eventAmount != longValue(order.get("total_paise"))) {
                         failPayment(tenantId, orderId, "WEBHOOK_AMOUNT_MISMATCH");
+                        eventService.enqueue("PAYMENT_FAILED",
+                                "PAYMENT_MISMATCH:" + stableEventId, tenantId, orderId,
+                                Map.of("orderId", orderId.toString(), "reason", "AMOUNT_MISMATCH"),
+                                str(order.get("book_mode")));
                         markEvent(stableEventId, "FAILED", "Amount mismatch");
                         return new WebhookResult("FAILED", eventType, orderId);
                     }
-                    completePayment(order, eventPaymentId, "RAZORPAY", SYSTEM_ACTOR, null, false);
+                    PaymentResultResponse completed = completePayment(order, eventPaymentId,
+                            "RAZORPAY", SYSTEM_ACTOR, null, false);
+                    eventService.enqueue("PAYMENT_CAPTURED",
+                            "PAYMENT_CAPTURED:" + completed.payment().paymentId(), tenantId,
+                            completed.payment().paymentId(),
+                            Map.of("orderId", orderId.toString(),
+                                    "paymentId", completed.payment().paymentId().toString(),
+                                    "amountPaise", completed.payment().amountPaise()),
+                            str(order.get("book_mode")));
                     markEvent(stableEventId, "PROCESSED", null);
                     return new WebhookResult("PROCESSED", eventType, orderId);
                 });
@@ -786,6 +860,139 @@ public class BillingService {
                 markEvent(stableEventId, "FAILED", ex.getClass().getSimpleName());
                 throw ex;
             }
+        });
+    }
+
+    private WebhookResult processRefundWebhook(JsonNode root, String stableEventId,
+                                               String eventType) {
+        JsonNode refund = root.path("payload").path("refund").path("entity");
+        String refundId = textOrNull(refund.path("id"));
+        String gatewayPaymentId = textOrNull(refund.path("payment_id"));
+        long amount = refund.has("amount") ? refund.get("amount").asLong() : -1L;
+        if (refundId == null || gatewayPaymentId == null || amount <= 0) {
+            markEvent(stableEventId, "IGNORED", "Missing refund fields");
+            return new WebhookResult("IGNORED", eventType, null);
+        }
+        Map<String, Object> paymentLookup = queryOne("""
+                SELECT tenant_id, payment_id FROM vrmhr_billing.billing_payments
+                WHERE gateway_payment_id = ? AND gateway = 'RAZORPAY' AND is_deleted = FALSE
+                """, gatewayPaymentId);
+        if (paymentLookup == null) {
+            markEvent(stableEventId, "IGNORED", "Unknown payment");
+            return new WebhookResult("IGNORED", eventType, null);
+        }
+        UUID tenantId = uuid(paymentLookup.get("tenant_id"));
+        UUID paymentId = uuid(paymentLookup.get("payment_id"));
+        return tenantTx.executeInTenant(tenantId, () -> {
+            Map<String, Object> existing = queryOne("""
+                    SELECT credit_note_id FROM vrmhr_billing.billing_credit_notes
+                    WHERE tenant_id = ? AND gateway_refund_id = ?
+                    """, tenantId, refundId);
+            if (existing != null) {
+                // Credit notes are append-only; the refund is already recorded.
+                markEvent(stableEventId, "PROCESSED", null);
+                return new WebhookResult("PROCESSED", eventType, null);
+            }
+            Map<String, Object> payment = queryOne("""
+                    SELECT * FROM vrmhr_billing.billing_payments
+                    WHERE payment_id = ? AND is_deleted = FALSE FOR UPDATE
+                    """, paymentId);
+            long refundable = longValue(payment.get("amount_paise"))
+                    - longValue(payment.get("refunded_paise"));
+            if (amount > refundable) {
+                markEvent(stableEventId, "FAILED", "Refund exceeds refundable balance");
+                return new WebhookResult("FAILED", eventType, null);
+            }
+            Map<String, Object> invoice = queryOne("""
+                    SELECT * FROM vrmhr_billing.billing_invoices WHERE payment_id = ?
+                    """, paymentId);
+            if (invoice == null) {
+                markEvent(stableEventId, "IGNORED", "Invoice not found");
+                return new WebhookResult("IGNORED", eventType, null);
+            }
+            BillingSettings settings = settingsService.load();
+            LocalDate today = LocalDate.now(Pricing.IST);
+            String fy = Pricing.financialYear(today);
+            String bookMode = str(invoice.get("book_mode"));
+            if (bookMode == null || "UNCLASSIFIED".equals(bookMode)) {
+                bookMode = settings.mode();
+            }
+            boolean demo = settings.isDemo() || "DEMO".equals(bookMode);
+            String docType = demo ? "DEMO_CREDIT_NOTE" : "CREDIT_NOTE";
+            String prefix = settings.creditNotePrefix();
+            long serial = nextSerial(docType, fy, prefix);
+            String creditNumber = Pricing.serial(prefix, today, serial);
+            String documentTitle = demo ? "DEMO - NOT A TAX INVOICE" : "Credit Note";
+            long invoiceTotal = Math.max(1, longValue(invoice.get("total_paise")));
+            long taxableReversal = BigDecimal.valueOf(longValue(invoice.get("taxable_paise")))
+                    .multiply(BigDecimal.valueOf(amount))
+                    .divide(BigDecimal.valueOf(invoiceTotal), 0, RoundingMode.HALF_UP)
+                    .longValueExact();
+            long taxReversal = amount - taxableReversal;
+            long invoiceTax = longValue(invoice.get("cgst_paise"))
+                    + longValue(invoice.get("sgst_paise")) + longValue(invoice.get("igst_paise"));
+            long cgst = 0;
+            long sgst = 0;
+            long igst = 0;
+            if (invoiceTax > 0) {
+                cgst = BigDecimal.valueOf(longValue(invoice.get("cgst_paise")))
+                        .multiply(BigDecimal.valueOf(taxReversal))
+                        .divide(BigDecimal.valueOf(invoiceTax), 0, RoundingMode.HALF_UP)
+                        .longValueExact();
+                igst = BigDecimal.valueOf(longValue(invoice.get("igst_paise")))
+                        .multiply(BigDecimal.valueOf(taxReversal))
+                        .divide(BigDecimal.valueOf(invoiceTax), 0, RoundingMode.HALF_UP)
+                        .longValueExact();
+                if (cgst + igst > taxReversal) {
+                    long excess = cgst + igst - taxReversal;
+                    if (igst >= excess) {
+                        igst -= excess;
+                    } else {
+                        cgst -= excess - igst;
+                        igst = 0;
+                    }
+                }
+                sgst = taxReversal - cgst - igst;
+            }
+            long refundedAfter = longValue(payment.get("refunded_paise")) + amount;
+            String newStatus = refundedAfter >= longValue(payment.get("amount_paise"))
+                    ? "REFUNDED" : "PARTIALLY_REFUNDED";
+            jdbc.update("""
+                    UPDATE vrmhr_billing.billing_payments
+                    SET refunded_paise = ?, payment_status = ?, updated_at = CURRENT_TIMESTAMP,
+                        row_version = row_version + 1
+                    WHERE payment_id = ?
+                    """, refundedAfter, newStatus, paymentId);
+            UUID creditId = UUID.randomUUID();
+            jdbc.update("""
+                    INSERT INTO vrmhr_billing.billing_credit_notes
+                        (credit_note_id, tenant_id, invoice_id, payment_id, credit_note_number,
+                         financial_year, credit_note_date, document_title, reason, amount_paise,
+                         taxable_reversal_paise, cgst_paise, sgst_paise, igst_paise,
+                         total_paise, currency, test_mode, book_mode, gateway_refund_id,
+                         gateway_status, created_by)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, creditId, tenantId, uuid(invoice.get("invoice_id")), paymentId,
+                    creditNumber, fy, today, documentTitle,
+                    "Gateway refund synced: " + refundId, amount, taxableReversal, cgst, sgst,
+                    igst, amount, str(invoice.get("currency")),
+                    Boolean.TRUE.equals(invoice.get("test_mode")), bookMode, refundId,
+                    "PROCESSED", SYSTEM_ACTOR);
+            Map<String, Object> creditRow = queryOne("""
+                    SELECT * FROM vrmhr_billing.billing_credit_notes WHERE credit_note_id = ?
+                    """, creditId);
+            ledgerService.postCreditNote(tenantId, bookMode, creditRow, SYSTEM_ACTOR);
+            Map<String, Object> meta = new LinkedHashMap<>();
+            meta.put("tenantId", tenantId.toString());
+            meta.put("paymentId", paymentId.toString());
+            meta.put("amountPaise", amount);
+            meta.put("gatewayRefundId", refundId);
+            meta.put("creditNoteNumber", creditNumber);
+            audit(tenantId, SYSTEM_ACTOR, "BILLING_REFUND_SYNCED", paymentId, meta);
+            eventService.enqueue("REFUND_SYNCED", "REFUND_SYNCED:" + refundId, tenantId, creditId,
+                    meta, bookMode);
+            markEvent(stableEventId, "PROCESSED", null);
+            return new WebhookResult("PROCESSED", eventType, null);
         });
     }
 
@@ -875,6 +1082,8 @@ public class BillingService {
         invoiceMeta.put("documentTitle", str(invoiceRow.get("document_title")));
         audit(tenantId, actorId, "BILLING_INVOICE_ISSUED",
                 uuid(invoiceRow.get("invoice_id")), invoiceMeta);
+        eventService.enqueue("PAYMENT_CAPTURED", "PAYMENT_CAPTURED:" + paymentId, tenantId,
+                paymentId, meta, orderBookMode);
         return new PaymentResultResponse(
                 mapPayment(paymentRow), mapInvoice(invoiceRow), true, "ACTIVE",
                 str(order.get("plan_code")));
@@ -1224,6 +1433,8 @@ public class BillingService {
                 invoiceMeta.put("totalPaise", longValue(invoiceRow.get("total_paise")));
                 audit(request.tenantId(), actorId, "BILLING_INVOICE_ISSUED",
                         uuid(invoiceRow.get("invoice_id")), invoiceMeta);
+                eventService.enqueue("PAYMENT_CAPTURED", "PAYMENT_CAPTURED:" + paymentId,
+                        request.tenantId(), paymentId, meta, bookMode);
                 return new PaymentResultResponse(
                         mapPayment(queryOne("SELECT * FROM vrmhr_billing.billing_payments WHERE payment_id = ?",
                                 paymentId)),
@@ -1390,6 +1601,8 @@ public class BillingService {
                 ledgerService.postCreditNote(tenantId, bookMode, creditRow, actorId);
                 audit(tenantId, actorId, "BILLING_REFUND_PROCESSED", request.paymentId(), refundMeta);
                 audit(tenantId, actorId, "BILLING_CREDIT_NOTE_ISSUED", creditNoteId, refundMeta);
+                eventService.enqueue("REFUND_ISSUED", "REFUND_ISSUED:" + creditNoteId, tenantId,
+                        creditNoteId, refundMeta, bookMode);
                 Map<String, Object> refreshed = queryOne("""
                         SELECT * FROM vrmhr_billing.billing_payments WHERE payment_id = ?
                         """, request.paymentId());
@@ -1571,6 +1784,64 @@ public class BillingService {
             }, java.sql.Date.valueOf(start), java.sql.Date.valueOf(end));
             return csv.toString();
         });
+    }
+
+    /**
+     * Reconciles pending Razorpay orders for one tenant. Called by the
+     * 15-minute billing job inside the tenant transaction.
+     */
+    public int reconcileTenantPending(UUID tenantId) {
+        if (!properties.razorpayConfigured()) {
+            return 0;
+        }
+        List<Map<String, Object>> orders = jdbc.queryForList("""
+                SELECT * FROM vrmhr_billing.billing_orders
+                WHERE tenant_id = ? AND order_status = 'PENDING' AND gateway = 'RAZORPAY'
+                  AND gateway_order_id IS NOT NULL AND is_deleted = FALSE
+                """, tenantId);
+        int activated = 0;
+        for (Map<String, Object> order : orders) {
+            String gatewayOrderId = str(order.get("gateway_order_id"));
+            List<Map<String, Object>> payments;
+            try {
+                payments = razorpay.fetchOrderPayments(gatewayOrderId);
+            } catch (RuntimeException ex) {
+                eventService.raiseAlert("RECONCILE_FAILED", "WARNING", tenantId,
+                        "Could not fetch Razorpay payments for order " + gatewayOrderId,
+                        Map.of("gatewayOrderId", gatewayOrderId,
+                                "orderId", uuid(order.get("order_id")).toString()));
+                continue;
+            }
+            for (Map<String, Object> payment : payments) {
+                String status = str(payment.get("status"));
+                if (!"captured".equals(status) && !"authorized".equals(status)) {
+                    continue;
+                }
+                Object amountObj = payment.get("amount");
+                long amount = amountObj instanceof Number n ? n.longValue() : -1L;
+                if (amount != longValue(order.get("total_paise"))) {
+                    continue;
+                }
+                String paymentId = str(payment.get("id"));
+                UUID orderId = uuid(order.get("order_id"));
+                Map<String, Object> fresh = queryOne("""
+                        SELECT * FROM vrmhr_billing.billing_orders
+                        WHERE order_id = ? AND is_deleted = FALSE FOR UPDATE
+                        """, orderId);
+                if (fresh == null || !"PENDING".equals(str(fresh.get("order_status")))) {
+                    continue;
+                }
+                completePayment(fresh, paymentId, "RAZORPAY", SYSTEM_ACTOR, null, true);
+                Map<String, Object> meta = new LinkedHashMap<>();
+                meta.put("orderId", orderId.toString());
+                meta.put("gatewayPaymentId", paymentId);
+                meta.put("reconciled", true);
+                audit(tenantId, SYSTEM_ACTOR, "BILLING_RECONCILED", orderId, meta);
+                activated++;
+                break;
+            }
+        }
+        return activated;
     }
 
     public ReconcileResponse reconcile(ReconcileRequest request) {

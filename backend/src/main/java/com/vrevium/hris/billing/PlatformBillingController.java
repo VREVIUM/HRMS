@@ -48,14 +48,17 @@ public class PlatformBillingController {
     private final BillingService billingService;
     private final PlatformSubscriptionService subscriptionService;
     private final BillingLedgerService ledgerService;
+    private final BillingEventService eventService;
 
     public PlatformBillingController(
             BillingService billingService,
             PlatformSubscriptionService subscriptionService,
-            BillingLedgerService ledgerService) {
+            BillingLedgerService ledgerService,
+            BillingEventService eventService) {
         this.billingService = billingService;
         this.subscriptionService = subscriptionService;
         this.ledgerService = ledgerService;
+        this.eventService = eventService;
     }
 
     @GetMapping("/summary")
@@ -161,6 +164,39 @@ public class PlatformBillingController {
                 : Long.parseLong(request.get("amountPaise").toString());
         String reason = request.get("reason") == null ? null : request.get("reason").toString();
         return ledgerService.writeOff(tenantId, invoiceId, amount, reason, principal.userId());
+    }
+
+    @GetMapping("/events")
+    public List<Map<String, Object>> events(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) UUID tenantId) {
+        return eventService.listEvents(status, tenantId);
+    }
+
+    @PostMapping("/events/{eventId}/replay")
+    public Map<String, Object> replayEvent(@org.springframework.web.bind.annotation.PathVariable UUID eventId,
+                                           @AuthenticationPrincipal AuthenticatedUser principal) {
+        return eventService.replayEvent(eventId, principal.userId());
+    }
+
+    @PostMapping("/events/process")
+    public Map<String, Object> processEvents(@RequestParam(required = false) UUID tenantId) {
+        int processed = tenantId == null ? eventService.processAllDue()
+                : eventService.processDueForTenant(tenantId);
+        return Map.of("processed", processed);
+    }
+
+    @GetMapping("/alerts")
+    public List<Map<String, Object>> alerts(
+            @RequestParam(defaultValue = "false") boolean includeAcknowledged) {
+        return eventService.listAlerts(includeAcknowledged);
+    }
+
+    @PostMapping("/alerts/{alertId}/ack")
+    public Map<String, Object> acknowledgeAlert(
+            @org.springframework.web.bind.annotation.PathVariable UUID alertId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return eventService.acknowledgeAlert(alertId, principal.userId());
     }
 
     @GetMapping("/gst-register")

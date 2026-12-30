@@ -943,10 +943,55 @@ public class BillingLedgerService {
 
     private void audit(Map<String, Object> meta, UUID actorId, String action, UUID entityId) {
         try {
-            if (actorId == null) {
-                auditService.recordPlatformSystemEvent(action, "BILLING_LEDGER", entityId, meta);
-            } else {
-                auditService.recordPlatformEvent(actorId, action, "BILLING_LEDGER", entityId, meta);
+            switch (action) {
+                case "BILLING_REVENUE_RECOGNIZED" -> {
+                    if (actorId == null) {
+                        auditService.recordPlatformSystemEvent("BILLING_REVENUE_RECOGNIZED",
+                                "BILLING_LEDGER", entityId, meta);
+                    } else {
+                        auditService.recordPlatformEvent(actorId, "BILLING_REVENUE_RECOGNIZED",
+                                "BILLING_LEDGER", entityId, meta);
+                    }
+                }
+                case "BILLING_SETTLEMENT_IMPORTED" -> {
+                    if (actorId == null) {
+                        auditService.recordPlatformSystemEvent("BILLING_SETTLEMENT_IMPORTED",
+                                "BILLING_LEDGER", entityId, meta);
+                    } else {
+                        auditService.recordPlatformEvent(actorId, "BILLING_SETTLEMENT_IMPORTED",
+                                "BILLING_LEDGER", entityId, meta);
+                    }
+                }
+                case "BILLING_WRITE_OFF" -> {
+                    if (actorId == null) {
+                        auditService.recordPlatformSystemEvent("BILLING_WRITE_OFF",
+                                "BILLING_LEDGER", entityId, meta);
+                    } else {
+                        auditService.recordPlatformEvent(actorId, "BILLING_WRITE_OFF",
+                                "BILLING_LEDGER", entityId, meta);
+                    }
+                }
+                case "BILLING_PERIOD_CLOSED" -> {
+                    if (actorId == null) {
+                        auditService.recordPlatformSystemEvent("BILLING_PERIOD_CLOSED",
+                                "BILLING_LEDGER", entityId, meta);
+                    } else {
+                        auditService.recordPlatformEvent(actorId, "BILLING_PERIOD_CLOSED",
+                                "BILLING_LEDGER", entityId, meta);
+                    }
+                }
+                case "BILLING_LEDGER_POSTED" -> {
+                    if (actorId == null) {
+                        auditService.recordPlatformSystemEvent("BILLING_LEDGER_POSTED",
+                                "BILLING_LEDGER", entityId, meta);
+                    } else {
+                        auditService.recordPlatformEvent(actorId, "BILLING_LEDGER_POSTED",
+                                "BILLING_LEDGER", entityId, meta);
+                    }
+                }
+                default -> {
+                    // Backfill reports use auditService directly with a literal action.
+                }
             }
         } catch (RuntimeException ignored) {
             // Audit must not break posting; the journal row itself is the record.

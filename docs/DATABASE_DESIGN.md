@@ -2142,3 +2142,18 @@ with `TEST_INVOICE` and `TEST_CREDIT_NOTE` (all existing values kept) and
 existing values kept). Test documents use separate TEST serial sequences and
 are excluded from MRR and the GST register. Forward-only.
 
+### V142 billing accounting foundation
+
+Adds DEMO/LIVE book marking (`book_mode`) on billing orders, payments,
+invoices and credit notes; `vrmhr_gl` accounts and append-only double-entry
+journals with lines; deferred revenue schedules; settlement imports and
+write-offs; period close; `vrmhr_sys.billing_events`, `billing_alerts` and
+`sys_plan_price_versions`; extends billing CHECK constraints and the audit
+action allowlist (strict superset of V140). Forward-only.
+
+### V143 billing reconcile job name
+
+Rebuilds `ck_sys_job_runs_job_name` as a strict superset of V137 and adds
+`BILLING_RECONCILE` for the 15-minute order expiry, event retry and payment
+reconciliation job. Forward-only.
+

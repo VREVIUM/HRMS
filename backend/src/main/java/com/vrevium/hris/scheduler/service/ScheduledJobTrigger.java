@@ -109,4 +109,10 @@ public class ScheduledJobTrigger {
         log.info("Triggering scheduled job {}", JobRun.SUBSCRIPTION_TRIAL_REMINDER);
         runner.runForAllTenants(JobRun.SUBSCRIPTION_TRIAL_REMINDER);
     }
+
+    @Scheduled(cron = "${app.scheduler.billing-reconcile-cron:0 */15 * * * *}")
+    public void billingReconcile() {
+        log.info("Triggering scheduled job {}", JobRun.BILLING_RECONCILE);
+        runner.runForAllTenants(JobRun.BILLING_RECONCILE);
+    }
 }

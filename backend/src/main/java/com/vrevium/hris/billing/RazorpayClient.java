@@ -33,6 +33,11 @@ public class RazorpayClient {
     }
 
     public String createOrder(UUID localOrderId, long amountPaise, String notesPlanCode) {
+        return createOrder(localOrderId, amountPaise, notesPlanCode, null);
+    }
+
+    public String createOrder(UUID localOrderId, long amountPaise, String notesPlanCode,
+                              String bookMode) {
         if (!properties.razorpayConfigured()) {
             throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "GATEWAY_NOT_CONFIGURED",
                     "Payment gateway keys are not configured");
@@ -41,7 +46,12 @@ public class RazorpayClient {
         payload.put("amount", amountPaise);
         payload.put("currency", "INR");
         payload.put("receipt", localOrderId.toString().replace("-", "").substring(0, 30));
-        payload.put("notes", Map.of("planCode", notesPlanCode == null ? "" : notesPlanCode));
+        Map<String, Object> notes = new LinkedHashMap<>();
+        notes.put("planCode", notesPlanCode == null ? "" : notesPlanCode);
+        if (bookMode != null && !bookMode.isBlank()) {
+            notes.put("book_mode", bookMode);
+        }
+        payload.put("notes", notes);
         try {
             Map<?, ?> response = client().post()
                     .uri("/orders")
