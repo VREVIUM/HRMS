@@ -33,6 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -178,5 +179,14 @@ public class TenantBillingController {
                                 StandardCharsets.UTF_8)
                         .build().toString())
                 .body(pdf);
+    }
+
+    @PostMapping("/invoices/{invoiceId}/email")
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public Map<String, Object> emailInvoice(
+            @PathVariable UUID invoiceId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return billingService.emailTenantInvoice(
+                auditActor.requireTenantId(principal), invoiceId, principal.userId());
     }
 }

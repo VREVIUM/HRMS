@@ -204,12 +204,49 @@ public class PlatformBillingController {
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false)
-            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        String csv = billingService.exportGstRegister(from, to);
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) String bookMode) {
+        String csv = billingService.exportGstRegister(from, to, bookMode);
+        return csvResponse(csv, "gst-register.csv");
+    }
+
+    @GetMapping("/gstr-1")
+    public ResponseEntity<String> gstr1(
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) String bookMode) {
+        return csvResponse(billingService.exportGstr1(from, to, bookMode), "gstr-1-summary.csv");
+    }
+
+    @GetMapping("/gstr-3b")
+    public ResponseEntity<String> gstr3b(
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) String bookMode) {
+        return csvResponse(billingService.exportGstr3b(from, to, bookMode), "gstr-3b-summary.csv");
+    }
+
+    @GetMapping("/e-invoice/status")
+    public Map<String, Object> eInvoiceStatus() {
+        return billingService.eInvoiceStatus();
+    }
+
+    @PostMapping("/invoices/{invoiceId}/email")
+    public Map<String, Object> emailInvoice(
+            @org.springframework.web.bind.annotation.PathVariable UUID invoiceId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return billingService.emailInvoiceForPlatform(invoiceId, principal.userId());
+    }
+
+    private ResponseEntity<String> csvResponse(String csv, String filename) {
         return ResponseEntity.ok()
                 .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
                 .header(HttpHeaders.CONTENT_DISPOSITION,
-                        ContentDisposition.attachment().filename("gst-register.csv").build().toString())
+                        ContentDisposition.attachment().filename(filename).build().toString())
                 .body(csv);
     }
 }

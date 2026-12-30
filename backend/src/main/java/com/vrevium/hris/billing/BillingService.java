@@ -1,6 +1,7 @@
 package com.vrevium.hris.billing;
 
 import com.vrevium.hris.audit.service.AuditService;
+import com.vrevium.hris.auth.service.EmailService;
 import com.vrevium.hris.billing.BillingDtos.BillingConfigResponse;
 import com.vrevium.hris.billing.BillingDtos.BillingProfileRequest;
 import com.vrevium.hris.billing.BillingDtos.BillingProfileResponse;
@@ -88,6 +89,8 @@ public class BillingService {
     private final TenantRepository tenantRepository;
     private final BillingLedgerService ledgerService;
     private final BillingEventService eventService;
+    private final EmailService emailService;
+    private final EInvoiceProvider eInvoiceProvider;
 
     public BillingService(
             JdbcTemplate jdbc,
@@ -103,7 +106,9 @@ public class BillingService {
             SysSubscriptionPlanRepository planRepository,
             TenantRepository tenantRepository,
             BillingLedgerService ledgerService,
-            BillingEventService eventService) {
+            BillingEventService eventService,
+            EmailService emailService,
+            EInvoiceProvider eInvoiceProvider) {
         this.jdbc = jdbc;
         this.objectMapper = objectMapper;
         this.settingsService = settingsService;
@@ -118,6 +123,13 @@ public class BillingService {
         this.tenantRepository = tenantRepository;
         this.ledgerService = ledgerService;
         this.eventService = eventService;
+        this.emailService = emailService;
+        this.eInvoiceProvider = eInvoiceProvider;
+    }
+
+    /** E-invoicing extension point status (disabled in this release). */
+    public Map<String, Object> eInvoiceStatus() {
+        return eInvoiceProvider.status();
     }
 
     public BillingConfigResponse getConfig() {
@@ -1726,16 +1738,25 @@ public class BillingService {
     }
 
     public String exportGstRegister(LocalDate from, LocalDate to) {
+        return exportGstRegister(from, to, null);
+    }
+
+    public String exportGstRegister(LocalDate from, LocalDate to, String bookMode) {
         return platformTx.execute(() -> {
             LocalDate start = from == null ? LocalDate.now(Pricing.IST).withMonth(1).withDayOfMonth(1) : from;
             LocalDate end = to == null ? LocalDate.now(Pricing.IST) : to;
+            String mode = resolveBookMode(bookMode);
+            boolean demo = BillingSettingsService.MODE_DEMO.equals(mode);
             StringBuilder csv = new StringBuilder();
+            if (demo) {
+                csv.append("DEMO - NOT A TAX INVOICE\n");
+            }
             csv.append("documentType,documentNumber,documentDate,financialYear,recipientGstin,")
                     .append("recipientLegalName,recipientState,placeOfSupply,sacCode,taxablePaise,")
                     .append("taxRatePercent,cgstPaise,sgstPaise,igstPaise,totalPaise,currency\n");
             jdbc.query("""
                     SELECT * FROM vrmhr_billing.billing_invoices
-                    WHERE invoice_date BETWEEN ? AND ? AND test_mode = FALSE
+                    WHERE invoice_date BETWEEN ? AND ? AND test_mode = FALSE AND book_mode = ?
                     ORDER BY invoice_date, invoice_number
                     """, rs -> {
                 csv.append("INVOICE,")
@@ -1755,13 +1776,14 @@ public class BillingService {
                         .append(rs.getLong("igst_paise")).append(',')
                         .append(rs.getLong("total_paise")).append(',')
                         .append(csvCell(rs.getString("currency"))).append('\n');
-            }, java.sql.Date.valueOf(start), java.sql.Date.valueOf(end));
+            }, java.sql.Date.valueOf(start), java.sql.Date.valueOf(end), mode);
             jdbc.query("""
                     SELECT c.*, i.recipient_gstin, i.recipient_legal_name, i.recipient_state,
                            i.place_of_supply_state, i.sac_code, i.tax_rate_bp, i.currency
                     FROM vrmhr_billing.billing_credit_notes c
                     JOIN vrmhr_billing.billing_invoices i ON i.invoice_id = c.invoice_id
                     WHERE c.credit_note_date BETWEEN ? AND ? AND c.test_mode = FALSE
+                      AND c.book_mode = ?
                     ORDER BY c.credit_note_date, c.credit_note_number
                     """, rs -> {
                 csv.append("CREDIT_NOTE,")
@@ -1781,9 +1803,243 @@ public class BillingService {
                         .append(rs.getLong("igst_paise")).append(',')
                         .append(rs.getLong("total_paise")).append(',')
                         .append(csvCell(rs.getString("currency"))).append('\n');
-            }, java.sql.Date.valueOf(start), java.sql.Date.valueOf(end));
+            }, java.sql.Date.valueOf(start), java.sql.Date.valueOf(end), mode);
+            if (demo) {
+                csv.append("DEMO - NOT A TAX INVOICE\n");
+            }
             return csv.toString();
         });
+    }
+
+    private String resolveBookMode(String bookMode) {
+        String mode = bookMode == null || bookMode.isBlank()
+                ? settingsService.load().mode() : bookMode.trim().toUpperCase(Locale.ROOT);
+        if (!BillingSettingsService.MODE_DEMO.equals(mode)
+                && !BillingSettingsService.MODE_LIVE.equals(mode)) {
+            throw bad("bookMode must be DEMO or LIVE");
+        }
+        return mode;
+    }
+
+    /** GSTR-1 summary (B2B invoices and credit notes) in paise, marked DEMO outside LIVE. */
+    public String exportGstr1(LocalDate from, LocalDate to, String bookMode) {
+        return platformTx.execute(() -> {
+            LocalDate start = from == null ? LocalDate.now(Pricing.IST).withMonth(1).withDayOfMonth(1) : from;
+            LocalDate end = to == null ? LocalDate.now(Pricing.IST) : to;
+            String mode = resolveBookMode(bookMode);
+            boolean demo = BillingSettingsService.MODE_DEMO.equals(mode);
+            StringBuilder csv = new StringBuilder();
+            if (demo) {
+                csv.append("DEMO - NOT A TAX INVOICE\n");
+            }
+            csv.append("GSTR-1 SUMMARY").append(demo ? " (DEMO - NOT A TAX INVOICE)" : "").append('\n');
+            csv.append("section,documentNumber,documentDate,recipientGstin,recipientLegalName,")
+                    .append("placeOfSupplyState,placeOfSupplyCode,ratePercent,taxablePaise,")
+                    .append("cgstPaise,sgstPaise,igstPaise,totalPaise,currency\n");
+            long[] inv = {0, 0, 0, 0, 0};
+            jdbc.query("""
+                    SELECT * FROM vrmhr_billing.billing_invoices
+                    WHERE invoice_date BETWEEN ? AND ? AND test_mode = FALSE AND book_mode = ?
+                    ORDER BY invoice_date, invoice_number
+                    """, rs -> {
+                long taxable = rs.getLong("taxable_paise");
+                long cgst = rs.getLong("cgst_paise");
+                long sgst = rs.getLong("sgst_paise");
+                long igst = rs.getLong("igst_paise");
+                long total = rs.getLong("total_paise");
+                inv[0] += taxable; inv[1] += cgst; inv[2] += sgst; inv[3] += igst; inv[4] += total;
+                csv.append("B2B_INVOICE,")
+                        .append(csvCell(rs.getString("invoice_number"))).append(',')
+                        .append(rs.getDate("invoice_date").toLocalDate()).append(',')
+                        .append(csvCell(rs.getString("recipient_gstin"))).append(',')
+                        .append(csvCell(rs.getString("recipient_legal_name"))).append(',')
+                        .append(csvCell(rs.getString("place_of_supply_state"))).append(',')
+                        .append(csvCell(rs.getString("place_of_supply_state_code"))).append(',')
+                        .append(BigDecimal.valueOf(rs.getInt("tax_rate_bp"))
+                                .movePointLeft(2).stripTrailingZeros().toPlainString()).append(',')
+                        .append(taxable).append(',').append(cgst).append(',').append(sgst).append(',')
+                        .append(igst).append(',').append(total).append(',')
+                        .append(csvCell(rs.getString("currency"))).append('\n');
+            }, java.sql.Date.valueOf(start), java.sql.Date.valueOf(end), mode);
+            long[] cn = {0, 0, 0, 0, 0};
+            jdbc.query("""
+                    SELECT c.*, i.recipient_gstin, i.recipient_legal_name,
+                           i.place_of_supply_state, i.place_of_supply_state_code, i.tax_rate_bp,
+                           i.currency
+                    FROM vrmhr_billing.billing_credit_notes c
+                    JOIN vrmhr_billing.billing_invoices i ON i.invoice_id = c.invoice_id
+                    WHERE c.credit_note_date BETWEEN ? AND ? AND c.test_mode = FALSE
+                      AND c.book_mode = ?
+                    ORDER BY c.credit_note_date, c.credit_note_number
+                    """, rs -> {
+                long taxable = rs.getLong("taxable_reversal_paise");
+                long cgst = rs.getLong("cgst_paise");
+                long sgst = rs.getLong("sgst_paise");
+                long igst = rs.getLong("igst_paise");
+                long total = rs.getLong("total_paise");
+                cn[0] += taxable; cn[1] += cgst; cn[2] += sgst; cn[3] += igst; cn[4] += total;
+                csv.append("B2B_CREDIT_NOTE,")
+                        .append(csvCell(rs.getString("credit_note_number"))).append(',')
+                        .append(rs.getDate("credit_note_date").toLocalDate()).append(',')
+                        .append(csvCell(rs.getString("recipient_gstin"))).append(',')
+                        .append(csvCell(rs.getString("recipient_legal_name"))).append(',')
+                        .append(csvCell(rs.getString("place_of_supply_state"))).append(',')
+                        .append(csvCell(rs.getString("place_of_supply_state_code"))).append(',')
+                        .append(BigDecimal.valueOf(rs.getInt("tax_rate_bp"))
+                                .movePointLeft(2).stripTrailingZeros().toPlainString()).append(',')
+                        .append(taxable).append(',').append(cgst).append(',').append(sgst).append(',')
+                        .append(igst).append(',').append(total).append(',')
+                        .append(csvCell(rs.getString("currency"))).append('\n');
+            }, java.sql.Date.valueOf(start), java.sql.Date.valueOf(end), mode);
+            csv.append("TOTAL_INVOICES,,,,,,,").append(inv[0]).append(',').append(inv[1])
+                    .append(',').append(inv[2]).append(',').append(inv[3]).append(',')
+                    .append(inv[4]).append(",INR\n");
+            csv.append("TOTAL_CREDIT_NOTES,,,,,,,").append(cn[0]).append(',').append(cn[1])
+                    .append(',').append(cn[2]).append(',').append(cn[3]).append(',')
+                    .append(cn[4]).append(",INR\n");
+            if (demo) {
+                csv.append("DEMO - NOT A TAX INVOICE\n");
+            }
+            return csv.toString();
+        });
+    }
+
+    /** GSTR-3B summary (outward supplies net of credit notes) in paise. */
+    public String exportGstr3b(LocalDate from, LocalDate to, String bookMode) {
+        return platformTx.execute(() -> {
+            LocalDate start = from == null ? LocalDate.now(Pricing.IST).withMonth(1).withDayOfMonth(1) : from;
+            LocalDate end = to == null ? LocalDate.now(Pricing.IST) : to;
+            String mode = resolveBookMode(bookMode);
+            boolean demo = BillingSettingsService.MODE_DEMO.equals(mode);
+            Map<String, Object> inv = jdbc.queryForMap("""
+                    SELECT COALESCE(SUM(taxable_paise), 0) AS taxable,
+                           COALESCE(SUM(cgst_paise), 0) AS cgst,
+                           COALESCE(SUM(sgst_paise), 0) AS sgst,
+                           COALESCE(SUM(igst_paise), 0) AS igst,
+                           COALESCE(SUM(total_paise), 0) AS total
+                    FROM vrmhr_billing.billing_invoices
+                    WHERE invoice_date BETWEEN ? AND ? AND test_mode = FALSE AND book_mode = ?
+                    """, java.sql.Date.valueOf(start), java.sql.Date.valueOf(end), mode);
+            Map<String, Object> cn = jdbc.queryForMap("""
+                    SELECT COALESCE(SUM(taxable_reversal_paise), 0) AS taxable,
+                           COALESCE(SUM(cgst_paise), 0) AS cgst,
+                           COALESCE(SUM(sgst_paise), 0) AS sgst,
+                           COALESCE(SUM(igst_paise), 0) AS igst,
+                           COALESCE(SUM(total_paise), 0) AS total
+                    FROM vrmhr_billing.billing_credit_notes
+                    WHERE credit_note_date BETWEEN ? AND ? AND test_mode = FALSE AND book_mode = ?
+                    """, java.sql.Date.valueOf(start), java.sql.Date.valueOf(end), mode);
+            long it = longValue(inv.get("taxable")), ic = longValue(inv.get("cgst"));
+            long is = longValue(inv.get("sgst")), ii = longValue(inv.get("igst"));
+            long total = longValue(inv.get("total"));
+            long ct = longValue(cn.get("taxable")), cc = longValue(cn.get("cgst"));
+            long cs = longValue(cn.get("sgst")), ci = longValue(cn.get("igst"));
+            long ctotal = longValue(cn.get("total"));
+            StringBuilder csv = new StringBuilder();
+            if (demo) {
+                csv.append("DEMO - NOT A TAX INVOICE\n");
+            }
+            csv.append("GSTR-3B SUMMARY").append(demo ? " (DEMO - NOT A TAX INVOICE)" : "").append('\n');
+            csv.append("section,description,taxablePaise,cgstPaise,sgstPaise,igstPaise,totalPaise\n");
+            csv.append("3.1(a),Outward taxable supplies (other than zero rated, nil rated and exempted),")
+                    .append(it).append(',').append(ic).append(',').append(is).append(',')
+                    .append(ii).append(',').append(total).append('\n');
+            csv.append("3.1(a)-CN,Credit notes issued,")
+                    .append(ct).append(',').append(cc).append(',').append(cs).append(',')
+                    .append(ci).append(',').append(ctotal).append('\n');
+            csv.append("3.1(a)-NET,Net outward taxable supplies,")
+                    .append(it - ct).append(',').append(ic - cc).append(',').append(is - cs).append(',')
+                    .append(ii - ci).append(',').append(total - ctotal).append('\n');
+            csv.append("4,Input tax credit (not tracked in this release),0,0,0,0,0\n");
+            csv.append("NET_PAYABLE,Net GST payable (before ITC and RCM),0,")
+                    .append(ic - cc).append(',').append(is - cs).append(',').append(ii - ci)
+                    .append(',').append((ic - cc) + (is - cs) + (ii - ci)).append('\n');
+            if (demo) {
+                csv.append("DEMO - NOT A TAX INVOICE\n");
+            }
+            return csv.toString();
+        });
+    }
+
+    public Map<String, Object> emailTenantInvoice(UUID tenantId, UUID invoiceId, UUID actorId) {
+        return tenantTx.executeInTenant(tenantId, () -> sendInvoiceEmail(tenantId, invoiceId, actorId));
+    }
+
+    public Map<String, Object> emailInvoiceForPlatform(UUID invoiceId, UUID actorId) {
+        UUID tenantId = platformTx.execute(() -> {
+            Map<String, Object> row = queryOne(
+                    "SELECT tenant_id FROM vrmhr_billing.billing_invoices WHERE invoice_id = ?",
+                    invoiceId);
+            if (row == null) {
+                throw new BusinessException(HttpStatus.NOT_FOUND, "INVOICE_NOT_FOUND",
+                        "Invoice was not found");
+            }
+            return uuid(row.get("tenant_id"));
+        });
+        return tenantTx.executeInTenant(tenantId, () -> sendInvoiceEmail(tenantId, invoiceId, actorId));
+    }
+
+    private Map<String, Object> sendInvoiceEmail(UUID tenantId, UUID invoiceId, UUID actorId) {
+        Map<String, Object> row = queryOne("""
+                SELECT * FROM vrmhr_billing.billing_invoices
+                WHERE invoice_id = ? AND tenant_id = ?
+                """, invoiceId, tenantId);
+        if (row == null) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "INVOICE_NOT_FOUND",
+                    "Invoice was not found");
+        }
+        InvoiceResponse invoice = mapInvoice(row);
+        String email = invoice.recipientBillingEmail();
+        if (email == null || email.isBlank()) {
+            Map<String, Object> profile = queryOne("""
+                    SELECT billing_email FROM vrmhr_billing.billing_profiles
+                    WHERE tenant_id = ? AND is_deleted = FALSE
+                    """, tenantId);
+            email = profile == null ? null : str(profile.get("billing_email"));
+        }
+        if (email == null || email.isBlank()) {
+            throw bad("Add a billing email to the billing profile before emailing the invoice");
+        }
+        boolean demo = invoice.documentTitle() != null && invoice.documentTitle().contains("DEMO");
+        String marker = "DEMO - NOT A TAX INVOICE";
+        String subject = (demo ? marker + " - " : "") + "Invoice " + invoice.invoiceNumber();
+        StringBuilder body = new StringBuilder();
+        if (demo) {
+            body.append(marker).append('\n');
+        }
+        body.append("Hello,\n\n")
+                .append("Invoice ").append(invoice.invoiceNumber())
+                .append(" dated ").append(invoice.invoiceDate())
+                .append(" for ").append(invoice.planName()).append(" (")
+                .append(invoice.billingCycle()).append(") is available in your billing console.\n")
+                .append("Total: ").append(invoice.totalPaise()).append(" paise (")
+                .append(invoice.currency()).append(")\n")
+                .append("Taxable: ").append(invoice.taxablePaise()).append(" paise; CGST ")
+                .append(invoice.cgstPaise()).append(", SGST ").append(invoice.sgstPaise())
+                .append(", IGST ").append(invoice.igstPaise()).append(" paise\n\n")
+                .append("Sign in to VREVIUM HRIS > Billing to download the PDF.\n");
+        if (demo) {
+            body.append(marker).append('\n');
+        }
+        try {
+            emailService.sendWorkflowEmail(tenantId, email, "BILLING_INVOICE", subject, body.toString());
+        } catch (RuntimeException ex) {
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, "EMAIL_FAILED",
+                    "Invoice email could not be sent");
+        }
+        Map<String, Object> meta = new LinkedHashMap<>();
+        meta.put("invoiceId", invoiceId.toString());
+        meta.put("invoiceNumber", invoice.invoiceNumber());
+        meta.put("recipient", email);
+        meta.put("demo", demo);
+        audit(tenantId, actorId, "BILLING_INVOICE_EMAILED", invoiceId, meta);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("invoiceId", invoiceId);
+        result.put("invoiceNumber", invoice.invoiceNumber());
+        result.put("recipient", email);
+        result.put("status", "SENT");
+        result.put("demo", demo);
+        return result;
     }
 
     /**

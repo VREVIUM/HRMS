@@ -188,6 +188,7 @@ public final class PlatformRoles {
                 || path.equals("/api/v1/platform/billing/events/process")
                 || path.startsWith("/api/v1/platform/billing/events/")
                 || path.startsWith("/api/v1/platform/billing/alerts/")
+                || path.startsWith("/api/v1/platform/billing/invoices/")
                 || path.equals("/api/v1/platform/compliance/reviews")) {
             return true;
         }
