@@ -323,6 +323,14 @@ public class PlatformSubscriptionService {
         }
         for (Map.Entry<String, Long> entry : limits.entrySet()) {
             String featureCode = normalizeCode(entry.getKey());
+            // G-19: only employee and branch limits are sold. Usage or add-on
+            // features are not part of a plan and must not be priced or enabled.
+            if (!"MAX_EMPLOYEES".equals(featureCode) && !"MAX_BRANCHES".equals(featureCode)) {
+                throw new BusinessException(
+                        HttpStatus.BAD_REQUEST,
+                        "FEATURE_NOT_SOLD",
+                        "Only MAX_EMPLOYEES and MAX_BRANCHES limits are sold in a plan");
+            }
             SysFeature feature = featureRepository.findByFeatureCodeAndIsDeletedFalse(featureCode)
                     .orElseThrow(() -> new BusinessException(
                             HttpStatus.BAD_REQUEST,

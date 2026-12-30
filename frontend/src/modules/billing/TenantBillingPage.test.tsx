@@ -21,6 +21,11 @@ vi.mock('./api', async (importOriginal) => {
     fetchTenantInvoices: vi.fn(),
     fetchTenantCreditNotes: vi.fn(),
     downloadTenantInvoicePdf: vi.fn(),
+    fetchTenantPaymentAttempts: vi.fn(),
+    fetchTenantLedger: vi.fn(),
+    cancelTenantSubscription: vi.fn(),
+    emailTenantInvoice: vi.fn(),
+    exportTenantLedger: vi.fn(),
   }
 })
 
@@ -148,6 +153,26 @@ describe('TenantBillingPage', () => {
       updatedAt: '2026-12-01T00:00:00Z',
     })
     vi.mocked(billingApi.fetchTenantPayments).mockResolvedValue([])
+    vi.mocked(billingApi.fetchTenantPaymentAttempts).mockResolvedValue([])
+    vi.mocked(billingApi.fetchTenantLedger).mockResolvedValue({
+      bookMode: 'DEMO',
+      trialBalance: {
+        accounts: [
+          {
+            accountCode: '1000',
+            accountName: 'Cash',
+            accountType: 'ASSET',
+            debitPaise: 100000,
+            creditPaise: 0,
+          },
+        ],
+        totalDebitPaise: 100000,
+        totalCreditPaise: 100000,
+        balanced: true,
+        differencePaise: 0,
+      },
+      deferredRevenue: { deferredRevenuePaise: 0 },
+    })
     vi.mocked(billingApi.fetchTenantInvoices).mockResolvedValue([
       {
         invoiceId: 'inv-1',
