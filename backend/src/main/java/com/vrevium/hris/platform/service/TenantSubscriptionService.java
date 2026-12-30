@@ -206,6 +206,7 @@ public class TenantSubscriptionService {
             } else if (subscription.isCancelAtPeriodEnd()) {
                 effectiveStatus = TenantSubscription.STATUS_CANCELLED;
                 locked = true;
+                scheduledChangeDue = true;
             } else {
                 // Part A owner decision: after the paid period the subscription
                 // becomes PAST_DUE with 7 days' grace, then locks with the

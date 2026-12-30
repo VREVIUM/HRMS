@@ -29,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -179,6 +180,8 @@ public class PlatformSubscriptionService {
                 actorId);
         planRepository.saveAndFlush(plan);
         applyFeatureLimits(plan.getPlanId(), request.featureLimits(), actorId);
+        insertPriceVersion(plan.getPlanId(), plan.getMonthlyPrice(), plan.getAnnualPrice(),
+                LocalDate.now(ZoneId.of("Asia/Kolkata")), 0, actorId);
         auditService.record("PLATFORM_PLAN_CREATED", "SUBSCRIPTION_PLAN",
                 plan.getPlanId(), Map.of("planCode", plan.getCode()));
         return toPlan(plan, planFeatures(plan.getPlanId()));
@@ -188,6 +191,8 @@ public class PlatformSubscriptionService {
     public PlanResponse updatePlan(UUID planId, PlanRequest request, UUID actorId) {
         SysSubscriptionPlan plan = planRepository.findByPlanIdAndIsDeletedFalse(planId)
                 .orElseThrow(() -> notFound("Subscription plan"));
+        BigDecimal oldMonthly = plan.getMonthlyPrice();
+        BigDecimal oldAnnual = plan.getAnnualPrice();
         plan.update(
                 request.name().trim(),
                 request.description(),
@@ -204,7 +209,112 @@ public class PlatformSubscriptionService {
         }
         auditService.record("PLATFORM_PLAN_UPDATED", "SUBSCRIPTION_PLAN",
                 planId, Map.of("planCode", plan.getCode()));
+        if (oldMonthly.compareTo(plan.getMonthlyPrice()) != 0
+                || oldAnnual.compareTo(plan.getAnnualPrice()) != 0) {
+            recordPriceChange(plan, oldMonthly, oldAnnual, actorId);
+        }
         return toPlan(plan, planFeatures(planId));
+    }
+
+    private void insertPriceVersion(UUID planId, BigDecimal monthly, BigDecimal annual,
+                                    LocalDate effectiveFrom, int noticeDays, UUID actorId) {
+        jdbcTemplate.update("""
+                INSERT INTO vrmhr_sys.sys_plan_price_versions
+                    (plan_id, monthly_price, annual_price, effective_from, notice_days, created_by)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT (plan_id, effective_from) DO NOTHING
+                """, planId, monthly, annual, java.sql.Date.valueOf(effectiveFrom), noticeDays,
+                actorId);
+    }
+
+    private void recordPriceChange(SysSubscriptionPlan plan, BigDecimal oldMonthly,
+                                   BigDecimal oldAnnual, UUID actorId) {
+        int noticeDays = priceNoticeDays();
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Kolkata"));
+        LocalDate effective = today.plusDays(Math.max(0, noticeDays));
+        Integer sameDate = jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM vrmhr_sys.sys_plan_price_versions
+                WHERE plan_id = ? AND effective_from = ?
+                """, Integer.class, plan.getPlanId(), java.sql.Date.valueOf(effective));
+        if (sameDate != null && sameDate > 0) {
+            java.sql.Date max = jdbcTemplate.queryForObject("""
+                    SELECT max(effective_from) FROM vrmhr_sys.sys_plan_price_versions
+                    WHERE plan_id = ?
+                    """, java.sql.Date.class, plan.getPlanId());
+            if (max != null) {
+                effective = max.toLocalDate().plusDays(1);
+            }
+        }
+        insertPriceVersion(plan.getPlanId(), plan.getMonthlyPrice(), plan.getAnnualPrice(),
+                effective, Math.max(0, noticeDays), actorId);
+        Map<String, Object> meta = new LinkedHashMap<>();
+        meta.put("planCode", plan.getCode());
+        meta.put("oldMonthlyPrice", oldMonthly.toString());
+        meta.put("newMonthlyPrice", plan.getMonthlyPrice().toString());
+        meta.put("oldAnnualPrice", oldAnnual.toString());
+        meta.put("newAnnualPrice", plan.getAnnualPrice().toString());
+        meta.put("effectiveFrom", effective.toString());
+        meta.put("noticeDays", Math.max(0, noticeDays));
+        auditService.recordPlatformEvent(actorId, "BILLING_PRICE_CHANGED", "SUBSCRIPTION_PLAN",
+                plan.getPlanId(), meta);
+        final LocalDate effectiveDate = effective;
+        // Existing tenants on this plan get an in-app notice before the new price applies.
+        List<?> rawTenants = platformAdminCallback.execute(() -> entityManager
+                .createNativeQuery("""
+                        SELECT DISTINCT tenant_id FROM vrmhr_tenant.tenant_subscriptions
+                        WHERE plan_id = ?1 AND is_deleted = FALSE AND test_mode = FALSE
+                          AND subscription_status IN ('ACTIVE', 'PAST_DUE')
+                        """)
+                .setParameter(1, plan.getPlanId())
+                .getResultList());
+        for (Object raw : rawTenants) {
+            UUID tenantId = (UUID) raw;
+            transactionCallback.executeInTenant(tenantId, () -> {
+                String body = "The price of " + plan.getName() + " changes on " + effectiveDate
+                        + " from INR " + oldMonthly + " to INR " + plan.getMonthlyPrice()
+                        + " per month. Your current period keeps the agreed price.";
+                for (UUID adminId : jdbcTemplate.queryForList("""
+                        SELECT DISTINCT u.tenant_user_id
+                        FROM vrmhr_tenant.tenant_users u
+                        JOIN vrmhr_iam.iam_user_role_assignments a
+                          ON a.tenant_id = u.tenant_id AND a.tenant_user_id = u.tenant_user_id
+                         AND a.is_deleted = FALSE AND a.is_active = TRUE
+                        JOIN vrmhr_iam.iam_roles r
+                          ON r.role_id = a.role_id AND r.is_deleted = FALSE
+                        WHERE u.tenant_id = ?
+                          AND u.is_deleted = FALSE AND u.is_active = TRUE
+                          AND r.code IN ('TENANT_ADMIN', 'HR_ADMIN')
+                        """, UUID.class, tenantId)) {
+                    jdbcTemplate.update("""
+                            INSERT INTO vrmhr_notif.notif_notifications
+                                (notification_id, tenant_id, user_id, template_code, title, body,
+                                 entity_type, entity_id, action_url, is_read, created_at)
+                            VALUES (gen_random_uuid(), ?, ?, 'BILLING_PRICE_CHANGE_NOTICE',
+                                    'Plan price change notice', ?, 'SUBSCRIPTION_PLAN', ?,
+                                    '/dashboard/settings/subscription', FALSE, CURRENT_TIMESTAMP)
+                            ON CONFLICT DO NOTHING
+                            """, tenantId, adminId, body, plan.getPlanId());
+                }
+                auditService.recordPlatformTenantEvent(tenantId, actorId,
+                        "BILLING_PRICE_CHANGE_NOTICE", "SUBSCRIPTION_PLAN", plan.getPlanId(), meta);
+                return null;
+            });
+        }
+    }
+
+    private int priceNoticeDays() {
+        try {
+            List<String> values = jdbcTemplate.queryForList("""
+                    SELECT setting_value #>> '{}' FROM vrmhr_sys.sys_app_settings
+                    WHERE setting_key = 'billing.price_notice_days' AND is_deleted = FALSE
+                    """, String.class);
+            if (!values.isEmpty() && values.get(0) != null) {
+                return Integer.parseInt(values.get(0).trim());
+            }
+        } catch (RuntimeException ignored) {
+            // Fall back to the default notice period.
+        }
+        return 30;
     }
 
     private void applyFeatureLimits(UUID planId, Map<String, Long> limits, UUID actorId) {

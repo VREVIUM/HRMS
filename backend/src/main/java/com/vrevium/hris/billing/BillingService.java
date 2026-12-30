@@ -24,6 +24,7 @@ import com.vrevium.hris.billing.BillingDtos.WebhookResult;
 import com.vrevium.hris.billing.BillingSettingsService.BillingSettings;
 import com.vrevium.hris.billing.Pricing.TaxBreakup;
 import com.vrevium.hris.exception.BusinessException;
+import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.TenantSubscriptionResponse;
 import com.vrevium.hris.platform.entity.SysSubscriptionPlan;
 import com.vrevium.hris.platform.entity.TenantSubscription;
 import com.vrevium.hris.platform.repository.SysSubscriptionPlanRepository;
@@ -831,12 +832,8 @@ public class BillingService {
                         Map<String, Object> meta = new LinkedHashMap<>();
                         meta.put("orderId", orderId.toString());
                         meta.put("gatewayPaymentId", eventPaymentId);
-                        audit(tenantId, SYSTEM_ACTOR, "BILLING_PAYMENT_FAILED", orderId, meta);
-                        jdbc.update("""
-                                INSERT INTO vrmhr_billing.billing_payment_attempts
-                                    (tenant_id, order_id, gateway_payment_id, reason, attempt_status)
-                                VALUES (?, ?, ?, 'PAYMENT_FAILED_WEBHOOK', 'FAILED')
-                                """, tenantId, orderId, eventPaymentId);
+                        recordPaymentFailure(tenantId, orderId, eventPaymentId,
+                                "PAYMENT_FAILED_WEBHOOK");
                         eventService.enqueue("PAYMENT_FAILED",
                                 "PAYMENT_FAILED:" + stableEventId, tenantId, orderId, meta,
                                 str(order.get("book_mode")));
@@ -1018,10 +1015,7 @@ public class BillingService {
     }
 
     private void failPayment(UUID tenantId, UUID orderId, String reason) {
-        Map<String, Object> meta = new LinkedHashMap<>();
-        meta.put("orderId", orderId.toString());
-        meta.put("reason", reason);
-        audit(tenantId, SYSTEM_ACTOR, "BILLING_PAYMENT_FAILED", orderId, meta);
+        recordPaymentFailure(tenantId, orderId, null, reason);
     }
 
     private PaymentResultResponse completePayment(
@@ -2191,6 +2185,105 @@ public class BillingService {
     private Map<String, Object> queryOne(String sql, Object... args) {
         List<Map<String, Object>> rows = jdbc.queryForList(sql, args);
         return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    /** G-12: cancellation at period end, no automatic refund. */
+    public TenantSubscriptionResponse cancelSubscription(UUID tenantId, String reason, UUID actorId) {
+        if (reason == null || reason.isBlank()) {
+            throw bad("A cancellation reason is required");
+        }
+        String cleanReason = reason.trim();
+        return tenantTx.executeInTenant(tenantId, () -> {
+            List<TenantSubscription> live = subscriptionRepository
+                    .findLiveForUpdate(tenantId, LIVE_STATUSES);
+            if (live.isEmpty()) {
+                throw new BusinessException(HttpStatus.CONFLICT, "SUBSCRIPTION_NOT_FOUND",
+                        "No live subscription is available to cancel");
+            }
+            TenantSubscription subscription = live.get(0);
+            if (subscription.isCancelAtPeriodEnd()) {
+                return subscriptionService.getSubscription(tenantId);
+            }
+            LocalDate today = LocalDate.now(Pricing.IST);
+            Map<String, Object> meta = new LinkedHashMap<>();
+            meta.put("tenantId", tenantId.toString());
+            meta.put("reason", cleanReason);
+            meta.put("periodEnd", subscription.getCurrentPeriodEnd().toString());
+            if (!today.isBefore(subscription.getCurrentPeriodEnd())) {
+                subscription.cancel(cleanReason, Instant.now(), actorId);
+                subscriptionRepository.saveAndFlush(subscription);
+                audit(tenantId, actorId, "SUBSCRIPTION_CANCELLED", tenantId, meta);
+            } else {
+                subscription.requestCancellation(cleanReason, actorId);
+                subscriptionRepository.saveAndFlush(subscription);
+                audit(tenantId, actorId, "SUBSCRIPTION_CANCELLATION_SCHEDULED", tenantId, meta);
+                notifyAdmins(tenantId, "SUBSCRIPTION_CANCELLED", "Subscription cancellation scheduled",
+                        "Your subscription will end on " + subscription.getCurrentPeriodEnd()
+                                + ". No automatic refund applies.",
+                        "/dashboard/settings/subscription");
+            }
+            return subscriptionService.getSubscription(tenantId);
+        });
+    }
+
+    public List<Map<String, Object>> listPaymentAttempts(UUID tenantId) {
+        return tenantTx.executeInTenant(tenantId, () -> jdbc.query("""
+                SELECT attempt_id, order_id, gateway_payment_id, reason, attempt_status,
+                       created_at
+                FROM vrmhr_billing.billing_payment_attempts
+                WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 200
+                """, (rs, rowNum) -> {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("attemptId", rs.getObject("attempt_id", UUID.class));
+            row.put("orderId", rs.getObject("order_id", UUID.class));
+            row.put("gatewayPaymentId", rs.getString("gateway_payment_id"));
+            row.put("reason", rs.getString("reason"));
+            row.put("status", rs.getString("attempt_status"));
+            row.put("createdAt", rs.getTimestamp("created_at").toInstant());
+            return row;
+        }, tenantId));
+    }
+
+    public List<Map<String, Object>> listPaymentAttemptsForPlatform(UUID tenantId) {
+        return platformTx.execute(() -> {
+            List<Map<String, Object>> rows = jdbc.query("""
+                    SELECT a.attempt_id, a.tenant_id, a.order_id, a.gateway_payment_id, a.reason,
+                           a.attempt_status, a.created_at
+                    FROM vrmhr_billing.billing_payment_attempts a
+                    WHERE (? IS NULL OR a.tenant_id = ?)
+                    ORDER BY a.created_at DESC LIMIT 200
+                    """, (rs, rowNum) -> {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("attemptId", rs.getObject("attempt_id", UUID.class));
+                row.put("tenantId", rs.getObject("tenant_id", UUID.class));
+                row.put("orderId", rs.getObject("order_id", UUID.class));
+                row.put("gatewayPaymentId", rs.getString("gateway_payment_id"));
+                row.put("reason", rs.getString("reason"));
+                row.put("status", rs.getString("attempt_status"));
+                row.put("createdAt", rs.getTimestamp("created_at").toInstant());
+                return row;
+            }, tenantId, tenantId);
+            return rows;
+        });
+    }
+
+    private void recordPaymentFailure(UUID tenantId, UUID orderId, String gatewayPaymentId,
+                                      String reason) {
+        Map<String, Object> meta = new LinkedHashMap<>();
+        meta.put("orderId", orderId.toString());
+        meta.put("reason", reason);
+        if (gatewayPaymentId != null) {
+            meta.put("gatewayPaymentId", gatewayPaymentId);
+        }
+        audit(tenantId, SYSTEM_ACTOR, "BILLING_PAYMENT_FAILED", orderId, meta);
+        jdbc.update("""
+                INSERT INTO vrmhr_billing.billing_payment_attempts
+                    (tenant_id, order_id, gateway_payment_id, reason, attempt_status)
+                VALUES (?, ?, ?, ?, 'FAILED')
+                """, tenantId, orderId, gatewayPaymentId, reason);
+        notifyAdmins(tenantId, "BILLING_PAYMENT_FAILED", "Payment failed",
+                "Your payment attempt failed: " + reason + ". You can retry from Billing.",
+                "/dashboard/settings/subscription");
     }
 
     private void audit(UUID tenantId, UUID actorId, String action, UUID entityId,

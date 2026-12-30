@@ -1,5 +1,6 @@
 package com.vrevium.hris.billing;
 
+import com.vrevium.hris.billing.BillingDtos.CancelRequest;
 import com.vrevium.hris.billing.BillingDtos.CreditNoteResponse;
 import com.vrevium.hris.billing.BillingDtos.InvoiceResponse;
 import com.vrevium.hris.billing.BillingDtos.OfflinePaymentRequest;
@@ -10,6 +11,7 @@ import com.vrevium.hris.billing.BillingDtos.ReconcileRequest;
 import com.vrevium.hris.billing.BillingDtos.ReconcileResponse;
 import com.vrevium.hris.billing.BillingDtos.RefundRequest;
 import com.vrevium.hris.billing.BillingDtos.RefundResponse;
+import com.vrevium.hris.platform.dto.PlatformSubscriptionDtos.TenantSubscriptionResponse;
 import com.vrevium.hris.platform.service.PlatformSubscriptionService;
 import com.vrevium.hris.security.AuthenticatedUser;
 import com.vrevium.hris.security.PlatformRoles;
@@ -84,6 +86,20 @@ public class PlatformBillingController {
     @GetMapping("/overdue")
     public List<OverdueTenantResponse> overdue() {
         return billingService.listOverdueTenants();
+    }
+
+    @GetMapping("/payment-attempts")
+    public List<Map<String, Object>> paymentAttempts(
+            @RequestParam(required = false) UUID tenantId) {
+        return billingService.listPaymentAttemptsForPlatform(tenantId);
+    }
+
+    @PostMapping("/tenants/{tenantId}/cancel")
+    public TenantSubscriptionResponse cancelSubscription(
+            @org.springframework.web.bind.annotation.PathVariable UUID tenantId,
+            @Valid @RequestBody CancelRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return billingService.cancelSubscription(tenantId, request.reason(), principal.userId());
     }
 
     @PostMapping("/offline-payments")

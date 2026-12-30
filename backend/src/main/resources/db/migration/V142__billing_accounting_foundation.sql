@@ -816,6 +816,7 @@ ALTER TABLE vrmhr_audit.audit_events
             'BILLING_WEBHOOK_MODE_REJECTED',
             'BILLING_WEBHOOK_TOO_LARGE',
             'BILLING_PLAN_CYCLE_CHANGE_SCHEDULED',
+            'BILLING_PRICE_CHANGE_NOTICE',
             'BILLING_JOB_RUN',
             'COMPLIANCE_REVIEW_SIGNED'
         )
