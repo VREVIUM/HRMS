@@ -117,6 +117,8 @@ class PersonalDataClassificationTest {
             "vrmhr_org.org_designations",
             "vrmhr_org.org_divisions",
             "vrmhr_org.org_employee_categories",
+            "vrmhr_billing.billing_autopay_debits",
+            "vrmhr_billing.billing_mandates",
             "vrmhr_billing.billing_credit_notes",
             "vrmhr_billing.billing_invoices",
             "vrmhr_billing.billing_orders",

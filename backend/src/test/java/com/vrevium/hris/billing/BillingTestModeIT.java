@@ -249,6 +249,28 @@ class BillingTestModeIT extends Phase9ITSupport {
     }
 
     @Test
+    void reconcileRejectsCapturedPaymentWithWrongAmount() {
+        Session tenant = registerAndLogin("bill-reconcile-amount");
+        saveProfile(tenant.token(), tenant.slug());
+        JsonNode order = createOrder(tenant.token(), "STARTER", "MONTHLY");
+        String orderId = order.get("orderId").asString();
+        String gatewayOrderId = order.get("gatewayOrderId").asString();
+        long total = order.get("totalPaise").asLong();
+        String paymentId = "pay_test_wrong_amount";
+        PAYMENTS.put(paymentId, paymentMap(paymentId, gatewayOrderId, total - 100, "captured"));
+
+        ResponseEntity<JsonNode> reconcile = platformExchange(HttpMethod.POST,
+                "/api/v1/platform/billing/reconcile", Map.of("orderId", orderId), ownerToken);
+        assertThat(reconcile.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(reconcile.getBody().get("checked").asInt()).isEqualTo(1);
+        assertThat(reconcile.getBody().get("activated").asInt()).isZero();
+        assertThat(orderStatus(orderId)).isEqualTo("PENDING");
+        ResponseEntity<JsonNode> invoices = exchange(HttpMethod.GET,
+                "/api/v1/tenant/billing/invoices", null, tenant.token());
+        assertThat(invoices.getBody().size()).isZero();
+    }
+
+    @Test
     void scheduledReconcileJobActivatesCapturedTestOrderWithoutWebhook() {
         Session tenant = registerAndLogin("bill-job-reconcile");
         saveProfile(tenant.token(), tenant.slug());
@@ -421,6 +443,10 @@ class BillingTestModeIT extends Phase9ITSupport {
                 String path = exchange.getRequestURI().getPath();
                 if ("POST".equals(exchange.getRequestMethod()) && path.endsWith("/refund")) {
                     respond(exchange, 200, "{\"id\":\"rfnd_stub\"}");
+                    return;
+                }
+                if ("GET".equals(exchange.getRequestMethod()) && path.endsWith("/refunds")) {
+                    respond(exchange, 200, "{\"items\":[]}");
                     return;
                 }
                 String paymentId = path.substring("/v1/payments/".length());

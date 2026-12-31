@@ -9,11 +9,14 @@ import { apiErrorMessage } from '../../auth/apiErrorMessage'
 import { useAuth } from '../../auth/AuthContext'
 import { fetchSubscriptionStatus, fetchTenantPlans } from '../platform/api'
 import {
+  cancelAutopay,
   cancelTenantSubscription,
   createBillingOrder,
+  enableAutopay,
   downloadTenantInvoicePdf,
   emailTenantInvoice,
   exportTenantLedger,
+  fetchAutopayStatus,
   fetchBillingConfig,
   fetchBillingProfile,
   fetchBillingQuote,
@@ -223,6 +226,12 @@ export function TenantBillingPage() {
     enabled: canManage,
     retry: false,
   })
+  const autopayQuery = useQuery({
+    queryKey: ['tenant-billing-autopay'],
+    queryFn: fetchAutopayStatus,
+    enabled: canManage,
+    retry: false,
+  })
 
   const [planCode, setPlanCode] = useState('')
   const [billingCycle, setBillingCycle] = useState<'MONTHLY' | 'ANNUAL'>('MONTHLY')
@@ -230,6 +239,9 @@ export function TenantBillingPage() {
   const [lastResult, setLastResult] = useState<PaymentResult | null>(null)
   const [cancelReason, setCancelReason] = useState('')
   const [cancelPrompt, setCancelPrompt] = useState(false)
+  const [autopayMethod, setAutopayMethod] = useState<'CARD' | 'UPI'>('UPI')
+  const [autopayConsent, setAutopayConsent] = useState(false)
+  const [autopayCancelReason, setAutopayCancelReason] = useState('')
 
   const invalidateBilling = async () => {
     await Promise.all([
@@ -240,6 +252,7 @@ export function TenantBillingPage() {
       queryClient.invalidateQueries({ queryKey: ['tenant-billing-credit-notes'] }),
       queryClient.invalidateQueries({ queryKey: ['tenant-billing-payment-attempts'] }),
       queryClient.invalidateQueries({ queryKey: ['tenant-billing-ledger'] }),
+      queryClient.invalidateQueries({ queryKey: ['tenant-billing-autopay'] }),
     ])
   }
 
@@ -381,6 +394,72 @@ export function TenantBillingPage() {
       }),
   })
 
+  const autopayEnableMutation = useMutation({
+    mutationFn: async () => {
+      if (!autopayConsent) {
+        throw new Error('Consent is required to enable auto-pay')
+      }
+      const result = await enableAutopay(autopayMethod, autopayConsent)
+      const loaded = await loadRazorpayScript()
+      if (
+        !loaded || !window.Razorpay || !result.razorpayKeyId
+        || !result.gatewayOrderId || !result.gatewayCustomerId
+      ) {
+        throw new Error('Razorpay Checkout could not be loaded. Try again.')
+      }
+      const checkout = new window.Razorpay({
+        key: result.razorpayKeyId,
+        order_id: result.gatewayOrderId,
+        customer_id: result.gatewayCustomerId,
+        recurring: result.method === 'UPI' ? '1' : true,
+        name: 'Vrevium HRIS',
+        description: `Auto-pay mandate (${result.method}, monthly up to ₹${(
+          result.maxAmountPaise / 100
+        ).toLocaleString('en-IN')})`,
+        handler: async () => {
+          await queryClient.invalidateQueries({ queryKey: ['tenant-billing-autopay'] })
+          push({
+            tone: 'success',
+            title: 'Auto-pay mandate submitted. Status updates when Razorpay confirms it.',
+          })
+        },
+        modal: {
+          ondismiss: () => {
+            push({ tone: 'info', title: 'Auto-pay authorisation closed before completion.' })
+          },
+        },
+      })
+      checkout.open()
+    },
+    onSuccess: () => {
+      setAutopayConsent(false)
+    },
+    onError: (error) =>
+      push({
+        tone: 'error',
+        title: 'Unable to enable auto-pay',
+        description: apiErrorMessage(error, 'Check consent and try again.'),
+      }),
+  })
+
+  const autopayCancelMutation = useMutation({
+    mutationFn: () => cancelAutopay(autopayCancelReason),
+    onSuccess: async () => {
+      push({
+        tone: 'success',
+        title: 'Auto-pay cancelled. Future automatic debits stop; your subscription continues.',
+      })
+      setAutopayCancelReason('')
+      await queryClient.invalidateQueries({ queryKey: ['tenant-billing-autopay'] })
+    },
+    onError: (error) =>
+      push({
+        tone: 'error',
+        title: 'Unable to cancel auto-pay',
+        description: apiErrorMessage(error, 'Try again.'),
+      }),
+  })
+
   const cancelMutation = useMutation({
     mutationFn: () => cancelTenantSubscription(cancelReason),
     onSuccess: async () => {
@@ -435,6 +514,9 @@ export function TenantBillingPage() {
   const attempts = Array.isArray(attemptsQuery.data) ? attemptsQuery.data : []
   const ledger = ledgerQuery.data
   const ledgerAccounts = ledger?.trialBalance?.accounts ?? ledger?.trialBalance?.rows ?? []
+  const autopay = autopayQuery.data
+  const autopayMandate = autopay?.mandate ?? null
+  const autopayDebits = Array.isArray(autopay?.debits) ? autopay.debits : []
 
   const startQuote = (code: string, cycle: 'MONTHLY' | 'ANNUAL') => {
     setPlanCode(code)
@@ -578,6 +660,158 @@ export function TenantBillingPage() {
           </p>
         </Card>
       )}
+
+      <Card className="space-y-3" data-testid="tenant-autopay-card">
+        <div>
+          <h2 className="text-base font-semibold text-text-primary">Auto-pay (monthly)</h2>
+          <p className="text-sm text-text-secondary">
+            Optional automatic renewal for monthly plans by card or UPI Autopay. VREVIUM stays
+            the source of truth for amounts, invoices and the ledger. Charges above ₹15,000
+            including tax are never auto-debited and use the manual payment flow instead.
+          </p>
+        </div>
+        {autopayQuery.isError && (
+          <p role="alert" className="text-sm text-red-700">
+            Unable to load the auto-pay status.
+          </p>
+        )}
+        {autopay && (
+          <>
+            <p className="text-sm text-text-secondary">{autopay.message}</p>
+            {autopayMandate && (
+              <div className="space-y-2 rounded-lg border border-border-subtle p-3 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-medium text-text-primary">
+                    {autopayMandate.method} · {autopayMandate.planName}
+                  </span>
+                  <Badge
+                    tone={
+                      autopayMandate.status === 'CONFIRMED'
+                        ? 'success'
+                        : autopayMandate.status === 'PENDING'
+                          ? 'warning'
+                          : autopayMandate.status === 'PAUSED'
+                            ? 'warning'
+                            : 'error'
+                    }
+                  >
+                    {autopayMandate.status}
+                  </Badge>
+                </div>
+                <dl className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <div>
+                    <dt className="text-xs text-text-secondary">Maximum debit amount</dt>
+                    <dd className="text-text-primary">
+                      {formatPaise(autopayMandate.maxAmountPaise)} per charge
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-text-secondary">Frequency</dt>
+                    <dd className="text-text-primary">
+                      {autopayMandate.frequency === 'MONTHLY' ? 'Monthly' : autopayMandate.frequency}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-text-secondary">Consent recorded</dt>
+                    <dd className="text-text-primary">{formatBillingDate(autopayMandate.consentedAt)}</dd>
+                  </div>
+                </dl>
+                {autopay.nextDebit && (
+                  <p className="rounded-lg bg-blue-50 p-3 text-xs text-blue-900">
+                    Next debit: {formatPaise(autopay.nextDebit.amountPaise)} · {autopay.nextDebit.status}
+                    {autopay.nextDebit.chargeNotBefore
+                      ? ` · not before ${formatBillingDate(autopay.nextDebit.chargeNotBefore)}`
+                      : ''}
+                    {' '}(at least 24 hours after the pre-debit notice).
+                  </p>
+                )}
+                <p className="text-xs text-text-secondary">{autopay.cancelInstructions}</p>
+                <div className="flex flex-wrap items-end gap-2 border-t border-border-subtle pt-2">
+                  <label className="flex-1 text-xs font-medium text-text-secondary">
+                    Cancellation reason (optional)
+                    <input
+                      aria-label="Auto-pay cancellation reason"
+                      value={autopayCancelReason}
+                      onChange={(event) => setAutopayCancelReason(event.target.value)}
+                      maxLength={300}
+                      className="mt-1 block w-full rounded-lg border border-border-default px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    loading={autopayCancelMutation.isPending}
+                    onClick={() => autopayCancelMutation.mutate()}
+                  >
+                    Cancel auto-pay
+                  </Button>
+                </div>
+                <p className="text-xs text-text-secondary">
+                  Cancelling auto-pay stops future automatic debits immediately. It does not
+                  cancel your subscription.
+                </p>
+              </div>
+            )}
+            {!autopayMandate && autopayDebits.length > 0 && (
+              <ul className="space-y-1 text-xs text-text-secondary">
+                {autopayDebits.slice(0, 3).map((debit) => (
+                  <li key={debit.debitId}>
+                    {formatBillingDate(debit.periodStart)} · {formatPaise(debit.amountPaise)} ·{' '}
+                    {debit.status}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {autopay.enabled && !autopayMandate && (
+              <div className="space-y-2 rounded-lg border border-border-subtle p-3 text-sm">
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant={autopayMethod === 'UPI' ? 'primary' : 'secondary'}
+                    onClick={() => setAutopayMethod('UPI')}
+                  >
+                    UPI Autopay
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={autopayMethod === 'CARD' ? 'primary' : 'secondary'}
+                    onClick={() => setAutopayMethod('CARD')}
+                  >
+                    Card
+                  </Button>
+                </div>
+                <label className="flex items-start gap-2 text-xs text-text-secondary">
+                  <input
+                    type="checkbox"
+                    aria-label="Auto-pay consent"
+                    checked={autopayConsent}
+                    onChange={(event) => setAutopayConsent(event.target.checked)}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    {autopay.consentText ||
+                      `I agree to monthly automatic debits up to the maximum amount shown before authorisation. Cancelling auto-pay stops future debits and does not cancel the subscription.`}
+                  </span>
+                </label>
+                <Button
+                  size="sm"
+                  loading={autopayEnableMutation.isPending}
+                  disabled={!autopayConsent}
+                  onClick={() => autopayEnableMutation.mutate()}
+                >
+                  Enable auto-pay
+                </Button>
+                <p className="text-xs text-text-muted">
+                  Monthly plans only. The maximum debit amount and frequency (monthly) are shown
+                  on the Razorpay authorisation page before you approve the mandate. Card numbers
+                  and UPI PINs are entered only in Razorpay; VREVIUM stores only gateway customer
+                  and token IDs.
+                </p>
+              </div>
+            )}
+          </>
+        )}
+      </Card>
 
       <Card className="space-y-3">
         <div>

@@ -17,14 +17,14 @@ One place for what has been built, in which phase, and what comes next.
 
 Rules: behaviour changes update the README in the same PR. Do not create new per-phase report files; add an entry here. If code and docs disagree, record it in the audit and resolve it.
 
-**Current state (2026-12-29).** Branch `feat/frontend-compact-ui-density-80pct`; compact UI density baseline; latest migration
-**V143** (billing and accounting foundation, ledger, events, reconcile job; V141 added billing security, Razorpay test mode and legal review sign-off). The remediation prompt and ordered backlog are in
-`audit/GAP_AUDIT_AND_FIX_PLAN.md` §9. The latest job catalog has fourteen types
+**Current state (2026-12-30).** Branch `feat/billing-accounting-fixes`; latest migration
+**V145** (G-11 auto-pay mandates and debits with the `billing.autopay_enabled` flag default off; V144 adds billing audit actions and the gateway refund unique key; V142 adds the billing and accounting foundation, ledger, events and reconcile job; V141 added billing security, Razorpay test mode and legal review sign-off). The remediation prompt and ordered backlog are in
+`audit/GAP_AUDIT_AND_FIX_PLAN.md` §9. The latest job catalog has fifteen types
 (`AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL`, `AUDIT_RETENTION`, `DATA_RETENTION`,
 `BREACH_DEADLINE_REMINDER`, `LEAVE_CARRY_FORWARD`, `OVERTIME_CALCULATION`,
 `MISSING_PUNCH_DETECTION`, `NOTIFICATION_RETRY`, `DOCUMENT_EXPIRY_ALERTS`,
 `LEAVE_ESCALATION_SCAN`, `REPORT_SCHEDULE_RUN`, `OFFBOARDING_GRACE_EXPIRY`,
-`SUBSCRIPTION_TRIAL_REMINDER`). Role-to-permission counts
+`SUBSCRIPTION_TRIAL_REMINDER`, `BILLING_RECONCILE`). Role-to-permission counts
 changed after Phase 16 with later permission seeds; query
 `GET /api/v1/tenant/roles/{roleCode}/permissions` or the Flyway migrations for
 the current grants rather than relying on the Phase 16 totals below.

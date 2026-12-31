@@ -34,6 +34,7 @@ import com.vrevium.hris.tenant.PlatformAdminTransactionCallback;
 import com.vrevium.hris.tenant.TenantAwareTransactionCallback;
 import com.vrevium.hris.tenant.entity.Tenant;
 import com.vrevium.hris.tenant.repository.TenantRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -92,6 +93,7 @@ public class BillingService {
     private final BillingEventService eventService;
     private final EmailService emailService;
     private final EInvoiceProvider eInvoiceProvider;
+    private final BillingAutopayService autopayService;
 
     public BillingService(
             JdbcTemplate jdbc,
@@ -109,7 +111,8 @@ public class BillingService {
             BillingLedgerService ledgerService,
             BillingEventService eventService,
             EmailService emailService,
-            EInvoiceProvider eInvoiceProvider) {
+            EInvoiceProvider eInvoiceProvider,
+            BillingAutopayService autopayService) {
         this.jdbc = jdbc;
         this.objectMapper = objectMapper;
         this.settingsService = settingsService;
@@ -126,6 +129,7 @@ public class BillingService {
         this.eventService = eventService;
         this.emailService = emailService;
         this.eInvoiceProvider = eInvoiceProvider;
+        this.autopayService = autopayService;
     }
 
     /** E-invoicing extension point status (disabled in this release). */
@@ -278,6 +282,8 @@ public class BillingService {
                                 ? "BILLING_PLAN_CYCLE_CHANGE_SCHEDULED"
                                 : "BILLING_PLAN_DOWNGRADE_SCHEDULED",
                         tenantId, meta);
+                autopayService.revokeInCurrentTx(tenantId, "PLAN_CHANGED", actorId,
+                        "AUTOPAY_REVOKED_PLAN_CHANGE");
                 return new OrderResponse(null, tenantId, quote.planCode(), quote.planName(),
                         quote.billingCycle(), quote.orderKind(), quote.periodStart(), quote.periodEnd(),
                         quote.baseAmountPaise(), quote.prorationCreditPaise(), quote.taxablePaise(),
@@ -310,7 +316,7 @@ public class BillingService {
             UUID orderId = UUID.randomUUID();
             String gatewayOrderId = "order_" + orderId.toString().replace("-", "");
             Timestamp expiresAt = Timestamp.from(Instant.now().plus(7, ChronoUnit.DAYS));
-            jdbc.update("""
+            int inserted = jdbc.update("""
                     INSERT INTO vrmhr_billing.billing_orders
                         (order_id, tenant_id, plan_id, plan_code, plan_name, billing_cycle,
                          order_kind, period_start, period_end, base_amount_paise,
@@ -321,6 +327,9 @@ public class BillingService {
                          created_by, updated_by)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING',
                             ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (tenant_id, idempotency_key)
+                        WHERE idempotency_key IS NOT NULL AND is_deleted = FALSE
+                    DO NOTHING
                     """, orderId, tenantId, quote.planId(), quote.planCode(), quote.planName(),
                     quote.billingCycle(), quote.orderKind(), quote.periodStart(), quote.periodEnd(),
                     quote.baseAmountPaise(), quote.prorationCreditPaise(), quote.taxablePaise(),
@@ -329,6 +338,18 @@ public class BillingService {
                     gateway, "RAZORPAY".equals(gateway) ? null : gatewayOrderId, testMode,
                     bookMode, bookMode, idemKey, expiresAt, quote.listPricePaise(),
                     actorId, actorId);
+            if (inserted == 0 && idemKey != null) {
+                Map<String, Object> concurrent = queryOne("""
+                        SELECT * FROM vrmhr_billing.billing_orders
+                        WHERE tenant_id = ? AND idempotency_key = ? AND is_deleted = FALSE
+                        """, tenantId, idemKey);
+                if (concurrent != null) {
+                    audit(tenantId, actorId, "BILLING_ORDER_IDEMPOTENT_REPLAY",
+                            uuid(concurrent.get("order_id")),
+                            Map.of("orderId", uuid(concurrent.get("order_id")).toString()));
+                    return toOrderResponse(concurrent);
+                }
+            }
             if ("RAZORPAY".equals(gateway)) {
                 try {
                     gatewayOrderId = razorpay.createOrder(orderId, quote.totalPaise(), quote.planCode(), bookMode);
@@ -349,6 +370,10 @@ public class BillingService {
                             row_version = row_version + 1
                         WHERE order_id = ?
                         """, gatewayOrderId, orderId);
+            }
+            if ("UPGRADE".equals(quote.orderKind())) {
+                autopayService.revokeInCurrentTx(tenantId, "PLAN_CHANGED", actorId,
+                        "AUTOPAY_REVOKED_PLAN_CHANGE");
             }
             Map<String, Object> meta = new LinkedHashMap<>();
             meta.put("tenantId", tenantId.toString());
@@ -456,18 +481,20 @@ public class BillingService {
                 boolean upgrade = isUpgrade(currentPlan, target, today);
                 if (upgrade && cycle.equals(currentCycle)) {
                     orderKind = "UPGRADE";
-                    long remaining = Math.max(1,
-                            ChronoUnit.DAYS.between(today, live.getCurrentPeriodEnd()));
-                    long targetFull = Math.max(1, fullCycleDays(today, cycle));
                     long currentFull = Math.max(1, Pricing.periodDays(
                             live.getCurrentPeriodStart(), live.getCurrentPeriodEnd()));
+                    long remaining = Math.min(currentFull, Math.max(1,
+                            ChronoUnit.DAYS.between(today, live.getCurrentPeriodEnd())));
+                    // Both the charge and the credit use the same remaining window
+                    // and the actual length of the running period. Using today's
+                    // month length overcharges or undercharges at month end.
                     long targetPrice = priceFor(target, cycle, today);
                     long currentPrice = live.getSubscriptionPricePaise() != null
                             ? live.getSubscriptionPricePaise()
                             : priceFor(currentPlan, currentCycle, live.getCurrentPeriodStart());
                     periodStart = today;
                     periodEnd = live.getCurrentPeriodEnd();
-                    baseAmount = Pricing.prorate(targetPrice, remaining, targetFull);
+                    baseAmount = Pricing.prorate(targetPrice, remaining, currentFull);
                     credit = Pricing.prorate(currentPrice, remaining, currentFull);
                     // Paid upgrades must never total zero or less.
                     if (credit >= baseAmount) {
@@ -750,6 +777,41 @@ public class BillingService {
         final String stableEventId = eventId.length() > 120 ? eventId.substring(0, 120) : eventId;
         String eventType = root.hasNonNull("event") ? root.get("event").asString() : "unknown";
         String payloadHash = sha256Hex(rawBody);
+        // G-18: a webhook without notes must still match the order's book and
+        // the current billing mode. Check the order before recording the event.
+        Map<String, Object> orderBookRow = platformTx.execute(() -> queryOne("""
+                SELECT book_mode FROM vrmhr_billing.billing_orders
+                WHERE gateway_order_id = ? AND is_deleted = FALSE
+                """, textOrNull(root.path("payload").path("payment").path("entity").path("order_id"))
+                        == null
+                        ? textOrNull(root.path("payload").path("order").path("entity").path("id"))
+                        : textOrNull(root.path("payload").path("payment").path("entity").path("order_id"))));
+        if (orderBookRow != null) {
+            String orderBook = str(orderBookRow.get("book_mode"));
+            String currentMode = settingsService.load().mode();
+            if (orderBook == null || "UNCLASSIFIED".equals(orderBook)) {
+                orderBook = currentMode;
+            }
+            if (!currentMode.equalsIgnoreCase(orderBook)
+                    || (incomingBook != null && !incomingBook.equalsIgnoreCase(orderBook))) {
+                final String mismatch = incomingBook == null ? orderBook : incomingBook;
+                final String orderBookValue = orderBook;
+                platformTx.execute(() -> {
+                    auditService.recordPlatformSystemEvent("BILLING_WEBHOOK_MODE_REJECTED",
+                            "BILLING_WEBHOOK", null,
+                            Map.of("incomingMode", mismatch, "orderBookMode", orderBookValue,
+                                    "currentMode", currentMode));
+                    eventService.raiseAlert("WEBHOOK_MODE_MISMATCH", "ERROR", null,
+                            "Rejected webhook for book " + mismatch + " while order book is "
+                                    + orderBookValue + " and mode is " + currentMode,
+                            Map.of("incomingMode", mismatch, "orderBookMode", orderBookValue,
+                                    "currentMode", currentMode));
+                    return null;
+                });
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "WEBHOOK_MODE_REJECTED",
+                        "Webhook book mode does not match the order or current billing mode");
+            }
+        }
 
         return platformTx.execute(() -> {
             int inserted = jdbc.update("""
@@ -763,6 +825,9 @@ public class BillingService {
             }
             if (eventType.startsWith("refund.")) {
                 return processRefundWebhook(root, stableEventId, eventType);
+            }
+            if (eventType.startsWith("token.")) {
+                return autopayService.handleTokenWebhook(root, stableEventId, eventType);
             }
             boolean captureEvent = "payment.captured".equals(eventType)
                     || "order.paid".equals(eventType);
@@ -833,6 +898,8 @@ public class BillingService {
                         meta.put("orderId", orderId.toString());
                         meta.put("gatewayPaymentId", eventPaymentId);
                         recordPaymentFailure(tenantId, orderId, eventPaymentId,
+                                "PAYMENT_FAILED_WEBHOOK");
+                        autopayService.onOrderFailed(order, eventPaymentId,
                                 "PAYMENT_FAILED_WEBHOOK");
                         eventService.enqueue("PAYMENT_FAILED",
                                 "PAYMENT_FAILED:" + stableEventId, tenantId, orderId, meta,
@@ -906,6 +973,16 @@ public class BillingService {
                     SELECT * FROM vrmhr_billing.billing_payments
                     WHERE payment_id = ? AND is_deleted = FALSE FOR UPDATE
                     """, paymentId);
+            // Re-check after the payment lock: two different event ids for the
+            // same gateway refund can race past the first lookup.
+            Map<String, Object> existingAfterLock = queryOne("""
+                    SELECT credit_note_id FROM vrmhr_billing.billing_credit_notes
+                    WHERE tenant_id = ? AND gateway_refund_id = ?
+                    """, tenantId, refundId);
+            if (existingAfterLock != null) {
+                markEvent(stableEventId, "PROCESSED", null);
+                return new WebhookResult("PROCESSED", eventType, null);
+            }
             long refundable = longValue(payment.get("amount_paise"))
                     - longValue(payment.get("refunded_paise"));
             if (amount > refundable) {
@@ -919,6 +996,12 @@ public class BillingService {
                 markEvent(stableEventId, "IGNORED", "Invoice not found");
                 return new WebhookResult("IGNORED", eventType, null);
             }
+            long refundedAfter = longValue(payment.get("refunded_paise")) + amount;
+            TaxReversal reversal = reversalFor(invoice, refundedAfter);
+            long taxableReversal = reversal.taxable();
+            long cgst = reversal.cgst();
+            long sgst = reversal.sgst();
+            long igst = reversal.igst();
             BillingSettings settings = settingsService.load();
             LocalDate today = LocalDate.now(Pricing.IST);
             String fy = Pricing.financialYear(today);
@@ -932,38 +1015,6 @@ public class BillingService {
             long serial = nextSerial(docType, fy, prefix);
             String creditNumber = Pricing.serial(prefix, today, serial);
             String documentTitle = demo ? "DEMO - NOT A TAX INVOICE" : "Credit Note";
-            long invoiceTotal = Math.max(1, longValue(invoice.get("total_paise")));
-            long taxableReversal = BigDecimal.valueOf(longValue(invoice.get("taxable_paise")))
-                    .multiply(BigDecimal.valueOf(amount))
-                    .divide(BigDecimal.valueOf(invoiceTotal), 0, RoundingMode.HALF_UP)
-                    .longValueExact();
-            long taxReversal = amount - taxableReversal;
-            long invoiceTax = longValue(invoice.get("cgst_paise"))
-                    + longValue(invoice.get("sgst_paise")) + longValue(invoice.get("igst_paise"));
-            long cgst = 0;
-            long sgst = 0;
-            long igst = 0;
-            if (invoiceTax > 0) {
-                cgst = BigDecimal.valueOf(longValue(invoice.get("cgst_paise")))
-                        .multiply(BigDecimal.valueOf(taxReversal))
-                        .divide(BigDecimal.valueOf(invoiceTax), 0, RoundingMode.HALF_UP)
-                        .longValueExact();
-                igst = BigDecimal.valueOf(longValue(invoice.get("igst_paise")))
-                        .multiply(BigDecimal.valueOf(taxReversal))
-                        .divide(BigDecimal.valueOf(invoiceTax), 0, RoundingMode.HALF_UP)
-                        .longValueExact();
-                if (cgst + igst > taxReversal) {
-                    long excess = cgst + igst - taxReversal;
-                    if (igst >= excess) {
-                        igst -= excess;
-                    } else {
-                        cgst -= excess - igst;
-                        igst = 0;
-                    }
-                }
-                sgst = taxReversal - cgst - igst;
-            }
-            long refundedAfter = longValue(payment.get("refunded_paise")) + amount;
             String newStatus = refundedAfter >= longValue(payment.get("amount_paise"))
                     ? "REFUNDED" : "PARTIALLY_REFUNDED";
             jdbc.update("""
@@ -1090,6 +1141,7 @@ public class BillingService {
                 uuid(invoiceRow.get("invoice_id")), invoiceMeta);
         eventService.enqueue("PAYMENT_CAPTURED", "PAYMENT_CAPTURED:" + paymentId, tenantId,
                 paymentId, meta, orderBookMode);
+        autopayService.onOrderPaid(order, paymentRow);
         return new PaymentResultResponse(
                 mapPayment(paymentRow), mapInvoice(invoiceRow), true, "ACTIVE",
                 str(order.get("plan_code")));
@@ -1255,6 +1307,7 @@ public class BillingService {
                 : "UPGRADE".equals(kind) ? "Pro-rata plan upgrade paid"
                 : "COMP".equals(gateway) ? "Audited comp grant"
                 : "OFFLINE".equals(gateway) ? "Offline bank transfer"
+                : "AUTOPAY".equals(kind) ? "Auto-pay renewal paid"
                 : "RENEWAL".equals(kind) ? "Plan renewal paid" : "Paid plan activated";
         jdbc.update("""
                 INSERT INTO vrmhr_tenant.tenant_subscription_history
@@ -1491,6 +1544,15 @@ public class BillingService {
                     throw new BusinessException(HttpStatus.CONFLICT, "PAYMENT_ALREADY_REFUNDED",
                             "This payment is already fully refunded");
                 }
+                if (idemKey != null) {
+                    Map<String, Object> concurrent = queryOne("""
+                            SELECT * FROM vrmhr_billing.billing_credit_notes
+                            WHERE tenant_id = ? AND idempotency_key = ?
+                            """, tenantId, idemKey);
+                    if (concurrent != null) {
+                        return new RefundResponse(mapPayment(payment), mapCreditNote(concurrent), false);
+                    }
+                }
                 long amount = request.amountPaise();
                 long refundable = longValue(payment.get("amount_paise")) - longValue(payment.get("refunded_paise"));
                 if (amount <= 0 || amount > refundable) {
@@ -1518,14 +1580,38 @@ public class BillingService {
                                     + " months from the invoice date has passed. Confirm the legal "
                                     + "position with a CA before issuing a credit note.");
                 }
+                long refundedAfter = longValue(payment.get("refunded_paise")) + amount;
+                // Deterministic gateway idempotency key: a retry after a timeout
+                // (with the same or a new API key) maps to the same cumulative
+                // refund target, so Razorpay returns the original refund id.
+                String gatewayIdemKey = sha256Hex((request.paymentId()
+                        + (idemKey != null ? ":key:" + idemKey
+                                : ":cumulative:" + refundedAfter))
+                        .getBytes(StandardCharsets.UTF_8)).substring(0, 32);
                 String gatewayRefundId = null;
                 if ("RAZORPAY".equals(str(payment.get("gateway")))
                         && payment.get("gateway_payment_id") != null
                         && properties.razorpayConfigured()) {
                     gatewayRefundId = razorpay.refundPayment(
-                            str(payment.get("gateway_payment_id")), amount, idemKey);
+                            str(payment.get("gateway_payment_id")), amount, gatewayIdemKey);
                 }
-                long refundedAfter = longValue(payment.get("refunded_paise")) + amount;
+                if (gatewayRefundId != null) {
+                    // The gateway may have succeeded before a timeout, and a
+                    // webhook may have recorded that gateway refund meanwhile.
+                    // Return the existing credit note instead of failing or
+                    // inserting a duplicate.
+                    Map<String, Object> existingByGateway = queryOne("""
+                            SELECT * FROM vrmhr_billing.billing_credit_notes
+                            WHERE tenant_id = ? AND gateway_refund_id = ?
+                            """, tenantId, gatewayRefundId);
+                    if (existingByGateway != null) {
+                        Map<String, Object> refreshedPayment = queryOne(
+                                "SELECT * FROM vrmhr_billing.billing_payments WHERE payment_id = ?",
+                                request.paymentId());
+                        return new RefundResponse(mapPayment(refreshedPayment),
+                                mapCreditNote(existingByGateway), false);
+                    }
+                }
                 String newStatus = refundedAfter >= longValue(payment.get("amount_paise"))
                         ? "REFUNDED" : "PARTIALLY_REFUNDED";
                 jdbc.update("""
@@ -1545,37 +1631,11 @@ public class BillingService {
                 long serial = nextSerial(docType, fy, prefix);
                 String creditNoteNumber = Pricing.serial(prefix, today, serial);
                 String documentTitle = demo ? "DEMO - NOT A TAX INVOICE" : "Credit Note";
-                long invoiceTotal = Math.max(1, longValue(invoice.get("total_paise")));
-                long taxableReversal = BigDecimal.valueOf(longValue(invoice.get("taxable_paise")))
-                        .multiply(BigDecimal.valueOf(amount))
-                        .divide(BigDecimal.valueOf(invoiceTotal), 0, RoundingMode.HALF_UP)
-                        .longValueExact();
-                long taxReversal = amount - taxableReversal;
-                long invoiceTax = longValue(invoice.get("cgst_paise"))
-                        + longValue(invoice.get("sgst_paise")) + longValue(invoice.get("igst_paise"));
-                long cgst = 0;
-                long sgst = 0;
-                long igst = 0;
-                if (invoiceTax > 0) {
-                    cgst = BigDecimal.valueOf(longValue(invoice.get("cgst_paise")))
-                            .multiply(BigDecimal.valueOf(taxReversal))
-                            .divide(BigDecimal.valueOf(invoiceTax), 0, RoundingMode.HALF_UP)
-                            .longValueExact();
-                    igst = BigDecimal.valueOf(longValue(invoice.get("igst_paise")))
-                            .multiply(BigDecimal.valueOf(taxReversal))
-                            .divide(BigDecimal.valueOf(invoiceTax), 0, RoundingMode.HALF_UP)
-                            .longValueExact();
-                    if (cgst + igst > taxReversal) {
-                        long excess = cgst + igst - taxReversal;
-                        if (igst >= excess) {
-                            igst -= excess;
-                        } else {
-                            cgst -= excess - igst;
-                            igst = 0;
-                        }
-                    }
-                    sgst = taxReversal - cgst - igst;
-                }
+                TaxReversal reversal = reversalFor(invoice, refundedAfter);
+                long taxableReversal = reversal.taxable();
+                long cgst = reversal.cgst();
+                long sgst = reversal.sgst();
+                long igst = reversal.igst();
                 UUID creditNoteId = UUID.randomUUID();
                 jdbc.update("""
                         INSERT INTO vrmhr_billing.billing_credit_notes
@@ -2064,9 +2124,9 @@ public class BillingService {
             }
             for (Map<String, Object> payment : payments) {
                 String status = str(payment.get("status"));
-                if (!"captured".equals(status) && !"authorized".equals(status)) {
-                    continue;
-                }
+                                        if (!"captured".equalsIgnoreCase(status)) {
+                            continue;
+                        }
                 Object amountObj = payment.get("amount");
                 long amount = amountObj instanceof Number n ? n.longValue() : -1L;
                 if (amount != longValue(order.get("total_paise"))) {
@@ -2094,6 +2154,230 @@ public class BillingService {
         return activated;
     }
 
+    /**
+     * Scheduled recovery of refunds that happened at the gateway but whose
+     * webhook was missed. Idempotent by gateway refund id.
+     */
+    public int reconcileTenantRefunds(UUID tenantId) {
+        if (!properties.razorpayConfigured()) {
+            return 0;
+        }
+        List<Map<String, Object>> payments = jdbc.queryForList("""
+                SELECT payment_id, gateway_payment_id FROM vrmhr_billing.billing_payments
+                WHERE tenant_id = ? AND gateway = 'RAZORPAY'
+                  AND gateway_payment_id IS NOT NULL AND is_deleted = FALSE
+                  AND payment_status IN ('CAPTURED', 'PARTIALLY_REFUNDED')
+                ORDER BY paid_at DESC LIMIT 100
+                """, tenantId);
+        int synced = 0;
+        for (Map<String, Object> row : payments) {
+            UUID paymentId = uuid(row.get("payment_id"));
+            String gatewayPaymentId = str(row.get("gateway_payment_id"));
+            List<Map<String, Object>> refunds;
+            try {
+                refunds = razorpay.fetchPaymentRefunds(gatewayPaymentId);
+            } catch (RuntimeException ex) {
+                eventService.raiseAlert("RECONCILE_REFUND_FAILED", "WARNING", tenantId,
+                        "Could not fetch Razorpay refunds for payment " + gatewayPaymentId,
+                        Map.of("gatewayPaymentId", gatewayPaymentId));
+                continue;
+            }
+            for (Map<String, Object> refund : refunds) {
+                String refundId = str(refund.get("id"));
+                long amount = RazorpayClient.asPaise(refund.get("amount"));
+                String status = str(refund.get("status"));
+                if (refundId == null || refundId.isBlank() || amount <= 0) {
+                    continue;
+                }
+                if (status != null && !status.isBlank()
+                        && !"processed".equalsIgnoreCase(status)) {
+                    continue;
+                }
+                Map<String, Object> existing = queryOne("""
+                        SELECT credit_note_id FROM vrmhr_billing.billing_credit_notes
+                        WHERE tenant_id = ? AND gateway_refund_id = ?
+                        """, tenantId, refundId);
+                if (existing != null) {
+                    continue;
+                }
+                Map<String, Object> payment = queryOne("""
+                        SELECT * FROM vrmhr_billing.billing_payments
+                        WHERE payment_id = ? AND is_deleted = FALSE FOR UPDATE
+                        """, paymentId);
+                if (payment == null) {
+                    continue;
+                }
+                existing = queryOne("""
+                        SELECT credit_note_id FROM vrmhr_billing.billing_credit_notes
+                        WHERE tenant_id = ? AND gateway_refund_id = ?
+                        """, tenantId, refundId);
+                if (existing != null) {
+                    continue;
+                }
+                long refundable = longValue(payment.get("amount_paise"))
+                        - longValue(payment.get("refunded_paise"));
+                if (amount > refundable) {
+                    eventService.raiseAlert("RECONCILE_REFUND_MISMATCH", "WARNING", tenantId,
+                            "Gateway refund " + refundId + " exceeds the refundable balance",
+                            Map.of("gatewayRefundId", refundId, "paymentId", paymentId.toString()));
+                    continue;
+                }
+                Map<String, Object> invoice = queryOne("""
+                        SELECT * FROM vrmhr_billing.billing_invoices WHERE payment_id = ?
+                        """, paymentId);
+                if (invoice == null) {
+                    continue;
+                }
+                long refundedAfter = longValue(payment.get("refunded_paise")) + amount;
+                TaxReversal reversal = reversalFor(invoice, refundedAfter);
+                long taxableReversal = reversal.taxable();
+                long cgst = reversal.cgst();
+                long sgst = reversal.sgst();
+                long igst = reversal.igst();
+                BillingSettings settings = settingsService.load();
+                LocalDate today = LocalDate.now(Pricing.IST);
+                String fy = Pricing.financialYear(today);
+                String bookMode = str(invoice.get("book_mode"));
+                if (bookMode == null || "UNCLASSIFIED".equals(bookMode)) {
+                    bookMode = settings.mode();
+                }
+                boolean demo = settings.isDemo() || "DEMO".equals(bookMode);
+                String docType = demo ? "DEMO_CREDIT_NOTE" : "CREDIT_NOTE";
+                String prefix = settings.creditNotePrefix();
+                long serial = nextSerial(docType, fy, prefix);
+                String creditNumber = Pricing.serial(prefix, today, serial);
+                String documentTitle = demo ? "DEMO - NOT A TAX INVOICE" : "Credit Note";
+                String newStatus = refundedAfter >= longValue(payment.get("amount_paise"))
+                        ? "REFUNDED" : "PARTIALLY_REFUNDED";
+                jdbc.update("""
+                        UPDATE vrmhr_billing.billing_payments
+                        SET refunded_paise = ?, payment_status = ?,
+                            updated_at = CURRENT_TIMESTAMP, row_version = row_version + 1
+                        WHERE payment_id = ?
+                        """, refundedAfter, newStatus, paymentId);
+                UUID creditId = UUID.randomUUID();
+                jdbc.update("""
+                        INSERT INTO vrmhr_billing.billing_credit_notes
+                            (credit_note_id, tenant_id, invoice_id, payment_id, credit_note_number,
+                             financial_year, credit_note_date, document_title, reason, amount_paise,
+                             taxable_reversal_paise, cgst_paise, sgst_paise, igst_paise,
+                             total_paise, currency, test_mode, book_mode, gateway_refund_id,
+                             gateway_status, created_by)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """, creditId, tenantId, uuid(invoice.get("invoice_id")), paymentId,
+                        creditNumber, fy, today, documentTitle,
+                        "Gateway refund reconciled: " + refundId, amount, taxableReversal,
+                        cgst, sgst, igst, amount, str(invoice.get("currency")),
+                        Boolean.TRUE.equals(invoice.get("test_mode")), bookMode, refundId,
+                        "PROCESSED", SYSTEM_ACTOR);
+                Map<String, Object> creditRow = queryOne("""
+                        SELECT * FROM vrmhr_billing.billing_credit_notes WHERE credit_note_id = ?
+                        """, creditId);
+                ledgerService.postCreditNote(tenantId, bookMode, creditRow, SYSTEM_ACTOR);
+                Map<String, Object> meta = new LinkedHashMap<>();
+                meta.put("tenantId", tenantId.toString());
+                meta.put("paymentId", paymentId.toString());
+                meta.put("amountPaise", amount);
+                meta.put("gatewayRefundId", refundId);
+                meta.put("creditNoteNumber", creditNumber);
+                meta.put("reconciled", true);
+                audit(tenantId, SYSTEM_ACTOR, "BILLING_REFUND_SYNCED", paymentId, meta);
+                eventService.enqueue("REFUND_SYNCED", "REFUND_SYNCED:" + refundId, tenantId,
+                        creditId, meta, bookMode);
+                synced++;
+            }
+        }
+        return synced;
+    }
+
+    /**
+     * Scheduled import of Razorpay settlements (last 30 days, first 100).
+     * Idempotent by gateway settlement id through the ledger import.
+     */
+    public int reconcileGatewaySettlements() {
+        if (!properties.razorpayConfigured()) {
+            return 0;
+        }
+        long from = Instant.now().minus(30, ChronoUnit.DAYS).getEpochSecond();
+        long to = Instant.now().plus(1, ChronoUnit.DAYS).getEpochSecond();
+        List<Map<String, Object>> settlements;
+        try {
+            settlements = razorpay.fetchSettlements(from, to);
+        } catch (RuntimeException ex) {
+            eventService.raiseAlert("RECONCILE_SETTLEMENT_FAILED", "WARNING", null,
+                    "Could not fetch Razorpay settlements", Map.of());
+            return 0;
+        }
+        String bookMode = settingsService.load().mode();
+        int imported = 0;
+        for (Map<String, Object> settlement : settlements) {
+            String id = str(settlement.get("id"));
+            if (id == null || id.isBlank()) {
+                continue;
+            }
+            String status = str(settlement.get("status"));
+            if ("failed".equalsIgnoreCase(status)) {
+                continue;
+            }
+            long net = RazorpayClient.asPaise(settlement.get("amount"));
+            long fees = RazorpayClient.asPaise(settlement.get("fees"))
+                    + RazorpayClient.asPaise(settlement.get("tax"));
+            long gross = settlement.get("gross_amount") != null
+                    || settlement.get("grossPaise") != null
+                    ? RazorpayClient.asPaise(settlement.get("gross_amount") != null
+                            ? settlement.get("gross_amount") : settlement.get("grossPaise"))
+                    : net + fees;
+            LocalDate settlementDate = LocalDate.now(Pricing.IST);
+            Object createdAt = settlement.get("created_at");
+            long epoch = RazorpayClient.asPaise(createdAt);
+            if (epoch > 0) {
+                settlementDate = Instant.ofEpochSecond(epoch)
+                        .atZone(Pricing.IST).toLocalDate();
+            }
+            List<Map<String, Object>> items = new ArrayList<>();
+            if (settlement.get("items") instanceof List<?> rawItems) {
+                for (Object raw : rawItems) {
+                    if (!(raw instanceof Map<?, ?> map)) {
+                        continue;
+                    }
+                    String gatewayPaymentId = str(map.get("gatewayPaymentId"));
+                    if (gatewayPaymentId == null) {
+                        gatewayPaymentId = str(map.get("payment_id"));
+                    }
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("gatewayPaymentId", gatewayPaymentId);
+                    item.put("amountPaise", map.get("amountPaise") != null
+                            ? RazorpayClient.asPaise(map.get("amountPaise"))
+                            : RazorpayClient.asPaise(map.get("amount")));
+                    item.put("feePaise", map.get("feePaise") != null
+                            ? RazorpayClient.asPaise(map.get("feePaise"))
+                            : RazorpayClient.asPaise(map.get("fees")));
+                    items.add(item);
+                }
+            }
+            Map<String, Object> request = new LinkedHashMap<>();
+            request.put("gateway", "RAZORPAY");
+            request.put("gatewaySettlementId", id);
+            request.put("settlementDate", settlementDate.toString());
+            request.put("grossPaise", gross);
+            request.put("feePaise", fees);
+            request.put("netPaise", net);
+            request.put("bookMode", bookMode);
+            request.put("items", items);
+            try {
+                Map<String, Object> result = ledgerService.importSettlement(request, null);
+                if (!Boolean.TRUE.equals(result.get("duplicate"))) {
+                    imported++;
+                }
+            } catch (RuntimeException ex) {
+                eventService.raiseAlert("RECONCILE_SETTLEMENT_FAILED", "WARNING", null,
+                        "Could not import Razorpay settlement " + id,
+                        Map.of("gatewaySettlementId", id));
+            }
+        }
+        return imported;
+    }
+
     public ReconcileResponse reconcile(ReconcileRequest request) {
         return platformTx.execute(() -> {
             if (!properties.razorpayConfigured()) {
@@ -2101,7 +2385,8 @@ public class BillingService {
                         "Razorpay keys are not configured; no gateway reconciliation was possible");
             }
             String sql = """
-                    SELECT order_id, tenant_id, gateway_order_id FROM vrmhr_billing.billing_orders
+                    SELECT order_id, tenant_id, gateway_order_id, total_paise
+                    FROM vrmhr_billing.billing_orders
                     WHERE order_status = 'PENDING' AND gateway = 'RAZORPAY'
                       AND gateway_order_id IS NOT NULL AND is_deleted = FALSE
                     """ + (request != null && request.orderId() != null ? " AND order_id = ?" : "")
@@ -2120,9 +2405,11 @@ public class BillingService {
                 try {
                     List<Map<String, Object>> payments = razorpay.fetchOrderPayments(gatewayOrderId);
                     Map<String, Object> captured = null;
+                    long expectedPaise = longValue(pending.get("total_paise"));
                     for (Map<String, Object> payment : payments) {
                         if ("captured".equalsIgnoreCase(str(payment.get("status")))
-                                && gatewayOrderId.equals(str(payment.get("order_id")))) {
+                                && gatewayOrderId.equals(str(payment.get("order_id")))
+                                && RazorpayClient.asPaise(payment.get("amount")) == expectedPaise) {
                             captured = payment;
                             break;
                         }
@@ -2222,6 +2509,8 @@ public class BillingService {
                                 + ". No automatic refund applies.",
                         "/dashboard/settings/subscription");
             }
+            autopayService.revokeInCurrentTx(tenantId, "SUBSCRIPTION_CANCELLED", actorId,
+                    "AUTOPAY_REVOKED_CANCELLATION");
             return subscriptionService.getSubscription(tenantId);
         });
     }
@@ -2250,7 +2539,7 @@ public class BillingService {
                     SELECT a.attempt_id, a.tenant_id, a.order_id, a.gateway_payment_id, a.reason,
                            a.attempt_status, a.created_at
                     FROM vrmhr_billing.billing_payment_attempts a
-                    WHERE (? IS NULL OR a.tenant_id = ?)
+                    WHERE (?::uuid IS NULL OR a.tenant_id = ?::uuid)
                     ORDER BY a.created_at DESC LIMIT 200
                     """, (rs, rowNum) -> {
                 Map<String, Object> row = new LinkedHashMap<>();
@@ -2265,6 +2554,65 @@ public class BillingService {
             }, tenantId, tenantId);
             return rows;
         });
+    }
+
+    private record TaxReversal(long taxable, long cgst, long sgst, long igst) {
+    }
+
+    /**
+     * Cumulative credit-note reversal: every partial refund computes the target
+     * reversal from the invoice totals and subtracts what was already credited,
+     * so a series of partial refunds reconciles to the paise.
+     */
+    private TaxReversal reversalFor(Map<String, Object> invoice, long refundedAfter) {
+        Map<String, Object> already = queryOne("""
+                SELECT COALESCE(SUM(taxable_reversal_paise), 0) AS taxable,
+                       COALESCE(SUM(cgst_paise), 0) AS cgst,
+                       COALESCE(SUM(sgst_paise), 0) AS sgst,
+                       COALESCE(SUM(igst_paise), 0) AS igst
+                FROM vrmhr_billing.billing_credit_notes WHERE invoice_id = ?
+                """, uuid(invoice.get("invoice_id")));
+        long alreadyTaxable = longValue(already.get("taxable"));
+        long alreadyCgst = longValue(already.get("cgst"));
+        long alreadySgst = longValue(already.get("sgst"));
+        long alreadyIgst = longValue(already.get("igst"));
+        long invoiceTotal = Math.max(1, longValue(invoice.get("total_paise")));
+        long invoiceTaxable = longValue(invoice.get("taxable_paise"));
+        long invoiceTax = longValue(invoice.get("cgst_paise"))
+                + longValue(invoice.get("sgst_paise")) + longValue(invoice.get("igst_paise"));
+        long cumTaxable = BigDecimal.valueOf(invoiceTaxable)
+                .multiply(BigDecimal.valueOf(refundedAfter))
+                .divide(BigDecimal.valueOf(invoiceTotal), 0, RoundingMode.HALF_UP)
+                .longValueExact();
+        long cumulativeTax = refundedAfter - cumTaxable;
+        long cumCgst = 0;
+        long cumIgst = 0;
+        if (invoiceTax > 0) {
+            cumCgst = BigDecimal.valueOf(longValue(invoice.get("cgst_paise")))
+                    .multiply(BigDecimal.valueOf(cumulativeTax))
+                    .divide(BigDecimal.valueOf(invoiceTax), 0, RoundingMode.HALF_UP)
+                    .longValueExact();
+            cumIgst = BigDecimal.valueOf(longValue(invoice.get("igst_paise")))
+                    .multiply(BigDecimal.valueOf(cumulativeTax))
+                    .divide(BigDecimal.valueOf(invoiceTax), 0, RoundingMode.HALF_UP)
+                    .longValueExact();
+            if (cumCgst + cumIgst > cumulativeTax) {
+                long excess = cumCgst + cumIgst - cumulativeTax;
+                if (cumIgst >= excess) {
+                    cumIgst -= excess;
+                } else {
+                    cumCgst -= excess - cumIgst;
+                    cumIgst = 0;
+                }
+            }
+        }
+        long taxable = Math.max(0, cumTaxable - alreadyTaxable);
+        long alreadyTax = alreadyCgst + alreadySgst + alreadyIgst;
+        long deltaTax = Math.max(0, cumulativeTax - alreadyTax);
+        long cgst = Math.max(0, Math.min(deltaTax, cumCgst - alreadyCgst));
+        long igst = Math.max(0, Math.min(deltaTax - cgst, cumIgst - alreadyIgst));
+        long sgst = Math.max(0, deltaTax - cgst - igst);
+        return new TaxReversal(taxable, cgst, sgst, igst);
     }
 
     private void recordPaymentFailure(UUID tenantId, UUID orderId, String gatewayPaymentId,

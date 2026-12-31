@@ -3790,7 +3790,7 @@ shared export helper and audits `AUDIT_EXPORTED`. UI routes:
 - Migration V135: RLS policies for platform announcement deliveries, contact log, support requests and support request notes (platform flag for operators, tenant-scoped reads for tenants).
 - Migration V136: `PLATFORM_MFA_OPTIONAL` platform audit action recorded at startup when `APP_PLATFORM_MFA_REQUIRED=false`; no API shape change.
 - Migration V137: subscription trial enforcement adds `tenant_subscription_requests`, `trial_reminder_stage`, `trial_expiry_recorded`, subscription audit actions and the `SUBSCRIPTION_TRIAL_REMINDER` job.
-- Migration head V143: V142 adds DEMO/LIVE billing books, ledger, events, alerts, settlements, write-offs, period close and price versions; V143 adds the billing reconcile scheduled job. V139 adds tenant billing endpoints (`/api/v1/tenant/billing/**`, `/api/v1/platform/billing/**`, public `/api/v1/billing/webhooks/razorpay`); V140 adds Owner-only legal review sign-off endpoints (`/api/v1/platform/compliance/reviews/**`) and corrected breach clocks (board notification without delay, detailed report within 72 hours); V141 adds `test_mode` to billing orders, invoices, credit notes and subscriptions, TEST document serial sequences and TEST document titles. Earlier V138 breach incidents link one or more affected tenants through `priv_breach_incident_affected_tenants`; API fields change from `affectedTenantId` to `affectedTenantIds`.
+- Migration head V145: V145 adds G-11 auto-pay mandates and debits, the `billing.autopay_enabled` flag (default off), RLS and audit actions. V142 adds DEMO/LIVE billing books, ledger, events, alerts, settlements, write-offs, period close and price versions; V143 adds the billing reconcile scheduled job; V144 adds `BILLING_PRICE_CHANGE_NOTICE` and `COMPLIANCE_REVIEW_SIGNED` to the audit action allowlist, a unique `(tenant_id, gateway_refund_id)` key on credit notes and re-asserts the V143 job allowlist. V139 adds tenant billing endpoints (`/api/v1/tenant/billing/**`, `/api/v1/platform/billing/**`, public `/api/v1/billing/webhooks/razorpay`); V140 adds Owner-only legal review sign-off endpoints (`/api/v1/platform/compliance/reviews/**`) and corrected breach clocks (board notification without delay, detailed report within 72 hours); V141 adds `test_mode` to billing orders, invoices, credit notes and subscriptions, TEST document serial sequences and TEST document titles. Earlier V138 breach incidents link one or more affected tenants through `priv_breach_incident_affected_tenants`; API fields change from `affectedTenantId` to `affectedTenantIds`.
 - Migration V134: platform IP allowlist settings (`security.ip_allowlist_enabled` default false, `security.ip_allowlist` comma-separated IP/CIDR; empty list or lookup error fails safe to avoid lockout; blocked requests return `403 IP_NOT_ALLOWED`).
 - Migration V133: breach regulatory clocks (CERT-In 6 h, DPDP initial/72 h), escalation reminder level, audited evidence export and `BREACH_EVIDENCE_EXPORTED` audit action.
 - Migration V132: platform settings seeds, announcements/delivery/contact-log/support-request tables, breach affected-tenant column, and audit actions for settings, announcements, contact log, support requests and compliance clocks.
@@ -3857,7 +3857,7 @@ shared export helper and audits `AUDIT_EXPORTED`. UI routes:
 - The `SUBSCRIPTION_TRIAL_REMINDER` job sends 7/3/1-day reminders once per
   stage. Scheduled reports are skipped for locked tenants.
 
-## Billing and Legal Review Endpoints (V139–V143)
+## Billing and Legal Review Endpoints (V139–V145)
 
 All money is integer paise and every amount is calculated on the server.
 Billing is prepaid (monthly or annual); `RAZORPAY_KEY_ID`,
@@ -3867,8 +3867,11 @@ supplier settings are complete. Razorpay test-mode keys (`rzp_test_`) enable
 Razorpay Checkout without `billing.settings_confirmed` or CA/supplier details in
 non-prod environments; test-mode orders and documents are marked `testMode`
 and `TEST` (test serials, TEST titles), and stay out of real invoice serials,
-MRR and the GST register. Test mode and `rzp_live_` keys are refused at startup;
-`rzp_live_` keys are refused in every profile for now. Simulated payments are
+MRR and the GST register. Test keys are refused at startup in `prod`; live keys
+(`rzp_live_`) are refused outside `prod` or without the owner switch
+`app.billing.live-enabled=true`, and in `prod` they are accepted only after LIVE
+mode, confirmed real supplier settings with dummy values removed and the owner
+switch are set. Simulated payments are
 off by default and are allowed only when `BILLING_SIMULATION_ENABLED=true` with
 an explicit `BILLING_SIMULATED_SECRET` (no default secret); startup refuses
 simulation in `prod`. Without a gateway and without explicit simulation the
@@ -3902,9 +3905,13 @@ by offline bank transfer recorded by the platform.
   acknowledged (`200`) even when ignored or failed so the gateway does not
   retry forever. The handler processes `order.paid` and `payment.captured`
   (activate the subscription exactly once; duplicates and out-of-order events
-  are ignored) and `payment.failed` (failure audit only; a later capture still
-  works). All other events are recorded and ignored. Invalid signatures return
-  `400 INVALID_SIGNATURE` and audit `BILLING_WEBHOOK_REJECTED`.
+  are ignored), `payment.failed` (failure audit only; a later capture still
+  works) and `refund.*` (for example `refund.processed`, which syncs a dashboard
+  refund into one credit note per gateway refund id). All other events are
+  recorded and ignored. A webhook whose book mode does not match the order or
+  the current billing mode returns `400 WEBHOOK_MODE_REJECTED` and raises
+  `WEBHOOK_MODE_MISMATCH`. Invalid signatures return `400 INVALID_SIGNATURE`
+  and audit `BILLING_WEBHOOK_REJECTED`.
 
 ### Platform endpoints (`/api/v1/platform/billing`, `/api/v1/platform/compliance/reviews`)
 
@@ -3946,3 +3953,26 @@ excluded). MRR also excludes test-mode subscriptions.
   each request; scheduled downgrades are applied on the first request at or
   after the effective date. Paid-period reminders at 7/3/1 days use the
   existing `SUBSCRIPTION_TRIAL_REMINDER` job (`SUBSCRIPTION_PAYMENT_REMINDER_{n}`).
+
+### Auto-pay endpoints (V145)
+
+- `GET /api/v1/tenant/billing/autopay` returns the feature flag, active
+  mandate (status, method, max amount, frequency, consent actor/time), next
+  debit, recent debits, consent text and cancel instructions.
+- `POST /api/v1/tenant/billing/autopay/enable` (permission
+  `TENANT_SETTINGS_MANAGE`) requires explicit `consent=true`, monthly plan and
+  TEST keys. It creates a gateway customer and a Rs 1 authorisation order and
+  stores a `PENDING` mandate. Charges above Rs 15,000 including tax are
+  refused. LIVE keys are refused with `409 AUTOPAY_TEST_MODE_ONLY`.
+- `POST /api/v1/tenant/billing/autopay/cancel` cancels future debits under
+  the mandate immediately, requests gateway token cancel and keeps the
+  subscription unchanged.
+- `GET /api/v1/platform/billing/mandates` lists mandates for the platform.
+- `GET /api/v1/platform/billing/autopay-debits` lists auto-pay debits and
+  failed debits.
+- `POST /api/v1/platform/billing/autopay-debits/{debitId}/refund-late` records
+  an owner-reviewed full refund with a credit note for a late auto-pay success
+  after a manual payment.
+- Webhooks `token.confirmed`, `token.rejected`, `token.paused`,
+  `token.cancelled` and `token.expired` update the mandate state; duplicate
+  and out-of-order events are idempotent and cannot reopen a terminal state.

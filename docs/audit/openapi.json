@@ -1304,6 +1304,112 @@
         },
         "type" : "object"
       },
+      "AutopayCancelRequest" : {
+        "properties" : {
+          "reason" : {
+            "maxLength" : 300,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "AutopayEnableRequest" : {
+        "properties" : {
+          "consent" : {
+            "type" : "boolean"
+          },
+          "method" : {
+            "maxLength" : 10,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "consent", "method" ],
+        "type" : "object"
+      },
+      "AutopayEnableResponse" : {
+        "properties" : {
+          "cancelInstructions" : {
+            "type" : "string"
+          },
+          "consentText" : {
+            "type" : "string"
+          },
+          "frequency" : {
+            "type" : "string"
+          },
+          "gatewayCustomerId" : {
+            "type" : "string"
+          },
+          "gatewayOrderId" : {
+            "type" : "string"
+          },
+          "mandateId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "mandateStatus" : {
+            "type" : "string"
+          },
+          "maxAmountPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "method" : {
+            "type" : "string"
+          },
+          "razorpayKeyId" : {
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "AutopayStatusResponse" : {
+        "properties" : {
+          "cancelInstructions" : {
+            "type" : "string"
+          },
+          "consentText" : {
+            "type" : "string"
+          },
+          "debits" : {
+            "items" : {
+              "additionalProperties" : { },
+              "type" : "object"
+            },
+            "type" : "array"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "featureFlag" : {
+            "type" : "boolean"
+          },
+          "frequency" : {
+            "type" : "string"
+          },
+          "mandate" : {
+            "additionalProperties" : { },
+            "type" : "object"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "monthlyThresholdPaise" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "nextDebit" : {
+            "additionalProperties" : { },
+            "type" : "object"
+          },
+          "testModeOnly" : {
+            "type" : "boolean"
+          }
+        },
+        "type" : "object"
+      },
       "BankAccountRequest" : {
         "properties" : {
           "accountHolderName" : {
@@ -1398,6 +1504,9 @@
       },
       "BillingConfigResponse" : {
         "properties" : {
+          "autopayEnabled" : {
+            "type" : "boolean"
+          },
           "creditNotePrefix" : {
             "type" : "string"
           },
@@ -21897,6 +22006,72 @@
         "tags" : [ "platform-billing-controller" ]
       }
     },
+    "/api/v1/platform/billing/autopay-debits" : {
+      "get" : {
+        "operationId" : "autopayDebits",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "tenantId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "additionalProperties" : { },
+                    "type" : "object"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-billing-controller" ]
+      }
+    },
+    "/api/v1/platform/billing/autopay-debits/{debitId}/refund-late" : {
+      "post" : {
+        "operationId" : "refundLateAutopayDebit",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "debitId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : { },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-billing-controller" ]
+      }
+    },
     "/api/v1/platform/billing/credit-notes" : {
       "get" : {
         "operationId" : "creditNotes_1",
@@ -22352,6 +22527,37 @@
                 "schema" : {
                   "additionalProperties" : { },
                   "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "platform-billing-controller" ]
+      }
+    },
+    "/api/v1/platform/billing/mandates" : {
+      "get" : {
+        "operationId" : "mandates",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "tenantId",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "additionalProperties" : { },
+                    "type" : "object"
+                  },
+                  "type" : "array"
                 }
               }
             },
@@ -27176,6 +27382,81 @@
           }
         },
         "tags" : [ "tenant-support-controller" ]
+      }
+    },
+    "/api/v1/tenant/billing/autopay" : {
+      "get" : {
+        "operationId" : "autopay",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AutopayStatusResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tenant-billing-controller" ]
+      }
+    },
+    "/api/v1/tenant/billing/autopay/cancel" : {
+      "post" : {
+        "operationId" : "cancelAutopay",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AutopayCancelRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "additionalProperties" : { },
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "tenant-billing-controller" ]
+      }
+    },
+    "/api/v1/tenant/billing/autopay/enable" : {
+      "post" : {
+        "operationId" : "enableAutopay",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AutopayEnableRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AutopayEnableResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "tenant-billing-controller" ]
       }
     },
     "/api/v1/tenant/billing/cancel" : {

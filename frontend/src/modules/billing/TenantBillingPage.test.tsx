@@ -23,6 +23,9 @@ vi.mock('./api', async (importOriginal) => {
     downloadTenantInvoicePdf: vi.fn(),
     fetchTenantPaymentAttempts: vi.fn(),
     fetchTenantLedger: vi.fn(),
+    fetchAutopayStatus: vi.fn(),
+    enableAutopay: vi.fn(),
+    cancelAutopay: vi.fn(),
     cancelTenantSubscription: vi.fn(),
     emailTenantInvoice: vi.fn(),
     exportTenantLedger: vi.fn(),
@@ -214,6 +217,19 @@ describe('TenantBillingPage', () => {
       },
     ])
     vi.mocked(billingApi.fetchTenantCreditNotes).mockResolvedValue([])
+    vi.mocked(billingApi.fetchAutopayStatus).mockResolvedValue({
+      enabled: false,
+      featureFlag: false,
+      testModeOnly: true,
+      message: 'Auto-pay is turned off. Renew manually from this screen.',
+      mandate: null,
+      nextDebit: null,
+      debits: [],
+      consentText: 'I agree to monthly automatic debits up to the maximum amount shown.',
+      cancelInstructions: 'Cancel auto-pay from Billing.',
+      monthlyThresholdPaise: 1500000,
+      frequency: 'MONTHLY',
+    })
   })
 
   it('shows plan and renewal date for a locked tenant and lets it pay with a simulated signed payment', async () => {
@@ -466,6 +482,133 @@ describe('TenantBillingPage', () => {
     })
     expect(await screen.findByText(/TEST Invoice TEST262700000001 issued/))
       .toBeInTheDocument()
+  })
+
+  it('enables UPI auto-pay with explicit consent and opens Razorpay recurring authorisation', async () => {
+    vi.mocked(billingApi.fetchAutopayStatus).mockResolvedValue({
+      enabled: true,
+      featureFlag: true,
+      testModeOnly: true,
+      message: 'Auto-pay is available.',
+      mandate: null,
+      nextDebit: null,
+      debits: [],
+      consentText: 'I agree to monthly automatic debits up to Rs 15000.00 including tax. Cancel at any time.',
+      cancelInstructions: 'Cancel auto-pay from Billing; the subscription continues.',
+      monthlyThresholdPaise: 1500000,
+      frequency: 'MONTHLY',
+    })
+    vi.mocked(billingApi.enableAutopay).mockResolvedValue({
+      mandateId: 'mandate-1',
+      mandateStatus: 'PENDING',
+      method: 'UPI',
+      maxAmountPaise: 149900,
+      frequency: 'MONTHLY',
+      razorpayKeyId: 'rzp_test_stubkey',
+      gatewayCustomerId: 'cust_stub_1',
+      gatewayOrderId: 'order_auth_1',
+      consentText: 'I agree to monthly automatic debits.',
+      cancelInstructions: 'Cancel auto-pay from Billing.',
+    })
+    let options: Record<string, unknown> | undefined
+    const open = vi.fn()
+    class MockRazorpay {
+      constructor(input: Record<string, unknown>) {
+        options = input
+      }
+      open = open
+    }
+    vi.stubGlobal('Razorpay', MockRazorpay)
+    const actor = userEvent.setup()
+    renderPage()
+
+    expect(await screen.findByText('Auto-pay (monthly)')).toBeInTheDocument()
+    expect(
+      await screen.findByText(/I agree to monthly automatic debits up to Rs 15000.00/),
+    ).toBeInTheDocument()
+    const enableButton = screen.getByRole('button', { name: 'Enable auto-pay' })
+    expect(enableButton).toBeDisabled()
+    await actor.click(screen.getByLabelText('Auto-pay consent'))
+    expect(enableButton).toBeEnabled()
+    await actor.click(enableButton)
+
+    await waitFor(() => expect(open).toHaveBeenCalled())
+    expect(billingApi.enableAutopay).toHaveBeenCalledWith('UPI', true)
+    expect(options).toMatchObject({
+      key: 'rzp_test_stubkey',
+      order_id: 'order_auth_1',
+      customer_id: 'cust_stub_1',
+      recurring: '1',
+    })
+  })
+
+  it('shows an active mandate with max amount, frequency and cancels auto-pay', async () => {
+    vi.mocked(billingApi.fetchAutopayStatus).mockResolvedValue({
+      enabled: true,
+      featureFlag: true,
+      testModeOnly: true,
+      message: 'Auto-pay is available.',
+      mandate: {
+        mandateId: 'mandate-1',
+        method: 'CARD',
+        status: 'CONFIRMED',
+        maxAmountPaise: 149900,
+        frequency: 'MONTHLY',
+        planCode: 'STARTER',
+        planName: 'Starter',
+        billingCycle: 'MONTHLY',
+        consentGiven: true,
+        consentText: 'I agree to monthly automatic debits.',
+        consentedBy: 'user-1',
+        consentedAt: '2026-12-28T00:00:00Z',
+        gatewayCustomerId: 'cust_stub_1',
+        gatewayTokenId: 'token_stub_1',
+        expiresAt: null,
+        cancelledAt: null,
+        cancelReason: null,
+        testMode: true,
+        bookMode: 'DEMO',
+      },
+      nextDebit: {
+        debitId: 'debit-1',
+        tenantId: 'tenant-1',
+        mandateId: 'mandate-1',
+        orderId: null,
+        planCode: 'STARTER',
+        planName: 'Starter',
+        billingCycle: 'MONTHLY',
+        periodStart: '2027-01-28',
+        periodEnd: '2027-02-28',
+        amountPaise: 149900,
+        status: 'NOTICE_SENT',
+        noticeSentAt: '2027-01-27T00:00:00Z',
+        chargeNotBefore: '2027-01-28T00:00:00Z',
+        noticeCount: 1,
+        gatewayOrderId: null,
+        gatewayPaymentId: null,
+        attemptCount: 0,
+        lastError: null,
+        nextRetryAt: null,
+        testMode: true,
+        bookMode: 'DEMO',
+        createdAt: '2027-01-27T00:00:00Z',
+      },
+      debits: [],
+      consentText: 'I agree to monthly automatic debits.',
+      cancelInstructions: 'Cancel auto-pay from Billing; the subscription continues.',
+      monthlyThresholdPaise: 1500000,
+      frequency: 'MONTHLY',
+    })
+    vi.mocked(billingApi.cancelAutopay).mockResolvedValue({ status: 'CANCELLED' })
+    const actor = userEvent.setup()
+    renderPage()
+
+    expect(await screen.findByText('₹1,499.00 per charge')).toBeInTheDocument()
+    expect(screen.getAllByText('Monthly').length).toBeGreaterThan(0)
+    expect(screen.getByText('CONFIRMED')).toBeInTheDocument()
+    await actor.type(screen.getByLabelText('Auto-pay cancellation reason'), 'Too costly')
+    await actor.click(screen.getByRole('button', { name: 'Cancel auto-pay' }))
+    await waitFor(() => expect(billingApi.cancelAutopay).toHaveBeenCalledWith('Too costly'))
   })
 
   it('saves the billing profile with legal name, state, address and GSTIN', async () => {

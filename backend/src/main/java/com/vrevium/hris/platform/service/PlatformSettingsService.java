@@ -63,7 +63,8 @@ public class PlatformSettingsService {
             "billing.supplier_cin",
             "billing.credit_note_prefix",
             "billing.credit_note_window_months",
-            "billing.price_notice_days");
+            "billing.price_notice_days",
+            "billing.autopay_enabled");
     private static final Map<String, Object> DEFAULTS = defaultValues();
     private static final String LEGAL_NOTICE =
             "Compliance clocks are configuration defaults and are pending legal review. "
@@ -122,6 +123,7 @@ public class PlatformSettingsService {
         values.put("billing.credit_note_prefix", "CRN");
         values.put("billing.credit_note_window_months", 12);
         values.put("billing.price_notice_days", 30);
+        values.put("billing.autopay_enabled", false);
         return values;
     }
 
@@ -231,7 +233,8 @@ public class PlatformSettingsService {
                 yield v;
             }
             case "registration.open", "maintenance.mode", "security.ip_allowlist_enabled",
-                 "billing.live_enabled", "billing.settings_confirmed" -> bool(key, raw);
+                 "billing.live_enabled", "billing.settings_confirmed",
+                 "billing.autopay_enabled" -> bool(key, raw);
             case "security.ip_allowlist" -> ipAllowlist(raw);
             case "branding.support_email" -> {
                 String v = raw.toString().trim();

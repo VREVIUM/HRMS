@@ -87,8 +87,8 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
 ## 3. Database and migrations
 
 - [ ] A baseline backup exists if the target database is not empty.
-- [ ] Flyway applies all migrations V1–V143 in order on an empty PostgreSQL 17
-  database; `flyway_schema_history` shows **V143** as the latest successful
+- [ ] Flyway applies all migrations V1–V145 in order on an empty PostgreSQL 17
+  database; `flyway_schema_history` shows **V145** as the latest successful
   version. Verify with `SELECT version FROM flyway_schema_history WHERE success
   ORDER BY installed_rank DESC LIMIT 1;` (do not cast versions with `.1`
   suffixes to integer).
@@ -97,12 +97,13 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
 - [ ] V30 baseline checks still pass: `ck_sys_job_runs_job_name` includes
   `AUDIT_RETENTION`, `ck_audit_events_action` includes `AUDIT_RETENTION_PURGE`,
   and the append-only audit trigger is present.
-- [ ] Latest schema checks pass: `ck_sys_job_runs_job_name` includes all fourteen
+- [ ] Latest schema checks pass: `ck_sys_job_runs_job_name` includes all fifteen
   job types (`AUTO_ABSENT_MARKER`, `LEAVE_ACCRUAL`, `AUDIT_RETENTION`,
   `DATA_RETENTION`, `BREACH_DEADLINE_REMINDER`, `LEAVE_CARRY_FORWARD`,
   `OVERTIME_CALCULATION`, `MISSING_PUNCH_DETECTION`, `NOTIFICATION_RETRY`,
   `DOCUMENT_EXPIRY_ALERTS`, `LEAVE_ESCALATION_SCAN`, `REPORT_SCHEDULE_RUN`,
-  `OFFBOARDING_GRACE_EXPIRY`, `SUBSCRIPTION_TRIAL_REMINDER`); V103 retention-policy tables, V104 breach-register
+  `OFFBOARDING_GRACE_EXPIRY`, `SUBSCRIPTION_TRIAL_REMINDER`,
+  `BILLING_RECONCILE`); V103 retention-policy tables, V104 breach-register
   tables, V105 employee category/establishment-type master tables, V106
   holiday-scope columns, the V107 MFA audit-action constraint, the V108
   employee-import tables, the V109 workflow-notification templates, the V110
@@ -131,9 +132,14 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
   existing CHECK values kept), V142 billing and accounting foundation (DEMO/LIVE
   books, ledger journals and accounts, deferred revenue, TDS, settlements,
   write-offs, period close, event outbox, alerts, plan price versions, audit
-  action allowlist superset) and V143 billing reconcile job name
-  (`BILLING_RECONCILE` in the scheduled job allowlist) exist with
-  RLS/constraints.
+  action allowlist superset), V143 billing reconcile job name
+  (`BILLING_RECONCILE` in the scheduled job allowlist), V144 billing audit
+  actions and gateway refund key (`BILLING_PRICE_CHANGE_NOTICE`,
+  `COMPLIANCE_REVIEW_SIGNED`, unique `gateway_refund_id` per tenant on credit
+  notes, re-asserted job allowlist) and V145 auto-pay mandates and debits
+  (`billing_mandates`, `billing_autopay_debits`, feature flag
+  `billing.autopay_enabled` default off, audit actions and re-asserted job
+  allowlist) exist with RLS/constraints.
 - [ ] No applied migration was edited; reversal is forward-fix only
   (expand → backfill → switch → contract).
 
@@ -161,7 +167,7 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
   environment, with row-count, schema and functional checks recorded
   (`OPERATIONS.md` "Executed drill").
 - [ ] If enabling: all enablement preconditions in `OPERATIONS.md`
-  "Enabling the scheduler" are satisfied, all fourteen job types in the
+  "Enabling the scheduler" are satisfied, all fifteen job types in the
   "Scheduled jobs" table have been run manually for a pilot tenant, and
   monitoring alerts on `FAILED` runs and a `DOWN` health component.
 
@@ -202,8 +208,9 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
 - [ ] Razorpay configuration: `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` are
   test-mode keys (`rzp_test_`) in the environment only, `RAZORPAY_WEBHOOK_SECRET`
   is set, the webhook URL is registered and one real Razorpay test-mode payment
-  is completed end to end (otherwise record it as NOT VERIFIED). `rzp_live_`
-  keys are refused for now, and prod refuses test-mode keys and simulation.
+  is completed end to end (otherwise record it as NOT VERIFIED). Live keys
+  (`rzp_live_`) are refused outside `prod` or without the owner live switch;
+  this release keeps LIVE off. Prod refuses test-mode keys and simulation.
 - [ ] Tenant billing screen (`/dashboard/settings/billing`) shows plan,
   renewal date, billing profile, pay/renew/change plan, payment history and
   invoices; a locked tenant can still reach it and pay.
