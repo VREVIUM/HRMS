@@ -81,10 +81,17 @@ public class BillingSettingsService {
             gatewayMode = "NONE";
         }
         boolean taxEnabled = !gstin.isBlank();
+        boolean autopaySetting = Boolean.TRUE.equals(values.get("billing.autopay_enabled"));
+        // Auto-pay is TEST-key only in this release. Live keys, live mode or
+        // simulation never enable it.
+        boolean autopayEnabled = autopaySetting && properties.isAutopayEnabled()
+                && !liveReady && !MODE_LIVE.equals(mode) && properties.testModeConfigured()
+                && !properties.liveConfigured();
         return new BillingSettings(confirmed, liveReady, supplierComplete, gstRate, sac,
                 legalName, address, state, gstin, prefix.isBlank() ? "INV" : prefix,
                 taxEnabled, gatewayMode, testMode, mode, ownerLiveSwitch, creditPrefix.isBlank() ? "CRN" : creditPrefix,
-                cin, windowMonths, noticeDays, liveReady && properties.liveConfigured(), liveReady);
+                cin, windowMonths, noticeDays, liveReady && properties.liveConfigured(), liveReady,
+                autopayEnabled);
     }
 
     public BillingConfigResponse config() {
@@ -108,7 +115,8 @@ public class BillingSettingsService {
                 s.mode(),
                 s.supplierCin(),
                 s.creditNotePrefix(),
-                s.ownerLiveSwitch());
+                s.ownerLiveSwitch(),
+                s.autopayEnabled());
     }
 
     private static int intValue(Object value, int fallback) {
@@ -158,7 +166,8 @@ public class BillingSettingsService {
             int creditNoteWindowMonths,
             int priceNoticeDays,
             boolean liveKeysActive,
-            boolean liveReady) {
+            boolean liveReady,
+            boolean autopayEnabled) {
 
         public boolean supplierHasGstin() {
             return !supplierGstin.isBlank();

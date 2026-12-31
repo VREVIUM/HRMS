@@ -23,10 +23,12 @@ import {
   fetchEInvoiceStatus,
   fetchOverdueTenants,
   fetchPlatformAlerts,
+  fetchPlatformAutopayDebits,
   fetchPlatformBillingSummary,
   fetchPlatformEvents,
   fetchPlatformInvoices,
   fetchPlatformLedger,
+  fetchPlatformMandates,
   fetchPlatformPaymentAttempts,
   fetchPlatformPayments,
   formatBillingDate,
@@ -34,9 +36,12 @@ import {
   processPlatformEvents,
   reconcileBilling,
   recordOfflinePayment,
+  refundLateAutopayDebit,
   refundPlatformPayment,
   replayPlatformEvent,
   triggerDownload,
+  type AutopayDebit,
+  type AutopayMandate,
   type BillingAlert,
   type BillingEvent,
   type BillingInvoice,
@@ -237,6 +242,18 @@ function PlatformBillingConsole() {
     enabled: canReadBilling,
     retry: false,
   })
+  const mandatesQuery = useQuery({
+    queryKey: ['platform-billing-console-mandates'],
+    queryFn: () => fetchPlatformMandates(),
+    enabled: canReadBilling,
+    retry: false,
+  })
+  const autopayDebitsQuery = useQuery({
+    queryKey: ['platform-billing-console-autopay-debits'],
+    queryFn: () => fetchPlatformAutopayDebits(),
+    enabled: canReadBilling,
+    retry: false,
+  })
   const eInvoiceQuery = useQuery({
     queryKey: ['platform-billing-console-einvoice'],
     queryFn: fetchEInvoiceStatus,
@@ -255,6 +272,8 @@ function PlatformBillingConsole() {
       queryClient.invalidateQueries({ queryKey: ['platform-billing-console-events'] }),
       queryClient.invalidateQueries({ queryKey: ['platform-billing-console-alerts'] }),
       queryClient.invalidateQueries({ queryKey: ['platform-billing-console-attempts'] }),
+      queryClient.invalidateQueries({ queryKey: ['platform-billing-console-mandates'] }),
+      queryClient.invalidateQueries({ queryKey: ['platform-billing-console-autopay-debits'] }),
       queryClient.invalidateQueries({ queryKey: ['platform-subscription-requests', 'PENDING'] }),
     ])
   }
@@ -332,6 +351,23 @@ function PlatformBillingConsole() {
         tone: 'error',
         title: 'Unable to record the refund',
         description: apiErrorMessage(error, 'Check the payment, amount and reason.'),
+      }),
+  })
+
+  const refundLateMutation = useMutation({
+    mutationFn: (debitId: string) => refundLateAutopayDebit(debitId),
+    onSuccess: async (result) => {
+      push({
+        tone: 'success',
+        title: `Late auto-pay payment refunded with credit note ${result.creditNote.creditNoteNumber}.`,
+      })
+      await invalidate()
+    },
+    onError: (error) =>
+      push({
+        tone: 'error',
+        title: 'Unable to refund the late auto-pay payment',
+        description: apiErrorMessage(error, 'Only a reviewed late success can be refunded.'),
       }),
   })
 
@@ -494,6 +530,11 @@ function PlatformBillingConsole() {
   const events = Array.isArray(eventsQuery.data) ? eventsQuery.data : []
   const alerts = Array.isArray(alertsQuery.data) ? alertsQuery.data : []
   const attempts = Array.isArray(attemptsQuery.data) ? attemptsQuery.data : []
+  const mandates = Array.isArray(mandatesQuery.data) ? mandatesQuery.data : []
+  const autopayDebits = Array.isArray(autopayDebitsQuery.data) ? autopayDebitsQuery.data : []
+  const attentionDebits = autopayDebits.filter((debit) =>
+    ['FAILED', 'NEEDS_CONSENT', 'LATE_SUCCESS', 'CHARGING'].includes(debit.status),
+  )
 
   return (
     <Card className="space-y-4" padded={false}>
@@ -1063,6 +1104,119 @@ function PlatformBillingConsole() {
                 </li>
               ))}
             </ul>
+          )}
+        </div>
+
+        <div>
+          <h3 className="text-sm font-semibold text-text-primary">Auto-pay mandates</h3>
+          {mandatesQuery.isError && (
+            <p role="alert" className="mt-1 text-sm text-red-700">
+              Unable to load auto-pay mandates.
+            </p>
+          )}
+          {mandates.length === 0 ? (
+            <p className="mt-1 text-sm text-text-secondary">No auto-pay mandates.</p>
+          ) : (
+            <div className="mt-2 overflow-x-auto">
+              <table className="min-w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-border-default text-xs uppercase text-text-muted">
+                    <th className="py-2 pr-4">Tenant</th>
+                    <th className="py-2 pr-4">Method</th>
+                    <th className="py-2 pr-4">Status</th>
+                    <th className="py-2 pr-4">Plan</th>
+                    <th className="py-2 pr-4">Max debit</th>
+                    <th className="py-2 pr-4">Consent</th>
+                    <th className="py-2 pr-4">Gateway token</th>
+                    <th className="py-2 pr-4">Reason</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {mandates.map((mandate: AutopayMandate) => (
+                    <tr key={mandate.mandateId} className="border-b border-border-default/60">
+                      <td className="py-2 pr-4">
+                        {mandate.tenantName ?? mandate.tenantSlug ?? mandate.tenantId ?? '—'}
+                      </td>
+                      <td className="py-2 pr-4">{mandate.method}</td>
+                      <td className="py-2 pr-4">{mandate.status}</td>
+                      <td className="py-2 pr-4">{mandate.planCode}</td>
+                      <td className="py-2 pr-4 tabular-nums">
+                        {formatPaise(mandate.maxAmountPaise)} / {mandate.frequency.toLowerCase()}
+                      </td>
+                      <td className="py-2 pr-4">
+                        {formatBillingDate(mandate.consentedAt)}
+                      </td>
+                      <td className="py-2 pr-4 font-mono text-xs">
+                        {mandate.gatewayTokenId ?? '—'}
+                      </td>
+                      <td className="py-2 pr-4 text-xs">{mandate.cancelReason ?? '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <div>
+          <h3 className="text-sm font-semibold text-text-primary">Failed auto-pay debits</h3>
+          {autopayDebitsQuery.isError && (
+            <p role="alert" className="mt-1 text-sm text-red-700">
+              Unable to load auto-pay debits.
+            </p>
+          )}
+          {attentionDebits.length === 0 ? (
+            <p className="mt-1 text-sm text-text-secondary">No failed auto-pay debits.</p>
+          ) : (
+            <div className="mt-2 overflow-x-auto">
+              <table className="min-w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-border-default text-xs uppercase text-text-muted">
+                    <th className="py-2 pr-4">Tenant</th>
+                    <th className="py-2 pr-4">Plan</th>
+                    <th className="py-2 pr-4">Period</th>
+                    <th className="py-2 pr-4">Amount</th>
+                    <th className="py-2 pr-4">Status</th>
+                    <th className="py-2 pr-4">Attempts</th>
+                    <th className="py-2 pr-4">Last error</th>
+                    <th className="py-2 pr-4">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {attentionDebits.map((debit: AutopayDebit) => (
+                    <tr key={debit.debitId} className="border-b border-border-default/60">
+                      <td className="py-2 pr-4">
+                        {debit.tenantName ?? debit.tenantSlug ?? debit.tenantId}
+                      </td>
+                      <td className="py-2 pr-4">{debit.planCode}</td>
+                      <td className="py-2 pr-4 text-xs">
+                        {formatBillingDate(debit.periodStart)} to {formatBillingDate(debit.periodEnd)}
+                      </td>
+                      <td className="py-2 pr-4 tabular-nums">{formatPaise(debit.amountPaise)}</td>
+                      <td className="py-2 pr-4">{debit.status}</td>
+                      <td className="py-2 pr-4 tabular-nums">{debit.attemptCount}</td>
+                      <td className="py-2 pr-4 text-xs">{debit.lastError ?? '—'}</td>
+                      <td className="py-2 pr-4">
+                        {canWrite && debit.status === 'LATE_SUCCESS' && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            loading={refundLateMutation.isPending}
+                            onClick={() => refundLateMutation.mutate(debit.debitId)}
+                          >
+                            Refund late payment
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="mt-2 text-xs text-text-secondary">
+                Refunds use a credit note after owner review. A late success happens when an
+                automatic debit captures after the tenant already paid manually.
+              </p>
+            </div>
           )}
         </div>
 

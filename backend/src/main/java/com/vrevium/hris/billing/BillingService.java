@@ -93,6 +93,7 @@ public class BillingService {
     private final BillingEventService eventService;
     private final EmailService emailService;
     private final EInvoiceProvider eInvoiceProvider;
+    private final BillingAutopayService autopayService;
 
     public BillingService(
             JdbcTemplate jdbc,
@@ -110,7 +111,8 @@ public class BillingService {
             BillingLedgerService ledgerService,
             BillingEventService eventService,
             EmailService emailService,
-            EInvoiceProvider eInvoiceProvider) {
+            EInvoiceProvider eInvoiceProvider,
+            BillingAutopayService autopayService) {
         this.jdbc = jdbc;
         this.objectMapper = objectMapper;
         this.settingsService = settingsService;
@@ -127,6 +129,7 @@ public class BillingService {
         this.eventService = eventService;
         this.emailService = emailService;
         this.eInvoiceProvider = eInvoiceProvider;
+        this.autopayService = autopayService;
     }
 
     /** E-invoicing extension point status (disabled in this release). */
@@ -279,6 +282,8 @@ public class BillingService {
                                 ? "BILLING_PLAN_CYCLE_CHANGE_SCHEDULED"
                                 : "BILLING_PLAN_DOWNGRADE_SCHEDULED",
                         tenantId, meta);
+                autopayService.revokeInCurrentTx(tenantId, "PLAN_CHANGED", actorId,
+                        "AUTOPAY_REVOKED_PLAN_CHANGE");
                 return new OrderResponse(null, tenantId, quote.planCode(), quote.planName(),
                         quote.billingCycle(), quote.orderKind(), quote.periodStart(), quote.periodEnd(),
                         quote.baseAmountPaise(), quote.prorationCreditPaise(), quote.taxablePaise(),
@@ -365,6 +370,10 @@ public class BillingService {
                             row_version = row_version + 1
                         WHERE order_id = ?
                         """, gatewayOrderId, orderId);
+            }
+            if ("UPGRADE".equals(quote.orderKind())) {
+                autopayService.revokeInCurrentTx(tenantId, "PLAN_CHANGED", actorId,
+                        "AUTOPAY_REVOKED_PLAN_CHANGE");
             }
             Map<String, Object> meta = new LinkedHashMap<>();
             meta.put("tenantId", tenantId.toString());
@@ -817,6 +826,9 @@ public class BillingService {
             if (eventType.startsWith("refund.")) {
                 return processRefundWebhook(root, stableEventId, eventType);
             }
+            if (eventType.startsWith("token.")) {
+                return autopayService.handleTokenWebhook(root, stableEventId, eventType);
+            }
             boolean captureEvent = "payment.captured".equals(eventType)
                     || "order.paid".equals(eventType);
             boolean failedEvent = "payment.failed".equals(eventType);
@@ -886,6 +898,8 @@ public class BillingService {
                         meta.put("orderId", orderId.toString());
                         meta.put("gatewayPaymentId", eventPaymentId);
                         recordPaymentFailure(tenantId, orderId, eventPaymentId,
+                                "PAYMENT_FAILED_WEBHOOK");
+                        autopayService.onOrderFailed(order, eventPaymentId,
                                 "PAYMENT_FAILED_WEBHOOK");
                         eventService.enqueue("PAYMENT_FAILED",
                                 "PAYMENT_FAILED:" + stableEventId, tenantId, orderId, meta,
@@ -1127,6 +1141,7 @@ public class BillingService {
                 uuid(invoiceRow.get("invoice_id")), invoiceMeta);
         eventService.enqueue("PAYMENT_CAPTURED", "PAYMENT_CAPTURED:" + paymentId, tenantId,
                 paymentId, meta, orderBookMode);
+        autopayService.onOrderPaid(order, paymentRow);
         return new PaymentResultResponse(
                 mapPayment(paymentRow), mapInvoice(invoiceRow), true, "ACTIVE",
                 str(order.get("plan_code")));
@@ -1292,6 +1307,7 @@ public class BillingService {
                 : "UPGRADE".equals(kind) ? "Pro-rata plan upgrade paid"
                 : "COMP".equals(gateway) ? "Audited comp grant"
                 : "OFFLINE".equals(gateway) ? "Offline bank transfer"
+                : "AUTOPAY".equals(kind) ? "Auto-pay renewal paid"
                 : "RENEWAL".equals(kind) ? "Plan renewal paid" : "Paid plan activated";
         jdbc.update("""
                 INSERT INTO vrmhr_tenant.tenant_subscription_history
@@ -2493,6 +2509,8 @@ public class BillingService {
                                 + ". No automatic refund applies.",
                         "/dashboard/settings/subscription");
             }
+            autopayService.revokeInCurrentTx(tenantId, "SUBSCRIPTION_CANCELLED", actorId,
+                    "AUTOPAY_REVOKED_CANCELLATION");
             return subscriptionService.getSubscription(tenantId);
         });
     }

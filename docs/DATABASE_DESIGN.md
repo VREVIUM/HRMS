@@ -2169,3 +2169,17 @@ applied migration. Adds the partial unique index
 concurrent webhook events. Re-asserts the V143 job allowlist unchanged.
 Forward-only.
 
+
+### V145 billing auto-pay
+
+Adds G-11 auto-pay schema: `vrmhr_billing.billing_mandates` (consent text,
+consenting actor and time, gateway customer and token IDs only, `CARD` or
+`UPI`, monthly frequency, max amount capped at Rs 15,000, mandate states
+`PENDING`, `CONFIRMED`, `REJECTED`, `PAUSED`, `CANCELLED`, `EXPIRED`) and
+`vrmhr_billing.billing_autopay_debits` (one non-cancelled debit per tenant and
+period, 24-hour notice invariant `charge_not_before >= notice_sent_at + 24
+hours`, amount at most Rs 15,000). Adds `AUTOPAY` to
+`ck_billing_orders_kind`, the default-off platform setting
+`billing.autopay_enabled`, RLS policies for both new tables, a strict superset
+of `ck_audit_events_action` with the `AUTOPAY_*` actions, and re-asserts the
+V144 job allowlist unchanged. Forward-only.

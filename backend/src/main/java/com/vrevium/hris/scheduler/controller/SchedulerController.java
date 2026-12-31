@@ -79,7 +79,7 @@ public class SchedulerController {
             Map.entry(JobRun.SUBSCRIPTION_TRIAL_REMINDER,
                     "Reminds tenant admins 7, 3 and 1 days before trial expiry."),
             Map.entry(JobRun.BILLING_RECONCILE,
-                    "Expires stale orders, retries billing events and reconciles payments and refunds."));
+                    "Expires stale orders, retries billing events, reconciles payments/refunds and runs auto-pay."));
 
     private final TenantJobRunner runner;
     private final JobRunRepository jobRunRepository;

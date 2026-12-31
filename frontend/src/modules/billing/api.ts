@@ -20,6 +20,7 @@ export interface BillingConfig {
   supplierCin?: string | null
   creditNotePrefix?: string
   ownerLiveSwitch?: boolean
+  autopayEnabled?: boolean
 }
 
 export interface BillingPaymentAttempt {
@@ -284,6 +285,85 @@ export interface RefundInput {
   paymentId: string
   amountPaise: number
   reason: string
+}
+
+export interface AutopayMandate {
+  mandateId: string
+  tenantId?: string
+  tenantName?: string | null
+  tenantSlug?: string | null
+  method: 'CARD' | 'UPI'
+  status: 'PENDING' | 'CONFIRMED' | 'REJECTED' | 'PAUSED' | 'CANCELLED' | 'EXPIRED'
+  maxAmountPaise: number
+  frequency: string
+  planCode: string
+  planName: string
+  billingCycle: string
+  consentGiven: boolean
+  consentText: string
+  consentedBy: string | null
+  consentedAt: string
+  gatewayCustomerId: string | null
+  gatewayTokenId: string | null
+  expiresAt: string | null
+  cancelledAt: string | null
+  cancelReason: string | null
+  testMode: boolean
+  bookMode: string
+}
+
+export interface AutopayDebit {
+  debitId: string
+  tenantId: string
+  tenantName?: string | null
+  tenantSlug?: string | null
+  mandateId: string
+  orderId: string | null
+  planCode: string
+  planName: string
+  billingCycle: string
+  periodStart: string
+  periodEnd: string
+  amountPaise: number
+  status: string
+  noticeSentAt: string | null
+  chargeNotBefore: string | null
+  noticeCount: number
+  gatewayOrderId: string | null
+  gatewayPaymentId: string | null
+  attemptCount: number
+  lastError: string | null
+  nextRetryAt: string | null
+  testMode: boolean
+  bookMode: string
+  createdAt: string
+}
+
+export interface AutopayStatus {
+  enabled: boolean
+  featureFlag: boolean
+  testModeOnly: boolean
+  message: string
+  mandate: AutopayMandate | null
+  nextDebit: AutopayDebit | null
+  debits: AutopayDebit[]
+  consentText: string
+  cancelInstructions: string
+  monthlyThresholdPaise: number
+  frequency: string
+}
+
+export interface AutopayEnableResult {
+  mandateId: string
+  mandateStatus: string
+  method: 'CARD' | 'UPI'
+  maxAmountPaise: number
+  frequency: string
+  razorpayKeyId: string | null
+  gatewayCustomerId: string | null
+  gatewayOrderId: string | null
+  consentText: string
+  cancelInstructions: string
 }
 
 export interface ComplianceSignoff {
@@ -679,6 +759,55 @@ export async function reconcileBilling(): Promise<{
   message: string
 }> {
   return (await api.post('/platform/billing/reconcile', {})).data
+}
+
+export async function fetchAutopayStatus(): Promise<AutopayStatus> {
+  return (await api.get<AutopayStatus>('/tenant/billing/autopay')).data
+}
+
+export async function enableAutopay(
+  method: 'CARD' | 'UPI',
+  consent: boolean,
+): Promise<AutopayEnableResult> {
+  return (
+    await api.post<AutopayEnableResult>('/tenant/billing/autopay/enable', { method, consent })
+  ).data
+}
+
+export async function cancelAutopay(reason: string): Promise<Record<string, unknown>> {
+  return (
+    await api.post('/tenant/billing/autopay/cancel', { reason: reason.trim() })
+  ).data
+}
+
+export async function fetchPlatformMandates(tenantId?: string): Promise<AutopayMandate[]> {
+  return (
+    await api.get<AutopayMandate[]>('/platform/billing/mandates', {
+      params: tenantId ? { tenantId } : undefined,
+    })
+  ).data
+}
+
+export async function fetchPlatformAutopayDebits(
+  status?: string,
+  tenantId?: string,
+): Promise<AutopayDebit[]> {
+  const params: Record<string, string> = {}
+  if (status) params.status = status
+  if (tenantId) params.tenantId = tenantId
+  return (
+    await api.get<AutopayDebit[]>('/platform/billing/autopay-debits', {
+      params: Object.keys(params).length > 0 ? params : undefined,
+    })
+  ).data
+}
+
+export async function refundLateAutopayDebit(
+  debitId: string,
+): Promise<{ payment: BillingPayment; creditNote: BillingCreditNote }> {
+  return (
+    await api.post(`/platform/billing/autopay-debits/${debitId}/refund-late`, {})
+  ).data
 }
 
 export async function fetchComplianceReviewStatus(): Promise<ComplianceReviewStatus> {

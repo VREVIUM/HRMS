@@ -1,6 +1,7 @@
 package com.vrevium.hris.scheduler.service;
 
 import com.vrevium.hris.audit.service.AuditService;
+import com.vrevium.hris.billing.BillingAutopayService;
 import com.vrevium.hris.billing.BillingEventService;
 import com.vrevium.hris.billing.BillingService;
 import com.vrevium.hris.scheduler.entity.JobRun;
@@ -24,13 +25,16 @@ public class BillingReconcileJob implements TenantJob {
     private final BillingService billingService;
     private final BillingEventService eventService;
     private final AuditService auditService;
+    private final BillingAutopayService autopayService;
 
     public BillingReconcileJob(JdbcTemplate jdbc, BillingService billingService,
-                               BillingEventService eventService, AuditService auditService) {
+                               BillingEventService eventService, AuditService auditService,
+                               BillingAutopayService autopayService) {
         this.jdbc = jdbc;
         this.billingService = billingService;
         this.eventService = eventService;
         this.auditService = auditService;
+        this.autopayService = autopayService;
     }
 
     @Override
@@ -69,6 +73,7 @@ public class BillingReconcileJob implements TenantJob {
         processed += eventService.processDueForTenant(tenantId);
         processed += billingService.reconcileTenantPending(tenantId);
         processed += billingService.reconcileTenantRefunds(tenantId);
+        processed += autopayService.processTenant(tenantId);
         return processed;
     }
 }

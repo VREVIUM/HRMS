@@ -51,16 +51,19 @@ public class PlatformBillingController {
     private final PlatformSubscriptionService subscriptionService;
     private final BillingLedgerService ledgerService;
     private final BillingEventService eventService;
+    private final BillingAutopayService autopayService;
 
     public PlatformBillingController(
             BillingService billingService,
             PlatformSubscriptionService subscriptionService,
             BillingLedgerService ledgerService,
-            BillingEventService eventService) {
+            BillingEventService eventService,
+            BillingAutopayService autopayService) {
         this.billingService = billingService;
         this.subscriptionService = subscriptionService;
         this.ledgerService = ledgerService;
         this.eventService = eventService;
+        this.autopayService = autopayService;
     }
 
     @GetMapping("/summary")
@@ -115,6 +118,44 @@ public class PlatformBillingController {
             @Valid @RequestBody RefundRequest request,
             @AuthenticationPrincipal AuthenticatedUser principal) {
         return billingService.refund(request, principal.userId());
+    }
+
+    @GetMapping("/mandates")
+    public List<Map<String, Object>> mandates(@RequestParam(required = false) UUID tenantId) {
+        return autopayService.listMandates(tenantId);
+    }
+
+    @GetMapping("/autopay-debits")
+    public List<Map<String, Object>> autopayDebits(
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) UUID tenantId) {
+        return autopayService.listDebits(status, tenantId);
+    }
+
+    @PostMapping("/autopay-debits/{debitId}/refund-late")
+    public Map<String, Object> refundLateAutopayDebit(
+            @org.springframework.web.bind.annotation.PathVariable UUID debitId,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        Map<String, Object> debit = autopayService.requireLateSuccessDebit(debitId);
+        Object paymentObject = debit.get("local_payment_id");
+        if (paymentObject == null) {
+            throw new com.vrevium.hris.exception.BusinessException(HttpStatus.CONFLICT,
+                    "AUTOPAY_LATE_PAYMENT_MISSING",
+                    "The late auto-pay payment record was not found");
+        }
+        UUID paymentId = UUID.fromString(paymentObject.toString());
+        long amount = ((Number) debit.get("paid_paise")).longValue();
+        RefundResponse refund = billingService.refund(new RefundRequest(paymentId, amount,
+                "Late auto-pay success after manual payment (owner reviewed)",
+                "AUTOPAY-LATE-" + debitId), principal.userId());
+        UUID tenantId = UUID.fromString(debit.get("tenant_id").toString());
+        autopayService.markRefundedAfterReview(tenantId, debitId,
+                refund.creditNote().creditNoteNumber(), principal.userId());
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("debitId", debitId.toString());
+        result.put("payment", refund.payment());
+        result.put("creditNote", refund.creditNote());
+        return result;
     }
 
     @PostMapping("/reconcile")

@@ -87,8 +87,8 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
 ## 3. Database and migrations
 
 - [ ] A baseline backup exists if the target database is not empty.
-- [ ] Flyway applies all migrations V1–V144 in order on an empty PostgreSQL 17
-  database; `flyway_schema_history` shows **V144** as the latest successful
+- [ ] Flyway applies all migrations V1–V145 in order on an empty PostgreSQL 17
+  database; `flyway_schema_history` shows **V145** as the latest successful
   version. Verify with `SELECT version FROM flyway_schema_history WHERE success
   ORDER BY installed_rank DESC LIMIT 1;` (do not cast versions with `.1`
   suffixes to integer).
@@ -133,10 +133,13 @@ Production profile (`SPRING_PROFILES_ACTIVE=prod` is load-bearing, SEC-005):
   books, ledger journals and accounts, deferred revenue, TDS, settlements,
   write-offs, period close, event outbox, alerts, plan price versions, audit
   action allowlist superset), V143 billing reconcile job name
-  (`BILLING_RECONCILE` in the scheduled job allowlist) and V144 billing audit
+  (`BILLING_RECONCILE` in the scheduled job allowlist), V144 billing audit
   actions and gateway refund key (`BILLING_PRICE_CHANGE_NOTICE`,
   `COMPLIANCE_REVIEW_SIGNED`, unique `gateway_refund_id` per tenant on credit
-  notes, re-asserted job allowlist) exist with RLS/constraints.
+  notes, re-asserted job allowlist) and V145 auto-pay mandates and debits
+  (`billing_mandates`, `billing_autopay_debits`, feature flag
+  `billing.autopay_enabled` default off, audit actions and re-asserted job
+  allowlist) exist with RLS/constraints.
 - [ ] No applied migration was edited; reversal is forward-fix only
   (expand → backfill → switch → contract).
 

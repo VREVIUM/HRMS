@@ -20,6 +20,8 @@ public class BillingProperties {
     private String simulatedSecret = "";
     /** Owner-controlled live-key switch. Off by default and never auto-enabled. */
     private boolean liveEnabled = false;
+    /** G-11 auto-pay feature flag. Off by default. */
+    private boolean autopayEnabled = false;
 
     public String getRazorpayKeyId() {
         return razorpayKeyId;
@@ -75,6 +77,14 @@ public class BillingProperties {
 
     public void setLiveEnabled(boolean liveEnabled) {
         this.liveEnabled = liveEnabled;
+    }
+
+    public boolean isAutopayEnabled() {
+        return autopayEnabled;
+    }
+
+    public void setAutopayEnabled(boolean autopayEnabled) {
+        this.autopayEnabled = autopayEnabled;
     }
 
     /** Razorpay test-mode keys only. */

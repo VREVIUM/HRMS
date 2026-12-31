@@ -1,5 +1,9 @@
 package com.vrevium.hris.billing;
 
+import com.vrevium.hris.billing.BillingDtos.AutopayCancelRequest;
+import com.vrevium.hris.billing.BillingDtos.AutopayEnableRequest;
+import com.vrevium.hris.billing.BillingDtos.AutopayEnableResponse;
+import com.vrevium.hris.billing.BillingDtos.AutopayStatusResponse;
 import com.vrevium.hris.billing.BillingDtos.BillingConfigResponse;
 import com.vrevium.hris.billing.BillingDtos.BillingProfileRequest;
 import com.vrevium.hris.billing.BillingDtos.BillingProfileResponse;
@@ -51,12 +55,15 @@ public class TenantBillingController {
     private final BillingService billingService;
     private final AuditActor auditActor;
     private final BillingLedgerService ledgerService;
+    private final BillingAutopayService autopayService;
 
     public TenantBillingController(BillingService billingService, AuditActor auditActor,
-                                   BillingLedgerService ledgerService) {
+                                   BillingLedgerService ledgerService,
+                                   BillingAutopayService autopayService) {
         this.billingService = billingService;
         this.auditActor = auditActor;
         this.ledgerService = ledgerService;
+        this.autopayService = autopayService;
     }
 
     @GetMapping("/config")
@@ -197,6 +204,31 @@ public class TenantBillingController {
     public List<Map<String, Object>> paymentAttempts(
             @AuthenticationPrincipal AuthenticatedUser principal) {
         return billingService.listPaymentAttempts(auditActor.requireTenantId(principal));
+    }
+
+    @GetMapping("/autopay")
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public AutopayStatusResponse autopay(@AuthenticationPrincipal AuthenticatedUser principal) {
+        return autopayService.status(auditActor.requireTenantId(principal));
+    }
+
+    @PostMapping("/autopay/enable")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public AutopayEnableResponse enableAutopay(
+            @Valid @RequestBody AutopayEnableRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return autopayService.enable(auditActor.requireTenantId(principal), request,
+                principal.userId());
+    }
+
+    @PostMapping("/autopay/cancel")
+    @PreAuthorize("hasAuthority('TENANT_SETTINGS_MANAGE')")
+    public Map<String, Object> cancelAutopay(
+            @Valid @RequestBody AutopayCancelRequest request,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return autopayService.cancel(auditActor.requireTenantId(principal), request,
+                principal.userId());
     }
 
     @PostMapping("/invoices/{invoiceId}/email")

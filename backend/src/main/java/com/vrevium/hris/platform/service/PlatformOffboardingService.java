@@ -1,6 +1,7 @@
 package com.vrevium.hris.platform.service;
 
 import com.vrevium.hris.audit.service.AuditService;
+import com.vrevium.hris.billing.BillingAutopayService;
 import com.vrevium.hris.common.audit.AuditActor;
 import com.vrevium.hris.exception.BusinessException;
 import com.vrevium.hris.platform.config.OffboardingProperties;
@@ -52,6 +53,7 @@ public class PlatformOffboardingService {
     private final JsonMapper objectMapper;
     private final FileStorageService fileStorageService;
     private final OffboardingProperties properties;
+    private final BillingAutopayService autopayService;
 
     public PlatformOffboardingService(
             TenantRepository tenantRepository,
@@ -62,7 +64,8 @@ public class PlatformOffboardingService {
             JdbcTemplate jdbcTemplate,
             JsonMapper objectMapper,
             FileStorageService fileStorageService,
-            OffboardingProperties properties) {
+            OffboardingProperties properties,
+            BillingAutopayService autopayService) {
         this.tenantRepository = tenantRepository;
         this.statusHistoryRepository = statusHistoryRepository;
         this.transactionCallback = transactionCallback;
@@ -72,6 +75,7 @@ public class PlatformOffboardingService {
         this.objectMapper = objectMapper;
         this.fileStorageService = fileStorageService;
         this.properties = properties;
+        this.autopayService = autopayService;
     }
 
     public TenantOffboardingResponse scheduleOffboard(
@@ -354,6 +358,9 @@ public class PlatformOffboardingService {
                     WHERE tenant_id = ? AND is_deleted = FALSE
                       AND subscription_status IN ('TRIAL', 'ACTIVE', 'PAST_DUE')
                     """, "Offboarding grace period ended", system, tenantId);
+            // G-11: offboarding revokes any auto-pay mandate and pending debit.
+            autopayService.revokeInCurrentTx(tenantId, "OFFBOARDING", system,
+                    "AUTOPAY_REVOKED_CANCELLATION");
             if (cancelled > 0) {
                 Map<String, Object> cancelMeta = new LinkedHashMap<>();
                 cancelMeta.put("tenantId", tenantId.toString());

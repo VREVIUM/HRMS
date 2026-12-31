@@ -35,7 +35,8 @@ public final class BillingDtos {
             String mode,
             String supplierCin,
             String creditNotePrefix,
-            boolean liveEnabledSwitch) {
+            boolean liveEnabledSwitch,
+            boolean autopayEnabled) {
     }
 
     public record BillingProfileRequest(
@@ -288,5 +289,41 @@ public final class BillingDtos {
     }
 
     public record WebhookResult(String status, String eventType, UUID orderId) {
+    }
+
+    public record AutopayEnableRequest(
+            @NotBlank @Size(max = 10) String method,
+            @NotNull Boolean consent) {
+    }
+
+    public record AutopayCancelRequest(
+            @Size(max = 300) String reason) {
+    }
+
+    public record AutopayStatusResponse(
+            boolean enabled,
+            boolean featureFlag,
+            boolean testModeOnly,
+            String message,
+            java.util.Map<String, Object> mandate,
+            java.util.Map<String, Object> nextDebit,
+            java.util.List<java.util.Map<String, Object>> debits,
+            String consentText,
+            String cancelInstructions,
+            long monthlyThresholdPaise,
+            String frequency) {
+    }
+
+    public record AutopayEnableResponse(
+            UUID mandateId,
+            String mandateStatus,
+            String method,
+            long maxAmountPaise,
+            String frequency,
+            String razorpayKeyId,
+            String gatewayCustomerId,
+            String gatewayOrderId,
+            String consentText,
+            String cancelInstructions) {
     }
 }

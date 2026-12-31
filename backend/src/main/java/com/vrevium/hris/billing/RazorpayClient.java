@@ -227,6 +227,167 @@ public class RazorpayClient {
         }
     }
 
+    public String createCustomer(String name, String email, String contact, UUID tenantId,
+                                 String bookMode) {
+        if (!properties.razorpayConfigured()) {
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "GATEWAY_NOT_CONFIGURED",
+                    "Payment gateway keys are not configured");
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("name", name == null || name.isBlank() ? "Vrevium tenant" : name);
+        if (email != null && !email.isBlank()) {
+            payload.put("email", email);
+        }
+        if (contact != null && !contact.isBlank()) {
+            payload.put("contact", contact);
+        }
+        payload.put("fail_existing", "0");
+        Map<String, Object> notes = new LinkedHashMap<>();
+        notes.put("tenant_id", tenantId.toString());
+        notes.put("book_mode", bookMode == null ? "DEMO" : bookMode);
+        payload.put("notes", notes);
+        try {
+            Map<?, ?> response = client().post()
+                    .uri("/customers")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(payload)
+                    .retrieve()
+                    .body(Map.class);
+            Object id = response == null ? null : response.get("id");
+            if (id == null || id.toString().isBlank()) {
+                throw new IllegalStateException("Missing customer id");
+            }
+            return id.toString();
+        } catch (BusinessException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            log.warn("Razorpay customer creation failed: {}", ex.getClass().getSimpleName());
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, "GATEWAY_ERROR",
+                    "Unable to create the gateway customer for auto-pay");
+        }
+    }
+
+    /** Authorisation order for a recurring token (monthly, fixed max amount). */
+    public String createMandateAuthOrder(UUID mandateId, long authAmountPaise, long maxAmountPaise,
+                                         long expireAtEpochSeconds, String customerId,
+                                         String method, String planCode, String bookMode) {
+        if (!properties.razorpayConfigured()) {
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "GATEWAY_NOT_CONFIGURED",
+                    "Payment gateway keys are not configured");
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("amount", authAmountPaise);
+        payload.put("currency", "INR");
+        payload.put("customer_id", customerId);
+        if (method != null && !method.isBlank()) {
+            payload.put("method", method.toLowerCase());
+        }
+        payload.put("receipt", ("mandate_" + mandateId.toString().replace("-", "")).substring(0, 30));
+        payload.put("description", "Monthly auto-pay authorisation");
+        Map<String, Object> token = new LinkedHashMap<>();
+        token.put("max_amount", maxAmountPaise);
+        token.put("expire_at", expireAtEpochSeconds);
+        token.put("frequency", "monthly");
+        payload.put("token", token);
+        Map<String, Object> notes = new LinkedHashMap<>();
+        notes.put("planCode", planCode == null ? "" : planCode);
+        notes.put("book_mode", bookMode == null ? "DEMO" : bookMode);
+        notes.put("mandate_id", mandateId.toString());
+        notes.put("auth_purpose", "AUTOPAY_MANDATE");
+        payload.put("notes", notes);
+        try {
+            Map<?, ?> response = client().post()
+                    .uri("/orders")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(payload)
+                    .retrieve()
+                    .body(Map.class);
+            Object id = response == null ? null : response.get("id");
+            if (id == null || id.toString().isBlank()) {
+                throw new IllegalStateException("Missing order id");
+            }
+            return id.toString();
+        } catch (BusinessException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            log.warn("Razorpay mandate order creation failed: {}", ex.getClass().getSimpleName());
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, "GATEWAY_ERROR",
+                    "Unable to create the auto-pay mandate order with the gateway");
+        }
+    }
+
+    /** Triggers a token debit. Razorpay handles the issuer pre-debit notice. */
+    public String createRecurringCharge(String gatewayOrderId, String customerId, String tokenId) {
+        if (!properties.razorpayConfigured()) {
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "GATEWAY_NOT_CONFIGURED",
+                    "Payment gateway keys are not configured");
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("order_id", gatewayOrderId);
+        payload.put("customer_id", customerId);
+        payload.put("token_id", tokenId);
+        payload.put("recurring", true);
+        try {
+            Map<?, ?> response = client().post()
+                    .uri("/payments/create/recurring")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(payload)
+                    .retrieve()
+                    .body(Map.class);
+            Object id = response == null ? null : response.get("id");
+            return id == null ? null : id.toString();
+        } catch (BusinessException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            log.warn("Razorpay recurring charge failed: {}", ex.getClass().getSimpleName());
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, "GATEWAY_CHARGE_FAILED",
+                    "Unable to start the recurring debit with the gateway");
+        }
+    }
+
+    /** Cancels a token mandate. UPI and card tokens use the same token cancel route. */
+    public void cancelToken(String customerId, String tokenId) {
+        if (!properties.razorpayConfigured()) {
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "GATEWAY_NOT_CONFIGURED",
+                    "Payment gateway keys are not configured");
+        }
+        try {
+            client().put()
+                    .uri("/customers/{customerId}/tokens/{tokenId}/cancel", customerId, tokenId)
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (Exception ex) {
+            log.warn("Razorpay token cancel failed: {}", ex.getClass().getSimpleName());
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, "GATEWAY_CANCEL_FAILED",
+                    "Unable to cancel the auto-pay mandate with the gateway");
+        }
+    }
+
+    public Map<String, Object> fetchToken(String customerId, String tokenId) {
+        if (!properties.razorpayConfigured()) {
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "GATEWAY_NOT_CONFIGURED",
+                    "Payment gateway keys are not configured");
+        }
+        try {
+            Map<?, ?> response = client().get()
+                    .uri("/customers/{customerId}/tokens/{tokenId}", customerId, tokenId)
+                    .retrieve()
+                    .body(Map.class);
+            if (response == null) {
+                throw new IllegalStateException("Empty token response");
+            }
+            Map<String, Object> result = new LinkedHashMap<>();
+            response.forEach((key, value) -> result.put(String.valueOf(key), value));
+            return result;
+        } catch (BusinessException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            log.warn("Razorpay token lookup failed: {}", ex.getClass().getSimpleName());
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, "GATEWAY_ERROR",
+                    "Unable to fetch the auto-pay mandate from the gateway");
+        }
+    }
+
     public static long asPaise(Object value) {
         if (value instanceof Number number) {
             return number.longValue();

@@ -183,6 +183,9 @@ app:
     # the platform setting billing.mode=LIVE, billing.live_enabled=true, real
     # confirmed supplier fields and no dummy values.
     live-enabled: ${BILLING_LIVE_ENABLED:false}
+    # G-11 auto-pay feature flag. Off by default; requires TEST keys only in
+    # this release and the platform setting billing.autopay_enabled=true.
+    autopay-enabled: ${BILLING_AUTOPAY_ENABLED:false}
   leave:
     # Maximum calendar span of a single leave application.
     max-request-days: ${LEAVE_MAX_REQUEST_DAYS:30}

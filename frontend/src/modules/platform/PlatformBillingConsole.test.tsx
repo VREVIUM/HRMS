@@ -192,6 +192,66 @@ function mockBillingConsoleGets() {
     if (url === '/platform/billing/payment-attempts') {
       return Promise.resolve({ data: [] } as AxiosResponse)
     }
+    if (url === '/platform/billing/mandates') {
+      return Promise.resolve({
+        data: [
+          {
+            mandateId: 'mandate-1',
+            tenantId: 'tenant-1',
+            tenantName: 'Acme Pvt Ltd',
+            tenantSlug: 'acme',
+            method: 'UPI',
+            status: 'CONFIRMED',
+            maxAmountPaise: 149900,
+            frequency: 'MONTHLY',
+            planCode: 'STARTER',
+            planName: 'Starter',
+            billingCycle: 'MONTHLY',
+            consentGiven: true,
+            consentText: 'I agree.',
+            consentedBy: 'user-1',
+            consentedAt: '2026-12-28T00:00:00Z',
+            gatewayCustomerId: 'cust_stub_1',
+            gatewayTokenId: 'token_stub_1',
+            cancelReason: null,
+            testMode: true,
+            bookMode: 'DEMO',
+          },
+        ],
+      } as AxiosResponse)
+    }
+    if (url === '/platform/billing/autopay-debits') {
+      return Promise.resolve({
+        data: [
+          {
+            debitId: 'debit-1',
+            tenantId: 'tenant-1',
+            tenantName: 'Acme Pvt Ltd',
+            tenantSlug: 'acme',
+            mandateId: 'mandate-1',
+            orderId: 'order-1',
+            planCode: 'STARTER',
+            planName: 'Starter',
+            billingCycle: 'MONTHLY',
+            periodStart: '2027-01-28',
+            periodEnd: '2027-02-28',
+            amountPaise: 149900,
+            status: 'LATE_SUCCESS',
+            noticeSentAt: '2027-01-27T00:00:00Z',
+            chargeNotBefore: '2027-01-28T00:00:00Z',
+            noticeCount: 1,
+            gatewayOrderId: 'order_stub_1',
+            gatewayPaymentId: 'pay_late_1',
+            attemptCount: 1,
+            lastError: 'Late success after manual payment',
+            nextRetryAt: null,
+            testMode: true,
+            bookMode: 'DEMO',
+            createdAt: '2027-01-28T00:00:00Z',
+          },
+        ],
+      } as AxiosResponse)
+    }
     if (url === '/platform/billing/e-invoice/status') {
       return Promise.resolve({ data: { enabled: false } } as AxiosResponse)
     }
@@ -226,7 +286,7 @@ describe('Platform billing console', () => {
 
     expect(await screen.findByText('MRR (real paid subscriptions)')).toBeInTheDocument()
     expect(await screen.findByText('INV262700000001')).toBeInTheDocument()
-    expect(screen.getByText('Acme Pvt Ltd')).toBeInTheDocument()
+    expect(screen.getAllByText('Acme Pvt Ltd').length).toBeGreaterThan(0)
     expect(screen.getByRole('button', { name: 'Export GST register' })).toBeEnabled()
 
     await actor.selectOptions(
@@ -251,6 +311,34 @@ describe('Platform billing console', () => {
         { headers: { 'X-Step-Up-Token': 'step-up-1' } },
       )
     })
+  })
+
+  it('shows auto-pay mandates and failed debits and refunds a reviewed late success', async () => {
+    vi.mocked(api.post).mockImplementation((url: string) => {
+      if (url === '/platform/billing/autopay-debits/debit-1/refund-late') {
+        return Promise.resolve({
+          data: {
+            debitId: 'debit-1',
+            payment: { paymentId: 'pay-late-1', paymentStatus: 'REFUNDED' },
+            creditNote: { creditNoteNumber: 'CRN262700000009' },
+          },
+        } as AxiosResponse)
+      }
+      return Promise.resolve({ data: {} } as AxiosResponse)
+    })
+    const actor = userEvent.setup()
+    renderPage(<PlatformBillingPage />)
+
+    expect(await screen.findByText('Auto-pay mandates')).toBeInTheDocument()
+    expect(await screen.findByText('token_stub_1')).toBeInTheDocument()
+    expect(screen.getByText('LATE_SUCCESS')).toBeInTheDocument()
+    await actor.click(screen.getByRole('button', { name: 'Refund late payment' }))
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        '/platform/billing/autopay-debits/debit-1/refund-late',
+        {},
+      ),
+    )
   })
 
   it('hides write actions for read-only Auditor role', async () => {
