@@ -237,6 +237,13 @@ class BillingPaymentsIT extends Phase9ITSupport {
                 SELECT count(*) FROM vrmhr_sys.billing_alerts
                 WHERE alert_type = 'INVALID_WEBHOOK_SIGNATURE_BURST' AND alert_status = 'OPEN'
                 """, Long.class)).isEqualTo(1);
+
+        // Platform payment attempts without a tenant filter must not fail on
+        // an untyped null parameter.
+        ResponseEntity<JsonNode> attempts = platformExchange(HttpMethod.GET,
+                "/api/v1/platform/billing/payment-attempts", null, ownerToken);
+        assertThat(attempts.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(attempts.getBody()).isNotNull();
     }
 
     @Test

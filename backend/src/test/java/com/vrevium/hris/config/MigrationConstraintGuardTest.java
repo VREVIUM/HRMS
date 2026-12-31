@@ -71,7 +71,10 @@ class MigrationConstraintGuardTest {
             "V72/ck_att_records_check_in_source",
             "V72 replaces the source enum with the sys_punch_types FK and null-pair check",
             "V72/ck_att_records_check_out_source",
-            "V72 replaces the source enum with the sys_punch_types FK and null-pair check");
+            "V72 replaces the source enum with the sys_punch_types FK and null-pair check",
+            "V142/ck_audit_events_action",
+            "The earlier applied V142 checksum omitted COMPLIANCE_REVIEW_SIGNED; "
+                    + "V144 restores it as a forward fix without editing V142");
 
     @Test
     void migrationsDoNotRemoveAllowedConstraintValuesWithoutDocumentedException() throws IOException {

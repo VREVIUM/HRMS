@@ -130,6 +130,74 @@ public class RazorpayClient {
         }
     }
 
+    public List<Map<String, Object>> fetchPaymentRefunds(String paymentId) {
+        if (!properties.razorpayConfigured()) {
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "GATEWAY_NOT_CONFIGURED",
+                    "Payment gateway keys are not configured");
+        }
+        try {
+            Map<?, ?> response = client().get()
+                    .uri("/payments/{id}/refunds", paymentId)
+                    .retrieve()
+                    .body(Map.class);
+            Object items = response == null ? null : response.get("items");
+            if (!(items instanceof List<?> list)) {
+                return List.of();
+            }
+            List<Map<String, Object>> result = new java.util.ArrayList<>();
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> map) {
+                    Map<String, Object> copy = new LinkedHashMap<>();
+                    map.forEach((key, value) -> copy.put(String.valueOf(key), value));
+                    result.add(copy);
+                }
+            }
+            return result;
+        } catch (BusinessException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            log.warn("Razorpay refund lookup failed: {}", ex.getClass().getSimpleName());
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, "GATEWAY_ERROR",
+                    "Unable to reconcile refunds with the gateway");
+        }
+    }
+
+    public List<Map<String, Object>> fetchSettlements(long fromEpochSeconds, long toEpochSeconds) {
+        if (!properties.razorpayConfigured()) {
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "GATEWAY_NOT_CONFIGURED",
+                    "Payment gateway keys are not configured");
+        }
+        try {
+            Map<?, ?> response = client().get()
+                    .uri(uriBuilder -> uriBuilder.path("/settlements")
+                            .queryParam("from", fromEpochSeconds)
+                            .queryParam("to", toEpochSeconds)
+                            .queryParam("count", 100)
+                            .build())
+                    .retrieve()
+                    .body(Map.class);
+            Object items = response == null ? null : response.get("items");
+            if (!(items instanceof List<?> list)) {
+                return List.of();
+            }
+            List<Map<String, Object>> result = new java.util.ArrayList<>();
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> map) {
+                    Map<String, Object> copy = new LinkedHashMap<>();
+                    map.forEach((key, value) -> copy.put(String.valueOf(key), value));
+                    result.add(copy);
+                }
+            }
+            return result;
+        } catch (BusinessException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            log.warn("Razorpay settlement lookup failed: {}", ex.getClass().getSimpleName());
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, "GATEWAY_ERROR",
+                    "Unable to reconcile settlements with the gateway");
+        }
+    }
+
     public void refundPayment(String paymentId, long amountPaise) {
         refundPayment(paymentId, amountPaise, null);
     }

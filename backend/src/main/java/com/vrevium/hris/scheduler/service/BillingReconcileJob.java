@@ -68,6 +68,7 @@ public class BillingReconcileJob implements TenantJob {
         }
         processed += eventService.processDueForTenant(tenantId);
         processed += billingService.reconcileTenantPending(tenantId);
+        processed += billingService.reconcileTenantRefunds(tenantId);
         return processed;
     }
 }

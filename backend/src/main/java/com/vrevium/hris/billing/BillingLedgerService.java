@@ -202,7 +202,7 @@ public class BillingLedgerService {
                 if (start == null || end == null || !end.isAfter(start)) {
                     continue;
                 }
-                long totalDays = Math.max(1, end.toEpochDay() - start.toEpochDay() + 1);
+                long totalDays = Math.max(1, end.toEpochDay() - start.toEpochDay());
                 long elapsed = Math.max(0, Math.min(totalDays,
                         date.toEpochDay() - start.toEpochDay() + 1));
                 long target = BigDecimal.valueOf(longValue(inv.get("taxable_paise")))
@@ -385,10 +385,13 @@ public class BillingLedgerService {
         List<Map<String, Object>> rows = jdbc.queryForList("""
                 SELECT i.invoice_id, i.tenant_id, t.display_name, i.invoice_number,
                        i.invoice_date, i.total_paise,
-                       COALESCE((SELECT SUM(p.amount_paise) FROM vrmhr_billing.billing_payments p
+                       COALESCE((SELECT SUM(p.amount_paise + p.tds_paise)
+                                 FROM vrmhr_billing.billing_payments p
                                  WHERE p.payment_id = i.payment_id AND p.is_deleted = FALSE), 0) AS paid_paise,
                        COALESCE((SELECT SUM(c.total_paise) FROM vrmhr_billing.billing_credit_notes c
-                                 WHERE c.invoice_id = i.invoice_id), 0) AS credited_paise
+                                 WHERE c.invoice_id = i.invoice_id), 0) AS credited_paise,
+                       COALESCE((SELECT SUM(w.amount_paise) FROM vrmhr_billing.billing_write_offs w
+                                 WHERE w.invoice_id = i.invoice_id), 0) AS written_paise
                 FROM vrmhr_billing.billing_invoices i
                 JOIN vrmhr_tenant.tenant_tenants t ON t.tenant_id = i.tenant_id
                 WHERE i.book_mode = ?
@@ -400,7 +403,8 @@ public class BillingLedgerService {
         for (Map<String, Object> row : rows) {
             long outstanding = longValue(row.get("total_paise"))
                     - longValue(row.get("paid_paise"))
-                    - longValue(row.get("credited_paise"));
+                    - longValue(row.get("credited_paise"))
+                    - longValue(row.get("written_paise"));
             if (outstanding <= 0) {
                 continue;
             }
@@ -562,7 +566,10 @@ public class BillingLedgerService {
                          fee_paise, net_paise, book_mode, imported_by, journal_id)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, settlementUuid, gateway, settlementId, settlementDate, gross,
-                    effectiveFee, effectiveNet, book, actorId, journalId);
+                    effectiveFee, effectiveNet, book,
+                    actorId == null ? UUID.fromString("00000000-0000-0000-0000-000000000000")
+                            : actorId,
+                    journalId);
             List<Map<String, Object>> items = request.get("items") instanceof List<?> list
                     ? list.stream().filter(Map.class::isInstance).map(m -> (Map<String, Object>) m)
                     .toList() : List.of();
@@ -641,7 +648,20 @@ public class BillingLedgerService {
                     SELECT COALESCE(SUM(amount_paise), 0) FROM vrmhr_billing.billing_write_offs
                     WHERE invoice_id = ?
                     """, invoiceId);
-            long max = longValue(invoice.get("total_paise")) - written;
+            long paid = firstLong("""
+                    SELECT COALESCE(SUM(p.amount_paise + p.tds_paise), 0)
+                    FROM vrmhr_billing.billing_payments p
+                    WHERE p.payment_id = ? AND p.is_deleted = FALSE
+                    """, invoice.get("payment_id") == null ? null : uuid(invoice.get("payment_id")));
+            long credited = firstLong("""
+                    SELECT COALESCE(SUM(total_paise), 0) FROM vrmhr_billing.billing_credit_notes
+                    WHERE invoice_id = ?
+                    """, invoiceId);
+            long max = longValue(invoice.get("total_paise")) - written - paid - credited;
+            if (max <= 0) {
+                throw new BusinessException(HttpStatus.CONFLICT, "WRITE_OFF_EXCEEDS_BALANCE",
+                        "The invoice has no outstanding balance to write off");
+            }
             if (amountPaise > max) {
                 throw new BusinessException(HttpStatus.CONFLICT, "WRITE_OFF_EXCEEDS_BALANCE",
                         "Write-off amount exceeds the unwritten invoice balance");
@@ -756,27 +776,107 @@ public class BillingLedgerService {
                         credit, UUID.fromString("00000000-0000-0000-0000-000000000000"));
                 creditNotesPosted++;
             }
+            // Old audited comp / manual plan changes had a zero-value order but
+            // no journal because the ledger did not exist yet. Backfill only
+            // inserts the missing memo journal; orders are never edited.
+            int compOrdersPosted = 0;
+            List<Map<String, Object>> compOrders = jdbc.queryForList("""
+                    SELECT o.* FROM vrmhr_billing.billing_orders o
+                    LEFT JOIN vrmhr_gl.gl_journals j
+                      ON j.source_key = 'COMP:' || o.order_id AND j.book_mode = o.book_mode
+                    WHERE j.journal_id IS NULL AND o.gateway = 'COMP'
+                      AND o.order_status = 'PAID'
+                      AND o.book_mode IN ('DEMO', 'LIVE')
+                    """);
+            for (Map<String, Object> order : compOrders) {
+                UUID orderId = uuid(order.get("order_id"));
+                String bookMode = str(order.get("book_mode"));
+                String reason = str(order.get("comp_reason"));
+                LocalDate journalDate = toLocalDate(order.get("period_start"));
+                jdbc.update("""
+                        INSERT INTO vrmhr_gl.gl_journals
+                            (book_mode, journal_date, source_type, source_id, source_key,
+                             tenant_id, memo, created_by)
+                        VALUES (?, ?, 'COMP', ?, ?, ?, ?, ?)
+                        ON CONFLICT (book_mode, source_key) DO NOTHING
+                        """, bookMode, journalDate == null ? LocalDate.now(IST) : journalDate,
+                        orderId, "COMP:" + orderId, uuid(order.get("tenant_id")),
+                        "Comp grant (no revenue): "
+                                + (reason == null ? "manual plan change" : reason),
+                        UUID.fromString("00000000-0000-0000-0000-000000000000"));
+                compOrdersPosted++;
+            }
+            // Report old-bug records. These are never rewritten: issued
+            // invoices are immutable and a zero-value invoice or an uncovered
+            // ACTIVE period needs a finance decision (new order, credit note or
+            // reversing journal), not a guessed correction.
+            List<Map<String, Object>> zeroValueUpgradeInvoices = jdbc.queryForList("""
+                    SELECT invoice_id, tenant_id, invoice_number, invoice_date,
+                           base_amount_paise, proration_credit_paise, total_paise
+                    FROM vrmhr_billing.billing_invoices
+                    WHERE total_paise = 0 AND base_amount_paise > 0
+                      AND book_mode IN ('DEMO', 'LIVE')
+                    ORDER BY invoice_date, invoice_number LIMIT 200
+                    """);
+            List<Map<String, Object>> activePeriodsWithoutPaidOrCompOrder = jdbc.queryForList("""
+                    SELECT s.subscription_id, s.tenant_id, s.current_period_start,
+                           s.current_period_end, s.subscription_status, p.code AS plan_code
+                    FROM vrmhr_tenant.tenant_subscriptions s
+                    JOIN vrmhr_sys.sys_subscription_plans p ON p.plan_id = s.plan_id
+                    WHERE s.is_deleted = FALSE AND s.subscription_status = 'ACTIVE'
+                      AND NOT EXISTS (
+                          SELECT 1 FROM vrmhr_billing.billing_orders o
+                          WHERE o.tenant_id = s.tenant_id AND o.order_status = 'PAID'
+                            AND o.is_deleted = FALSE
+                            AND (o.gateway = 'COMP' OR o.total_paise > 0)
+                            AND o.period_start <= s.current_period_start
+                            AND o.period_end >= s.current_period_end
+                      )
+                    ORDER BY s.current_period_start LIMIT 200
+                    """);
             List<Map<String, Object>> unclassified = new ArrayList<>();
             for (String table : List.of("billing_orders", "billing_payments",
                     "billing_invoices", "billing_credit_notes")) {
                 long count = firstLong("SELECT count(*) FROM vrmhr_billing." + table
                         + " WHERE book_mode = 'UNCLASSIFIED'");
                 if (count > 0) {
+                    String idColumn = switch (table) {
+                        case "billing_orders" -> "order_id";
+                        case "billing_payments" -> "payment_id";
+                        case "billing_invoices" -> "invoice_id";
+                        default -> "credit_note_id";
+                    };
+                    List<String> sampleIds = jdbc.query("SELECT " + idColumn
+                            + " FROM vrmhr_billing." + table
+                            + " WHERE book_mode = 'UNCLASSIFIED' ORDER BY created_at LIMIT 20",
+                            (rs, rowNum) -> rs.getString(1));
                     Map<String, Object> row = new LinkedHashMap<>();
                     row.put("table", table);
                     row.put("count", count);
+                    row.put("sampleIds", sampleIds);
                     unclassified.add(row);
                 }
             }
+            Map<String, Object> affected = new LinkedHashMap<>();
+            affected.put("zeroValueUpgradeInvoices", zeroValueUpgradeInvoices);
+            affected.put("activePeriodsWithoutPaidOrCompOrder",
+                    activePeriodsWithoutPaidOrCompOrder);
+            affected.put("unclassified", unclassified);
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("invoicesPosted", invoicesPosted);
             result.put("creditNotesPosted", creditNotesPosted);
+            result.put("compOrdersPosted", compOrdersPosted);
+            result.put("affectedOldBugRecords", affected);
+            result.put("cannotClassify", unclassified);
             result.put("unclassified", unclassified);
             result.put("repeatable", true);
             Map<String, Object> meta = new LinkedHashMap<>();
             meta.put("invoicesPosted", invoicesPosted);
             meta.put("creditNotesPosted", creditNotesPosted);
+            meta.put("compOrdersPosted", compOrdersPosted);
             meta.put("unclassifiedCount", unclassified.size());
+            meta.put("zeroValueUpgradeInvoices", zeroValueUpgradeInvoices.size());
+            meta.put("uncoveredActivePeriods", activePeriodsWithoutPaidOrCompOrder.size());
             meta.put("tenantId", "00000000-0000-0000-0000-000000000000");
             audit(meta, UUID.fromString("00000000-0000-0000-0000-000000000000"),
                     "BILLING_BACKFILL_REPORT", null);
@@ -841,7 +941,7 @@ public class BillingLedgerService {
             if (start == null || end == null || !end.isAfter(start)) {
                 continue;
             }
-            long totalDays = Math.max(1, end.toEpochDay() - start.toEpochDay() + 1);
+            long totalDays = Math.max(1, end.toEpochDay() - start.toEpochDay());
             long elapsed = Math.max(0, Math.min(totalDays,
                     asOf.toEpochDay() - start.toEpochDay() + 1));
             long target = BigDecimal.valueOf(longValue(inv.get("taxable_paise")))

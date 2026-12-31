@@ -1,5 +1,6 @@
 package com.vrevium.hris.scheduler.service;
 
+import com.vrevium.hris.billing.BillingService;
 import com.vrevium.hris.scheduler.entity.JobRun;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,9 +22,11 @@ public class ScheduledJobTrigger {
     private static final Logger log = LoggerFactory.getLogger(ScheduledJobTrigger.class);
 
     private final TenantJobRunner runner;
+    private final BillingService billingService;
 
-    public ScheduledJobTrigger(TenantJobRunner runner) {
+    public ScheduledJobTrigger(TenantJobRunner runner, BillingService billingService) {
         this.runner = runner;
+        this.billingService = billingService;
     }
 
     @Scheduled(cron = "${app.scheduler.auto-absent-cron:0 15 2 * * *}")
@@ -113,6 +116,12 @@ public class ScheduledJobTrigger {
     @Scheduled(cron = "${app.scheduler.billing-reconcile-cron:0 */15 * * * *}")
     public void billingReconcile() {
         log.info("Triggering scheduled job {}", JobRun.BILLING_RECONCILE);
+        try {
+            billingService.reconcileGatewaySettlements();
+        } catch (RuntimeException ex) {
+            log.warn("Scheduled settlement reconciliation failed: {}",
+                    ex.getClass().getSimpleName());
+        }
         runner.runForAllTenants(JobRun.BILLING_RECONCILE);
     }
 }

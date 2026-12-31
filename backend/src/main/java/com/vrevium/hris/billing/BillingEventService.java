@@ -71,7 +71,7 @@ public class BillingEventService {
     public int processDueForTenant(UUID tenantId) {
         List<Map<String, Object>> due = jdbc.queryForList("""
                 SELECT * FROM vrmhr_sys.billing_events
-                WHERE event_status IN ('PENDING', 'FAILED')
+                WHERE event_status IN ('PENDING', 'FAILED', 'PROCESSING')
                   AND next_attempt_at <= CURRENT_TIMESTAMP
                   AND (tenant_id = ? OR (?::uuid IS NULL AND tenant_id IS NULL))
                 ORDER BY created_at
@@ -87,7 +87,7 @@ public class BillingEventService {
     public int processAllDue() {
         List<Map<String, Object>> due = jdbc.queryForList("""
                 SELECT * FROM vrmhr_sys.billing_events
-                WHERE event_status IN ('PENDING', 'FAILED')
+                WHERE event_status IN ('PENDING', 'FAILED', 'PROCESSING')
                   AND next_attempt_at <= CURRENT_TIMESTAMP
                 ORDER BY created_at
                 LIMIT 100
@@ -106,10 +106,16 @@ public class BillingEventService {
         int attempts = ((Number) event.get("attempts")).intValue() + 1;
         int maxAttempts = ((Number) event.get("max_attempts")).intValue();
         String payload = str(event.get("payload"));
+        // The 5-minute lease in next_attempt_at lets the scheduler reclaim an
+        // event left in PROCESSING by a crash. A running worker keeps the claim
+        // because it completes or fails the row before the lease expires.
         int claimed = jdbc.update("""
                 UPDATE vrmhr_sys.billing_events
-                SET event_status = 'PROCESSING', attempts = ?, last_error = NULL
-                WHERE event_id = ? AND event_status IN ('PENDING', 'FAILED')
+                SET event_status = 'PROCESSING', attempts = ?, last_error = NULL,
+                    next_attempt_at = CURRENT_TIMESTAMP + INTERVAL '5 minutes'
+                WHERE event_id = ?
+                  AND event_status IN ('PENDING', 'FAILED', 'PROCESSING')
+                  AND next_attempt_at <= CURRENT_TIMESTAMP
                 """, attempts, eventId);
         if (claimed == 0) {
             return 0;

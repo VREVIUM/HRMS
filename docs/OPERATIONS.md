@@ -45,8 +45,8 @@ and common incidents.
 
 ## Scheduled jobs
 
-Fourteen tenant job types exist (constraint `ck_sys_job_runs_job_name`, latest
-updated by V143; V116–V126 add no job; paid-period reminders reuse
+Fifteen tenant job types exist (constraint `ck_sys_job_runs_job_name`, latest
+updated by V144; V116–V126 add no job; paid-period reminders reuse
 `SUBSCRIPTION_TRIAL_REMINDER`):
 
 | Job | Default cron (tenant-local) | Purpose |
@@ -65,6 +65,7 @@ updated by V143; V116–V126 add no job; paid-period reminders reuse
 | `OFFBOARDING_GRACE_EXPIRY` | `0 5 0 * * *` | Suspend tenants whose offboarding grace period has ended |
 | `REPORT_SCHEDULE_RUN` | `0 0 * * * *` | Render due scheduled reports and enqueue email delivery |
 | `SUBSCRIPTION_TRIAL_REMINDER` | `0 0 9 * * *` | Send 7/3/1-day trial reminders; skips locked tenants |
+| `BILLING_RECONCILE` | `0 */15 * * * *` | Expire stale billing orders, retry billing events and reconcile captured payments |
 
 Dispatch is disabled by default (`SCHEDULER_ENABLED=false`). Enable it only
 after a verified backup and restore drill. Each run writes a `sys_job_runs` row
@@ -247,7 +248,7 @@ only after a drill passes.
 This transcript was produced locally against PostgreSQL 17.12 in Docker
 (`postgres:17`, host port `55432`). The application ran with its normal
 default profile, so Flyway applied the then-current 30 migrations before any
-data was written (the current head is V143; rerun this drill on the current
+data was written (the current head is V144; rerun this drill on the current
 schema before enabling the scheduler).
 
 | Step | Command / check | Result |
@@ -290,7 +291,7 @@ environment, not from this transcript alone:
    scratch database with the verification above.
 2. The restore included the production `flyway_schema_history` at the release's
    version, and the application booted against the restored copy.
-3. The operator has run each of the fourteen job types manually for one pilot
+3. The operator has run each of the fifteen job types manually for one pilot
    tenant (`/dashboard/operations` or the curl above) and reviewed the
    `sys_job_runs` row plus the audit event.
 4. Attendance, leave and audit data look correct for that pilot tenant after
@@ -325,7 +326,7 @@ needed.
 ## Migration reversal
 
 Flyway Community is forward-only: there are no `U*` undo scripts, and an
-applied migration is never edited (current chain V1–V143). The policy is **expand/contract**
+applied migration is never edited (current chain V1–V144). The policy is **expand/contract**
 with a compensating migration, not a rollback.
 
 1. **Expand** — ship additive DDL only: new tables, new nullable columns, new
@@ -845,8 +846,11 @@ statutory timelines.
   offline bank transfer only. Razorpay TEST keys (`rzp_test_...`) enable
   Checkout without `billing.settings_confirmed` or CA/supplier details; those
   orders and documents are marked TEST and stay out of real invoice serials,
-  MRR and the GST register. `rzp_live_` keys are refused for now, and the prod
-  profile refuses TEST keys and simulated payments. Simulation is allowed only
+  MRR and the GST register. `rzp_live_` keys are refused outside `prod` or
+  without the owner live switch (`app.billing.live-enabled=true`); in `prod`
+  they are accepted only after LIVE mode, confirmed real supplier settings with
+  dummy values removed and the owner switch are set. This release keeps LIVE
+  off. The prod profile refuses TEST keys and simulated payments. Simulation is allowed only
   when `BILLING_SIMULATION_ENABLED=true` with `BILLING_SIMULATED_SECRET` set,
   and is refused under prod.
 - **Missed webhooks:** use **Reconcile missed payments** in Platform → Billing
@@ -857,8 +861,12 @@ statutory timelines.
 - **Webhook events:** `POST /api/v1/billing/webhooks/razorpay` verifies the raw
   body HMAC signature over `RAZORPAY_WEBHOOK_SECRET`, requires no login, and
   uses `order.paid` and `payment.captured` to activate an order once,
-  `payment.failed` for a failure audit, and ignores all other events.
-  Duplicate event ids and out-of-order events are acknowledged and recorded.
+  `payment.failed` for a failure audit, and `refund.*` (for example
+  `refund.processed`) to sync dashboard refunds into idempotent credit notes by
+  gateway refund id; all other events are recorded and ignored. A webhook whose
+  book mode does not match the order or current billing mode returns
+  `400 WEBHOOK_MODE_REJECTED` and raises `WEBHOOK_MODE_MISMATCH`. Duplicate event
+  ids and out-of-order events are acknowledged and recorded.
 - **Local webhook testing (cloudflared, Windows PowerShell):** use only a
   disposable local stack with Razorpay TEST keys in `backend/.env`
   (  `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) and the

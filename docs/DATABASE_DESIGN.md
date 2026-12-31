@@ -2157,3 +2157,15 @@ Rebuilds `ck_sys_job_runs_job_name` as a strict superset of V137 and adds
 `BILLING_RECONCILE` for the 15-minute order expiry, event retry and payment
 reconciliation job. Forward-only.
 
+### V144 billing audit actions and gateway refund key
+
+Adds `BILLING_PRICE_CHANGE_NOTICE` and `COMPLIANCE_REVIEW_SIGNED` to
+`ck_audit_events_action` as a strict superset of the earlier V142 allowlist, so
+a database that already applied the earlier V142 upgrades without editing an
+applied migration. Adds the partial unique index
+`uq_billing_credit_notes_gateway_refund` on
+`vrmhr_billing.billing_credit_notes (tenant_id, gateway_refund_id)` where
+`gateway_refund_id IS NOT NULL`, making dashboard refund sync idempotent under
+concurrent webhook events. Re-asserts the V143 job allowlist unchanged.
+Forward-only.
+

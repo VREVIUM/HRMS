@@ -147,7 +147,7 @@ Serve `frontend/dist` as static files through the reverse proxy and proxy
 ## Migrations
 
 Flyway runs on application startup using the `DB_*` migration credentials.
-Migrations V1–V143 must apply in order on an empty PostgreSQL 17 database.
+Migrations V1–V144 must apply in order on an empty PostgreSQL 17 database.
 Never edit an applied migration; add a new one. Reversal is forward-fix only:
 see the expand/contract policy in [OPERATIONS.md](OPERATIONS.md#migration-reversal).
 Before V79, the `beforeMigrate.sql` callback checks for duplicate active tenant
@@ -159,7 +159,7 @@ Before the first production start:
 1. Create the database and roles.
 2. Take a baseline backup if the database is not empty.
 3. Start the backend once with `SCHEDULER_ENABLED=false`.
-4. Confirm `flyway_schema_history` shows V143 as the latest successful version.
+4. Confirm `flyway_schema_history` shows V144 as the latest successful version.
 5. Sign in as the platform administrator (email from `APP_PLATFORM_ADMIN_EMAIL`,
    password from `APP_PLATFORM_ADMIN_PASSWORD`). With
    `APP_PLATFORM_MFA_REQUIRED=true` (default), mandatory MFA enrollment is
@@ -230,7 +230,10 @@ Before the first production start:
   supply an explicit `BILLING_SIMULATED_SECRET` (there is no default secret).
   Startup refuses simulation under the `prod` profile. Without gateway keys and
   without simulation, tenants can pay only by offline bank transfer recorded
-  by the platform. `rzp_live_` keys are refused for now.
+  by the platform. Live keys (`rzp_live_`) are refused outside `prod` or without
+  the owner switch `app.billing.live-enabled=true`; in `prod` they are accepted
+  only after LIVE mode, confirmed real supplier settings with dummy values
+  removed and the owner switch are set. This release keeps LIVE off.
 - Live payments remain disabled until the Owner sets the billing settings
   (`billing.gst_rate_percent`, `billing.sac_code`, `billing.supplier_*`,
   `billing.invoice_prefix`) and `billing.settings_confirmed=true` through
